@@ -418,7 +418,8 @@ class Window:
             rows = [dict(r) for r in rows or [] if r.get("id")] or [dict(id=i) for i in BRAINS]
             state["rows"] = rows
             now, first, out = self.host.get("brain", "claude"), None, []
-            for r in rows:
+            off = dict(id="none", title="Short commands only", about="Turn off planning and keep your model settings.")
+            for r in [*rows, off]:
                 if short and r["id"] == "anthropic":
                     continue
                 title, about = BRAINS.get(r["id"], (r["id"], ""))
@@ -491,6 +492,8 @@ class Window:
         for w in box.get_children():
             w.destroy()
         k = brain["id"]
+        if k == "none":
+            return
         said = label("", "about", wrap=True)
         boxes = []
 
@@ -617,6 +620,8 @@ class Window:
             rows.append(line(title, about, hold))
         rows.append(line("The language you speak", "Terp hears better when it need not guess.", choose(LANGUAGES, self.host.get("language", "") or "", self._set("language"), "The language you speak")))
         rows.append(line("Talking over it stops it", "Turn this off if it hears its own voice from your speakers.", switch(self.host.get("barge", True), self._set("barge"), "Talking over it stops it")))
+        rows.append(line("Require manual approval", "Use the Yes button or terppilot yes in your own terminal. Spoken and typed replies can still decline.",
+                         switch(self.host.get("manual_approval", False), self._set("manual_approval"), "Require manual approval")))
         rows.append(line("Small sounds", "When it begins to listen, and when a timer is up.", switch(self.host.get("sounds", True), self._set("sounds"), "Small sounds")))
         b.pack_start(block(*rows), False, False, 0)
         b.pack_start(edge(label("Say “stop” to end anything.", "about", wrap=True), 14, 0, 2), False, False, 0)

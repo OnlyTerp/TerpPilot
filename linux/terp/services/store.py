@@ -154,7 +154,7 @@ class Field(NamedTuple):
 BRAINS = ("claude", "chatgpt", "server", "anthropic")
 FIELDS: dict[str, Field] = {
     "ready": Field(False, "bool", (), "The first setup is done"),
-    "brain": Field("claude", "choice", BRAINS, "Who plans the steps: your Claude plan, your ChatGPT plan, a server such as Ollama on this PC, or a key for Anthropic"),
+    "brain": Field("claude", "choice", BRAINS + ("none",), "Who plans the steps: your Claude plan, your ChatGPT plan, a server such as Ollama on this PC, or a key for Anthropic. Choose none for short commands only"),
     "thinker": Field("", "choice", ("",) + BRAINS, "Who answers hard questions. Empty: the same one"),
     "claude_model": Field("", "text", (), "Claude's model for steps. Empty: the one that was tested"),
     "claude_thinker": Field("", "text", (), "Claude's model for hard questions"),
@@ -184,6 +184,7 @@ FIELDS: dict[str, Field] = {
     "speaker": Field("", "text", (), "Where the voice comes out. Empty: the system's"),
     "language": Field("", "language", (), "What you speak, such as en or de. Empty: it tells by itself"),
     "barge": Field(True, "bool", (), "Talking over the voice stops it"),
+    "manual_approval": Field(False, "bool", (), "Approve only with the Yes button or terppilot yes in your own terminal"),
     "hotkey": Field("ctrl+alt+l", "keys", (), "Tap to talk or hang up, hold for push to talk"),
     "hotkey_type": Field("", "keys", (), "Opens the box to type in. Empty: none"),
     "bar": Field(False, "bool", (), "The bar stays on the screen while nothing goes on"),

@@ -510,7 +510,8 @@ class Pilot:
         already: list[str] = []
         if self.reflex:
             found = self._match(goal)
-            if found is not None and quick and any(s.act in ("remember", "routine", "private", "forget") for s in found):
+            if found is not None and quick and any(s.act in ("remember", "routine", "private", "forget", "chrome tab") or
+                                                   s.act == "pc" and s.get("act") == "new tab" for s in found):
                 return None                                         # half a sentence is not kept
             if not (found and found[0].act == "erase"):
                 self._draft = draft if quick else None
@@ -730,9 +731,49 @@ class Pilot:
         self.steps.append(line)
         self.emit("step", text=line, ok=True, ms=int(1000 * (time.monotonic() - since)) if since else 0)
 
+    def _chrome_tab(self) -> None:
+        """A named Chrome tab is local and terminal even when the outcome is uncertain."""
+        if self.guest or not self.reflex.CHROME_TAB.fullmatch(" ".join(self.spoken.split())):
+            raise Trouble("Ask for a new Chrome tab on its own")
+        s, here = self.desktop.chrome_window()
+        self.screen = s
+        self._read(s)
+        if s.partial:
+            self._read(s, True)
+        before = {r.id for r in s.rows if r.kind == "tab" and not r.web}
+        buttons = [r for r in s.rows if not r.web and r.kind == "button" and r.enabled and r.label.casefold() == "new tab"]
+        if s.partial or not before or len(buttons) != 1 or s.dialog:
+            raise Trouble("I could not verify Chrome's tab bar and New Tab button")
+        button = buttons[0]
+        self._cleared(Step(do="click", id=button.id), s, button)
+        self._check()
+        s.press_new_tab(button, here)
+        end = time.monotonic() + 1.6
+        while time.monotonic() < end:
+            self._check()
+            if not here():
+                break
+            try:
+                self._read(s)
+            except Private:
+                break
+            except Trouble:
+                self._rest(.08)
+                continue
+            self._check()
+            tabs = [r for r in s.rows if r.kind == "tab" and not r.web]
+            ids = {r.id for r in tabs}
+            if len(ids) == len(before) + 1 and before < ids and any(r.selected and r.id not in before for r in tabs) and here():
+                return
+            self._rest(.08)
+        raise Unsure("I tried New Tab in Chrome but could not confirm a new tab")
+
     def _one(self, step: Step) -> Told | None:
         s, t = self.screen, time.monotonic()
         match step.act:
+            case "chrome tab":
+                self._chrome_tab()
+                self._note("Opened a new Chrome tab", t)
             case "click" | "menu" | "set" | "type" | "key" | "mark" | "scroll" | "replace":
                 self._act(step)
             case "go" | "open" | "window":

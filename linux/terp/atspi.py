@@ -1534,6 +1534,26 @@ class AtspiScreen:
             self._do(n.acc, ("toggle",))
         return self._soon(lambda: self._state(n.acc) & SELECTED, .3)
 
+    def press_new_tab(self, row: Row, here: Callable[[], bool]) -> None:
+        """One native button action on the verified Chrome connection. No coordinate or key fallback."""
+        n = self._node(row)
+        if n.web or n.acc.bus != self.acc.bus or not any(p.acc == self.acc for p in n.above()) or n.role != 43 or self._role(n.acc) != 43:
+            raise Trouble("Chrome's New Tab button changed")
+        actions = self._acts(n.acc)
+        index = next((i for i, a in enumerate(actions) if a in ("click", "press", "dodefault")), None)
+        st = self._state(n.acc)
+        label = _or(ask_all([_get(n.acc, ACC, "Name")], .4)[0], "")
+        if index is None or label.casefold() != "new tab" or st & DEFUNCT or not st & SHOWING or not st & (ENABLED | SENSITIVE):
+            raise Trouble("Chrome's New Tab button is unavailable")
+        self._check()
+        if not here():
+            raise Trouble("the Chrome window changed")
+        if self.stopped():
+            raise Halt()
+        result = ask_all([(n.acc, ACT, "DoAction", "i", index)], 1.5)[0]
+        if not _none(result) and not result:
+            raise Unsure("Chrome did not accept the New Tab command")
+
     def press(self, row: Row) -> None:
         self._check()
         n = self._node(row)

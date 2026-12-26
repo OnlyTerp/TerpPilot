@@ -39,11 +39,22 @@ def own_log() -> None:
     log.propagate = False
 
 
+def brain_choice(settings: Any) -> str:
+    refresh = getattr(settings, "refresh", None)
+    if refresh:
+        refresh()                           # an installer choice can predate the next settings poll
+    choice = settings.get("brain") or "claude"
+    if choice == "none":
+        raise Down("Short commands only. For longer requests, choose a brain in Settings.")
+    return choice
+
+
 class Brains:
     """The brains the settings ask for, kept warm between jobs."""
 
-    def __init__(self, make: Callable[[bool, bool], Any]):
+    def __init__(self, make: Callable[[bool, bool], Any], settings: Any = None):
         self.make = make                                    # (thinking, web) -> Brain. Raises Down if there is none
+        self.settings = settings
         self.lock, self.kept, self.count = threading.Lock(), {}, 0
 
     def _get(self, slot: str) -> Any:
@@ -51,6 +62,8 @@ class Brains:
             with self.lock:
                 have, n = self.kept.get(slot), self.count
             if have:
+                if self.settings is not None:
+                    brain_choice(self.settings)             # the old brain may still be waiting for a reset
                 return have
             made = self.make(slot != "planner", slot == "web")           # outside of the lock: it can take a moment
             with self.lock:
@@ -134,7 +147,7 @@ def voice_settings(s: Any) -> dict[str, Any]:
                 ears_address=s.get("ears_address") or "", ears_server_model=s.get("ears_server_model") or "", ears_key=s.get("ears_key") or "",
                 voice="off" if voice == "off" else "server" if s.get("voice_address") else "local", voice_name="" if voice == "off" else voice,
                 voice_address=s.get("voice_address") or "", voice_server_model=s.get("voice_server_model") or "", voice_key=s.get("voice_key") or "",
-                language=(s.get("language") or "").replace("-", "_").split("_")[0], speed=round(100 * float(s.get("speed") or 1)), mic=s.get("mic") or "", barge=bool(s.get("barge", True)))
+                language=(s.get("language") or "").replace("-", "_").split("_")[0].lower(), speed=round(100 * float(s.get("speed") or 1)), mic=s.get("mic") or "", barge=bool(s.get("barge", True)))
 
 
 USE = dict(server="local", anthropic="api")                 # as brains/ calls them
@@ -153,7 +166,7 @@ def brain_settings(s: Any) -> dict[str, dict]:
         if brain == "anthropic":
             d["key"] = s.get("anthropic_key") or "ANTHROPIC_API_KEY"
         return d
-    brain = s.get("brain") or "claude"
+    brain = brain_choice(s)
     return dict(brain=one(brain, "model"), thinker=one(s.get("thinker") or brain, "thinker"))
 
 
@@ -179,7 +192,7 @@ class Parts:
         self.away: Any = None
         self.app: Any = None
         self.eyes: Any = None
-        self.brains = self.made.get("brains") or Brains(self._brain)
+        self.brains = self.made.get("brains") or Brains(self._brain, None if fake else settings)
         self.problems: dict[str, str] = {}
         self.asking = 0                                     # the notification of the question that is open
         self.events = {n: threading.Event() for n in ("services", "desktop", "pilot", "voice", "keys")}
@@ -369,10 +382,17 @@ class Parts:
 
     def deaf(self) -> str:
         """Why it cannot hear although there is a voice, or ""."""
-        if not type(self.voice).__module__.endswith("voice.talk") or voice_settings(self.settings)["ears"] != "local":
+        if not type(self.voice).__module__.endswith("voice.talk"):
+            return ""
+        settings = voice_settings(self.settings)
+        if settings["ears"] != "local":
             return ""
         from .voice import ears
-        return "" if ears.installed() else "I can't hear yet: there is no speech model on this PC. Choose one under Settings, Voice. Until then, type to me."
+        try:
+            ears.local_name(settings)
+        except Down as e:
+            return str(e)
+        return self.voice.ears.failed
 
     def shut(self, screen: Any) -> str:
         """Why TerpPilot stays out of this window, or ""."""

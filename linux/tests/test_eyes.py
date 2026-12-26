@@ -26,6 +26,71 @@ READER = ocr.Reader()
 WORDS = "Settings Network Display Sound Privacy account message from the quick brown fox Invoice 2048 total 19.99 Save Cancel Apply Tuesday water is off until noon please keep door open".split()
 
 
+@pytest.mark.parametrize("locale,want", [("zh-Hant-TW", "chi_tra"), ("zh_MO.UTF-8", "chi_tra"), ("ZH-hk", "chi_tra"), ("zh_CN", "chi_sim"), ("zh-Hans-HK", "chi_sim")])
+def test_chinese_ocr_language(monkeypatch, locale, want):
+    monkeypatch.setenv("LC_ALL", locale)
+    have = {"chi_tra", "chi_sim", "eng"}
+    monkeypatch.setattr(ocr, "installed", lambda: have)
+    assert ocr.tongue() == want + "+eng"
+    have.remove(want)
+    assert ocr.tongue() == next(iter(have - {"eng"})) + "+eng"
+    have.clear()
+    have.add("eng")
+    assert ocr.tongue() == "eng"
+
+
+def test_chinese_ocr_preserves_label_boundaries():
+    words = [ocr.Word(c, x, 0, 14, 16) for c, x in zip("保存取消", (0, 15, 64, 79))]
+    sight = Sight(Image.new("L", (100, 20)), Rect(0, 0, 100, 20))
+    sight._lines = sight._placed([words])
+    assert sight.text == "保存 取消" and sight.image is None
+    assert sight.find("取消")[0].text == "取消" and sight.find("取消")[0].at == Rect(64, 0, 29, 16)
+
+
+def test_dense_characters_and_empty_checkboxes():
+    page = Image.new("L", (150, 60), 255)
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((5, 8, 24, 27), outline=0, width=2)
+    draw.rectangle((84, 8, 119, 27), outline=0, width=2)
+    for x in range(88, 118, 3):
+        draw.line((x, 9, x, 26), fill=0)
+    gray = np.asarray(page)
+    assert not ocr.lines_of(gray)
+    boxes = ocr.lines_of(gray, chinese=True)
+    assert len(boxes) == 1 and boxes[0][0] >= 80 and boxes[0][2] >= 118
+
+
+@pytest.mark.parametrize("lang,first,retry,calls,want", [
+    ("chi_tra+eng", ("ARK", 41), ("開啟", 92), 2, "開啟"),
+    ("chi_sim+eng", None, ("下载", 94), 2, "下载"),
+    ("chi_tra+eng", ("GPU", 95), ("開啟", 92), 1, "GPU"),
+    ("chi_tra+eng", ("ARK", 41), ("開啟", 75), 3, "ARK"),
+    ("chi_tra+eng", ("ARK", 41), ("ARC", 94), 3, "ARK"),
+    ("eng", ("ARK", 41), ("開啟", 92), 1, "ARK"),
+])
+def test_uncertain_chinese_label(monkeypatch, lang, first, retry, calls, want):
+    seen = []
+    def read(pic):
+        label = retry if seen else first
+        seen.append(pic.shape[0])
+        # 12px left padding, 4px above and below. Scale changes must
+        # leave the centre of the word at the same desktop location.
+        return [(*label, 12, 4, pic.shape[1] - 12, pic.shape[0] - 4)] if label else []
+
+    gray = np.full((48, 100), 255, np.uint8)
+    gray[12:32, 30:70:3] = 0
+    monkeypatch.setattr(ocr, "library", lambda: None)
+    monkeypatch.setattr(ocr, "lines_of", lambda *a, **kw: [(30, 12, 70, 32)])
+    reader = ocr.Reader(lang, threads=1)
+    monkeypatch.setattr(reader, "_one", read)
+    try:
+        [[word]] = reader.read(gray)
+        assert word.text == want and len(seen) == calls
+        assert abs(word.x + word.w / 2 - 50) <= 2
+    finally:
+        reader.pool.shutdown()
+
+
 def font(size, name="DejaVuSans.ttf"):
     try:
         return ImageFont.truetype(name, size)

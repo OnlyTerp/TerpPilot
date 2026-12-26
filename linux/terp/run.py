@@ -90,7 +90,7 @@ class Desk:
         if s["phase"] != "holding":
             return dict(ok=False, error="There is no question open.")
         if not peer.by_hand():                              # not even with `agents` on: only the user says yes
-            return dict(ok=False, error="Only you can answer that: by voice, with a click, or in a terminal of your own.")
+            return dict(ok=False, error="Only you can answer that. Use the buttons or your own terminal.")
         if cmd == "question":
             seen = self.seen == s["asked"]           # that there is a bar does not say that anybody saw this question in it
             self.seen = s["asked"]
@@ -103,6 +103,7 @@ class Desk:
         return dict(ok=True)
 
     def do(self, m: dict, peer: ipc.Peer, tell: Callable[[dict], bool]) -> dict:
+        group = self.guests
         if not self.allowed(peer):
             return dict(ok=False, error=OFF)
         text = "undo that" if m["cmd"] == "undo" else str(m.get("text") or "").strip()
@@ -116,14 +117,13 @@ class Desk:
             return dict(ok=True)
         v = words.verdict(text)                             # "undo that" is a no only where there is a question
         if v == "yes" or v and self.app.state()["phase"] == "holding":
-            return dict(ok=False, error="An answer does not go this way. Say it, click it, or use `terppilot yes` in a terminal.")
+            return dict(ok=False, error="An answer does not go this way. Use the buttons or run `terppilot yes` or `terppilot no` in your own terminal.")
         if not m.get("wait") and self.app.state()["phase"] == "holding":
             return dict(ok=False, error="TerpPilot waits for a yes or a no first.")
         source = "you" if hand else (str(m.get("source") or "")[:30] or "a script")
         more: dict[str, Any] = {}
         if not hand:                                        # whatever it says about itself: only the user's own hand needs no letting in
             who, program, key = self.known(m, peer)
-            group = self.guests
             try:
                 group.guest(key)
             except Trouble as e:
@@ -133,7 +133,8 @@ class Desk:
             if hand:
                 self.app.request(text, source=source)
             else:
-                self._request(text, source, done=lambda o: guests.note(who, program, "do", o), **more)
+                if self._request(text, source, done=lambda o: guests.note(who, program, "do", o), **more) is None:
+                    return dict(ok=False, error=OFF)
             return dict(ok=True)
         o = self.follow(text, source, tell, **more)
         if more:
@@ -151,6 +152,8 @@ class Desk:
             return group is not self.guests or not self.app.settings.get("agents")
 
         def admitted(p: Any) -> Outcome | None:
+            # Refuse entry locally. A general Stop here would also forget
+            # queued user requests. finish reports cancellation to the guest.
             if revoked():
                 return Outcome("declined", OFF, aloud=False)
             result = enter(p)
@@ -162,6 +165,11 @@ class Desk:
                 if finished:
                     return
                 finished = True
+                # Never return the old job's view, controls or picture after
+                # access was withdrawn, even if the switch is already back on.
+                if revoked():
+                    message = " ".join(x for x in ("Access was switched off.", getattr(o, "guest_progress", ""), "Check before retrying.") if x)
+                    o = Outcome("stopped", message, ms=o.ms, aloud=False)
                 if n is not None:
                     self.theirs.discard(n)
             done(o)
@@ -169,6 +177,11 @@ class Desk:
         if revoked():
             done(Outcome("declined", OFF, aloud=False))
             return None
+        if stream := more.get("told"):
+            def while_allowed(what: str, details: dict) -> None:
+                if not revoked():
+                    stream(what, details)
+            more["told"] = while_allowed
         n = self.app.request(text, source=source, done=finish, enter=admitted, **more)
         with self._jobs:
             if finished:                                          # the job can finish before request returns
@@ -206,10 +219,10 @@ class Desk:
 
     def guest(self, cmd: str, m: dict, peer: ipc.Peer, tell: Callable[[dict], bool]) -> dict:
         """Another agent looks, acts or checks. Also one that is started by hand in a terminal needs the switch: what it is told may go to a model."""
+        group = self.guests
         if not self.app.settings.get("agents"):
             return dict(ok=False, error=OFF)
         who, program, key = self.known(m, peer)
-        group = self.guests
         try:
             for k in ("window", "find", "shows", "gone", "name"):
                 if not isinstance(m.get(k), (str, int, type(None))) or len(str(m.get(k))) > 400:
@@ -223,8 +236,8 @@ class Desk:
         window, at = m.get("window"), []
 
         def work(p: Any) -> Outcome:
-            if not self.app.settings.get("agents"):
-                raise Trouble(OFF)
+            if group is not self.guests or not self.app.settings.get("agents"):
+                return Outcome("declined", OFF, aloud=False)
             w = guests.Work(p, g)
             try:
                 return w.look(window, str(m.get("find") or ""), bool(m.get("picture"))) if cmd == "look" else w.act(steps, window) if cmd == "act" else \

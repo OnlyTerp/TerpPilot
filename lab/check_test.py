@@ -80,6 +80,8 @@ for how, asks in (("import half", "half.Half"), ("from half import Half", "Half"
 put("src/mine.py", fine.replace("told", "said")); got = c.loaded(TOP / "src"); check("a part: something is missing", [x for *_, x in got] == ["Mine has no told"], got)
 put("src/mine.py", "x = 1\n"); got = c.loaded(TOP / "src"); check("a part: not the class that is loaded", len(got) == 1 and "no class Mine" in got[0][2], got); c.shutil.rmtree(TOP / "src")
 
+check("the list says which practice windows need PowerShell 7", all("pwsh" in c.ELSEWHERE[n] for n in ("drops", "proof", "controls", "longday", "reader", "yourown", "real")) and "pwsh" not in c.ELSEWHERE["carry"])
+
 # ---- one list for several machines
 def whole_list(some, of): return sorted(t for n in range(1, of + 1) for t in c.share(some, n, of)) == sorted(some)
 later = [*c.TESTS, "zz_test.py", "zz_test.py more", "aa_test.py", c.TESTS[0], *(f"new{n}_test.py" for n in range(40))]          # what somebody adds one day, and one that is there twice
