@@ -225,10 +225,12 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     @Test func fullMatchOnly() {
         let d = blank()
         for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
+                     "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
                      "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
+                     "Play chess until move 3", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
                      "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
@@ -262,6 +264,34 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!chat.advanced(from: first))
         let two = ChessMatch.Board(see([(winner, 300, 90), (winner, 900, 800)]), [])
         #expect(!two.candidate(winner, replacing: turn))
+    }
+
+    @Test func aHeaderAndTheActualResultCanShareTheStatusArea() {
+        let prior = ChessMatch.Board(see([("Your turn", 300, 90)]), [])
+        let ended = ChessMatch.Board(see([("Game over", 300, 90), ("White won by checkmate", 300, 114)]), [])
+        #expect(ended.localResults(replacing: prior) == ["White won by checkmate"])
+        #expect(ended.confirms("White won by checkmate", replacing: prior))
+        let other = ChessMatch.Board(see([("Game over", 300, 90), ("White won", 890, 800)]), [])
+        #expect(other.localResults(replacing: prior).isEmpty)
+        let conflict = ChessMatch.Board(see([("White won", 300, 90), ("Black won", 300, 110)]), [])
+        #expect(conflict.localResults(replacing: prior).isEmpty)
+    }
+
+    @Test func numberedMovesCanAdvanceBetweenReadingsOfTheSameTurn() {
+        func board(_ line: String) -> ChessMatch.Board {
+            ChessMatch.Board(see([("Your turn", 300, 100), (line, 600, 240)]), [])
+        }
+        let first = board("1. e4 e5"), second = board("1. e4 e5 2. Nf3 Nc6")
+        #expect(second.advanced(from: first))
+        #expect(board("3. Bb5 a6").advanced(from: second))
+        #expect(board("5. O-O Be7").advanced(from: board("5. O-O")))
+        #expect(!second.advanced(from: second))
+        #expect(!first.advanced(from: second))
+        #expect(!board("32. players").advanced(from: second))
+        let uncertain = ChessMatch.Board(see([("Your turn", 300, 100), ("3. Bb5 a6", 600, 240), ("3. Bc4 d6", 600, 242)]), [])
+        #expect(!uncertain.advanced(from: second))
+        let unrelated = ChessMatch.Board(see([("White won", 600, 240)]), [])
+        #expect(!unrelated.confirms("White won", replacing: second))
     }
 
     @Test func aFrozenBoardCannotAdvanceAgainstItself() {

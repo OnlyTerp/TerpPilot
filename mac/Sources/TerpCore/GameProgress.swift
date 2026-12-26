@@ -10,13 +10,17 @@ enum ChessMatch {
         #"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!moves?\b)[\w-]+ ){0,2}moves?\b"# +
         #"|(?:a |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?moves?\b)"#
     // Planning several moves ahead is different from asking to play one move in advance.
-    private static let strategy = Rule(#"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?:through|about|at|ahead|the|up to|at least|my|your|their|every|best) ){0,2}\#(count)"#, .caseInsensitive)
+    private static let strategy = Rule(#"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?\#(count)"#, .caseInsensitive)
+    private static let numberedEnd = Rule(#"\b(?:until|through|up to|stop (?:at|before|after)|end (?:at|on|after)) (?:the )?(?:move|turn) (?:number )?#?\w+\b"#, .caseInsensitive)
+    private static let carryOut = Rule(#"\b(?:and|then) stop(?: there)?[.!]?$|\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop after (?:just |only )?\#(count)"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
-        let scope = strategy.replace(notALimit.replace(line, " "), " ")
-        guard play.has(line), !short.has(scope) else { return false }
+        let command = notALimit.replace(line, " ")
+        guard play.has(line), !numberedEnd.has(command) else { return false }
+        let scope = carryOut.has(command) ? command : strategy.replace(command, " ")
+        guard !short.has(scope) else { return false }
         return name.has(line) || s?.bundle == "com.apple.Chess" || name.has(s?.host ?? "") || name.has(s?.title ?? "")
     }
 
@@ -27,6 +31,10 @@ enum ChessMatch {
     private static let ours = Rule(#"(?:playing (?:as )?(?:white|black)[.!] )?(?:(?:it(?:['’]s| is) )?your (?:move|turn)|you (?:are )?to move)(?:[.!:] (?:click|select) a piece)?[.!]?"#, .caseInsensitive)
 
     private static let moveNumber = Rule(#"move [0-9]{1,4}"#, .caseInsensitive)
+    // A numbered algebraic history can advance between captures of "Your
+    // turn". Treat it as progress only, never as the location of a result.
+    private static let san = #"(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?)[+#]?[!?]{0,2}"#
+    private static let pair = Rule(#"(\d{1,4})\.(\.\.)? *\#(san)(?: +(\#(san)))?"#)
     private static let score = Rule(#"(?:1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)[.!]?"#)
 
     struct Board {
@@ -51,6 +59,12 @@ enum ChessMatch {
 
         private var turns: [Slot] = []
         private var numbers: [(number: Int, slot: Slot)] = []
+        private var records: [(ply: Int, text: String, slot: Slot)] = []
+        private var latest: (ply: Int, text: String, slot: Slot)? {
+            guard let last = records.max(by: { $0.ply < $1.ply }),
+                  records.allSatisfy({ $0.ply != last.ply || ($0.text == last.text && $0.slot.near(last.slot)) }) else { return nil }
+            return last
+        }
         // A move list or a stale AX value alongside a newer label doesn't
         // establish a current move. Comparing that frame with itself must be inert.
         private var move: (number: Int, slot: Slot)? {
@@ -98,6 +112,14 @@ enum ChessMatch {
             if moveNumber.full(line) != nil, let n = Int(line.dropFirst(5)) {
                 numbers.append((n, slot))
             }
+            if line.first?.isNumber == true {
+                let rows = pair.all(line)
+                if let last = rows.last, let n = last[1].flatMap({ Int($0) }), n > 0,
+                   rows.compactMap({ $0[0] }).joined(separator: " ") == line {
+                    let ply = 2 * n - (last[2] == nil && last[3] == nil ? 1 : 0)
+                    records.append((ply, last[0] ?? line, slot))
+                }
+            }
             if result.full(line) != nil, score.full(line) == nil {
                 let key = resultKey(line)
                 if endings[key] == nil { results.append(line) }
@@ -107,7 +129,13 @@ enum ChessMatch {
 
         func candidate(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
             // A result in a chat or on a second board cannot end this game.
-            guard results.count == 1, let positions = endings[resultKey(line)] else { return false }
+            let key = resultKey(line)
+            guard var positions = endings[key] else { return false }
+            if endings.count > 1 {
+                // Keep the specific outcome when a nearby header agrees.
+                guard endings.count == 2, key != "game over", let header = endings["game over"] else { return false }
+                positions += header
+            }
             guard prior.active.contains(where: { here in positions.allSatisfy { $0.near(here) } }) else { return false }
             guard let first else { return true }
             guard let before = first.endings[resultKey(line)] else { return false }
@@ -123,6 +151,10 @@ enum ChessMatch {
             // elsewhere. A lone counter must not take over a missing turn.
             if let move, let old = prior.move, move.slot.near(old.slot),
                move.number > old.number, follows(prior) { return true }
+            if let current = latest, let old = prior.latest, current.ply > old.ply,
+               current.slot.near(old.slot) || records.contains(where: {
+                   current.ply - old.ply <= 2 && $0.ply == old.ply && $0.text == old.text && $0.slot.near(old.slot)
+               }) { return true }
             return waiting && prior.us && !prior.other &&
                 turns.contains { here in prior.turns.contains { here.near($0) } }
         }
