@@ -96,6 +96,7 @@ public final class Pilot: @unchecked Sendable {
 
     public let desktop: Desktop
     public weak var services: Services?
+    public var mcp: (any MCPHost)?
     public var planner: () async throws -> Brain
     public var thinker: (_ web: Bool) async throws -> Brain
     /// A look at the window as it is drawn: its words, and the picture itself if the user allowed that. Nothing without macOS's permission.
@@ -1528,10 +1529,39 @@ public final class Pilot: @unchecked Sendable {
         emit(.step(line, ok: true, ms: Int(1000 * Date().timeIntervalSince(t))))
     }
 
+    private func callMCP(_ step: Step) async throws {
+        try check()
+        let t = Date()
+        guard let mcp else { throw Trouble("MCP tools are not configured") }
+        let server = step.string("server") ?? "", tool = step.string("tool") ?? "", args = step.object("args")
+        guard !server.isEmpty, !tool.isEmpty, mcp.has(server: server, tool: tool) else {
+            throw Trouble("MCP tool \(server).\(tool) is not available")
+        }
+        let readOnly = mcp.isReadOnly(server: server, tool: tool)
+        let grave = readOnly ? nil : Gate.mcpQuestion(server: server, tool: tool, args: args)
+        if let grave { try await ask(grave, at: nil, source: .generated) }
+        let back: String
+        do {
+            back = try await patient(45) { try await mcp.call(server: server, tool: tool, args: args) }
+        } catch {
+            if let grave, !(error is Trouble) { seal(grave) }
+            throw error
+        }
+        if let grave { seal(grave) }
+        if !back.isEmpty {
+            let trimmed = String(back.prefix(4000))
+            told.append(trimmed)
+            heard += " " + trimmed
+        }
+        let line = step.told(nil)
+        steps.append(line); ran.append(step); served += 1
+        emit(.step(line, ok: true, ms: Int(1000 * Date().timeIntervalSince(t))))
+    }
+
     // MARK: the planner
 
     static let actions: Set<String> = ["click", "set", "replace", "menu", "key", "scroll", "type", "mark"]
-    static let hosted = Set(["pc", "timer", "remember", "forget", "routine", "private", "find", "undo", "watch", "run"]).union(Knacks.acts)
+    static let hosted = Set(["pc", "timer", "remember", "forget", "routine", "private", "find", "undo", "watch", "run", "mcp"]).union(Knacks.acts)
     static let going: Set<String> = ["go", "open", "window"]
     /// With the real mouse and keys, by places in a picture.
     static let reaching: Set<String> = ["point", "drag", "hold", "turn", "wheel", "wait"]
@@ -1624,7 +1654,12 @@ public final class Pilot: @unchecked Sendable {
 
     private func places() -> String {
         let w = desktop.windows().prefix(24).map { "\($0.number). \($0.app.json) \($0.title.cut(90).json)" + ($0.current ? " (current)" : "") }.joined(separator: "\n")
-        return "\nOpen windows:\n" + (w.isEmpty ? "(none)" : w) + "\n" + (guest ? Guests.note : services?.facts() ?? "")
+        var s = "\nOpen windows:\n" + (w.isEmpty ? "(none)" : w) + "\n" + (guest ? Guests.note : services?.facts() ?? "")
+        if !guest, let tools = mcp?.catalog(), !tools.isEmpty {
+            let lines = tools.map(\.promptLine).joined(separator: "\n")
+            s += "\nMCP tools (call with {\"do\":\"mcp\",\"server\":\"...\",\"tool\":\"...\",\"args\":{...}} then {\"do\":\"look\"}):\n" + lines
+        }
+        return s
     }
 
     private final class Beat: @unchecked Sendable {
@@ -1715,7 +1750,7 @@ public final class Pilot: @unchecked Sendable {
                 guard matchesForm(read: true) else { return changedForm() }
                 do {
                     if guest, let no = Guests.barred(step) { throw Trouble(no) }
-                    if waits, Self.actions.subtracting(["scroll", "mark"]).union(Self.reaching).union(["run", "play", "shortcut", "each"]).contains(step.act) || step.act == "pc" { throw Trouble("the user only wants to be told, so nothing may be pressed or written. Use watch, a timer, or ask") }
+                    if waits, Self.actions.subtracting(["scroll", "mark"]).union(Self.reaching).union(["run", "play", "shortcut", "each"]).contains(step.act) || step.act == "pc" || step.act == "mcp" && !(mcp?.isReadOnly(server: step.string("server") ?? "", tool: step.string("tool") ?? "") ?? false) { throw Trouble("the user only wants to be told, so nothing may be pressed or written. Use watch, a timer, or ask") }
                     if Self.actions.contains(step.act) {
                         let edit = guest || waits ? nil : PlanProgress.Edit(step, on: screen)
                         if step.act == "type", live?.canAppend(screen) == false {
@@ -1748,6 +1783,10 @@ public final class Pilot: @unchecked Sendable {
                     } else if step.act == "each" { try await each(step) }
                     else if Self.reaching.contains(step.act) { try await reach(step) }
                     else if Self.hosted.contains(step.act) {
+                        if step.act == "mcp" {
+                            try await callMCP(step)
+                            continue
+                        }
                         if screen == nil, let why = Gate.powerMismatch(step, goal: ruling) { throw Trouble(why) }
                         if let s = screen, let why = Gate.ruledOut(step, s, goal: ruling) { throw Trouble(why) }
                         let step = try services?.ready(step, screen, heard: false) ?? step
@@ -1815,7 +1854,7 @@ public final class Pilot: @unchecked Sendable {
                     let expect = (e.raw["expect"] as? [Any] ?? [e.raw["expect"]].compactMap { $0 }).compactMap { $0 as? [String: Any] ?? ($0 as? String).map { ["shows": $0] } }.map(Step.init)
                     if expect.isEmpty && served == ran.count && served > 0 {
                         let back = told.joined(separator: " ")
-                        if back.isEmpty || !tongue.wantsWords(goal) && !ran.contains { $0.act == "run" } || !e.say.isEmpty && told.isEmpty { return finish(.done, e.say.isEmpty ? steps.last ?? "" : e.say) }
+                        if back.isEmpty || !tongue.wantsWords(goal) && !ran.contains(where: { $0.act == "run" || $0.act == "mcp" }) || !e.say.isEmpty && told.isEmpty { return finish(.done, e.say.isEmpty ? steps.last ?? "" : e.say) }
                         kind = "look"                       // something came back that the brain has not seen yet
                         break
                     }

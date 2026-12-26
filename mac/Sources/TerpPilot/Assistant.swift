@@ -40,6 +40,8 @@ import TerpCore
     private(set) var routines: [Routine]
     private(set) var privates: [Shut]
     private(set) var helped: [Helper] = []                       // what helpers work on, and what they found
+    private(set) var mcpServers: [MCPServerConfig]
+    private(set) var mcpStatus: [String: String] = [:]
     var prefs: Preferences { didSet { if prefs != oldValue { store.save("settings", prefs); applied(oldValue) } } }
     private(set) var shortcut: String?             // the one macOS actually registered
     var shortcutTaken: Bool { !Shortcut.choices.indices.contains(prefs.shortcut) || shortcut != Shortcut.choices[prefs.shortcut].name }
@@ -98,6 +100,7 @@ import TerpCore
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let services: MacServices
+    @ObservationIgnored let mcpHub: MCPHub
     @ObservationIgnored private let ears = Ears()
     @ObservationIgnored private let voice = Voice()
     @ObservationIgnored private let waker = Waker()
@@ -178,6 +181,10 @@ import TerpCore
     /// `only`: it looks at the windows of this one program and no others.
     init(store: Store = Store(), only: pid_t? = nil) {
         self.store = store
+        let mcpConfigs = store.load("mcp", [MCPServerConfig]())
+        self.mcpServers = mcpConfigs
+        self.mcpHub = MCPHub(configs: mcpConfigs)
+        self.mcpStatus = mcpHub.status()
         let services = MacServices(store: store), desktop = MacDesktop(only: only, closed: services.closed), brains = brains
         self.services = services; self.desktop = desktop
         prefs = store.load("settings", Preferences()); history = store.load("history", [])
@@ -197,6 +204,13 @@ import TerpCore
         }
         services.changed = { [weak self] in Task { @MainActor in self?.refresh() } }
         pilot.emit = { [weak self] e in DispatchQueue.main.async { MainActor.assumeIsolated { self?.on(e) } } }          // in this order, and all of them before the job counts as over
+        pilot.mcp = mcpHub
+        mcpHub.onChange = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.mcpStatus = self.mcpHub.status()
+            }
+        }
         pilot.approve = { [weak self] what in await self?.ask(what, caption: GermanText.approvalCaption) ?? false }
         pilot.room = { [weak self] w in await MainActor.run { self.map { $0.watches.count < 12 || $0.watches.contains { $0.same(as: w) } } ?? false } }
         ears.heard = { [weak self, weak ears = self.ears] text, age in
@@ -238,6 +252,7 @@ import TerpCore
     func start() {
         awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Timers, alarms and reminders")
         Keys.learn(); DiagramWindow.shared.start()
+        Task.detached(priority: .utility) { [mcpHub] in await mcpHub.warm() }
         Task.detached(priority: .utility) { Knacks.warm() }          // or the first request would wait for it
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"), object: nil, queue: .main) { _ in MainActor.assumeIsolated { Keys.learn() } }
         // Nobody is there to talk to: the microphone closes, and nothing waits for a yes.
@@ -1324,7 +1339,37 @@ import TerpCore
     func clearHistory() { history = []; talk = []; brains.reset(); store.save("history", history) }
     func renew() { brains.reset() }
     /// TerpPilot ends, and whatever it started with it.
-    func quit() { helpers.close(); brains.reset() }
+    func quit() { mcpHub.closeAll(); helpers.close(); brains.reset() }
+    var mcpConfigURL: URL { store.folder.appendingPathComponent("mcp.json") }
+    func openMCPConfig() { _ = NSWorkspace.shared.open(mcpConfigURL) }
+    func setMCPEnabled(_ name: String, _ on: Bool) {
+        guard let i = mcpServers.firstIndex(where: { $0.name == name }) else { return }
+        mcpServers[i].enabled = on
+        saveAndRefreshMCP()
+    }
+    func removeMCP(_ name: String) {
+        mcpServers.removeAll { $0.name == name }
+        saveAndRefreshMCP()
+    }
+    func importClaudeMCP() {
+        let imported = MCPImport.claudeConfigs()
+        var added = false
+        for cfg in imported where !mcpServers.contains(where: { $0.name == cfg.name }) {
+            mcpServers.append(cfg)
+            added = true
+        }
+        if added { saveAndRefreshMCP() }
+    }
+    func reloadMCP() {
+        mcpServers = store.load("mcp", [MCPServerConfig]())
+        let hub = mcpHub, list = mcpServers
+        Task.detached(priority: .utility) { await hub.update(list) }
+    }
+    private func saveAndRefreshMCP() {
+        store.save("mcp", mcpServers)
+        let hub = mcpHub, list = mcpServers
+        Task.detached(priority: .utility) { await hub.update(list) }
+    }
     func test() async -> String? {
         let server = prefs.serverAddress + prefs.serverModel
         do {

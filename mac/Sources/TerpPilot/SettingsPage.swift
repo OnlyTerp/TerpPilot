@@ -95,6 +95,8 @@ struct SettingsPage: View {
             Heading(text: "What Terp may do")
             Permissions(terp: terp, all: true)
             DoctorView(terp: terp)
+            Heading(text: "MCP tools")
+            MCPSettings(terp: terp)
             Heading(text: "Never look at")
             Privates(terp: terp)
             Heading(text: "Other agents")
@@ -109,6 +111,34 @@ struct SettingsPage: View {
             if t == terp.prefs.language { deaf = none }
         }
         .onAppear { terp.permits.look(); login = SMAppService.mainApp.status == .enabled }
+    }
+}
+
+/// Local stdio MCP servers that Terp itself can call while working.
+struct MCPSettings: View {
+    @Bindable var terp: Assistant
+    private var hasClaude: Bool { FileManager.default.fileExists(atPath: MCPImport.defaultClaudeURL.path) }
+    private var hasConfig: Bool { FileManager.default.fileExists(atPath: terp.mcpConfigURL.path) }
+    var body: some View {
+        Block {
+            ForEach(terp.mcpServers) { s in
+                Line(title: s.name, about: terp.mcpStatus[s.name] ?? (s.enabled ? "Starting…" : "Off")) {
+                    HStack(spacing: 8) {
+                        Button("Remove") { terp.removeMCP(s.name) }.buttonStyle(Pill(tall: 30))
+                        Toggle(s.name, isOn: Binding(get: { s.enabled }, set: { terp.setMCPEnabled(s.name, $0) })).labelsHidden().toggleStyle(Switch())
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    if hasClaude { Button("Import from Claude") { terp.importClaudeMCP() }.buttonStyle(Pill()) }
+                    Button("Reload") { terp.reloadMCP() }.buttonStyle(Pill())
+                    if hasConfig { Button("Show file") { terp.openMCPConfig() }.buttonStyle(Pill()) }
+                }
+                Text("Configured in ~/Library/Application Support/TerpPilot/mcp.json. Read-only MCP tools run directly; anything else asks first.")
+                    .font(.system(size: 13)).foregroundStyle(Look.dim).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

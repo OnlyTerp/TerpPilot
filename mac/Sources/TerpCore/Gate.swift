@@ -295,6 +295,16 @@ public enum Gate {
         return ["restart": "Restart this Mac", "shut down": "Shut down this Mac", "log out": "Log out of this Mac", "empty trash": "Empty the Trash. What is in it is gone for good", "wifi off": "Turn off Wi-Fi", "sleep": "Put this Mac to sleep"][a]
     }
 
+    /// Approval prompt for any non-read-only MCP tool call.
+    static func mcpQuestion(server: String, tool: String, args: [String: Any]) -> String {
+        let summary: String
+        if args.isEmpty { summary = "" }
+        else if let d = try? JSONSerialization.data(withJSONObject: args, options: [.sortedKeys, .withoutEscapingSlashes]),
+                let s = String(data: d, encoding: .utf8) { summary = ": \(whole(s, 360))" }
+        else { summary = "" }
+        return "Use MCP tool \(server).\(tool)\(summary)"
+    }
+
     static func press(_ r: Row, _ typed: (box: String, text: String)?) -> String? {
         let name = r.name.flat
         switch r.kind {

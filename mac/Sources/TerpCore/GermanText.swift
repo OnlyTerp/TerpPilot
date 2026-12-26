@@ -93,6 +93,12 @@ public enum GermanText {
         if text.hasPrefix(play), text.hasSuffix(moves) {
             return "In \(text.dropFirst(play.count).dropLast(moves.count)) spielen. Ich mache die Züge dann, ohne jedes Mal zu fragen"
         }
+        let mcp = "Use MCP tool "
+        if text.hasPrefix(mcp) {
+            let rest = text.dropFirst(mcp.count)
+            let name = rest.range(of: ": ").map { String(rest[..<$0.lowerBound]) } ?? String(rest)
+            return "MCP-Tool ausführen: \(name)"
+        }
         return text
     }
 
