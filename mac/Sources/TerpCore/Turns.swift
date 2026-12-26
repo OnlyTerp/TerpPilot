@@ -6,6 +6,7 @@ public struct WakeReplies {
     public typealias Line = (text: String, tongue: Tongue)
     private var call: Int?
     private var lines: [Line] = []
+    public private(set) var last: UUID?
     public init() {}
     public var isEmpty: Bool { lines.isEmpty }
     public mutating func clear() { self = Self() }
@@ -15,8 +16,18 @@ public struct WakeReplies {
         if self.call != call { clear() }
         guard listening || !isEmpty else { return false }
         self.call = call
-        if !text.isEmpty { lines.append((text, tongue)) }
+        if !text.isEmpty {
+            lines.append((text, tongue))
+            last = UUID()
+        }
         return true
+    }
+    /// A correction may replace only the answer to the last finished job.
+    /// A follow-up can have a different answer, or none at all.
+    public mutating func withdraw(_ receipt: UUID?) {
+        guard let receipt, receipt == last else { return }
+        _ = lines.popLast()
+        last = nil
     }
     public mutating func take(call: Int, listening: Bool) -> [Line] {
         guard self.call == call else { clear(); return [] }

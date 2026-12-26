@@ -101,7 +101,7 @@ import TerpCore
     @ObservationIgnored private var asked = ""                   // the last request the user gave. Only that one is corrected by "no, make that four"
     @ObservationIgnored private var doing = ""                   // what the job now is about
     @ObservationIgnored private var fixing: Slips.Merged?        // what the job is stopped for
-    @ObservationIgnored private var past: (goal: String, out: Pilot.Outcome, fix: Slips.Fix?, at: Date)?
+    @ObservationIgnored private var past: (goal: String, out: Pilot.Outcome, fix: Slips.Fix?, at: Date, speech: UUID?)?
     @ObservationIgnored private var mending: Slips.Fix?          // what the job now was told about the one before
     @ObservationIgnored private var beginning = Words.Beginning()
     @ObservationIgnored private var receipt: Ears.Receipt?
@@ -691,6 +691,7 @@ import TerpCore
             return true
         }
         guard let p = past, p.goal == asked, p.out.status != .ask, Date().timeIntervalSince(p.at) < 45, let m = Slips.merged(t, into: p.goal) else { return false }
+        wakeReplies.withdraw(p.speech)
         asked = m.goal
         let fix = Slips.fix(p.goal, steps: p.out.steps, granted: p.out.granted, over: isOver(p.out), exact: m.exact, before: p.fix)
         if job != nil { waiting.insert(Next(goal: m.goal, fix: fix), at: 0); sub = "Next: \(m.goal.cut(44))" } else { begin(m.goal, quick: false, fix: fix) }          // another program's goal is just being stopped
@@ -895,11 +896,12 @@ import TerpCore
         if history.count > 500 { history.removeLast(history.count - 500) }
         store.save("history", history)
         overlay.rest()
-        if o.status != .stopped, o.aloud || o.voice != nil {
-            speakResult(o.voice ?? o.say, by: o.usedModel ? tongue : .en)
+        var speech: UUID?
+        if !instead, o.status != .stopped, o.aloud || o.voice != nil {
+            speech = speakResult(o.voice ?? o.say, by: o.usedModel ? tongue : .en)
         }
         let left = Turns.left(waiting, o.status, chain: chain, corrected: instead); waiting = left.waits; late += left.lost
-        past = (goal, o, mending, Date())
+        past = (goal, o, mending, Date(), speech)
         if let m = fixing, instead, let i = waiting.firstIndex(where: { $0.goal == m.goal }) { waiting[i].fix = Slips.fix(goal, steps: o.steps, granted: o.granted, over: isOver(o), exact: m.exact, before: mending) }
         fixing = nil; instead = false
         if let place { after(place) }                       // last, so that a "stop" in it has the last word
@@ -1139,10 +1141,11 @@ import TerpCore
     private func tell(_ text: String, bad: Bool = false, aloud: Bool = true) { failed = bad; put(text); if aloud { speak(text) } }
     /// Preserve the spoken result without masking a second request with our echo.
     /// Approval prompts never go through this queue.
-    private func speakResult(_ text: String, by who: Tongue) {
-        guard !halting, !dismissedWakeJob, !locked, prefs.speaks, !quiet else { return }
-        if woken, wakeReplies.hold(text, by: who, call: round, listening: wakeInput) { return }
+    private func speakResult(_ text: String, by who: Tongue) -> UUID? {
+        guard !text.isEmpty, !halting, !dismissedWakeJob, !locked, prefs.speaks, !quiet else { return nil }
+        if woken, wakeReplies.hold(text, by: who, call: round, listening: wakeInput) { return wakeReplies.last }
         speak(text, by: who)
+        return nil
     }
     /// Terp's own lines are English, and an English voice reads them. What a brain wrote is in the language of the user.
     private func speak(_ t: String, by who: Tongue = .en) { if prefs.speaks && !quiet { voice.say(t, voice: prefs.voice, who, speed: prefs.voiceSpeed) } }

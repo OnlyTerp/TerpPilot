@@ -535,6 +535,25 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
         let again = replies.take(call: 1, listening: false)
         #expect(again.isEmpty && !e.accept(current))
     }
+    @Test func correctingAWakeReadingDropsOnlyTheReplacedAnswer() throws {
+        var replies = WakeReplies()
+        _ = replies.hold("Previous answer", by: .en, call: 1, listening: true)
+        let previous = replies.last
+        _ = replies.hold("Old selection", by: .en, call: 1, listening: true)
+        let reading = try #require(replies.last)
+        replies.withdraw(nil)
+        replies.withdraw(previous)
+        #expect(replies.last == reading)
+        let replacement = try #require(Slips.merged("No, open Music instead", into: "read this to me"))
+        #expect(replacement.goal.lowercased().contains("music"))
+        replies.withdraw(reading)
+        _ = replies.hold("Opened Music", by: .en, call: 1, listening: false)
+        replies.withdraw(reading)
+        let said = replies.take(call: 1, listening: false)
+        #expect(said.map { $0.text } == ["Previous answer", "Opened Music"])
+        #expect(replies.last == nil)
+    }
+
     @Test func deferredWakeSpeechStaysInOrderAndEndsWithItsCall() {
         var replies = WakeReplies()
         let immediate = replies.hold("now", by: .en, call: 1, listening: false)
