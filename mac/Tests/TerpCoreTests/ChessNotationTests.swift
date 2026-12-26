@@ -35,6 +35,34 @@ import Testing
         #expect(board([], rows: cells).notation == ["1.e4 e5", "2.Nf3 Nc6"])
     }
 
+    @Test func longAccessibilityScoreMustAgreeWithEveryImageRow() {
+        let moves = ["e4 e5", "Nf3 Nc6", "Bb5 a6", "Ba4 Nf6", "O-O Be7", "Re1 b5",
+                     "Bb3 d6", "c3 O-O", "h3 Nb8", "d4 Nbd7", "c4 c6", "cxb5 axb5",
+                     "Nc3 Bb7", "Bg5 b4", "Nb1 h6", "Bh4 c5", "dxe5 Nxe4", "Bxe7 Qxe7",
+                     "exd6 Qf6", "Nbd2 Nxd6"]
+        let turns = moves.enumerated().map { "\($0.offset + 1).\($0.element)" }
+        let label = turns.joined(separator: " ")
+        func ax(_ text: String) -> Row {
+            Row(id: 1, kind: .text, label: text, frame: line("").at)
+        }
+        #expect(label.utf8.count > 160)
+        let grouped = board([], rows: [ax(label)])
+        #expect(grouped.notation == turns)
+        #expect(grouped.recordedPly == 40)
+        #expect(board(turns, rows: [ax(label)]).notation == turns)
+        var conflicting = turns
+        conflicting[2] = "3.Bc4 a6"
+        #expect(board(conflicting, rows: [ax(label)]).notation.isEmpty)
+
+        // Even complete OCR cannot rescue a damaged or mixed local score.
+        for invalid in [label + " private chat", label + " 21.", label + " 21.Nxe5…",
+                        label + " 22.Qe2#", label + " 21...Qe2#", "1." + String(repeating: "x", count: 170),
+                        label + String(repeating: " ", count: 8192) + "21.Nxe5"] {
+            #expect(board(turns, rows: [ax(invalid)]).notation.isEmpty)
+            #expect(board([], rows: [ax(invalid)]).recordedPly == 0)
+        }
+    }
+
     @Test func aPreviousGameCannotSupplyMissingMoves() {
         let previous = ["Previous game", "1.d4 d5 2.c4 e6"]
         #expect(board([], side: previous).notation.isEmpty)

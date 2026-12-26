@@ -1072,12 +1072,18 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         for request in ["Play chess and take a turn whenever the opponent moves",
                         "Play chess. Make a move every time it's my turn.",
                         "Play a full game of chess. Whenever the opponent moves, take a turn.",
-                        "Play chess and take a turn whenever the opponent moves until checkmate."] {
+                        "Play chess and take a turn whenever the opponent moves until checkmate.",
+                        "Play chess and take a turn whenever the opponent moves, then tell me who won",
+                        "Play chess as White and make a move every time it's my turn. Report the score when I get back.",
+                        "Play a game of chess. Whenever the opponent moves, take a turn. Show me the winner."] {
             #expect(ChessMatch.requested(request, in: nil))
         }
         for request in ["Play chess and take a turn when the opponent moves",
                         "Play chess and make a move whenever it is my turn, but stop after three turns.",
                         "Play chess and take a turn whenever the opponent moves until I return.",
+                        "Play chess and take a turn whenever the opponent moves, then tell me who won, but stop after three turns.",
+                        "Play chess and take a turn whenever the opponent moves until I return. Tell me who won.",
+                        "Play chess and take a turn whenever the opponent moves, but ask me first. Tell me who won.",
                         "Play chess and take a turn whenever the opponent moves, but ask me first."] {
             #expect(!ChessMatch.requested(request, in: nil))
         }

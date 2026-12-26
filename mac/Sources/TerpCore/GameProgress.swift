@@ -77,7 +77,7 @@ enum ChessMatch {
     private static let whenTurn = #"(?:(?:whenever|(?:each|every) time) (?:(?:the|my|your|our) opponent moves|it(?:['’]s| is) (?:my|your|our) turn))"#
     private static let playTurn = #"(?:take a turn|make a move)"#
     private static let recurringTurn = Rule(#"(?:(?:can|could|would) you )?(?:please )?((?:finish|win|continue(?: playing)?|keep playing|play(?: out)?) "# +
-        #"(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new) )*(?:chess|lichess|game)(?: of chess| game)?(?: for me)?)"# +
+        #"(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new) )*(?:chess|lichess|game)(?: of chess| game)?(?: for me)?(?: as (?:white|black))?)"# +
         #"(?:[.!?,;:] (?:and )?| and )(?:please )?(?:\#(playTurn) \#(whenTurn)|\#(whenTurn),? \#(playTurn))"# +
         #"( (?:until|till) (?:\#(ownerStop)|\#(gameEnd)))?[.!?]?"#, .caseInsensitive)
     // Scope a condition to its own action, e.g. “castle only if it is safe”.
@@ -344,7 +344,9 @@ enum ChessMatch {
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         guard !requiresApproval(goal, in: s) else { return false }
-        let repeated = recurringTurn.full(goal.flat)
+        // A result request has its own timing. Only remove complete report
+        // clauses so that a move limit or a handoff still blocks autoplay.
+        let repeated = recurringTurn.full(report.replace(goal.flat, "").flat)
         let request = analyze(repeated.map { ($0[1] ?? "") + ($0[2] ?? "") } ?? goal), line = request.command
         guard !request.singleMove, !returnLimit.has(line), !noPlay.has(line), !coaching.has(line) else { return false }
         let instruction = notALimit.replace(line, " ")
@@ -486,23 +488,34 @@ enum ChessMatch {
         // Keep only numbered SAN. An unreadable row leaves a hole, even at the end.
         private var history: [(slot: Slot, pairs: [Rule.Match])] = []
         private static let numbered = Rule(#"^[0-9]{1,4}\..+"#)
+        // A single AX label can hold the whole score. Check the entire line
+        // before its final move can count as progress or identify a mate.
+        private static func historyPly(_ rows: [Rule.Match]) -> Int? {
+            var last: Int?
+            for row in rows {
+                guard let number = row[1].flatMap({ Int($0) }), (1...256).contains(number),
+                      row[2] == nil || row[4] == nil else { return nil }
+                let first = 2 * number - (row[2] == nil ? 1 : 0)
+                if let last, first != last + 1 { return nil }
+                last = first + (row[4] == nil ? 0 : 1)
+            }
+            return last
+        }
+
         var notation: [String] {
             guard historyColumn != nil else { return [] }
             var moves: [Int: String] = [:]
             for line in history {
                 guard !line.pairs.isEmpty else { return [] }
-                var next: Int?
                 for row in line.pairs {
                     guard let number = row[1].flatMap({ Int($0) }), (1...256).contains(number),
                           row[2] == nil || row[4] == nil else { return [] }
                     var ply = 2 * number - (row[2] == nil ? 1 : 0)
-                    guard next == nil || next == ply else { return [] }
                     for case let move? in [row[3], row[4]] {
                         if let duplicate = moves[ply], duplicate != move { return [] }
                         moves[ply] = move
                         ply += 1
                     }
-                    next = ply
                 }
             }
             // Deduplicate agreeing OCR and AX readings. Never fill a gap with
@@ -614,11 +627,14 @@ enum ChessMatch {
 
         private mutating func read(_ raw: String, at slot: Slot) {
             guard !raw.isEmpty else { return }
-            if raw.utf8.count > 160 {
+            // Keep the small status limit. Only numbered histories get more
+            // room, and an oversized one invalidates advice instead of being cut.
+            if raw.utf8.count > 8192 {
                 if Self.numbered.has(String(raw.prefix(16)).flat) { history.append((slot, [])) }
                 return
             }
             let line = raw.flat
+            guard raw.utf8.count <= 160 || Self.numbered.has(line) else { return }
             if opponent.full(line) != nil { turns.append((slot, false, nil)) }
             if ours.full(line) != nil { turns.append((slot, true, nil)) }
             if let colour = colourTurn.full(line)?[1]?.lowercased() {
@@ -629,18 +645,16 @@ enum ChessMatch {
             }
             if line.first?.isNumber == true {
                 let rows = pair.all(line)
-                if let last = rows.last, let n = last[1].flatMap({ Int($0) }), n > 0,
-                   rows.compactMap({ $0[0] }).joined(separator: " ") == line {
+                if let last = rows.last, let ply = Self.historyPly(rows),
+                   rows.compactMap({ $0[0] }).joined(separator: " ") == line,
+                   !line.dropLast().contains("#") {
                     history.append((slot, rows))
-                    let ply = 2 * n - (last[2] == nil && last[4] == nil ? 1 : 0)
                     let notation = (last[0] ?? line).replacingOccurrences(of: ". ", with: ".")
                     records.append((ply, notation, slot))
                     // Quote only a numbered line of text, never a guess assembled from buttons.
-                    if notation.hasSuffix("#"), line.filter({ $0 == "#" }).count == 1,
-                       last[2] == nil || last[4] == nil,
-                       let san = notation.split(whereSeparator: { $0 == "." || $0 == " " }).last {
+                    if notation.hasSuffix("#"), let san = last[4] ?? last[3] {
                         let dots = ply.isMultiple(of: 2) ? "..." : "."
-                        mates.append((ply, "\(n)\(dots)\(san)", slot))
+                        mates.append((ply, "\((ply + 1) / 2)\(dots)\(san)", slot))
                     }
                 } else if Self.numbered.has(line) && Self.indexCell.full(line) == nil {
                     history.append((slot, []))
