@@ -265,9 +265,16 @@ public final class WebBrain: Brain, @unchecked Sendable {
                 }
                 return fields
             }
-            let reason = error["message"] ?? root["detail"] ?? (root["error"] as? String)
-            guard reason == nil || reason is String else { return [] }
-            message = reason as? String ?? ""
+            // A code and parameter may be the entire diagnosis. Keep missing
+            // text absent instead of boxing an optional String in Any.
+            let reasons = ["message", "detail", "error"].compactMap { error[$0] }
+            guard reasons.count <= 1 else { return [] }
+            if let reason = reasons.first {
+                guard let text = reason as? String else { return [] }
+                message = text
+            } else {
+                message = ""
+            }
             // Some servers name only the rejected value in the message. Bind it
             // to the explicit option and this attempt's exact, case-sensitive value.
             if let match = rejectedValue.full(message), let quote = match[1], let value = match[2] {
