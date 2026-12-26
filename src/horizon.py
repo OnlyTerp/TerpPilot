@@ -398,10 +398,10 @@ def batch_target(masked, original, action, known=(), cancelling=False):
     if literal := QUOTED.match(original, start, end):
         # A closing quote ends the name, even when the following line
         # could make a longer name that appears elsewhere in the request.
-        return literal[0][1:-1].strip()
+        return re.sub(r"\r\n?|\n", " ", literal[0][1:-1]).strip()
 
     def read(stop):
-        return QUOTED.sub(lambda m: m[0][1:-1], original[start:stop]).strip()
+        return QUOTED.sub(lambda m: re.sub(r"\r\n?|\n", " ", m[0][1:-1]), original[start:stop]).strip()
 
     breaks = list(re.finditer(r"\r\n?|\n", where[1]))
     boundary = end
@@ -440,6 +440,7 @@ def requested_batch(goal, original, action, unit, title, reported):
     visible target. A source quantity is not itself a job."""
     modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
     jobs, cancelled = [], set()
+    wrapped = {}
     heading = batch_name(title)
     amounts = list(re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I))
     # A later, unbroken reference can disambiguate a name such as
@@ -456,18 +457,35 @@ def requested_batch(goal, original, action, unit, title, reported):
         negative = re.search(r"\b(?:not|never|don't)\s+$", before, re.I)
         # Resolve the name before comparing quantities. A wrong count on
         # "Scene B" must never redirect cancellation to a job named "Scene".
-        name = batch_target(after, original[amount.end():], action, names, bool(negative))
+        known = names.union(*wrapped.values()) if negative else names
+        name = batch_target(after, original[amount.end():], action, known, bool(negative))
         if name:
             names.add(batch_name(name))
         if negative:
             # A restriction on hidden layers does not cancel a numbered job.
-            revoked = [j for j in jobs if j[0] == count and (not name or batch_name(name) == batch_name(j[1]))]
+            key = batch_name(name)
+            revoked = [j for j in jobs if j[0] == count and (not name or key == batch_name(j[1]))]
+            # When an unfamiliar instruction follows a wrapped name, the
+            # only evidence of the boundary may be the cancellation itself.
+            # Prefer a complete active name, even with a different count.
+            if key and not any(batch_name(target) == key for _, target in jobs):
+                for job in jobs:
+                    size, target = job
+                    if size != count or key not in wrapped.get(target, ()):
+                        continue
+                    if not re.search(r"(?<!\w)" + re.escape(batch_name(target)) + r"(?!\w)", heading):
+                        revoked.append(job)
+                        cancelled.add(name)
             cancelled.update(j[1] for j in revoked if j[1])
             jobs = [j for j in jobs if j not in revoked]
             continue
         correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
         if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
             jobs.pop()
+        # An unquoted line ending is a possible boundary, not evidence
+        # that a new positive request belongs to a shorter, earlier job.
+        if "\n" in name or "\r" in name:
+            wrapped[name] = {batch_name(name[:b.start()]) for b in re.finditer(r"\r\n?|\n", name)}
         jobs.append((count, name))
     if not jobs:
         return None, ""
