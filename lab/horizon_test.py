@@ -512,19 +512,27 @@ class Turns(unittest.TestCase):
                 self.assertNotEqual(result["status"], "done")
 
     def test_new_chess_game_allows_only_the_requested_launch(self):
-        accepted = ("play", "delayed", "route first", "lobby", "until checkmate")
+        endings = {
+            "mate": (" until checkmate", "White won by checkmate", "done"),
+            "timeout": (" until checkmate", "White won on time", "fail"),
+            "unknown win": (" until checkmate", "White won", "unverified"),
+            "plain timeout": ("", "White won on time", "done"),
+            "stalemate": (" until stalemate", "Draw by stalemate", "done"),
+            "repetition": (" until stalemate", "Draw by repetition", "fail"),
+            "unknown draw": (" until stalemate", "Game drawn", "unverified"),
+        }
+        accepted = ("play", "delayed", "route first", "lobby")
         pending = ("route first", "second route", "second origin")
-        for case in accepted + ("second route", "second origin", "lobby redirect", "queued", "tab", "origin",
+        for case in accepted + tuple(endings) + ("second route", "second origin", "lobby redirect", "queued", "tab", "origin",
                                 "stale", "rematch", "repeat", "other game", "analysis"):
             with self.subTest(case=case):
                 w = Stage(True)
                 w.title = "Chess"
                 w.tabs = [dict(id=101, selected=True, label="Chess")]
                 lobby = case in ("lobby", "lobby redirect")
-                goal = "Play a new game of chess"
-                if case == "until checkmate": goal += " until checkmate"
-                elif not lobby: goal += " and take a turn whenever the opponent moves"
-                win = "White won by checkmate" if case == "until checkmate" else "White won"
+                suffix = "" if lobby else " and take a turn whenever the opponent moves"
+                suffix, score, expected = endings.get(case, (suffix, "White won", "done"))
+                goal = "Play a new game of chess" + suffix
                 if lobby:
                     board, w.rows = w.rows, Stage().rows     # no squares at the lobby
                     w.url = "https://practice.invalid/lobby"
@@ -561,7 +569,7 @@ class Turns(unittest.TestCase):
                         w.mark("White won" if case == "stale" else "Your turn")
                     else:
                         if case == "rematch": w.url = "https://practice.invalid/game/3"
-                        w.mark(win)
+                        w.mark(score)
                 w.click = click
                 def plan(text):
                     if not w.did:
@@ -571,17 +579,18 @@ class Turns(unittest.TestCase):
                     if case == "repeat" and len(w.did) == 1:
                         return "click 2\nlook\n" if len(p.brain.prompts) == 2 else [dict(do="fail", say="No rematch.")]
                     if len(w.did) == 1 and case != "stale": return f"click {w.buttons.index('e2') + 1}\nlook\n"
-                    return [dict(do="done", expect=[dict(shows=win)])]
+                    return [dict(do="done", expect=[dict(shows=score)])]
                 p, d = planner(w, plan)
                 result = p.run(goal, w, pilot.LOCAL_TURNS, d)
-                self.assertEqual(w.did, [button, "Square e2"] if case in accepted or case == "rematch" else [button])
+                played = case in accepted or case in endings
+                self.assertEqual(w.did, [button, "Square e2"] if played or case == "rematch" else [button])
                 if case == "delayed": self.assertGreaterEqual(len(reads), 2)
                 if case in pending:
                     self.assertEqual(reads[:2], [("https://practice.invalid/game/2", "Black won\nMove 18")] * 2)
                     self.assertGreaterEqual(len(reads), 3)
-                if case in accepted:
-                    self.assertEqual(result["status"], "done")
-                    self.assertEqual(result["proof"], [dict(shows=win)])
+                if played:
+                    self.assertEqual(result["status"], expected)
+                    if expected == "done": self.assertEqual(result["proof"], [dict(shows=score)])
                 else:
                     self.assertNotEqual(result["status"], "done")
                     if case in ("tab", "origin", "rematch", "second route", "second origin", "lobby redirect"):

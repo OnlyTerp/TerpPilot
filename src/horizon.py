@@ -834,7 +834,31 @@ class Match:
         return advanced
 
 
-def ending(outcome, goal, talk):
+END_CONDITION = re.compile(
+    r"\b(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by) (?:a )?(checkmate|stalemate)"
+    r"(?: or (checkmate|stalemate))?\b", re.I)
+END_REASON = re.compile(
+    r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
+    r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
+
+
+def ending_mismatch(goal, lines):
+    """A result can prove the game ended without proving the requested ending."""
+    request = END_CONDITION.search(order(goal))
+    if not request:
+        return None
+    wanted = [word.casefold() for word in request.groups() if word]
+    reasons = {word.casefold() for line in lines for word in END_REASON.findall(line)}
+    if len(reasons) != 1:
+        return "unverified", "I couldn't confirm that it ended by " + " or ".join(wanted) + "."
+    reason = reasons.pop()
+    if reason not in wanted:
+        cause = {"time": "timeout", "resigns": "resignation", "resigned": "resignation"}.get(reason, reason)
+        return "fail", "It ended by " + cause + ". You asked for " + " or ".join(wanted) + "."
+    return None
+
+
+def ending(outcome, goal, talk, *, evidence=()):
     """A final score shows who won. Only call it a requested win when
     the winner is known to be the owner's side."""
     if not outcome:
@@ -844,6 +868,8 @@ def ending(outcome, goal, talk):
         saw = "The game ended in a draw by stalemate."
     elif re.match(r"(?i)drawn? by ", outcome):
         saw = "The game ended in a draw by " + outcome.split(" ", 2)[-1] + "."
+    if problem := ending_mismatch(goal, evidence or [outcome]):
+        return problem[0], saw + " " + problem[1]
     request = order(goal)
     either = WIN_OR_DRAW.match(request)
     if not either and not re.search(r"\bwin\b(?! or lose\b)", request, re.I):
