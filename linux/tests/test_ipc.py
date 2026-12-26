@@ -6,7 +6,6 @@ import socket
 import stat
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -14,7 +13,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from terp import ipc  # noqa: E402
+from terp import guests, ipc  # noqa: E402
+from terp.app import Next  # noqa: E402
 from terp.core import Outcome  # noqa: E402
 from terp.run import Desk  # noqa: E402
 
@@ -172,9 +172,12 @@ class App:
     def cancel(self, n): self.cancelled.append(n)
     def request(self, text, source="you", told=None, done=None, **more):
         self.did.append((text, source))
+        self.last = Next(text, source=source, told=told, done=done, **more)
         if done and text != "for ever":
-            told("step", dict(text="Did it", ok=True))
+            if told:
+                told("step", dict(text="Did it", ok=True))
             done(Outcome("done", "Done"))
+        return self.last
 
 
 class Peer:
@@ -224,14 +227,52 @@ def test_do_never_answers():
     assert len(a.did) == 1
 
 
-def test_a_question_is_not_for_everybody():
+@pytest.mark.parametrize("agents", [False, True])
+def test_a_question_is_not_for_everybody(agents):
     """It may hold a whole message that is about to be sent."""
-    a = App(agents=False)
+    a = App(agents=agents)
     a.s.update(phase="holding", question="Send “see you at 7” to Ada?")
     d = Desk(a)
     assert "see you" in d.handle(dict(cmd="status"), YOU, nobody)["state"]["question"]
     got = d.handle(dict(cmd="status"), SCRIPT, nobody)["state"]
     assert got["phase"] == "holding" and got["question"] == ""
+    if agents:
+        assert d.handle(dict(cmd="status", agent=True), YOU, nobody)["state"] == dict(phase="holding", busy=False)
+
+
+def test_nonwait_early_completion_is_not_registered_again(monkeypatch):
+    a = App(agents=True)
+    d, notes = Desk(a), []
+    monkeypatch.setattr(guests, "note", lambda who, program, verb, o: notes.append((who, verb, o.status)))
+    assert d.handle(dict(cmd="do", text="open Files", source="codex"), SCRIPT, nobody)["ok"]
+    assert not d.theirs and notes == [("codex", "do", "done")]
+    a.settings["agents"] = False
+    d.changed({"agents"})
+    assert not a.cancelled
+    assert d.handle(dict(cmd="do", text="open Files"), YOU, nobody)["ok"]
+    assert a.did[-1] == ("open Files", "you") and len(notes) == 1
+
+
+def test_nonwait_revoke_while_posting_cannot_come_back(monkeypatch):
+    a = App(agents=True)
+    d, notes, job = Desk(a), [], object()
+    callbacks = {}
+
+    def request(text, **more):
+        callbacks.update(more)
+        a.settings["agents"] = False
+        d.changed({"agents"})
+        a.settings["agents"] = True
+        return job
+
+    monkeypatch.setattr(a, "request", request)
+    monkeypatch.setattr(guests, "note", lambda who, program, verb, o: notes.append(o.status))
+    d.handle(dict(cmd="do", text="open Files"), SCRIPT, nobody)
+    assert a.cancelled == [job] and not d.theirs
+    assert callbacks["enter"](None).status == "declined"
+    callbacks["done"](Outcome("stopped"))
+    callbacks["done"](Outcome("done"))
+    assert notes == ["stopped"]
 
 
 def test_other_programs_need_leave():
@@ -249,11 +290,10 @@ def test_other_programs_need_leave():
 def test_whoever_asked_is_gone():
     a = App()
     d = Desk(a)
-    d.app.cancel = lambda n: a.cancelled.append(1)
-    threading.Timer(12, os._exit, (3,)).cancel()
     began = time.monotonic()
     got = d.handle(dict(cmd="do", text="for ever", wait=True), YOU, lambda m: False)
-    assert a.cancelled == [1] and got["outcome"]["status"] == "stopped" and time.monotonic() - began < 8
+    assert a.cancelled == [a.last] and a.last.goal == "for ever"
+    assert got["outcome"]["status"] == "stopped" and time.monotonic() - began < 8
 
 
 # ---- MCP ----

@@ -12,7 +12,7 @@ import time
 from typing import Any, Callable
 
 from . import __version__, guests, ipc
-from .app import Assistant, sentence
+from .app import Assistant, Next, sentence
 from .core import Outcome, Trouble, cut, flat
 
 log = logging.getLogger("terp")
@@ -25,14 +25,18 @@ class Desk:
 
     def __init__(self, app: Assistant, window: Callable[[], bool] = lambda: False):
         self.app, self.window, self.seen = app, window, 0.0
-        self.guests, self.theirs = guests.Guests(), []              # what other agents were let do, and their jobs that go on now
+        self.guests = guests.Guests()
+        self.theirs: set[Next] = set()
+        self._jobs = threading.Lock()
         if hear := getattr(app.settings, "on_change", None):
             hear(self.changed)
 
     def changed(self, names: set[str]) -> None:
         if "agents" in names and not self.app.settings.get("agents"):               # switched off: everybody is locked out at once
-            self.guests.forget()
-            for n in list(self.theirs):
+            with self._jobs:
+                self.guests = guests.Guests()                       # an answer still in flight cannot grant access again
+                pending = tuple(self.theirs)
+            for n in pending:
                 self.app.cancel(n)
 
     def allowed(self, peer: ipc.Peer) -> bool:
@@ -49,7 +53,7 @@ class Desk:
             s = a.state()
             if m.get("agent"):
                 return dict(ok=True, version=__version__, state=dict(phase=s["phase"], busy=s["busy"]))
-            return dict(ok=True, version=__version__, pid=os.getpid(), state={k: s[k] for k in SHOWN} | ({} if self.allowed(peer) else dict(question="")), parts=dict(a.parts.told(), window="yes" if self.window() else "no"),
+            return dict(ok=True, version=__version__, pid=os.getpid(), state={k: s[k] for k in SHOWN} | ({} if peer.by_hand() else dict(question="")), parts=dict(a.parts.told(), window="yes" if self.window() else "no"),
                         took=a.parts.took, problems=[dict(part=p, why=sentence(w)) for p, w in list(a.parts.problems.items())])
         if cmd == "talk":
             a.toggle()
@@ -119,18 +123,61 @@ class Desk:
         more: dict[str, Any] = {}
         if not hand:                                        # whatever it says about itself: only the user's own hand needs no letting in
             who, program, key = self.known(m, peer)
+            group = self.guests
             try:
-                self.guests.guest(key)
+                group.guest(key)
             except Trouble as e:
                 return dict(ok=False, error=sentence(e))
-            source, more = who, dict(enter=self.guests.enter(who, program))
+            source, more = who, dict(group=group, program=program)
         if not m.get("wait"):
-            self.app.request(text, source=source, **more)
+            if hand:
+                self.app.request(text, source=source)
+            else:
+                self._request(text, source, done=lambda o: guests.note(who, program, "do", o), **more)
             return dict(ok=True)
         o = self.follow(text, source, tell, **more)
         if more:
             guests.note(who, program, "do", o)
         return dict(ok=o.status in ("done", "answer"), outcome=dict(status=o.status, say=o.say, steps=o.steps, ms=o.ms, used_model=o.used_model))
+
+    def _request(self, text: str, source: str, done: Callable[[Outcome], None], group: guests.Guests | None = None, program: str = "", **more: Any) -> Next | None:
+        """Keep a guest's job until it actually ends, even when the caller does not wait."""
+        if group is None:
+            return self.app.request(text, source=source, done=done, **more)
+        enter = group.enter(source, program)
+        finished, n = False, None
+
+        def revoked() -> bool:
+            return group is not self.guests or not self.app.settings.get("agents")
+
+        def admitted(p: Any) -> Outcome | None:
+            if revoked():
+                return Outcome("declined", OFF, aloud=False)
+            result = enter(p)
+            return Outcome("declined", OFF, aloud=False) if revoked() else result
+
+        def finish(o: Outcome) -> None:
+            nonlocal finished
+            with self._jobs:
+                if finished:
+                    return
+                finished = True
+                if n is not None:
+                    self.theirs.discard(n)
+            done(o)
+
+        if revoked():
+            done(Outcome("declined", OFF, aloud=False))
+            return None
+        n = self.app.request(text, source=source, done=finish, enter=admitted, **more)
+        with self._jobs:
+            if finished:                                          # the job can finish before request returns
+                return n
+            if not revoked():
+                self.theirs.add(n)
+                return n
+        self.app.cancel(n)                                        # switched off while request was posting the job
+        return n
 
     def follow(self, text: str, source: str, tell: Callable[[dict], bool], **more: Any) -> Outcome:
         """One request to its end, or until whoever asked is gone."""
@@ -142,18 +189,13 @@ class Desk:
         def done(o: Outcome) -> None:
             got.append(o)
             over.set()
-        n = self.app.request(text, source=source, told=told, done=done, **more)
-        if source != "you":
-            self.theirs.append(n)
-        try:
-            while not over.wait(1):
-                if not tell(dict(event="still")):               # whoever asked is gone
+        n = self._request(text, source, told=told, done=done, **more)
+        while not over.wait(1):
+            if not tell(dict(event="still")):               # whoever asked is gone
+                if n is not None:
                     self.app.cancel(n)
-                    over.wait(5)
-                    break
-        finally:
-            if source != "you":
-                self.theirs.remove(n)
+                over.wait(5)
+                break
         return got[0] if got else Outcome("stopped", "Stopped")
 
     def known(self, m: dict, peer: ipc.Peer) -> tuple[str, str, str]:
@@ -167,12 +209,13 @@ class Desk:
         if not self.app.settings.get("agents"):
             return dict(ok=False, error=OFF)
         who, program, key = self.known(m, peer)
+        group = self.guests
         try:
             for k in ("window", "find", "shows", "gone", "name"):
                 if not isinstance(m.get(k), (str, int, type(None))) or len(str(m.get(k))) > 400:
                     raise Trouble(f"“{k}” has to be a short text")
             steps = guests.steps_of(m.get("steps")) if cmd == "act" else []
-            g = self.guests.guest(key)
+            g = group.guest(key)
         except Trouble as e:
             return dict(ok=False, status="error", error=sentence(e))
         if len(self.theirs) >= 8:
@@ -190,7 +233,7 @@ class Desk:
                 at.append(getattr(p.screen, "app", ""))
         where = f"“{cut(flat(window), 40)}”" if isinstance(window, str) and window.strip() and not window.isdigit() else "a window"
         does = f"looks at {where}" if cmd == "look" else f"checks {where}" if cmd == "check" else f"{len(steps)} step{'s' * (len(steps) > 1)} in {where}"
-        o = self.follow(does, who, tell, enter=self.guests.enter(who, program), work=work)
+        o = self.follow(does, who, tell, group=group, program=program, work=work)
         guests.note(who, program, cmd, o, at[0] if at else "", [s.act for s in steps])
         return dict(ok=o.status in ("done", "answer"), **guests.answer(o))
 

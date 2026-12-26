@@ -90,5 +90,5 @@ You let a program in until TerpPilot ends. Switching "Let other agents use this 
 
 - A program that runs under your user can already do most things on your PC without TerpPilot. On X11 it can press the keys and read the screen itself. The switch and the questions keep a helpful agent within bounds, not a hostile program that you started.
 - TerpPilot looks up which program is asking, but what it calls itself is only shown as what it says. A program you let in can still be used by another one, and one that is built to deceive can fake its file.
-- A script that uses `terppilot do` without MCP needs the switch as well, but is not let in one by one.
+- Scripts using `terppilot do` need the switch and your permission, even without `--wait`. You can still type commands in your own terminal with the switch off.
 - `look` gives the program the text of your window, and what it does with that is up to the program. Most of them send it to their model.
