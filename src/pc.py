@@ -154,7 +154,7 @@ def later(host, text, still):
 def aside(path):
     """A file that makes no sense is kept beside the new one, in case he wants to repair it."""
     try:
-        path.replace(path.with_name(f"{path.stem}.unreadable{path.suffix}"))
+        return path.replace(path.with_name(f"{path.stem}.unreadable{path.suffix}"))
     except OSError:
         pass
 
@@ -562,15 +562,27 @@ class Timers:
         self.waits, self.ringing = waits, []        # waits: what has rung stays in ringing, and in the file, until he answers it
         self.unread = False                     # another program held the file at the start: nothing goes over it then, and Windows rings for what is in it
         try:
-            saved = json.loads((bytes_of(self.path, 30) or b"[]").decode("utf-8"))
-            rows = [when.sound(t) for t in saved]
-            self.listed = {self.name(t): [[float(x), str(day)] for x, day in raw["listed"]] for t, raw in zip(rows, saved) if raw.get("listed")}
-            self.list, self.ringing = self.at_home([t for t in rows if "rang" not in t and "left" not in t]), [t for t in rows if "rang" in t] if waits else []         # he can have travelled while this program was closed: that is known before anything rings
+            raw, rows, damaged = bytes_of(self.path, 30) or b"[]", [], False
+            kept = json.loads(raw.decode("utf-8"))
+            if not isinstance(kept, list):
+                raise ValueError("not a list of timers")
+            for t in kept:
+                try:
+                    row = when.sound(t)
+                    rows.append(row)
+                    if t.get("listed") and "rang" not in row and "left" not in row:
+                        self.listed[self.name(row)] = when.listing(t["listed"])        # bad metadata must not discard this alarm or shift the next one's dates
+                except (OSError, ValueError, TypeError, LookupError, AttributeError, OverflowError, StopIteration):
+                    damaged = True              # the other reminders still have to ring
+            self.list = self.at_home([t for t in rows if "rang" not in t and "left" not in t])       # he may have travelled while this program was closed
+            self.ringing = [t for t in rows if "rang" in t] if waits else []
             self.paused = [t for t in rows if "left" in t]
+            if damaged:
+                keep(self.path.with_name(f"{self.path.stem}.unreadable{self.path.suffix}"), raw)
         except Trouble:
             self.unread = True
-        except (OSError, ValueError, TypeError, KeyError, LookupError, AttributeError, OverflowError, StopIteration):
-            aside(self.path)
+        except (ValueError, RecursionError):
+            self.unread = not aside(self.path)
         self.poke, self.alarm, self.waker = k.CreateEventW(None, False, False, None), Alarm(), Alarm(True) if bell else None
         self.thread = threading.Thread(target=self.watch, daemon=True, name="timers")
         if not waits:                           # else whoever waits for answers starts it
@@ -607,8 +619,8 @@ class Timers:
             if old is not None and old not in self.all:
                 return None
             was, rest = (self.list, self.paused), [t for t in self.all if t != old]
-            while new and round(1000 * new["at"]) in {round(1000 * t["at"]) for t in rest}:
-                new = dict(new, at=new["at"] + .001)            # see apart
+            if new:
+                new, = self.apart([new], rest)
             rows = rest + ([new] if new else [])
             self.list, self.paused = [t for t in rows if "left" not in t], [t for t in rows if "left" in t]
             try:
@@ -634,13 +646,13 @@ class Timers:
             time.sleep(.02)
 
     @staticmethod
-    def apart(rows):
+    def apart(rows, kept=()):
         """Two at the same minute are a thousandth of a second apart, because Windows' list and the panel tell them apart by their moment."""
-        out, seen = [], set()
+        out, seen = [], {round(1000 * at) for t in kept for at in when.ahead(t)}
         for t in rows:
-            while round(1000 * t["at"]) in seen:
+            while seen.intersection(moments := [round(1000 * at) for at in when.ahead(t)]):       # a daily and a Friday alarm may first meet days from now
                 t = dict(t, at=t["at"] + .001)
-            seen.add(round(1000 * t["at"]))
+            seen.update(moments)
             out.append(t)
         return out
 
@@ -782,6 +794,8 @@ class Timers:
                     self.save()                 # first, so that a crash can never make it ring twice
                 left, loud = list(self.list), [t["rang"] + self.LONG for t in self.ringing if t.get("kind") == "alarm" and now - t["rang"] < self.LONG]
             for t in due:
+                if self.waits and t not in self.ringing:       # he answered both while the first one rang
+                    continue
                 try:
                     self.ring(t["what"], now - t["at"], *[t][:self.waits])
                 except Exception:               # the timers after this one still have to ring
