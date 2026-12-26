@@ -301,6 +301,15 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(!pending.waiting(at: at.addingTimeInterval(5)))
         }
     }
+    @Test func aReplacementActionDoesNotBorrowAnOldVerb() {
+        for request in ["Send the report to", "Please forward this to", "Save a copy to"] {
+            var pending = Words.Beginning()
+            #expect(pending.take("Open", listening: true) == nil)
+            #expect(pending.take(request, listening: true) == nil)
+            #expect(pending.take("Alex", listening: true) == request + " Alex")
+        }
+    }
+
     @Test func aConditionOrAnIndirectQuestionCanFinishTheRequest() {
         for (first, rest, full) in [
             ("Open Calendar and", "tell me if I'm not free", "Open Calendar and tell me if I'm not free"),
@@ -319,6 +328,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         for (first, next) in [
             ("Open Calendar and", "No, don’t open that."),
             ("Open Calendar and", "don’t open that."),
+            ("Open Calendar and tell me who is on call and", "What the heck is that?"),
+            ("Tell me who is on call and", "What the heck are you doing"),
             ("Tell me who is on call and", "When does their shift end?"),
             ("Tell me who is on call and", "When does their shift end"),
             ("Tell me who is on call and", "and when does their shift end?")
@@ -342,6 +353,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
     }
     @Test func aMissingRecipientOrVerbStillNeedsTheRest() {
         for (first, rest, full) in [
+            ("Show me the letter I wrote to", "Alex", "Show me the letter I wrote to Alex"),
+            ("Find the emails I have written to", "Dana", "Find the emails I have written to Dana"),
             ("Send X to", "Alex", "Send X to Alex"),
             ("Send this email to…", "Dana", "Send this email to Dana"),
             ("I subscribed to", "the newsletter", "I subscribed to the newsletter"),

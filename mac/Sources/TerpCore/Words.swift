@@ -126,8 +126,8 @@ public enum Words {
         #"(?:show|find|list|open|read|display|tell|give|bring up|pull up|go to|take me to)(?: me| us)? "# +
         #"(?:(?!(?:me|us|and|or|then|but|to)\b)[\w'-]+ ){1,8}"# +
         #"(?:i|you|we|they|he|she|it|this)(?:'(?:ve|re|m|s|d)| (?:have|has|had|am|is|are|was|were))?(?: been)?(?: just| recently| last)? "# +
-        #"(?:subscrib(?:e[sd]?|ing)|repl(?:y|ies|ied|ying)|(?:respond|listen|talk)(?:s|ed|ing)?|spoke|spoken|speaking|wrote|written|went|been|"# +
-        #"(?:belong|link|point)(?:s|ed)?|(?:sent|saved|moved|copied|forwarded) (?:it|them|this|that)) to"#
+        #"(?:subscrib(?:e[sd]?|ing)|repl(?:y|ies|ied|ying)|(?:respond|listen|talk)(?:s|ed|ing)?|spoke|spoken|speaking|went|been|"# +
+        #"(?:belong|link|point)(?:s|ed)?|(?:wrote|written|sent|saved|moved|copied|forwarded) (?:it|them|this|that)) to"#
     )
     /// A dangling "to" can also be a finished question or a refused infinitive.
     private static func unfinished(_ text: String) -> Bool {
@@ -185,17 +185,20 @@ public enum Words {
         if w.count == 1, t.count < 3, !tiny.contains(t), Int(t) == nil, t.allSatisfy({ $0.isASCII }) { return "I only caught “\(text.flat)”. Say it again?" }
         return nil
     }
-    private static let anew = Rule(#"^(?:(?:please|terp|no|okay|ok|hey|can you|could you) )*(?:open|launch|go|click|press|tap|hit|select|choose|pick|switch|type|write|search|look|find|show|tell|turn|set|put|add|delete|remove|move|drag|scroll|bring|close|quit|play|pause|stop|cancel|never ?mind|forget|what|who|where|when|why|how|yes|no|mute|read|undo|remind|remember)\b"#)
+    private static let anew = Rule(#"^(?:(?:please|terp|no|okay|ok|hey|can you|could you) )*(?:open|launch|go|click|press|tap|hit|select|choose|pick|switch|type|write|send|forward|reply|share|save|copy|email|message|text|call|invite|attach|upload|download|search|look|find|show|tell|turn|set|put|add|delete|remove|move|drag|scroll|bring|close|quit|play|pause|stop|cancel|never ?mind|forget|what|who|where|when|why|how|yes|no|mute|read|undo|remind|remember)\b"#)
     private static let restartsLeadIn = Rule(#"^(?:(?:please|terp ?pilot|terp|okay|ok|hey|actually|wait) )*(?:stop|cancel|never ?mind|forget|no|yes|(?:can|could|would|will|should) (?:you|we|i)|i(?:'d| would)? (?:want|need|like)|(?:how|what) about|what if|let's|let me)\b"#)
     private static func openEnding(_ text: String) -> Bool { unfinished(text) && stump(text) == "Go on?" }
     private static let asksForDetails = Rule(#"^(?:(?:please|also|then|just) )*(?:(?:tell|show) (?:me|us)|let (?:me|us) know|check|find out) (?:if|whether|when|where|what|which|who|why|how)\b"#)
     private static let questionSubject = Rule(#"^\w+ (?:i|we|you|he|she|it|they|my|our|your|his|her|its|their|the|this|that|these|those)\b"#)
+    // A question can have a few words before the inverted subject, as
+    // in “what on earth is that?” or “which of the files did you mean?”.
+    private static let inverted = Rule(#"\b(?:is|are|was|were|do|does|did|will|would|can|could|should|has|have|had) (?:i|we|you|he|she|it|they|this|that|these|those)\b"#)
     private static func startsOver(_ text: String, after first: String) -> Bool {
         let words = joined(text)
         if isStop(text) || isGoodbye(text) || restartsLeadIn.start(words) != nil || leadIn.full(text) != nil { return true }
         if asksFrom.start(words) != nil {
             // “Tell me who … and when their shift ends”, but “When does it end?” starts anew.
-            return !(first.hasSuffix(" and") && wantsWords(first) && questionSubject.has(words))
+            return !(first.hasSuffix(" and") && wantsWords(first) && questionSubject.has(words) && !inverted.has(words))
         }
         // A negative inside “tell me if I'm not free” is about the calendar.
         return verdict(text) != nil && !asksForDetails.has(words)
