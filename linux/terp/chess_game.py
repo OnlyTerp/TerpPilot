@@ -17,7 +17,7 @@ ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|e
                     r"|\b(?:and |but |then |, )on (?:" + MOVE + r"),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check)\b)")
 GIVE_BACK = r"(?:leave (?:the )?(?:rest|remainder|game|match|remaining moves?)(?: of (?:the |this )?(?:game|match))? (?:for|to) me|(?:hand|give|pass|turn) (?:it|the game|control)(?: back| over)? to me|(?:i(?:['’]ll| will)|let me) take it from here)"
 AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|hand control back)[.!]?$"
-                   r"|\b(?:stop|pause|halt|quit|hand (?:it|control) back|" + GIVE_BACK + r") (?:when|once|after|at|on) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!]|$|,? (?:and|but)\b)")
+                   r"|\b(?:stop|pause|halt|quit|hand (?:it|control) back|" + GIVE_BACK + r") (?:when|once|after|at|on) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!?]?$|,? (?:and|but|then)\b(?! [^.!?;]*\b(?:or|sooner|earlier|instead|if|unless|before|except|otherwise|when|once)\b))")
 OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
 # A mate-in-N challenge can omit the word "moves". Check it before
 # removing a request to continue until checkmate.
@@ -63,17 +63,23 @@ PART = re.compile(r"\b" + GIVE_BACK + r"\b|\b(?:(?:until|till|through|for|play|d
 
 
 RESTRICT_MOVES = re.compile(r"\b(?:(?:don['’]t|do not|never|not to) (?:make (?:a |any )?moves?|move|play|continue)|(?:avoid|stop) (?:making moves|playing|moving)) (?:unless|until|till|if|when|while|before)\b")
-WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or lose\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) (?:either )?win\b(?! or lose\b)|\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b)", re.I)
+WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or lose\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then) (?:either )?win\b(?! or lose\b)|\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b)", re.I)
 SIDE = re.compile(r"(?:^playing as (?=(?:white|black),? (?:please )?(?:play|finish|continue|win)\b)|\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as) )(white|black)\b", re.I)
 SPEAKER = re.compile(r"(?:\bi(?:['’]m| am| play)(?: playing)?(?: as)?|(?:^|[,;] )playing as) (white|black)\b", re.I)
 # Only an affirmative choice about this game can relax a requested win.
+# Limit the lead-in to the game, side and opponent. A description of
+# what the opponent was trained to do is not our objective.
 OUTCOME_LEAD = (
     r"^(?:(?:please|now|can you|could you|would you|will you|i want you to) )*"
     r"(?:(?:play(?: out)?|finish|continue(?: playing)?|keep playing) "
-    r"(?:(?!(?:no|not|never|don['’]t|win|draw|resign|let|allow|ask|tell|whether|if)\b)[\w'’-]+ ){0,18}"
-    r"(?:and |then |until (?:we |you |i )?|(?<=chess )to |(?<=game )to |(?<=match )to |(?<=play )to ))?(?:either )?"
+    r"(?:(?:a|the|my|this|our|whole|full|entire|online|current|new|game|match|of|on|chess|lichess) ){0,9}"
+    r"(?:(?:for me|(?:playing )?as (?:white|black)) ){0,2}"
+    r"(?:(?:against|versus|vs\.?) (?:(?!(?:to|and|then|for|until|as|if|or|don['’]t|not|never|who|that|trained|programmed|trying|wants?)\b)[\w'’-]+ ){1,5})?"
+    r"(?:(?:for me|(?:playing )?as (?:white|black)) ){0,2}"
+    r"(?:and (?:then )?|then |until (?:we |you |i )?|to ))?(?:either )?"
 )
-WIN_OR_DRAW = re.compile(OUTCOME_LEAD + r"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)|(?:draw|tie) or win)\b", re.I)
+WIN_GOAL = re.compile(OUTCOME_LEAD + r"win\b(?! or lose\b)", re.I)
+WIN_OR_DRAW = re.compile(OUTCOME_LEAD + r"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+))?|(?:draw|tie) or win)(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?[.!?]?$", re.I)
 RESIGN_ALLOWED = re.compile(OUTCOME_LEAD + r"win or resign(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?[.!]?$", re.I)
 DRAW_ALLOWED = re.compile(r"(?:^|[.!?;] )(?:either )?(?:a )?(?:win or (?:a )?(?:draw|tie)|(?:draw|tie) or (?:a )?win) (?:is|are) (?:fine|okay|ok|acceptable)(?: (?:with|for) (?:me|us))?[.!]?$", re.I)
 DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$")
@@ -84,16 +90,18 @@ WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:
 def win_shown(goal: str, result: str) -> bool:
     """A fresh result can prove the match ended without proving we won."""
     goal = flat(goal).casefold()
-    either = DRAW_ALLOWED.search(goal) or WIN_OR_DRAW.search(flat(goal.replace(",", " ")))
-    may_resign = RESIGN_ALLOWED.search(flat(goal.replace(",", " ")))
+    choice = flat(goal.replace(",", " "))
+    draw = WIN_OR_DRAW.match(choice)
+    may_resign = RESIGN_ALLOWED.match(choice)
     if may_resign and result in ("you resigned", "you have resigned", "you resign"):
         return True
     if WON.match(result):
         return True
-    if either:
+    if draw or DRAW_ALLOWED.search(goal):
         if DRAW.fullmatch(result):
-            return True
-    elif not may_resign and not WANTS_WIN.search(goal):
+            reason = draw and draw[1]
+            return not reason or result == "draw by " + reason or result == reason == "stalemate"
+    elif not may_resign and not WIN_GOAL.match(choice) and not WANTS_WIN.search(goal):
         return True
     goal = re.sub(r"\b(?:when (?:the |this )?(?:chess )?(?:game|match) (?:starts|begins) again|next time|(?:in |for |on |during |when )?(?:the |a |our )?(?:rematch|next (?:chess )?(?:game|match)))\b[^.!?;]*", " ", goal)
     opponent = OPPOSING.search(goal)
