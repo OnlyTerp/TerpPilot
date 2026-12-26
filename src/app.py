@@ -2842,18 +2842,22 @@ class Session:
 
     def at_work(self):
         """Is there anything that a typed stop, or Escape twice, could end?"""
-        return bool(self.standing or self.active or self.pending or self.part() or self.trying or self.his_part() or not self.jobs.empty() or self.waiting() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy() or self.dwelling())
+        return bool(self.standing or self.active or self.pending or self.part() or self.trying or self.his_part() or not self.jobs.empty() or self.waiting() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy() or self.dwelling() or self.summing())
 
     def running(self, text):
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down,
         and a request that has not begun yet: the one before it is done, but for the last word about it."""
         plain = words.is_stop(text) or words.stops_all(text)
-        return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting() or plain and (self.routine() or not self.terppilot.roll.on and
+        return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting() or plain and (self.routine() or self.summing() or not self.terppilot.roll.on and
                     (not self.jobs.empty() or extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy() or self.dwelling())))
 
     def dwelling(self):
         """Does a resting mouse click by itself? A plain stop ends that too, also when nothing else runs."""
         return bool(getattr(getattr(self.host, "addons", {}).get("dwell"), "on", None))
+
+    def summing(self):
+        """What went on in his chats is being read, and he has not heard it yet."""
+        return bool(door.ask(self.host, "agents", "summing"))
 
     def routine(self):
         """A routine is going on, perhaps in a step that only waits: then nothing else shows that there is something to stop."""
@@ -2893,6 +2897,8 @@ class Session:
                 self.piece = ("", 0.0)          # what he says after Stop is not the rest of that sentence
             self.terppilot.halted = True
             watch, self.standing = self.standing, None
+        if not quiet:
+            door.ask(self.host, "agents", "letgo")      # what is only being put together for him to hear. Before the rest, which can take a moment
         if watch and not self.active and not quiet and not lined:
             self.push(t="result", status="stopped", text="Stopped watching.", ms=0)
         self.unasked()
@@ -3181,17 +3187,30 @@ class Session:
         news, call = dict(text=text, at=time.perf_counter(), of=of), self.call
         self.news.append(news)
 
+        digest = "digest" in of.get("conv", {})
+        epoch = self.epoch if digest else None
+
+        def stale():
+            return (of["heard"] or self.call != call or self.state != "live" or self.mode
+                    or digest and self.epoch != epoch or time.perf_counter() - news["at"] > 60)
+
+        def busy():
+            return self.active or self.pending or self.speaking or self.ears.talking or not self.jobs.empty()
+
         def check(last=False):
-            if of["heard"] or self.call != call or self.state != "live" or self.mode or time.perf_counter() - news["at"] > 60:
-                self.news = [n for n in self.news if n is not news]
-            elif self.active or self.pending or self.speaking or self.ears.talking or not self.jobs.empty():
-                later(2, last)                  # not into the middle of something else
-            elif not last:
-                news["at"] = time.perf_counter()
-                self.speak(text)
-                later(8, True)
-            else:
-                self.news = [n for n in self.news if n is not news]
+            if not stale() and not last:
+                if busy():
+                    return later(2, last)
+                # A private source can disappear or change hands after
+                # the first attempt. Recheck before repeating any summary.
+                current = not digest or door.ask(self.host, "agents", "may_repeat_summary", of, wait=6)
+                if current and not stale():
+                    if busy():
+                        return later(2, last)
+                    news["at"] = time.perf_counter()
+                    self.speak(text)
+                    return later(8, True)
+            self.news = [n for n in self.news if n is not news]
 
         def later(wait, last):
             t = threading.Timer(wait, check, (last,))

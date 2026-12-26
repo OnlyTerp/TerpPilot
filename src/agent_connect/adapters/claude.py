@@ -24,7 +24,7 @@ import uuid
 from typing import List, Optional
 
 from .. import procs
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, NotOpen, frame_text, parse_frame, receipt_for,
+from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, NotOpen, frame_text, parse_frame, receipt_for,
                     rest_state, strip_frame)
 
 _TAIL_BYTES = 1_500_000
@@ -75,7 +75,7 @@ def _tail_lines(path: str, max_bytes: int = _TAIL_BYTES) -> List[str]:
     lines = data.split("\n")            # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are
     if size > max_bytes and lines:
         lines = lines[1:]  # first line may be partial
-    return lines
+    return History(lines, clipped=size > max_bytes)
 
 
 class ClaudeAdapter(Adapter):
@@ -195,6 +195,8 @@ class ClaudeAdapter(Adapter):
         try:
             with open(conv["_regfile"], encoding="utf-8") as fh:
                 reg = json.load(fh)
+            if (reg.get("sessionId") or str(conv["_pid"])) != conv["id"]:
+                raise ConnectError("claude: that session changed")
             reg["_pid"] = conv["_pid"]
             return reg
         except (OSError, ValueError) as e:
@@ -208,10 +210,13 @@ class ClaudeAdapter(Adapter):
         if not os.path.isfile(path):
             raise ConnectError(f"claude: transcript missing: {path}")
         out: List[dict] = []
-        for line in _tail_lines(path, tail):
+        lines = _tail_lines(path, tail)
+        clipped = getattr(lines, "clipped", False)
+        for line in lines:
             try:
                 d = json.loads(line)
             except ValueError:
+                clipped |= bool(line.strip())
                 continue
             t = d.get("type")
             if t == "user":
@@ -259,7 +264,7 @@ class ClaudeAdapter(Adapter):
                     text = (text + "  " if text else "") + "(" + ", ".join(tools) + ")"
                 out.append({"role": role, "text": text, "at": d.get("timestamp") or "",
                             "sender": None})
-        return out[-last:]
+        return History(out[-last:], clipped=clipped or 0 < last < len(out))
 
     def _mine(self, conv: dict, receipt: dict, msgs: Optional[List[dict]] = None):
         """The pictures and long outputs of its work can push our message out of the part that is read. Once it is through, all is read that came since we sent it."""
