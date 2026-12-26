@@ -578,14 +578,14 @@ class Desktop:
             return min(near, key=lambda k: (len(more(k)), sum(map(len, more(k))), [-int(x) for x in k.split() if x.isdecimal()]))
         if own := next((k for k in fair if want not in SHARED and want == plain(program_of(apps[k]))), None):        # a window layout only knows the program: devenv, idea64
             return own
-        return next(iter(difflib.get_close_matches(want, [k for k in fair if k[0] == want[0]], 1, .8)), None)         # Steam is not a misheard Teams
+        return next(iter(difflib.get_close_matches(want, [k for k in fair if k[0] == want[0] and words.same_numbers(want, k)], 1, .8)), None)         # Steam is not a misheard Teams
 
     @staticmethod
-    def starts(name, app, apps):
+    def starts(name, app, apps, want=""):
         """The program whose windows are this app's, or nothing where it is that of others too: a game that Steam starts is not Steam, and many a program is called launcher.exe. An entry that only gives its program something more, as "VLC (reset settings)" does, takes nothing from VLC itself."""
         prog, bare = program_of(app), lambda a: "--processstart" in str(a["launch_path"]).casefold() or str(a["launch_path"]).strip(' "').casefold().endswith(program_of(a))
-        path, kin = (lambda a: str(a["launch_path"]).replace('"', "").strip().casefold()), lambda k: [w for w in k.split() if not w.isdecimal()]        # of two versions either will do
-        same = [o for k, o in apps.items() if program_of(o) == prog and path(o) != path(app) and kin(k) != kin(name)]
+        path, kin = (lambda a: str(a["launch_path"]).replace('"', "").strip().casefold()), lambda k: [w for w in k.split() if not w.isdecimal()]        # either version will do unless he named one
+        same = [o for k, o in apps.items() if program_of(o) == prog and path(o) != path(app) and (kin(k) != kin(name) or not words.same_numbers(want, k))]
         return "" if any(not bare(app) or bare(o) for o in same) else plain(prog)
 
     @staticmethod
@@ -660,7 +660,7 @@ class Desktop:
             if not near:
                 raise Stop(f"no installed app is called {name!r}")
             app = apps[near]
-        there, starts = self.windows(), self.starts(near, app, apps)
+        there, starts = self.windows(), self.starts(near, app, apps, want)
         go_on()                                 # the list of apps can take seconds
         if up := [x for x in there if self.of_app(x, near, app, starts) and (not native.LATE.search(x["title"]) or native.LATE.search(near))]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
             return self.front_of(up[0])

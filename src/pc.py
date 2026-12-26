@@ -727,22 +727,25 @@ class Timers:
     def set_for(self, name):
         """Those that were set for so long: "the 10 minute timer", "the 10 minute pasta timer"."""
         seconds, more = when.length(name) or (None, ())
-        return [t for t in self.all if seconds and t.get("long") == seconds and set(more) - ANY_TIMER <= set(words.clean(t["what"]))]
+        label = " ".join(x for x in more if x not in ANY_TIMER)
+        return [t for t in self.all if seconds and t.get("long") == seconds and when.matches_name(t, label)]
 
-    def cancel(self, what, sure=lambda t: True):
+    def cancel(self, what, sure=None):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
             rows = self.all
             text = str(what).casefold().strip()
-            hit = [t for t in rows if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in rows if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in rows if when.called(t, " ".join(words.clean(text)))]
+            partial = [t for t in rows if text in t["what"].casefold() and words.same_numbers(text, t["what"])]
+            hit = [t for t in rows if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in partial if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in rows if when.called(t, " ".join(words.clean(text)))]
             named = set() if hit else set(words.clean(text)) - ANY_TIMER
-            hit = hit or [t for t in rows if text in t["what"].casefold()] or (rows if len(rows) == 1 and ("alarm" not in str(what).casefold() or rows[0].get("kind") == "alarm") else [])
+            hit = hit or partial or (rows if len(rows) == 1 and ("alarm" not in text or rows[0].get("kind") == "alarm") else [])
             if len(hit) != 1 and len(long := [t for t in self.set_for(text) if t.get("kind") != "alarm" or "timer" not in text]) == 1:
                 hit, named = long, set()
             if len(hit) != 1:
                 raise Trouble("I could not tell which timer you mean" if rows else "no timer is running")
-        other = named and not named & set(words.clean(hit[0]["what"])) and not (hit[0]["what"] in ("Timer", "Reminder") and A_LENGTH.search(str(what)))
-        if (when.often(hit[0]) or other) and not sure(hit[0]):
+        label = hit[0]["what"]
+        other = named and (not named & set(words.clean(label)) or not words.same_numbers(" ".join(words.numbers(text)), " ".join(words.numbers(label)))) and not (label in ("Timer", "Reminder") and A_LENGTH.search(text))
+        if (when.often(hit[0]) or other) and (sure is None or not sure(hit[0])):
             raise Trouble("he wants to keep it")
         if not self.drop(hit[0]):
             raise Trouble("it has rung already")

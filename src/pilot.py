@@ -2447,6 +2447,9 @@ class TerpPilot:
             now = time.perf_counter()
             busy = bool(missing) and now - begun < 10 and bool(getattr(window, "busy", bool)() or lost and native.u.IsHungAppWindow(window.at["window_id"]))         # a command in a terminal takes its time, and so does an app that answers nobody while it saves
             if press:
+                if page and not self.guest and press.wrong_thread(window):
+                    press.arrived(window, False)
+                    return expect
                 there = page and not self.guest and press.sent(window)      # then what an AI writes about an error is its answer
                 self.no, busy = press.complaint(window, "alert" if there else ""), busy or press.busy(window)
                 press.idle = not press.moved(window)
@@ -2455,10 +2458,14 @@ class TerpPilot:
                 sent = page and not lost and not self.guest and press.arrived(window, there)       # another program gets one answer, and nothing after it: there it waits as long as it can
                 right = [] if busy and not sent or lost else [x for x in expect if press.meant(x, window, self.goal)]
                 missing, press.right = [x for x in missing if x not in right], bool(right)
+                if not missing and press.chat and not self.guest and press.unconfirmed(window):
+                    missing, press.right = expect, False
                 busy = (busy or bool(press.since)) and (not sent or busy and bool(missing))         # what is to come with the answer needs its time
                 if right and not missing:
                     return missing
-            if not missing and not (press and (press.old and (press.idle or busy or press.stays(window)) or not self.guest and (busy or press.since) and not press.answered and any(press.clears(x) for x in expect))):
+            if not missing and not (press and (press.old and (press.idle or busy or press.stays(window)) or
+                                               not self.guest and not press.answered and (busy or press.since or page and press.sends() and now - begun < press.GRACE)
+                                               and any(press.clears(x) for x in expect))):
                 return missing
             self.check()
             if busy:
@@ -2826,6 +2833,8 @@ class TerpPilot:
             self.open = status == "ask"
             if (status == "done" or status == "answer" and saves.KEPT.search(say)) and (kept := self.unsaved(extra.get("proof"))):
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
+            if status == "done" and not self.guest and (press := self.pressed) and press.unconfirmed(self.window):
+                status, say = "unproven", f"I {press.did} {press.name}, and nothing shows whether it worked."       # ten seconds up is no receipt
             total = time.perf_counter() - start - self.waited
             self.lap("proof")
             undo.finished(self)
@@ -4122,7 +4131,8 @@ class TerpPilot:
         A quick brain reads a small window sooner than anybody could notice, so it gets that whole, and a large one as well when something went wrong after it was told changes."""
         last, cut, slow = self.shown, getattr(self.brain, "cut", 0), getattr(self.brain, "slow", False)
         may = (not (doubt and len(now) < 5000) if slow else len(now) >= LARGE) if may is None else may        # what went wrong is found sooner in the whole of it than in what changed
-        may = may and last and last[:2] == (self.brain, cut) and self.sent - last[2] < AGAIN
+        may = may and last and last[0] is self.brain and self.sent - last[2] < AGAIN
+        may = may and (last[1] == cut or slow and last[5] is not None and last[1] < cut <= last[5])      # only older questions went, not the one with the whole window
         less = may and (slow or last[4] < PARTS and not (doubt and last[4]) and self.sent < 1.5 * self.brain.long) and changes(last[3], now) or None         # long: Claude Code sums up a very long talk by itself, and then the window is gone from it
         self.telling = self.brain, cut, last[2] if less else self.sent + len(now), now, last[4] + (last[3] != now) if less else 0, last[5] if less else None
         return less

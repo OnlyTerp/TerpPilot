@@ -64,6 +64,10 @@ def words_():
     check("in Discord, chat is Discord's", known.quick("say gg in chat", Fake(app="Discord.exe")) is None and known.quick("say gg in my twitch chat", Fake(app="Discord.exe")))
     front = lambda title: Fake(app="chrome.exe", at=dict(title=title)); check("and in a browser, by its title", known.quick("say gg in chat", front("#general | Discord - Google Chrome")) is None and known.quick("read me chat", front("ChatGPT")) is None and known.quick("say gg in chat", front("terptest - Chat - Twitch")))
     for url, mine, chat in PLACES: check(f"address {url[8:70]}", (onair.key(url), onair.talks(url)) == (mine, chat), (onair.key(url), onair.talks(url)))
+    check("the category for version 2.2", onair.fit("version 2.2", ["Version 2.3", "Version 22"]) is None and onair.fit("version 2.2", ["Version 2.3", "Version 2.2 Online"]) == "Version 2.2 Online")
+    side = Fake(body=[], steady=lambda: side, set=lambda *a: side.body.append(dict(id=1, role="ListItem", label="Version 2.3", selected=False)), named=lambda row: row["label"], click=lambda row: side.body.clear())
+    o.check, o.stands = lambda: None, lambda *a: True
+    check("even when the site offers that one category alone", refuses("which category", lambda: o.pick(side, {}, "Version 2.2", onair.SITES["twitch"])) and side.body)
     games = ["Counter-Strike 2", "Counter-Strike", "Counter-Strike: Source", "VALORANT", "Just Chatting", "Games + Demos"]
     for want, name in (("counter strike 2", "Counter-Strike 2"), ("valorant", "VALORANT"), ("chatting", "Just Chatting"), ("counter-strike", "Counter-Strike"), ("strike", None), ("Tetris", None), ("", None), ("games and demos", None)): check(f"category {want!r}: {name}", onair.fit(want, games) == name, onair.fit(want, games))
     rows = [("ada", "hello there"), ("bob", "long first", "line", "goes on here"), ("cy", "nice", "<Kappa>"), ("ada", "hello there")]; want = [("ada", "hello there"), ("bob", "long first line goes on here"), ("cy", "nice Kappa"), ("ada", "hello there")]

@@ -67,11 +67,26 @@ def once(s, names=lambda: ["Kubek"]):
     return s.end()
 
 
+def while_opening(s):
+    usual, names = s.open, ["Marlo"]
+    async def slow():
+        await asyncio.sleep(.1)
+        names.clear()                    # he went to a private window
+        return await usual()
+    s.open = slow
+    try:
+        seen.clear(); once(s, lambda: [*scribe.OWN, *names])
+        check("the window became private while the line was opening", seen[0][:2] == ("hints", list(scribe.OWN)), seen[:1])
+    finally:
+        s.open = usual
+
+
 got = scribe.hints(["MARLO - KUBEK", "Marlo - River's End", page.Typed("my private note"), "someone@example.com", "sk-ant-api03-" + "a" * 40, "4111 1111 1111 1111", "https://x.com/abc", "Marlo", "a sentence that is much too long to be a name of anything"])
 check("hints", got == ["TerpPilot", "Terp", "Marlo", "Kubek", "River's End"], got)
 many = scribe.hints([f"Song number {chr(65 + i // 26)}{chr(97 + i % 26)}{'xyz' * 3}" for i in range(400)]); check("never more than they take", len(many) <= 100 and sum(map(len, many)) <= 1000, (len(many), sum(map(len, many))))
 s = new(); check("his words", once(s) == "Click Kubek.", f"{1000 * s.took:.0f} ms"); check("the hints come before the sound", [x[0] for x in seen] == ["open", "hints", "sound"] and seen[1][1:] == (["Kubek"], 0)); check("all of the sound", seen[2][1] == 30 * 512 * 2)
 seen.clear(); once(s); check("the same line, the same hints are not told twice", [x[0] for x in seen] == ["sound"])
+while_opening(s)
 seen.clear(); once(s, lambda: time.sleep(.15) or ["Marlo"]); check("a slow page is waited for", seen[0][:2] == ("hints", ["Marlo"]) and seen[0][2] == 0)
 seen.clear(); once(s, lambda: time.sleep(2) or ["Wrong"]); check("a very slow page: no hints rather than old ones", seen[0][:2] == ("hints", ["TerpPilot", "Terp"]), seen[:1])
 mode["text"] = "(laughs) Open YouTube."; check("noises are no words", once(s) == "Open YouTube.", s.failed); mode.pop("text")
@@ -151,7 +166,7 @@ page.modern, at, privacy.program = lambda hwnd: True, dict(names=["Kubek", "Chas
 page.labels = lambda hwnd, inside=False: at["names"] + ([] if inside else ["Account overview", "Money folder"])         # the browser around the page: another tab and a bookmark
 page.address = lambda hwnd: at["url"] if not at.get("next") else at["next"].pop(0)
 class Desk:
-    front, private, inside = 7, desktop.Desktop.private, desktop.Desktop.inside
+    front, shy, inside = 7, desktop.Desktop.private, desktop.Desktop.inside
     def names(s, front): return page.labels(front)
 def named(far=True, **k):
     at.update(k); a = likely.Around(Desk()); a.far = far; a.look(); time.sleep(.05); got = a.hints(); at.pop("next", None); return got

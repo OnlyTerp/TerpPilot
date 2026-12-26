@@ -700,10 +700,14 @@ class Papers(Reader):
     def named(files, want):
         """The files he may mean by name: those whose names fit best, the newest first. Their folder counts a little."""
         best, has = {}, lambda names, word: any(x.startswith(root(word)) for x in names)
+        said = " ".join(want)
+        subject = [x for x in want if not x.isdigit()] if re.search(r"\d", said) else []
         for p in files:
+            if not words.same_numbers(said, stem(p), filename=True):
+                continue
             name, folder = tokens(stem(p)), tokens(os.path.basename(os.path.dirname(p)))
             n = sum(1 if has(name, y) else .4 if has(folder, y) else 0 for y in want)
-            if n >= 1:
+            if n >= 1 and (not subject or any(has(name + folder, x) for x in subject)):       # payroll 42 is not invoice 42
                 best.setdefault(round(n, 1), []).append(p)
         return sorted(best[max(best)], key=lambda p: -files[p].time) if best else []
 
@@ -774,7 +778,9 @@ class Papers(Reader):
             return found[at - 1]
         want = [x for x in tokens(name) if x not in KINDS and x not in VAGUE] or tokens(name)
         files = self.look_round(want, turn)
-        same = [p for p in files if name.casefold() in (os.path.basename(p).casefold(), stem(p).casefold())] or self.named(files, want) or list(dict.fromkeys(b.path for b in self.shelf.search(want, 20) if b.path in files))[:1]
+        same = [p for p in files if name.casefold() in (os.path.basename(p).casefold(), stem(p).casefold())] or self.named(files, want)
+        if not same and not re.search(r"\d", name):
+            same = list(dict.fromkeys(b.path for b in self.shelf.search(want, 20) if b.path in files))[:1]
         if not same:
             raise Trouble(f"I found no document like {name!r}")
         return self.single(same)

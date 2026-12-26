@@ -351,7 +351,8 @@ class Session:
         self.pictures, self.terppilot = 0, None
         self.host = Host(self).load()
         handless and self.host.note(f"{handless} Everything that needs no window works.")
-        self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()])      # a yes or a no is heard without any help
+        self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()],
+                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"))      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
         self.voice, up, broke, self.spare = speech.make(self.on_voice, push), {}, {}, spare.Spare(self)
@@ -777,10 +778,12 @@ class Session:
                     break
                 said = []
                 for x in p.read_bytes().splitlines():
-                    with contextlib.suppress(ValueError):       # the PC went off in the middle of a line
-                        said.append(json.loads(x))
-                if talk := [(dict(heard="user", said="assistant")[d["kind"]], d["text"][:300]) for d in said if d["kind"] in ("heard", "said") and d.get("text") and d["text"] != sent.SHUT]:
-                    return talk[-10:]
+                    with contextlib.suppress(ValueError, RecursionError):       # the PC went off in the middle of a line
+                        d = json.loads(x)
+                        if isinstance(d, dict) and d.get("kind") in ("heard", "said") and isinstance(d.get("text"), str) and d["text"] and d["text"] != sent.SHUT:
+                            said.append(("user" if d["kind"] == "heard" else "assistant", d["text"][:300]))
+                if said:
+                    return said[-10:]
         except OSError:
             pass
         return []
@@ -2765,6 +2768,8 @@ class Session:
             if yes and self.too_early(p, began, put):
                 return
             others = yes and (self.speakers.others() or self.live(p) or self.played(text))
+            if yes and not others:              # played() may have waited for what the PC was playing
+                others = self.speakers.others()
             if yes and (why := access.doubt(asked, began, others)):
                 p["doubts"] = p.get("doubts", 0) + 1
                 return self.speak(why) if p["doubts"] < 4 else None
@@ -2808,6 +2813,9 @@ class Session:
         label = re.sub(r"^(?:Press|Answer) |[\"\u201c\u201d]", "", re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0])         # not what is written in the message
         asked, said = {card.get("does"), effects.DOES.get(effects.effect(label))}, effects.effect(text)
         drops, sends = effects.DOES["delete"], {effects.DOES["send"], effects.DOES["post"]}
+        # "Envoie-le" only answers a question about sending, even when the button says "Delete" in another language.
+        if tongue.wants("yes_send", text) and not sends & asked or tongue.wants("yes_delete", text) and drops not in asked:
+            return True
         gives = bool(asked & (sends | {effects.DOES["buy"]})) or re.match(r"(?i)(?:post|submit|reply|tweet|comment|share|transfer)\b", label)         # "Post" alone has no kind of its own
         return said == "delete" and bool(gives) and drops not in asked or said in ("send", "post") and drops in asked and not sends & asked
 

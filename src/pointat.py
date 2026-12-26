@@ -1088,28 +1088,58 @@ class Pointat:
 
     def redraw(self, plan, one):
         """Our own drawings: gone, somewhere else, or of another size."""
-        draw, m, all_, gone = self.host.addons["draw"], one.ours, [t.ours for t in plan.what], plan.act in ("delete", "close")
-        if any(x not in draw.made for x in all_):
+        draw = self.host.addons["draw"]
+        with draw.lock:
+            return self.change_drawing(draw, plan, one)
+
+    def change_drawing(self, draw, plan, one):
+        m, all_, gone = one.ours, [t.ours for t in plan.what], plan.act in ("delete", "close")
+        screens = {s["id"]: s for s in draw.screens()}
+        if any(x["screen"] not in screens or not any(x is item for item in draw.made) for x in all_):
             raise Trouble("that drawing is gone already")
-        olds = [dict(x) for x in all_]
+        # Keep both the original dimensions and the live screen object that follows a monitor through a renumbering.
+        olds = [(dict(x), dict(screens[x["screen"]]), screens[x["screen"]]) for x in all_]
+
+        def show(x, old):
+            if old is not None and x["screen"] != old:
+                self.host.push(t="draw", op="gone", screen=old, ids=[x["id"]])
+            if x["screen"] != old:
+                self.host.shell("show-overlay", screen=x["screen"])
+            draw.shows(x)
 
         def again():
-            if not gone and any(x not in draw.made for x in all_):         # wiped away since: put up again, nothing would know of it, and nothing could take it off
-                raise undo.Gone("That drawing is gone already.")
-            for x, was in zip(all_, olds):
+            with draw.lock:
+                draw.screens()
+                if not gone and any(not any(x is item for item in draw.made) for x in all_):
+                    raise undo.Gone("That drawing is gone already.")
+                for x, (was, before, now) in zip(all_, olds):
+                    old = None if gone else x["screen"]
+                    x.clear()
+                    x.update(was)
+                    draw.fit([x], before, now)
+                    if gone:
+                        draw.made.append(x)
+                    show(x, old)
                 if gone:
-                    draw.made.append(x)
-                x.clear()
-                x.update(was)
-                draw.shows(x)
+                    draw.tell()
         if gone:
             draw.drop(all_)
         else:
             x0, y0, x1, y1 = scene.box_of_all(m["parts"])
             k = dict(bigger=1.3, smaller=1 / 1.3).get(plan.act, 1)
-            dx, dy = (plan.to.point[0] - one.point[0], plan.to.point[1] - one.point[1]) if plan.act == "put" else ((x0 + x1) / 2 * (1 - k), (y0 + y1) / 2 * (1 - k))
+            old = m["screen"]
+            if plan.act == "put":
+                src = screens[old]
+                to = draw.over([plan.to.point * 2])
+                if not to:
+                    raise Trouble("that place is not on a screen any more")
+                # Mouse positions are on the desktop, drawings start at the corner of their own screen.
+                dx, dy = (plan.to.point[i] - one.point[i] + src[a] - to[a] for i, a in enumerate(("x", "y")))
+                m["screen"] = to["id"]
+            else:
+                dx, dy = (x0 + x1) / 2 * (1 - k), (y0 + y1) / 2 * (1 - k)
             m.update(parts=[scene.moved(p, k, dx, dy) for p in m["parts"]], glue=None if plan.act == "put" else m["glue"])
-            draw.shows(m)
+            show(m, old)
         undo.note(self.host, "drawing", "Put my drawing back as it was.", again)
         return ("Took it away." if len(all_) == 1 else f"Took {len(all_)} of them away.") if gone else dict(put="Moved it.", bigger="It is bigger now.", smaller="It is smaller now.")[plan.act]
 

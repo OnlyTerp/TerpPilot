@@ -481,8 +481,10 @@ class Mailweb:
     @staticmethod
     def editor(window):
         """The box for a mail: the one with more than one line."""
-        boxes = [r for r in window.body if r["role"] in ("Edit", "ComboBox", "Document") and r["web"]]
-        return next((r for r in reversed(boxes) if r["role"] != "ComboBox" and not r.get("is_password") and window.lines(r)), None)
+        boxes = [r for r in window.body if r["role"] in ("Edit", "Document") and r["web"] and not r.get("is_password") and window.lines(r)]
+        if boxes and any(r["label"] == boxes[-1]["label"] for r in boxes[:-1]):       # Outlook's To can also have several lines
+            raise Trouble("more than one message box is open, so I cannot tell which one is for the reply")
+        return boxes[-1] if boxes else None
 
     def of_another(self, window, box):
         """Does this empty box belong to a mail to somebody else? A new mail has a line for its subject over it. In an answer there is none, or it says "Re:" and the subject of the open mail."""
@@ -491,8 +493,9 @@ class Mailweb:
         if not line or line["role"] != "Edit":
             return False
         about, name = re.match(r"\s*\w{1,7} ?[:\uff1a] ?(.*\S)", str(window.value_of(line) or "")), SUBJECT.match(window.title)
-        here = [name[1]] if name and site(window.url)[0] == "google" else [m["label"] for m in mails(window) if m["row"]["selected"]]
-        return not about or not any(flat(about[1]) in flat(x) for x in here)
+        if name and site(window.url)[0] == "google":          # the tab gives the whole subject, not just words from it
+            return not about or flat(about[1]) != flat(name[1])
+        return not about or not any(flat(about[1]) in flat(m["label"]) for m in mails(window) if m["row"]["selected"])
 
     def reply(self, step, window):
         text, asked = str(step.get("text") or "").replace("\r", "").strip(), False

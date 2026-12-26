@@ -2069,7 +2069,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         kind, where = str(step.get("kind") or ""), step.get("in")
         if not where and re.match(r"(?:screen ?)?recording|screen ?shot", kind) and self.files.places.get(name := "recordings" if "rec" in kind else "screenshots"):
             where = name                        # he means the folder these go to, not every video there is
-        want = "|".join(map(re.escape, tidy.wanted(step.get("words"))))         # right before what he looks for: his earlier sentences are in there as well
+        terms = tidy.wanted(step.get("words"))
+        want = "|".join(map(re.escape, terms))         # right before what he looks for: his earlier sentences are in there as well
         deep = bool(want and re.search(rf"\b(?:about|mention\w*|says?|talks?|words? in)\b(?:\W+\w+){{0,4}}?\W+(?:{want})", self.host.said or "", re.I))
         hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"))
         if not kind and not deep and step.get("words") and (not hits or self.files.how):        # no file is called that: perhaps a folder is
@@ -2078,8 +2079,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 hits, n, behind = dirs
             else:
                 self.files.how = guess
+        how = self.files.how
+        if hits and step.get("open") and not deep and re.search(r"\d", want):
+            def fits(row):
+                name = os.path.basename(row[0])
+                stem, ext = os.path.splitext(name)
+                return words.same_numbers(step["words"], stem if re.match(r"\.[a-zA-Z]", ext) and ext[1:].casefold() not in terms else name, filename=True)
+            hits = sorted(hits, key=fits, reverse=True)          # "invoice 42" may have found a newer invoice 142 too
+            if not fits(hits[0]):
+                how = "not all of your words fit"
         self.every, self.fresh = [p for p, *_ in hits], time.time()
-        self.found, how = self.every[:8], self.files.how
+        self.found = self.every[:8]
         late = f" I am still looking through {listed(os.path.basename(b) for b in behind)}." if behind else ""
         if not hits:
             raise Trouble(f"I found no {step.get('kind') or 'file'} like that in {step.get('in') or 'the usual folders'}" + (";" + late if late else "") + (f"; {how}" if how else ""))

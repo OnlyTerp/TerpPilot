@@ -4,6 +4,7 @@
 """
 import builtins, os, sys, tempfile, threading, time, types
 from pathlib import Path
+from unittest.mock import call, patch
 os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.mkdtemp()) / "setup.toml")
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import configure, parts
@@ -88,7 +89,7 @@ home = configure.local
 def go(*args, found=None, answer=()):
     answer, said, looked, real = list(answer), [], [], builtins.input
     configure.look = lambda brain=True, **k: looked.append(brain) or found
-    configure.local = lambda a: dict(use="local", model="m", address="http://127.0.0.1:1234/v1")
+    configure.local = lambda a, previous=None: dict(use="local", model="m", address="http://127.0.0.1:1234/v1")
     configure.print = lambda *a, **k: said.append(" ".join(map(str, a)))
     builtins.input, sys.argv = lambda q="": answer.pop(0), ["configure.py", *args]
     try:
@@ -176,6 +177,15 @@ old = '[brain]\nuse = "claude"\n'
 for args, what in ((("--address", "http://pc:8080"), "-Address"), (("--key", "GROQ_API_KEY"), "-Key"), (("--brain", "chatgpt", "--address", "x", "--key", "GROQ_API_KEY"), "-Address and -Key"), (("--brain", "local", "--key", "GROQ_API_KEY"), "-Key"), (("--yes", "--address", "http://pc:8080"), "-Address")):
     got = main(*args, had=old); check(f"{' '.join(args)}: what the brain cannot use is said, and nothing is written", got[0] == "STOP" and f"{what} ha" in got[2] and "-Brain api" in got[2] and ("-Brain local" in got[2]) == (what == "-Address") and parts.FILE.read_text("utf-8") == old, got)
 got = main("--address", "http://pc:8080", answer=["claude", "none"]); check("  one who chose the brain from the list goes on, and hears it too", got[3].get("brain") == dict(use="claude") and "-Address has no use with your Claude plan, so that is left out" in got[2], got)
+
+# A previous effort belongs to that model on that server. Exercise the real local() with only the probes replaced.
+here = "http://127.0.0.1:1234/v1"
+old = f'[brain]\nuse = "local"\naddress = "{here}"\nmodel = "m"\neffort = "high"\n'
+for address, model, keep in ((here, "m", True), (here, "other", False), ("http://127.0.0.1:8000/v1", "m", False)):
+    with patch.object(configure, "ollama", return_value=None), patch.object(configure, "loaded", return_value=None), patch.object(configure, "quick", return_value="low") as probe:
+        got = main("--brain", "local", "--voice", "none", "--yes", had=old, serves=lambda: [("Lab", address, [model])])
+    brain = got[3].get("brain", {})
+    check(f"effort for {model} at {address}", got[0] is None and brain.get("effort") == ("high" if keep else "low") and probe.call_args_list == ([] if keep else [call(address, model)]), got)
 
 print(f"{good}/{good + bad}")
 sys.stdout.flush(); os._exit(bad > 0)         # one pretend sign-in still hangs, on purpose

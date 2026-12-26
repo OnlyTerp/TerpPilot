@@ -65,6 +65,13 @@ CASES = [
     ("a-enter", "/chat/new?a", MSG, "key enter", f'shows "{MSG}"', True, 4.0, None),
     ("b-shows", "/chat/1?b", MSG, "click <Send>", f'shows "{MSG}"', True, 4.0, None),
     ("b-empty", "/chat/1?b", MSG, "click <Send>", '<Message> = ""', True, 4.0, None),
+    ("short-ok", "/chat/1?b", "OK", "click <Send>", "changed <Message>", True, 4.0, None),
+    ("short-returned", "/chat/1?d", "OK", "click <Send>", "changed <Message>", False, 8.0, "Failed to send message"),
+    ("short-queued", "/chat/1?queued", "OK", "click <Send>", "changed <Message>", None, 9.0, None),
+    ("ctrl-queued", "/chat/1?queued", MSG, "key ctrl+enter", "changed <Message>", None, 9.0, None),
+    ("ctrl-ok", "/chat/1?b", MSG, "key ctrl+enter", "changed <Message>", True, 4.0, None),
+    ("existing-queued", "/chat/1?queued", MSG, "click <Send>", "changed <Message>", None, 9.0, None),
+    ("existing-ok", "/chat/1?b", MSG, "click <Send>", "changed <Message>", True, 4.0, None),
     ("same-shows", "/chat/1?same", MSG, "click <Send>", f'shows "{MSG}"', True, 4.0, None),
     ("same-enter", "/chat/1?same", MSG, "key enter", '<Message> = ""', True, 4.0, None),
     ("think-shows", "/chat/1?think", MSG, "click <Send>", f'shows "{MSG}"', True, 4.0, None),
@@ -73,10 +80,11 @@ CASES = [
     ("s-shows", "/chat/1?s", MSG, "click <Send>", f'shows "{MSG}"', False, 8.0, "Failed to send message"),
     ("sok-shows", "/chat/1?sok", MSG, "click <Send>", f'shows "{MSG}"', True, 5.0, None),
     ("dopt-shows", "/chat/1?dopt", MSG, "click <Send>", f'shows "{MSG}"', False, 8.0, "Failed to send message"),
+    *((f"{x}-changed", f"/chat/1?{x}", MSG, "click <Send>", "changed <Message>", False, 8.0, "Failed to send message") for x in ("d", "dopt", "s")),
     ("e-fail", "/chat/1?e", DUP, "click <Send>", f'shows "{DUP}"', False, 8.0, "Could not send duplicate"),
     ("e-silent", "/chat/1?e2", DUP, "click <Send>", f'shows "{DUP}"', False, 8.0, "already held"),
     # as it always was: what says that it is busy gets its ten seconds
-    *((f"{x}-waits", f"/chat/1?{x}", MSG, f"click <{'Upload' if x == 'up' else 'Send'}>", f'shows "{MSG}"', None, 9.0, None) for x in ("off", "queue", "hold", "bare", "form", "up", "old", "side", "gone")),
+    *((f"{x}-waits", f"/chat/1?{x}", MSG, f"click <{'Upload' if x == 'up' else 'Send'}>", f'shows "{MSG}"', None, 9.0, None) for x in ("off", "queue", "queued", "uploading", "hold", "bare", "form", "up", "old", "side", "gone")),
     ("two-waits", "/chat/1?two", MSG, 'set <Subject> "Weekly agenda"\nclick <Send>', '<Message> = ""', None, 9.0, None),
     ("ready-waits", "/chat/1?ready", MSG, "click <Send>", 'shows "Results ready"', "ready", 5.5, None),
     # "Sent" is said early, so it is looked on, and what the chat takes back later is told
@@ -119,6 +127,10 @@ def main():
             try:
                 asked.clear(); pressed[0] = 0.0
                 brain.answers, brain.asked, brain.ids = [f'set <Message> "{msg}"\n{send_step}\ndone {expect} "Sent."'], [], {}
+                if name.startswith("existing-"):
+                    t.js(f'document.getElementById("box").value = "{msg}"')
+                    brain.answers = [f'{send_step}\ndone {expect} "Sent."']
+                if name == "e-silent": brain.answers *= 2       # the same check, and even the same message, again
                 L.guest = Other() if name.startswith("guest") else None
                 start = time.perf_counter()
                 r = L.run(f'Send "{msg}"', d.current(), 6, d, [])
@@ -131,7 +143,7 @@ def main():
                 once = s["presses"] == 1 and len(asked) == ("Send" in send_step or "enter" in send_step)         # to upload something, nobody is asked here
                 print(f"      {name:11} status={r['status']:10} press->done={took:5.2f}s total={r['total_ms']/1000:5.2f}s calls={r['calls']} asked={len(asked)} sent={len(s['sent'])} failed={s['failed']} | {r['say'][:90]}", flush=True)
                 if want_done is None:
-                    check(f"{name}: no hurry, it may not have arrived ({took:.2f}s)", took > max_s and once and not s["sent"], (r["status"], round(took, 2), asked, s))
+                    check(f"{name}: no hurry, it may not have arrived ({took:.2f}s)", took > max_s and once and not s["sent"] and r["status"] != "done", (r["status"], round(took, 2), asked, s))
                 elif want_done == "ready":
                     check(f"{name}: what is to come with the answer is waited for ({took:.2f}s)", r["status"] == "done" and took > max_s and r["calls"] == 1 and once, (r["status"], round(took, 2), r["calls"], s))
                 elif want_done == "late":

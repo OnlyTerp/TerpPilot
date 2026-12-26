@@ -71,6 +71,22 @@ def plain():
     t = P(); [H.papers.quick("what is the third one on the list in my browser and can you open it in a new tab for me", F(title="x")) for _ in range(500)]; each = 2 * (P() - t); check(f"no time lost on other words: {each:.3f} ms", lambda: each < .5)
     check("nothing is read before he asks", lambda: not (ROOT / "data/papers.db").exists() and not H.papers.reading)
 
+    for want, other in (("invoice 42", "Invoice 142"), ("invoice 42", "Invoice No. 142, issue 42"), ("order B13", "Order C13"), ("version 2.2", "Version 2.3"), ("budget 2025", "Budget 2026")):
+        names = {other + ".pdf": F(time=2)}
+        check(f"{want} is not {other}", lambda: not H.papers.named(names, papers.tokens(want)) and H.papers.named({**names, want + ".pdf": F(time=1)}, papers.tokens(want)) == [want + ".pdf"])
+
+    for suffix in (" 2025", "_2025", ", 2025"):
+        year = "Invoice 42" + suffix + ".pdf"
+        names = {p: F(time=1) for p in (year, "Invoice 142 2025.pdf", "Invoice 42.2025.pdf", "Invoice 42-2025.pdf")}
+        check(f"invoices filed by year: {year}", lambda: H.papers.named(names, papers.tokens("invoice 42")) == [year])
+    book = papers.Papers.__new__(papers.Papers)
+    book.look_round, book.shelf, book.single = lambda *a: {"Invoice 142.pdf": F(time=1)}, F(search=lambda *a: [F(path="Invoice 142.pdf")]), lambda paths: paths[0]
+    check("a search inside cannot bring the wrong invoice back by name", lambda: refuses(lambda: book.one("invoice 42", None, 0), "no document"))
+
+    names = {"Invoice 142.pdf": F(time=1), "Payroll 42.pdf": F(time=2)}
+    book.look_round, book.shelf.search = lambda *a: names, lambda *a: [F(path=p) for p in names]
+    check("the number alone does not make payroll an invoice", lambda: not book.named(names, ["invoice", "42"]) and refuses(lambda: book.one("invoice 42", None, 0), "no document"))
+
     # ---- every kind of file, with its places
     put("Documents/Lease 2024.pdf", pdf([["Lease of the flat"], [], ["Pets. One cat is allowed, dogs are not.", "The rent is 1,480 dollars."]]))
     made.docx(D / "Documents/Work contract.docx", [["# Holiday", "You have 28 days of paid holiday.", ("Bonus", "2,000 dollars")], ["# Notice", "Three months to the end of a quarter."]]); made.docx(D / "Documents/Club rules.docx", [["# Guests", "Guests pay seven dollars."]], broken=False)

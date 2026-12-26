@@ -397,6 +397,7 @@ class Weather:
     def answer(self, step, his):
         if his and step.get("town") == "":
             self.keep(town=None)
+            self.want = self.last = None
             return "Okay, I forgot your town."
         kept, want = self.kept(), {k: str(step[k]) for k in ("day", "about", "unit") if step.get(k)}
         name = " ".join(str(step.get("town") or step.get("place") or "").split())[:60]

@@ -1,4 +1,5 @@
 """What counts as a spoken yes, no or stop. Decided here, never by a model."""
+import datetime
 import difflib
 import functools
 import re
@@ -112,6 +113,73 @@ SMALL = {"a", "an", "the", "to", "is", "are", "am", "my", "me", "i", "i'm", "for
          "yeah", "no", "yes", "okay", "ok", "right", "here", "there", "now", "then", "about", "some", "s", "we", "we're", "going"}
 DIGITS = {w: str(n) for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 DIGITS |= {w: str(10 * n) for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+
+
+# A file may append a date after a space, comma or underscore. A dot
+# joining the year to the number still belongs to the identifier.
+_DATED = re.compile(r"(?<=\d)(?:\s+|,\s*|_)(\d{1,4})([-./ ])(\d{1,2})\2(\d{1,4})$")
+
+
+def numbered(text):
+    """The preceding word, the whole run of digits, attachment as in B13, and the original separators."""
+    out, before, end = [], "", -1
+    for m in re.finditer(r"([^\W\d_]+)|\d+(?:[\s.,:/_-]+\d+)*", str(text).casefold()):
+        if m[1]:
+            if not before or m[1] not in ("no", "number", "nr", "num"):    # Invoice No. 142 is still invoice 142
+                before, end = m[1], m.end()
+        else:
+            out.append((before, re.findall(r"\d+", m[0]), end == m.start(), m[0]))
+            before, end = "", -1
+    return out
+
+
+def _file_number(want, digits, raw, code):
+    # "Order B13 2025" and "Invoice 42 2025" can end with a filing year.
+    # Do not drop a dotted or hyphenated component or shorten a version.
+    if code and want == digits[:1] and re.fullmatch(r"\d+(?:\s+|,\s*|_)(?:19|20)\d{2}", raw):
+        return True
+    if want != digits[:-3] or not (date := _DATED.search(raw)):
+        return False
+    first, sep, middle, last = date.groups()
+    if len(first) == 4 and len(last) <= 2:
+        if sep == " " and len(want) > 1 and len(raw.split()) == len(digits):
+            return False  # punctuation is gone, so this could be a longer version
+        dates = [(first, middle, last)]
+    elif len(last) == 4 and len(first) <= 2 and sep != " ":
+        dates = [(last, middle, first), (last, first, middle)]
+    else:
+        return False
+    for year, month, day in dates:
+        try:
+            datetime.date(int(year), int(month), int(day))
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def same_numbers(want, text, *, filename=False):
+    """Do the numbers he said stand in it, whole and behind the same word? "Invoice 42" is "Invoice 42 of 2026", but neither "Invoice 142, issue 42" nor is version 2.2 version 2.3."""
+    need = numbered(want)
+    if not need:
+        return True
+    have = numbered(text)
+    for word, run, joined, _ in need:
+        near = [(r, raw) for w, r, _, raw in have if w == word] if word else []
+        if near:
+            # Punctuation may already be gone: "version 2 2" must not
+            # select "Version 2.2.1". Other numbered words are separate runs.
+            # A filing date can follow a document ID. It must never make
+            # a timer, tab, control or session with a longer ID eligible.
+            code = word in ("invoice", "order", "receipt") or joined and len(word) == 1
+            if not any(run == r or filename and _file_number(run, r, raw, code) for r, raw in near):
+                return False
+        elif joined or word and len(have) != 1:
+            return False                       # B13 is not C13. An unrelated issue number cannot stand in for the invoice.
+        elif not any((run == r and not attached) or (len(run) == 1 and run[0] in r[int(attached):]) for _, r, attached, _ in have):
+            # A misspelled word can still match, and "budget 2025" can be "Budget Q3 2025".
+            return False
+    return True
 
 
 def numbers(text):
@@ -890,7 +958,7 @@ def tail(text, n):
 
 
 # "Sure, why not", "yeah, no problem": there is a no in it, and it is none
-AGREES = re.compile(r"(?i)(?:^|[\s,.!]++)(?:why not|no (?:problem|worries)(?: at all)?)(?:[\s,]+(?:man|bro|dude|terp ?pilot|terp|thanks|thank you))?[\s.!?]*$")
+AGREES = re.compile(r"(?i)(?:^|[\s,.!]++)(?:(why not)|no (?:problem|worries)(?: at all)?)(?:[\s,]+(?:man|bro|dude|terp ?pilot|terp|thanks|thank you))?[\s.!?]*$")
 DOUBTS = re.compile(r"^(?:(?:um|uh|er|oh|hey|wait|what|well|okay|ok|so|and) )*(?:are )?you(?:'re)? (?:sure|send|delete|confirm)\b")       # "you sure?", and the word service leaves out the mark
 
 # Every word of these may stand in a yes, and together they are none, or a yes to something else. The question stays open, and he only has to say it again
@@ -938,7 +1006,7 @@ def drawn(word):
 
 def asks_back(text):
     """Is this a short question of his about ours: "you sure?", "send it?", "which one?"?"""
-    return len(clean(text)) < 7 and ("?" in text or bool(DOUBTS.match(" ".join(clean(text)))))
+    return len(clean(text)) < 7 and (bool(tongue.QUESTION.search(tongue.tidy(text))) or bool(DOUBTS.match(" ".join(clean(text)))))
 
 
 def verdict(text):
@@ -952,7 +1020,7 @@ def verdict(text):
     if DOUBTS.match(" ".join(clean(text))):
         rest = re.split(r"[.,;:!?\u2026\u2014]++\s+", text, maxsplit=1)[1:]
         return False if rest and verdict(rest[0]) is False else None          # "You sure? No!"
-    text = AGREES.sub("", tongue.spared(text))
+    text = AGREES.sub(lambda m: "?" if "?" in m[0] and not m[1] else "", tongue.spared(tongue.tidy(text)))          # "yes, no problem?" asks, "yes, why not?" agrees
     said = [w for w in clean(text) if w not in FILLER]
     if not said:
         return None
@@ -963,7 +1031,7 @@ def verdict(text):
         return False
     meant = re.sub(r"\band do it$", "do it", re.sub(r"\b(definitely|absolutely) so$", r"\1", re.sub(r"\bdo so$", "do it", " ".join(clean(text)))))          # "yes, and do it" asks for no more than was asked
     whole = " ".join(w for w in meant.split() if w not in ("uh", "um", "er", "oh", "well", "hey", "please", "man", "bro", "terp", "terppilot"))
-    if "?" in text or not WHOLE.match(meant) or NOT_QUITE.search(whole) or GOES_ON.search(whole) or SURE_IT.match(text):
+    if tongue.QUESTION.search(tongue.tidy(text)) or not WHOLE.match(meant) or NOT_QUITE.search(whole) or GOES_ON.search(whole) or SURE_IT.match(text):
         return None
     for n in (3, 2, 1):
         if " ".join(said[:n]) in YES and set(said[n:]) <= AFTER_YES:

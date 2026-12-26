@@ -199,10 +199,9 @@ class Scribe:
     async def send(self, p, names):
         ws = None
         try:
-            opening, hinting = asyncio.ensure_future(self.open()), asyncio.ensure_future(asyncio.to_thread(names))
-            ws = await opening
-            left = HOLD if not hinting.done() else 0
-            await asyncio.wait([hinting], timeout=left)
+            ws = await self.open()                 # he may go to a private window while the line opens
+            hinting = asyncio.ensure_future(asyncio.to_thread(names))
+            await asyncio.wait([hinting], timeout=HOLD)
             told = hinting.result() if hinting.done() and not hinting.exception() else list(OWN)       # none at all rather than those of another page
             if told != self.told:
                 await ws.send_json(dict(message_type="update_keyterms", keyterms=told))
