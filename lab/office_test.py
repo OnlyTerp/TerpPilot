@@ -123,14 +123,40 @@ def table(d, look=True):
     check("the amounts under a fixed sum must stay fixed too", lambda: refuses(lambda: d.cells(sort="Product"), says="S2") is True)
     d.cells(put=20, at="R3")
     before = d.formulas("Q2:S4")
-    if d.app(lambda a: a.app) == "Excel":      # make the stand-in move formulas verbatim
+    excel = d.app(lambda a: a.app) == "Excel"
+    if excel:
+        def mixed(a):
+            for r, unit in enumerate(("USD", "EUR", "GBP"), 2):
+                a.set(f"R{r}", "as", f'"{unit}"#,##0.00')
+            for k, v in dict(bold=True, italic=True, underline=2, color=0x224488, size=16, fill=0x22bbcc, align=-4152, wrap=True).items():
+                a.set("Q2", k, v)
+        d.app(mixed)
+        formats = lambda: d.app(lambda a: [[a.get(f"R{r}" if k == "as" else f"Q{r}", k) for k in a.LOOKS] for r in range(2, 5)])
+        original = formats()
         d.app(lambda a: setattr(a.sheet.Sort, "Translate", False))
         try:
             check("wrong share references roll the sort back", lambda: refuses(lambda: d.cells(sort="Product"), says="shares in column S") is True and d.formulas("Q2:S4") == before or d.formulas("Q2:S4"))
+            check("rollback restores each row's currency and looks", lambda: formats() == original or formats())
         finally:
             d.app(lambda a: setattr(a.sheet.Sort, "Translate", True))
     check("a fixed sum for every share allows sorting by name", lambda: d.cells(sort="Product") == "Sorted 3 rows by Product." and d.grid("Q2:S4") == [["Book", 20, .2], ["Ink", 30, .3], ["Pen", 50, .5]] or d.grid("Q1:S4"))
-    check("undo restores the original shares and amounts", lambda: d.undo() and d.formulas("Q2:S4") == before or d.formulas("Q2:S4")); d.cells(yes=True, delete="Q:S")
+    if excel:
+        check("sorting moved the currencies and looks with the amounts", lambda: formats() == original[1:] + original[:1] or formats())
+    check("undo restores the original shares and amounts", lambda: d.undo() and d.formulas("Q2:S4") == before or d.formulas("Q2:S4"))
+    if excel:
+        check("undo restores each row's currency and looks", lambda: formats() == original or formats())
+        d.cells(sort="Product")
+        d.app(lambda a: a.set("R2", "as", '"JPY"#,##0'))
+        changed = d.formulas("Q2:S4"), formats()
+        check("editing just the currency blocks undo of the entire sort", lambda: refuses(d.undo, says="cannot take that back") is True and (d.formulas("Q2:S4"), formats()) == changed)
+    d.cells(yes=True, delete="Q:S")
+    if excel:
+        d.cells(put=[["Rank", "Amount"]] + [[n, n] for n in range(401, 0, -1)], at="Q1")
+        d.app(lambda a: a.set("R2", "as", '"EUR"#,##0.00'))
+        check("an incomplete format snapshot stops a large sort before it starts", lambda: refuses(lambda: d.cells(sort="Rank"), says="formatting") is True and d.grid("Q2") == [[401]] and d.app(lambda a: a.get("R2", "as")) == '"EUR"#,##0.00')
+        d.app(lambda a: a.set("R2:R402", "as", '"EUR"#,##0.00'))
+        check("uniform columns in a large table can still move and go back", lambda: d.cells(sort="Rank") and d.grid("Q2") == [[1]] and d.undo() and d.grid("Q2") == [[401]])
+        d.cells(yes=True, delete="Q:R")
     check("the formula stands before what it gives", lambda: "=SUM(C2:C5) is 509.5" in d.around() or d.around()[:900])
     check('"sort by date" finds the header by its meaning or not at all', lambda: d.o.quick("sort by date", d.window) is None)
     check('"sort by bought": oldest first, header and total stay', lambda: d.say("sort by bought") and [r[0] for r in d.grid("A1:A5")] == ["Item", "Rug", "Desk", "Chair", "Lamp"] and d.formulas("C6") == [["=SUM(C2:C5)"]] or d.grid("A1:C6"), 400)

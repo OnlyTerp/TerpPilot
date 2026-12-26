@@ -435,10 +435,10 @@ check("one of the files is open in a program: no second copy of it, nothing olde
 S.terppilot.past = undo.Past()
 def far():                          # the same between two drives, where moving is copying and then deleting
     base = ROOT / "far"; shutil.rmtree(base, True); base.mkdir(parents=True); a, b, real = str(base / "two.txt"), str(base / "other drive.txt"), os.path.splitdrive; Path(a).write_text("two")
-    os.path.splitdrive = lambda p: ("X:", "") if p == b else real(p); pour, system.poured = system.poured, lambda x, y, stopped: shutil.copyfile(x, y); S.terppilot.past.busy = True
+    os.path.splitdrive = lambda p: ("X:", "") if p == b else real(p); S.terppilot.past.busy = True
     try: locked("two.txt", lambda: S.sys.carry(a, b, True)); why = ""
     except pc.Trouble as e: why = str(e)
-    finally: os.path.splitdrive, system.poured, S.terppilot.past.busy = real, pour, False
+    finally: os.path.splitdrive, S.terppilot.past.busy = real, False
     return "open" in why and os.path.exists(a) and not os.path.exists(b) or print("    ", why, os.listdir(base))
 check("  and back to another drive there is no second copy either", far)
 def held_copy():                    # taking back a copy that is open in a program
