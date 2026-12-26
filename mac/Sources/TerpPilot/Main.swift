@@ -88,6 +88,7 @@ struct Home: View {
 
     private var head: String { terp.line.isEmpty ? terp.ui(terp.muted ? "Muted" : terp.open ? "Listening" : "What should I do?") : terp.line }
     private var under: String {
+        if !nav.text.isEmpty, let hint = terp.draftHint { return hint }
         if !terp.sub.isEmpty { return terp.sub }
         if terp.phase == .holding { return terp.answerHint }
         if terp.phase == .working { return terp.ui("Working") }
@@ -141,7 +142,9 @@ struct Home: View {
         }
         .padding(7).background(Look.softer, in: .capsule).overlay(Capsule().strokeBorder(writing ? .white.opacity(0.24) : Look.hair)).animation(.easeOut(duration: 0.12), value: writing)
     }
-    private func send() { let t = nav.text; nav.text = ""; recall = Recall(); terp.said(t) }
+    private func send() {
+        terp.sendDraft(nav.text) { nav.text = ""; recall = Recall() }
+    }
     private func put(_ t: String?) -> KeyPress.Result { if let t { nav.text = t }; return .handled }
 }
 
