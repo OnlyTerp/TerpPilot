@@ -141,7 +141,7 @@ def rules():
     # old logs
     old = s.logs / "old.jsonl"; old.write_text(line(now - 40 * 86400, "x"), "utf-8"); os.utime(old, (now - 40 * 86400,) * 2)
     young = s.logs / "young.jsonl"; young.write_text(line(now, "x"), "utf-8"); (s.data / "settings.json").write_text('{"keep": 0}'); privacy.tidy(s.data, p.days())
-    kept = old.exists(); (s.data / "settings.json").write_text("{}"); privacy.tidy(s.data, p.days())
+    kept = old.exists(); (s.data / "settings.json").write_text(json.dumps(dict(keep=privacy.KEEP))); privacy.tidy(s.data, p.days())
     check("logs go after 30 days, or never if he says 0", kept and not old.exists() and young.exists() and p.days() == 30)
 
     (s.data / "settings.json").write_text('{"keep": 0'); check("damaged settings delete nothing", p.days() == 0)
@@ -151,6 +151,17 @@ def rules():
         if settings: (d / "settings.json").write_text(settings)
         return app.Server(port=47692, logs=d / "calls").settings["keep"], json.loads((d / "settings.json").read_text())
     check("his logs from before stay, new ones have an end, and his choice stands", server("had", '{"record": false}', True) == (0, dict(record=False, keep=0)) and server("new")[0] == 30 and server("chose", '{"keep": 7}', True)[0] == 7)
+
+    # An old settings file says nothing about how long logs stay. What if the first start cannot write that down?
+    for name, settings in (("before", '{"record": false}'), ("gone", None), ("cut", '{"keep":')):
+        data = HOME / name; log = data / "calls/old.jsonl"; log.parent.mkdir(parents=True); log.write_text("{}"); os.utime(log, (now - 40 * 86400,) * 2)
+        if settings: (data / "settings.json").write_text(settings)
+        def full(fd): raise OSError(28, "full")
+        sync, os.fsync = os.fsync, full
+        try: server_ = app.Server(port=47692, logs=log.parent)
+        finally: os.fsync = sync
+        before = privacy.Privacy.__new__(privacy.Privacy); before.host = Fake(data=data); privacy.tidy(data, before.days())
+        check(f"disk full at the first start: the old log stays ({name})", server_.settings["keep"] == before.days() == 0 and log.exists(), (server_.settings["keep"], before.days(), log.exists()))
 
     # names
     n = privacy.names; n.add("Chase"); n.add("x.com"); n.add("gmail")

@@ -59,8 +59,8 @@ def until(what, wait=3):
 
 class Mind:
     def __init__(self, says): self.says, self.asked = says, []
-    def ask(self, text, still=None):
-        if still and not still(): raise pilot.Halt()
+    def ask(self, text, before=None):
+        before and before()
         self.asked.append(text); return dict(final=self.says(text) if callable(self.says) else self.says)
 
 
