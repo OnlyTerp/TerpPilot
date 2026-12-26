@@ -98,7 +98,8 @@ class Turns(unittest.TestCase):
             self.assertFalse(earns("Open the file and render 200 layers", f"{verb} layer 150", f"{verb} layer 151"), verb)
         self.assertFalse(earns("Render 200 layers", "Selected layer 150", "Selected layer 151"))
         self.assertFalse(earns("Watch and click Adjust on each new layer until I say stop", "Selected layer 150", "Selected layer 151"))
-        for goal in ("Render 200 layers", "From these 300 layers, render 200 layers", "Render the remaining 200 layers"):
+        for goal in ("Render 200 layers", "From these 300 layers, render 200 layers", "Render the remaining 200 layers",
+                     "Render 200 layers, but don't render hidden layers", "Don't render 500 layers, render 200 layers"):
             with self.subTest(goal=goal):
                 self.assertTrue(earns(goal, "Rendered layer 199", "Rendered layer 200"))
                 self.assertFalse(earns(goal, "Rendered layer 200", "Rendered layer 201"))
