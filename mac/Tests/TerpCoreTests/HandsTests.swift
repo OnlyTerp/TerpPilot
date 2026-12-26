@@ -726,6 +726,30 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(clean.confirmedEnding(line, replacing: turn, pending: close) == nil)
     }
 
+    @Test func aSplitEndingMustAgreeWithTheScoreBesideItsHeading() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("Checkmate", 300, 85)]), [])
+        for (line, wrong, right) in [("White won", "0-1", "1-0"), ("Black won", "1-0", "0-1")] {
+            func split(_ score: String) -> ChessMatch.Board {
+                ChessMatch.Board(see([("Checkmate", 300, 85), (score, 300, 65), (line, 300, 145)]), [])
+            }
+            let conflict = split(wrong), clean = split(""), agrees = split(right)
+            #expect(conflict.candidateEnding(line, replacing: turn) == .unknown)
+            #expect(conflict.confirmedEnding(line, replacing: turn, pending: conflict) == nil)
+            #expect(clean.confirmedEnding(line, replacing: turn, pending: conflict) == nil)
+            #expect(conflict.confirmedEnding(line, replacing: turn, pending: clean) == nil)
+            #expect(agrees.confirmedEnding(line, replacing: turn, pending: agrees) == .checkmate)
+            #expect(conflict.confirmedEnding(line, replacing: stale, pending: clean) == .unknown)
+
+            // The combined line already supplies the method. An extra
+            // heading near a separate score cannot pull that score in.
+            let combined = "Checkmate. " + line
+            let extra = ChessMatch.Board(see([("Checkmate", 300, 85), (wrong, 300, 35), (combined, 300, 165)]), [])
+            #expect(extra.confirmedEnding(combined, replacing: turn, pending: extra) == .checkmate)
+            #expect(extra.finalScore(combined, replacing: turn) == nil)
+        }
+    }
+
     @Test func aScoreNeedsAFreshLocalResult() {
         let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
         func board(_ result: String, _ score: String, _ x: Double = 300) -> ChessMatch.Board {

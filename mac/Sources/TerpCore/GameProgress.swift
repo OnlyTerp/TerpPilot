@@ -598,7 +598,10 @@ enum ChessMatch {
         }
 
         private func besideResult(_ slot: Slot, key: String, replacing prior: Board) -> Bool {
-            prior.active.contains { $0.near(slot) } && endings[key]?.contains { $0.near(slot) } == true
+            guard prior.active.contains(where: { $0.near(slot) }) else { return false }
+            if endings[key]?.contains(where: { $0.near(slot) }) == true { return true }
+            // A separate heading counts only when it supplies the method.
+            return endingSource(for: key, replacing: prior)?.positions.contains { $0.near(slot) } == true
         }
 
         // A score can challenge an outcome only where it could establish
@@ -754,21 +757,25 @@ enum ChessMatch {
             !hasTurn && candidate(line, replacing: prior, pending: first)
         }
 
-        // A turn may still be fading. Keep evidence to compare on the next
-        // reading, but never report it until that turn has gone.
-        func candidateEnding(_ line: String, replacing prior: Board) -> Ending {
-            guard candidate(line, replacing: prior) else { return .unknown }
-            let key = resultKey(line)
-            let local = Set(resultScores(for: key, replacing: prior).map(\.value))
-            guard local.count <= 1, local.allSatisfy({ consistent(key, with: $0) }) else { return .unknown }
+        private func endingSource(for key: String, replacing prior: Board) -> (method: Ending, positions: [Slot])? {
             let source = methods[key] == nil ? "checkmate" : key
-            guard let method = methods[source], let positions = endings[source] else { return .unknown }
+            guard let method = methods[source], let positions = endings[source] else { return nil }
             // A stale header can be read alone in one capture and attached
             // to the winner in another. Check either spelling at that spot.
             for old in [source, method.rawValue].compactMap({ prior.endings[$0] }) {
-                if old.contains(where: { slot in positions.contains { $0.near(slot) } }) { return .unknown }
+                if old.contains(where: { slot in positions.contains { $0.near(slot) } }) { return nil }
             }
-            return method
+            return (method, positions)
+        }
+
+        // A turn may still be fading. Keep evidence to compare on the next
+        // reading, but never report it until that turn has gone.
+        func candidateEnding(_ line: String, replacing prior: Board) -> Ending {
+            let key = resultKey(line)
+            guard candidate(line, replacing: prior), let source = endingSource(for: key, replacing: prior) else { return .unknown }
+            let local = Set(resultScores(for: key, replacing: prior).map(\.value))
+            guard local.count <= 1, local.allSatisfy({ consistent(key, with: $0) }) else { return .unknown }
+            return source.method
         }
 
         // A header can stay put while the winner appears, disappears or
@@ -777,7 +784,7 @@ enum ChessMatch {
             -> (line: String, ending: Ending, current: String)? {
             guard let now = localResults(replacing: prior).first else { return nil }
             let b = resultKey(now), numbers = resultScores(for: b, replacing: prior)
-            let finish = endings[methods[b] == nil ? "checkmate" : b] ?? []
+            let finish = endingSource(for: b, replacing: prior)?.positions ?? []
             var matched = ending != .unknown && candidateEnding(now, replacing: prior) == ending
             var same = resultKey(held) == b
             // A fading turn can require a third look. The reduced quote
@@ -801,7 +808,7 @@ enum ChessMatch {
                         if previous.besideResult(score.slot, key: a, replacing: prior), !consistent(a, with: score.value) { return nil }
                     }
                 }
-                let start = previous.endings[previous.methods[a] == nil ? "checkmate" : a] ?? []
+                let start = previous.endingSource(for: a, replacing: prior)?.positions ?? []
                 matched = matched && previous.candidateEnding(before, replacing: prior) == ending &&
                     finish.allSatisfy { end in start.allSatisfy { end.near($0) } }
             }
