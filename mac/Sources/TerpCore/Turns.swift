@@ -1,5 +1,42 @@
 import Foundation
 
+/// Speech alone can wait for a wake follow-up. Never save the request here:
+/// reading the selection again could read a different document.
+public struct WakeReplies {
+    public typealias Line = (text: String, tongue: Tongue)
+    private var call: Int?
+    private var lines: [Line] = []
+    public private(set) var last: UUID?
+    public init() {}
+    public var isEmpty: Bool { lines.isEmpty }
+    public mutating func clear() { self = Self() }
+
+    /// False means speak now. Later lines stay behind a deferred line.
+    public mutating func hold(_ text: String, by tongue: Tongue, call: Int, listening: Bool) -> Bool {
+        if self.call != call { clear() }
+        guard listening || !isEmpty else { return false }
+        self.call = call
+        if !text.isEmpty {
+            lines.append((text, tongue))
+            last = UUID()
+        }
+        return true
+    }
+    /// A correction may replace only the answer to the last finished job.
+    /// A follow-up can have a different answer, or none at all.
+    public mutating func withdraw(_ receipt: UUID?) {
+        guard let receipt, receipt == last else { return }
+        _ = lines.popLast()
+        last = nil
+    }
+    public mutating func take(call: Int, listening: Bool) -> [Line] {
+        guard self.call == call else { clear(); return [] }
+        guard !listening else { return [] }
+        defer { clear() }
+        return lines
+    }
+}
+
 /// What comes next. `of`: the run of a routine it belongs to. `after`: what had to happen first. `fix`: it corrects the request before.
 /// `due`: nobody said it just now, its time has come.
 public struct Turn: Equatable {

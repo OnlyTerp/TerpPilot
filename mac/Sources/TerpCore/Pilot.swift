@@ -52,6 +52,15 @@ public final class Pilot: @unchecked Sendable {
         public var granted: [String] = []
         /// What the history and the talk keep instead of `say`, if that was private.
         public var kept: String? = nil
+        /// A correction can cancel the next step without undoing earlier work.
+        /// Never read the old selection or field values over a redirected request.
+        public var redirectedReceipt: String? = nil
+
+        public func resultSpeech(redirected: Bool) -> String? {
+            guard status != .stopped else { return nil }
+            if redirected { return status == .declined && aloud ? redirectedReceipt : nil }
+            return voice ?? (aloud ? say : nil)
+        }
     }
 
     public let desktop: Desktop
@@ -196,7 +205,10 @@ public final class Pilot: @unchecked Sendable {
             real = job
             lastApp = status == .done && !guest && startedIn == conversation && !self._halted ? openedHere : nil
         }
-        return Outcome(status: status, say: say, steps: steps, ms: Int(1000 * (Date().timeIntervalSince(started) - waited)), usedModel: usedModel, aloud: aloud && !say.isEmpty, undo: lock.withLock { past.last?.job == job }, granted: granted, kept: hushed.isEmpty ? nil : hushed.joined(separator: ". ") + ".")
+        let receipt: String? = status != .declined || steps.isEmpty ? nil
+            : filled.isEmpty ? "I skipped that action. I didn't undo the earlier steps."
+            : "I skipped that action. I didn't undo the earlier edits."
+        return Outcome(status: status, say: say, steps: steps, ms: Int(1000 * (Date().timeIntervalSince(started) - waited)), usedModel: usedModel, aloud: aloud && !say.isEmpty, undo: lock.withLock { past.last?.job == job }, granted: granted, kept: hushed.isEmpty ? nil : hushed.joined(separator: ". ") + ".", redirectedReceipt: receipt)
     }
 
     /// Carry out one goal. With `quick`, only what needs no model is done; otherwise nothing happens and nothing is returned.
@@ -401,7 +413,8 @@ public final class Pilot: @unchecked Sendable {
     /// What was done before the user said no. That part stays as it is, so they have to know.
     private func soFar() -> String {
         let other = ran.filter { !["set", "scroll", "mark", "find"].contains($0.act) }.count
-        var did = filled.isEmpty ? [] : ["filled in " + Self.list(filled.map { $0.box.isEmpty ? "“\($0.text)”" : "\($0.box): “\($0.text)”" })]
+        let verb = filled.contains { $0.text.isEmpty } ? "edited " : "filled in "
+        var did = filled.isEmpty ? [] : [verb + Self.list(filled.map { $0.box.isEmpty ? "“\($0.text)”" : "\($0.box): “\($0.text)”" })]
         if other > 0 { did.append("done \(other) \(filled.isEmpty ? "" : "other ")step\(other == 1 ? "" : "s")") }
         return did.isEmpty ? "" : " Before that I had already " + did.joined(separator: " and ") + "."
     }

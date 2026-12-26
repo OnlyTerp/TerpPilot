@@ -72,10 +72,20 @@ enum SpeakersMac {
         guard AudioObjectSetPropertyData(system, &a, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &d) == noErr else { throw Trouble("macOS did not let me choose that device") }
     }
 
-    private static func level(_ uid: String) -> Int? {
-        guard let d = device(uid) else { return nil }
+    /// Only the system's input settings. No recording, device name or persistent identifier.
+    static func selectedInput() -> Doctor.Input? {
+        guard let d = number(system, address(chosen(true))), d != 0 else { return nil }
+        let mute = number(d, address(kAudioDevicePropertyMute, side(true)))
+        let input = Doctor.Input(way: way(d), muted: mute.map { $0 != 0 }, gain: gain(d))
+        return number(system, address(chosen(true))) == d ? input : nil
+    }
+    private static func gain(_ d: AudioDeviceID) -> Float32? {
         var v = Float32(0), size = UInt32(MemoryLayout<Float32>.size), a = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, side(true))
         guard AudioObjectGetPropertyData(d, &a, 0, nil, &size, &v) == noErr, v.isFinite else { return nil }
+        return v
+    }
+    private static func level(_ uid: String) -> Int? {
+        guard let d = device(uid), let v = gain(d) else { return nil }
         return Int((min(1, max(0, v)) * 100).rounded())
     }
     private static func setLevel(_ uid: String, _ to: Int) -> Bool {

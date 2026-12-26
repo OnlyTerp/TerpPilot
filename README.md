@@ -1,7 +1,9 @@
 <p align="center"><img src="docs/media/banner.png" alt="TerpPilot. Talk to your PC. It does the rest." width="860"></p>
 
 <p align="center">
-<a href="#set-it-up">Set it up</a> ·
+<a href="#set-it-up">Windows setup</a> ·
+<a href="mac/README.md#install">Mac app</a> ·
+<a href="https://github.com/OnlyTerp/TerpPilot/blob/next/linux/README.md#install">Linux preview</a> ·
 <a href="docs/FIRST.md">Ten things to say first</a> ·
 <a href="#what-it-can-do">What it can do</a> ·
 <a href="#how-well-it-works">How well it works</a> ·
@@ -11,7 +13,9 @@
 
 TerpPilot is an open source voice assistant for Windows that uses your PC with you. Say what you want: it answers, presses the real buttons in the apps and tabs you have open, draws on your screen, and passes work on to your other AI agents. It does this in the background, so your mouse stays yours.
 
-**On a Mac?** There is a native app in [mac/](mac/README.md). It is new and does less.
+**On a Mac?** [Download the Mac disk image](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.1.1) for Apple silicon and macOS 26 or later. [Mac setup and permissions](mac/README.md#install) explains the first launch. Xcode is only needed to build from source.
+
+**On Linux?** [Start with the Linux preview on `next`](https://github.com/OnlyTerp/TerpPilot/blob/next/linux/README.md#install). The [desktop guide](https://github.com/OnlyTerp/TerpPilot/blob/next/linux/README.md#your-desktop) covers X11 and Wayland. Each platform has its own installer and feature set. The steps below are for Windows.
 
 <p align="center"><img src="docs/media/demo.gif" alt="Asking TerpPilot out loud for a diagram of how a rocket gets to orbit, and it draws one" width="860"></p>
 <p align="center"><sub>"Draw me a diagram of how a rocket gets to orbit." While it plans, the clip runs 8 times faster. The rest is real speed.</sub></p>
@@ -20,10 +24,10 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 | | |
 |---|---|
-| **You need** | Windows 11, and one of these to think with: a Claude plan, a ChatGPT plan, an API key, or a graphics card for a model of your own (24 GB works best) |
-| **It costs** | Nothing. It uses up some of your plan or key |
+| **You need** | Windows 11 is the tested platform. [Windows 10 compatibility](docs/PROBLEMS.md#setting-it-up) starts at build 19041. For longer tasks, choose a Claude or ChatGPT plan, an API key, or [your own model server](docs/LOCAL.md) |
+| **It costs** | TerpPilot is free. Hosted models use your plan allowance or bill according to your API usage. [How to choose and check costs](docs/PROBLEMS.md#which-model-should-i-use) |
 | **Setup takes** | 1 to 4 minutes with a plan, 7 to 13 with speech and voice on your PC, [timed on new Windows machines](results/2026-12-23-setup-github.json) with a fast connection. About 3 GB of disk. A model for your own card is another 17 GB or so |
-| **What leaves your PC** | With a Claude plan and the local voice: your requests, the text and at times a picture of the window they are about, and which windows and tabs are open, to Anthropic. With the ChatGPT voice: your voice as well, to OpenAI. With your own model and the local voice: nothing you say, and nothing on your screen. TerpPilot has no server and collects nothing. [All of it, line by line](docs/PRIVACY.md) |
+| **What leaves your PC** | Cloud models may receive your request, window text, open app and tab names, and sometimes an image. Live voice sends audio to OpenAI. With a local voice and a model on this PC, those inputs stay on this PC for inference. A server on another machine receives what you send it. [Data flows and exceptions](docs/PRIVACY.md) |
 | **It asks first** | Sending, posting, buying, installing and deleting wait for your yes |
 | **It is early** | Measured on one PC, with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something |
 
@@ -39,7 +43,7 @@ irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
 
 Setup asks what you want to run on, installs what is missing after you say yes, offers to sign you in, and ends with a health check. Everything goes into that one folder, except the speech models and a few programs it asks you about.
 
-**Then start it with `start.cmd`, press Ctrl+Alt+L and talk.** Press the keys again to hang up. **[Ten things to say first](docs/FIRST.md)** shows you around.
+**Then start it with `start.cmd`, press Ctrl+Alt+L and talk.** Press the keys again to hang up. Prefer typing? Press **Ctrl+Alt+K**. Try [a first command](docs/FIRST.md) or [check why a simple command works but a longer task fails](docs/PROBLEMS.md#calculator-opens-but-longer-tasks-fail).
 
 `update.cmd` updates it and keeps your settings. `remove.cmd` removes it and asks about each thing first.
 
@@ -52,7 +56,7 @@ Setup asks you this. You can change it any time on the settings page, and mix as
 | Claude and ChatGPT plans | Claude, with ChatGPT's live voice. The most natural to talk to | Anthropic, and your voice to OpenAI |
 | Only a Claude plan | Claude, with a voice on your PC. The quickest | Anthropic. The sound of your voice stays here |
 | Only a ChatGPT plan | ChatGPT for both | OpenAI |
-| **A graphics card** | **Your own model** in Ollama, LM Studio, llama.cpp or vLLM, and a voice on your PC. [Which model fits your card](docs/LOCAL.md) | **Nobody** |
+| **A model server** | **Your own model** in Ollama, LM Studio, llama.cpp or vLLM, and a voice on your PC. [Which model fits your card](docs/LOCAL.md) | The server you choose. Use a server on this PC to keep the input here |
 | An API key | The model you name, with a voice on your PC | The service of your key |
 
 ### Let your coding agent set it up

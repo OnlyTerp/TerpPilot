@@ -318,7 +318,7 @@ struct BrainPicker: View {
     @State private var saved = false
     @State private var testing = false
     @State private var result: (Bool, String)?
-    @State private var signed: Bool?                // nothing while it is being looked up
+    @State private var signed: Doctor.Sign?                // nothing while it is being looked up
     @State private var signing = false
     @State private var gemini: [(id: String, title: String)] = []
     private var slot: String { terp.prefs.brain == .anthropic ? "anthropic" : Keychain.server(terp.prefs.serverAddress) }
@@ -327,16 +327,18 @@ struct BrainPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Block { ForEach(kinds) { k in choice(k) } }
-            if signed == false { signIn }
+            if signed == .no || signed == .key { signIn }
             if !short { details } else if terp.prefs.brain == .server { mine }
         }
         .onChange(of: terp.prefs.serverAddress) { offered = []; key = "" }
         .onChange(of: terp.prefs.brain) { key = ""; result = nil }
+        .onChange(of: terp.prefs.claudeModel) { result = nil }
+        .onChange(of: terp.prefs.chatgptModel) { result = nil }
         .task(id: terp.prefs.brain) {
             let k = terp.prefs.brain; signed = nil
-            guard k.missing == nil, let yes = await k.login?.signedIn(), k == terp.prefs.brain else { return }
-            signed = yes
-            if yes, k == .antigravity, !short, gemini.isEmpty { gemini = await AntigravityBrain.models() }
+            guard k.missing == nil, let status = await k.login?.status(), k == terp.prefs.brain else { return }
+            signed = status
+            if status == .yes, k == .antigravity, !short, gemini.isEmpty { gemini = await AntigravityBrain.models() }
         }
         // Not at every letter, and not while the window waits for it: the Keychain can take its time.
         .task(id: slot) {
@@ -366,17 +368,17 @@ struct BrainPicker: View {
     private var signIn: some View {
         let k = terp.prefs.brain, name = k == .claude ? "Claude Code" : "Antigravity"
         return HStack(spacing: 12) {
-            Text(signing ? "Finish in your browser. I am waiting." : k == .claude ? "Claude Code is here, but signed out. The Claude app keeps its own sign-in to itself, so Terp needs one of its own, once." : "\(name) is here, but signed out.")
+            Text(signing ? "Finish in your browser. I am waiting." : signed == .key ? "Claude Code reports API access. Sign in with your Claude plan to avoid API charges." : k == .claude ? "Claude Code is signed out. Sign in here even if you already use the Claude app." : "\(name) is here, but signed out.")
                 .font(.system(size: 13.5)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(signing ? "Waiting" : "Sign in") {
                 signing = true; result = nil
                 Task {
-                    let yes = await k.login?.signIn() ?? false
+                    let status = await k.login?.signInStatus() ?? .unknown
                     signing = false
                     guard terp.prefs.brain == k else { return }
-                    signed = yes; terp.renew()
-                    if yes { if k == .antigravity, !short { gemini = await AntigravityBrain.models() } } else { result = (false, "\(name) is still signed out.") }
+                    signed = status; terp.renew()
+                    if status == .yes { if k == .antigravity, !short { gemini = await AntigravityBrain.models() } } else { result = (false, "\(name) didn't confirm sign-in.") }
                 }
             }.buttonStyle(Pill(kind: .main)).disabled(signing)
         }
@@ -408,7 +410,16 @@ struct BrainPicker: View {
                 Toggle("Let it think before each step (slower, and better for some small models)", isOn: $terp.prefs.serverThinks).font(.system(size: 13.5))
             }
             HStack(spacing: 12) {
-                Button(testing ? "Trying" : "Try this brain") { testing = true; result = nil; Task { let no = await terp.test(); result = (no == nil, no ?? "It works."); testing = false } }.buttonStyle(Pill()).disabled(testing)
+                Button(testing ? "Trying" : k == .claude ? "Try steps model" : "Try this brain") {
+                    let steps = terp.prefs.claudeModel, chat = terp.prefs.chatgptModel
+                    testing = true; result = nil
+                    Task {
+                        let no = await terp.test()
+                        testing = false
+                        guard k == terp.prefs.brain, steps == terp.prefs.claudeModel, chat == terp.prefs.chatgptModel else { return }
+                        result = (no == nil, no ?? (k == .claude ? "The steps model answered." : "It works."))
+                    }
+                }.buttonStyle(Pill()).disabled(testing || (k == .claude && (signed == nil || signed == .key || signing)))
                 if let result { Text(result.1).font(.system(size: 13.5)).foregroundStyle(result.0 ? Look.lime : Look.red).fixedSize(horizontal: false, vertical: true) }
             }
         }.padding(.top, 2)

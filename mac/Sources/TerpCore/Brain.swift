@@ -47,4 +47,7 @@ public struct Down: Error, CustomStringConvertible, LocalizedError {
     public let description: String
     public init(_ why: String) { description = why }
     public var errorDescription: String? { description }
+
+    /// A rejected model needs a settings change. Never echo the provider's account details.
+    static let unavailableModel = Rule(#"\b(?:unknown|invalid|unsupported|unavailable|no such) model\b|model(?:_not_found|\b[^\n]{0,150}(?:not (?:supported|available|found|allowed)|does not exist|doesn't exist|no longer available|do not have access|may not exist))|(?:no access|don't have access|do not have access) to (?:this |the )?model"#, .caseInsensitive)
 }

@@ -28,15 +28,14 @@ enum DoctorChecks {
         } else {
             f.hands = .unknown; f.mic = .unknown; f.picture = .unknown
         }
-        f.microphone = AVCaptureDevice.default(for: .audio) != nil
+        f.input = DoctorMac.selectedInput()
+        f.microphone = f.input != nil || AVCaptureDevice.default(for: .audio) != nil
         f.pictures = p.pictures
 
-        f.speech = SpeechTranscriber.isAvailable
-        if f.speech, let l = await Ears.locale() {
-            let want = l.identifier(.bcp47)
-            let here: [Locale] = await SpeechTranscriber.installedLocales
-            f.model = here.contains { $0.identifier(.bcp47) == want }
-        } else { f.speech = false }
+        let available = SpeechTranscriber.isAvailable
+        let locale = available ? await Ears.locale(p.language) : nil
+        let installed: [Locale] = locale == nil ? [] : await SpeechTranscriber.installedLocales
+        f.recognition(p.language, available: available, locale: locale, installed: installed, server: p.speechServer)
 
         f.brain = p.brain.title
         await brain(p, &f)
@@ -44,7 +43,7 @@ enum DoctorChecks {
         f.shortcut = shortcut
         f.shortcutName = Shortcut.choices.indices.contains(p.shortcut) ? Shortcut.choices[p.shortcut].name : "Unknown shortcut"
         f.speaks = p.speaks
-        f.voice = AVSpeechSynthesisVoice.speechVoices().contains { $0.language.hasPrefix("en") }
+        f.voice = AVSpeechSynthesisVoice.speechVoices().contains { p.language.fits($0.language) }
         f.free = (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
         // Not there yet is fine: the first start makes it.
         f.writable = !FileManager.default.fileExists(atPath: folder.path) || FileManager.default.isWritableFile(atPath: folder.path)
@@ -55,8 +54,9 @@ enum DoctorChecks {
         if let no = p.brain.missing { f.trouble = no; return }
         switch p.brain {
         case .apple: break
-        case .chatgpt: f.signed = await DoctorMac.codex()
-        case .claude, .antigravity: if let l = p.brain.login { f.signed = await l.signedIn() ? .yes : .no }
+        case .chatgpt: f.untried = true; f.signed = await DoctorMac.codex()
+        case .claude: await DoctorMac.claude(&f, steps: p.claudeModel, questions: p.thinkerModel)
+        case .antigravity: f.untried = true; f.signed = await p.brain.login?.status() ?? .unknown
         case .anthropic:
             f.untried = true
             if !keeps("anthropic") { f.trouble = "It has no key yet." }

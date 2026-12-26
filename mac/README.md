@@ -83,7 +83,7 @@ You rarely need the window. A small bubble floats over whatever you are doing. D
 
 ## Install
 
-You need a Mac with Apple silicon and **macOS 26** or later.
+You need a Mac with Apple silicon and **macOS 26** or later. Use the disk image below for a normal installation. Xcode is only needed to [build it yourself](#build-it-yourself).
 
 1. Download the DMG from [TerpPilot for Mac 0.1.1](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.1.1), open it and drag TerpPilot to Applications.
 2. Open TerpPilot. macOS blocks it the first time, because the app is not notarized by Apple.
@@ -95,7 +95,9 @@ The first start walks you through three things:
 2. **Microphone**, open only while you talk to it, unless you switch on "Hey Terp".
 3. **A brain.** Apple's model needs no account. You can change this at any time in Settings.
 
-Then press **⌃⌥L** and say "open Calculator".
+Then press **⌃⌥L** and say “open Calculator”. This checks listening and a built-in command. It can work before a model is ready.
+
+To try the selected [brain](#choose-the-brain), open a short sample document with no private details and ask for a one-sentence summary. If only the first command works, check the selected model and sign-in. If neither works, check microphone and Accessibility access for the copy in Applications. For a local model, the server you configure runs the model. A server on another computer receives the request.
 
 ### Build it yourself
 
@@ -118,6 +120,12 @@ open /Applications/TerpPilot.app
 | **Tap ⌃⌥L** | Start listening. Tap again to end |
 | **Hold ⌃⌥L** | Listen while you hold it |
 | **"Stop"**, or Escape twice | End whatever it is doing, in any app |
+
+### 普通话（简体中文）
+
+Choose **普通话（简体中文）** under **Language**. With Apple recognition, the Mac needs the Mandarin speech model. Try **打开计算器** to open Calculator, **显示编号** for numbered controls, and **停止** or **取消** to stop. Review the action before answering a confirmation. **确认** means yes. **取消** means no. Use the buttons when other voices might be picked up.
+
+Windows and menus keep their original labels. For on-screen text, the app requests Simplified Chinese and English together where Vision supports them. If a Mandarin voice isn't installed, read the answer on screen.
 
 ### At once, without a model
 
@@ -232,7 +240,7 @@ One thing to know: a model of your own, in your own network and without a key, g
 
 **Known limits**
 
-- Everyday commands work in English, German, Spanish, French, Portuguese and Italian. With German selected, the main listening controls and common approval prompts use German too. Text from a window, including button labels, stays in its original language. Most settings and some responses are still in English.
+- Everyday commands work in English, German, Spanish, French, Portuguese, Italian and Simplified Mandarin. With German selected, the main listening controls and common approval prompts use German too. Text from a window, including button labels, stays in its original language. Most settings and some responses are still in English.
 - Apps that draw everything themselves, such as many games, need pictures switched on and a brain that can see them.
 - The app is not notarized, so macOS blocks a downloaded copy until you click [Open Anyway](#install).
 - Timers, alarms and plans work only while the Mac is awake and Terp is open.
