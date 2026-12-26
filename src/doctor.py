@@ -392,6 +392,7 @@ def speech_keys(s):
             why = nearby.problem(m["address"], m["key"])
             row(f"Speech server for the {what}, key in {m['key']}", not why, "", why, needed=False)
 
+
 def unheard(why):
     """The error in words, when it only means that the model's files are missing or that the download was cut off. Then the folder is there, and what is in it is not all."""
     return "the speech model is not here, or only a part of it" if re.search(r"model\.bin|LocalEntryNotFound|local_files_only|snapshot folder|outgoing traffic", why) else why
