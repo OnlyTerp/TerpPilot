@@ -11,7 +11,7 @@ What each one is, as its maker described it on 23 December 2026. There is [a tes
 | **Before it sends or deletes** | Waits for your yes. No answer is a no. [A message in your own words to your other AI apps](SAFETY.md#what-needs-your-yes) can go without | Asks you to look, and pauses a few seconds | Asks for each app, and is trained to check with you | You give each command yourself |
 | **Can run with nothing in the cloud** | Yes, with a model on your PC | No | No | Yes, it works offline |
 | **Messages your other AI apps** | Claude, Codex, Antigravity and T3 Code | Not described | [Other Claude Code sessions][code]. Other makers' apps are not described | No |
-| **Works on** | Windows. On macOS 26 with Apple silicon, [an early version that does less](../mac/README.md) | Windows, macOS | Windows, macOS | Windows |
+| **Works on** | Windows. On macOS 26 with Apple silicon, [an early version that does less](../mac/README.md). On Linux, [a first version, not tried on a real PC yet](../linux/README.md) | Windows, macOS | Windows, macOS | Windows |
 | **Cost** | Free. It uses a plan, a key or a card you have | ChatGPT Pro (not in the EEA, the UK or Switzerland) or Business Premium. Until January 2, some others [get an hour a week free][skyhelp] | Claude Pro, Max or Ultra. Team and Enterprise if the owner turns it on | Part of Windows 11 |
 | **Open source** | Yes, Apache 2.0 | No | No | No |
 

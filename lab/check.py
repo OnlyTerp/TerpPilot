@@ -105,7 +105,7 @@ TESTS.append("redpendeep_test.py")
 TESTS.append("configure_test.py")
 PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?=\w)(?!folder)|(?i:[\\/]Users[\\/]+(?!Public\b|you\b|name\b)\w)|/home/\w|/mnt/\w",
            "a key": r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{20,}|eyJ[\w-]{15,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE",
-           "somebody's e-mail address": r"[\w.+-]+@(?!example\.|x\.com|users\.noreply|[\w.-]+\.(?:example|test|invalid)\b)[\w-]+\.[a-z]{2,}"}
+           "somebody's e-mail address": r"[\w.+-]+@(?!example\.|x\.com|users\.noreply|onlyterp\.github\.io\b|[\w.-]+\.(?:example|test|invalid)\b)[\w-]+\.[a-z]{2,}"}
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("gamefeed_test.py")
