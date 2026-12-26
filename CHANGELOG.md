@@ -34,7 +34,6 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
-- **A question of yours is no yes.** "Yes, no problem?" leaves Pay open, in all six languages, and "Oui, supprime-le" agrees to deleting only, not to sending. A dropped file or a paste also stops when the place is another one by the time you say yes: another chat there, or the cursor somewhere else in the command.
 - **A message to an AI chat counts as sent when it stands there.** TerpPilot waited until the answer was complete, or for ten seconds. In the practice chat it says "Sent" after a little over one second now.
 - **"Go back" and "go forward" at once in apps that are no browser,** when the window has exactly one such button. The model had to look for it before.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
@@ -42,6 +41,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
 - **While you are live in OBS or share your screen, notes, lists, your day and your notifications are hidden,** and it asks before it reads any of them out. While you are live in OBS, anything that cannot be taken back also needs a click or a key, not a spoken yes. You can switch both off in Settings.
 - **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
+- **A question of yours is no yes.** "Yes, no problem?" leaves Pay open, in all six languages, and "Oui, supprime-le" agrees to deleting only, not to sending. A dropped file or a paste also stops when the place is another one by the time you say yes: another chat there, or the cursor somewhere else in the command.
 - **A yes only counts for the question that was asked.** If the voice had asked "Should I press Cancel?" while "Buy now" waited for you, your yes to that bought it. Now it asks about "Buy now" by name first, in all six languages.
 - **"Delete it" is no yes to a question about paying, buying or posting,** and what you take back at the end of a sentence is not done: "Close the calculator and open Spotify, just kidding."
 - "Every five minutes for an hour" no longer rings for ever, and "delete all reminders" leaves the timer for the pasta alone.
