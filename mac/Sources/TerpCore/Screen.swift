@@ -14,6 +14,8 @@ public struct Row: Sendable, Equatable {
     public var kind: Kind
     public var label: String
     public var value: String
+    /// Only for clipped fields. The unseen suffix stays out of the displayed value.
+    var clippedTextHash: Int?
     public var hint: String
     public var selected: Bool?
     public var enabled: Bool

@@ -17,7 +17,18 @@ final class Fake: Screen {
     func read() throws { if isClosed { throw Closed.no }; onRead(self) }
     var pressed: [Int] = [], failing: Error?
     func press(_ r: Row) throws { if let failing { throw failing }; did.append("press \(r.label)"); pressed.append(r.id); onPress(self, r) }
-    func set(_ r: Row, _ v: String, add: Bool) throws { did.append("set \(r.label)=\(v)"); let i = rows.firstIndex { $0.id == r.id }!; rows[i].value = add ? rows[i].value + v : v; at = r.id }
+    // A row may still show the prefix from the scan while a live AX read already sees another value.
+    var liveText: [Int: String] = [:]
+    func whole(_ r: Row) -> String { liveText[r.id] ?? r.value }
+    func set(_ r: Row, _ v: String, add: Bool) throws {
+        did.append("set \(r.label)=\(v)")
+        let i = rows.firstIndex { $0.id == r.id }!
+        if let text = liveText[r.id] {
+            let next = AXScreen.fieldText(r, v, add: add, after: text).whole
+            liveText[r.id] = next; rows[i].value = next; rows[i].clipField()
+        } else { rows[i].value = add ? rows[i].value + v : v }
+        at = r.id
+    }
     func type(_ t: String) throws { did.append("type \(t)") }
     var onKey: (Fake, String) -> Void = { _, _ in }, takes = true
     func key(_ c: String) throws { did.append("key \(c)"); onKey(self, c) }
@@ -708,6 +719,102 @@ extension Pilot.Outcome: @retroactive Equatable { public static func == (a: Self
 }
 
 @Suite struct TakingBack {
+    @Test(arguments: ["prefix", "suffix"])
+    func aNewLiveValueIsNotTheValueShownToThePlanner(_ edit: String) async {
+        let prefix = String(repeating: "a", count: AXScreen.most), old = prefix + "original tail"
+        let changed = edit == "prefix" ? "b" + String(old.dropFirst()) : prefix + "my typed tail"
+        var field = Row(id: 1, kind: .area, label: "Message", value: old)
+        field.clipField()
+        let s = Fake([field])
+        s.liveText[1] = changed
+        let (p, b) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"After"}"#])
+        var approved = false
+        p.approve = { _ in approved = true; return true }
+        let o = await p.run("put after into the message for me")
+        #expect(approved && o?.status == .unproven && b.asked.count == 1)
+        #expect(field.value == prefix && !b.asked.joined().contains("original tail") && !b.asked.joined().contains("my typed tail"))
+        #expect(s.did.isEmpty && s.liveText[1] == changed)
+    }
+
+    @Test(arguments: ["After", "Before"])
+    func saveWaitsForTheIntendedValue(_ value: String) async {
+        let s = Fake(form); s.rows[0].value = "Before"
+        let plan = [#"{"do":"set","id":1,"value":"\#(value)"}"#, #"{"do":"click","id":3}"#, #"{"do":"done"}"#].joined(separator: "\n")
+        let (p, b) = pilot(Desk(s), [plan])
+        s.onRead = { $0.rows[0].value = "Before" }
+        let o = await p.run("fill in the message in this form for me")
+        if value == "After" {
+            #expect(o?.status == .unproven && o?.undo == false && b.asked.count == 1)
+            #expect(s.did == ["set Message=After"])
+        } else {
+            #expect(s.pressed == [3])
+        }
+    }
+
+    @Test(arguments: ["unchanged", "suffix", "short"])
+    func numberedTextBelongsToTheMomentTheNumbersAppeared(_ edit: String) async {
+        let original = edit == "short" ? "Note" : String(repeating: "a", count: AXScreen.most) + " original"
+        var field = Row(id: 1, kind: .area, label: "Letter", value: original, frame: CGRect(x: 120, y: 220, width: 300, height: 200))
+        field.clipField()
+        let s = Fake([field]), (p, b) = pilot(Desk(s), [])
+        s.liveText[1] = original
+        #expect(await p.run("show numbers", quick: true)?.status == .ask)
+        if edit != "unchanged" {
+            s.liveText[1] = original + " my edit"
+            s.rows[0].value = original + " my edit"; s.rows[0].clipField()
+        }
+        let o = await p.run("type bye into 1")
+        #expect(b.asked.isEmpty)
+        if edit == "unchanged" {
+            #expect(o?.status == .done && s.liveText[1] == original + " bye")
+            _ = await p.run("undo that", quick: true)
+            #expect(s.liveText[1] == original)
+        } else {
+            #expect(o?.status == .unproven && s.did.isEmpty && s.liveText[1] == original + " my edit")
+        }
+    }
+
+    @Test func anotherVerifiedEditInTheSamePlanCanBeUndone() async {
+        let s = Fake(form); s.rows[0].value = "Before"
+        let steps = [#"{"do":"set","id":1,"value":"Hello "}"#, #"{"do":"set","id":1,"value":"Ada","add":true}"#, #"{"do":"done","expect":[{"id":1,"value":"Hello Ada"}]}"#].joined(separator: "\n")
+        let (p, _) = pilot(Desk(s), [steps])
+        let outcome = await p.run("fill in the message in two steps for me")
+        #expect(outcome?.undo == true && s.rows[0].value == "Hello Ada")
+        _ = await p.run("undo that", quick: true)
+        #expect(s.rows[0].value == "Before")
+    }
+
+    @Test func aLaterStepCannotReplaceAnEditSinceThePlan() async {
+        let s = Fake([Row(id: 1, kind: .field, label: "Title"), Row(id: 2, kind: .area, label: "Message", value: "Before")])
+        let steps = [#"{"do":"set","id":1,"value":"Title A"}"#, #"{"do":"set","id":2,"value":"After"}"#].joined(separator: "\n")
+        let (p, b) = pilot(Desk(s), [steps, steps])
+        s.onRead = { if $0.did.count == 1 { $0.rows[1].value = "My edit" } }
+        let result = await p.run("fill in both parts of this form for me")
+        #expect(result?.status == .unproven && b.asked.count == 1)
+        #expect(s.did == ["set Title=Title A"] && s.rows[1].value == "My edit")
+    }
+
+    @Test func anEditJustAfterApprovalIsLeftAlone() async {
+        let s = Fake([Row(id: 1, kind: .area, label: "Message", value: String(repeating: "word ", count: 400))])
+        let (p, _) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"After"}"#])
+        var approved = false
+        p.approve = { _ in approved = true; return true }
+        p.emit = { if case .touch(_, false) = $0, approved { s.rows[0].value += "My edit" } }
+        _ = await p.run("put after into the message for me")
+        #expect(approved && s.did.isEmpty && s.rows[0].value.hasSuffix("My edit"))
+    }
+
+    @Test(arguments: ["After, and more", "After ", "AFTER"])
+    func undoNeverAdoptsAnUnexpectedFirstReadback(_ changed: String) async {
+        let s = Fake(form); s.rows[0].value = "Before"
+        let (p, b) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"After"}"# + "\n" + #"{"do":"done","expect":[{"id":1,"value":"After"}]}"#])
+        s.onRead = { if $0.rows[0].value == "After" { $0.rows[0].value = changed } }
+        let result = await p.run("put after into the message for me")
+        #expect(result?.status == .unproven && result?.undo == false && b.asked.count == 1)
+        _ = await p.run("undo that", quick: true)
+        #expect(s.did == ["set Message=After"] && s.rows[0].value == changed)
+    }
+
     @Test func whatWasWritten() async {
         let s = Fake(form); s.rows[0].value = "Before"
         let (p, _) = pilot(Desk(s), [#"{"do":"set","id":1,"value":"After"}"# + "\n" + #"{"do":"done","expect":[{"id":1,"value":"After"}]}"#])

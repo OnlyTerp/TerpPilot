@@ -417,9 +417,18 @@ import Testing
 
     @Test func noChangeDoesNotEarnMoreAttempts() async {
         let s = form(), (p, b) = pilot(Desk(s), Array(repeating: edits[0], count: 16))
-        s.onRead = { page in page.rows[0].value = ""; page.rows[1].value = UUID().uuidString }
+        // The requested text is already there. Noise elsewhere is no progress.
+        s.rows[0].value = "Ada"
+        s.onRead = { page in page.rows[1].value = UUID().uuidString }
         let o = await p.run(goal)
         #expect(o?.status == .unproven && b.asked.count == 7)
+    }
+
+    @Test func aRejectedEditGetsNoSecondAttempt() async {
+        let s = form(), (p, b) = pilot(Desk(s), Array(repeating: edits[0], count: 16))
+        s.onRead = { page in page.rows[0].value = ""; page.rows[1].value = UUID().uuidString }
+        let o = await p.run(goal)
+        #expect(o?.status == .unproven && b.asked.count == 1 && s.did == ["set Row 1=Ada"])
     }
 
     @Test func singleTargetAndDistinctResults() throws {
