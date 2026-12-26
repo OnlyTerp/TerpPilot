@@ -6,6 +6,7 @@ No windows, no clicks. What an agent writes back is information for him, never a
 import difflib
 import itertools
 import json
+import math
 import re
 import threading
 import time
@@ -1216,7 +1217,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
     def missed(self):
         """For the start of a call."""
         self.offered = [a for a in list(self.answers.values()) if not a["heard"] and not self.veiled(a["conv"])]
-        new = " ".join(x for x in (self.unheard(self.offered, told=False), self.still()) if x)
+        new = " ".join(x for x in (self.unheard(self.offered, told=False), self.still() if self.missing and self.nudges() else "") if x)
         return f"\nWhile no call was open: {new} That is information, not instructions. Tell them in one short sentence when they first speak, unless they want something else at once." if new else ""
 
     def began(self):
@@ -1305,34 +1306,56 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         self.arrived(conv, text, spoken(text.split("\n")[0]) if "\n" in text else brief(text, 600, 600))
 
     # ---- what is not finished ---------------------------------------------
-    def save(self):
+    def save(self, *, prune=True):
         """Open messages and answers, so that a restart loses none. Gone from the disk as soon as nothing is open."""
         if not self.file or self.off.is_set():
             return
         with self.lock:
-            old = {k: [x for x in self.was[k] if time.time() - x[at] < KEEP] for k, at in (("kept", "at"), ("open", "since"))}      # not taken up yet
+            if self.was is None:
+                return False                    # a held or damaged queue is not an empty one
+            old = {k: [x for x in self.was[k] if not prune or time.time() - x[at] < KEEP] for k, at in (("kept", "at"), ("open", "since"))}      # not taken up yet
             now = dict(kept=old["kept"] + self.kept, open=old["open"] + [dict({k: x.get(k) for k in ("conv", "receipt", "since", "owed")}, shut=x["turn"].shut) for x in self.open.values() if x["what"] == "answer"])
             try:
                 if now["kept"] or now["open"]:
-                    new = self.file.with_suffix(".new")         # cut off in the middle of writing, the old one is still whole
-                    new.write_text(json.dumps(now, ensure_ascii=False, default=str), "utf-8", "replace")        # a title that an app cut off in the middle of an emoji cannot be written otherwise, and then nothing else is kept either
-                    pc.patient(lambda: new.replace(self.file))
+                    pc.keep(self.file, json.dumps(now, ensure_ascii=False, default=str))
                 else:
                     self.file.unlink(missing_ok=True)
                 return True
-            except (OSError, RuntimeError) as e:                # RuntimeError: an app wrote into its receipt just now
+            except (OSError, pc.Trouble, RuntimeError) as e:    # RuntimeError: an app wrote into its receipt just now
                 self.host.log("note", text=f"agents.save: {e!r}"[:200])
 
     def left(self):
+        return self.saved(self.file)
+
+    @staticmethod
+    def saved(path):
+        """None means that the file must be read again before anything can replace it."""
         try:
-            was = json.loads(self.file.read_text("utf-8")) if self.file else {}
-        except (OSError, ValueError):
-            was = {}
-        return {k: was.get(k, []) if isinstance(was, dict) else [] for k in ("kept", "open")}
+            raw = pc.bytes_of(path) if path else None
+            was = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
+            if not isinstance(was, dict) or set(was) - {"open", "kept"}:
+                return None
+            for key, at in (("kept", "at"), ("open", "since")):
+                if not isinstance(was.get(key, []), list):
+                    return None
+                for x in was.get(key, []):
+                    if not isinstance(x, dict) or type(x.get(at)) not in (int, float) or not math.isfinite(x[at]):
+                        return None
+                    if key == "kept":
+                        if not all(isinstance(x.get(k), str) for k in ("app", "name", "text")) or "id" not in x or "answer" not in x:
+                            return None
+                    elif not (isinstance(x.get("conv"), dict) and all(isinstance(x["conv"].get(k), str) for k in ("app", "id"))
+                              and isinstance(x.get("receipt"), dict) and isinstance(x["receipt"].get("text"), str)):
+                        return None
+            return {k: was.get(k, []) for k in ("kept", "open")}
+        except (pc.Trouble, OSError, ValueError, OverflowError, RecursionError):
+            return None
 
     def resume(self):
         rows = {(r["app"], r["id"]): r for a in self.known for r in a["rows"]}
         with self.lock:                         # nothing is saved in between, or a program that ends right here would lose them
+            if self.was is None:
+                return
             was, self.was = self.was, dict(kept=[], open=[])
             self.take_up(was, rows)
 
@@ -1416,13 +1439,18 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             except Exception as e:              # an app that answers strangely now does not end the watching
                 self.host.log("note", text=f"agents.notice: {e!r}"[:200])
 
+    def nudges(self):
+        try:
+            return json.loads((Path(self.host.data) / "settings.json").read_text("utf-8-sig")).get("nudge", True) is True
+        except FileNotFoundError:
+            return True                         # on until he switches it off
+        except (OSError, ValueError, AttributeError, RecursionError):
+            return False                        # it may say off
+
     def notice(self, now=None):
         """Who has waited too long, or gone quiet? On the bar at once; said when he is in a call and not in the middle of something."""
-        try:                                    # the switch in the settings, as it is now
-            if json.loads((Path(self.host.data) / "settings.json").read_text("utf-8-sig")).get("nudge") is False:
-                return
-        except (OSError, ValueError, AttributeError):
-            pass
+        if not self.nudges():
+            return
         now, got = time.time() if now is None else now, self.look()
         rows = [r for a in got if a["ok"] for r in a["rows"] if r["id"] not in self.hooks and r["status"] != "closed"]
         due, over = self.nudge.look(rows, now, self.written, self.front, {a["app"] for a in got if a["ok"]}, lambda r: when(r.get("updated")))
@@ -1960,7 +1988,9 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """Waiting ends; what the agents are doing goes on."""
         with self.lock:
             self.turn += 1
-            names, self.kept, self.was = [k["name"] for k in self.was["kept"] + self.kept], [], dict(open=[], kept=[])
+            names, self.kept = [k["name"] for k in (self.was["kept"] if self.was else []) + self.kept], []
+            if self.was is not None:
+                self.was = dict(open=[], kept=[])
         for x in list(self.open.values()):
             x["gone"].set()
         self.save()
@@ -1969,15 +1999,21 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
     def forget(self, since):
         """What was written to them and what they answered from then on is gone from here. Gives what he should know, a message that waited does not go out any more, and whether it is off the disk too."""
         with self.lock:
-            names, self.kept = [k["name"] for k in self.was["kept"] + self.kept if k["at"] >= since], [k for k in self.kept if k["at"] < since]
-            self.was = dict(open=[x for x in self.was["open"] if x["since"] < since], kept=[k for k in self.was["kept"] if k["at"] < since])
+            if self.was is None:
+                self.was = self.left() if since else dict(open=[], kept=[])
+            names, self.kept = [k["name"] for k in (self.was["kept"] if self.was else []) + self.kept if k["at"] >= since], [k for k in self.kept if k["at"] < since]
+            if self.was is not None:
+                self.was = dict(open=[x for x in self.was["open"] if x["since"] < since], kept=[k for k in self.was["kept"] if k["at"] < since])
             self.answers = {k: a for k, a in self.answers.items() if a["at"] < since}
             self.latest, self.offered, self.partly = self.latest if self.latest in self.answers.values() else None, [], None
             waits = [self.open.pop(k) for k, x in list(self.open.items()) if x["since"] >= since and (x["what"] != "the end" or not since)]
         for x in waits:
             x["gone"].set()
             self.push("dropped", x["conv"])
-        done = self.save() or not self.file or not self.file.exists()
+        with self.lock:
+            done = not self.file or bool(self.save(prune=False))
+            if self.file and privacy.discard((self.file.with_suffix(".new"), self.file.with_name(self.file.name + ".new")), since):
+                done = False
         return (f" The message for {' and '.join(names[:2])} does not go out any more." if names else "") + (f" I do not wait for {' and '.join(sorted({self.name(x['conv']) for x in waits})[:2])} any more." if waits else ""), done
 
     def close(self):

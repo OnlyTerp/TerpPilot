@@ -100,10 +100,10 @@ class Book:
             self.saved, self.dirty = time.monotonic(), False
             self.drop()
             text = json.dumps({d: x.told() for d, x in self.days.items()})
-        try:
-            pc.keep(self.path, text)
-        except pc.Trouble:                      # a full disk: it is counted on, and tried again
-            self.dirty = True
+            try:                                # forget must wait for this copy to reach the disk
+                pc.keep(self.path, text)
+            except pc.Trouble:                  # a full disk: it is counted on, and tried again
+                self.dirty = True
 
     def drop(self):
         """By their date, not by how many there are: this program can run for weeks and be used on Sundays only."""

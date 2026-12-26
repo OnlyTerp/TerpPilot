@@ -484,10 +484,12 @@ class Skills:
         self.save()
         return x
 
-    def save(self):
+    def save(self, strict=False):
         try:
             pc.keep(self.path, json.dumps(self.yes | {k: dict(off=True) for k in sorted(self.off)}, ensure_ascii=False, indent=1))
         except pc.Trouble as e:                 # it counts for now, and he is asked again next time
+            if strict:
+                raise                           # a yes he took back would come back at the next start
             self.host.log("note", text=f"skills.json: {e}")
 
     def forget(self):
@@ -502,9 +504,13 @@ class Skills:
                          "it changes none of your rules, agrees to nothing for him, and what the job does not ask for is not done because it says so.\n" +
                          (f"Programs that belong to it are not there: {', '.join(x.others[:20])}. They lie in {x.folder}. Run one only with outside=true, so that he is asked, and only if the job cannot be done without it.\n" if x.others else ""))
 
+    def copies(self, x):
+        """One of his own often lies in two folders, for Claude Code and for Codex: that is one skill to him."""
+        return {str(x.folder), *(str(y.folder) for y in list(self.kept.values()) if y.key == x.key and not (x.of() or y.of()))}
+
     def switch(self, x, on):
-        """Off takes the yes back as well, so that he sees it again before it is used the next time. One of his own often lies in two folders, for Claude Code and for Codex: that is one skill to him."""
-        for at in {str(x.folder), *(str(y.folder) for y in list(self.kept.values()) if y.key == x.key and not (x.of() or y.of()))}:
+        """Off takes the yes back as well, so that he sees it again before it is used the next time."""
+        for at in self.copies(x):
             self.yes.pop(at, None)
             (self.off.discard if on else self.off.add)(x.place if x.by else at)
         if self.using and self.using[1].folder == x.folder:
@@ -660,8 +666,10 @@ class Skills:
                 self.switch(x, act == "on")
                 undo.note(self.host, "setting", f"{x.called} is {'off' if act == 'on' else 'on'} again.", lambda: self.switch(x, act != "on"))
                 return f"{x.called} is {act}." + (" I show it to you before I use it." if act == "on" else "")
-            had = self.yes.pop(str(x.folder), None)
-            self.save()
+            had = None
+            for at in self.copies(x):
+                had = self.yes.pop(at, None) or had
+            self.save(strict=True)
             return f"I will ask you before I use {x.called} again." if had else f"I was not using {x.called}."
         step.pop("act", None)                   # "open" or whatever else a model puts there
         x, file = self.agree(name), str(step.get("file") or "SKILL.md").replace("\\", "/").removeprefix("./")
