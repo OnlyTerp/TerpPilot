@@ -373,10 +373,10 @@ public final class Ears: @unchecked Sendable {
     }
 
     /// Include pending deliveries to the main actor before ending a call.
-    public func flush() async {
+    public func flush(force: Bool = false) async {
         let task = lock.withLock {
             if batching, !_muted {
-                if let tail = serverBuffer.flush() { enqueue(tail) }
+                if let tail = serverBuffer.flush(force: force) { enqueue(tail) }
                 atStart = nil
             }
             return serverTask
@@ -506,6 +506,7 @@ public final class Ears: @unchecked Sendable {
                         try Task.checkCancellation()
                         text = try await recognize(samples, config, key)
                     } catch {
+                        if SpeechServer.isCancellation(error) { return }
                         guard lock.withLock({
                             guard age == cuts, !Task.isCancelled else { return false }
                             serverBuffer.markFailed()
