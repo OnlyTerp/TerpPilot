@@ -1969,7 +1969,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             nonlocal wanders
             window.read()
             at = window.cursor() if page else None
-            if getattr(window, "fox", False) and name != "tab":         # that one goes from box to box
+            if page and name != "tab":          # that one goes from box to box
                 wanders = window.wanders(33 <= code <= 40)
             if secret(at, window) or page and (at and window.his(at) or robot(window)):
                 raise Trouble(HIS)

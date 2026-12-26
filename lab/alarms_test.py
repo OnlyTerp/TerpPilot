@@ -144,11 +144,59 @@ print(out)
 """
 
 
+FOLD = r"""
+import sys, datetime as dt, json, threading, time
+from pathlib import Path
+sys.path[:0] = sys.argv[1:3]
+import pc, when
+class Clock:
+    def time(self): return self.at
+    def __getattr__(self, name): return getattr(time, name)
+clock = when.time = pc.time = Clock()
+first = dt.datetime(2027, 11, 7, 1, 30).timestamp()
+second = dt.datetime(2027, 11, 7, 1, 30, fold=1).timestamp()
+tomorrow = dt.datetime(2027, 11, 8, 1, 30).timestamp()
+file = Path(sys.argv[3])
+class Bell:
+    def shown(self): return shown
+    def keep(self, rows): sent.set(); return True
+def restart():
+    sent.clear()
+    t = pc.Timers(file, lambda what, *a: rang.append(what), Bell(), waits=True)
+    t.thread.start()
+    try:
+        if not sent.wait(3): raise RuntimeError("the timer thread did not finish a pass")
+    finally:
+        t.close()
+    return t
+sent = threading.Event()
+for due, delivered in ((first, False), (second, False), (second, True)):
+    shown, rang = [], []
+    clock.at = due - 1200
+    row = when.row(dict(at="01:30", days="daily"), clock.at)
+    file.write_text(json.dumps([row]), "utf-8")       # closed before Windows took the list
+    t = restart()
+    assert not rang and "on" not in row and t.list == [row] and row["at"] == due
+    assert t.listed[t.name(row)][:2] == [[due, "2027-11-07"], [tomorrow, "2027-11-08"]]
+    assert restart().list == [row] and not rang         # now with the saved list
+    if delivered: shown.append(t.name(row))
+    clock.at = due + 60
+    t = restart()
+    assert rang == ([] if delivered else ["Reminder"]) and t.list == [dict(row, at=tomorrow)]
+    t.answer()
+    clock.at = second + 120
+    assert restart().list == [dict(row, at=tomorrow)] and len(rang) == int(not delivered)
+print("once")
+"""
+
+
 def clock_():
     env = dict(os.environ, TZ="EST5EDT"); r = subprocess.run([sys.executable, "-c", CHANGE, os.path.dirname(os.path.abspath(when.__file__))], capture_output=True, text=True, env=env).stdout.strip()
     ok("every day at nine stays nine when the clocks change, both ways", "'13 09:00', '14 09:00', '15 09:00', '16 09:00'" in r and "'31 09:00', '01 09:00', '02 09:00', '03 09:00'" in r and "92, " in r and "94, " in r, r)
     ok("the night the clocks go back: ten to two, said in the second hour of it, is in ten minutes, and what is over twice is over", r.endswith("'10 min', '10 min', '10 min', 'that time is already over', '50 min']"), r)
     ok("half past two on the night without one still rings", "'14 03:30'" in r or "'14 01:30'" in r, r)
+    p = subprocess.run([sys.executable, "-c", FOLD, ROOT, LAB_DIR, str(HOME / "fold.json")], capture_output=True, text=True, env=env, timeout=30)
+    ok("the repeated hour survives restart and rings once, including when Windows rang", p.returncode == 0 and p.stdout.strip() == "once", p.stderr[-500:])
 
 
 MOVED = r"""
@@ -227,9 +275,29 @@ def ringing_():
         ok("every day: rang on 7 of 7 days, each time once", len(rang) == 7 and {r[0] for r in rang} == {"to take my pills"}, len(rang)); ok("one that is not answered does not pile up", len(t.ringing) == 1 and len(t.list) == 1)
         t.close(); ok("the file keeps it as ringing", [("rang" in x) for x in read("daily")] == [False, True], read("daily"))
         rang.clear(); t = timers("daily", rang); until(lambda: rang); ok("closed and opened again: it rings on, and the next day is still set", len(rang) == 1 and len(t.list) == 1 and len(t.ringing) == 1, rang)
+        t.close(); rang.clear(); c.at = dt.datetime(2026, 12, 31, 9, 0, 1).timestamp(); t = timers("daily", rang); until(lambda: rang)
+        ok("opened after the next ring: only today's reminder is said", len(rang) == 1 and rang[0][1] == 1, rang)
         before = len(t.list); t.answer(); ok("okay: quiet, and still every day", not t.ringing and len(t.list) == before and len(read("daily")) == 1); t.close()
         rang.clear(); t = timers("daily", rang); time.sleep(.05); ok("answered: silent after the next start", not rang)
-        c.go(t, 2027, 1, 4, 11, 0, 0); until(lambda: rang, 1); ok("five days off: only the last one is told, and when it was", len(rang) == 1 and rang[0][1] == 7200, rang); t.answer(); t.close()
+        c.go(t, 2027, 1, 4, 11, 0, 0); until(lambda: rang, 1); ok("four days off: only the last one is told, and when it was", len(rang) == 1 and rang[0][1] == 7200, rang); t.answer(); t.close()
+
+        held = []; t = timers("friday", [], bell=Fake(shown=lambda: set(), keep=held.append)); t.set(dict(at="09:00", alarm=True, days="daily")); t.set(dict(at="09:00", days="fri", **{"for": "to call"}))
+        both = until(lambda: held and any(r[1] == "Time to call" for r in held[-1].values())); t.close()
+        ok("closed on Monday: Friday's reminder and the daily alarm both reach Windows", both and len(held[-1]) == 28, len(held[-1]) if held else 0)
+
+        t = pc.Timers(HOME / "resume.json", lambda *a: None, waits=True)
+        daily = t.set(dict(at="09:00", days="daily"))
+        friday = when.at(dt.date(2027, 1, 8), "09:00")
+        paused = t.swap(None, dict(at=c.at, left=friday - c.at, what="oven"))
+        resumed = t.swap(paused, dict(at=c.at + paused["left"], what="oven"))
+        ok("a timer resumed for Friday leaves the daily reminder its own place", not t.paused and t.list == [daily, resumed] and .0005 < resumed["at"] - friday < .0015)
+        t.close()
+
+        saved = [dict(what="missing time"), dict(at=c.at + 20, what="tea", listed=[["bad"]]), dict(daily, listed=when.days_of(daily)), paused]
+        (HOME / "salvage.json").write_text(json.dumps(saved), "utf-8")
+        t = pc.Timers(HOME / "salvage.json", lambda *a: None, waits=True)
+        ok("a damaged entry does not shift later dates or wake a paused timer", t.list == [dict(at=c.at + 20, what="tea"), daily] and t.paused == [paused] and t.listed == {t.name(daily): saved[2]["listed"]} and read("salvage.unreadable") == saved, (t.list, t.listed))
+        t.close()
 
         rang.clear(); t = timers("snooze", rang); t.set(dict(at="12:00", alarm=True)); c.go(t, 2027, 1, 4, 12, 0, 1); until(lambda: rang, 1); t.answer(600); c.go(t, 2027, 1, 4, 12, 10, 0); time.sleep(.05); ok("snooze: quiet for ten minutes", len(rang) == 1 and not t.ringing, rang)
         c.go(t, 2027, 1, 4, 12, 10, 2); until(lambda: len(rang) > 1, 1); ok("then it rings once more", len(rang) == 2 and rang[1][2]["kind"] == "alarm" and len(t.ringing) == 1, rang); t.answer(); ok("and is gone after okay", read("snooze") == [] and not t.answer()); t.close()
@@ -237,8 +305,18 @@ def ringing_():
         rang.clear(); t = timers("two", rang); a, b = t.set(dict(at="13:00", **{"for": "to eat"})), t.set(dict(at="13:00", alarm=True)); ok("two at the same minute have names of their own", t.name(a) != t.name(b))
         c.go(t, 2027, 1, 4, 13, 0, 1); until(lambda: len(rang) == 2, 1); ok("both ring, one okay is for both", len(rang) == 2 and len(t.answer()) == 2 and not t.list); ok("every 30 minutes", t.set(dict(every=30, **{"for": "to stand up"}))["at"] == c.at + 1800)
         c.go(t, 2027, 1, 4, 16, 45, 0); until(lambda: len(rang) == 3, 1); ok("three hours of sleep: one ring, and the next half hour", len(rang) == 3 and len(t.ringing) == 1 and 0 < t.list[0]["at"] - c.at <= 1800, (rang[2:], t.list)); t.close()
+        rang.clear(); t = pc.Timers(HOME / "together.json", lambda *args: rang.append(len(t.answer())), waits=True)
+        t.put([dict(at=c.at - 1, what=name) for name in ("tea", "toast")]); t.thread.start(); until(lambda: rang); t.close()
+        ok("one okay during the first ring answers both, so the second stays quiet", rang == [2], rang)
     held = []; box = Fake(shown=lambda: set(), keep=held.append); t = timers("windows", rang, bell=box); t.set(dict(at="07:00", alarm=True, days="daily")); until(lambda: held and held[-1]); t.close(); rows = held[-1]
     ok("closed: Windows has the next two weeks of it, as an alarm", len(rows) == 14 and {r[3] for r in rows.values()} == {"alarm"} and {r[2] for r in rows.values()} == {"7:00 AM"}, rows)
+    good = [dict(at=time.time() + 600, what="oven"), dict(at=time.time() + 900, what="tea")]; mixed = [good[0], dict(what="no time"), dict(at="Infinity", what="no date"), dict(good[0], every=1e306), dict(good[0], rang="Infinity"), good[1]]
+    mixed += [dict(good[0], days=[0, 9], clock="09:00"), dict(good[0], clock="invalid"), dict(good[0], left="Infinity")]
+    (HOME / "mixed.json").write_text(json.dumps(mixed), "utf-8"); t = timers("mixed", rang); t.close()
+    ok("spoiled lines leave the other timers running and the file for repair", t.list == good and not t.ringing and read("mixed.unreadable") == mixed, t.list)
+    t = timers("mixed", rang); t.close(); ok("also after another restart", t.list == good, t.list)
+    (HOME / "cut.json").write_text("[{"); (HOME / "cut.unreadable.json").mkdir(); t = timers("cut", rang); t.add(600, "oven"); t.close()
+    ok("a damaged file that cannot be moved is not written over", (HOME / "cut.json").read_text() == "[{" and t.trouble)
     (HOME / "bad.json").write_text('[{"at": 1, "what": "x", "days": [9], "clock": "nine"}]', "utf-8"); t = timers("bad", rang); t.set(dict(at="07:00")); time.sleep(.05); ok("a spoiled line does not stop the others", t.thread.is_alive() and len(t.list) == 1); t.close()
     (HOME / "fast.json").write_text('[{"at": 1, "what": "x", "every": 0.0001}]', "utf-8"); rang.clear(); t = pc.Timers(HOME / "fast.json", lambda *a: rang.append(a), waits=True); ok("a line that would ring without a pause is dropped", not t.list, t.list); t.close(); ok("closed before it was started", not rang)
 
@@ -298,6 +376,9 @@ def habits_():
     host.say, host.do = lambda text, *a: host.told.append((0, text)), lambda text, **k: host.did.append(text) or dict(status="done", say="Done."); h = habits.Habits(host); ask = lambda said, **step: (setattr(host, "said", said), h.serve(dict(do="habit", **step), None))[1]; L = lambda: [(t["what"], t.get("clock")) for t in host.timers.list]
     host.timers.set(dict(at="07:00", alarm=True)); host.timers.set(dict(at="06:30", alarm=True, days="weekdays")); host.timers.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); host.timers.add(600, "pasta")
     say = lambda text: (setattr(host, "said", text), step := h.quick(text), step and h.serve(step))[2]
+    version = host.timers.add(600, "Version 2.3"); ok("one 2 in a timer name does not count twice", not h.quick("cancel the timer for version 2.2") and h.quick("cancel the timer for version 2.3")); host.timers.drop(version)
+    room = host.timers.add(600, "Room 120"); room["at"] = dt.datetime(2099, 1, 1, 12).timestamp()
+    ok("room 12 is not room 120 even when it rings at twelve", not h.quick("cancel the room 12 timer") and not h.quick("cancel the room twelve timer") and h.quick("cancel the room 120 timer")); host.timers.drop(room)
     r = say("what alarms do I have"); ok("what alarms do I have", r and "7:00 AM" in r and "every weekday" in r and "pills" not in r, r); ok("two alarms: cancel my alarm is for the brain", h.quick("cancel my alarm") is None); ok("so is a time that none of them has", h.quick("cancel my 6 am alarm") is None)
     say("cancel my 7 am alarm"); ok("cancel my 7 am alarm: that one only", ("Alarm", None) not in L() and len(L()) == 3 and "alarm for 7:00 AM" in host.told[-1][1], (L(), host.told)); r = say("when is my alarm"); ok("when is my alarm", r and "6:30 AM" in r, r)
     say("cancel the timer"); ok("cancel the timer: not the reminder, not the alarm", ("pasta", None) not in L() and len(L()) == 2, L())
@@ -323,6 +404,7 @@ def habits_():
         try: return t.cancel(name, lambda x: asked.append(when.at_times(x)) or yes)["what"]
         except pc.Trouble: return None
     try:
+        t.add(3600, "Room 120"); t.add(3600, "Room 12"); ok("cancel room 12 leaves room 120", drop("room 12") == "Room 12" and not asked and drop("room 120") == "Room 120", t.list); t.put([])
         t.add(3600, "to call mom"); ok("cancel the pasta timer, and only another reminder is left: he is asked", drop("pasta") is None and len(asked) == 1 and asked[0].startswith("at ") and len(t.list) == 1, (asked, t.list)); ok("he says yes: gone", drop("pasta", True) == "to call mom" and not t.list)
         t.add(3600, "to call mom"); asked.clear(); ok("by its own name it just goes", drop("mom") == "to call mom" and not asked, asked); t.add(3600, "to call mom"); ok("and as the reminder", drop("my reminder") == "to call mom" and not asked, asked)
         t.add(600, None); ok("one without a name, by its length", drop("the 10 minute timer") == "Timer" and not asked, asked); t.add(600, None); ok("but not by the name of another", drop("pasta") is None and len(asked) == 1, asked); t.put([])

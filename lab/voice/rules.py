@@ -1208,7 +1208,19 @@ def half_a_sentence_is_no_yes():         # "Yeah, right" sent the order, and so 
     def one(text): s = fresh(); t, out = asked(s); says(s, "Delete the standing mat?"); hear(s, text); left = not out and bool(s.pending); hear(s, "Yes, do it."); t.join(2); return left and out == [True]
     return together([(t,) for t in ("Yeah, right.", "Yes, and", "Yeah, I'm fine, thanks.")], one)
 def asked_back_he_hears_the_question_again():         # twice at most: it could be the room that asks
-    s = fresh(); say, out, t = his(s); q = s.pending["question"]; [say("You sure?") for _ in range(3)]; again = s.told == [q] * 2 and not out; say("Yes, do it."); t.join(2); return again and out == [True] or print("   ", s.told, out)
+    s = fresh(); say, out, t = his(s); card = s.pending; q = card["question"]
+    for count in (1, 2):
+        say("You sure?")
+        say("Yes, do it.")                  # the new reading has not been heard yet
+        if s.told != [q] * count or s.pending is not card or card["put"] or card["done"].is_set():
+            return print("   ", s.told, out, card["put"])
+        says(s, q)
+        if not card["put"]: return print("   not heard", q)
+        settle(.65)                         # a .3 s answer, after the echo guard
+    say("You sure?")
+    again = s.told == [q] * 2 and not out
+    say("Yes, do it."); t.join(2)
+    return again and out == [True] or print("   ", s.told, out)
 def yes_with_a_no_in_it():         # "Sure, why not" was a no
     yes, open_, no = ("Sure, why not.", "Yeah, why not?", "Yeah, no problem.", "Yes, no worries.", "Go ahead, why not, man."), ("Why not?", "No problem.", "Okay, why not.", "Yeah? Why not?"), ("No, no problem.", "No. Problem is, it's the wrong one.", "Not sure why not.", "Yes, why not wait.", "Leave it, no problem.")
     wrong = [t for some, want in ((yes, True), (open_, None), (no, False)) for t in some if words.verdict(t) is not want] + [t for t in yes if not words.only_answer(t)] + [t for t in ("Why not?", "Okay, why not?") if words.only_answer(t)]; return not wrong or print("   ", wrong)
@@ -1316,7 +1328,11 @@ def only_the_timer_he_named_goes():     # "cancel the pasta timer", and only the
     def cancel(name, yes):
         try: return t.cancel(name, lambda x: put.append(name) or yes)["what"]
         except pc.Trouble: return None
-    try: t.add(3600, "to call mom"); return cancel("pasta", False) is None and len(t.list) == 1 and cancel("mom", False) == "to call mom" and put == ["pasta"]
+    try:
+        t.add(3600, "to call mom")
+        if cancel("pasta", False) is not None or len(t.list) != 1 or cancel("mom", False) != "to call mom" or put != ["pasta"]: return False
+        t.add(3600, "Room 120")
+        return cancel("room 12", False) is None and cancel("room 14", False) is None and cancel("room twelve", False) is None and cancel("room 120", False) == "Room 120" and put == ["pasta", "room 12", "room 14", "room twelve"]
     finally: t.close()
 def a_routine_asks_before_it_replaces_a_long_text():
     import teach

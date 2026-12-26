@@ -52,6 +52,16 @@ check("  the same for a formula that gives a date", lambda: there_and_back({(1, 
 check("  and in cells that did not look alike before, each its own", lambda: there_and_back({(1, 1): ("5", "General"), (2, 1): ("0.5", "0%")}, (1, 1, 2, 1), [["2026-03-31"], ["7"]])[1:], (True, {(1, 1): ("5", "General"), (2, 1): ("0.5", "0%")}))
 
 
+def changed():
+    x = excel({(1, 1): ("5", "General")})
+    with x.turn("t"): x.apply("B2", "as", "0%")
+    kept = x.kept(); x.cells("B2").NumberFormat = "0.00"
+    return x.back("t", kept), x.cells("B2").NumberFormat
+
+
+check("he gave the cell another number format since: it stays", changed, (False, "0.00"))
+
+
 # ---- rows that were copied, or stand in a file ---------------------------------------------
 def rows(text=None, raw=None):
     """What each makes of the clipboard, or of a file with these bytes."""

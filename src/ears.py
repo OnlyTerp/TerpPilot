@@ -1,6 +1,6 @@
 """Hears short commands on this PC, because the voice service needs about a second to send back the words.
 
-The microphone's sound comes in while a call is open, stays in memory, and is never written down or sent anywhere. A phrase is over after
+The microphone's sound stays in memory. With a speech service selected, the phrases go to that service. A phrase is over after
 a quarter of a second of quiet. The model starts reading halfway through that quarter, so the words are there when it ends.
 That is no judgement that he is done: app.py puts the phrases together and waits, longer if he asked for it (words.extra). Here the pause stays the same for everybody, so a "stop" is a phrase of its own and as quick as ever.
 """
@@ -206,14 +206,14 @@ def take(model, sound, enough=lambda said: False):
     return list(write(tongue.code)[0]), tongue.code
 
 
-def there(model, sound):
+def there(model, sound, likely=None):
     """The same, written down by a server. It may not say how sure it is of the language, so there has to be more of it before that changes."""
     free = tongue.pick == "any" and not tongue.asked and len(sound) > 2.4 * RATE
-    found, about = model.write(sound, "" if free else tongue.code, lambda mine: take(mine, sound))
+    found, about = model.write(sound, "" if free else tongue.code, lambda mine: take(mine, sound), likely=likely)
     if free and about:
         code = next((c for c, name in (("en", "english"), *((c, t["english"].casefold()) for c, t in tongue.ALL.items())) if about in (c, name)), "")
         if not code or tongue.heard([(code, 1.0)]) != code:         # one that is not known here: once more, in the one that is in force
-            found, _ = model.write(sound, tongue.code, lambda mine: take(mine, sound))
+            found, _ = model.write(sound, tongue.code, lambda mine: take(mine, sound), likely=likely)
     return found, tongue.code
 
 
@@ -222,10 +222,10 @@ def own(model):
     return model.own(stays=True) if isinstance(model, nearby.Hears) else model
 
 
-def read(model, sound, likely=None):
+def read(model, sound, likely=None, *, prompt=False):
     """What was said. likely: the names on the screen, for words the model is not sure of. How they sound is only known for English."""
     start = time.perf_counter()
-    parts, language = take(model, sound, only_stop)
+    parts, language = there(model, sound, likely) if prompt else take(model, sound, only_stop)
     all_ = parts
     if len(parts) > 1:                          # a server tells it part by part: what it made up out of the quiet before or behind his words goes, and the words stay
         parts = [p for p in parts if not (NOTHING.fullmatch(p.text.strip()) and (p.no_speech_prob > .6 or NOTE_FIRST.fullmatch(p.text)))]
@@ -332,6 +332,7 @@ class Ears:
         There is none yet: the pitch and loudness of the last word did not tell an end from a pause in computer-made speech."""
         self.heard, self.model, self.sound, self.failed = heard, model, queue.Queue(), None
         self.begins, self.nothing, self.watch, self.partly = begins, nothing, watch, partly
+        self.hung_up = -1.0                     # nothing heard before then belongs to the next call
         self.ending, self.sure = ending, None   # sure: what it said about the latest phrase
         self.far, self.best = None, False       # ElevenLabs, if he chose it, and whether the latest words are from there
         self.here = lambda: False               # are his words for nobody now, as after "hold on a second"? Then only this PC listens
@@ -365,7 +366,11 @@ class Ears:
         threading.Thread(target=self.listen, daemon=True).start()
 
     def feed(self, data):
-        if self.model:                          # half a number at the end says nothing, and must not stop the rest
+        if data is None:                        # also while a replacement model is loading
+            self.hung_up = time.perf_counter()
+            if self.model:
+                self.sound.put((self.hung_up, np.zeros(0, np.float32)))
+        elif self.model:                        # half a number at the end says nothing, and must not stop the rest
             self.sound.put((time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
 
     @staticmethod
@@ -411,6 +416,8 @@ class Ears:
             nonlocal again, model
             while model:
                 try:
+                    if names and isinstance(model, nearby.Hears) and model.names and not self.here():
+                        return read(model, what, names, prompt=True)       # only in a call, never from the wait for the start phrase or the dictation
                     return read(model, what, names)
                 except Exception as e:
                     self.failed, again = repr(e)[:300], again - 1
@@ -428,6 +435,8 @@ class Ears:
         talks, top, levels, closer, first, burst, near_at, behind = voices(), 0.0, [], 0, 0, 0, -99, 0
 
         def tell(who, *what):
+            if came <= self.hung_up or self.sound is not sound:   # he hung up or changed ears while the model was still reading
+                return
             try:
                 who(*what)
             except Exception as e:
@@ -450,8 +459,15 @@ class Ears:
                     self.model = model = None
                 return
             came, new = got
+            if came <= self.hung_up:
+                if phrase and self.far:
+                    self.far.drop()
+                before.clear()
+                # Keep only the room's level history. Without a voice model the first word needs it for comparison.
+                phrase, rest, loud, behind, self.talking = [], rest[:0], 0, 0, False
+                continue
             rest = np.concatenate((rest, new))
-            while len(rest) >= FRAME:
+            while len(rest) >= FRAME and came > self.hung_up:
                 frame, rest = rest[:FRAME], rest[FRAME:]
                 at = came - len(rest) / RATE    # a late, big piece holds many frames, and he did not say them all at its end
                 level = float(frame.std())      # not from zero: some microphones have a constant offset, and that is no loudness
@@ -472,7 +488,7 @@ class Ears:
                         phrase, quiet, text, began, top, self.level, levels, closer = list(before), 0, "", at - 2 * FRAME / RATE, held, 1.0, [], 0
                         burst, near_at = 0, -99
                         if self.names:
-                            self.names.far = bool(self.far)
+                            self.names.far = bool(self.far) or isinstance(model, nearby.Hears) and model.names
                             self.names.look()
                         if self.far:
                             ask_far()

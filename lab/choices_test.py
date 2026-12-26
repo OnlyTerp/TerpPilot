@@ -150,6 +150,89 @@ class Quiet:
     last = property(lambda self: next(m for m in reversed(self.out) if m["t"] == "choices"))
 
 
+def stopped_speech():
+    """A warm-up can finish just after Stop. No second request, sample or saved choice can follow it."""
+    from unittest.mock import patch
+    for role in ("ears", "voice"):
+        page = choices.Choices.__new__(choices.Choices)
+        page.halt, page.said, page.server = threading.Event(), dict, types.SimpleNamespace(out=[])
+        page.server.push = lambda **m: page.server.out.append(m)
+        page.offers, page.tried, calls = {}, {}, []
+        page.say = lambda *a: None
+        def send(*args):
+            calls.append("request")
+            if len(calls) == 1:
+                page.halt.set()
+            return [types.SimpleNamespace(text="ready")], {}
+        fake = types.SimpleNamespace(ask=send, says=types.SimpleNamespace(ask=send), close=lambda: None)
+        req = dict(id="at http://127.0.0.1:9/v1", model="demo")
+        with patch.object(choices.nearby, "Hears", return_value=fake), patch.object(choices.speech, "Server", return_value=fake), \
+             patch.object(choices, "spoken", return_value=(b"mock", True)), patch.object(choices.speech.Reader, "wav", side_effect=lambda *a: calls.append("request") or b"voice"):
+            try:
+                page.tried_out(role, req, True)
+            except choices.No as e:
+                check(role + " stops after warm-up", "Stopped" in str(e) and calls == ["request"] and not (page.server.out or page.offers or page.tried), (e, calls))
+            else:
+                check(role + " stops after warm-up", False)
+            page.halt = threading.Event()
+            _, got = page.tried_out(role, req, True)
+            check(role + " can be tested again", bool(got["said"]) and len(calls) == 3 and len(page.server.out) == int(role == "voice"), (got, calls))
+    for url in ("http://@127.0.0.1/", "http://127.0.0.1/v1#other", "http://127.0.0.1:80000/v1", "http://some host/v1"):
+        try: choices.base(url)
+        except choices.No: continue
+        check("reject a malformed speech address before looking for models", False, url)
+
+
+def stopped_probe(model):
+    """Stop while the model is still loading, including when the answer wins the race with the polling loop."""
+    row = "at " + model["address"]
+    request = dict(what="brain", id=row, model=model["model"])
+    page = choices.Choices.__new__(choices.Choices)
+    page.known = {row: dict(model, effort="high")}
+    page.said = lambda: dict(brain=dict(model, effort=""))
+    check("the current setup file takes precedence over a remembered setting", page.table("brain", row, model["model"])["effort"] == "")
+    page.said, page.known = dict, {}
+    started, release, ended = threading.Event(), threading.Event(), threading.Event()
+    page.halt = threading.Event()
+    calls, errors = [], []
+    page.put, page.say = lambda *a: calls.append("write"), lambda *a: None
+    real = choices.get, choices.trial
+
+    def probe(url, body=None, **kwargs):
+        if not body:
+            return {}
+        started.set()
+        release.wait(5)
+        ended.set()
+        return dict(choices=[dict(message=dict(content="Ready"))])
+
+    def use():
+        try:
+            page.to_mind(request, False)
+        except Exception as e:
+            errors.append(str(e))
+
+    try:
+        choices.get = probe
+        choices.trial = lambda *a: calls.append("trial") or dict(said="ok")
+        worker = threading.Thread(target=use, daemon=True)
+        worker.start()
+        ready = started.wait(2)
+        page.asked(dict(do="stop"))
+        worker.join(1)
+        early = not worker.is_alive()
+        release.set()
+        worker.join(2)
+        check("Stop returns before the blocked effort probe and its late answer starts no trial", ready and early and ended.wait(1) and not calls and errors == ["Stopped. Nothing was changed."], (calls, errors))
+        page.halt = threading.Event()
+        choices.trial = lambda *a: page.halt.set() or dict(said="ok")
+        use()
+        check("a trial ending together with Stop cannot change settings", not calls and errors == ["Stopped. Nothing was changed."] * 2, (calls, errors))
+    finally:
+        release.set()
+        choices.get, choices.trial = real
+
+
 def rules():
     A, a = serve("Anna", "small-one", "big-one", "text-embed"); B, b = serve("Bert", "only-one"); C, c = serve("Cloud", "maker/model-x")
     choices.SERVERS = {a: "Ollama", b: "LM Studio", "http://127.0.0.1:9/v1": "vLLM"}; choices.SPEECH = []; choices.KEYS["OPENROUTER_API_KEY"] = ("OpenRouter", dict(maker="openai", address=c))
@@ -175,6 +258,12 @@ def rules():
     n = len(C.got); page.asked(dict(do="use", what="brain", id="key OPENROUTER_API_KEY")); check("a key without a model asks for one, and sends nothing", "which model" in w.last["tried"]["brain key OPENROUTER_API_KEY"]["wrong"] and len(C.got) == n, w.last["tried"])
     R, r = serve("Bounce"); O, o = serve("Elsewhere", "x"); R.do_GET = lambda self: (R.got.append((self.path, dict(self.headers), None)), self.send_response(302), self.send_header("Location", o + "/models"), self.send_header("Content-Length", "0"), self.end_headers())
     choices.get(r + "/models", key="OPENROUTER_API_KEY")
+    real, sent = choices.get, []
+    choices.get = lambda url, body=None, *a, **k: sent.append((url, body)) or (dict(choices=[dict(message=dict(content="Ready"))]) if body else {})
+    glimmer = dict(use="local", address="http://127.0.0.1:1/v1", model="muse-glimmer-1.5-30b"); got = [choices.fitted(m, *a).get("effort") for m, *a in ((glimmer,), (dict(glimmer, effort="high"),), (dict(glimmer, effort=""),), (glimmer, False), (dict(glimmer, model="gemma-12b"),))]
+    choices.get = real; check("the settings page: little thinking for a model that was measured so, never over what he chose himself, and not for hard questions", got == ["low", "high", "", None, None] and len([1 for _, b in sent if b]) == 1, (got, sent))
+    stopped_probe(glimmer)
+    stopped_speech()
     check("a key goes to the address it is for, and does not follow a redirect elsewhere", [h.get("Authorization") for _, h, _ in R.got] == ["Bearer " + SECRET] and len(O.got) == 1 and "Authorization" not in O.got[0][1], (R.got, O.got))
     R.do_GET = lambda self: (self.send_response(302), self.send_header("Location", "http://192.0.2.1/v1/models"), self.send_header("Content-Length", "0"), self.end_headers()); start = time.time()
     try: choices.get(r + "/models"); said = "followed"
@@ -206,6 +295,16 @@ def rules():
     C.plan.update(status=401, why=f"Incorrect API key provided: {SECRET}"); page.asked(dict(do="try", what="brain", id="key OPENROUTER_API_KEY", model="maker/model-x")); check("a key that is refused: said plainly", "did not accept the key" in w.last["tried"]["brain key OPENROUTER_API_KEY"]["wrong"], w.last["tried"]); C.plan.pop("status")
     everything = json.dumps(w.out) + "".join(p.read_text("utf-8") for p in HOME.rglob("*") if p.is_file()); check("the key itself is on no page and in no file", SECRET not in everything and SECRET[8:20] not in everything)
     os.environ["PRIVATE_THING"] = "x"; page.asked(dict(do="try", what="brain", id="key PRIVATE_THING", model="m")); check("no other variable can be sent anywhere", "There is no such choice" in w.last["tried"]["brain key PRIVATE_THING"]["wrong"], w.last["tried"])
+    # A speech key belongs to one address. The page cannot ask for the contents of a Windows variable.
+    E, e = serve("Ears", "whisper"); V, v = serve("Voice", "tts"); os.environ["TEST_SPEECH_KEY"] = SECRET
+    write(f'[ears]\nuse="server"\naddress="{e}"\nkey="TEST_SPEECH_KEY"\n'); page = choices.Choices(w); page.asked(dict(do="look"))
+    check("speech models behind a key, with only its name on the page", len(E.got) == 2 and all(h.get("Authorization") == "Bearer " + SECRET for _, h, _ in E.got) and "TEST_SPEECH_KEY" in str(w.last["speech"]) and SECRET not in str(w.last))
+    tried, real = [], choices.hearing; choices.hearing = lambda table, halt: tried.append(table) or dict(said="Hello")
+    try:
+        for at in (e, v): page.asked(dict(do="use", what="ears", id="at " + at, key="PRIVATE_THING"))
+        check("another speech server gets neither the old key nor one named by the page", [t.get("key") for t in tried] == ["TEST_SPEECH_KEY", None] and "key" not in parts.read()["ears"] and SECRET not in FILE.read_text("utf-8"))
+    finally:
+        choices.hearing = real; os.environ.pop("TEST_SPEECH_KEY")
     # back, with everything as it was
     write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\neffort = "none"\nextra = {{ temperature = 0.7 }}\n'); page.asked(dict(do="use", what="brain", id="at " + b, model="only-one")); page.asked(dict(do="use", what="brain", id="at " + a, model="small-one"))
     check("going back brings his own settings back", (parts.read()["brain"]["effort"], parts.read()["brain"]["extra"]) == ("none", dict(temperature=.7)), FILE.read_text("utf-8"))
@@ -241,6 +340,11 @@ def rules():
     write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\n[voice]\nuse = "none"\n'); parts.now(); page.asked(dict(do="look")); FILE.write_text("[brain\n# his note\n", "utf-8"); page.asked(dict(do="look")); check("a mistake made while it runs is said as well", "cannot be read" in w.last["wrong"], w.last["wrong"])
     page.asked(dict(do="use", what="addons", id="media", on=False)); page.asked(dict(do="use", what="addons", id="draw", on=False)); check("and the next click does not turn the rest back to the cloud", (parts.now()["brain"]["use"], parts.read()["brain"]["model"], parts.now()["voice"]["use"]) == ("local", "small-one", "none"), FILE.read_text("utf-8"))
     check("two clicks later his own file is still there", "# his note" in FILE.with_name("setup.before.toml").read_text("utf-8"), FILE.with_name("setup.before.toml").read_text("utf-8"))
+    for lost in ("empty", "missing"):
+        write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\n[voice]\nuse = "none"\n'); parts.now(); page.show()
+        FILE.unlink() if lost == "missing" else FILE.write_bytes(b"")
+        page.asked(dict(do="use", what="addons", id="media", on=False))
+        check(f"setup.toml {lost} while it runs: the model and voice stay on this PC", parts.stays() and parts.read()["brain"]["model"] == "small-one" and parts.read()["addons"].get("leave_out") == ["media"], FILE.read_text("utf-8"))
     FILE.write_bytes('# für mich\n[voice]\nuse = "none"\n'.encode("cp1252")); parts.NOW = None; page.asked(dict(do="look")); page.asked(dict(do="use", what="ears", id="off"))
     check("a file saved in another writing than UTF-8: a click repairs that as well, and what he wrote is beside it", w.last["wrong"] == "" and parts.read()["ears"]["use"] == "off" and "für mich".encode("cp1252") in FILE.with_name("setup.before.toml").read_bytes(), (w.last["wrong"], w.last.get("last"))); page.asked(dict(do="use", what="ears", id="auto"))
     live = type("S", (), dict(state="live", host=type("H", (), dict(failed={}))))(); w.session = live; two = [threading.Thread(target=page.asked, args=(d,)) for d in (dict(do="use", what="ears", id="small"), dict(do="use", what="voice", id="none", name="Zira"))]

@@ -232,6 +232,10 @@ def writing():
         check(f"a file that is wrong ({name}) counts as nothing", configure.before() == {})
         got, said = main("--yes")
         check("  it says so, and does not write over it unasked", isinstance(got, parts.Wrong) and FILE.read_bytes() == broken, (got, said))
+        for change in (("--voice", "none"), ("--brain", "claude"), ("--model", "other")):
+            got, said = main(*change, "--yes")
+            check(f"  just {change[0]}: it cannot keep the other choices, so it stops", isinstance(got, parts.Wrong) and FILE.read_bytes() == broken, (got, said))
+            put(broken)
         main("--brain", "claude", "--voice", "none", "--yes")
         check("  he chooses again: that works, and the wrong one is kept beside it", configure.before() == dict(brain=dict(use="claude"), voice=dict(use="none")) and aside.read_bytes() == broken, configure.before())
     put('[brain]\nuse = "claude"\n[voice]\nuse = "none"\n[ears]\nuse = "off"\n')
@@ -247,7 +251,7 @@ def writing():
 def answers():
     """Another program has the port, or a model server answers something unexpected."""
     was, odd = configure.get, []
-    asks = dict(models=(lambda: configure.models("x"), None), ollama=(lambda: configure.ollama("x"), None), can=(lambda: configure.can("x", "m"), []), sizes=(lambda: configure.sizes("x"), {}), quick=(lambda: configure.quick("x", "qwen3-27b"), False))
+    asks = dict(models=(lambda: configure.models("x"), None), ollama=(lambda: configure.ollama("x"), None), can=(lambda: configure.can("x", "m"), []), sizes=(lambda: configure.sizes("x"), {}), quick=(lambda: configure.quick("x", "qwen3-27b"), ""), little=(lambda: configure.quick("x", "glimmer-1.5"), ""))
     try:
         for text in ("5", "null", "[]", '"x"', "[" * 100000, '{"data": 5, "capabilities": 5, "models": 5, "choices": 5}', '{"data": [1], "models": [1], "choices": [{"message": []}]}', '{"data": [{"id": 1}], "choices": [{"message": {"content": 5}}]}'):
             configure.get = lambda *a, **k: json.loads(text)

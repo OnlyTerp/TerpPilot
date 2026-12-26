@@ -158,15 +158,20 @@ def words(_=None):
         def visit(s, url): s.url = url
         def click(s, r): s.begun.append(line(9, "Edit", "Message Body", 85)) if r["label"] == "Reply" else vars(s).update(url=s.url + "/a1", title="Dinner - me@x.com - Gmail")
         def set(s, r, text): r["value"] = text
-    def answered(*begun, **who):
+    def answered(*begun, subject="Dinner", **who):
         """What stands in his boxes afterwards, and what is told."""
         w = Gmail(); w.begun = list(begun); who or w.click(w.body[1])
+        if not who: w.title = subject + " - me@x.com - Gmail"
         try: said = m.serve(dict(do="mail", act="reply", text="Thursday works", **who), w)
         except mailweb.Trouble as e: said = str(e)
         return [r["value"] for r in w.begun if r["label"] == "Message Body"], said
     H.terppilot.risk = lambda *a: None; bob = lambda about: (line(6, "ComboBox", "To recipients", value="Bob <bob@x.com>"), line(7, "Edit", "Subject", value=about), line(8, "Edit", "Message Body", 240))
     for name, begun, who in (("she is found and opened first", bob(""), {"from": "Katrin"}), ("her mail is open", bob(""), {}), ("her mail is open, and the one to Bob is about dinner as well", bob("Dinner"), {}), ("the other one is an answer to Bob", bob("Re: Lunch"), {})):
         got = answered(*begun, **who); check(f"an answer to Katrin does not go into the empty mail to Bob: {name}", got[0] == [""] and "begun there already" in got[1], got)
+    got = answered(*bob("Re: Dinner"), subject="Dinner plans")
+    check("a different mail whose subject begins the same way stays empty", got[0] == [""] and "begun there already" in got[1], got)
+    got = answered(line(5, "Edit", "Message Body", 85), *bob("Re: Dinner"))
+    check("two open drafts with the same subject: neither gets the reply", got[0] == ["", ""] and "more than one" in got[1], got)
     for name, begun, who in (("she is found, and Reply is pressed", (), {"from": "Katrin"}), ("into the empty answer he has begun", (line(8, "Edit", "Message Body", 85),), {}), ("the same with a line for the subject", bob("Re: Dinner"), {})):
         got = answered(*begun, **who); check(f"an answer to Katrin is written: {name}", got[0] == ["Thursday works"] and "not sent" in got[1], got)
     class Listed:
