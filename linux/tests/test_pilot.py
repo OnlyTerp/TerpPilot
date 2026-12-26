@@ -746,6 +746,13 @@ def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
     ("Play chess against me and win; playing as White, I’ll open with e4", "white won", False),
     ("Play chess and win or draw", "draw by repetition", True),
     ("Play chess until you win or draw", "you lost", False),
+    ("Play chess as White, and win or draw", "you lost", False),
+    ("Play chess and either win or draw", "you lost", False),
+    ("Play chess and either win or draw", "stalemate", True),
+    ("Play chess, and win or draw", "you lost", False),
+    ("Playing as White, play chess against me and win", "white won", True),
+    ("Play chess and win or draw as White", "black won", False),
+    ("Win as White or as Black", "white won", False),
     ("Win the current game of chess", "you lost", False),
     ("Win a game of chess against a friend who is playing as White", "white won", False),
     ("Play chess against me, I’m White, and win", "white won", False),
@@ -756,7 +763,7 @@ def test_chess_does_not_infer_the_opponents_side(goal, result, ok):
     assert P.chess_game.win_shown(goal, result) == ok
 
 
-@pytest.mark.parametrize("table", ["new", "mixed", "trailing", "separate", "frozen", "other game", "distant", "squares", "private"])
+@pytest.mark.parametrize("table", ["new", "mixed", "trailing", "nearby", "separate", "frozen", "other game", "distant", "squares", "private"])
 def test_chess_separate_move_cells_without_a_turn_change(table):
     s = chessboard()
     s.swap(2, frame=Rect(310, 235, 70, 23))
@@ -776,9 +783,10 @@ def test_chess_separate_move_cells_without_a_turn_change(table):
         for i, label in enumerate(cells):
             s.rows.append(row(5 + i, "text" if label.endswith(".") else "button", label,
                               secret=table == "private", frame=Rect(x + i * 45, y, 40, 21)))
-        if table == "trailing":
+        if table in ("trailing", "nearby"):
+            side = x + 450 if table == "trailing" else x
             s.rows.append(row(90, "text", "Other game"))
-            s.rows.append(row(91, "text", "1. d4 d5", frame=Rect(x, y + 30, 90, 20)))
+            s.rows.append(row(91, "text", "1. d4 d5", frame=Rect(side, y + 30, 90, 20)))
         if n == 14:
             s.swap(2, label="Black resigned")
     s.on_press = moved
@@ -1002,6 +1010,9 @@ def test_chess_moving_the_window_preserves_the_board():
                                   "Play chess until you reach the end of the opening and think one move ahead",
                                   "Play chess and look for mate in two but get mate in three",
                                   "Play chess until you can castle",
+                                  "Play chess but move only if White is losing",
+                                  "Play chess, use the mouse only if it is safe",
+                                  "Play chess, take your turn only if it is safe",
                                   "Play chess only if White opens with d4",
                                   "Play chess, but don’t move unless your opponent blunders",
                                   "Play chess, but take control only if White is losing",
@@ -1044,6 +1055,8 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play a full game of chess and look for mate in two",
                                   "Play chess until the match is complete",
                                   "Play chess until the game has finished",
+                                  "Play chess and move your knight only if it is safe",
+                                  "Win or draw this chess game",
                                   "Play a full game of chess and castle only if it is safe",
                                   "Play a full game of chess and keep your king safe until you can castle",
                                   "Play a full game of chess and use the Sicilian unless White opens with d4",
