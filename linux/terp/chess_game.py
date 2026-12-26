@@ -63,9 +63,12 @@ PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:
 
 RESTRICT_MOVES = re.compile(r"\b(?:(?:don['’]t|do not|never|not to) (?:make (?:a |any )?moves?|move|play|continue)|(?:avoid|stop) (?:making moves|playing|moving)) (?:unless|until|till|if|when|while|before)\b")
 WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or (?:lose|resign)\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))", re.I)
-SIDE = re.compile(r"(?:\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as)|(?:^|[,;] )playing as) (white|black)\b", re.I)
-SPEAKER = re.compile(r"\bi(?:['’]m| am| play)(?: playing)?(?: as)? (white|black)\b", re.I)
-WIN_OR_DRAW = re.compile(r"\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b", re.I)
+SIDE = re.compile(r"\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as) (white|black)\b", re.I)
+SPEAKER = re.compile(r"(?:\bi(?:['’]m| am| play)(?: playing)?(?: as)?|(?:^|[,;] )playing as) (white|black)\b", re.I)
+# Only an affirmative choice about this game can relax a requested win.
+WIN_OR_DRAW = re.compile(r"^(?:(?:please|now|can you|could you|would you|will you|i want you to) )*"
+                         r"(?:(?:play|finish|continue|keep playing) (?:(?!(?:no|not|never|don['’]t|win|draw|let)\b)[\w'’-]+ ){0,18}"
+                         r"(?:and |to |until (?:we |you |i )?))?(?:win or (?:draw|tie)|(?:draw|tie) or win)\b", re.I)
 DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$")
 OPPOSING = re.compile(r"\b(?:against|versus|vs\.?) (?:me|us)\b", re.I)
 WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
@@ -75,7 +78,12 @@ def win_shown(goal: str, result: str) -> bool:
     """A fresh result can prove the match ended without proving we won."""
     goal = flat(goal).casefold()
     either = WIN_OR_DRAW.search(goal)
-    if WON.match(result) or (DRAW.fullmatch(result) if either else not WANTS_WIN.search(goal)):
+    if WON.match(result):
+        return True
+    if either:
+        if DRAW.fullmatch(result):
+            return True
+    elif not WANTS_WIN.search(goal):
         return True
     # Keep the assigned side separate from a person playing against us.
     sides = set(SIDE.findall(goal))
@@ -147,7 +155,7 @@ def table_history(rows: list[Row]) -> list[tuple[int, Row]]:
             continue
         if previous < 0:
             # Two histories separated by another control are not one score.
-            compact = [j for j, v in enumerate(cells) if rows[j].kind == "text" and HISTORY.fullmatch(v)]
+            compact = [j for j in range(i) if rows[j].kind == "text" and HISTORY.fullmatch(cells[j])]
             if compact and compact[-1] != i - 1:
                 return []
         same = black and n == last and found and found[-1][0] == 2 * n - 1
