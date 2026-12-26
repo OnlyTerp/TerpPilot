@@ -447,7 +447,8 @@ private enum Mandarin {
     private static let simple = Rule(#"[\p{Han}0-9]+"#)
     private static let app = Rule(#"(?:打开|启动) *([A-Za-z][A-Za-z0-9+.-]*(?: [A-Za-z0-9+.-]+){0,3})"#)
     private static let search = Rule(#"(?:在 *(Google|YouTube|GitHub|Reddit|Wikipedia) *)?(?:搜索一下|搜索|搜一下|搜一搜) *(.+)"#, .caseInsensitive)
-    private static let afterSearch = Rule(#"[，,；;] *(?:然后|接着|再) *"#)
+    private static let afterSearch = Rule(#"[，,；;。.!！] *(?:然后|接着|再) *"#)
+    private static let uncertain = Rule(#"^(?:先别|不要|别|请勿|不许|不准|不可以|不用|如果|假如|要是|除非|等到|取消|停止)|[？?]"#)
     private static let quotation = Rule(#"["“”‘’「」『』《》]"#)
     private static let symbols = Rule(#"[+#@$%&/\\*=<>]"#)
     static let pick = Rule(#"(?:点击|选择)?(?:编号|数字|第)?([零一二三四五六七八九十百两0-9]+)(?:号|个)?"#)
@@ -469,17 +470,21 @@ private enum Mandarin {
             // A bare 然后 can be part of the title. Only a marked pause and
             // a complete, separate command can end an unquoted query.
             var next: [Lingo.Piece] = []
-            if !quotation.has(query), let boundary = afterSearch.find(query) {
-                let words = String(query[..<boundary.range.lowerBound]).trimmed
-                let tail = String(query[boundary.range.upperBound...])
-                if !words.isEmpty, let commands = actions(tail, command: command) {
-                    query = words
-                    next = commands
+            if !quotation.has(query) {
+                for boundary in afterSearch.all(query) {
+                    let words = String(query[..<boundary.range.lowerBound]).trimmed
+                    let tail = String(query[boundary.range.upperBound...])
+                    if uncertain.has(prefix.replace(tail, "")) { break }
+                    guard !words.isEmpty, let commands = actions(tail, command: command) else { continue }
+                    query = words; next = commands
+                    break
                 }
             }
             // Reflexes.hunting takes quoted text exactly. Otherwise punctuation
             // significant to a search (for example the pluses in C++) is lost.
-            if symbols.has(query), !quotation.has(query) { query = "“" + query + "”" }
+            if !quotation.has(query), symbols.has(query) || !next.isEmpty && afterSearch.has(query) {
+                query = "“" + query + "”"
+            }
             return [Lingo.Piece(text: "search\(site) for \(query)", known: true)] + next
         }
         return actions(raw, command: command) ?? original
@@ -507,24 +512,40 @@ private enum Mandarin {
         return forbidden.filter { $0.1.has(compact) }.map { ". Don't \($0.0) it" }.joined()
     }
 
-    // 换行 also names word wrap. Format only a standalone instruction, a
-    // paused one, or an explicit sequence such as 第一行换行第二行.
-    private static let layout: [(Rule, String)] = [
-        (TongueTable.zh.paragraph, "\n\n"), (TongueTable.zh.line, "\n"),
-    ].map { words, mark in
-        let token = "(?:" + words.joined(separator: "|") + ")"
-        let separate = "(?:^|[ ，,]+)" + token + "(?:[ ，,]+|[。.!！？?]?$)"
+    private static let layout = Dictionary(uniqueKeysWithValues:
+        TongueTable.zh.line.map { ($0, "\n") } + TongueTable.zh.paragraph.map { ($0, "\n\n") })
+    private static let signs = ["逗号": "，", "句号": "。", "感叹号": "！", "叹号": "！", "问号": "？",
+                                "顿号": "、", "冒号": "：", "分号": "；"]
+    private static let pause = " ，,、\t　", sentence = "。.!！？?；;：:"
+    private static let formatting: Rule = {
+        // Look at both boundaries without consuming either. Two commands can
+        // share a single comma. Quoted words, even unfinished ones, stay literal.
+        let literal = #""[^"]*(?:"|$)|“[^”]*(?:”|$)|‘[^’]*(?:’|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|《[^》]*(?:》|$)"#
+        let edge = "[" + pause + sentence + "\r\n]"
+        let token = "(" + layout.keys.joined(separator: "|") + ")"
+        let separate = "(?:^|(?<=" + edge + "))" + token + "(?=$|" + edge + ")"
+        // 换行 also names word wrap. Without pauses require explicit line numbers.
         let numbered = "(?<=[行段])" + token + "(?=第[零一二三四五六七八九十百0-9]+[行段])"
-        return (Rule(separate + "|" + numbered), mark)
-    }
-    private static let signs: [(Rule, String)] = [
-        (["逗号"], "，"), (["句号"], "。"), (["感叹号", "叹号"], "！"), (["问号"], "？"),
-        (["顿号"], "、"), (["冒号"], "："), (["分号"], "；"),
-    ].map { (Rule("[ ，,]*(?<![的别不])(?<!不要)(?:" + $0.0.joined(separator: "|") + ")(?![符键是的怎么])[ ，,]*(?:[。.!！？?]$)?"), $0.1) }
+        let inline = "(?<!的)(" + signs.keys.joined(separator: "|") + ")(?![符键是的怎么])"
+        return Rule([literal, separate, numbered, inline].joined(separator: "|"))
+    }()
+    private static let notAnOrder = Rule(#"(?:不要|别|不|不用|无需|请勿|取消|禁止|自动|手动|软|硬)$"#)
     static func dictated(_ text: String) -> String {
         let t = text.trimmingCharacters(in: .whitespaces)
-        let lines = layout.reduce(t) { $1.0.replace($0, $1.1) }
-        return signs.reduce(lines) { $1.0.replace($0, $1.1) }
+        var out = "", at = t.startIndex
+        for m in formatting.all(t) {
+            guard let word = m.first, let mark = layout[word] ?? signs[word] else { continue }
+            var start = m.range.lowerBound
+            while start > at, pause.contains(t[t.index(before: start)]) { t.formIndex(before: &start) }
+            let before = String(t[at..<start])
+            if notAnOrder.has(before) { continue }
+            out += before + mark
+            at = m.range.upperBound
+            // A sentence ending before the command belongs to the speaker.
+            // Punctuation attached to the command itself is replaced with it.
+            while at < t.endIndex, pause.contains(t[at]) || sentence.contains(t[at]) { t.formIndex(after: &at) }
+        }
+        return out + t[at...]
     }
 }
 

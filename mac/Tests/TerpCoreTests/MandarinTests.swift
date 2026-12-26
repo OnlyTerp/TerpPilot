@@ -93,6 +93,25 @@ import Testing
         #expect(t.speechContinues(quietFor: 0.1, unchangedFor: 0.4, text: "打开计算器"))
     }
 
+    @Test func aLaterBoundaryCanEndTheWholeSearch() async {
+        let spoken = "在 YouTube 搜索起床，然后上班，然后打开计算器"
+        let parts = t.parts(spoken)
+        guard parts.count == 2, case .search(_, let query, _)? = reflex(parts[0]) else {
+            Issue.record("Expected a search followed by a separate command"); return
+        }
+        #expect(query == "起床，然后上班" && parts[1] == "open calculator")
+        let d = Desk(Fake(form)), (p, b) = pilot(d, [])
+        p.tongue = t
+        let result = await p.run(spoken)
+        let search = "go https://www.youtube.com/results?search_query=" + Reflexes.query("起床，然后上班")
+        #expect(result?.status == .done && d.did == [search, "open calculator"] && b.asked.isEmpty)
+        for literal in ["搜索“起床，然后上班，然后打开计算器”", "搜索起床，然后不要上班，然后打开计算器",
+                        "搜索起床，然后如果方便，然后打开计算器", "搜索起床，然后上班，然后不要打开计算器"] {
+            #expect(t.parts(literal).count == 1, "\(literal)")
+        }
+        #expect(t.dictated(spoken) == spoken)
+    }
+
     @Test func onlyAnExplicitAnswerCanApprove() {
         for yes in TongueTable.zh.yes {
             #expect(t.verdict(yes + "。", to: "Delete 3 files") == true)
@@ -131,5 +150,25 @@ import Testing
             #expect(t.dictated(text) == text, "\(text)")
         }
         #expect(t.dictated("这里的逗号是多余的，不要换行") == "这里的逗号是多余的，不要换行")
+    }
+
+    @Test func adjacentFormattingCommandsShareDelimiters() {
+        for (text, expected) in [
+            ("你好，换行，换行，明天见", "你好\n\n明天见"),
+            ("你好，换行，另起一段，明天见", "你好\n\n\n明天见"),
+            ("你好, 另起一段, 换行, 明天见", "你好\n\n\n明天见"),
+            ("你好。换行，明天见", "你好。\n明天见"),
+            ("你好！换行。换行。明天见", "你好！\n\n明天见"),
+            ("Hello. 换行, see you tomorrow.", "Hello.\nsee you tomorrow."),
+            ("Ready? 换行，明天见", "Ready?\n明天见"),
+            ("你好句号，换行，换行，明天见", "你好。\n\n明天见"),
+            ("换行，换行，换行。", "\n\n\n"),
+        ] {
+            #expect(t.dictated(text) == expected, "\(text)")
+        }
+        for literal in ["示例是“你好，换行，换行，明天见”。", "请不要 换行，保留原文。", "请勿，另起一段。",
+                        "关闭自动 换行 功能。", "他说「第一行换行第二行」", "请念出“逗号，句号，换行”"] {
+            #expect(t.dictated(literal) == literal, "\(literal)")
+        }
     }
 }
