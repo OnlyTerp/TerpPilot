@@ -98,6 +98,39 @@ def test_every_format_gives_the_same_colours():
         W.Shot.read(b"", 77, 1, 1, 4, 0, False)
 
 
+def test_padded_rows_and_all_output_transforms():
+    w, h = 7, 5
+    for kind, bits in W._PLACES.items():
+        size = 3 if kind in W._THREE else 4
+        for extra in (0, 3, 8):
+            stride = w * size + extra
+            raw = bytearray((i * 73 + 19) % 256 for i in range(stride * h))
+            rows = [[int.from_bytes(raw[i:i + size], "little") for i in range(y, y + w * size, size)]
+                    for y in range(0, len(raw), stride)]
+            for upside in (False, True):
+                a = rows[::-1] if upside else rows
+                b = list(zip(*a, strict=True))
+                mirror = [row[::-1] for row in a]
+                clockwise = [row[::-1] for row in b]
+                for turn, matrix in enumerate((a, clockwise, mirror[::-1], b[::-1], mirror, b, a[::-1], clockwise[::-1])):
+                    expected = bytes((v >> shift) & 255 for row in matrix for v in row for shift in bits)
+                    got = W.Shot.read(raw, kind, w, h, stride, turn, upside)
+                    assert got == W.Shot(len(matrix[0]), len(matrix), expected)
+
+
+def test_shot_outlives_its_capture_buffer():
+    raw = bytearray([30, 20, 10, 0])
+    shot = W.Shot.read(raw, 1, 1, 1, 4, 0, False)
+    raw[:] = bytes(4)
+    assert shot.rgb == bytes([10, 20, 30])
+
+
+def test_rejects_incomplete_screen_rows():
+    for data, stride in ((bytes(20), 10), (bytes(23), 12)):
+        with pytest.raises(Trouble):
+            W.Shot.read(data, 1, 3, 2, stride, 0, False)
+
+
 def test_cut_paste_and_turn():
     s = W.Shot(3, 2, bytearray(v for n in range(6) for v in (n, n, n)))
 
