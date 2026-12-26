@@ -96,6 +96,7 @@ class Assistant:
         self.waiting: deque[Next] = deque()
         self.watches: list[Any] = []
         self._watch_epoch = 0
+        self._visit = 0
         # what goes on
         self.job: Next | None = None
         self.trial: Trial | None = None
@@ -114,7 +115,7 @@ class Assistant:
         self.runs = self.sheet = self.book = 0
         self.written: list[tuple[int, int | None, str]] = []
         self.escaped = self.looked_at = self.looked_again = self.settings_at = self.last_word = 0.0
-        self.late: list[str] = []
+        self.late: list[tuple[str, Callable[[], bool] | None]] = []
         self.streamed = ""
         self.did: list[str] = []                            # the steps of this job so far
         self.writer: threading.Thread | None = None
@@ -396,8 +397,14 @@ class Assistant:
     def away(self, gone: bool) -> None:
         """The screen is locked, or the PC goes to sleep. Nobody is there to talk to: the microphone closes, and nothing waits for a yes."""
         def go() -> None:
+            if self.locked != gone:
+                self._visit += 1
             self.locked = gone
             if gone:
+                if not self.looking:
+                    for w in self.watches:
+                        if getattr(w, "repeat", False):
+                            w.withheld(w.present)
                 if self.job or self.speaking or self.dictating:
                     self._stop(end_watches=False)
                 self._forget()
@@ -1160,8 +1167,10 @@ class Assistant:
         if self.phase == "holding" and wall - self.asked_at > STALE:
             self._reply(False)
         if self.late and not self.busy and not self._talks() and not self.locked:
-            l, self.late = ". ".join(self.late), []
-            self._tell(l)
+            waiting, self.late = self.late, []
+            messages = [text for text, current in waiting if current is None or current()]
+            if messages:
+                self._tell(". ".join(messages))
         # What was said or done stays for a moment, then only the mark is left.
         idle = self.line and not self.speaking and not self.partial
         if idle and self.phase == "listening" and self.line not in ("Muted", "Listening") and not self.dictating and wall - self.shown_at > max(2.6, 1.2 + len(self.line) * .055):
@@ -1182,6 +1191,8 @@ class Assistant:
 
     def _look_out(self) -> None:
         self.looking, self.looked_at, all_ = True, time.monotonic(), list(self.watches)
+        visit = self._visit
+        previous = {id(w): w.present for w in all_ if getattr(w, "repeat", False)}
 
         def go() -> None:
             news = []
@@ -1198,27 +1209,46 @@ class Assistant:
                 except Exception as e:
                     log.error("watch: %s", trace(e))
                     news.append((w, "lost", f"I can't watch {getattr(w, 'what', 'that')} any more"))
-            self._do(self._seen, news)
+            self._do(self._seen, news, visit, previous)
         self.parts.later(go)
 
-    def _seen(self, news: list) -> None:
+    def _watch_live(self, watch: Any, visit: int) -> bool:
+        # Stop/removal and screen changes can happen while a notification
+        # is in the worker queue or the voice is waiting for a quiet moment.
+        return (not self.closing and visit == self._visit and not self._nobody()
+                and any(w is watch for w in self.watches) and not self.parts.shut(watch.screen))
+
+    def _seen(self, news: list, visit: int | None = None, previous: dict[int, bool] | None = None) -> None:
         self.looking = False
+        if visit is None:
+            visit = self._visit
         for w, kind, text in news:
-            if kind != "nothing" and w in self.watches:
-                repeating = getattr(w, "repeat", False)
-                if self.closing or self.locked:
-                    if repeating and kind == "happened":
-                        w.withheld()
-                    elif kind == "lost":
-                        self.watches.remove(w)
-                    continue
-                if kind != "happened" or not repeating:
+            if w not in self.watches:
+                continue
+            repeating = getattr(w, "repeat", False)
+            if self.closing or self.locked or repeating and not self._watch_live(w, visit):
+                if kind == "lost":
                     self.watches.remove(w)
-                if kind == "happened":
-                    self.parts.sound("complete")
-                if self.unseen():
-                    self.parts.later(self.parts.notify, "TerpPilot", sentence(text))
-                self._announce(sentence(text))
+                elif repeating:
+                    # A read that straddled a lock must not count, even
+                    # if the owner returned before this callback ran.
+                    w.withheld((previous or {}).get(id(w), False))
+                continue
+            if kind == "nothing":
+                continue
+            current = None
+            if kind != "happened" or not repeating:
+                self.watches.remove(w)
+            else:
+                current = lambda w=w: self._watch_live(w, visit)
+            if kind == "happened":
+                self.parts.sound("complete", current)
+            if self.unseen():
+                def notify(message=sentence(text), live=current):
+                    if live is None or live():
+                        self.parts.notify("TerpPilot", message)
+                self.parts.later(notify)
+            self._announce(sentence(text), current)
 
     # ---- telling ----
 
@@ -1244,10 +1274,10 @@ class Assistant:
         """A timer is due. The sound and the notification are done already."""
         self._do(lambda: self._announce(str(getattr(rung, "words", "") or "Your timer is done")))
 
-    def _announce(self, text: str) -> None:
+    def _announce(self, text: str, current: Callable[[], bool] | None = None) -> None:
         """After the question, or the job."""
         if self.busy or self.job or self._talks() or self.locked:
-            self.late.append(text.rstrip("."))
-        else:
+            self.late.append((text.rstrip("."), current))
+        elif current is None or current():
             self._tell(text)
         self.refresh()

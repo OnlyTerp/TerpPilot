@@ -415,10 +415,13 @@ class Parts:
         if self.services:
             self.services.history.add(goal, o, app=app, private=private)
 
-    def sound(self, name: str) -> None:
+    def sound(self, name: str, current: Callable[[], bool] | None = None) -> None:
         system = getattr(self.services, "system", None)
         if system and self.settings.get("sounds", True):
-            self.later(system.sound, name)
+            def play():
+                if current is None or current():
+                    system.sound(name)
+            self.later(play)
 
     def notify(self, title: str, text: str = "", urgent: bool = False) -> None:
         """For when nobody may see the bar. Only a question stays until it is answered."""

@@ -167,6 +167,7 @@ class Watch:
             if repeat:
                 if not self._same_window() or s.partial and not self.present:
                     raise Trouble("I can't read the whole window to start watching")
+                self.tab = self._tab()
                 self.what = f"Each time “{cut(shows, 40)}” appears in {self.app}"
                 return
             if self.present:
@@ -198,10 +199,32 @@ class Watch:
     def same(self, o: "Watch") -> bool:
         return (self.key, self.shows, self.gone, self.bar, self.repeat) == (o.key, o.shows, o.gone, o.bar, o.repeat)
 
-    def withheld(self) -> None:
+    def withheld(self, present: bool = False) -> None:
         """The lock screen came up before this notification could be shown.
         Require fresh confirmation on unlock instead of delivering stale text."""
-        self.present, self.sure = False, 0
+        self.present, self.sure = present, 0
+
+    def _tab(self) -> object | None:
+        # Native windows can host multiple terminal sessions. AT-SPI's
+        # accessible survives reordering. Row numbers need not.
+        s = self.screen
+        tabs = [r for r in s.rows if r.kind == "tab"]
+        selected = [r for r in tabs if r.selected]
+        if not tabs:
+            return None
+        if len(selected) != 1:
+            raise Trouble("I can't tell which tab to watch")
+        identify = getattr(s, "tab_identity", None)
+        tab = identify() if identify else selected[0].id
+        if tab is None:
+            raise Trouble("I can't identify the selected tab")
+        return tab
+
+    def _same_tab(self) -> bool:
+        try:
+            return self.tab == self._tab()
+        except Trouble:
+            return False
 
     def _same_window(self) -> bool:
         s = self.screen
@@ -214,6 +237,8 @@ class Watch:
         s = self.screen
         if not self._same_window():
             return "lost", "I stopped watching because the original window changed"
+        if not self._same_tab():
+            return "lost", "I stopped watching because the original tab changed"
         present = self.there(self.shows, s)
         if present == self.present or not present and s.partial:
             self.sure = 0
@@ -237,6 +262,8 @@ class Watch:
             return "lost", f"I stopped waiting for {self.what} after six hours"
         try:
             s.read()
+            if self.repeat and (not self._same_window() or not self._same_tab()):
+                return "lost", "I stopped watching because the original window or tab changed"
             # In a large window the ordinary look ends before all of it was read. Then a long one now and then, and at once to be sure of something.
             if s.partial and self._open(s):
                 if not self.sure and time.monotonic() - self.whole < self.PAUSE:

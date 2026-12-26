@@ -38,6 +38,33 @@ def test_ongoing_watch_ignores_old_text_and_secret_fields():
     assert w.look()[0] == "nothing" and w.look()[0] == "happened"
 
 
+@pytest.mark.parametrize("replacement", ["other-tab", None])
+def test_ongoing_watch_loses_the_native_tab_even_when_its_row_is_reused(replacement):
+    s = FakeScreen([row(1, "tab", "Log", selected=True), row(2, "text", "Ready")])
+    s.tab_identity = lambda: "original-tab"
+    w = Watch(s, shows="Failed", repeat=True)
+    s.swap(2, label="Failed")
+    assert w.look()[0] == "nothing"
+    # A new read can reuse the row number and label for a different accessible.
+    s.on_read = lambda screen: setattr(screen, "tab_identity", lambda: replacement)
+    assert w.look()[0] == "lost"
+
+
+def test_ongoing_watch_requires_one_selected_tab_and_stays_on_it():
+    s = FakeScreen([row(1, "tab", "First"), row(2, "tab", "Second")])
+    with pytest.raises(Trouble):
+        Watch(s, shows="Failed", repeat=True)
+    s.swap(1, selected=True)
+    w = Watch(s, shows="Failed", repeat=True)
+    assert w.look()[0] == "nothing"
+    s.swap(1, selected=False)
+    s.swap(2, selected=True)
+    assert w.look()[0] == "lost"
+    s.swap(1, selected=True)
+    with pytest.raises(Trouble):
+        Watch(s, shows="Failed", repeat=True)
+
+
 def test_a_bar():
     s = bar("40%")
     w = Watch(s)

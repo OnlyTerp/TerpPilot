@@ -608,6 +608,75 @@ def test_stop_clears_an_ongoing_watch_but_keeps_a_reminder(terp):
     assert until(lambda: terp.watches == [reminder])
 
 
+@pytest.mark.parametrize("action", ["stop", "remove", "keep", "lock", "private"])
+def test_deferred_recurring_alert_respects_cancellation_but_timer_survives(terp, monkeypatch, action):
+    from terp.watch import Watch
+    w = Watch(FakeScreen(), shows="Build failed", repeat=True)
+    release, handled = threading.Event(), threading.Event()
+    pending, notices, sounds = [], [], []
+    monkeypatch.setitem(terp.settings, "sounds", True)
+    monkeypatch.setattr(terp.parts.services.system, "sound", sounds.append)
+    def job(p, goal):
+        release.wait(4)
+        return Outcome("done", "Over")
+    def alert():
+        terp.watches = [w]
+        terp.looked_at = time.monotonic()
+        # Hold just the worker callbacks scheduled by this result until after cancellation.
+        with monkeypatch.context() as m:
+            m.setattr(terp.parts, "later", lambda fn, *args: pending.append((fn, args)))
+            terp._seen([(w, "happened", "Build failed")])
+    terp.unseen = lambda: True
+    monkeypatch.setattr(terp.parts, "notify", lambda title, text="", **kw: notices.append(text))
+    terp.pilot.does["long"] = job
+    terp.said("long")
+    try:
+        assert until(lambda: terp.pilot.ran)
+        terp._do(alert)
+        terp.ring(type("R", (), dict(words="The pasta is ready")))
+        if action == "stop":
+            terp.stop()
+        elif action == "remove":
+            terp.remove_watch(str(id(w)))
+        elif action == "lock":
+            terp.away(True)
+            terp.away(False)
+        elif action == "private":
+            terp._do(monkeypatch.setattr, terp.parts, "shut", lambda s: "private")
+        terp._do(handled.set)
+        assert handled.wait(2) and (w in terp.watches) == (action not in ("remove", "stop"))
+        for fn, args in pending:
+            fn(*args)
+    finally:
+        release.set()
+    assert until(lambda: any("pasta" in text for text in terp.v.said))
+    assert [any("Build failed" in t for t in channel) for channel in (terp.v.said, notices)] == [action == "keep"] * 2
+    assert ("complete" in sounds) == (action == "keep")
+
+
+def test_recurring_read_spanning_lock_and_unlock_needs_fresh_confirmation(terp):
+    from terp.watch import Watch
+    s = FakeScreen([row(1, "text", "Ready")])
+    w = Watch(s, shows="Failed", repeat=True)
+    s.swap(1, label="Failed")
+    assert w.look()[0] == "nothing"
+    reading, resume, handled = threading.Event(), threading.Event(), threading.Event()
+    def pause(screen):
+        reading.set()
+        resume.wait(4)
+    s.on_read = pause
+    terp.tell("watch", watch=w)
+    assert reading.wait(2)
+    terp.away(True)
+    terp.away(False)
+    terp._do(resume.set)
+    assert resume.wait(2) and until(lambda: not terp.looking)
+    terp._do(handled.set)
+    assert handled.wait(2) and w in terp.watches
+    assert not any("Failed" in text for text in terp.v.said)
+    assert w.look()[0] == "nothing" and w.look()[0] == "happened"
+
+
 def test_watch(terp):
     class W:
         what = "the build"
