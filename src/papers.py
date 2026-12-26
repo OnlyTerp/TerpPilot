@@ -10,6 +10,7 @@ What cannot be read is counted and said: scans, locked files, those that lie onl
 import collections
 import csv
 import datetime as dt
+import heapq
 import html
 import io
 import json
@@ -33,7 +34,7 @@ WHOLE, ROOM, FEW = 30_000, 16_000, 6000                 # letters that go to the
 SHELF = 300_000_000                                     # letters that are kept in all, the newest files first
 WAIT = 7                                                # seconds the first question waits for the reading
 TEXT = 5600                                             # letters of a document that the planner gets at once
-VERSION = 8
+VERSION = 10
 VAGUE = STOPS | set("my our mine his her me us we i am be been being if or not no yes of on in at to by do so as up it's i'm look looking search find check tell according much many long often big ever still have's let know need want files documents paper papers paperwork "
                     "folder folders pc computer anything something mention mentions mentioned state states written stand stands somewhere please just really exactly under will again then than also more most other some them they he she s ll ve re m t".split())
 JOINED = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u00a0": " ", "\u00ad": None, "\u200b": None, "\ufeff": None, "\ufff9": None, "\ufffa": None, "\ufffb": None, "\x07": " | "})
@@ -350,33 +351,46 @@ def headers(text, pending=""):
 # inserted. A physical wrap or a cell separator can fall between any digits.
 # The projection never replaces the layout in the source document.
 ROW_PREFIX = re.compile(r"row \d+: ")
-WRAPPED = re.compile(r"(?P<social>\b\d{3}\s*-\s*\d{2}\s*-\s*\d{4}\b)|"
-                     r"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){12,15}(?!\d|\.\d)")
-
-
 MARKDOWN = re.compile(r"#{1,6}[ \t]+")
-SIXTEEN = re.compile(r"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){15}(?!\d|\.\d)")
+SOCIAL_WRAP = re.compile(r"\b\d{3}\s*-\s*\d{2}\s*-\s*\d{4}\b")
+# Match on the original layout. Substituting a card as soon as it matches
+# can make an overlapping number impossible to recognize. In an ambiguous
+# row both matches need protection, including any digits unique to either.
+CARD_FORMS = tuple(re.compile(rf"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){{{width - 1}}}(?!\d|\.\d)")
+                   for width in (16, 15, 14, 13))
+
+
+def card_spans(pattern, text):
+    start = 0
+    while m := pattern.search(text, start):
+        if privacy.luhn(m[0]):
+            yield m.span()
+        start = m.start() + 1
+
+
+def masked_number(value):
+    # Preserve all cell separators and row/page breaks, including blank ones.
+    return re.sub(r"\d[^\n|]*\d|\d", privacy.GONE, value)
 
 
 def protect_numbers(text):
-    # Column names are untrusted. First mask whole numbers in one cell,
-    # then full 16-digit runs before trying shorter wraps. A suffix of an
-    # already masked card must not absorb the next cell (e.g. a year).
-    text = privacy.SOCIAL.sub(privacy.GONE, text)
-    for pattern in (privacy.CARD, SIXTEEN, WRAPPED):
-        pieces, start, cursor = [], 0, 0
-        while m := pattern.search(text, start):
-            if not m.groupdict().get("social") and not privacy.luhn(m[0]):
-                # A preceding number may have consumed the first group of a card.
-                start = m.start() + 1
-                continue
-            pieces.append(text[cursor:m.start()])
-            # Each affected cell keeps its place. Preserve all row/page breaks.
-            pieces.append(re.sub(r"\d[^\n|]*\d|\d", privacy.GONE, m[0]))
-            start = cursor = m.end()
-        if pieces:
-            text = "".join(pieces) + text[cursor:]
-    return text
+    if len(text) < 11:
+        return text
+    social = (m.span() for m in SOCIAL_WRAP.finditer(text))
+    cards = (card_spans(pattern, text) for pattern in CARD_FORMS)
+    # Merge the five ordered streams without storing every match in a sheet.
+    pieces, start, end = [], 0, 0
+    for a, b in heapq.merge(social, *cards):
+        if a >= end:
+            if end:
+                pieces.append(masked_number(text[start:end]))
+            pieces.append(text[end:a])
+            start = a
+        end = max(end, b)
+    if not end:
+        return text
+    pieces.extend((masked_number(text[start:end]), text[end:]))
+    return "".join(pieces)
 
 
 def protected_rows(rows):
@@ -385,11 +399,8 @@ def protected_rows(rows):
         label = ROW_PREFIX.match(text) or (place.startswith('under "') and MARKDOWN.match(text))
         prefix = label[0] if label else ""
         raw = text[len(prefix):]
-        # Bare section titles such as "# Bearer" and "# Responsibilities"
-        # are different from an Authorization header or an opaque token.
-        if (pending.lower() == "bearer" and prefix.startswith("#") and checked and checked[-1][1].startswith("#")
-                and checked[-1][2].lower() == "bearer" and re.fullmatch(r"[A-Z][a-z]+(?: [A-Z][a-z]+)*", raw)):
-            pending = ""
+        # A title-cased token is still a token. Never clear an unfinished
+        # credential solely because the next line has a heading marker.
         field, pending = headers(raw, pending)
         checked.append((place, prefix, raw, head))
         fields.append(field)
@@ -488,7 +499,7 @@ class Shelf:
         for x in ("synchronous=off", "journal_mode=memory", "secure_delete=on"):         # all of it in one file, and what goes out of it is overwritten
             db.execute("pragma " + x)
         was = db.execute("pragma user_version").fetchone()[0]
-        if was not in (0, 1, 2, 3, 4, 5, 6, 7, VERSION):
+        if not 0 <= was <= VERSION:
             raise sqlite3.DatabaseError("another version")
         if was in (1, 2):                       # of a table it had read the first 20,000 rows only, or lost its empty cells in front, so these are read once more
             db.execute("update files set size=-1 where " + " or ".join(f"path like '%.{x}'" for x in ("csv", "tsv", "xlsx", "ods")))
@@ -498,12 +509,12 @@ class Shelf:
             # A previous index may have cut through a number or a credential.
             # Keep unrelated single-piece documents, including ordinary tables.
             stale = {p for p, in db.execute("select distinct path from bits where bits match 'authorization OR bearer'")}
-            if was in (4, 5, 6, 7):
+            if was >= 4:
                 stale.update(p for p, in db.execute("select path from files where first < last"))
                 # A redacted body could still carry an old title or table header.
                 stale.update(p for p, in db.execute("select path from bits where place like 'under %' or instr(text, ?)", (privacy.GONE,)))
             for path, text in db.execute("select path, text from bits where instr(text, char(10)) or instr(text, '|')"):
-                if path not in stale and WRAPPED.search(re.sub(r"(?m)^row \d+: ", "", text)):
+                if path not in stale and (body := re.sub(r"(?m)^row \d+: ", "", text)) != protect_numbers(body):
                     stale.add(path)
             self.out(stale)
         db.executescript(f"""create table if not exists files(path text primary key, size, time, tries, first, last, letters default 0, note default '') without rowid;
