@@ -225,12 +225,12 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     @Test func fullMatchOnly() {
         let d = blank()
         for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
-                     "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
+                     "Play chess and think through move options", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
                      "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time", "Play chess and plan three moves ahead", "Play chess and don’t stop after twenty-five moves", "Finish this chess game", "Win a game of chess for me", "Play a game of chess and don’t stop after three moves"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
         for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "Play chess for a couple of moves", "Play chess for twenty-five moves", "Play chess for three more moves", "Play chess for two full moves",
-                     "Play chess until move 3", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
+                     "Play chess until move 3", "Play chess through move #13", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
                      "Play chess for just one move in advance", "Play just one move in advance on Lichess", "Play chess and think two moves ahead but stop after five moves", "Play chess for two moves and plan three moves ahead", "Play chess, don’t stop after three moves but stop after eight moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
@@ -275,6 +275,19 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(other.localResults(replacing: prior).isEmpty)
         let conflict = ChessMatch.Board(see([("White won", 300, 90), ("Black won", 300, 110)]), [])
         #expect(conflict.localResults(replacing: prior).isEmpty)
+    }
+
+    @Test func aTwoLineResultCanStraddleTheLastTurn() {
+        let prior = ChessMatch.Board(see([("Your turn", 300, 400)]), [])
+        let first = ChessMatch.Board(see([("Game over", 300, 340), ("White won", 300, 460), ("Your turn", 300, 400)]), [])
+        let settled = ChessMatch.Board(see([("Game over", 300, 340), ("White won", 300, 460)]), [])
+        #expect(first.localResults(replacing: prior) == ["White won"])
+        #expect(!first.confirms("White won", replacing: prior))
+        #expect(settled.confirms("White won", replacing: prior, pending: first))
+        let swapped = ChessMatch.Board(see([("Game over", 300, 460), ("White won", 300, 340)]), [])
+        #expect(!swapped.confirms("White won", replacing: prior, pending: first))
+        let distant = ChessMatch.Board(see([("Game over", 800, 340), ("White won", 300, 460)]), [])
+        #expect(!distant.confirms("White won", replacing: prior, pending: first))
     }
 
     @Test func numberedMovesCanAdvanceBetweenReadingsOfTheSameTurn() {

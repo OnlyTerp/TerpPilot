@@ -6,12 +6,13 @@ enum ChessMatch {
     private static let name = Rule(#"\b(?:chess|lichess)\b"#, .caseInsensitive)
     private static let play = Rule(#"\b(?:play(?: out)?|finish|win|continue|keep playing|start)\b.{0,80}\b(?:chess|match|game|lichess)\b|\b(?:keep playing|continue playing|play on)\b"#, .caseInsensitive)
     // An actual count can limit play. Looking "for good moves" is strategy.
-    private static let count = #"(?:(?:(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|\d+)[- ](?:and )?){1,5}"# +
+    private static let number = #"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|\d+)"#
+    private static let count = #"(?:(?:(?:\#(number)[- ](?:and )?){1,5}"# +
         #"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!moves?\b)[\w-]+ ){0,2}moves?\b"# +
         #"|(?:a |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?moves?\b)"#
     // Planning several moves ahead is different from asking to play one move in advance.
     private static let strategy = Rule(#"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?\#(count)"#, .caseInsensitive)
-    private static let numberedEnd = Rule(#"\b(?:until|through|up to|stop (?:at|before|after)|end (?:at|on|after)) (?:the )?(?:move|turn) (?:number )?#?\w+\b"#, .caseInsensitive)
+    private static let numberedEnd = Rule(#"\b(?:until|through|up to|stop (?:at|before|after)|end (?:at|on|after)) (?:the )?(?:move|turn) (?:number )?#?\#(number)\b"#, .caseInsensitive)
     private static let carryOut = Rule(#"\b(?:and|then) stop(?: there)?[.!]?$|\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b"#, .caseInsensitive)
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop after (?:just |only )?\#(count)"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
@@ -130,15 +131,16 @@ enum ChessMatch {
         func candidate(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
             // A result in a chat or on a second board cannot end this game.
             let key = resultKey(line)
-            guard var positions = endings[key] else { return false }
+            guard let positions = endings[key] else { return false }
             if endings.count > 1 {
                 // Keep the specific outcome when a nearby header agrees.
-                guard endings.count == 2, key != "game over", let header = endings["game over"] else { return false }
-                positions += header
+                guard endings.count == 2, key != "game over", endings["game over"] != nil else { return false }
             }
-            guard prior.active.contains(where: { here in positions.allSatisfy { $0.near(here) } }) else { return false }
+            guard prior.active.contains(where: { here in endings.values.joined().allSatisfy { $0.near(here) } }) else { return false }
             guard let first else { return true }
-            guard let before = first.endings[resultKey(line)] else { return false }
+            // The two lines can straddle the old turn. Compare the winner
+            // with the previous winner, not with a separate "Game over" line.
+            guard let before = first.endings[key] else { return false }
             return positions.allSatisfy { end in before.allSatisfy { end.near($0) } }
         }
 
