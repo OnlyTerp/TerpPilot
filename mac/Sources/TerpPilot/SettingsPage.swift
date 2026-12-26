@@ -26,9 +26,14 @@ struct SettingsPage: View {
         return "The selected shortcut is unavailable. Click the microphone to talk, or choose a different shortcut."
     }
     private var dictationHelp: String {
-        if terp.penName.isEmpty { return "No shortcut is available. Close the app using the key and retry, or say “start dictation” in a call." }
-        if terp.penName != Shortcut.pens.first?.name { return "⌃⌥D is unavailable. Hold the key shown here, or retry after freeing ⌃⌥D." }
-        return "Hold until Dictating appears, speak, then let go. Select text first to change it, for example “shorter”."
+        if terp.penTaken {
+            if !terp.penName.isEmpty { return "The selected shortcut is unavailable. \(terp.penName) still works." }
+            return "The selected shortcut is unavailable. Choose another one or retry, or say “start dictation” in a call."
+        }
+        if terp.prefs.penShortcut == nil, terp.penName != Shortcut.pens.first?.name {
+            return "⌃⌥D is unavailable. Hold \(terp.penName), pick another key, or retry after freeing ⌃⌥D."
+        }
+        return "Hold \(terp.penName), speak, then let go. Select text first to change it, for example “shorter”. If another app intercepts it, pick another key."
     }
     private var spoken: String {
         let t = terp.prefs.language
@@ -55,7 +60,12 @@ struct SettingsPage: View {
                 }
                 Line(title: "Dictation", about: dictationHelp) {
                     Button("Retry") { terp.retryDictation() }.accessibilityLabel("Retry dictation shortcut")
-                    Key(text: terp.penName.isEmpty ? "–" : terp.penName)
+                    Picker("Dictation", selection: Binding(
+                        get: { terp.prefs.penShortcut ?? terp.penShortcutIndex ?? 0 },
+                        set: { terp.prefs.penShortcut = $0 }
+                    )) {
+                        ForEach(Shortcut.pens.indices, id: \.self) { Text(Shortcut.pens[$0].name).tag($0) }
+                    }.labelsHidden().fixedSize()
                 }
                 Line(title: "Start with a phrase", about: "Say “\(Wake.phrase), open YouTube”, without a key. The microphone is then open all the time, and the bar and the menu bar show it. It is closed while the screen is locked and while the Mac sleeps, and Terp does not listen while it speaks. Voices become text on this Mac only. What does not follow the phrase is forgotten within seconds, never saved and never sent. Anybody near your Mac can say it, and it takes some battery.") {
                     Toggle("Start with a phrase", isOn: Binding(get: { terp.prefs.wake }, set: { on in terp.prefs.wake = on; if on, !terp.permits.mic { terp.permits.askMic() } })).labelsHidden().toggleStyle(Switch())
