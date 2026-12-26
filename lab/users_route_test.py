@@ -68,6 +68,9 @@ MODEL = [
     "search the files on my laptop for payroll", "search the documents in my downloads for invoices",
     "search for lunch spots on Maps", "search Maps for a pharmacy",
     "Search for bread recipes later", "Google train times later please", "Close the calculator and open Spotify later.",
+    "Search for payroll in my files later today", "Search for a timeout in the logs later tonight", "Search for bread recipes later this afternoon, please.",
+    "Close the calculator and open Spotify later today.", "Close the calculator and open Spotify later this evening, thanks.",
+    'Search for "payroll" in my files later this morning.',
     "Search for cats. Please don't.", "Google the concert, please do not do that.", "Search YouTube for cats only if I say go", "Search for cats unless I say stop", "Google train times when I say go",
     "Search for cats only if you see the warning.", "Google train times only when the tab opens.",
     "search for cats, I mean dogs", "Search for Bitcoin, no, Ethereum.", "Search for Bitcoin. No wait, Ethereum.", "search for cats, scratch that, dogs", "search for cats, never mind", "google best pizza in Miami no wait Tampa", "Search YouTube for dinosaurs. No, sharks.",
@@ -111,6 +114,8 @@ AT_ONCE |= {
     "start Word": ["app word"], "start up the calculator": ["app calculator"], "fire up Discord please": ["app discord"], "open Discord and start Spotify": ["app discord", "app spotify"],
     'Search for "Please Don\'t"': ["search results for Please Don't"], 'Search for "If I Say Go"': ["search results for If I Say Go"],
     'Search for "See You Later"': ["search results for See You Later"],
+    'Search for "Later Today"': ["search results for Later Today"], 'Search for "See You Later Tonight"': ["search results for See You Later Tonight"],
+    "Search for 28 Weeks Later": ["search results for 28 weeks later"], "Search for later life insurance": ["search results for later life insurance"],
     "search here for refund": ["search results for refund"], "google search cats": ["site google results for cats"], "google search for cats": ["site google results for cats"], "google for cats": ["site google results for cats"], "google search console": ["site google results for search console"], "No. Full screen.": ["full full screen"]}
 for x in ("hold on by wilson phillips", "leave the door open", "keep the faith", "just kidding rowling", "oops I did it again", "that's it I'm done", "Yeah Yeah Yeahs", "stop",
           "mejor no", "olvídalo", "show and tell", "plug and play drivers", "pause and play icons", "pause and play buttons", "point and click games", "no country for old men", "No Doubt", "love actually trailer", "sorry by justin bieber", "never mind by nirvana", "wait wait don't tell me podcast", "Actually Romantic", "i mean it lyrics", "salt and pepper",
