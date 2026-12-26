@@ -94,4 +94,10 @@ import Testing
         let out = Ears.fitBuffer(b, to: to, converter: &conv, single: &single)
         #expect(out != nil && single == nil)
     }
+    @Test(arguments: [false, true]) func flushCompletesCleanlyAfterFinishCapture(endStream: Bool) async {
+        let e = Ears()
+        e.finishCapture()
+        await e.flush(endStream: endStream)
+        #expect(e.place == .zero)
+    }
 }

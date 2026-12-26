@@ -54,14 +54,14 @@ public enum Dictation {
 
         public init?(_ screen: Screen) {
             guard !screen.isClosed, let box = screen.focused(), box.enabled,
-                  box.label != AXScreen.hidden, !Pilot.needsYes(Step(["do": "type", "text": ""]), screen) else { return nil }
+                  box.label != AXScreen.hidden, !Pilot.dictationBlocked(screen) else { return nil }
             window = screen.key; field = box.id; page = screen.currentPage
         }
 
         public func matches(_ screen: Screen) -> Bool {
             guard screen.key == window, !screen.isClosed, screen.currentPage == page,
                   let box = screen.focused(), box.id == field, box.enabled, box.label != AXScreen.hidden else { return false }
-            return !Pilot.needsYes(Step(["do": "type", "text": ""]), screen)
+            return !Pilot.dictationBlocked(screen)
         }
     }
 

@@ -11,6 +11,15 @@ public enum TalkShortcut {
         ("⇧⌘Space", kVK_Space, shiftKey | cmdKey),
         ("⌃⌥J", kVK_ANSI_J, controlKey | optionKey)
     ]
+
+    /// Hold-to-dictate keys. Append new choices without moving old ones.
+    public static let pens: [(name: String, code: Int, mods: Int)] = [
+        ("⌃⌥D", kVK_ANSI_D, controlKey | optionKey),
+        ("⌃⌥E", kVK_ANSI_E, controlKey | optionKey),
+        ("⌃⌥W", kVK_ANSI_W, controlKey | optionKey),
+        ("⌃⌥T", kVK_ANSI_T, controlKey | optionKey),
+        ("F7", kVK_F7, 0)
+    ]
 }
 
 /// A failed change must never give away the key that still works.

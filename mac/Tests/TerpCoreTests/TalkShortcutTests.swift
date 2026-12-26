@@ -69,6 +69,11 @@ import Testing
         #expect(keys.map { $0.code } == [kVK_ANSI_L, kVK_Space, kVK_Space, kVK_ANSI_J, kVK_F6, kVK_Space, kVK_ANSI_J])
         let both = controlKey | optionKey, shifted = shiftKey | cmdKey
         #expect(keys.map { $0.mods } == [both, optionKey, both, shifted, 0, shifted, both])
+
+        let pens = TalkShortcut.pens
+        #expect(pens.map { $0.name } == ["⌃⌥D", "⌃⌥E", "⌃⌥W", "⌃⌥T", "F7"])
+        #expect(pens.map { $0.code } == [kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_W, kVK_ANSI_T, kVK_F7])
+        #expect(pens.map { $0.mods } == [both, both, both, both, 0])
     }
 
     @Test func aCollisionAtLaunchLeavesTalkUnboundUntilRetry() {
