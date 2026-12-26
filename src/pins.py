@@ -17,6 +17,7 @@ from ctypes import wintypes as w
 import comtypes
 import numpy as np
 
+import access
 import envelope
 import gaming
 import native
@@ -715,7 +716,7 @@ class Pins:
 # ---- what it looks like --------------------------------------------------------
 def slip(rects, notes, at, hwnd, others=()):
     """A thin line under the words, and a small note where the window is empty: (parts, box of the note). In the pixels of that monitor."""
-    pen = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"])
+    pen = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"], large=access.large())
     e, size = pen.e, 14 * pen.e
     rows = [r for text in notes for r in scene.wrap(text, size, 270 * e, 500)]
     if len(rows) > 6:

@@ -6,6 +6,7 @@ import collections
 import contextlib
 import ctypes as c
 import datetime as dt
+import errno
 import filecmp
 import html
 import os
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import copies
 import page
-from pc import Trouble
+from pc import Trouble, barred, patient
 
 P = c.c_void_p
 PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs".split())
@@ -238,16 +239,16 @@ class Used:
 def windows_own(folder):
     """Is this a drive itself, or a place where Windows and the programs live?"""
     folder = Path(os.path.realpath(folder))
-    return folder.parent == folder or any(folder.is_relative_to(os.environ[x]) for x in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(x))
+    return folder.parent == folder or any(folder.is_relative_to(os.path.realpath(os.environ[x])) for x in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(x))
 
 
 def off_limits(folder, usual=()):
     """Why this folder is not one to tidy, or nothing. usual: his Downloads and the like. A package.json lies in there by chance."""
-    folder = Path(os.path.realpath(folder))
-    if folder == Path.home() or windows_own(folder):
+    folder, home = Path(os.path.realpath(folder)), Path(os.path.realpath(Path.home()))         # his user folder can be a link to another drive
+    if folder == home or windows_own(folder):
         return "Windows and your programs live there"
     for d in (folder, *folder.parents):         # a folder somewhere inside a project belongs to it as well
-        if d.parent == d or Path.home().is_relative_to(d):
+        if d.parent == d or home.is_relative_to(d):
             break
         if any((d / x).exists() for x in ({".git", ".svn"} if d in usual else PROJECT)):
             return "that is a project, and its files have to stay where they are"
@@ -419,17 +420,30 @@ def names(paths, to="", swap=None):
     return out
 
 
+def again(a, b, wait=.6):
+    """A new name, tried for a moment: a virus scanner looks at a file just after it got one, and Windows says then that it is in use."""
+    return patient(lambda: os.rename(a, b), wait)
+
+
 def rename(pairs):
     """All or none. Through names nobody has, because 1 may have to become 2."""
-    between, done = [(a, os.path.join(os.path.dirname(a), f"~{os.getpid()}-{i}{os.path.splitext(a)[1]}"), b) for i, (a, b) in enumerate(pairs)], []
+    between, done, left = [(a, os.path.join(os.path.dirname(a), f"~{os.getpid()}-{i}{os.path.splitext(a)[1]}"), b) for i, (a, b) in enumerate(pairs)], [], {}
     try:
         for step in (0, 1):
             for row in between:
-                os.rename(row[step], row[step + 1])
-                done.append((row[step], row[step + 1]))
+                again(row[step], row[step + 1])
+                done.append((row, step))
     except OSError as e:
-        for a, b in reversed(done):
-            os.rename(b, a)
+        for row, step in reversed(done):
+            try:
+                row[0] in left or again(row[step + 1], row[step])
+            except OSError:                     # held just now: the others get their old names all the same
+                left[row[0]] = row[step + 1]
+        if left:
+            a, b = next(iter(left.items()))
+            no = Trouble(f"another program held some of them halfway: {os.path.basename(a)} is called {os.path.basename(b)} now" + f", and {len(left) - 1} more have a wrong name" * (len(left) > 1) + ". Close it there and say undo that")
+            no.left = list(left.items())        # whoever asked for it can put these back later
+            raise no
         raise Trouble("one of them is open in another program, so I renamed nothing" if e.winerror == 32 else f"Windows said no, so I renamed nothing: {e.strerror}")
 
 
@@ -444,7 +458,7 @@ def unzip(path, stopped=lambda: False):
     except (NotImplementedError, zipfile.BadZipFile, ValueError):       # its list of what is in it is broken: the end of the file, all that is looked at above, can still be whole
         raise Trouble(broken)
     with z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0], folder=True)
+        every, to = z.infolist(), free(os.path.splitext(path)[0].rstrip(" ."), folder=True)        # Windows keeps no folder that ends like that
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
         if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
@@ -471,6 +485,12 @@ def unzip(path, stopped=lambda: False):
                         f.write(mark)
         except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
+            if isinstance(e, OSError):          # the zip itself may be fine
+                if why := barred(e, to):
+                    raise Trouble(why)
+                if getattr(e, "winerror", 0) == 206 or len(str(e.filename or "")) >= 248 or isinstance(e, FileNotFoundError) and len(os.path.join(into, x.filename)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
+                    raise Trouble("a name in it is too long for Windows in this folder. Move the zip to a folder with a short path and say it again")
+                raise Trouble("there is not enough room for what is in it" if e.errno == errno.ENOSPC else f"Windows did not let me write what is in it: {e.strerror or e}")
             raise e if isinstance(e, Trouble) else Trouble(broken)
     return to, sum(not x.is_dir() for x in every)
 

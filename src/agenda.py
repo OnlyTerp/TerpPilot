@@ -162,7 +162,7 @@ def span(said, now):
             if b and past is not None and (y <= past or b == "midnight"):    # "from nine to five", said at ten, is the one that is still going on. Only when it is over he means the evening, and with "nine to midnight"
                 x, y = stretch(a, b, part, past)
             t, u = day + timedelta(seconds=x), day + timedelta(seconds=y or x)
-        if day == today and not text and not re.search(r"\bthis\b|\btonight\b", said) and (until <= now if not how else (max(until, t) if how == "after" else u) < now):       # "in the morning" or "at 9 AM", said in the evening
+        if day == today and not text and not re.search(r"\bthis\b|\btonight\b", said) and (until <= now if not how else (max(until, t) if how == "after" else u + timedelta(minutes=30)) < now):       # "in the morning" or "at 9 AM", said in the evening
             return span(said + " tomorrow", now)
         if how:
             if how == "at":
@@ -279,7 +279,7 @@ class Feed:
                 return
             try:
                 ask = urllib.request.Request(self.secret, headers={"User-Agent": "TerpPilot", "Accept": "text/calendar, */*", **({"If-None-Match": self.tag} if self.tag and self.cal else {})})
-                way = [urllib.request.ProxyHandler({})] if parts.at_home(dict(address=self.secret)) else []
+                way = [urllib.request.ProxyHandler({})] if parts.at_home(dict(address=self.secret)) else [parts.through()]
                 with urllib.request.build_opener(Straight, *way).open(ask, timeout=8) as r:
                     raw = bytearray()
                     while more := r.read1(2 ** 16):          # what is there: read waits until it is full, and a server that drips would hold this for hours

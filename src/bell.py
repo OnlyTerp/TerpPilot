@@ -177,12 +177,12 @@ class Bell:
             return True
         return self.visit(do, False)
 
-    def list(self):
-        """What Windows still has to show."""
+    def list(self, otherwise=frozenset()):
+        """What Windows still has to show. otherwise: the answer if it does not say."""
         def do(v):
             labels = [v.a(x, LABELS) for x in v.each(v.get(v.get(v.maker(TOASTS, MANAGER), 7, v.text(self.app)), 11))]
             return {v.read(x, 7) for x in labels if v.read(x, 9).removesuffix(QUIET) == self.group}
-        return self.visit(do, set())
+        return self.visit(do, otherwise if otherwise is None else set())
 
     def shown(self):
         """What Windows has shown while the program was not there, as long as it is still among his notifications."""
