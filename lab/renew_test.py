@@ -333,7 +333,49 @@ def cut():
     two = subprocess.run([sys.executable, "-c", code, str(to / ".update")], creationflags=HIDE).returncode; start(to); check("cut off again while it goes back: the old one runs", two == 9 and ran(to)[-1:] == ["0.3.0"] and is_(to, "0.3.0"), (was, two, ran(to)))
 
 
+def plan_writes():
+    """The real plan writer, with the disk reserve that is there during a switch. Count retry sleeps without waiting."""
+    home = OUT / "plan writes/.update"; home.mkdir(parents=True)
+    plan = dict(state="ready", pid=0, files=[], gone=[], fresh=[], to="0.3.1")
+    primary, spare, room = home / "plan.json", home / "spare.json", home / "room"
+    room.write_bytes(b"reserve")
+    swap.mark(home, plan)
+    replace, attempts, sleeps = os.replace, [], []
+    def busy(part, target):
+        if target == primary:
+            attempts.append(part)
+            if len(attempts) <= 3:
+                raise PermissionError()
+        return replace(part, target)
+    with mock.patch.object(swap, "time", Fake(sleep=sleeps.append)), mock.patch.object(swap.os, "replace", busy):
+        swap.mark(home, plan, state="switching")
+    check("a locked plan retries the same flushed file", len(attempts) == 4 and len(set(attempts)) == 1
+          and sleeps == [.1] * 3 and swap.read(home) == plan and room.read_bytes() == b"reserve")
+    for target in (primary, spare):
+        if not target.exists():
+            continue
+        before = target.read_bytes()
+        sleeps.clear()
+        with mock.patch.object(swap, "time", Fake(sleep=sleeps.append)), mock.patch.object(swap.os, "replace", side_effect=PermissionError) as denied:
+            try: swap.write(target, "unpublished")
+            except PermissionError: pass
+            else: raise AssertionError("a permanent lock was reported as success")
+        check(f"{target.name}: at most two seconds of retries, no lost reserve or leftover file",
+              denied.call_count == 21 and sleeps == [.1] * 20 and room.read_bytes() == b"reserve"
+              and target.read_bytes() == before and not list(home.glob("*.part")))
+
+    def overlap(part, target):
+        with mock.patch.object(swap.os, "replace", side_effect=PermissionError), contextlib.suppress(PermissionError):
+            swap.write(target, "other writer")
+        return replace(part, target)
+    with mock.patch.object(swap, "time", Fake(sleep=sleeps.append)), mock.patch.object(swap.os, "replace", overlap):
+        swap.write(home / "up", "0.3.1")
+    check("the failed writer leaves the other writer's pending file alone",
+          (home / "up").read_text() == "0.3.1" and not list(home.glob("*.part")))
+
+
 def trouble():
+    plan_writes()
     root = staged("Büro trouble")
     def go(to): subprocess.run([sys.executable, "-I", str(to / ".update/swap.py")], creationflags=HIDE, timeout=120); return swap.read(to / ".update")
     to = another(root, "held"); f = open(to / "src/two.py", "rb"); p = go(to); f.close(); until(lambda: ran(to)); check("another program holds a file by then: nothing is changed, and the old one starts again", p["state"] == "back" and p["why"] == "two.py is open in another program" and ran(to) == ["0.3.0"] and is_(to, "0.3.0"), (p["why"], ran(to)))
@@ -347,10 +389,10 @@ def trouble():
 sys.path.insert(0, sys.argv[1]); import swap
 home, real = pathlib.Path(sys.argv[1]), open
 def full(path, mode="r", *a, **k):
-    if "w" in mode and (home / "room").exists(): raise OSError(errno.ENOSPC, "No space left on device")
+    if mode in ("w", "x") and (home / "room").exists(): raise OSError(errno.ENOSPC, "No space left on device")
     return real(path, mode, *a, **k)
 swap.open = full; swap.run(home)'''
-    subprocess.run([sys.executable, "-c", code, str(to / ".update")], creationflags=HIDE); p = swap.read(to / ".update"); until(lambda: ran(to)); check("the disk is full by then: the room put aside is enough to end it", p["state"] == "done" and ran(to) == ["0.3.1"] and is_(to, "0.3.1"), (p.get("why"), ran(to)))
+    subprocess.run([sys.executable, "-c", code, str(to / ".update")], creationflags=HIDE); p = swap.read(to / ".update"); until(lambda: ran(to)); check("the disk is full by then: the room put aside is enough to end it", not (to / ".update/room").exists() and p["state"] == "done" and ran(to) == ["0.3.1"] and is_(to, "0.3.1"), (p.get("why"), ran(to)))
     to = another(root, "still on"); plan = swap.read(to / ".update"); plan.update(pid=os.getpid(), born=swap.born(os.getpid())); swap.write(to / ".update/plan.json", json.dumps(plan)); wait = "import pathlib, sys; sys.path.insert(0, sys.argv[1]); import swap; real = swap.ended; swap.ended = lambda pid, wait: real(pid, 1); swap.run(pathlib.Path(sys.argv[1]))"
     subprocess.run([sys.executable, "-c", wait, str(to / ".update")], creationflags=HIDE); p = swap.read(to / ".update"); check("the old one does not end: nothing is changed, and no second one is started", p["state"] == "back" and is_(to, "0.3.0") and not ran(to), (p, ran(to)))
     to = another(root, "icon"); held = open(to / ".update/lock", "a+b"); held.seek(0); swap.msvcrt.locking(held.fileno(), swap.msvcrt.LK_NBLCK, 1); start(to); check("he presses the icon while it is being switched: that start leaves it alone", not ran(to) and swap.read(to / ".update")["state"] == "ready", ran(to)); held.close()
