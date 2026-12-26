@@ -77,6 +77,18 @@ ok("what only looks is still answered", "Pasta rings in 10 minutes" in w("how lo
 w.timers.put([]); ok("none of ours runs: he means one on the screen", not any(w.step(t) for t in [*MORE, *LESS, *HOLD, *GO_ON]))
 w.timers.set(dict(at="07:00", alarm=True)); w.timers.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); ok("alarms and reminders at a time on the clock are no timers", not any(w.step(t) for t in ("pause the timer", "add five minutes", "pause all timers"))); w.timers.put([]); w.close()
 
+w = World("versions"); w.timers.add(600, "Version 2.3")
+ok("one 2 cannot pause, extend or cancel version 2.3 as version 2.2", not any(w.step(text) for text in ("pause the version 2 2 timer", "add five minutes to the version 2 2 timer", "cancel the version 2 2 timer")))
+try: w.timers.cancel("version 2.2"); kept = False
+except pc.Trouble: kept = True
+ok("no confirmation available for the wrong version: it stays", kept and len(w.timers.list) == 1)
+w("pause the version 2 3 timer")
+ok("only its own name can resume the paused timer", not w.timers.list and not w.step("resume the version 2 2 timer") and w.step("resume the version 2 3 timer"))
+w.timers.add(600, "Version 2.2"); r = w("how long is left on the version 2 2 timer") or ""
+ok("only the requested version is read back", "Version 2.2" in r and "Version 2.3" not in r, r)
+ok("the duration does not override different versions", [t["what"] for t in w.timers.set_for("10 minute version 2 2 timer")] == ["Version 2.2"])
+w("resume the version 2 3 timer"); ok("both are running after resume", len(w.timers.list) == 2 and not w.timers.paused); w.close()
+
 # ---- one timer, and Windows' list with it -------------------------------------------
 w = World("one"); w.timers.add(600, "pasta"); until(lambda: w.box.rows); before = w.names()
 ok("he may still say 'to the clip' after a bare time", w.step("add five seconds").get("more") and not w.step("add five seconds to the clip"))

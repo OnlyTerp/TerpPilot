@@ -298,6 +298,9 @@ def habits_():
     host.say, host.do = lambda text, *a: host.told.append((0, text)), lambda text, **k: host.did.append(text) or dict(status="done", say="Done."); h = habits.Habits(host); ask = lambda said, **step: (setattr(host, "said", said), h.serve(dict(do="habit", **step), None))[1]; L = lambda: [(t["what"], t.get("clock")) for t in host.timers.list]
     host.timers.set(dict(at="07:00", alarm=True)); host.timers.set(dict(at="06:30", alarm=True, days="weekdays")); host.timers.set(dict(at="09:00", days="daily", **{"for": "to take my pills"})); host.timers.add(600, "pasta")
     say = lambda text: (setattr(host, "said", text), step := h.quick(text), step and h.serve(step))[2]
+    version = host.timers.add(600, "Version 2.3"); ok("one 2 in a timer name does not count twice", not h.quick("cancel the timer for version 2.2") and h.quick("cancel the timer for version 2.3")); host.timers.drop(version)
+    room = host.timers.add(600, "Room 120"); room["at"] = dt.datetime(2099, 1, 1, 12).timestamp()
+    ok("room 12 is not room 120 even when it rings at twelve", not h.quick("cancel the room 12 timer") and not h.quick("cancel the room twelve timer") and h.quick("cancel the room 120 timer")); host.timers.drop(room)
     r = say("what alarms do I have"); ok("what alarms do I have", r and "7:00 AM" in r and "every weekday" in r and "pills" not in r, r); ok("two alarms: cancel my alarm is for the brain", h.quick("cancel my alarm") is None); ok("so is a time that none of them has", h.quick("cancel my 6 am alarm") is None)
     say("cancel my 7 am alarm"); ok("cancel my 7 am alarm: that one only", ("Alarm", None) not in L() and len(L()) == 3 and "alarm for 7:00 AM" in host.told[-1][1], (L(), host.told)); r = say("when is my alarm"); ok("when is my alarm", r and "6:30 AM" in r, r)
     say("cancel the timer"); ok("cancel the timer: not the reminder, not the alarm", ("pasta", None) not in L() and len(L()) == 2, L())
@@ -323,6 +326,7 @@ def habits_():
         try: return t.cancel(name, lambda x: asked.append(when.at_times(x)) or yes)["what"]
         except pc.Trouble: return None
     try:
+        t.add(3600, "Room 120"); t.add(3600, "Room 12"); ok("cancel room 12 leaves room 120", drop("room 12") == "Room 12" and not asked and drop("room 120") == "Room 120", t.list); t.put([])
         t.add(3600, "to call mom"); ok("cancel the pasta timer, and only another reminder is left: he is asked", drop("pasta") is None and len(asked) == 1 and asked[0].startswith("at ") and len(t.list) == 1, (asked, t.list)); ok("he says yes: gone", drop("pasta", True) == "to call mom" and not t.list)
         t.add(3600, "to call mom"); asked.clear(); ok("by its own name it just goes", drop("mom") == "to call mom" and not asked, asked); t.add(3600, "to call mom"); ok("and as the reminder", drop("my reminder") == "to call mom" and not asked, asked)
         t.add(600, None); ok("one without a name, by its length", drop("the 10 minute timer") == "Timer" and not asked, asked); t.add(600, None); ok("but not by the name of another", drop("pasta") is None and len(asked) == 1, asked); t.put([])

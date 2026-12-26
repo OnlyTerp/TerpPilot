@@ -115,21 +115,33 @@ DIGITS |= {w: str(10 * n) for n, w in enumerate("twenty thirty forty fifty sixty
 
 
 def numbered(text):
-    """Each number in it with the word before: [("invoice", ["42"]), ("version", ["2", "2"])]."""
-    out, before = [], ""
-    for m in re.finditer(r"([^\W\d_]+)|\d+(?:[\s.,:/-]+\d+)*", str(text).casefold()):
-        if not m[1]:
-            out.append((before, re.findall(r"\d+", m[0])))
-        before = m[1] or ""
+    """The preceding word, the whole run of digits and whether they are joined, as in B13."""
+    out, before, end = [], "", -1
+    for m in re.finditer(r"([^\W\d_]+)|\d+(?:[\s.,:/_-]+\d+)*", str(text).casefold()):
+        if m[1]:
+            if not before or m[1] not in ("no", "number", "nr", "num"):    # Invoice No. 142 is still invoice 142
+                before, end = m[1], m.end()
+        else:
+            out.append((before, re.findall(r"\d+", m[0]), end == m.start()))
+            before, end = "", -1
     return out
 
 
 def same_numbers(want, text):
     """Do the numbers he said stand in it, whole and behind the same word? "Invoice 42" is "Invoice 42 of 2026", but neither "Invoice 142, issue 42" nor is version 2.2 version 2.3."""
+    need = numbered(want)
+    if not need:
+        return True
     have = numbered(text)
-    for word, run in numbered(want):
-        near = [r for w, r in have if w == word] if word else []
-        if not (any(r[:len(run)] == run for r in near) if near else any(run == r[i:i + len(run)] for _, r in have for i in range(len(r)))):
+    for word, run, joined in need:
+        near = [r for w, r, _ in have if w == word] if word else []
+        if near:
+            if not any(r[:len(run)] == run for r in near):
+                return False
+        elif joined or word and len(have) != 1:
+            return False                       # B13 is not C13. An unrelated issue number cannot stand in for the invoice.
+        elif not any(run == r[i:i + len(run)] for _, r, attached in have for i in range(int(attached), len(r))):
+            # A misspelled word can still match, and "budget 2025" can be "Budget Q3 2025".
             return False
     return True
 
