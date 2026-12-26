@@ -79,6 +79,24 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
         return NSWorkspace.shared.runningApplications.compactMap(Self.others).filter { hidden || !$0.isHidden }
     }
 
+    /// Snapshot the window number at key-down without waiting for Accessibility.
+    /// A PID alone cannot distinguish two documents in the same app.
+    public func frontNumber(_ pid: pid_t) -> Int? {
+        guard only == nil || only == pid, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+        return Front.list().first { $0.pid == pid && $0.layer == 0 && !$0.at.isEmpty }?.number
+    }
+
+    /// A selection must come from the focused window, never from the main
+    /// window behind a dialog or from a fallback chosen while the app was busy.
+    public func dictationWindow(_ pid: pid_t, _ number: Int) -> AXScreen? {
+        guard !Task.isCancelled, frontNumber(pid) == number else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.8)
+        guard let w = AX.element(app, kAXFocusedWindowAttribute), !Task.isCancelled, Self.isWindow(w),
+              frontNumber(pid) == number, !Task.isCancelled else { return nil }
+        return screen(pid, w)
+    }
+
     public func current() -> Screen? {
         let pid = brief.withLock { front }
         // While macOS asks for a password, there is no window for Terp, not even the one behind it.

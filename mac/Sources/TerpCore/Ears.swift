@@ -161,21 +161,21 @@ public final class Ears: @unchecked Sendable {
     private var warming = false, preRoll: [(audio: AVAudioPCMBuffer, age: Int)] = []
     private var warmTask: Task<Void, Never>?, sessionID: UInt64 = 0
     private var live = false, failed = false
+    private var pendingRestarts = 0
     private func current(_ id: UInt64) -> Bool { lock.withLock { id == sessionID && !failed } }
     private func listening(_ id: UInt64) -> Bool { lock.withLock { id == sessionID && !failed && accepting } }
 
     private func failed(_ reason: String, during id: UInt64) {
-        let notify = lock.withLock {
-            guard sessionID == id, !failed else { return false }
-            failed = true; accepting = false; answerKey = false; warming = false
-            preRoll.removeAll(); invalidateBatch()
-            return true
-        }
-        if notify {
-            Task { @MainActor [weak self] in
-                guard let self, self.lock.withLock({ self.sessionID == id && self.failed }) else { return }
-                self.broke(reason)
-            }
+        lock.withLock { failLocked(reason, during: id) }
+    }
+
+    private func failLocked(_ reason: String, during id: UInt64) {
+        guard sessionID == id, !failed else { return }
+        failed = true; borrowed = nil; accepting = false; answerKey = false; warming = false
+        preRoll.removeAll(); invalidateBatch()
+        Task { @MainActor [weak self] in
+            guard let self, self.lock.withLock({ self.sessionID == id && self.failed }) else { return }
+            self.broke(reason)
         }
     }
     private var converter: AVAudioConverter?, single: AVAudioConverter?, format: AVAudioFormat?
@@ -441,7 +441,7 @@ public final class Ears: @unchecked Sendable {
     public func beginHold(checking: Bool = false) -> Bool {
         let boundary = converting.withLock {
             lock.withLock { () -> (SpeechAnalyzer?, CMTime)? in
-                guard live, accepting, !failed, !_muted, !answering, !answerKey, !pendingSpeechLocked else { return nil }
+                guard live, accepting, !failed, pendingRestarts == 0, !_muted, !answering, !answerKey, !pendingSpeechLocked else { return nil }
                 separateHoldLocked()
                 // No samples can reach either recognizer during the target check.
                 if checking { borrowed = sessionID; accepting = false }
@@ -467,6 +467,7 @@ public final class Ears: @unchecked Sendable {
         lock.withLock {
             borrowed = continuingCall && live && accepting && !answering ? sessionID : nil
             accepting = false; answerKey = false
+            if borrowed != nil, pendingRestarts > 0 { failLocked(Self.lostMic, during: sessionID) }
         }
     }
 
@@ -880,6 +881,7 @@ public final class Ears: @unchecked Sendable {
 
     private func closeLocked() {
         sessionID &+= 1
+        pendingRestarts = 0
         live = false; borrowed = nil; accepting = false; answerKey = false
         warming = false; preRoll.removeAll(); batching = false; invalidateBatch()
     }
@@ -942,19 +944,39 @@ public final class Ears: @unchecked Sendable {
             }
         }
     }
-    private func again(_ e: AVAudioEngine, session sid: UInt64) {
+    private static let lostMic = "The microphone went away. Press the key to try again."
+
+    /// A borrowed call cannot reopen a stale tap. Decide under the same lock
+    /// as resumeCall, including the interval before a queued restart runs.
+    @discardableResult
+    func inputChanged(session sid: UInt64, restart: @escaping @Sendable () async -> Void) -> Task<Void, Never>? {
         lock.withLock {
-            guard sessionID == sid, accepting else { return }
-            _ = queueLocked {
-                guard self.engine === e else { return }
-                for wait in [0.1, 0.4, 1.0] {
-                    try? await Task.sleep(for: .seconds(wait))
-                    guard self.listening(sid) else { return }
-                    e.inputNode.removeTap(onBus: 0); e.stop()
-                    if (try? self.tap(e, session: sid)) != nil { return }
-                }
-                self.failed("The microphone went away. Press the key to try again.", during: sid)
+            guard sessionID == sid, live, !failed else { return nil }
+            if borrowed == sid {
+                failLocked(Self.lostMic, during: sid)
+                return nil
             }
+            guard accepting else { return nil }
+            pendingRestarts += 1
+            return queueLocked {
+                if self.listening(sid) { await restart() }
+                self.lock.withLock {
+                    if self.sessionID == sid { self.pendingRestarts -= 1 }
+                }
+            }
+        }
+    }
+
+    private func again(_ e: AVAudioEngine, session sid: UInt64) {
+        inputChanged(session: sid) {
+            guard self.engine === e else { return }
+            for wait in [0.1, 0.4, 1.0] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard self.listening(sid) else { return }
+                e.inputNode.removeTap(onBus: 0); e.stop()
+                if (try? self.tap(e, session: sid)) != nil { return }
+            }
+            self.failed(Self.lostMic, during: sid)
         }
     }
     private func tap(_ e: AVAudioEngine, session sid: UInt64) throws {

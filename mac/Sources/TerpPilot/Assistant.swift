@@ -83,6 +83,7 @@ import TerpCore
     }
 
     private func clearPen() {
+        penCheck?.cancel(); penCheck = nil
         penPress.discard()
         pen = false; penDone = false; penOpenedMic = false; marked = nil; checkingPen = nil
         if pendingPenRetry && !locked { retryDictation() }
@@ -595,10 +596,14 @@ import TerpCore
 
     private func sounding(_ on: Bool) {
         speaking = on
-        guard !on else { return }
+        guard !on, !pen else { return }
         deaf = Date().addingTimeInterval(0.35); lastWord = Date(); receipt = nil; ears.cut()
-        let mine = round
-        Task { try? await Task.sleep(for: .milliseconds(360)); guard !self.speaking, mine == self.round else { return }; self.ears.cut(); self.finishPush() }
+        let mine = round, age = ears.age
+        Task {
+            try? await Task.sleep(for: .milliseconds(360))
+            guard !self.speaking, !self.pen, mine == self.round, self.ears.age == age else { return }
+            self.ears.cut(); self.finishPush()
+        }
     }
 
     private func tick() {
@@ -859,21 +864,28 @@ import TerpCore
         }
         guard Trust.covers(bundle) else { return blockedPen() }
         let desktop = desktop, pid = front.processIdentifier, page = sheet
-        // Take one snapshot off the main thread. While Accessibility is busy
-        // a release, Stop or a new press can invalidate this reservation.
+        guard let number = desktop.frontNumber(pid) else {
+            return cancelCheck(ui("Click in a text box and try dictating again."))
+        }
+        // A key release cancels the reservation even if Accessibility is
+        // still resolving the window. Do not begin a selection read after it.
         let check = Task.detached(priority: .userInitiated) { () -> (safe: Bool, source: PenSource?) in
-            guard let s = desktop.current(), s.bundle == bundle, !s.isClosed,
-                  Trust.covers(s.bundle) else { return (false, nil) }
+            guard !Task.isCancelled, let s = desktop.dictationWindow(pid, number),
+                  !Task.isCancelled, s.bundle == bundle, !s.isClosed, Trust.covers(bundle) else { return (false, nil) }
             guard let target = Dictation.Target(s) else { return (true, nil) }
+            guard !Task.isCancelled, target.matches(s), desktop.dictationWindow(pid, number)?.key == s.key,
+                  !Task.isCancelled, Trust.covers(bundle), !Task.isCancelled else { return (false, nil) }
             let text = target.allowsRewrite ? s.selection : nil
-            guard target.matches(s) else { return (false, nil) }
+            guard !Task.isCancelled, target.matches(s), desktop.dictationWindow(pid, number)?.key == s.key else { return (false, nil) }
             return (true, (target, text))
         }
+        penCheck = check
         Task {
             let found = await check.value
             guard self.checkingPen == token else { return }
+            self.penCheck = nil
             guard Trust.covers(bundle) else { return self.blockedPen() }
-            guard found.safe, self.sheet == page, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            guard found.safe, self.sheet == page, desktop.frontNumber(pid) == number else {
                 return self.cancelCheck(self.ui("Click in a text box and try dictating again."))
             }
             self.startPen(token, found.source)
@@ -991,6 +1003,7 @@ import TerpCore
     @ObservationIgnored private var penOpenedMic = false
     @ObservationIgnored private var rewrote = Date.distantPast
     @ObservationIgnored private var checkingPen: UUID?
+    @ObservationIgnored private var penCheck: Task<(safe: Bool, source: PenSource?), Never>?
     @ObservationIgnored private var marked: PenSource?
     private(set) var penName = ""                               // empty: every one of these keys is taken
 
@@ -1479,10 +1492,17 @@ import TerpCore
         pretend(.listening, open: true, "")
         ears.pretendCall()
     }
-    func demoPenDown(at time: Double, pending: Bool = false) {
-        guard open, let token = preparePen(at: time), !pending else { return }
-        startPen(token, nil)
+    @discardableResult func demoPenDown(at time: Double, pending: Bool = false) -> UUID? {
+        guard open, let token = preparePen(at: time) else { return nil }
+        if !pending { startPen(token, nil) }
+        return token
     }
+    func demoResolvePen(_ token: UUID?) {
+        if let token { startPen(token, nil) }
+    }
+    func demoSpeechEnded() { sounding(false) }
+    func demoBuffer(_ text: String) { _ = ears.pretend(text) }
+    var demoBuffered: String? { ears.latest?.text }
     func demoPenUp(at time: Double) { penUp(at: time) }
     var hasTalkPressForTest: Bool { isDown || pushing || settling || endAfter }
     func agePromptForTest() { askedAt = askedAt.advanced(by: .seconds(-181)) }

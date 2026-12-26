@@ -188,6 +188,73 @@ import Testing
         #expect(!ears.resumeCall())
     }
 
+    @Test func aDeviceChangeDuringTheTargetCheckCannotResumeTheOldTap() async {
+        let ears = Ears(), firstCall: UInt64 = 1
+        let (notices, send) = AsyncStream<String>.makeStream()
+        defer { send.finish() }
+        ears.broke = { reason in send.yield(reason) }
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        let before = ears.age
+        let restart = ears.inputChanged(session: firstCall) { Issue.record("Reopened during the target check") }
+        #expect(restart == nil)
+        #expect(ears.age != before && !ears.resumeCall())
+        ears.got("Late transcript.", segment(0, 700), true, session: firstCall)
+        #expect(ears.latest == nil && ears.needsAnswerHold)
+        let told = await Ears.bounded(.seconds(2)) {
+            for await reason in notices { return reason.contains("microphone") }
+            return false
+        }
+        #expect(told)
+        await ears.stop()
+    }
+
+    @Test func aQueuedDeviceRestartMustFinishBeforeBorrowingTheCall() async throws {
+        let ears = Ears()
+        ears.pretendCall()
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        defer { gate.finish() }
+        let work = ears.inputChanged(session: 1) { for await _ in wait {} }
+        let restart = try #require(work)
+        #expect(!ears.beginHold(checking: true))
+        gate.finish()
+        await restart.value
+        #expect(ears.beginHold(checking: true))
+        #expect(ears.resumeCall())
+        await ears.stop()
+    }
+
+    @Test func releaseCannotResumeACallWhoseDeviceIsStillChanging() async throws {
+        let ears = Ears()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        #expect(ears.resumeCall())
+        let (wait, gate) = AsyncStream<Void>.makeStream()
+        defer { gate.finish() }
+        let work = ears.inputChanged(session: 1) { for await _ in wait {} }
+        let restart = try #require(work)
+        ears.finishCapture(continuingCall: true)
+        gate.finish()
+        await restart.value
+        #expect(!ears.resumeCall() && ears.needsAnswerHold)
+        await ears.stop()
+    }
+
+    @Test func aLateDeviceChangeCannotInvalidateANewerTargetCheck() async {
+        let ears = Ears()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        await ears.stop()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        let age = ears.age
+        let stale = ears.inputChanged(session: 1) { Issue.record("Restarted a retired microphone") }
+        #expect(stale == nil && ears.age == age)
+        #expect(ears.resumeCall())
+        #expect(!ears.needsAnswerHold)
+        await ears.stop()
+    }
+
     @Test func aHoldCannotTakeOverPendingSpeechOrAnAnswer() async {
         let ears = Ears()
         #expect(!ears.beginHold())
