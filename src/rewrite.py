@@ -197,6 +197,8 @@ def change(d, mark, said):
     d.tell("Changing it", "")
     own = [w for _, w in d.own]
     for go in (1, 2):
+        if not d.on:                     # stopped while looking up the mark or checking the last answer
+            return None
         try:
             new = bare(s.host.brain("fast").ask(ASK % (said, old) + note)["final"], old)
         except Exception as e:
@@ -219,7 +221,11 @@ def change(d, mark, said):
     if flat(new) == flat(old):
         return "Nothing to change there", ""
     gone, held = f"Gone from it: {some(may)}" if may else "", d.held()
-    stays = {dictate.CARD: "A question of mine is open", dictate.AWAY: "Another window came up"}.get(held) or mark.write(new)
+    if not d.on:
+        return None
+    stays = {dictate.CARD: "A question of mine is open", dictate.AWAY: "Another window came up"}.get(held) or mark.write(new, d)
+    if not d.on:
+        return None
     if stays == "?":
         return "Changed, but look at it", "Say \"undo that\" for the old text"
     if stays:
@@ -336,7 +342,7 @@ class Marked:
         spot = self.box and self.box.here(self.s) and self.spot()
         return bool(spot) and stands(spot, MOST * 2) == self.held
 
-    def write(self, new):
+    def write(self, new, d=None):
         """The new text over the marked one. What was marked around it, like the line break behind a whole line, stays. Says what is in the way, or nothing."""
         box = self.box
         if self.why:
@@ -348,6 +354,8 @@ class Marked:
         front, back = self.held[:len(self.held) - len(self.held.lstrip())], self.held[len(self.held.rstrip()):]
         if front or back:
             new = self.narrow(new, front, back)
+        if d and not d.on:               # some editors take a while to show the smaller mark
+            return
         try:
             self.put(new)
         except Exception as e:                      # perhaps half of it stands there: the old text is kept all the same

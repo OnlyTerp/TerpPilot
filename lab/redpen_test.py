@@ -34,12 +34,30 @@ def plain():
     for name, m in [*GOOD.items(), *TRICKY.items()]:
         check(f"no mistake: {name}", lambda: seen(found(m)) == [] or seen(found(m)), 50)
     check("20 and 20", lambda: len(BAD) == 20 == len(GOOD))
-    told, sheet = [], redpen.Sheet
+    told, sheet, whole = [], redpen.Sheet, redpen.whole
     h = types.SimpleNamespace(private=lambda: None, addons={}, say=lambda t, **k: told.append(t), log=lambda *a, **k: None, s=types.SimpleNamespace(active=None), brain=lambda k: types.SimpleNamespace(ask=lambda q: dict(final='{"none":true}')))
-    for text in ("All of it is fine here. " * 600 + "I did not recieve it.", "All of it is fine here."):
-        redpen.Sheet = lambda w: types.SimpleNamespace(body=1, hwnd=1, read=lambda: slips.Letter(text)); redpen.Redpen(h).serve({}, object())
-    redpen.Sheet = sheet; check("longer than the model gets: it says so", lambda: ["only checked the spelling of the first part" in t for t in told] == [True, False] or told)
+    box = sheet.__new__(sheet); box.hwnd, box.to, box.cc, box.subject = 1, None, None, None
+    box.body = dict(el=types.SimpleNamespace(CurrentBoundingRectangle=types.SimpleNamespace(left=0, top=0, right=800, bottom=400)))
+    redpen.Sheet = lambda w: box; redpen.whole = lambda el: text
+    for text in ("All of it is fine here. " * 600 + "I did not recieve it.", "All of it is fine here.", "A line.\r\n" * 6700 + "2 + 2 = 9", "On Tuesday Tim wrote:\n> Thanks."):
+        redpen.Redpen(h).serve({}, object())
+    check("longer than the model gets: it says so", lambda: "only checked the spelling of the first part" in told[0] and told[1] == "I found no mistakes." or told)
+    check("longer than the other checks get too", lambda: "only checked part of the text" in told[2] or told[2])
+    check("nothing but a quoted letter", lambda: "Click into the text" in told[3] or told[3])
+    text = "Please bring teh blue folder."
+    for reply in ("", "Sorry, I couldn't read it.", '{"quote":"teh","right":', '{"none":false}'):
+        h.brain = lambda k: types.SimpleNamespace(ask=lambda q: dict(final=reply)); redpen.Redpen(h).serve({}, object())
+        check(f"no usable answer: {reply!r}", lambda: "could not check the spelling" in told[-1] or told[-1])
+    redpen.Sheet, redpen.whole = sheet, whole
     L = letter(mail("the the keys\n\nthe the desk")); check("each one where it stands", lambda: [s.at for s in slips.checks(L, TODAY)] == [0])
+    for heading in ("Invoice #3214", "Order 1234", "Invoice no. 174", "Receipt 120", "Reference: 314", "Invoice $8"):
+        note = "= $108" if "$" in heading else "= $100" if "#" in heading or "no." in heading else "?"
+        check(f"what belongs in the sum: {heading}", lambda: [(s.quote, s.note) for s in found(mail(heading + "\nDesk $80\nLamp $20\nTotal $105"))] == [("$105", note)])
+    check("invoice could be an amount instead", lambda: not found(mail("Invoice 40\nShipping $20\nTax $10\nTotal $70")))
+    check("an invoice number included in the total by mistake", lambda: [s.note for s in found(mail("Invoice #3214\nDesk 80\nLamp 20\nTotal 3314"))] == ["= 100"])
+    for amount in ("-5", "- 5", "-$5", "- $5", "$-5", "− 5,00 €", "−£5"):
+        rows = f"Desk 80\nLamp 20\nAdjustment: {amount}\nTotal "
+        check(f"the adjustment comes off: {amount}", lambda: not found(mail(rows + "95")) and [s.note for s in found(mail(rows + "99"))] == ["?"])
     long = mail("Hi Tim,\n\n" + "We talked about the desk, 40 of them, for Monday. Please see the list of 12 May 2027 again.\n" * 600); check("a very long letter in no time", lambda: seen(found(long)) == [], 1500)
     for text in ("1.25 x 1.25 = 1.5625", "12.5% of 12.5 is 1.5625"): check(f"a result with four digits behind the dot is read to its end: {text}", lambda: seen(found(mail(text))) == [] or seen(found(mail(text))))
     for text in ("40 l x 1.799 = 71.96", "100 x 1,085 = 108,50", "$1,200 x 1.085 = $1,302", "0.125 x 8 = 1", "10% of 1.250 is 0.125", "Bolts 1.125\nNuts 1.125\nTotal 2.25", "Milk 0.5\nFlour 0.125\nTotal 0.625"):

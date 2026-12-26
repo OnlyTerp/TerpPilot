@@ -80,7 +80,7 @@ AROUND = re.compile(r"(?i)\b(?:to|cc|bcc|recipients?|from|remove|delete|add|pres
 
 NUM = r"(?:\d{1,3}(?:[ \u00a0\u202f.,'\u2019]\d{3}){1,5}|\d{1,15})(?:[.,]\d{1,2})?(?!\d)"
 CUR = r"(?:[$\u20ac\u00a3\u00a5\u20b9]|\b(?:usd|eur|gbp|chf|euros?|dollars?|pounds?|francs?|franken|bucks|reais)\b)"
-ENDS = re.compile(rf"(?P<dash>(?<= )[-\u2212](?=[\d$\u20ac\u00a3]))?(?P<c>{CUR})? ?(?<![\d:/.,])(?P<n>{NUM}) ?(?P<u>%|{CUR})?[ .;,]*$")
+ENDS = re.compile(rf"(?P<dash>(?<!\w)[-\u2212] ?)?(?P<c>{CUR})? ?(?<![\d:/.,])(?P<n>{NUM}) ?(?P<u>%|{CUR})?[ .;,]*$")
 TOTAL = re.compile(r"[^\w\d]*(?:(?:grand|overall|all in all|in|the) )*(?P<sub>sub-?|zwischen|sous-)?(?:total|gesamt(?:summe|betrag|preis)?|summe|insgesamt|somme|suma|soma|totale|somma)\b(?! (?:number|von|of|de)\b)")
 ALSO = re.compile(r"[\W_]*(?:(?:costs?|amount|price|sum|hours|value|to pay|payable|for|all|the|in|kosten|betrag|preis|stunden|a pagar|a payer|da pagare|generale?|general|geral|" + CUR + r")\b[\W_]*)*")          # "total last month" and "total budget" are another thing than the lines above
 ROUGH = re.compile(r"\b(?:tax\w*|vat|mwst|ust|iva|tva|incl\w*|excl\w*|inkl\w*|zzgl|net|netto|gross|brutto|plus|approx\w*|about|around|roughly|circa|ca|rund|etwa|environ|unos|cerca|avg|average|before|after|left|remaining|due|rounded|so far|bisher)\b|[~\u2248]")
@@ -309,6 +309,10 @@ def totals(letter):
                 if not old["sub"]:
                     break                       # the total of another list
                 continue
+            if x["n"].isdigit() and not (x["c"] or x["u"]) and (heading := re.fullmatch(r" *(?:invoice|order|receipt|ref(?:erence)?)\b[ .:]*(#|no\.?|number)?[ :#]*", row[:x.start()])):
+                if heading[1]:
+                    break                       # "Invoice #123" is no price
+                unsure = True                   # "Invoice 123" could be either
             amount, others = value(x["n"]), [value(q) for q in re.findall(rf"(?<![\w.,]){NUM}", row[:x.start()])]
             less = LESS.search(row) or x["dash"]
             ways = both(x["n"]) | {v * q for v in both(x["n"]) for q in others if q <= 1000} | ({-amount} if less else set())
