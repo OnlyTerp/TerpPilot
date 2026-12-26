@@ -197,3 +197,16 @@ def test_wanted_models_are_ones_everybody_may_use(monkeypatch):
         names = d.wanted()
         assert names[0] == "vad" and [models.CATALOG[n].use for n in names] == (["vad", "ears", "voice"] if lang[:2] in ("de", "fr") else ["vad", "stop", "ears", "voice"])
         assert not {"lessac", "ryan", "amy"} & set(names)               # their recordings may not be used by everybody for everything
+
+
+def test_reading_warns_when_a11y_disabled_in_env(monkeypatch):
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    monkeypatch.setattr(d, "run", lambda *a, **k: "0")
+    monkeypatch.setenv("GTK_A11Y", "none")
+    monkeypatch.delenv("NO_AT_BRIDGE", raising=False)
+    rows = d.reading()
+    env_rows = [r for r in rows if r["name"] == "Accessibility in the environment"]
+    assert len(env_rows) == 1 and not env_rows[0]["ok"] and not env_rows[0]["needed"]
+    assert "GTK_A11Y=none" in env_rows[0]["detail"] and "uwsm/env.d" in env_rows[0]["fix"]
+    monkeypatch.delenv("GTK_A11Y", raising=False)
+    assert not [r for r in d.reading() if r["name"] == "Accessibility in the environment"]

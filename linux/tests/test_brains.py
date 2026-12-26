@@ -227,7 +227,8 @@ def test_claude_reasons(cl, home, why, status, said):
         cl.ask("one")
 
 
-def test_claude_missing(home):
+def test_claude_missing(home, monkeypatch):
+    monkeypatch.setenv("PATH", str(home / "bin"))
     with pytest.raises(core.Down, match="not installed"):
         claude.ClaudeBrain("m", "r").warm()
 
