@@ -100,6 +100,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - Calendars: "this one and all that follow", moved in Outlook, stands on its new days, and rules for the last week of December, every hour or a time zone of their own are read right.
 - "You do the rest" writes a birthday of 85 as 1985, and a price of .75 stays .75.
 - "Start recording" tells you when the recording is paused, and "unmute my mic" opens every microphone it had muted in OBS.
+- Captions stop at once and follow the meeting instead of a video beside it. A tutorial leaves alone another video that you open in its tab.
 - A backup keeps the copy it had when a virus scanner holds the new one, and undo says so when a backup's time is over.
 - A key of another service that you name to the setup moves to that service. In a hotel's Wi-Fi you are told to sign in there first, not to switch the router off.
 - "What came in" shows all of it, without what is settled by now. The Usage page counts no night with the lid closed as a call.
