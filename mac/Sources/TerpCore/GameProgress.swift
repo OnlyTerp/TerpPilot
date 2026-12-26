@@ -128,11 +128,28 @@ enum ChessMatch {
     private static let executeMove = #"(?:play(?:ing)?|mak(?:e|ing)|do(?:ing)?|execut(?:e|ing)) (?:it|that|those|them|(?:the|this|your) moves?)\b(?! safe\b)"#
     private static let carryOut = Rule(#"\b\#(executeMove)"#, .caseInsensitive)
     private static let eachTurn = #"(?:(?:on|at|for) )?(?:each|every) (?:single )?(?:turn|move)"#
-    private static let negative = #"(?:don['’]t|do not|never|not to|without|avoid)(?: (?:ever|actually|just))?"#
+    private static let negative = #"(?:don['’]t|do not|never|not to|without|avoid)(?: (?:ever|actually|just|only))?"#
     private static let moveOrder = Rule(#"\b(?:(?:^|(?<=[.!?;,] )|(?<=and )|(?<=then ))(\#(eachTurn)),? )?(\#(negative) )?"# +
         #"(?:(\#(suggestMove))|(\#(openingMove))|\#(executeMove))\b(?:,? (\#(eachTurn))\b)?"#, .caseInsensitive)
-    private static let moveLimit = Rule(#"\b(?:(?:just|only) \#(suggestMove)|\#(executeMove) (?:just |only )?once"# +
+    // Decide consent on the owner's original words, before joining move and report clauses.
+    private static let permission = Rule(#"\b(?:ask(?:ing)? (?:me|us|first|before|for)|without (?:first )?asking|check(?:ing)? with (?:me|us)|"# +
+        #"approv(?:e|al|ing)|permission|consent|confirmation|confirm(?:ing)? (?:with|before|each|every|the move)|(?:i|we) (?:confirm|agree|say (?:yes|ok(?:ay)?|go))|"# +
+        #"(?:(?:my|our) (?:ok(?:ay)?|say[ -]so)|(?:my|our|the) go[ -]ahead|(?:me|us) to confirm))\b"#, .caseInsensitive)
+    private static let moveRequest = Rule(#"\b(?:play(?:ing)?|moves?|moving|turns?|execut(?:e|ing)|continue|start|finish|win|castle)\b"#, .caseInsensitive)
+    private static let moveContext = Rule(#"\b(?:moves?|pieces?|turns?|board|match|game|castle|play (?:it|that)|play(?:ing)?(?=$|[.!?,;]))\b"#, .caseInsensitive)
+    private static func chessContext(_ line: String, _ s: Screen?) -> Bool {
+        return name.has(line) || s?.bundle == "com.apple.Chess" || name.has(s?.host ?? "") || name.has(s?.title ?? "")
+    }
+    static func requiresApproval(_ goal: String, in s: Screen?) -> Bool {
+        let line = goal.flat
+        return permission.has(line) && moveRequest.has(line) && chessContext(line, s) && (name.has(line) || moveContext.has(line))
+    }
+    // A negated "only" rejects a coaching-only role. A time clause after
+    // "once" says when to move, not how many times.
+    private static let adviceOnly = Rule(#"\b(?:don['’]t|do not|never|not to) (?:just|only) (?:\#(suggestMove)|(?:make|play) moves)\b"#, .caseInsensitive)
+    private static let moveLimit = Rule(#"\b(?:(?:just|only) \#(suggestMove)|\#(executeMove) (?:just |only )?once(?! (?:you(?:['’](?:ve|re))? |it(?:['’]s| is) (?:your|our) turn\b))"# +
         #"|\#(negative) (?:(?:make|play) (?:a |any )?moves?|move(?=$|[.,;!?])|play for me))\b"#, .caseInsensitive)
+    private static let detachedJoiners = Rule(#"(?:[.!?;,]| (?:and|then|but|please|[.!?;,]))+$"#, .caseInsensitive)
     private static let fullMatch = Rule(#"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b"#, .caseInsensitive)
 
     // Pair “play it” with the most recent suggestion or named opening.
@@ -203,8 +220,9 @@ enum ChessMatch {
     }
     private static func analyze(_ goal: String) -> Request {
         let original = goal.flat.lowercased()
-        let (line, limited) = moveInstructions(original)
-        var request = Request(command: report.replace(line, ""), singleMove: limited || moveLimit.has(original))
+        let playable = adviceOnly.replace(original, " ").flat
+        let (line, limited) = moveInstructions(playable)
+        var request = Request(command: report.replace(line, ""), singleMove: limited || moveLimit.has(playable))
         for clause in report.all(line) {
             if clause[2] != nil && request.singleMove { continue }
             if clause[3] != nil {
@@ -216,6 +234,7 @@ enum ChessMatch {
         while let clause = preference.find(request.command) ?? openWith.find(request.command) {
             request.command.removeSubrange(clause.range)
         }
+        if line != original { request.command = detachedJoiners.replace(request.command.flat, "") }
         let paired = repeatedUntil.replace(request.command, "$1 or $3")
         request.command = resultOrder.replace(paired, "$1")
         return request
@@ -298,6 +317,7 @@ enum ChessMatch {
     }
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
+        guard !requiresApproval(goal, in: s) else { return false }
         let request = analyze(goal), line = request.command
         guard !request.singleMove, !returnLimit.has(line), !noPlay.has(line), !coaching.has(line) else { return false }
         let instruction = notALimit.replace(line, " ")
@@ -321,7 +341,7 @@ enum ChessMatch {
             }
         }
         guard !numberedEnd.has(scope), !short.has(execute ? scope : onMove.replace(scope, " ")) else { return false }
-        return name.has(line) || s?.bundle == "com.apple.Chess" || name.has(s?.host ?? "") || name.has(s?.title ?? "")
+        return chessContext(line, s)
     }
 
     // Match a whole status line. A move list, a puzzle countdown, a Draw

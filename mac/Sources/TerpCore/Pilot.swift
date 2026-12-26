@@ -248,6 +248,10 @@ public final class Pilot: @unchecked Sendable {
         // What the old request waited for would happen as well as the new one.
         if let fix, let v = vow, fix.steps.contains(v.line) { v.watch.drop(); emit(.drop(v.watch)); vow = nil }
         if let marked { return await rewrite(goal, marked) }
+        if ChessMatch.requiresApproval(goal, in: screen) {
+            if quick { return nil }
+            return finish(.ask, "I haven't moved any pieces. Which move do you approve?")
+        }
         if quick && Reflexes.wantsSong(goal) { return nil }     // a title or an artist might follow
         if !guest, fix == nil, Self.quitsOpenedApp(goal) {
             // A partial transcript might still acquire a target or a condition.

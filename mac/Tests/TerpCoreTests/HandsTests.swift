@@ -311,6 +311,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess. On each turn, show me the best move and then make it.",
                      "Play a full game of chess. Find the best move on every turn and play it.",
                      "Play a full game of chess. Don’t show me the best move, just play it.",
+                     "Play a full game of chess. Don’t only recommend the best move.",
+                     "Play a full game of chess. Don’t just make moves.",
+                     "Play a full game of chess. Make your moves once you’ve checked for threats.",
+                     "Play a full game of chess. Make your moves once it’s your turn.",
+                     "Play chess and win or draw. On each turn, show me the best move and play it.",
                      "Play a full game of chess. Do not explain the best move. Just make it.",
                      "Play a full game of chess. Explain your best move, but don’t play it.",
                      "Play a full game of chess. Don’t move your queen early.",
@@ -394,6 +399,9 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess. Don’t play it.",
                      "Play a full game of chess. Don’t play it.",
                      "Play a full game of chess. Don’t show me the best move, just play it once.",
+                     "Play a full game of chess. Make your moves once.",
+                     "Play a full game of chess. Make your moves once you’ve checked for threats but stop after three moves.",
+                     "Play a full game of chess. Don’t only recommend the best move. Ask before playing it.",
                      "Play a full game of chess. Explain your best move, but don’t play any moves.",
                      "Explain your best move, but don’t play it.",
                      "Play chess. Show me the best move, but do not play it.",
@@ -699,6 +707,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(ChessMatch.winShown("Play chess and win or draw. Open with e4.", "stalemate"))
         #expect(ChessMatch.winShown("Play chess and win or draw. Explain your best move.", "stalemate"))
         #expect(ChessMatch.winShown("Play chess and win or draw. Don’t coach me.", "Stalemate"))
+        let perTurnGoal = "Play chess and win or draw. On each turn, show me the best move and play it."
+        #expect(ChessMatch.winShown(perTurnGoal, "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or draw. Don’t just make moves.", "Stalemate"))
+        #expect(!ChessMatch.winShown(perTurnGoal, "You lost"))
+        #expect(!ChessMatch.winShown(perTurnGoal + " Don't draw.", "Stalemate"))
         #expect(!ChessMatch.winShown("Play chess and win or draw. Don’t coach me.", "You lost"))
         #expect(!ChessMatch.winShown("Play chess and win or draw. Don’t draw.", "Stalemate"))
         #expect(ChessMatch.winShown("Play chess until we win, or until we lose", "You lost"))
@@ -1053,6 +1066,28 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         p.emit = { [weak p] in if case .touch(_, false) = $0 { p?.halt() } }
         let o = await p.run("Play a game of chess")
         #expect(o?.status == .stopped && s.pressed.isEmpty && s.touched.isEmpty)
+    }
+
+    @Test func moveApprovalPrecedesBothKindsOfPlay() async {
+        for goal in ["Play a full game of chess. Show me the best move, but don’t play it without asking me first.",
+                     "Play chess. Wait for my approval before playing.",
+                     "Play a full game of chess. Show me the best move, but don't play it without asking.",
+                     "Play a full game of chess. Wait for me to approve each move.",
+                     "Play a full game of chess. Make your moves once I confirm.",
+                     "Play a full game of chess. Make your moves once I give the go-ahead.",
+                     "Play chess. Don’t play without my permission.",
+                     "Ask before each move."] {
+            let s = blank()
+            s.bundle = "com.apple.Chess"
+            #expect(!ChessMatch.requested(goal, in: s))
+            #expect(!ChessMatch.requiresApproval("Ask me before playing a song.", in: s))
+            for response in [go, #"{"do":"key","keys":"left"}"#] {
+                let (p, brain) = pilot(Desk(s), [response])
+                let o = await p.run(goal)
+                #expect(o?.status == .ask && s.touched.isEmpty && s.pressed.isEmpty && brain.asked.isEmpty)
+            }
+        }
+        #expect(!ChessMatch.requiresApproval("Ask me before playing a song.", in: nil))
     }
 
     @Test func thinkingCannotEndAnUnplayedMatch() async {
