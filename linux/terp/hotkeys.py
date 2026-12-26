@@ -21,6 +21,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from shlex import join, quote, split
 from typing import Any, Callable
 
 from .core import Trouble
@@ -79,11 +80,24 @@ SCHEMAS["unity"] = SCHEMAS["budgie"] = SCHEMAS["pantheon"] = SCHEMAS["gnome"]
 WORDS = {"screensaver": "locks the screen", "lock": "locks the screen", "lock-screen": "locks the screen", "xflock4": "locks the screen", "lock session": "locks the screen"}
 
 
+def _locks(n: str) -> bool:
+    low = n.lower()
+    return low in WORDS or bool(re.search(r"\block(?:er)?\b|lock-session|xflock|swaylock|hyprlock|i3lock|screensaver|gtklock|waylock", low))
+
+
+def _hypr_label(binding: dict) -> str:
+    """Omarchy labels its Lua callbacks. Arguments can be private commands or registry indices."""
+    dispatcher = str(binding.get("dispatcher") or "")
+    if _locks(f"{dispatcher} {binding.get('arg', '')}"):
+        return "lock"
+    label = " ".join(str(binding.get("description") or "").split())
+    return label or ("" if dispatcher in ("exec", "__lua") else dispatcher)
+
+
 def what(name: str) -> str:
     """What a key does there, to follow "Ctrl+Alt+L"."""
     n = name.strip().strip("'\"")
-    low = n.lower()
-    if low in WORDS or re.search(r"\block(?:er)?\b|lock-session|xflock|swaylock|hyprlock|i3lock|screensaver|gtklock|waylock", low):
+    if _locks(n):
         return "locks the screen"
     return "is in use here already" + (f" ({re.sub('[-_]+', ' ', n)[:40]})" if n else "")
 
@@ -167,7 +181,7 @@ def used(where: str | None = None) -> dict[str, str]:
                 if _hypr_event(b) in ("terppilot-talk-down", "terppilot-talk-up"):
                     continue                            # our own
                 m = int(b.get("modmask", 0))
-                put("+".join([n for n, bit in HyprKeys.MASK.items() if m & bit] + [str(b.get("key", ""))]), f"{b.get('dispatcher', '')} {b.get('arg', '')}")
+                put("+".join([n for n, bit in HyprKeys.MASK.items() if m & bit] + [str(b.get("key", ""))]), _hypr_label(b))
         except (ValueError, TypeError, AttributeError):
             pass
     return found
@@ -534,7 +548,11 @@ def _shut(way: Any) -> None:
 def program() -> str:
     """What a key binding has to start."""
     own = Path(__file__).resolve().parent.parent / "terppilot"
-    return shutil.which("terppilot") or (str(own) if own.exists() else f"env PYTHONPATH={own.parent} {sys.executable} -m terp")
+    if exe := shutil.which("terppilot"):
+        return quote(exe)
+    if own.exists():
+        return quote(str(own))
+    return join(["env", f"PYTHONPATH={own.parent}", sys.executable, "-m", "terp"])
 
 
 def lines(where: str, combo: str = CHOICES[0], run: str = "") -> list[str]:
@@ -547,10 +565,11 @@ def lines(where: str, combo: str = CHOICES[0], run: str = "") -> list[str]:
     if where == "hyprland":
         if hypr_config("bindings.lua").suffix == ".lua":
             k = " + ".join([HyprKeys.MODS[m] for m in mods] + [_xkb(key)])
-            return [f"hl.bind({json.dumps(k)}, hl.dsp.exec_cmd({json.dumps(f'{run} talk')}))"]
+            cmd = json.dumps(f"{run} talk", ensure_ascii=False)
+            return [f'hl.bind({json.dumps(k)}, hl.dsp.exec_cmd({cmd}), {{ description = "TerpPilot Talk" }})']
         return [f"bind = {' '.join(HyprKeys.MODS[m] for m in mods)}, {_xkb(key)}, exec, {run} talk"]
     if where == "niri":
-        return [f"{pretty(combo)} {{ spawn {' '.join(json.dumps(w) for w in run.split())} \"talk\"; }}"]
+        return [f"{pretty(combo)} {{ spawn {' '.join(json.dumps(w) for w in split(run))} \"talk\"; }}"]
     return []
 
 
@@ -560,6 +579,11 @@ FILES = dict(sway="~/.config/sway/config", i3="~/.config/i3/config", hyprland="~
 def advice(where: str | None = None, combo: str = "") -> str:
     """How to bind a key by hand, in one or two sentences."""
     where, combo = kind() if where is None else where, combo or CHOICES[0]
+    if where == "hyprland":
+        busy = used(where)
+        combo = next((key for key in (combo, *CHOICES) if key not in busy), "")
+        if not combo:
+            return "All suggested shortcuts are in use. Choose a free key in TerpPilot settings or use the Talk button."
     if got := lines(where, combo):
         target = hypr_config("bindings.lua") if where == "hyprland" else FILES[where]
         return f"Add this line to {target}: {got[0]}"

@@ -295,3 +295,79 @@ def test_whose_process(pc):
 
 def test_plain():
     assert plain("The Firefox app") == "firefox" and plain("app") == "app" and plain("Notepad++") == "notepad plus plus"
+
+
+@pytest.fixture
+def omarchy(pc, monkeypatch):
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "Hyprland")
+    monkeypatch.setenv("OMARCHY_PATH", "/usr/share/omarchy")
+    pc("btop", "Name=btop++", "Categories=System;Monitor;", "Terminal=true")
+    pc("lstopo", "Name=Hardware Locality", "Categories=Monitor;")
+    pc("cliamp", "Name=cliamp", "Categories=Audio;Music;", "Terminal=true")
+    pc("amberol", "Name=Amberol", "Categories=Audio;Music;")
+    pc("gliff", "Name=Remote Omarchy")
+    return Apps()
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("activity", "btop"), ("system monitor", "btop"), ("task manager", "btop"),
+    ("music TUI", "cliamp"), ("music", "cliamp"), ("audio player", "cliamp"),
+])
+def test_omarchy_shortcut_names(omarchy, name, expected):
+    app = omarchy.find(name)
+    assert app.id == expected and app.terminal
+
+
+def test_omarchy_is_not_remote_omarchy(omarchy):
+    assert omarchy.find("Omarchy") is None
+    assert omarchy.find("remote Omarchy").id == "gliff"
+
+
+def test_omarchy_keeps_user_choices(omarchy, pc):
+    conf = pc.home / ".config"
+    conf.mkdir()
+    (conf / "hyprland-mimeapps.list").write_text("[Default Applications]\naudio/mpeg=amberol.desktop;\n")
+    pc("custom", "Name=Activity")
+    assert omarchy.find("activity").id == "custom"
+    assert omarchy.find("music").id == "amberol"
+    assert omarchy.find("music TUI").id == "cliamp"
+
+
+def test_omarchy_ignores_hidden_launchers(omarchy, pc):
+    pc("btop", "Name=btop++", "NoDisplay=true", user=True)
+    pc("cliamp", "Name=cliamp", "Hidden=true", user=True)
+    assert omarchy.find("system monitor").id == "lstopo"
+    assert omarchy.find("music").id == "amberol"
+    assert omarchy.find("music TUI") is None
+
+
+@pytest.mark.parametrize("desktop, path", [("Hyprland", ""), ("GNOME", "/usr/share/omarchy")])
+def test_omarchy_defaults_stay_in_omarchy(omarchy, monkeypatch, desktop, path):
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", desktop)
+    monkeypatch.setenv("OMARCHY_PATH", path)
+    assert omarchy.find("activity") is None
+    with pytest.raises(Ambiguous):
+        omarchy.find("system monitor")
+
+
+def test_terminal_preference_changes_while_running(omarchy, pc):
+    pc("kitty", "Name=Kitty", "Categories=TerminalEmulator;")
+    pc("ghostty", "Name=Ghostty", "Categories=TerminalEmulator;")
+    conf = pc.home / ".config"
+    conf.mkdir()
+    (conf / "xdg-terminals.list").write_text("kitty.desktop\n")
+    for folder in (pc.share / "applications", pc.home / ".local/share/applications"):
+        os.utime(folder, (1, 1))  # old enough to cache the first answer
+    assert omarchy.find("console").id == "kitty"
+    (conf / "hyprland-xdg-terminals.list").write_text("ghostty.desktop\n")
+    assert omarchy.find("console").id == "ghostty"
+
+
+@pytest.mark.parametrize("role, target", [
+    ("browser", "omarchy-browser"), ("terminal", "omarchy-terminal"), ("text editor", "omarchy-launch-editor"),
+    ("files", "folio"), ("calculator", "omacalc"), ("photos", "omaview"), ("video player", "omaview"),
+])
+def test_omarchy_installed_fallbacks(omarchy, pc, role, target):
+    pc(target, "Name=Local Launcher")
+    pc("kitty", "Name=Kitty", "Categories=TerminalEmulator;")
+    assert omarchy.role(role).id == target

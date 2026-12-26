@@ -110,7 +110,7 @@ NICKNAMES: dict[str, tuple[str, ...]] = {          # the first of them that is i
     "intellij": ("intellij idea", "intellij idea community edition", "intellij idea ultimate edition"), "tweaks": ("tweaks", "gnome tweaks"), "nautilus": ("files",), "thunar": ("thunar file manager", "thunar"),
 }
 _TIGHT = {k.replace(" ", ""): v for k, v in NICKNAMES.items()}
-_VENDORS = {"google", "microsoft", "gnome", "kde", "mozilla", "adobe", "system", "web", "new", "open", "the", "my", "app", "apps", "a", "an", "linux", "ubuntu", "x", "text", "file", "media", "viewer", "editor", "manager", "player", "client", "desktop", "studio", "community", "world", "edition"}
+_VENDORS = {"google", "microsoft", "gnome", "kde", "omarchy", "mozilla", "adobe", "system", "web", "new", "open", "the", "my", "app", "apps", "a", "an", "linux", "ubuntu", "x", "text", "file", "media", "viewer", "editor", "manager", "player", "client", "desktop", "studio", "community", "world", "edition"}
 
 # What people call by its job. Words; the kind of file or address whose default app it is; categories; and which one belongs to which desktop
 @dataclass(frozen=True)
@@ -150,6 +150,11 @@ ROLES: dict[str, Role] = {
     "pdf reader": Role(("pdf reader", "pdf viewer", "document viewer"), "application/pdf", (), _home(gnome="org.gnome.Papers org.gnome.Evince", kde="org.kde.okular")),
 }
 _SAID = {w: r for r in ROLES.values() for w in r.said}
+# Omarchy uses Hyprland's XDG lists. These are its shortcut targets, not a separate XDG desktop.
+_OMARCHY = {ROLES["task manager"]: "btop", ROLES["music"]: "cliamp", ROLES["calculator"]: "omacalc",
+            ROLES["files"]: "folio", ROLES["text editor"]: "omarchy-launch-editor", ROLES["browser"]: "omarchy-browser",
+            ROLES["terminal"]: "omarchy-terminal", ROLES["photos"]: "omaview", ROLES["video player"]: "omaview"}
+
 
 FOLDERS = {"desktop": "DESKTOP", "downloads": "DOWNLOAD", "download": "DOWNLOAD", "documents": "DOCUMENTS", "document": "DOCUMENTS", "pictures": "PICTURES", "music folder": "MUSIC", "videos": "VIDEOS", "movies": "VIDEOS",
            "templates": "TEMPLATES", "public": "PUBLICSHARE"}
@@ -283,6 +288,10 @@ def _dirs() -> list[str]:
 def desktops() -> list[str]:
     """XDG_CURRENT_DESKTOP in small letters: ["ubuntu", "gnome"]."""
     return [d.lower() for d in (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("XDG_SESSION_DESKTOP") or "").split(":") if d]
+
+
+def _omarchy() -> bool:
+    return bool(os.environ.get("OMARCHY_PATH")) and "hyprland" in desktops()
 
 
 # ---- addresses ----
@@ -591,6 +600,9 @@ class Apps:
         if got := [a for a in shown if tight in (fold(a.program).replace(" ", ""), _tail(a).replace(" ", ""), fold(a.id).replace(" ", ""))]:
             plainest = [a for a in got if len(a.exec) == min(len(b.exec) for b in got)]
             return self._one(plainest, up)
+        if want in ("activity", "music tui") and _omarchy():
+            app = self.get("btop" if want == "activity" else "cliamp")
+            return app if app and not app.hidden else None
         if role := _SAID.get(want):
             if got := self.role(role, up):
                 return got
@@ -671,6 +683,8 @@ class Apps:
         if r.mime and (a := self.default(r.mime)):
             if r is ROLES["browser"] or not r.categories or set(r.categories) & a.categories or r.mime == "inode/directory" and "FileManager" in a.categories or a.id.lower() in (i.lower() for _, ids in r.home for i in ids):
                 return a
+        if _omarchy() and (target := _OMARCHY.get(r)) and (a := self.get(target)) and not a.hidden:
+            return a
         for d in desktops():
             for i in dict(r.home).get(d, ()):
                 if a := self.get(i):
@@ -707,8 +721,8 @@ class Apps:
     def _defaults_stamp(self) -> tuple:
         """The user's own list. The others only change together with the folders."""
         home = os.environ.get("XDG_CONFIG_HOME") or f"{Path.home()}/.config"
-        out = []
-        for n in [f"{x}-mimeapps.list" for x in desktops()] + ["mimeapps.list", "xdg-terminals.list", "kdeglobals"]:
+        out = [int(_omarchy())]
+        for n in [f"{x}-{file}" for x in desktops() for file in ("mimeapps.list", "xdg-terminals.list")] + ["mimeapps.list", "xdg-terminals.list", "kdeglobals"]:
             try:
                 out.append(os.stat(f"{home}/{n}").st_mtime_ns)
             except OSError:
