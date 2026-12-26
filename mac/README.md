@@ -58,6 +58,10 @@ It is a native Mac app in Swift, with no Python, no Electron and no other packag
 </tr>
 </table>
 
+Expand a new History entry to see total time and model calls, including how many were for planning. The same figures appear in **Save as text**. Time starts when the app accepts the spoken or typed request and ends when the result reaches the app. It includes queueing and waiting for your approval. It excludes transcription and reading the answer aloud. Routine steps and later follow-ups have separate entries. A scheduled task or watch follow-up starts its clock when it joins the queue after the trigger fires.
+
+Each request sent to a model by the task counts once, even if it fails or you stop it. Planning includes retries and game moves that ask the planner again. Warm-up, provider-internal retries and background helpers are outside this count. Older entries keep their original timings.
+
 ## The bubble
 
 You rarely need the window. A small bubble floats over whatever you are doing. Drag it anywhere, and it stays there.
@@ -201,7 +205,7 @@ The rules are in the app's code. No model can change them, and no text on a page
 
 > [!WARNING]
 > The check goes by the words on a button. A button without a name, or with an unusual one, can slip through. Do not leave Terp alone with accounts or files that you cannot afford to lose.
-> A spoken yes is any yes the microphone hears: also one from a video that is playing, or from somebody next to you. While a question stands, pause what is playing, or click the answer.
+> By default, a video or someone nearby can say “yes” while the microphone is on. Turn on **Settings → Talking → Require a click to approve** to accept only the Yes button or menu item. You can still say “no” or “stop”.
 
 ## Privacy
 

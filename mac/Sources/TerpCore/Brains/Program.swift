@@ -99,7 +99,7 @@ final class Program: @unchecked Sendable {
         while let l = await line() {
             if let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any] { return o }
         }
-        throw Down("It stopped: " + said.flat.suffix(200))
+        throw Down("The program stopped before sending a complete reply.")
     }
     func send(_ o: [String: Any]) throws {
         guard p.isRunning else { throw Down("It is not running.") }

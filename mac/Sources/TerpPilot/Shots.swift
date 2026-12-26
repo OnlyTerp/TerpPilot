@@ -227,6 +227,25 @@ import TerpCore
                       && t.history.first?.goal == whole && t.history.first?.usedModel == false)
             }
             t.pretend(.asleep, open: false, t.line)
+            // A scheduled request and a watch have just fired. Keep them
+            // queued before letting the real dispatcher write both receipts.
+            let scheduled = "set a timer for 12 minutes", follow = "set a timer for 13 minutes"
+            let watch = Watch(picture: "Finished", "Build", goal: follow)
+            let beforeQueue = ContinuousClock.now, count = t.history.count
+            t.enqueueDue(scheduled)
+            t.enqueueDue(follow, after: watch)
+            let queued = ContinuousClock.now
+            check("both triggers start their clocks at enqueue", t.waiting.count == 2 &&
+                  t.waiting.allSatisfy { $0.accepted.map { (beforeQueue...queued).contains($0) } == true } &&
+                  t.waiting.first?.due == true && t.waiting.last?.after?.id == watch.id)
+            await wait(0.2)
+            t.demoNext()
+            await wait(6) { t.history.count >= count + 2 && !t.busy }
+            for goal in [scheduled, follow] {
+                let record = t.history.prefix(2).first { $0.goal == goal }
+                check("history includes the queue delay for \(goal)", record?.status == .done &&
+                      (record?.timing?.elapsedMS ?? 0) >= (record?.ms ?? 0) + 150 && record?.timing?.modelCalls == 0)
+            }
             if CommandLine.arguments.contains("--ask") {           // uses the model of this Mac
                 let from = Date(); t.said("what is seven times eight?"); await wait(30) { !t.busy && t.line != "" && Date().timeIntervalSince(from) > 0.3 }
                 check("a question to the Mac's own model  →  \(t.line)  (\(Int(Date().timeIntervalSince(from) * 1000)) ms)", t.line.contains("56") || t.line.lowercased().contains("fifty-six"))
@@ -274,6 +293,43 @@ import TerpCore
                 let accepted = await old
                 check("an expired \(route) cannot approve between timer ticks", answered && !accepted && t.line == "Leaving it")
             }
+            // Feed a buffered answer through the real receipt and dispatch
+            // paths. No microphone, model or action behind the prompt.
+            t.pretend(.listening, open: true, "")
+            let oldSettings = try? JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
+            check("older settings keep spoken approvals", oldSettings?.buttonApprovals == false)
+            for route in ["default", "switch", "no", "stop", "click"] {
+                t.prefs.buttonApprovals = route != "default" && route != "switch"
+                async let pending = t.pretendAsk("Send: “Hi”")
+                await wait(1) { t.phase == .holding }
+                let prompt = t.questionID
+                t.demoHear("yes")
+                if route == "switch" {
+                    t.prefs.buttonApprovals = true
+                    check("the click requirement persists", t.store.load("settings", Preferences()).buttonApprovals)
+                    t.prefs.buttonApprovals = false
+                }
+                t.demoCommit()
+                if route != "default" {
+                    if t.phase == .holding { t.said("yes", spoken: true) }
+                    if t.phase == .holding { t.reply(true) }
+                    check("a yes without a click leaves the prompt open (\(route))", t.phase == .holding && t.sub == "Click Yes to approve")
+                    if route == "click" {
+                        await wait(0.75)
+                        t.click(true, asked: prior)
+                        check("a stale click still cannot approve", t.phase == .holding)
+                        t.click(true, asked: prompt)
+                    } else if t.phase == .holding {
+                        t.said(route == "stop" ? "stop" : "no", spoken: true)
+                        check("a spoken decline or Stop still closes the prompt (\(route))", t.phase != .holding)
+                    }
+                }
+                if t.phase == .holding { t.reply(false) }
+                let accepted = await pending
+                check("approval result for \(route)", accepted == (route == "default" || route == "click"))
+            }
+            t.prefs.buttonApprovals = false
+            t.pretend(.asleep, open: false, "")
             // Use the real Stop paths with inert watches and an isolated store.
             for route in ["voice", "escape", "approval"] {
                 let pending = Watch(picture: "Uploaded", "Files", goal: "open Calculator")

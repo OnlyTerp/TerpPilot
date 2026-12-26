@@ -10,6 +10,7 @@ public enum Reflex: Equatable {
     case page(String)                       // back, forward, reload
     case scroll(String)
     case app(String)
+    case chromeTab
     case go(String, String)                 // an address and what to call it
     case search(Row?, String, String?)      // the page's own box, the words, the results address
     case quit(String)
@@ -375,9 +376,17 @@ public enum Reflexes {
     private static let anySong = Rule(#"(?:(?:hey|terp ?pilot|terp|please|now|and|can you|could you|would you|i want you to|how about) )*(?:play|put on)(?: me)? (?:a song|a track|some music|any song)(?: (?:on|in|from) (?:apple )?music)?(?: (?:please|for me|now))*"#)
     static func wantsSong(_ text: String) -> Bool { anySong.full(Words.joined(text)) != nil }
 
+    // plain() drops "in Chrome" and leading "no". Match the complete request before either is lost.
+    private static let chromeTab = Rule(#"(?:(?:hey|terp ?pilot|terp|please|can you|could you|would you),?\s+)*(?:open\s+(?:a\s+)?)?new\s+(?:(?:google\s+)?chrome\s+tab|tab\s+(?:in|on)\s+(?:google\s+)?chrome)(?:,?\s+please)?[.!?]?"#, .caseInsensitive)
+    static func wantsChromeTab(_ text: String) -> Bool {
+        chromeTab.full(text.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
+    }
+
     public static func find(_ text: String, screen: Screen?, desktop: Desktop?, rolling: Bool = false, rows look: () -> [Row]) -> Reflex? {
         let said = plain(text), w = said.split(separator: " ").map(String.init)
         if said.isEmpty { return nil }
+        if wantsChromeTab(text) { return .chromeTab }
+        if said.hasSuffix("new tab"), Words.clean(text).contains("chrome") { return nil }
         if wantsSong(text) { return pc("play song") }
         if let url = spelled(text) { return .go(url, String(url.dropFirst(8).dropLast())) }
         if numbering.full(said) != nil { return screen == nil ? nil : .numbers }
