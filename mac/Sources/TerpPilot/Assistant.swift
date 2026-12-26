@@ -100,6 +100,7 @@ import TerpCore
     @ObservationIgnored let services: MacServices
     @ObservationIgnored private let ears = Ears()
     @ObservationIgnored private let voice = Voice()
+    @ObservationIgnored private var spokenText = ""                // what Terp is saying, so its echo is not taken for a command
     @ObservationIgnored private let waker = Waker()
     @ObservationIgnored private var talkKey = TalkKeyState()
     @ObservationIgnored private var woken = false                // this call began with the phrase
@@ -541,9 +542,10 @@ import TerpCore
         let text = current.text
         if speaking || Date() < deaf {              // it may be hearing itself. Only "stop" gets through
             if pen { return }                      // a partial "stop" can still become dictated prose
+            let request = phase != .holding && !dictating && (busy || trying || pilot.rolling) && tongue.isStopRequest(text, hearing: spokenText)
             if tongue.isOpen(text) {                // "para": the end of it, or the beginning of what the voice itself is saying?
                 Task { try? await Task.sleep(for: .milliseconds(400)); if self.speaking, self.ears.accept(current) { self.stop() } }
-            } else if tongue.isStop(text), ears.accept(current) { stop() }
+            } else if tongue.isStop(text) || request, ears.accept(current) { stop() }
             return
         }
         // A final result can move the end of the audio without changing
@@ -556,7 +558,8 @@ import TerpCore
         // Only the settled words at release can stop a held dictation.
         if pen { return }
         // "Stop" never waits for a pause.
-        if !tongue.isOpen(text), tongue.isStop(text) && (busy || trying || pilot.rolling) || pilot.rolling && tongue.isEnough(text), ears.accept(current) { stop() }
+        let stopping = (phase == .holding || dictating) ? tongue.isStop(text) : tongue.isStopRequest(text, hearing: speaking || Date() < deaf ? spokenText : "")
+        if !tongue.isOpen(text), stopping && (busy || trying || pilot.rolling) || pilot.rolling && tongue.isEnough(text), ears.accept(current) { stop() }
     }
 
     /// Most requests are about the window in front. A model on the user's own machine reads it while they speak: when the microphone opens, and again with the first word, because it may be another window by then.
@@ -567,6 +570,7 @@ import TerpCore
 
     private func sounding(_ on: Bool) {
         speaking = on
+        if on { spokenText = "" }
         guard !on else { return }
         deaf = Date().addingTimeInterval(0.35); lastWord = Date(); receipt = nil; ears.cut()
         let mine = round
@@ -678,6 +682,7 @@ import TerpCore
             if Words.endsDictation(known) { dictating = false; return tell("Dictation is off", aloud: false) }
             return write(t)
         }
+        if (busy || trying || pilot.rolling), tongue.isStopRequest(t, hearing: speaking || Date() < deaf ? spokenText : "") { return stop() }
         if Words.isGoodbye(known) && open { voice.hush(); hangUp(); return }
         if Words.mode(known) != nil { beginning.clear() }
         if let speed = Words.voiceSpeed(known, current: prefs.voiceSpeed) {
@@ -953,11 +958,11 @@ import TerpCore
         if history.count > 500 { history.removeLast(history.count - 500) }
         store.save("history", history)
         put(say)
-        if let out { voice.say(out, voice: prefs.voice, tongue, speed: prefs.voiceSpeed) } else { speak(say) }          // asked for out loud, so it is said also when the voice is off
+        if let out { utter(out, voice: prefs.voice, tongue, speed: prefs.voiceSpeed) } else { speak(say) }          // asked for out loud, so it is said also when the voice is off
         if !speaking { finishPush() }
     }
     func stopReading() { wakeReplies.clear(); voice.hush() }
-    func read(_ h: Helper) { voice.hush(); voice.say(Helpers.spoken(h.answer), voice: prefs.voice, tongue, speed: prefs.voiceSpeed) }
+    func read(_ h: Helper) { voice.hush(); utter(Helpers.spoken(h.answer), voice: prefs.voice, tongue, speed: prefs.voiceSpeed) }
     func copy(_ h: Helper) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(h.answer, forType: .string) }
     @discardableResult func keep(_ h: Helper) throws -> URL { try Helpers.save(h, in: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")) }
     /// From the window: says there what became of it.
@@ -1264,8 +1269,12 @@ import TerpCore
         return nil
     }
     /// Terp's own lines are English, and an English voice reads them. What a brain wrote is in the language of the user.
-    private func speak(_ t: String, by who: Tongue = .en) { if prefs.speaks && !quiet { voice.say(t, voice: prefs.voice, who, speed: prefs.voiceSpeed) } }
-    func sample(_ id: String, speed: Double? = nil) { voice.hush(); voice.say(tongue.sample, voice: id, tongue, speed: speed ?? prefs.voiceSpeed) }
+    private func utter(_ t: String, voice id: String, _ who: Tongue, speed: Double) {
+        voice.say(t, voice: id, who, speed: speed)
+        spokenText = String((spokenText + " " + t).suffix(4000))
+    }
+    private func speak(_ t: String, by who: Tongue = .en) { if prefs.speaks && !quiet { utter(t, voice: prefs.voice, who, speed: prefs.voiceSpeed) } }
+    func sample(_ id: String, speed: Double? = nil) { voice.hush(); utter(tongue.sample, voice: id, tongue, speed: speed ?? prefs.voiceSpeed) }
 
     /// Every other second: is there something they want to tell or do by themselves?
     private func askKnacks() {
