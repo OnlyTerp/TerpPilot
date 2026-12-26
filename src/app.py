@@ -408,6 +408,7 @@ class Session:
         self.desktop.rolling = lambda: self.terppilot.roll.on
         self.desktop.talking = lambda: self.state == "live" and self.mode != "hold" and not self.active and self.ears.talking
         self.desktop.idle = lambda: not (self.active or self.trying or self.head or self.part()) and self.jobs.empty()
+        self.terppilot.save_game_reminder = self.save_game_reminder
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
         self.wake, self.standin = wake.Wake(self), fallback.Spare(self)
@@ -614,6 +615,31 @@ class Session:
                 step["aloud"] = True
         else:
             raise pc.Trouble(f"{act!r} is not something I can do. There is {', '.join([*sorted(pc.SOUND | pc.MEDIA), 'seek', *pc.FRAME, 'move', 'close', 'close tab', 'back', 'forward', 'reload', 'keep scrolling', 'stop scrolling'])}")
+
+    def save_game_reminder(self, step, expected):
+        """Commit an approved one-off result, or leave the existing timers
+        untouched. Ordinary timers may ring despite a failed disk write."""
+        timers = self.timers
+        with self.lane, timers.lock:
+            if self.terppilot.halted or self.terppilot.gone() or timers.closed:
+                return False
+            try:
+                if set(step) != {"at", "for", "on"} or when.row(step, time.time()) != expected:
+                    return False
+                if timers.bare(step["for"]) != expected["what"]:
+                    return False
+                had = timers.list
+                # swap rolls back if persistence fails. Repeating a request
+                # must not create a second reminder or undo a previous one.
+                saved = next((t for t in had if dict(t, at=int(t["at"])) == expected), None) or timers.swap(None, expected)
+                if not saved or saved not in timers.list or dict(saved, at=int(saved["at"])) != expected:
+                    return False
+                undo.rings(self, timers, had, saved, f"Cancelled: {when.told(saved)}.")
+                rows = json.loads(pc.bytes_of(timers.path, 1) or b"[]")
+                return isinstance(rows, list) and any(isinstance(t, dict) and
+                    {k: v for k, v in t.items() if k != "listed"} == saved for t in rows)
+            except (pc.Trouble, OSError, ValueError, OverflowError):
+                return False
 
     def timer(self, step, _):
         if step.get("cancel"):
