@@ -21,7 +21,10 @@ def shortcuts() -> str:
         return True
 
     keys = hotkeys.HyprKeys(lambda *_: None)
-    with patch.object(keys, "_listen"), patch.object(keys, "_say", record), patch.object(keys, "_ours", side_effect=(False, True, False, True)):
+    keys.lua = True
+    pair = ["terppilot-talk-0123456789abcdef-" + edge for edge in ("down", "up")]
+    with patch.object(keys, "_listen"), patch.object(keys, "_say", record), patch.object(keys, "_ours", side_effect=([], pair, [], pair)), \
+            patch.object(hotkeys.secrets, "token_hex", return_value="0123456789abcdef"):
         for _ in range(2):
             keys.bind("talk", "ctrl+alt+l")
             keys.unbind("talk")
@@ -33,7 +36,7 @@ def shortcuts() -> str:
     assert(down.enabled and up.enabled, "disabled key")
     assert(down.handler == "HL.Dispatcher(event)" and up.handler == down.handler, "event dispatcher")
     assert(down.modmask == 12 and down.key:lower() == "l", "wrong key")
-    assert(down.description == "terppilot-talk-down" and up.description == "terppilot-talk-up", "ownership")
+    assert(down.description == "{pair[0]}" and up.description == "{pair[1]}", "ownership")
     assert(not down.release and up.release and up.transparent, "release flags")
     {remove}
     assert(down.enabled == nil and up.enabled == nil, "shortcut not removed")
@@ -52,7 +55,9 @@ def first_lua_shortcuts() -> str:
 
     keys = hotkeys.HyprKeys(lambda *_: None)
     keys.lua = keys.early_lua = True
-    with patch.object(keys, "_listen"), patch.object(keys, "_say", record), patch.object(keys, "_ours", side_effect=(False, True)):
+    events = ["terppilot-talk-0123456789abcdef-" + edge for edge in ("down", "up")]
+    with patch.object(keys, "_listen"), patch.object(keys, "_say", record), patch.object(keys, "_ours", side_effect=([], events)), \
+            patch.object(hotkeys.secrets, "token_hex", return_value="0123456789abcdef"):
         keys.bind("talk", "ctrl+alt+l")
         keys.unbind("talk")
     pair, remove = calls
@@ -63,7 +68,7 @@ def first_lua_shortcuts() -> str:
     assert(down.enabled and not up.enabled, "only the exact press starts armed")
     assert(up.release and up.ignore_mods and up.transparent and up.non_consuming, "modifier release flags")
     assert(down.modmask == 12 and down.key:lower() == "l", "wrong press combination")
-    assert(down.description == "terppilot-talk-down" and up.description == "terppilot-talk-up", "ownership")
+    assert(down.description == "{events[0]}" and up.description == "{events[1]}", "ownership")
     on_release()
     assert(#sent == 0, "unrelated release")
     on_press()

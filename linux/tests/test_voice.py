@@ -162,6 +162,40 @@ def test_held_key_ignores_pauses(hearing):
     assert until(lambda: [x for x in got if x[1]]) == [("Open Firefox.", True)]
 
 
+@pytest.mark.parametrize("stopped", [False, True])
+def test_old_release_cannot_finish_a_new_hold(monkeypatch, stopped):
+    alarms, edges = [], []
+
+    class Timer:
+        def __init__(self, delay, fn):
+            self.fn = fn
+
+        def start(self):
+            alarms.append(self.fn)
+
+    monkeypatch.setattr(talk.threading, "Timer", Timer)
+    t = talk.Talk(dict(ears="off", voice="off", echo="off"))
+    monkeypatch.setattr(t.ears, "warm", lambda: None)
+    monkeypatch.setattr(t.ears, "hold", edges.append)
+    try:
+        t.live = True                         # no microphone
+        t.press()
+        t.release()
+        t.release()
+        assert len(alarms) == 1
+        if stopped:
+            t.stop()
+            t.live = True
+        t.press()
+        alarms[0]()
+        assert t.held and edges == [True, True]
+        t.release()
+        alarms[-1]()
+        assert not t.held and edges == [True, True, False]
+    finally:
+        t.close()
+
+
 def test_a_very_long_one_is_whole(hearing):
     e, got = hearing(lambda s: f"part{round(s)}")
     feed(e, sound(1, .0005) + (sound(.2, .1) + sound(.1, .001)) * 95 + sound(2.5, .0005))        # with the small gaps that speech has

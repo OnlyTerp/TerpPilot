@@ -125,10 +125,75 @@ def plain():
     contract = [("", "The bearer", ""), ("", "acknowledges receipt of the notice.", "")]
     check("a wrapped sentence about the bearer stays searchable", lambda: papers.bits(contract) == [("", "The bearer\nacknowledges receipt of the notice.")])
     check("unrelated rows stay separate", lambda: papers.safe("First page\nAnother example") == "First page\nAnother example")
+    from unittest.mock import patch
+    def hidden_in_both(rows, token):
+        with patch.object(papers, "read", return_value=rows):
+            direct = papers.Papers.load("wrapped.txt")
+        indexed = str(papers.bits(rows))
+        return all(token not in text and privacy.GONE in text and "paid" in text for text in (direct, indexed))
+
+    for scheme, secret in (("Bearer", key[3:]), ("Basic", "AbcdEFgh")):
+        header = "Header: Bearer" if scheme == "Bearer" else "Authorization: Basic"
+        for pieces in ([("", header + "\n" + secret + " paid", "")],
+                       [("page 1", "Authorization:", ""), ("page 2", scheme, ""), ("page 3", secret + " paid", "")],
+                       [("", cut + header, ""), ("", "", ""), ("", secret + " paid", "")],
+                       list(papers.table("Test", [(1, ["Header", "Authorization:", scheme, secret]), (2, ["paid"])])),
+                       list(papers.table("Test", [(1, ["Authorization:"]), (2, [scheme]), (3, [secret, "paid"])]))):
+            check("folded credentials stay out of the index and direct reading", lambda: hidden_in_both(pieces, secret))
+    # A label is not the value of the next header, even if the two sit on one line.
+    check("a token can start with the word bearer", lambda: hidden_in_both([("", "Bearer\nbearer-AbCdEf123 paid", "")], "bearer-AbCdEf123"))
+    for separator in (" ", "\n", "\r\n", " | "):
+        nested = "Bearer" + separator + "Authorization: Basic AbcdEFgh paid"
+        check("the second header still hides its value", lambda: hidden_in_both([("", nested, "")], "AbcdEFgh"))
+    for at in range(1, 16):
+        digits = card.replace(" ", "")
+        left, right = digits[:at], digits[at:]
+        def spans(rows):
+            with patch.object(papers, "read", return_value=rows):
+                whole = papers.Papers.load("test.pdf")
+            return all(privacy.GONE in t and "4111" not in t and "1111" not in t and "paid" in t for t in (whole, str(papers.bits(rows))))
+        check("a card wrapped at any digit stays out of both readings", lambda: all(spans(rows) for rows in (
+            [("page 1", cut + left + "\r\n " + right + " paid " + cut, "")],
+            [("page 1", left, ""), ("page 2", right + " paid", "")],
+            list(papers.table("Bank", [(1, [left, right, "paid"])])))))
+    split = list(papers.table("Bank", [(1, ["Order ID", "First half", "Second half", "Status"]),
+                                      (2, ["2500", "4111111111", "111111", "paid"])]))
+    with patch.object(papers, "read", return_value=split):
+        check("redaction preserves cells and a preceding order number in both readings",
+              lambda: all("2500 | (not kept) | (not kept) | paid" in text for text in (papers.Papers.load("test.csv"), str(papers.bits(split)))))
+    ids = list(papers.table("Orders", [(1, ["Order ID", "Shipment ID", "Status"]), (2, ["20261226", "73190268", "paid"])]))
+    with patch.object(papers, "read", return_value=ids):
+        check("when two IDs are indistinguishable from a card, headings cannot exempt them",
+              lambda: all("(not kept) | (not kept) | paid" in text for text in (papers.Papers.load("ids.csv"), str(papers.bits(ids)))))
+    labels = ["Order ID", "Shipment ID", "Status"]
+    check("a mislabeled card stays hidden", lambda: spans(list(papers.table("Imported", [(1, labels), (2, ["41111111", "11111111", "paid"])]))))
+    for columns, values, expected in ((labels, ["20261226", "73190269", "paid"], "20261226 | 73190269 | paid"),
+                                      (["Card", "Fiscal Year", "Status"], ["4004 2000 0000 0004", "2024", "paid"], "(not kept) | 2024 | paid")):
+        separate = list(papers.table("Test", [(1, columns), (2, values)]))
+        with patch.object(papers, "read", return_value=separate):
+            check("ordinary IDs and the year beside a complete card keep their cells",
+                  lambda: all(expected in text for text in (papers.Papers.load("test.csv"), str(papers.bits(separate)))))
+    check("a single label cannot make a split card public", lambda: spans(list(papers.table("Bank", [
+        (1, ["Order ID", "Notes", "Status"]), (2, ["41111111", "11111111", "paid"])]))))
+    check("a number can cross several rows", lambda: spans([("", "4111", ""), ("", "1111", ""), ("", "1111", ""), ("", "1111 paid", "")]))
+    check("an identifier wrapped after a hyphen stays out", lambda: hidden_in_both([("", "123-\n45-6789 paid", "")], "6789"))
+    unchanged = [("page 1", "4111 1111", ""), ("page 2", "1111 1112", "")]
+    check("failed checksum leaves the numbers and their places alone", lambda: list(papers.protected_rows(unchanged)) == unchanged)
+    sentence = "The bearer\nacknowledges receipt of the notice."
+    check("long contracts keep the words after a wrap", lambda: any("acknowledges" in t for _, t in papers.bits([("", sentence + " " + cut * 2, "")])))
     check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
     import xml.etree.ElementTree as ET
     title = "Review " + "x" * 65 + " " + card
     note = ROOT / "shortened.md"
+    word = ET.fromstring("<body><p><t>Authorization: Basic</t></p><h><t>AbcdEFgh</t></h><p><t>paid</t></p></body>")
+    check("a credential is not copied into a Word heading", lambda: hidden_in_both(papers.running(word, set()), "AbcdEFgh"))
+    for heading, fragment in (("# Review 4111 1111\n1111 1111 paid", "4111"), ("Authorization: Basic\n# AbcdEFgh\npaid", "AbcdEFgh")):
+        note.write_text(heading, encoding="utf-8")
+        check("a folded secret is not copied into the Markdown heading", lambda: hidden_in_both(list(papers.plain(str(note), "md")), fragment))
+    check("the repeated table label also loses its number fragment", lambda: hidden_in_both(
+        list(papers.table("Test", [(1, ["Heading", "Ref 41"]), (2, ["11111111111111 paid"])])), "41"))
+    note.write_text("# Bearer\n## Responsibilities\npaid", encoding="utf-8")
+    check("consecutive legal section headings stay searchable", lambda: "Responsibilities" in str(papers.bits(papers.plain(str(note), "md"))))
     note.write_text("# " + title + "\npaid", encoding="utf-8")
     headings = (papers.plain(str(note), "md"), papers.running(ET.fromstring(f"<body><h><t>{title}</t></h><p><t>paid</t></p></body>"), set()))
     for kind, rows in zip(("Markdown", "Word"), headings):
@@ -147,6 +212,34 @@ def plain():
     s.take(str(old), *was(old)); s.db.execute("pragma user_version=3"); s.close()
     check("an old heading is read afresh, a short plain file stays", lambda: not s.of(str(headed)) and s.of(str(few)))
     check("an old copy that could have kept part of a card is read afresh", lambda: not s.of(str(old)) and s.take(str(old), *was(old)) and (s.close(), s.of(str(old)))[1]); s.close()
+
+    folded = ROOT / "folded.txt"
+    folded.write_text("Request: Bearer\n" + key[3:] + " paid", "utf-8")
+    s.take(str(folded), *was(folded))
+    s.db.execute("update bits set text=? where path=?", (folded.read_text("utf-8"), str(folded)))
+    s.db.execute("pragma user_version=4")
+    s.close()
+    check("discard a cached folded credential without losing unrelated files", lambda: not s.of(str(folded)) and s.of(str(few)))
+    check("only the redacted version returns on reindex", lambda: s.take(str(folded), *was(folded)) and key[3:] not in str(s.of(str(folded))) and privacy.GONE in str(s.of(str(folded))))
+    s.close()
+
+    number = ROOT / "folded-number.txt"
+    number.write_text("paid 4111 1111\n1111 1111", "utf-8")
+    s.take(str(number), *was(number))
+    s.db.execute("update bits set text=? where path=?", (number.read_text("utf-8"), str(number)))
+    s.db.execute("pragma user_version=5")
+    s.close()
+    check("a cached wrapped card is read afresh, the other files stay", lambda: not s.of(str(number)) and s.of(str(few)))
+    s.close()
+
+    note.write_text("# Review 4111 1111\n1111 1111 paid", encoding="utf-8")
+    s.take(str(note), *was(note))
+    s.db.execute("update bits set place=? where path=?", (papers.under("Review 4111 1111"), str(note)))
+    s.db.execute("pragma user_version=6")
+    s.close()
+    check("a masked body does not excuse an old unmasked title", lambda: not s.of(str(note)) and s.of(str(few)))
+    check("a fresh title stays redacted after reopening", lambda: s.take(str(note), *was(note)) and (s.close(), s.of(str(note)))[1] and "4111" not in str(s.of(str(note))))
+    s.close()
 
     # ---- an answer, with its proof
     H.close = lambda: (H.papers.close(), H.system.close()); H.system.files.dirty.add(str(D / "Documents")); number = lambda text, words_: re.search(r"\[(\d+)\] [^\[]*?" + re.escape(words_), text)[1]

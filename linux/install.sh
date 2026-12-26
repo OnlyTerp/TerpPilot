@@ -291,6 +291,23 @@ if ! find_python 'import gi; gi.require_version("Atspi", "2.0"); import venv, en
     if ((dry)); then note 'After the packages above it would go on with:'; py=${py:-python3}
     else stop "There is no Python 3.10 or newer here that can reach the desktop's controls. Install the packages above that are not marked optional, then run this again."; fi
 fi
+# The old checkout is recorded in our Python before --clear or the .pth rewrite below.
+# A dangling link, even one called TerpPilot/linux/terppilot, is not proof by itself.
+link=$HOME/.local/bin/terppilot
+previous_launcher() {
+    local target dir record found=0
+    [[ -L $link && ! -e $link && -f $venv/pyvenv.cfg && ! -L $venv/pyvenv.cfg ]] || return 1
+    target=$(readlink "$link") || return 1
+    dir=${target%/terppilot}
+    [[ $target == /*/terppilot && ! -e $dir && ! -L $dir && $dir != *$'\n'* ]] || return 1
+    for record in "$venv"/lib{,64}/python*/site-packages/terppilot.pth; do
+        [[ -e $record || -L $record ]] || continue
+        [[ -f $record && ! -L $record ]] && printf '%s\n' "$dir" | diff -q - "$record" >/dev/null || return 1
+        found=1
+    done
+    ((found)) && printf '%s' "$target"
+}
+previous=$(previous_launcher) || previous=''
 half=$venv/unfinished
 flags=(--system-site-packages)
 kde=0; if [[ $desk == *kde* ]]; then kde=1; flags+=(--copies); fi        # KDE gives pictures of windows to a program by its file. A copy keeps that to TerpPilot, and away from every other Python program
@@ -372,7 +389,7 @@ if have gsettings && [[ $(timeout 5 gsettings get org.gnome.desktop.interface to
         do_it timeout 5 gsettings set org.gnome.desktop.interface toolkit-accessibility true && remember 'gsettings org.gnome.desktop.interface toolkit-accessibility false'
     fi
 else note 'It is on, or this desktop has no switch for it. TerpPilot asks for it by itself when it runs.'; fi
-if [[ ! -e $env_file ]]; then
+if [[ ! -e $env_file && ! -L $env_file ]]; then
     note 'Chrome, Firefox, Electron and Qt apps look at a few variables when they start:'
     note 'GNOME_ACCESSIBILITY=1  QT_ACCESSIBILITY=1  QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1'
     note 'With them their controls can be read at once. They cost those apps a little speed.'
@@ -380,8 +397,9 @@ if [[ ! -e $env_file ]]; then
         if ((dry)); then note 'It would write that file'
         else
             mkdir -p "${env_file%/*}"
-            printf '%s\n' '# From TerpPilot, so that apps let their controls be read. remove.sh takes it away.' GNOME_ACCESSIBILITY=1 QT_ACCESSIBILITY=1 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 >"$env_file"
-            chmod 644 "$env_file"; note 'done'
+            if (set -C; printf '%s\n' '# From TerpPilot, so that apps let their controls be read. remove.sh takes it away.' GNOME_ACCESSIBILITY=1 QT_ACCESSIBILITY=1 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 >"$env_file"); then
+                chmod 644 "$env_file"; note 'done'
+            else warn "Could not create $env_file"; fi
         fi
     fi
 fi
@@ -432,8 +450,9 @@ entry() {                                       # the two lines for KDE let it t
         "Exec=$(quote "$venv/bin/python") -I -m terp" "Icon=$id" 'Terminal=false' 'Categories=Utility;Accessibility;' 'Keywords=voice;assistant;speech;dictation;' 'StartupNotify=false' \
         StartupWMClass=terppilot 'X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2' 'X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input' 'X-TerpPilot=yes'
 }
+ours() { [[ -f $1 && ! -L $1 ]] && grep -Fxq 'X-TerpPilot=yes' "$1"; }
 place() {                                       # never over one that is somebody else's
-    if [[ -e $1 ]] && ! grep -q '^X-TerpPilot=yes' "$1"; then warn "$1 is there and is not ours, so it stays as it is."; return; fi
+    if [[ -L $1 || -e $1 ]] && ! ours "$1"; then warn "$1 is there and is not ours, so it stays as it is."; return; fi
     mkdir -p "${1%/*}" && entry >"$1" && chmod 644 "$1"
 }
 say 'The icon in the menu, and the command terppilot'
@@ -441,18 +460,26 @@ if ((dry)); then note "It would write $data/applications/$id.desktop and link $H
 else
     place "$data/applications/$id.desktop"
     to=$data/icons/hicolor/scalable/apps
-    mkdir -p "$to" && cp "$here/terp/ui/terppilot.svg" "$to/$id.svg" && chmod 644 "$to/$id.svg"
+    if [[ ! -L $to/$id.svg && ! -e $to/$id.svg ]]; then
+        mkdir -p "$to" && (set -C; cat "$here/terp/ui/terppilot.svg" >"$to/$id.svg") && chmod 644 "$to/$id.svg"
+    fi
     ! have update-desktop-database || update-desktop-database -q "$data/applications" 2>/dev/null || true
     [[ ! -e $data/icons/hicolor/icon-theme.cache ]] || ! have gtk-update-icon-cache || gtk-update-icon-cache -qtf "$data/icons/hicolor" 2>/dev/null || true
     for x in kbuildsycoca6 kbuildsycoca5; do if have "$x"; then timeout 30 "$x" >/dev/null 2>&1 || true; break; fi; done
-    link=$HOME/.local/bin/terppilot
-    if [[ -e $link && ! -L $link ]]; then warn "$link is there and is not ours. Start it with $here/terppilot"
-    else mkdir -p "${link%/*}" && ln -sfn "$here/terppilot" "$link"; fi
+    if [[ -n $previous && -L $link && ! -e $link && ! -e ${previous%/*} && ! -L ${previous%/*} ]] &&
+        printf '%s\n' "$previous" | diff -q - <(readlink "$link") >/dev/null; then
+        ln -sfnT "$here/terppilot" "$link" || warn "Could not repair $link. Start it with $here/terppilot"
+    elif [[ -L $link || -e $link ]]; then
+        [[ -L $link && $(readlink "$link") == "$here/terppilot" ]] || warn "$link is there and is not ours. Start it with $here/terppilot"
+    else mkdir -p "${link%/*}" && ln -sT "$here/terppilot" "$link"; fi
     [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || note 'The command terppilot works in a new terminal, once ~/.local/bin is on your path.'
     note 'done'
 fi
-if ((auto)) || { ((!yes && !keep && !dry)) && [[ ! -e $config/autostart/$id.desktop ]] && careful 'Start TerpPilot by itself when you sign in?'; }; then
-    if ((dry)); then note "It would write $config/autostart/$id.desktop"; else settings --login on; fi
+login=$config/autostart/$id.desktop
+if ((auto)) || { ((!yes && !keep && !dry)) && [[ ! -e $login && ! -L $login ]] && careful 'Start TerpPilot by itself when you sign in?'; }; then
+    if ((dry)); then note "It would write $login"
+    elif ! ours "$data/applications/$id.desktop" || { [[ -e $login || -L $login ]] && ! ours "$login"; }; then warn "Left $login alone. The menu or login entry is not ours."
+    else settings --login on; fi
 fi
 if ((dry)); then echo; exit 0; fi
 

@@ -33,7 +33,7 @@ WHOLE, ROOM, FEW = 30_000, 16_000, 6000                 # letters that go to the
 SHELF = 300_000_000                                     # letters that are kept in all, the newest files first
 WAIT = 7                                                # seconds the first question waits for the reading
 TEXT = 5600                                             # letters of a document that the planner gets at once
-VERSION = 4
+VERSION = 8
 VAGUE = STOPS | set("my our mine his her me us we i am be been being if or not no yes of on in at to by do so as up it's i'm look looking search find check tell according much many long often big ever still have's let know need want files documents paper papers paperwork "
                     "folder folders pc computer anything something mention mentions mentioned state states written stand stands somewhere please just really exactly under will again then than also more most other some them they he she s ll ve re m t".split())
 JOINED = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u00a0": " ", "\u00ad": None, "\u200b": None, "\ufeff": None, "\ufff9": None, "\ufffa": None, "\ufffb": None, "\x07": " | "})
@@ -150,13 +150,15 @@ def under(head):
 
 def table(name, rows):
     """A table as lines. The names of the columns go on top of every piece of it, because "412.50" alone says nothing."""
-    head, looked = "", 0
+    head, looked, pending = "", 0, ""
     for n, cells in rows:
         cells = [" ".join(str(x).split()) for x in cells]
         if not any(cells):
             continue
         line, looked = " | ".join(cells).rstrip(" |").lstrip(), looked + 1         # empty ones in front stay: without them each number stands under the name of the column before it
-        if not head and looked <= 5 and sum(map(bool, cells)) > 1 and not any(re.search(r"\d{3}|^\d", x) for x in cells):
+        line, pending = headers(line, pending)
+        # A redacted data row can look like a heading after its digits disappear.
+        if not head and not pending and privacy.GONE not in line and looked <= 5 and sum(map(bool, cells)) > 1 and not any(re.search(r"\d{3}|^\d", x) for x in cells):
             head = safe(line)[:300]
         yield f"sheet {name}" if name else "", f"row {n}: {line}", head
 
@@ -308,15 +310,112 @@ def read(path):
     return out
 
 
+# Keep the separators that belong to the document. Only a header, never a
+# token, can be carried to the next cell, row, page or search snippet.
+BEARER = r"(?:(?:the|a|this|that|each|any|every)[ \t]+)?bearer"
+AUTH = r"authorization[ \t]*:[\s|]*"
+HEADER = re.compile(rf"\b({AUTH}(?:basic|bearer)|{BEARER})([\s|]+)(?!authorization[ \t]*:|bearer(?:[\s|]|\Z))([^\s|]+)", re.I)
+UNFINISHED = re.compile(rf"\b(?:authorization[ \t]*:(?:[\s|]*(?:basic|bearer))?|{BEARER})[\s|]*\Z", re.I)
+
+
+def headers(text, pending=""):
+    if not pending:
+        lower = text.lower()
+        if "bearer" not in lower and "authorization" not in lower:
+            return text, ""
+    row = pending and ROW_PREFIX.match(text)
+    at = row.end() if row else 0
+    if not text[at:].strip(" \t\r\n|"):
+        return text, pending
+    prefix = pending + "\n" if pending else ""
+    source = prefix + text[at:]
+
+    def hide(m):
+        label, gap, value = m.groups()
+        # "The bearer" at a line end can be the subject of a sentence.
+        # An actual header, a token on its own or a coded value still wins.
+        if (label.lower() != "bearer" and not label.lower().startswith("authorization")
+                and value.isalpha() and value.islower() and re.match(r" [a-z]", source[m.end():m.end() + 2])):
+            return m[0]
+        leader = "authorization: basic " if label.lower().endswith("basic") else "bearer "
+        key = privacy.KEYS.match(leader + value, len(leader))
+        return label + gap + privacy.GONE + value[len(key[0]):] if key else m[0]
+
+    clean = HEADER.sub(hide, source)
+    tail = UNFINISHED.search(clean)
+    return text[:at] + clean[len(prefix):], tail[0].rstrip(" \t\r\n|") if tail else ""
+
+
+# Inspect a document's numbers before any page label or snippet boundary is
+# inserted. A physical wrap or a cell separator can fall between any digits.
+# The projection never replaces the layout in the source document.
+ROW_PREFIX = re.compile(r"row \d+: ")
+WRAPPED = re.compile(r"(?P<social>\b\d{3}\s*-\s*\d{2}\s*-\s*\d{4}\b)|"
+                     r"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){12,15}(?!\d|\.\d)")
+
+
+MARKDOWN = re.compile(r"#{1,6}[ \t]+")
+SIXTEEN = re.compile(r"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){15}(?!\d|\.\d)")
+
+
+def protect_numbers(text):
+    # Column names are untrusted. First mask whole numbers in one cell,
+    # then full 16-digit runs before trying shorter wraps. A suffix of an
+    # already masked card must not absorb the next cell (e.g. a year).
+    text = privacy.SOCIAL.sub(privacy.GONE, text)
+    for pattern in (privacy.CARD, SIXTEEN, WRAPPED):
+        pieces, start, cursor = [], 0, 0
+        while m := pattern.search(text, start):
+            if not m.groupdict().get("social") and not privacy.luhn(m[0]):
+                # A preceding number may have consumed the first group of a card.
+                start = m.start() + 1
+                continue
+            pieces.append(text[cursor:m.start()])
+            # Each affected cell keeps its place. Preserve all row/page breaks.
+            pieces.append(re.sub(r"\d[^\n|]*\d|\d", privacy.GONE, m[0]))
+            start = cursor = m.end()
+        if pieces:
+            text = "".join(pieces) + text[cursor:]
+    return text
+
+
+def protected_rows(rows):
+    pending, checked, fields = "", [], []
+    for place, text, head in rows:
+        label = ROW_PREFIX.match(text) or (place.startswith('under "') and MARKDOWN.match(text))
+        prefix = label[0] if label else ""
+        raw = text[len(prefix):]
+        # Bare section titles such as "# Bearer" and "# Responsibilities"
+        # are different from an Authorization header or an opaque token.
+        if (pending.lower() == "bearer" and prefix.startswith("#") and checked and checked[-1][1].startswith("#")
+                and checked[-1][2].lower() == "bearer" and re.fullmatch(r"[A-Z][a-z]+(?: [A-Z][a-z]+)*", raw)):
+            pending = ""
+        field, pending = headers(raw, pending)
+        checked.append((place, prefix, raw, head))
+        fields.append(field)
+    # read() bounds the document at MOST characters. Inspect it before
+    # clipping, inserting heading labels or splitting it into search results.
+    clean = protect_numbers("\n".join(fields))
+    lines = iter(clean.split("\n"))
+    titles, columns = {}, {}
+    for (place, prefix, raw, head), field in zip(checked, fields):
+        body = "\n".join(next(lines) for _ in range(field.count("\n") + 1))
+        if raw != body:
+            # A title/column label is a copy. If its source row was redacted,
+            # rebuild that copy before it can be repeated on subsequent rows.
+            if place.startswith('under "') and (prefix.startswith("#") or under(safe(" ".join(raw.split()))[:80]) == place):
+                titles[place] = under(safe(" ".join(body.split()))[:80])
+            if head and safe(raw)[:300] == head:
+                columns[place, head] = safe(body)[:300]
+        yield titles.get(place, place), prefix + body, columns.get((place, head), head)
+
+
 def safe(text):
     """Without keys, card numbers and social security numbers: these are neither kept a second time nor sent."""
     # KEYS needs at least eight non-space characters together (Basic), except
     # for credentials after ://. Ordinary short words need only the number checks.
     if "://" in text or re.search(r"\S{8}", text):
-        # A wrapped HTTP header can be split into two snippets. Normalize only
-        # its separators so the usual credential check runs before either cut.
-        if "\n" in text or "\t" in text or "  " in text or "\r" in text:
-            text = re.sub(r"(?im)(?:\bauthorization:\s+(?:basic|bearer)|^[ \t]*bearer)\s+(?=\S{8})", lambda m: " ".join(m[0].split()) + " ", text)
+        text, _ = headers(text)
         text = privacy.KEYS.sub(privacy.GONE, text)
     return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], text))
 
@@ -330,7 +429,7 @@ def bits(rows):
     def close():
         if had:
             out.append((safe(at[0]), safe("\n".join(filter(None, [at[1], *had])))))
-    for place, text, head in rows:
+    for place, text, head in protected_rows(rows):
         for piece in split(safe(text) if len(text) > BIT else text):       # a card number can straddle the cut
             if (place, head) != at or size + len(piece) > BIT:
                 close()
@@ -346,8 +445,10 @@ def split(text):
     """A long text cut after its sentences, or between two words where there are none."""
     if len(text) <= BIT:
         return [text] if text else []
+    if "\n" in text:
+        return [part for line in text.split("\n") for part in split(line)]
     out = [""]
-    for piece in re.split(r"(?<=[.!?;:])\s+|\n", text):
+    for piece in re.split(r"(?<=[.!?;:])\s+", text):
         while len(piece) > BIT:
             at = piece.rfind(" ", BIT // 2, BIT)
             at = at if at > 0 else BIT
@@ -387,12 +488,24 @@ class Shelf:
         for x in ("synchronous=off", "journal_mode=memory", "secure_delete=on"):         # all of it in one file, and what goes out of it is overwritten
             db.execute("pragma " + x)
         was = db.execute("pragma user_version").fetchone()[0]
-        if was not in (0, 1, 2, 3, VERSION):
+        if was not in (0, 1, 2, 3, 4, 5, 6, 7, VERSION):
             raise sqlite3.DatabaseError("another version")
         if was in (1, 2):                       # of a table it had read the first 20,000 rows only, or lost its empty cells in front, so these are read once more
             db.execute("update files set size=-1 where " + " or ".join(f"path like '%.{x}'" for x in ("csv", "tsv", "xlsx", "ods")))
         if was in (1, 2, 3):                     # a number split in two or in a heading could still be in the copy
             self.out([p for p, in db.execute("select path from files where first < last or exists(select 1 from bits where rowid=files.first and (place like 'under %' or place like 'sheet %'))")])
+        if 0 < was < VERSION:
+            # A previous index may have cut through a number or a credential.
+            # Keep unrelated single-piece documents, including ordinary tables.
+            stale = {p for p, in db.execute("select distinct path from bits where bits match 'authorization OR bearer'")}
+            if was in (4, 5, 6, 7):
+                stale.update(p for p, in db.execute("select path from files where first < last"))
+                # A redacted body could still carry an old title or table header.
+                stale.update(p for p, in db.execute("select path from bits where place like 'under %' or instr(text, ?)", (privacy.GONE,)))
+            for path, text in db.execute("select path, text from bits where instr(text, char(10)) or instr(text, '|')"):
+                if path not in stale and WRAPPED.search(re.sub(r"(?m)^row \d+: ", "", text)):
+                    stale.add(path)
+            self.out(stale)
         db.executescript(f"""create table if not exists files(path text primary key, size, time, tries, first, last, letters default 0, note default '') without rowid;
             create virtual table if not exists bits using fts5(name, text, path unindexed, place unindexed, tokenize='porter unicode61 remove_diacritics 2'); pragma user_version={VERSION};""")
         db.execute("select count(*) from files").fetchone()
@@ -686,7 +799,7 @@ class Papers(Reader):
         """All of it, with the pages marked."""
         try:
             out, at = [], ""
-            for place, text, _ in read(path):
+            for place, text, _ in protected_rows(read(path)):
                 out += ([f"[{place}]"] if place not in ("", at) else []) + [text]
                 at = place
             return safe("\n".join(out))
