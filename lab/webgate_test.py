@@ -403,6 +403,6 @@ check("RESERVER without its accent does not ask", risk(Page("RESERVER"))); check
 check("Cancel flight chosen in a box does not ask", risk(Page("Actions", "ComboBox"), dict(do="set", id=1, value="Cancel flight")))
 
 # ---- 4. what the card says about it ---------------------------------------------------------------------------------------------------
-for x, does in (("Rent for $3.99", "cost money"), ("Buchung stornieren", "cancelled"), ("Cancelar vuelo", "cancelled"), ("Postuler", "goes out to others"), ("Sign document", "agree"), ("Firma ora", "agree"), ("Reserve", "book something")):
+for x, does in (("Rent for $3.99", "cost money"), ("Buchung stornieren", "cancelled"), ("Cancelar vuelo", "cancelled"), ("Postuler", "goes out to others"), ("Sign document", "agree"), ("Firma ora", "agree"), ("Sign this agreement", "agree"), ("Dokument unterschreiben", "agree"), ("Firmar contrato", "agree"), ("Signer le document", "agree"), ("Reserve", "book something")):
     c = effects.card(x, dict(role="Button", label=x), [], label=x); check(f"the card for {x}", does in c["does"], c)
 print(f"{good}/{good + len(bad)}", flush=True); sys.exit(bool(bad))

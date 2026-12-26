@@ -95,6 +95,31 @@ def afterwards():
     answer["heard"] = False; pc.news(him, "Scout says: it is built.", of=answer); check("one that he has not heard is", "it is built" in " ".join(over()), told); told.clear()
     [m.hold(x) for x in ("Tea.", "Eggs.")]; him.live = False; over(); told.clear(); m.serve(dict(act="missed")); check("typed without a call he reads all that came in, not only the last of it", all(x in m.outcome and x in told[-1] for x in ("Tea.", "Eggs.")) and not m.kept, (told, getattr(m, "outcome", "")))
     him.live = True; m.serve(dict(act="write")); check("and what is asked next says its own", not m.outcome); m.aloud = []
+    visible = [True]; told.clear()
+    show = lambda: visible[0]
+    def changed():
+        visible[0] = False
+        return busy[0]
+    m.busy = changed
+    check("a hidden sender stays out of the meeting list", m.hold("Private", "secret", still=show) is None and not m.kept)
+    m.busy = lambda: busy[0]
+    def delayed(text, secret=False, *, before=None):
+        visible[0] = False        # while waiting for an answer
+        if before and before() is False:
+            return False
+        told.append(text)
+    him.quote = delayed
+    visible[0] = True
+    m.hold("Private", "secret", still=show)
+    check("no delayed replay after the sender was hidden", not over() and not m.kept, told)
+    for live in (True, False):
+        visible[0] = True; him.live = live; told.clear()
+        m.kept = [["Private", "secret", None, show], ["Tea.", False, None, None]]
+        m.serve(dict(act="missed"))
+        check("no private text in the missed answer", "Private" not in str(told) + m.outcome, (told, m.outcome))
+        if not live:
+            m.serve(dict(act="missed"))
+        check("an unrelated reminder is not lost", told == ["Tea."], told)
 
 
 # (what is so, how the program and Windows say it). Nobody's real programs are looked at: these rows take their place.
@@ -160,7 +185,7 @@ def news():
     import narrate; n = narrate.Narrate(s.host); s.told.clear(); s.aside = lambda: True; n.waiting = [("Opened Notes", True)]; n.catch_up(); shut = list(s.told); s.aside = lambda: False; n.waiting = [("Opened Notes", True)]; n.catch_up(); del s.aside
     check("each step out loud, but not into his call", not shut and any("pened Notes" in x for x in s.told), (shut, s.told))
     # a message from his notifications: not into his call, and in no log, now or when it is said later
-    stand_in(m, STATES["a Discord call"]); s.told.clear(); s.secrets = (); aloud = []; s.host.addons["inbox"] = Fake(tell=lambda text, found: aloud.append(text), quick=lambda *a: None, busy=lambda: False, around=lambda: "", close=lambda: None, stop=lambda: None)
+    stand_in(m, STATES["a Discord call"]); s.told.clear(); s.secrets = (); aloud = []; s.host.addons["inbox"] = Fake(tell=lambda text, found, **kw: aloud.append(text), quick=lambda *a: None, busy=lambda: False, around=lambda: "", close=lambda: None, stop=lambda: None)
     eve = 'Eve on WhatsApp: "the test results are positive"'; s.host.habits.report("news", eve, quoted="(from his notifications)", inbox=True); until(lambda: m.kept); check("somebody's message is not read into his call", m.kept and not aloud and not s.told, (m.kept, aloud, s.told))
     stand_in(m, {}); until(lambda: s.told, 8); check("it is said afterwards and stays out of the logs", any("Eve" in x for x in s.told) and s.secret(eve), (s.told, s.secrets)); until(lambda: not m.waiting)
     s.host.habits.report("news", eve, quoted="(from his notifications)", inbox=True); check("outside a call it goes its usual way", until(lambda: aloud) == [eve], aloud); del s.host.addons["inbox"]; s.secrets = ()

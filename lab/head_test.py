@@ -15,7 +15,7 @@ import app, pilot
 def make(say, slow=.03):
     log = []
     class Brain:
-        long, name, slow = 10**9, "b", True; asking = dropped = False
+        long, name, slow, reads_ahead = 10**9, "b", True, True; asking = dropped = False
         def ask(self, text, on_text=None, picture=None):
             self.asking, self.dropped = True, False; log.append(("ask", text))
             for line in say(text):
@@ -256,7 +256,7 @@ handed(s, FIVE); check("written down first, then taken over, then passed on: onc
 
 # a model at home uses the pause after a job to read the window
 def pause(read, slow=True, mode="", talking=False):
-    s = called(); s.alone, s.mode, s.ears.talking, s.terppilot.brain, s.terppilot.has_read = True, mode, talking, Fake(slow=slow), lambda: read[0]
+    s = called(); s.alone, s.mode, s.ears.talking, s.terppilot.brain, s.terppilot.has_read = True, mode, talking, Fake(slow=slow, reads_ahead=slow), lambda: read[0]
     s.rests(); time.sleep(.02); head = s.head
     if head: threading.Thread(target=lambda: head.wait("", lambda: False, lambda: s.rested(head)), daemon=True).start()
     return s, head
@@ -275,6 +275,23 @@ read = [False]; s, head = pause(read); s.jobs = outside.Jobs(); s.jobs.put((3, "
 check("something else to do does not wait for the reading", not head.waits and s.head is None, head.waits)
 s, head = pause([False], talking=True); check("he was talking already when the job ended", head and not head.idle, head)
 check("a quick model, or a call on hold, needs none of it", pause([False], slow=False)[1] is None and pause([False], mode="hold")[1] is None, "")
+for model, address, allowed in (("here", "127.0.0.1", True), ("near", "192.168.1.2", True), ("there:cloud", "127.0.0.1", False), ("there-cloud", "localhost", False), ("there", "example.org", False)):
+    m = app.parts.read(said=dict(brain=dict(use="local", address=f"http://{address}/v1", model=model, rules="full")))["brain"]
+    b = app.brains.made(m, pilot.SYSTEM, False)
+    s = session(("", 0.0), alone=True, terppilot=Fake(brain=b), playing=False, active=None, head=None, mode="", his_part=lambda: None)
+    for when in (s.rests, s.begins):
+        when()
+        check(f"{model}: {when.__name__} reads ahead only at home", bool(s.head) == allowed, s.head)
+        s.no_head()
+        if not s.jobs.empty(): s.jobs.get()
+    b.close()
+l, window, log, done = make(steps); l.brain.reads_ahead = False; l.pointed = lambda g: ""
+def after_swap(known):
+    end = time.monotonic() + 2
+    while not l.has_read() and time.monotonic() < end: time.sleep(.01)
+    return "five mats", True
+r = l.run("", window, 8, desk, [], head=after_swap)
+check("switched to a service after queuing a look: only the actual request goes there", len(log) == 1 and "five mats" in log[0][1] and "A window." in log[0][1] and done == [1, 2, 3], (log, done))
 l, window, log, done = make(lambda text: ['{"do":"look"}'], .1); l.pointed = lambda g: ""; seen = []
 threading.Thread(target=lambda: seen.append(l.run("", window, 8, desk, [], head=lambda known: app.Head("").wait(known, lambda: False, lambda: seen.append(l.has_read()) if len(seen) < 6 else setattr(l, "halted", True)))), daemon=True).start(); time.sleep(.7)
 check("it knows when the brain is done reading", seen[0] is False and True in seen, seen)
