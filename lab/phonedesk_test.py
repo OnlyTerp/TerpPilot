@@ -173,11 +173,49 @@ def lets_in():
     check("before there is a session: said plainly", "still starting" in phonedesk.Desk(None, None).ask("open my mail", "x")["say"] and "still starting" in phonedesk.Desk(None, None).picture() and not phonedesk.Desk(None, None).hears())
 
 
+def handoff():
+    """Stop can arrive before the session has a request, or wait in the pool until the next one."""
+    import phones
+    line, phone, ran, stopped = phones.Phones.__new__(phones.Phones), Fake(name="Pixel"), [], []
+    s = Fake(Errand=lambda: Fake(off=False), call_off=stopped.append, log=lambda *a, **k: None, terppilot=Fake(), state="live", mode="")
+    d = line.desk = phonedesk.Desk(s, Fake(phones=line))
+    line.lock, line.mark = threading.RLock(), lambda phone: None
+    d.locked, d.waits = lambda: False, lambda *a: None
+    def errand(text, still, **more):
+        if when == "queued":
+            line.halt(phone)                    # its stop worker has not had a turn yet
+        if not still():
+            return dict(status="stopped", say="Stopped before it began.")
+        ran.append(text)
+        return dict(status="done", say="Okay, 10 minutes.")
+    s.errand = errand
+    was = tongue.pick; tongue.use("es")
+    try:
+        for when in ("checking", "queued", "allowed"):
+            job = line.job = Fake(halted=False, text="start the timer", phone=phone)
+            line.quick = Fake(submit=lambda f, *a: f(*a) if when == "checking" else None)
+            d.refuses = lambda text: line.halt(phone) if when == "checking" else ""
+            line.carry_out(job)
+            if when == "allowed":
+                check("without Stop the phone runs once and gets its answer", ran == [job.text] and job.status == "done" and job.say == "Vale, 10 minutos.", job)
+            else:
+                check(f"Stop while {when}: no action even if the worker missed it", not ran and job.status == "stopped" and job.say == "Parado antes de cambiar nada.", job)
+    finally:
+        tongue.use(was)
+    other = Fake(phone_job=object())
+    d.back = other
+    d.stop(job)
+    check("a delayed Stop cannot reach a different request", not stopped, stopped)
+    d.stop(other.phone_job)
+    check("its own Stop still reaches it", stopped == [other], stopped)
+
+
 def progress():
     import phones
     back, job = Fake(begun=True), Fake(mine=True, steps=[], phone=None)
-    line = Fake(job=job, lock=threading.Lock(), mark=lambda phone: None)
-    d = phonedesk.Desk(Fake(job=(0, "", [], back)), Fake(phones=Fake(saw=lambda m: phones.Phones.saw(line, m)))); d.back = back
+    line = phones.Phones.__new__(phones.Phones)
+    line.job, line.lock, line.mark = job, threading.Lock(), lambda phone: None
+    d = phonedesk.Desk(Fake(job=(0, "", [], back)), Fake(phones=line)); d.back = back
     for _ in range(2):
         d.saw(dict(t="step", doing="click", text="Clicked Next", ok=True))
         d.saw(dict(t="step", do="click", text="Clicked Next", ok=True))
@@ -186,6 +224,16 @@ def progress():
     check("while it saves the phone sees that too", job.steps[-1]["text"] == "Saving...", job.steps)
     d.saw(dict(t="step", do="key", text="Pressed Ctrl+S", ok=False))
     check("how it went takes the place of Saving", len(job.steps) == 3 and job.steps[-1] == dict(text="Pressed Ctrl+S", ok=False), job.steps)
+    back.phone_job = job
+    class Late:
+        def __str__(self):
+            line.job = Fake(mine=True, steps=[], phone=None)
+            return "Opened the other phone's document"
+    d.saw(dict(t="step", do="open", text=Late(), ok=True))
+    check("a late step never goes to the next phone", not line.job.steps, line.job.steps)
+    back.phone_job = line.job
+    d.saw(dict(t="step", do="open", text="Opened Notes", ok=True))
+    check("the next phone still gets its own steps", line.job.steps == [dict(text="Opened Notes", ok=True)], line.job.steps)
 
 
 def sees():
@@ -204,6 +252,9 @@ def sees():
         s.terppilot.run = lambda *a, **k: dict(status="done", say="Okay, 10 minutes.", steps=[])
         r = d.ask("temporizador de diez minutos", "Pixel")
         check("the phone gets the same Spanish answer as the bar", r["say"] == "Vale, 10 minutos.", r)
+        s.terppilot.run = lambda *a, **k: dict(status="done", say="Okay, 10 minutes, for code 987654.", steps=[])
+        r = d.ask("otro temporizador de diez minutos", "Pixel")
+        check("the translated answer still omits private codes", "Vale, 10 minutos" in r["say"] and "987654" not in r["say"], r)
     finally:
         tongue.use(was)
 
@@ -326,4 +377,4 @@ def switch():
 
 if __name__ == "__main__":
     check("nothing of it runs on somebody's own setup", parts and words)
-    yes(); stops(); lets_in(); progress(); sees(); named(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    yes(); stops(); handoff(); lets_in(); progress(); sees(); named(); looks(); hears(); word(); switch(); check("no request broke off on the way", not broke, broke); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
