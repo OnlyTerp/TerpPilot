@@ -80,7 +80,8 @@ EARLY_END = re.compile(r"\b(?:until|till) (?!(?:" + OWNER_STOP + "|" + GAME_END 
 TIME_REFERENCE = (
     r"(?:\d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?|"
     r"(?:(?!(?:and|then|but|or|stop|pause|quit|play|finish|until)\b)[\w'’-]+ ){0,4}"
-    r"(?:seconds?|minutes?|hours?|days?|weeks?|months?|time|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
+    r"(?:(?:allotted|remaining|available|agreed|appointed|specified) time|time (?:limit|remaining)|"
+    r"seconds?|minutes?|hours?|days?|weeks?|months?|deadline|noon|midnight|sunset|sunrise|dusk|dawn|"
     r"morning|evening|afternoon|night|break|alarm|meeting|call|appointment|lunch|lunchtime|dinner))")
 REPORT_VERB = r"(?:report|tell me|show me|let me know)"
 DETAIL_END = r"(?![.,;!?]? or\b)(?=$|[.,;!?]| (?:and|but|then)\b)"
@@ -89,16 +90,33 @@ RESULT_REASON = r"(?:(?:by|on|in|with) )?(?:checkmate|stalemate|time|timeout|res
 RESULT_QUESTION = re.compile(
     rf"\b{REPORT_VERB} (?:whether|if|how) (?:(?:you|i|we|they|it|the game) )?"
     rf"(?:win|won|lose|lost|draw|drew|end|ended)(?: {RESULT_REASON})?"
-    rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?:{DETAIL_TIME})?{DETAIL_END}", re.I)
+    rf"(?: or (?:win|lose|draw|{RESULT_REASON}))*(?P<when>{DETAIL_TIME})?{DETAIL_END}", re.I)
 TIMED_DETAIL = re.compile(
     rf"\b(?P<detail>{REPORT_VERB} (?:who won|(?:the )?(?:final )?(?:score|result|winner))"
-    r"|(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match))"
+    r"|(?P<analysis>(?:analy[sz]e|review|evaluate) (?:the |this |our )?(?:position|board|game|match)))"
     rf"{DETAIL_TIME}{DETAIL_END}", re.I)
 
 
-def _play_terms(text):
-    """For matching only. Keep the report object and any limits on play."""
-    return TIMED_DETAIL.sub(r"\g<detail>", RESULT_QUESTION.sub("report the result", text))
+def _play_terms(text, outstanding=None):
+    """Match the game without treating its clock or report time as a deadline.
+    Preserve separate directives. Verification of a game can't schedule a report."""
+    def retain(match):
+        if outstanding is not None:
+            outstanding.add("analysis" if match["analysis"] else "report")
+        return match["detail"]
+
+    text = re.sub(r"\bat (?:\d{1,3}\s*[+|]\s*\d{1,3}(?!\d)|(?:a |the )?(?:\d+|\w+)[ -]minutes? time controls?\b)", " ", text, flags=re.I)
+    text = RESULT_QUESTION.sub(r"report the result\g<when>", text)
+    text = TIMED_DETAIL.sub(retain, text)
+    # "Tell me a move" requests advice. "Tell me the result" does not.
+    return re.sub(rf"\btell me (?:who won|(?:the )?(?:final )?(?:score|result|winner)){DETAIL_END}",
+                  "report the result", text, flags=re.I)
+
+
+def unscheduled(goal):
+    pending = set()
+    _play_terms(order(goal), pending)
+    return " or ".join(sorted(pending))
 
 
 # Scope bare "by" and "before" to play or a new clause. "Within" must
