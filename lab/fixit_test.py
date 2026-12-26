@@ -139,7 +139,14 @@ TELLS = [
 ]
 
 
+def changed_while_asking():
+    for how in (dict(volume=(90, True)), dict(devices=[("Headphones", True)])):
+        w = World(volume=(15, True)); r = rig(w, yes=lambda n: w.is_.update(how) or True); out = r.go("no sound")
+        check("a yes to 15 percent on the speakers is only for that", not w.did and "changed" in out["say"], (r.asked, w.did, out))
+
+
 def broken():
+    changed_while_asking()
     seen = set()
     for name, says, how, cause, ask, did, after, back in CASES:
         w = World(**how); r = rig(w); out = r.go(says); text = out["say"]
@@ -154,11 +161,29 @@ def broken():
         w = World(**how); r = rig(w); out = r.go(says); check(f"{name}: told, nothing asked, nothing done", cause in out["say"] and not r.asked and not w.did and not r.L.brain.asked and out["status"] == "done", (out, r.asked, w.did))
 
 
+def stop_before_repair():
+    w = World(printers=[hp(jobs=[(2, 12)])]); r = rig(w); read = w.printing
+    w.printing = lambda: (r.asked and r.fix.stop()) or read()
+    out = r.go("nothing prints"); check("stop while looking again prevents the restart", not w.did and "left it" in out["say"], (w.did, out))
+    w = World(volume=(40, True)); r = rig(w); read = w.volume
+    w.volume = lambda: r.fix.stop() or read()
+    out = r.go("no sound"); check("stop at the last reading leaves the sound muted", not w.did and "left it" in out["say"], (w.did, out))
+
+
+def partial_repair():
+    w = World(**services(Spooler=(False, "disabled"))); r = rig(w)
+    w.put_service = lambda name, to: w.is_["services"].update({name: (False, "automatic")})
+    out = r.go("my printer is gone")
+    check("Windows changed how it starts but did not start it: he hears that only part changed", "part" in out["say"] and "did not change" not in out["say"] and "runs again" not in out["say"], out)
+
+
 def care():
     """The yes, the second time, and what does not go as it should."""
+    stop_before_repair()
     how = services(Spooler=(False, "automatic"))
     real, fixit.until = fixit.until, lambda test, wait, every=.1: real(test, min(wait, .3), .05)
     try:
+        partial_repair()
         w = World(**how); w.works = False; r = rig(w); out = r.go("my printer is gone"); check("it does not help: he is told, and it is not tried again", len(w.did) == 1 and "did not change" in out["say"] and len(r.asked) == 1 and "runs again" not in out["say"], (out, w.did))
         w = World(web="none", names=None); w.works = False; r = rig(w); out = r.go("no internet"); check("a restart that does not help: told, with what is left to try", w.did == ["flush"] and "did not help" in out["say"] and "router" in out["say"], out)
         w = World(**how); w.no = "Windows asked for your permission and got no yes, so nothing was changed"; r = rig(w); out = r.go("my printer is gone"); check("he says no to Windows: nothing changed, one try", len(w.did) == 1 and "got no yes" in out["say"], out); w.did.clear(); r.go("undo that"); check("   and there is nothing to undo", not w.did, w.did)
