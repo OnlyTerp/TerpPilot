@@ -677,8 +677,13 @@ def tests(picked, tmp, once=False):
             if code != 75 and (once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
     with ThreadPoolExecutor(int(os.environ.get("CHECK_AT_ONCE") or min(4, os.cpu_count() or 2))) as pool:
-        jobs = [pool.submit(one, t) for t in picked]
         try:
+            # The add-on kit times a real cold load against 400 ms. Give it
+            # the runner to itself. Its strict failures still get no retry.
+            for test in picked:
+                if name(test) == "devaddons":
+                    pool.submit(one, test).result()
+            jobs = [pool.submit(one, t) for t in picked if name(t) != "devaddons"]
             while not all(j.done() for j in jobs): time.sleep(.05)         # Ctrl+C gets through here, and not while Windows waits for a thread
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
