@@ -6,6 +6,7 @@ from here import ROOT, SCRATCH
 import json, shutil, sys, time
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
+from unittest.mock import patch
 from habits import Declined, Habits, Trouble
 
 HOME, count = Path(SCRATCH + "/runs"), [0, 0]
@@ -125,6 +126,17 @@ ok("asked as a whole, so the and stays in", (h.whole("find recipe salt and vineg
 say(h, "find recipe book pasta"); over(h); ok("the longer name first", host.did[-1:] == ["look for pasta in the shop"], host.did); h.close()
 host, h = begin("nested", morning=["open my mail", "run stream mode"], stream_mode=["open OBS", "repeat 2 times: next song"])
 h.begin("morning"); over(h); ok("a routine in a routine", host.did == ["open my mail", "open OBS", "next song", "next song"], host.did); h.close()
+host, h = begin("late_ready")
+with patch("runs.time") as clock:
+    clock.monotonic.return_value = 0
+    def slow(hwnd):
+        clock.monotonic.return_value += .4
+        return "Ready" if clock.monotonic() > 2 else "Loading"
+    h.shown = slow
+    clock.sleep.side_effect = lambda seconds: setattr(clock.monotonic, "return_value", clock.monotonic() + seconds)
+    result = h.until(dict(shows="Ready", most=2), lambda: True)
+    ok("Ready after the wait ran out is too late", result["status"] == "failed" and clock.monotonic() <= 2.4, (result, clock.monotonic()))
+h.close()
 host, h = begin("private", stream_mode=["if it says Offline, open Twitch", "mute Discord"]); h.window = None; say(h, "stream mode"); over(h)
 ok("a private window is not looked at, and nothing is guessed", host.did == [] and "private" in host.told[-1], host.told); h.close()
 host, h = begin("ends", stream_mode=["open OBS", "if it says Offline, stop", "open Twitch"]); h.window = "Offline"; say(h, "stream mode"); over(h)

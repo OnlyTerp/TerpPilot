@@ -91,6 +91,7 @@ def others():
     import handover as h, queue
     pushed, went = [], []; s = Fake(active=None, epoch=0, go_on=lambda t, b: went.append(t), from_phone=lambda: False); host = Fake(s=s, push=lambda **m: pushed.append(m), log=lambda *a, **k: None, live=False, say=None)
     class T:
+        tab = None
         rounds, page, kind, say, steps, goal = 1, True, "password", "Your turn: type your password.", [], ""
         def __init__(self, state="there"): self.now, self.end, self.window = state, time.monotonic() + 60, Fake(at=dict(window_id=0))
         def state(self): return self.now
@@ -110,6 +111,29 @@ def others():
     check("in his video call it is written instead", len(said) == 1 and len(kept) == 1, (said, kept)); host.live, host.addons = False, {}
     many = T(); many.rounds = h.ROUNDS + 1; check("and not again and again for the same request", a.wait(many, "6", [], None, 0) is False and not a.busy())
     back = queue.Queue(); a.wait(T("clear"), "7", [], back, -1); check("a stop just before it began to wait counts", back.get(timeout=2)["status"] == "stopped" and not a.busy() and len(went) == 2)
+    sheet()
+
+
+def sheet():
+    """The user can change tabs between saying done and the request reaching the front of the line."""
+    import handover as h, queue
+    a = h.Handover(Fake(s=Fake(go_on=lambda t, b: None, from_phone=lambda: False), push=lambda **m: None))
+    a.watch = lambda turn: None
+    page = Fake(at=dict(window_id=0), tap=None, tabs=[dict(id=4, selected=True)], read=lambda: page, open_tab=lambda: tab)
+    turn = h.Turn(Fake(window=page, steps=[], filled={}, typed="", past=Fake(job=1)), "other", "", {}, "", [])
+    back = queue.Queue(); a.wait(turn, "Format this sheet", [], back, 0); a.serve(a.quick("done", None), None)
+    desk = Fake(known=lambda hwnd: page, current=lambda: page)
+    for tab in (5, None, 4):
+        ready = getattr(back.window, "ready", None)
+        try: found = ready(desk) if ready else desk.known(back.window) if back.window else desk.current()
+        except h.pc.Trouble: found = None
+        check(f"after done, only the same tab when its turn comes: {tab}", found is (page if tab == 4 else None))
+    job = Fake(window=Fake(at=dict(window_id=0)), steps=[], filled={}, typed="", past=Fake(job=2))
+    turn = h.Turn(job, "other", "Pick a row", {}, "", [])
+    check("closing the sheet is not doing his part", turn.state() == "lost")
+    back = queue.Queue(); a.wait(turn, "Format this sheet", [], back, 0); a.serve(a.quick("done", None), None)
+    check("even done before it notices the closed sheet cannot take it to the window in front", bool(back.window))
+    check("a small sign-in window can still close by itself", h.Turn(job, "signin", "", {}, "", []).state() == "clear")
 
 
 def envelope():

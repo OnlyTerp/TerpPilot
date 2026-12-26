@@ -445,7 +445,7 @@ class Runs:
                 return dict(status="paused")
             began = time.monotonic()
             try:
-                if cues.holds(cue, self.shown(hwnd)):
+                if began <= end and cues.holds(cue, self.shown(hwnd)) and time.monotonic() <= end:
                     self.watched, self.known = hwnd, self.standing()
                     return dict(status="done")
                 blind = 0
@@ -453,10 +453,10 @@ class Runs:
                 blind += 1
                 if blind >= BLIND:
                     return dict(status="failed", say=str(e))
-            if time.monotonic() > end:
+            if time.monotonic() >= end:
                 what = f"it did not say {cue['shows']}" if cue.get("shows") else f"it still says {cue['gone']}"
                 return dict(status="failed", say=f"I waited {max(1, round(cue['most'] / 60))} minutes and {what}" if cue["most"] >= 90 else f"I waited {round(cue['most'])} seconds and {what}")
-            rest = time.monotonic() + max(LOOK, 10 * (time.monotonic() - began))        # a window that is slow to read is read less often
+            rest = min(end, time.monotonic() + max(LOOK, 10 * (time.monotonic() - began)))        # a window that is slow to read is read less often
             while on() and not self.pausing and (left := rest - time.monotonic()) > 0:       # but a stop does not wait for that
                 time.sleep(min(left, .1))
         return dict(status="stopped")
