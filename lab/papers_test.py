@@ -113,6 +113,23 @@ def plain():
     contract = [("", "The bearer", ""), ("", "acknowledges receipt of the notice.", "")]
     check("a wrapped sentence about the bearer stays searchable", lambda: papers.bits(contract) == [("", "The bearer\nacknowledges receipt of the notice.")])
     check("unrelated rows stay separate", lambda: papers.safe("First page\nAnother example") == "First page\nAnother example")
+    from unittest.mock import patch
+    def hidden_in_both(rows, token):
+        with patch.object(papers, "read", return_value=rows):
+            direct = papers.Papers.load("wrapped.txt")
+        indexed = str(papers.bits(rows))
+        return all(token not in text and privacy.GONE in text and "paid" in text for text in (direct, indexed))
+
+    for scheme, secret in (("Bearer", key[3:]), ("Basic", "AbcdEFgh")):
+        header = "Header: Bearer" if scheme == "Bearer" else "Authorization: Basic"
+        for pieces in ([("", header + "\n" + secret + " paid", "")],
+                       [("page 1", "Authorization:", ""), ("page 2", scheme, ""), ("page 3", secret + " paid", "")],
+                       [("", cut + header, ""), ("", "", ""), ("", secret + " paid", "")],
+                       list(papers.table("Test", [(1, ["Header", "Authorization:", scheme, secret]), (2, ["paid"])])),
+                       list(papers.table("Test", [(1, ["Authorization:"]), (2, [scheme]), (3, [secret, "paid"])]))):
+            check("folded credentials stay out of the index and direct reading", lambda: hidden_in_both(pieces, secret))
+    sentence = "The bearer\nacknowledges receipt of the notice."
+    check("long contracts keep the words after a wrap", lambda: any("acknowledges" in t for _, t in papers.bits([("", sentence + " " + cut * 2, "")])))
     check("nor does the heading give it away", lambda: "4111" not in papers.bits([(papers.under(card), "paid", "")])[0][0])
     import xml.etree.ElementTree as ET
     title = "Review " + "x" * 65 + " " + card
@@ -135,6 +152,16 @@ def plain():
     s.take(str(old), *was(old)); s.db.execute("pragma user_version=3"); s.close()
     check("an old heading is read afresh, a short plain file stays", lambda: not s.of(str(headed)) and s.of(str(few)))
     check("an old copy that could have kept part of a card is read afresh", lambda: not s.of(str(old)) and s.take(str(old), *was(old)) and (s.close(), s.of(str(old)))[1]); s.close()
+
+    folded = ROOT / "folded.txt"
+    folded.write_text("Request: Bearer\n" + key[3:] + " paid", "utf-8")
+    s.take(str(folded), *was(folded))
+    s.db.execute("update bits set text=? where path=?", (folded.read_text("utf-8"), str(folded)))
+    s.db.execute("pragma user_version=4")
+    s.close()
+    check("discard a cached folded credential without losing unrelated files", lambda: not s.of(str(folded)) and s.of(str(few)))
+    check("only the redacted version returns on reindex", lambda: s.take(str(folded), *was(folded)) and key[3:] not in str(s.of(str(folded))) and privacy.GONE in str(s.of(str(folded))))
+    s.close()
 
     # ---- an answer, with its proof
     H.close = lambda: (H.papers.close(), H.system.close()); H.system.files.dirty.add(str(D / "Documents")); number = lambda text, words_: re.search(r"\[(\d+)\] [^\[]*?" + re.escape(words_), text)[1]
