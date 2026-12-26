@@ -17,23 +17,28 @@ ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|e
                     r"|\b(?:and |but |then |, )on (?:" + MOVE + r"),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check)\b)")
 AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|hand control back)[.!]?$"
                    r"|\bstop (?:when|once|after|at) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!]|$|,? (?:and|but)\b)")
-OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
-WHOLE = re.compile(r"\b(?:to the (?:very )?end|(?:until|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate|the end))\b")
+OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
+WHOLE = re.compile(r"\b(?:to the (?:very )?end|(?:until|through) (?:the (?:game|match) (?:is over|ends|finishes)|it (?:ends|is over)|checkmate|stalemate|the end))(?: of (?:the |this |our |my )?(?:chess )?(?:match|game))?\b(?! of\b)")
 LIMIT = re.compile(r"\b(?:stop|pause|quit|halt|end|until|through|up to|moves?|turns?|seconds?|minutes?|hours?|puzzles?|lessons?|"
-                   r"explain|teach|hand (?:control|it) back|opening only)\b")
-PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b")
+                   r"explain|teach|hand (?:control|it) back|i(?:'ll| will) (?:then )?(?:play|finish|continue|take over)(?! (?:the )?next (?:chess )?(?:game|match)\b)|opening only)\b")
+OPENING_STYLE = re.compile(r"\b(?:and|but) play (?:the |your )?opening (?:aggressively|defensively|carefully|solidly|quickly|slowly|safely|conservatively|boldly)\b(?! (?:just|only)\b)")
+PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play(?! (?:the )?next (?:chess )?(?:game|match)\b)|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b")
 
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
     if not PLAY.search(line):
         return False
+    # "The next one" may be a move. Only call it another game when the
+    # owner explicitly asked for this whole game, with no intervening move.
+    if re.search(r"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b", line) and not re.search(r"\b(?:moves?|turns?)\b", line):
+        line = re.sub(r"\bi(?:'ll| will) play the next one\b", "i will play the next game", line)
     line = WHOLE.sub(" ", AFTER.sub(" ", KEEP.sub(" ", line)))
-    if PART.search(OPENING_ADVICE.sub(r"\1", line)):
-        return False
     # An instruction to execute the moves or stop there overrides tactical advice.
     if not re.search(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", line):
         line = ADVICE.sub(" ", PLAN.sub(" ", line))
+    if PART.search(OPENING_STYLE.sub(" ", OPENING_ADVICE.sub(r"\1", line))):
+        return False
     return not LIMIT.search(line)
 
 
@@ -97,6 +102,7 @@ class Match:
     def __init__(self):
         self.target = None
         self.tab = None
+        self.setup = False
         self.anchors: list[Spot] = []
         self.initial: set[str] = set()
         self.moved = self.pending = self.opponent = False
@@ -117,11 +123,24 @@ class Match:
             return identity()
         return next((r.id for r in s.rows if r.kind == "tab" and r.selected), None)
 
-    def launch(self, s: Screen, row: Any) -> bool:
-        """Only a named Start control before the first board permits a lobby transition."""
-        return bool(self.target is None and s.is_browser and row and row.kind in ("button", "link")
+    @staticmethod
+    def start(row: Any) -> bool:
+        return bool(row and row.enabled and row.kind in ("button", "link")
                     and re.fullmatch(r"(?:(?:play|start)(?: a)?(?: new)?(?: chess)?(?: game)?(?: now)?|new game|"
                                      r"play (?:with|against|vs[.]?) (?:the )?computer)", flat(row.label), re.I))
+
+    def launch(self, s: Screen, row: Any) -> bool:
+        """Only a named Start control before the first board permits a lobby transition."""
+        return bool((self.target is None or self.setup) and not self.anchors and not self.moved
+                    and s.is_browser and self.start(row))
+
+    def options(self, s: Screen) -> bool:
+        # Permit one intermediate game setup. A bare Play button left on
+        # screen while the board loads should never prompt a second click.
+        return (not self.setup and not s.partial and any(self.start(r) for r in s.rows)
+                and any(r.kind in ("radio", "popup", "slider", "checkbox", "button") and r.enabled
+                        and re.search(r"\b(?:difficulty|level|play as|choose (?:a )?colou?r|time control)\b", r.label, re.I)
+                        for r in s.rows))
 
     def same_site(self, s: Screen) -> bool:
         if not s.is_browser or not self.target or self.target[0] != s.key or self.tab != self.selected(s):
