@@ -753,6 +753,8 @@ class AnthropicBrain(Web):
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
                 kept = [b for b in m.content if b.type != "text" or b.text.strip()]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it, or with one that ends in a thought
+                if not kept and not t.out and m.stop_reason != "pause_turn":
+                    raise Down("Claude gave no answer. Ask me once more.")
                 self.talk.append(dict(role="assistant", content=kept if kept and "thinking" not in kept[-1].type else kept + [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
                 if m.stop_reason != "pause_turn":
                     break
@@ -976,6 +978,9 @@ class OpenBrain(Web):
         if read and read + old < sent / 9:      # some servers silently drop the beginning, and with it every rule it has. old: a few leave out what they still knew, and one that lost the beginning knows nothing any more
             raise Down(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
         if not t.out:
+            if self.slow and why == "stop" and not wrote and not self.dropped and not self.tries.once:
+                self.tries.once = True          # a local model ended cleanly without a single token. Nothing has run, so ask once more
+                return True
             raise Down(f"{self.name} gave no answer" + (" before it ran out of room. Give it a longer context, 32,000 tokens or more." if why == "length" and self.near else ". Ask me once more."))
 
     def trouble(self, e, t, wrote):

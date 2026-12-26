@@ -950,6 +950,7 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 "Sign in to your network" = "Logga in på ditt nätverk"
 "Do that in the browser. Then I start" = "Gör det i webbläsaren. Sedan startar jag"
 "Waiting for {}" = "Jag väntar på {}"
+"Start {}" = "Starta {}"
 "your model" = "din modell"
 "the one at {}" = "den på {}"
 "Could not start" = "Jag kunde inte starta"

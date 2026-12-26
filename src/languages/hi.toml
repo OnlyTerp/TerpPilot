@@ -1040,6 +1040,7 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 "Sign in to your network" = "अपने नेटवर्क में साइन इन करें"
 "Do that in the browser. Then I start" = "यह ब्राउज़र में करें। फिर मैं शुरू करता हूँ"
 "Waiting for {}" = "इंतज़ार: {}"
+"Start {}" = "{} शुरू करें"
 "your model" = "आपका मॉडल"
 "the one at {}" = "{} वाला"
 "Could not start" = "मैं शुरू नहीं हो पाया"

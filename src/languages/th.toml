@@ -1038,6 +1038,7 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 "Sign in to your network" = "ลงชื่อเข้าใช้เครือข่ายของคุณ"
 "Do that in the browser. Then I start" = "ทำในเบราว์เซอร์ แล้วจะเริ่ม"
 "Waiting for {}" = "กำลังรอ {}"
+"Start {}" = "เปิด {}"
 "your model" = "โมเดลของคุณ"
 "the one at {}" = "ตัวที่ {}"
 "Could not start" = "เริ่มทำงานไม่ได้"

@@ -31,7 +31,8 @@ TESTS.append("wake_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS.append("scrub_test.py")
-TESTS.append("wordsdeep_test.py"); STRICT.add("wordsdeep")
+LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he ar hi ja zh ko th")
+TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
 TESTS.append("harms_test.py")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
@@ -58,7 +59,7 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 
 TESTS.append("planes_test.py")
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
-TESTS.append("quiz_test.py")
+TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS]
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
 TESTS.append("seen_test.py")
 TESTS.append("whatchanged_test.py")
@@ -561,7 +562,7 @@ ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes la
 
 
 # How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
-SECONDS = {"quiz_test.py": 153, "wordsdeep_test.py": 149, "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over": 148, "voice/rules.py talk1": 90, "voice/rules.py talk2": 90, "agents_test.py": 140,
+SECONDS = {"soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over": 148, "voice/rules.py talk1": 90, "voice/rules.py talk2": 90, "agents_test.py": 140,
            "tongue_test.py ko": 132, "gecko_test.py": 113, "hearsay_test.py": 112, "tongue_test.py id vi": 96, "renew_test.py": 95, "mate_test.py": 92,
            "broken_test.py hangs": 85, "tongue_test.py ca he": 82, "longtalk_test.py es de fr pt it": 80, "far_test.py": 74, "tongue_test.py ru uk": 73, "been_test.py": 71, "pauses_test.py": 70, "sheet_test.py startup": 69,
            "tongue_test.py ja zh": 69, "tongue_test.py cs sk hu": 64, "longtalk_test.py ko": 63, "tongue_test.py nl pl sv": 63, "tongue_test.py el bg hr": 61, "narrate_test.py": 60, "tongue_test.py ar hi": 60,
@@ -577,6 +578,10 @@ SECONDS = {"quiz_test.py": 153, "wordsdeep_test.py": 149, "soak_test.py forgets 
            "release_test.py": 21, "small_test.py": 21, "agenda_test.py": 20, "ends_test.py da no fi": 20, "ends_test.py id vi": 20, "ends_test.py ru uk": 20, "servers_test.py": 20, "start_test.py": 20, "ends_test.py ar hi": 19,
            "papers_test.py": 19, "scrub_test.py": 19, "agentlog_test.py": 18, "ends_test.py ko": 18, "ends_test.py th": 18, "first_test.py": 18, "longtalk_test.py da no fi": 18, "pointat_test.py": 18, "recalls_test.py": 18,
            "settingsdeep_test.py": 20, "undodeep_test.py": 30, "addon_together_test.py": 60}
+
+
+for test, times in [("wordsdeep_test.py", (40, 70, 70)), ("quiz_test.py", (9, 65, 80))]:
+    SECONDS.update({test + codes: seconds for codes, seconds in zip(LANGUAGE_GROUPS, times)})
 
 
 def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))          # one that starts last and takes two minutes keeps everybody waiting

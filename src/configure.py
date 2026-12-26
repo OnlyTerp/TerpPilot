@@ -763,11 +763,17 @@ def which(have, name, now=""):
 
 def carried(a, was, model=""):
     """The same kind of brain, with something else about it: what he did not name stays. But a key belongs to its service, so neither goes along when only the other one is new.
-    A server of his own is no service that the name of a key could speak of: its address stays."""
+    A server of his own stays for COMPANY_MISTRAL_KEY, but a new GROQ_API_KEY alone belongs to Groq."""
     lived = lives(was["address"]) if was.get("address") else was["maker"].upper()
-    says = belongs(a.key) or (re.match(r"(?:([A-Z\d]+)_API_(?:KEY|TOKEN)$)?", a.key.upper())[1] or "") if a.key else ""
-    if a.key and a.key != was["key"] and (a.address or lived and says not in ("", lived)) or a.maker not in ("", was["maker"]):
+    if a.maker not in ("", was["maker"]):
         return
+    if a.key and a.key.upper() != was["key"].upper():
+        name, service = a.key.upper(), belongs(a.key)
+        plain = service and name in (f"{service}_API_KEY", f"{service}_API_TOKEN", *ALSO.get(service, ()))
+        match = re.fullmatch(r"([A-Z\d]+)_API_(?:KEY|TOKEN)", name)
+        says = service or (match[1] if match else "")
+        if a.address or (plain and not lived) or (lived and says and says != lived):
+            return
     if a.address and urlsplit(far(a.address)).netloc != urlsplit(was.get("address", "")).netloc:
         return
     a.address, a.key, a.maker, a.model = a.address or was.get("address", ""), a.key or was["key"], was["maker"], a.model or model

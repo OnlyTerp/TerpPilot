@@ -996,6 +996,7 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 "Sign in to your network" = "네트워크에 로그인하세요"
 "Do that in the browser. Then I start" = "브라우저에서 하세요. 그다음 시작합니다"
 "Waiting for {}" = "기다리는 중: {}"
+"Start {}" = "{} 시작하기"
 "your model" = "모델"
 "the one at {}" = "{}에 있는 것"
 "Could not start" = "시작하지 못했습니다"

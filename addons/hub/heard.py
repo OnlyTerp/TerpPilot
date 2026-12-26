@@ -51,6 +51,9 @@ CHECKS = r"(?:checks|c ?i|pipeline|ci checks|github checks|github actions)"
 RULES = [(re.compile(p), s) for p, s in (
     (rf"(?:(?:are|is) there |do i have |have i got |what |which )?(?:any |the |my )?(?:open |new )?{PR}(?: are| is)? (?:waiting(?: (?:for|on) (?:me|my review))?|(?:for me )?to review|that need my review|i (?:need|have) to review)", dict(act="waiting")),
     (rf"(?:show me |list |what are |how are |read me )?my (?:own )?open {PR}", dict(act="mine")),
+    (rf"(?:what(?:'s| is)|show me what is|is anything|is there anything) assigned to me (?:on|in) (?:github|git hub)", dict(act="assigned")),
+    (r"(?:which|what) issues are assigned to me(?: (?:on|in) (?:github|git hub))?", dict(act="assigned", kind="issue")),
+    (rf"(?:which|what) {PR} are assigned to me(?: (?:on|in) (?:github|git hub))?", dict(act="assigned", kind="pr")),
     (r"is (?:my|the) (?:build|ci|c i|pipeline) (?:green|red)(?: yet| again)?|(?:did|have) (?:my|the) (?:(?:github |ci |c i )?checks (?:pass|passed)|(?:github |ci |c i )checks gone through)(?: yet)?|is (?:ci|c i) (?:green|red|passing|done)(?: yet)?", dict(act="checks", mine=True)),
     (rf"(?:are|did|have) (?:my |the |all |all the )?(?:(?:ci |github )?checks (?:green|red|pass|passed|passing)(?: yet)?{ON}|(?:ci |github )checks (?:done|through|ok)(?: yet)?{ON}|checks (?:done|through|ok)(?: yet)? (?:on|in|of|for|from) (?:{ONE}|{THAT}))|(?:how are|what about) the checks (?:on|of|for) (?:{ONE}|{THAT})|is (?:{ONE}|{THAT}) green(?: yet)?", dict(act="checks")),
     (rf"why (?:did|do|are|is|have) (?:my |the )?(?:(?:ci |github )?{CHECKS} (?:fail|failed|failing|red|broken){ON}|(?:(?:ci |github )check (?:fail|failed|failing){ON}|check (?:fail|failed|failing) (?:on|in|of|for|from) (?:{ONE}|{THAT})))|why (?:is|did) (?:{ONE}|{THAT}) (?:red|fail|failing)|(?:what|which checks?) failed (?:in ci|in c i|on github|on (?:{ONE}|{THAT}))", dict(act="why")),
@@ -61,7 +64,7 @@ RULES = [(re.compile(p), s) for p, s in (
     (rf"(?:re ?run|run|restart|retry)(?: all)?(?: the| my)? failed (?:ci |github )?(?:checks?|jobs)(?: again)?{ON}", dict(act="rerun")),
     (rf"open {ONE}(?: (?:in (?:the|my) browser|on github))?", dict(act="open")),
     (r"(?:make|open|create|start) (?:a|the|me a) (?:new )?(?:pull|poll|pool|full) request (?:from|for|out of|with) (?:this|my|the current) branch", dict(act="create")))]
-HINT = re.compile(r"request|\bp ?rs?\b|check|\bbuild\b|\bc ?i\b|pipeline|review|failed")
+HINT = re.compile(r"request|assigned|\bp ?rs?\b|check|\bbuild\b|\bc ?i\b|pipeline|review|failed")
 
 
 def step(text):

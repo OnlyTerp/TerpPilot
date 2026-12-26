@@ -67,6 +67,7 @@ def together():
     folders = {n: TOP / "addons" / n for n in DEVELOPERS}
     all_ = {n: extras.Extra(practice.Host(), f) for n, f in folders.items()}
     steps = [d for a in all_.values() for d in a.DO]
+    check("both put the clipboard back in the same way", (folders["code"] / "clipboard.py").read_bytes() == (folders["snippets"] / "clipboard.py").read_bytes(), "clipboard.py of code and of snippets differ")
     check("each has step names of its own", len(steps) == len(set(steps)), steps)
     said = [(n, t["say"], t.get("do", "")) for n, f in folders.items() for t in tomllib.loads((f / "addon.toml").read_text("utf-8")).get("try", [])]
     said += [("code", x, "code") for x in ("type code if x equals five colon", "camel case user name", "snake case load config")]
@@ -96,6 +97,8 @@ def together():
             review.at, found.hits, found.when = dict(top="C:\\work\\shop", spec={}, n=0, heard=[], skipped=[], ids=["a", "b"], used=time.time()), ["a", "b", "c"], time.monotonic()
         for owner, _, said in (x.partition(":") for x in table.split("\n")):
             for one in said.strip().split("|"):
+                if later:
+                    found.when = time.monotonic()       # each sentence comes right after the list: other talk ends "the second one"
                 takers = [n for n, a in all_.items() if a.quick(one if a.WHOLE else reflex.plain(one), fronts[front.removesuffix(", later")])]
                 check(f"{front}: {one!r} is for {owner or 'none of them'}", takers == [owner] * bool(owner) and not (owner and first(one)), takers)
     # what the guide and the front page tell people to say, for the add-on that stands beside it

@@ -279,6 +279,10 @@ class Addon:
         step = spoken.quick(text, names)
         return dict(step, do="turns") if step else None
 
+    def way_back(self, step):
+        """What only looks leaves "undo that" to what was done before it."""
+        return {} if step.get("act") == "left" else None
+
     def told(self, step):
         return dict(next="Next person", more="Gave more time", away="Left somebody out", pause="Paused the turns", go="Going on with the turns", left="Looked who comes next", end="Ended the turns").get(step.get("act"), "Equal turns")
 

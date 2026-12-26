@@ -41,7 +41,7 @@ LOUD, STEP = r"(?: (?:out loud|aloud))*", r"(?: (?:step|thing|move)s?(?: (?:that
 START = re.compile(rf"(?!read (?:every|each) \w+$)(?:say|speak|announce|read|tell me){LOUD} (?:every|each){STEP}{LOUD}")       # "read each step": that is the recipe on the screen
 END = re.compile(rf"(?:stop|quit|don't|do not|no more) (?:say|saying|speak|speaking|announce|announcing|read|reading|telling me|tell me){LOUD} (?:every|each|the|your|all the){STEP}{LOUD}")
 KINDS = dict(Edit="box", ComboBox="list", Button="button", Hyperlink="link", CheckBox="check box", RadioButton="option", TabItem="tab", ListItem="row", DataItem="row", TreeItem="row", MenuItem="menu item", Slider="slider", Document="text")
-OWN = ("Button", "SplitButton", "MenuItem", "TabItem", "CheckBox", "RadioButton", "Edit", "ComboBox")        # parts that a program names itself. Rows, links and titles are named by whoever wrote the mail or the file
+OWN = ("Button", "SplitButton", "MenuItem", "CheckBox", "RadioButton", "Edit", "ComboBox")        # a tab may take its name from a file or folder, just as a row can
 USES = ("Edit", "ComboBox", "Button", "SplitButton", "CheckBox", "RadioButton", "TabItem", "Hyperlink")          # in this order they are told
 
 

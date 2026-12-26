@@ -113,22 +113,30 @@ $Root = $env:ROOT; $User = $env:ME; $Venv = $env:VENV
 def cards():
     """The question about hearing with the NVIDIA card, with a stand-in for nvidia-smi."""
     ask = piece("src/install.ps1", "function Ask-Card", "function Get-Why").replace("$seconds = 20", "$seconds = 5"); part = piece("src/install.ps1", "    elseif ($Gpu -eq 'auto' -and -not $Keep", "}\nif (-not (Test-Path \"$env:SystemRoot").replace("    elseif", "if", 1)
+    ask += piece("src/install.ps1", "function Test-Room", "$card = $Gpu")
     stand = """function Say($t) {}
+function Warn($t) { Write-Host "WARN $t" }
+function New-Object { param($What, $Values)
+    if ($What -eq 'IO.DriveInfo') { return [pscustomobject]@{ AvailableFreeSpace = [double]$env:SPACE } }
+    Microsoft.PowerShell.Utility\\New-Object $What $Values
+}
+$drives = @('C:'); $good = $true
 function Note($t) { "NOTE $t" }
 function Ask-Yes($t) { Write-Host "ASK $t" }
 $Gpu = 'auto'; $Keep = $false; $uses = $env:USES
 function Get-Command { [pscustomobject]@{ Source = $env:SMI } }
 """
     nt = os.name == "nt"; smi = HOME / ("smi.cmd" if nt else "smi.sh")
-    def go(new, old=None, uses="ears"):
+    def go(new, old=None, uses="ears", space=9_000_000_000):
         """new: its answer when it is asked about the kind of card too. None: it hangs. old: when it is only asked about the memory."""
         for name, said in ("new", new), ("old", old): (HOME / name).write_text(said or "", "ascii")
         if nt: smi.write_text("@echo off\n" + ("ping -n 15 127.0.0.1 >nul" if new is None else f'echo %* | findstr compute_cap >nul && (type "{HOME / "new"}") || (type "{HOME / "old"}")') + "\n", "ascii")
         else: smi.write_text("#!/bin/sh\n" + ("exec sleep 40" if new is None else f'case "$*" in *compute_cap*) cat "{HOME}/new";; *) cat "{HOME}/old";; esac') + "\n"); smi.chmod(0o755)
-        return ps(stand + ask + part + '\n"went on, $mb"', SMI=str(smi), USES=uses)[0]
+        return ps(stand + ask + part + '\n"went on, $mb"', SMI=str(smi), USES=uses, SPACE=str(space))[0]
     no = 'Field "compute_cap" is not a valid field to query.\n\n'
     for name, new, old in ("an RTX card", "8.9, 24564\n", None), ("a GTX 1060", "6.1, 6144\n", None), ("a driver that does not know the kind", no, "24564\r\n"), ("a card that does not say its kind", "[N/A], 8192\n", None), ("a small old one first, a large new one second", "5.2, 2048\n12.0, 16303\n", None):
         said = go(new, old); check(f"{name}: hearing with it is offered", "ASK Hear with your NVIDIA card" in said and "NOTE" not in said, said)
+    said = go("8.9, 24564\n", space=1_000_000_000); check("RTX but no room for its libraries: says why, no offer", "ASK" not in said and "WARN Hearing with your NVIDIA card" in said and "went on" in said, said)
     said = go("5.2, 12288\n"); check("a Titan X from before the GTX 10: no 1.3 GB for nothing, and he hears why", "ASK" not in said and "older than the GTX 10" in said and "went on" in said, said)
     said = go("7.5, 4096\n"); check("4 GB: not offered, as before", "ASK" not in said and "NOTE" not in said and "went on, 4096" in said, said)
     said = go("8.9, 12288\n", uses="home"); check("a model at home needs all of 12 GB, as before", "ASK" not in said and "has 12 GB" in said, said)

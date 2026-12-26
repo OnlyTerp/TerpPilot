@@ -1,11 +1,12 @@
 """Names, marks and single lines of code by voice: "camel case user name", "x equals open bracket one comma two close bracket".
 
 What was said becomes code in spoken.py, by rules and without a model. It is typed where the cursor is, with TerpPilot's own step, so in a terminal the user sees the line and says yes first.
+More than one line is pasted, after a yes: the key that TerpPilot types a new line with, shift+enter, runs the line in a Python file in VS Code. clipboard.py is the one of the add-on snippets.
 """
 import re
 import time
 
-from . import spoken
+from . import clipboard, spoken
 
 CASE = r"(?:camel|lower camel|upper camel|pascal|snake|screaming snake|screaming|upper snake|kebab|constant|title|dot|path|flat)"
 OPENING = r"^(?:(?:hey|ok|okay|terp|please|now|and|um|uh|just|can you|could you)[ ,]+)*"
@@ -45,7 +46,7 @@ class Addon:
     """
 
     def __init__(self, host):
-        self.host = host
+        self.host, self.wait = host, 1.5
 
     def serve(self, step, window):
         act, said = str(step.get("act") or "type"), str(step.get("say") or step.get("text") or "")
@@ -80,6 +81,8 @@ class Addon:
     def type(self, code, window):
         if window is None:
             raise RuntimeError("there is no window to type in")
+        if "\n" in code and not self.terminal(window):
+            return self.paste(code, window)
         before = self.count(code, window)
         step = dict(do="type", text=code)
         if "\n" in code:                        # a new line is the Enter key: it sends a message, and runs a command in the terminal of an editor, which looks like the rest of it
@@ -91,6 +94,25 @@ class Addon:
             if before is not None and (now := self.count(code, window)) is not None and now > before:
                 return f"Typed {name}"
         return f"Sent {name}, but I cannot see it in this window. Have a look before you go on"           # many editors do not tell what is in them. No error: then it would be typed a second time
+
+    def paste(self, code, window):
+        """More than one line. The clipboard is his again as soon as the window has taken it."""
+        title, had = window.title, self.count(code, window)
+        if not self.host.approve(f"Paste {len(code.split(chr(10)))} lines of code where the cursor is", code):
+            return "Left as it was."
+        window.read()
+        if window.title != title or self.terminal(window):
+            raise RuntimeError("something else is in front of the cursor now than when I asked, so I wrote nothing")
+        with clipboard.Lent(code, (getattr(window, "at", None) or {}).get("window_id")) as lent:
+            lent.press(lambda: self.host.step(dict(do="key", keys="ctrl+v"), window))
+            end = time.monotonic() + self.wait
+            while not lent.seen and time.monotonic() < end:
+                time.sleep(.05)
+                lent.seen = had is not None and (self.count(code, window) or 0) > had
+        gone = " What you had copied before is gone, because another program was holding the clipboard." * lent.lost
+        if lent.late:
+            return f"I pasted the code, but the window has not taken it yet. What you had copied before comes back as soon as it has, or in {lent.TAKES} seconds. Have a look before you go on"
+        return ("Typed the code" if lent.seen else "Pasted the code, but I cannot see it in this window. Have a look before you go on") + "." * bool(gone) + gone
 
     def count(self, code, window):
         """How often it stands in the window, without the spaces: editors move those by themselves. Nothing when the window cannot be read."""
@@ -130,3 +152,6 @@ class Addon:
 
     def told(self, step):
         return "Showed how it is written" if step.get("act") == "say" else "Sent code to the cursor"
+
+    def close(self):
+        clipboard.close()                       # what is still borrowed goes back now

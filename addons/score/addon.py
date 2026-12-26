@@ -134,7 +134,7 @@ class Addon:
         self.heard = self.changed = float("-inf")       # the last word and the last change since the program started
         self.undone = False                             # the last change took something back, so "that was Alex" is not about the points before it
         self.open = None                                # the question that waits for a name: {step, names, since, n}
-        self.marks, self.did = 0, None                  # each change has a number; did: the one that the last step made
+        self.marks, self.did, self.old = 0, None, None  # old: the game before the last step. each change has a number; did: the one that the last step made
         self.load()
 
     # ---- the file -------------------------------------------------------------
@@ -245,7 +245,7 @@ class Addon:
     def serve(self, step, window):
         act = str(step.get("act") or "show").casefold()
         with self.lock:
-            asked, self.open, self.did = self.open, None, None              # whatever comes now, an old question is over
+            asked, self.open, self.did, self.old = self.open, None, None, self.g              # whatever comes now, an old question is over
             if act == "undo" and not step.get("mark") and asked and time.monotonic() - asked["since"] < ASKED:           # it is meant for what was just said, and not for the point before it
                 return f"That was not counted, so there is nothing to take back. {self.after()}"
             if act == "answer":
@@ -499,8 +499,8 @@ class Addon:
 
     # ---- the bar and the planner ------------------------------------------------
     def way_back(self, step):
-        """For "undo that", asked right after each step: the change that this one made, and nothing when it made none. {} for what only looked."""
-        return dict(do="score", act="undo", mark=self.did) if self.did else {} if step.get("act") == "show" else None
+        """For "undo that", asked right after each step: the change that this one made, and {} when it made none. None when there is a change without a way back, such as the first game."""
+        return dict(do="score", act="undo", mark=self.did) if self.did else {} if self.g is self.old else None
 
     def told(self, step):
         act, who, n = str(step.get("act") or "show"), names.clean(step.get("who") or ""), step.get("n", 1)

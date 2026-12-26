@@ -463,6 +463,9 @@ has("nothing known", do("start", win("News - Chrome", "chrome.exe")), "ERROR I c
 has("an editor on another PC", do("start", win("a.py - shop [SSH: box] - Visual Studio Code", "Code.exe")), "ERROR that editor works on another PC")
 if os.name == "nt":
     has("a terminal's prompt", do("start", win("", "", f"PS {shop}> ")), "util.py")
+    for behind in ("\u279c  api ", "/app # ", "$ "):            # after "wsl" the prompt further up is of a shell he has left
+        real.at = None
+        has("not a prompt he has left behind", do("start", win("", "", behind, [f"PS {shop}> wsl"])), "ERROR I can not tell which folder")
 has("a step that is not one", do("delete"), "ERROR a review can not delete")
 
 # risky

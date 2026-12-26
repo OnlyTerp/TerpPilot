@@ -106,7 +106,7 @@ def big(text, here=""):
 DISK = re.compile(r"(?i)^(?:/dev/(?:sd|hd|vd|xvd|nvme|mmcblk|disk|rdisk|mapper/|md|loop)\w*|[\\/]{2}[.?][\\/](?:physicaldrive\d+|[a-z]:$))")
 NOWHERE = re.compile(r"(?i)^(?:/dev/(?:null|stdout|stderr|stdin|tty|fd/\d)|\$null|nul:?|con:?|&\d)$")
 STARTS = re.compile(r"(?i)(?:^|[\\/])(?:\.(?:bash|zsh)(?:rc|_profile|env|_aliases)|\.profile|[\w.]*profile\.ps1|authorized_keys|sudoers|crontab|hosts|\.gitconfig|\.ssh[\\/]config|\.git[\\/]config|config\.fish|\.envrc)$|^\$profile\b|[\\/]startup(?:[\\/]|$)|^/etc/|(?:^|[\\/])(?:\.git[\\/]hooks|\.husky|autostart|systemd[\\/](?:user|system)|Launch(?:Agents|Daemons))(?:[\\/]|$)|^/usr/(?:local/)?s?bin/")
-KEEPS = re.compile(r"(?i)(?:^|[\\/=@:])(?:\.env(?:\.(?!example|sample|template|dist|defaults?|schema)[\w.-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|[\w.-]+\.(?:pem|pfx|p12|ppk|kdbx|key)|[._]netrc|\.npmrc|\.pypirc|\.pgpass|\.vault-token|\.git-credentials|"
+KEEPS = re.compile(r"(?i)(?:^|[\\/=@:])(?:\.env(?:\.(?!example|sample|template|dist|defaults?|schema)[\w.-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|[\w.-]+\.(?:pem|pfx|p12|ppk|kdbx|key)|(?!(?:example|sample|template|dist|defaults?|schema)\.)[\w-]+(?:\.[\w-]+)*\.env|[._]netrc|\.npmrc|\.pypirc|\.pgpass|\.vault-token|\.git-credentials|"
                    r"credentials(?:\.\w+)?|\.kube[\\/]config|\.docker[\\/]config\.json|secrets?\.(?:ya?ml|json|toml|env|txt)|/etc/shadow|passwords?\.\w+)$")
 NAMES = re.compile(r"(?i)(?:\$\{?(?:env:)?|%|\$env:)\w*(?:token|secret|passw(?:or)?d|passphrase|api_?key|access_?key|private_?key|_key\b|credential|_pat\b|_pwd\b)\w*")
 
@@ -640,6 +640,14 @@ class Judge:
 
     def do_sudo(self, name, args, shell, before, one):
         self.add(DANGEROUS, "runs with administrator rights, so nothing holds it back")
+        # Do not scan the same tail hundreds of times for a run of identical wrappers.
+        # Keep the last one so its options and the command after it are judged as usual.
+        if name == "sudo":
+            n = 0
+            while n < len(args) and args[n].text == "sudo" and not args[n].moving:
+                n += 1
+            if n > 1:
+                return self.command(args[n - 1:], shell, before)
         self.command(self.after(args, ("-u", "-g", "-h", "-p", "-C", "-T", "-U", "-D", "--user", "--group")), shell, before)
 
     def do_runas(self, name, args, shell, before, one):
@@ -1120,6 +1128,12 @@ class Judge:
             level, says = FINE, "shows which files git would delete"
         elif sub == "checkout" and (long("--force") or tiny("f") or dashed or any(x == "." or x.startswith(("./", ":/")) or re.search(r"\w\.[A-Za-z]\w*$|/$", x) for x in more) or len(more) > 1 and not any(tiny(x) for x in "bBt") and not long("--orphan") and not long("--track")) or sub == "switch" and (long("--force") or tiny("f") or long("--discard-changes")):
             lost = "throws away changes in files that are not committed, for good"
+        elif sub == "checkout" and len(more) == 1 and first != "-" and not any(tiny(x) for x in "bBtd") and not any(long(x) for x in ("--orphan", "--track", "--detach")) and not re.fullmatch(r"(?i)head(?:[~^@].*)?|[0-9a-f]{7,40}", first):
+            lost = f"goes to the branch {short(more[0])}. If there is none, but a file or folder of that name, it throws away the changes in there that are not committed, for good. git switch only takes a branch"
+        elif sub in ("rebase", "merge", "cherry-pick", "revert", "am") and long("--abort", 3):
+            lost = f"breaks off the {sub}, and everything you did for it, such as solved conflicts, is lost"
+        elif sub in ("rebase", "cherry-pick", "revert", "am") and long("--skip", 2):
+            lost = "leaves out the commit it stands at, so the changes of that one are missing afterwards"
         elif sub == "restore" and (not long("--staged") and not tiny("S") or long("--worktree") or tiny("W")):
             lost = "throws away changes in files that are not committed, for good"
         elif sub == "branch" and (tiny("D") or long("--delete") and long("--force")):
@@ -1172,7 +1186,7 @@ class Judge:
             lost = "puts a file that keeps keys or passwords into the repository, where others can see it later"
         elif sub in ("add", "stage") and (tiny("f") or long("--force")):
             says = "marks files for the next commit, also ignored ones"
-        elif sub in ("grep", "diff", "log", "show") and any(x.startswith(("-O", "--open-files-in-pager", "--output=")) or x == "--output" for x in opts):
+        elif sub in ("grep", "diff", "log", "show") and (any(x.startswith("-O") for x in opts) and sub == "grep" or long("--open-files-in-pager", 2) or long("--output", 6) or long("--ext-diff", 2) or long("--textconv", 5)):
             lost = "starts another program or writes over a file"
         elif sub == "clone":
             self.loaded = True

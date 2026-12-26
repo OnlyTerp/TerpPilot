@@ -60,7 +60,8 @@ def table():
         for a, b in PAIRS[kind]:
             got = [(byname.same(x, y), byname.same(x, y, True)) for x, y in ((a, b), (b, a))]; check(f"{a!a} {kind} {b!a}", got == [want] * 2, got)
     check("nothing is no name", not byname.same("Save", "") and not byname.same("Save", "", True) and not byname.same("(&S)", None, True) and byname.flat("*") == "")
-    check("a yes or no with its letter still answers a question", all(map(byname.bare, ("是(Y)", "确定(&O)", "はい(Y)", "예(Y)", "否(N)", "OK(O)", "Yes (Y)"))) and not any(map(byname.bare, ("删除(D)", "Create", "保存(S)"))))
+    check("a yes or no with its letter still answers a question", all(map(byname.bare, ("是(Y)", "确定(&O)", "はい(Y)", "예(Y)", "否(N)", "OK(O)", "Yes (Y)"))) and not any(map(byname.bare, ("删除(D)", "Create", "浏览(B)"))))
+    check("a shortcut does not hide a generic way to go on in Chinese or Japanese", all(map(byname.bare, ("保存", "保存(S)", "儲存(&S)", "続行(C)"))))
     menu = ["新建(&N)\tCtrl+N", "保存(&S)\tCtrl+S", "另存为(&A)..."]; check("an entry of a menu is found without its letter", [knobs.one(x, menu) for x in ("保存", "另存为", "保存(S)")] == [1, 2, 1])
     try: hit = knobs.one("方案", ["方案(A)", "方案(B)"])
     except ValueError as e: hit = str(e)
@@ -138,7 +139,11 @@ def in_dialogs():
     for name, opens, answer, want in (("letter and shortcut on the button", [("Edit", "文件名(N):"), ("Button", "保存(S)"), ("Button", "取消")], 'set "文件名" "a"\nclick "保存"', [("set", "文件名(N):", "a"), ("click", "保存(S)")]), ("the one that has it to the letter is taken first", [("Button", "Save (Ctrl+S)"), ("Button", "Save")], 'click "Save"', [("click", "Save")]),
                                       ("two that only have it with something behind", [("Button", "Save (Ctrl+S)"), ("Button", "Save (F2)")], 'click "Save"', []), ("a Yes with its letter, under something nobody has read", [("Text", "要删除吗?"), ("Button", "是(Y)"), ("Button", "否(N)")], 'click "是(Y)"', []), ("the same without the letter", [("Button", "是(Y)"), ("Button", "否(N)")], 'click "是"', [])):
         w = Desk(opens); r, asked, b, said = job(w, w, f'click 0\n{answer}\nlook'); check(f"{name}: {want or 'nothing is pressed'}", done(w) == want and not asked, (w.did, said))
-    w = Desk([("Button", "保存(S)"), ("Button", "取消")], main=[("Button", "保存")]); r, _, b, said = job(w, w, 'click 0\nclick "保存"\nlook'); check("the one in the dialog, though the one behind it has the very name", done(w) == [("click", "保存(S)")], (w.did, said))
+    w = Desk([("Button", "保存(S)"), ("Button", "取消")], main=[("Button", "保存")]); r, asked, b, said = job(w, w, 'click 0\nclick "保存"\nlook')
+    check("neither Save is pressed before the dialog is read", not asked and w.did == [("click", "Open", False)] and said and "not read yet" in said[0], (w.did, said))
+    w = Desk([("Edit", "文件名(N):"), ("Button", "保存(S)"), ("Button", "取消")], main=[("Button", "保存")]); r, asked, b, said = job(w, w, 'click 0\nset "文件名" "a"\nclick "保存"\nlook')
+    check("after filling in the name, Save in that dialog wins over an exact match behind it", not asked and w.did == [("click", "Open", False), ("set", "文件名(N):", True, "a"), ("click", "保存(S)", True)], (w.did, said))
+    w = Desk([("Button", "浏览(B)"), ("Button", "取消")], main=[("Button", "浏览")]); r, _, b, said = job(w, w, 'click 0\nclick "浏览"\nlook'); check("Browse in the dialog, though the one behind it has the very name", done(w) == [("click", "浏览(B)")], (w.did, said))
     w = Desk([], main=[("Button", "保存(S)")]); r, _, b, said = job(w, w, 'click 0\nclick "保存"\nlook'); check("one that was there before is not new for having a letter", len(w.did) == 1 and "was there before" in said[0], (w.did, said))
     w = Desk([("Button", "Delete (Del)"), ("Button", "Cancel")]); r, asked, *_ = job(w, w, 'click 0\nclick "Delete"\nlook', yes=False); check("a Delete with its shortcut asks like any other", len(asked) == 1 and not done(w), (asked, w.did))
     # What the brain is told if there is none.

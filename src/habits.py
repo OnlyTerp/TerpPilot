@@ -936,7 +936,12 @@ After these, end with done and no expect.'''
         if not self.timers.all or not (c := when.change(said)) or THERE.search(key(getattr(self.host, "asked", ""))):
             return None
         fit = when.which(self.timers.all, c["name"], {"pause": False, "on": True}.get(c["act"]))        # "pause the timer" with one that runs and one that stands: the first
-        return privacy.Sure(do="habit", act="timers", change=c["act"], seconds=c.get("seconds", 0), ids=[self.timers.name(t) for t in fit], every=c.get("every", False), aloud=True) if fit else None
+        ids = [self.timers.name(t) for t in fit]
+        if not c["name"] and not re.search(r"\btimers?\b", said):
+            # "Cut ten seconds off" can be about a video, even while a timer runs.
+            if not any(self.timers.mentioned.get(i, 0) > time.monotonic() for i in ids):
+                return None
+        return privacy.Sure(do="habit", act="timers", change=c["act"], seconds=c.get("seconds", 0), ids=ids, every=c.get("every", False), aloud=True, more=True) if fit else None
 
     def alter(self, step):
         """More or less time, pause, go on. Only by his own words, see changes(): no model writes this. Said back with the new time, once Windows' own list is read again."""
@@ -950,6 +955,7 @@ After these, end with done and no expect.'''
             raise Trouble("one of them has rung meanwhile, so I changed nothing")        # the one that is left need not be the one he meant
         named = lambda t: "the timer" if t["what"] == "Timer" else f"the reminder {when.yours(t['what'])}" if t["what"].startswith("to ") else f"the {t['what']} timer"
         if len(rows) > 1 and not step["every"]:
+            timers.mention(rows)               # the clarification names these timers for the next request
             rows.sort(key=lambda t: t.get("left") or t["at"] - time.time())
             one = rows[0]["what"].removeprefix("to ") if rows[0]["what"] != rows[1]["what"] else "first" if rows[0]["what"] == "Timer" else "first " + rows[0]["what"].removeprefix("to ")
             like = {"more": f"add {lasting(by)} to", "less": f"take {lasting(by)} off", "pause": "pause", "on": "carry on with"}[act]
@@ -985,6 +991,7 @@ After these, end with done and no expect.'''
             out.append(f"{cap(named(t))} is {'still ' * (act != 'pause')}paused, with {lasting(left)} left" if "left" in new else f"{cap(named(t))} {'goes on and ' * (act == 'on')}{'now ' * (act != 'on')}rings in {lasting(left)}, at {clock(new['at'])}")
         late = not all(timers.taken(t, new) for t, new in done)
         if done:
+            timers.mention([new for _, new in done])
             undo.note(self.host, "timer", " ".join(f"{cap(named(t))} {'is as it was' if act in ('more', 'less') else 'goes on' if act == 'pause' else 'is paused again'}." for t, _ in done), lambda: self.unalter(done))
         return self.aloud(step, ("Okay. " if done else "") + ". ".join(out) + (". " + UNSURE if late else ""))
 

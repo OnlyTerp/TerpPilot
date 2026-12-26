@@ -85,19 +85,21 @@ def reason(log):
     first = next((x for x in lines if ERROR.search(x)), lines[-1] if lines else "")
     return clean(re.sub(r"^##\[error\]|^E {3,}", "", first), 240)
 
+FOUND = "{total: .total_count, part: .incomplete_results, items: [.items[] | {number, title, draft, updated_at, repository_url, pr: (.pull_request != null), author: {login: .user.login}}]}"
+
 
 class Addon:
     DO = {"hub"}
     PROMPT = """
     GitHub, by the user's own sign-in. Not for commits, branches, pushing, or tests and builds on this PC.
-    {"do":"hub","act":"waiting"}                 pull requests that wait for the user. "mine": their open ones. "list": open ones here, "kind":"issue" for issues
+    {"do":"hub","act":"waiting"}                 pull requests that wait for the user. "mine": their open ones. "assigned": assigned to them. "list": open ones here, "kind":"issue" for issues
     {"do":"hub","act":"show","n":42}             what is new in it. Also reviews (reads the comments), checks (green?), why (why they failed), rerun (failed ones), approve, merge ("how": squash, merge, rebase), open (in the browser)
     {"do":"hub","act":"comment","n":42,"text":"..."}
     {"do":"hub","act":"issue","title":"...","text":"..."}
     {"do":"hub","act":"create","title":"..."}    a pull request from the branch in front; "base", "text", "draft" optional
     Leave out n for "it" or "that one"; add "kind":"issue" for issues, "repo":"owner/name" if named. title and text: only the user's own words. It asks and tells by itself: end with done and no expect.
     """
-    ACTS = set("waiting mine list show reviews checks why rerun approve merge open comment issue create".split())
+    ACTS = set("waiting mine assigned list show reviews checks why rerun approve merge open comment issue create".split())
 
     def __init__(self, host):
         self.host, self.gh, self.it, self.left = host, Gh(host.data), {}, False
@@ -301,20 +303,39 @@ class Addon:
         self.gh.stopped = self.left = False
         return getattr(self, act)(step, window)
 
-    def waiting(self, step, window, mine=False):
-        who = "--author=@me" if mine else "--review-requested=@me"
-        xs = self.gh.json("search", "prs", who, "--state=open", "--archived=false", "--limit", "30", "--json", "number,title,repository,author,updatedAt,isDraft")
+    def search(self, what):
+        """All over GitHub: (what was found, how many there are, whether GitHub got through everything)."""
+        words = f"is:open archived:false {what}".replace(":", "%3A").replace("@", "%40").replace(" ", "+")      # only words of this file, never anything said
+        got = self.gh.json("api", "--method", "GET", f"search/issues?per_page=30&sort=updated&q={words}", "--jq", FOUND)
+        return got["items"], max(int(got["total"]), len(got["items"])), got["part"] is False
+
+    def told_found(self, found, window, head, none, whose=True):
+        """What a search gave, in sentences. head: from how many, as words, and whether it is only one."""
+        xs, n, whole = found
+        more = "" if whole else "GitHub did not get through everything this time, so there may be more."
         if not xs:
-            return "You have no open pull requests." if mine else "No pull requests are waiting for you."
-        lines = [f"Number {int(x['number'])} in {place.named((x.get('repository') or {}).get('nameWithOwner')).split('/')[-1] or 'a repository'}{'' if mine else ', by ' + by(x)}: \"{clean(x['title'], 100)}\"{', a draft' if x.get('isDraft') else ''}, {place.ago(x.get('updatedAt')) or 'some time ago'}." for x in xs[:5]]
-        if len(xs) == 1 and (repo := place.named((xs[0].get("repository") or {}).get("nameWithOwner"))):
-            self.keep(place.look(window), repo, "pr", int(xs[0]["number"]))
-        many = f"{'At least ' * (len(xs) == 30)}{some(len(xs), 'pull request')}"
-        head = f"You have {many} open." if mine else f"{many} {'is' if len(xs) == 1 else 'are'} waiting for you."
-        return "\n".join([head, *lines] + [f"And {len(xs) - 5} more."] * (len(xs) > 5))
+            return f"{none} {more}".strip()
+        where = lambda x: place.named(re.sub(r"^https://api\.github\.com/repos/", "", str(x.get("repository_url") or "")))
+        lines = [f"Number {int(x['number'])} in {where(x).split('/')[-1] or 'a repository'}{', by ' + by(x) if whose else ''}: \"{clean(x['title'], 100)}\"{', a draft' if x.get('draft') else ''}, {place.ago(x.get('updated_at')) or 'some time ago'}." for x in xs[:5]]
+        if n == 1 and where(xs[0]):
+            self.keep(place.look(window), where(xs[0]), "pr" if xs[0].get("pr") else "issue", int(xs[0]["number"]))
+        return "\n".join([head(n), *lines] + [f"And {n - 5} more."] * (n > 5) + [more] * (not whole))
+
+    def waiting(self, step, window):
+        return self.told_found(self.search("is:pr review-requested:@me"), window, lambda n: f"{some(n, 'pull request')} {'is' if n == 1 else 'are'} waiting for you.", "No pull requests are waiting for you.")
 
     def mine(self, step, window):
-        return self.waiting(step, window, True)
+        return self.told_found(self.search("is:pr author:@me"), window, lambda n: f"You have {some(n, 'pull request')} open.", "You have no open pull requests.", False)
+
+    def assigned(self, step, window):
+        """Issues and pull requests, asked for one after the other: GitHub's search wants to be told which."""
+        out = []
+        for kind, name in (("issue", "issue"), ("pr", "pull request")):
+            if step.get("kind") in (None, "", kind):
+                found = self.search(f"is:{kind} assignee:@me")
+                if found[0] or not found[2]:
+                    out.append(self.told_found(found, window, lambda n: f"{some(n, 'open ' + name)} {'is' if n == 1 else 'are'} assigned to you.", f"I found no open {name} that is assigned to you."))
+        return "\n".join(out) or "Nothing open is assigned to you."
 
     def list(self, step, window):
         at, issue = place.look(window), step.get("kind") == "issue"
@@ -491,7 +512,7 @@ class Addon:
             how = next(k for k, v in ways.items() if v)
         state = f"{len(going)} of {some(len(good) + len(going), 'check')} STILL RUNNING" if going else f"{some(len(good), 'check')} green" if good else "NO checks so far"
         if x.get("mergeStateStatus") == "UNSTABLE" and not going:       # GitHub knows of one that is not green. It is not among those we were given, or has the name of another
-            state += ", but GitHub says NOT ALL are"
+            raise RuntimeError(f"GitHub says that not all checks of pull request {n} are green, and I cannot see which one is not. Look at its page. I do not merge it like that")
         notes = ["NEW commits since you looked"] * bool(before and before != x["headRefOid"]) + ["GitHub then deletes its branch"] * bool(fact.get("deleteBranchOnMerge"))
         if not self.headed(f"Merge pull request {n} into {clean(x['baseRefName'], 80)} of {repo}{self.me()} ({how}), for good. {state}{''.join(', ' + y for y in notes)}", x["title"]):
             return "Not merged."
@@ -679,13 +700,17 @@ class Addon:
         what = f"pull request {it['n']}" if it.get("kind") == "pr" else f"issue {it['n']}" if it.get("n") else f"the branch {it['branch'][:60]}" if it.get("branch") else ""
         return f"Looked at last on GitHub: {what} in {it['repo']}" if what else ""
 
+    def way_back(self, step):
+        """Reading leaves the last change available for undo. A write or opening a page is a separate action."""
+        return {} if self.left or (step.get("act") or "waiting") in ("waiting", "mine", "assigned", "list", "show", "reviews", "checks", "why") else None
+
     def told(self, step):
         if self.left:
             return "Left it as it was"
         n = heard.number(step["n"]) if step.get("n") else None
         it = self.last()
         what = f"{'issue' if step.get('kind') == 'issue' or it.get('n') == n and it.get('kind') == 'issue' else 'pull request'} {n}" if n else "it"
-        return dict(waiting="Looked for pull requests that wait for you", mine="Looked at your pull requests", list="Looked at what is open", show=f"Looked at {what}" if n else "Looked at GitHub", reviews="Read the reviews", checks="Looked at the checks", why="Looked at why the checks failed",
+        return dict(waiting="Looked for pull requests that wait for you", mine="Looked at your pull requests", assigned="Looked at what is assigned to you", list="Looked at what is open", show=f"Looked at {what}" if n else "Looked at GitHub", reviews="Read the reviews", checks="Looked at the checks", why="Looked at why the checks failed",
                     rerun="Ran the failed checks again", approve=f"Approved {what}", merge=f"Merged {what}", open="Opened it in the browser", comment=f"Commented on {what}", issue="Opened an issue", create="Made a pull request").get(step.get("act"), "Looked at GitHub")
 
     def stop(self):

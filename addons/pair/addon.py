@@ -84,7 +84,7 @@ class Addon:
             app, title = str(x.get("app_name")).casefold(), str(x.get("title") or "")
             if app in DARK and re.search(r"(?i)claude code|codex|gemini cli|opencode|aider|copilot cli", title):
                 dark.append(title)
-            if app not in CONSOLES or title.casefold() in ("claude", "codex", "chatgpt") or len(found) > 11:       # the desktop apps have the same names
+            if app not in CONSOLES or app in ("claude.exe", "codex.exe") and title.casefold() in ("claude", "codex", "chatgpt") or len(found) > 11:       # the desktop apps. A console may have the same title
                 continue
             if (got := self.read(x)) and got[2]:
                 found.append(dict(x=x, app=app, front=n == 0, title=title, window=got[0], term=got[1], seen=got[2]))
@@ -405,12 +405,6 @@ class Addon:
     def around(self):
         names = sorted({x.name for x in list(self.watched.values())})
         return f"Watching in the terminal until finished: {', '.join(names)}" if names else ""
-
-    def busy(self):
-        return bool(self.watched)
-
-    def stop(self):
-        self.unwatch()
 
     def close(self):
         self.unwatch()

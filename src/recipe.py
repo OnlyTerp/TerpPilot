@@ -81,6 +81,10 @@ class Recipe:
         now = getattr(t, "goal", ""), getattr(t, "began", 0), id(brain), getattr(brain, "cut", 0)
         self.page, self.last = "" if now == self.last else self.sheet(), now
 
+    def way_back(self, step):
+        """It only opens the instructions. What the planner does then is written down like all it does, and "undo that" takes that back."""
+        return {}
+
     def quick(self, text, window):
         return None                             # other words for the same count as well, so that is for the planner to say
 

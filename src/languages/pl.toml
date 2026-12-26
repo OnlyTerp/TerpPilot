@@ -1191,6 +1191,7 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 "Sign in to your network" = "Zaloguj się do swojej sieci"
 "Do that in the browser. Then I start" = "Zrób to w przeglądarce. Potem zacznę"
 "Waiting for {}" = "Czekam: {}"
+"Start {}" = "Uruchom {}"
 "your model" = "twój model"
 "the one at {}" = "ten pod {}"
 "Could not start" = "Nie udało mi się uruchomić"

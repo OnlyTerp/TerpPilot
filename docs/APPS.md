@@ -128,7 +128,7 @@ While you [dictate](#dictation) in English, these are written the way you would 
 | "Smith ampersand Sons" | `Smith & Sons` |
 | "Bring milk and slash or eggs." | `Bring milk and/or eggs.` |
 | "The plan, open parenthesis, see page 4, close parenthesis, is good." | `The plan (see page 4) is good.` |
-| "Snake case user name" | `user_name` |
+| "Snake case user name", at the start or after a pause | `user_name` |
 | "Number one, buy milk. Number two, call the bank." | `1. Buy milk`<br>`2. Call the bank` |
 | "Bullet point fruit, sub bullet apples, next bullet bread." | `- Fruit`<br>`  - Apples`<br>`- Bread` |
 | "Send it to the marketing team, no, to the sales team." | `Send it to the sales team.` |

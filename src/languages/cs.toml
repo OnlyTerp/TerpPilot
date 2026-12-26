@@ -992,6 +992,7 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 "Sign in to your network" = "Přihlas se do své sítě"
 "Do that in the browser. Then I start" = "Udělej to v prohlížeči. Pak začnu"
 "Waiting for {}" = "Čekám: {}"
+"Start {}" = "Spusť {}"
 "your model" = "tvůj model"
 "the one at {}" = "ten na {}"
 "Could not start" = "Nepodařilo se spustit"

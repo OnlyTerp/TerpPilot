@@ -48,7 +48,11 @@ def localhost():
     with swapped(socket, create_connection=windows(["::1"], tried)): got = parts.nearest("http://localhost:1234/v1")
     check("a server that is only at ::1 is asked there", got == "http://[::1]:1234/v1" and parts.at_home(dict(address=got)), got)
     with swapped(socket, create_connection=windows([], tried)): got = parts.nearest("http://localhost:1234/v1")
-    check("nobody there yet: the usual address", got == "http://127.0.0.1:1234/v1", got); tried.clear()
+    check("nobody there yet: the usual address", got == "http://127.0.0.1:1234/v1", got)
+    for at in "127.0.0.1", "::1":
+        with swapped(socket, create_connection=windows([at], tried)): got = parts.nearest("http://me:p%40ss@localhost:1234/v1")
+        check(f"a server with a password, at {at}: name and password stay as they were", got == f"http://me:p%40ss@{'[::1]' if ':' in at else at}:1234/v1", got)
+    tried.clear()
     with swapped(socket, create_connection=windows([], tried)): got = [parts.nearest(a) for a in ("http://nas:8080/v1", "https://localhost:8443/v1", "http://127.0.0.1:1/v1")]
     check("every other address stays as it is, and nobody knocks there", got == ["http://nas:8080/v1", "https://localhost:8443/v1", "http://127.0.0.1:1/v1"] and not tried, (got, tried))
 

@@ -71,7 +71,7 @@ class Host:
         atexit.register(shutil.rmtree, self.data, True)
         self.line = Asking()
         self.s = SimpleNamespace(asking=self.line)                     # where extras.py looks for it
-        self.yes, self.answer, self.said, self.live, self.open = False, "", "", False, False
+        self.yes, self.answer, self.said, self.order, self.live, self.open = False, "", "", "", False, False
         self.cards, self.asked, self.aloud, self.known, self.shown, self.steps, self.logged, self.minds = [], [], [], [], [], [], [], []
         self.web, self.fetched, self.unknown, self.pretend = {}, [], [], self.internet
         self.desktop = self.draw = self.trouble = None

@@ -34,6 +34,9 @@ class Addon:
         m = re.fullmatch(r"roll (a|one|two|three|four|five|six) (?:die|dice)", text)
         return dict(do="dice", sides=6, n=NUMBERS[m[1]]) if m else None
 
+    def way_back(self, step):           # for "undo that": {} because a roll changes nothing, so it goes to what was done before
+        return {}
+
     def told(self, step):               # what the bar shows for this step
         return "Flipped a coin" if step.get("sides") == 2 else "Rolled the dice"
 

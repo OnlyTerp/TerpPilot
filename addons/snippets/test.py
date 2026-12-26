@@ -267,6 +267,15 @@ for lang in ("java",):                       # there a backslash and a u is a le
         ok(f"{lang} {act} stays one", "\\u" not in code(lang, act, text="look in c:\\users \\u000a evil();", **more), code(lang, act, text="look in c:\\users", **more))
 part("honest about what does not go")
 
+for said, want in (("x is greater than or equal to y", "x >= y"), ("x is less than or equal to ten and y is 2", "x <= 10 and y == 2"), ("x is between 1 and 5", "1 <= x <= 5"), ("x is not between 1 and 5 or done", "not 1 <= x <= 5 or done"), ("the list is empty", "not list"),
+                   ("the list is not empty", "list"), ("x in names", "x in names"), ("x is not in names", "x not in names"), ("name contains part", "part in name"), ("name starts with prefix", "name.startswith(prefix)"), ("not x is 5", "not (x == 5)"), ("is active and has items", "is_active and has_items"), ("logged in", "logged_in")):
+    same(f"condition: {said}", names.condition(said, "python"), want)
+for lang, said, want in (("javascript", "x is between 1 and 5", "(x >= 1 && x <= 5)"), ("javascript", "the list is empty", "list.length === 0"), ("sql", "x is between 1 and 5", "x BETWEEN 1 AND 5"), ("java", "names does not contain x", "!names.contains(x)"), ("bash", "x is at least 5", '[[ "$x" -ge 5 ]]'),
+                         ("go", "the list is empty", "len(list) == 0"), ("powershell", "x is not between 1 and 5", "($x -lt 1 -or $x -gt 5)")):
+    same(f"condition in {lang}: {said}", names.condition(said, lang), want)
+for lang, said in (("python", "x is 5 or 6"), ("python", "x is either a or b"), ("python", "password matches pattern"), ("python", "x is even"), ("python", "is between 1"), ("bash", "name contains part"), ("c", "the list is empty")):
+    fails(f"a condition nobody can be sure of: {said} in {lang}", "", lambda: names.condition(said, lang))
+
 
 # ---- a pretend editor and a pretend clipboard ----------------------------------------
 class Board:

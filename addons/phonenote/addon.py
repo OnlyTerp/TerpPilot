@@ -14,6 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .guard import secret
+
 MOST = 1000             # letters, at most 4 bytes each: ntfy makes a file out of more than 4096 bytes
 HELD = 24 * 3600        # so long a yes given beforehand counts
 WAIT = 10               # seconds for the server
@@ -52,21 +54,29 @@ class Addon:
     PROMPT = """
     {"do":"phonenote","text":"buy milk"}   "send this to my phone: buy milk". A push to his phone. He sees the text and is asked. Only his words, or what he asked to have sent
     {"do":"phonenote","act":"ready","text":"The render is done"}   "tell my phone when the render is done": he says yes now to this one text, because he may be away later. Then in the same reply habit watch as always, with "then":"tell my phone the render is done", the same words
-    It cannot read his phone, and sends no pictures or files.
+    It cannot read his phone, and sends no pictures or files. Never put passwords, access tokens, one-time codes or card numbers in a note.
     """
 
     def __init__(self, host):
         self.host, self.lock, self.held = host, threading.Lock(), {}         # held: what he said yes to beforehand, {(where, text): (until when, the text, since when)}. Only in memory
 
     def serve(self, step, window):
-        act, text = str(step.get("act") or "send"), tidy(step.get("text"))
+        act, text = str(step.get("act") or "send"), step.get("text")
         if act not in ("send", "ready"):
             raise RuntimeError("I can only send something to your phone, not look at it")
+        if text is not None and not isinstance(text, str):
+            raise RuntimeError("I can only send a text to your phone")
+        text = tidy(text)
         if not text:
             raise RuntimeError("say what your phone should get")
         if len(text) > MOST:
             raise RuntimeError(f"that is too long for a note to your phone, {MOST} letters is the most")
+        if why := secret(text):                 # before approval, including a one-time approval for later
+            raise RuntimeError(why)
         where = self.where()                    # before he is asked: a yes to something that cannot be sent helps nobody
+        decoded = urllib.parse.unquote(text)
+        if any(value and (value in text or value in decoded) for value in where[1:]):
+            raise RuntimeError("That note contains your phone topic or access token, so I did not send it")
         name = urllib.parse.urlsplit(where[0]).hostname
         if act == "send" and (ready := self.take(where, text)):
             return self.send(where, ready)
@@ -111,6 +121,8 @@ class Addon:
         if not all(values):
             raise RuntimeError("phonenote.json names an environment variable that is not set. It holds the name of the variable, never the topic or the token itself. After setting one, start TerpPilot again")
         topic, token = values[0], values[1] if len(values) > 1 else ""
+        if re.match(r"tk_\w{20}", topic):
+            raise RuntimeError("The topic looks like an access token. Set the topic and token separately in phonenote.json")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", topic) or token and not re.fullmatch(r"[!-~]+", token):
             raise RuntimeError("the topic for your phone may only have letters, digits, - and _, 64 at most, and a token no spaces")
         if len(topic) < 16 and not token:

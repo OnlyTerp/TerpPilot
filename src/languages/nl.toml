@@ -953,6 +953,7 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 "Sign in to your network" = "Meld je aan bij je netwerk"
 "Do that in the browser. Then I start" = "Doe dat in de browser. Dan start ik"
 "Waiting for {}" = "Ik wacht op {}"
+"Start {}" = "Start {}"
 "your model" = "je model"
 "the one at {}" = "die op {}"
 "Could not start" = "Ik kon niet starten"

@@ -173,6 +173,10 @@ class Addon:
             return None                 # the question would be gone
         return dict(do="mate", act=act) if act and (act != "how" or self.there()) else None if act else self.steer(text)       # "how is it going" is asked for many reasons
 
+    def way_back(self, step):
+        """What only looks leaves "undo that" to what was done before it."""
+        return {} if step.get("act") in ("look", "how") else None
+
     def told(self, step):
         n = f"{state.num(step['n'])} " if step.get("n") else ""
         return f"Teammate: {state.name(step.get('act'))} {n}{state.name(step['what']) if step.get('what') else ''}".strip()

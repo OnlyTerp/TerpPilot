@@ -183,9 +183,9 @@ def crash():
     import app, aiohttp, asyncio
     names = "shell find_window hotkey film".split(); had, run, leave, box = {n: getattr(app, n) for n in names}, app.subprocess.run, app.os._exit, (app.Server.prepare, app.access.Watch)
     class Over(Exception): pass
-    def windows(*ends, later=.6):
+    def windows(*ends, later=.6, build=None):
         """Each windows' program in turn ends like that, some time after it is there; None: it says that it goes. Behind it the last one is quit."""
-        started, notes, calls = [], [], []; server = app.Server(port=0, logs=(home := Path(tempfile.mkdtemp(dir=SCRATCH))) / "calls", test=False)
+        started, notes, calls, asked = [], [], [], []; server = app.Server(port=0, logs=(home := Path(tempfile.mkdtemp(dir=SCRATCH))) / "calls", test=False)
         import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); server.port = s.getsockname()[1]; s.close()
         class Program:
             def __init__(self, extra): self.pid, self.code, self.how = 5000 + len(started), None, ends[len(started)] if len(started) < len(ends) else None; self.extra = extra; started.append(self); threading.Thread(target=lambda: asyncio.run(self.live()), daemon=True).start()
@@ -198,7 +198,7 @@ def crash():
                     page = await c.ws_connect(at, headers=head); end = time.time() + later
                     while time.time() < end:
                         if server.session and self is started[0]: server.session.state = "live"
-                        try: m = await page.receive_json(timeout=.1); m.get("t") == "note" and notes.append(m["text"])
+                        try: m = await page.receive_json(timeout=.1); m.get("t") == "note" and notes.append(m["text"]); m.get("t") == "broken" and asked.append((started.index(self), m["why"]))
                         except (asyncio.TimeoutError, TypeError): pass
                     if self.how in (None, "quit crash"): await shell.send_json(dict(t="shell gone", why="tray")); await asyncio.sleep(.1)
                 self.code = 1 if self.how is None else 0x80000003 if self.how == "quit crash" else self.how          # its connections go first, the number comes a moment later
@@ -210,7 +210,7 @@ def crash():
             def log(self, *a, **k): pass
             def close(self): calls.append("closed")
             def follow_window(self, pid): self.shell_pid = pid; calls.append(pid)
-        app.Server.prepare = lambda self, pid=None: setattr(self, "session", Session(pid)); app.shell = lambda *a, **k: Program(a[3:]); app.find_window = lambda *a: None; app.film = lambda was: None
+        app.Server.prepare = lambda self, pid=None: (build and build(self, started), setattr(self, "session", Session(pid))); app.shell = lambda *a, **k: Program(a[3:]); app.find_window = lambda *a: None; app.film = lambda was: None
         app.access.Watch = lambda *a: types.SimpleNamespace(start=lambda: None); app.hotkey = lambda *a, **k: ""
         app.subprocess.run = lambda *a, **k: None
         def left(code): raise Over(code)
@@ -221,7 +221,7 @@ def crash():
         except RuntimeError as e: said = (type(e).__name__, str(e))
         finally: late = not stop.is_alive(); stop.cancel()
         text = (home / "trouble.txt").read_text("utf-8") if (home / "trouble.txt").exists() else ""
-        return types.SimpleNamespace(plain=["--disable-gpu" in p.extra for p in started], said=said, notes=notes, calls=calls, log=text, late=late)
+        return types.SimpleNamespace(plain=["--disable-gpu" in p.extra for p in started], said=said, notes=notes, calls=calls, asked=asked, log=text, late=late)
     try:
         r = windows(0x80000003); check("a graphics driver ends the windows: they are back once, without the graphics card, and Quit still ends it", r.plain == [False, True] and r.said == "quiet" and not r.late, vars(r))
         check("  the call that was open is over, so no microphone stays open", r.calls.count("the window closed") == 1, r.calls)
@@ -230,6 +230,16 @@ def crash():
         r = windows(0x80000003, 0xC0000005); check("they crash again: no third time, and a plain word", r.plain == [False, True] and r.said[0] == "Gone" and "crashed twice" in r.said[1] and r.calls[-1] == "closed" and not r.late, vars(r))
         r = windows("early"); check("a crash before the bar is there: the same", r.plain == [False, True] and r.said == "quiet" and not r.late, vars(r))
         r = windows("early", "early"); check("  and twice: it does not go on trying", r.plain == [False, True] and r.said[0] == "Gone" and not r.late, vars(r))
+        def signs_in(server, started):
+            while len(started) < 2 and not server.closed.is_set(): server.push(t="broken", why="Sign in", waiting=True); server.closed.wait(.1)
+            time.sleep(.3); server.push(t="broken", why="Sign in", waiting=True)
+        r = windows(0x80000003, build=signs_in); check("they crash while it waits for him to sign in: the new ones ask him again, and the start goes on", r.plain == [False, True] and {n for n, _ in r.asked} == {0, 1} and 5001 in r.calls and r.calls[-1] == "closed" and not r.late, vars(r))
+        def fails(server, started): raise RuntimeError("no model by that name")
+        r = windows(0x80000003, build=fails); check("they crash after a start that failed: the new ones say why as well", {n for n, w in r.asked if "no model" in w} == {0, 1} and not r.late, vars(r))
+        release = threading.Event()
+        try:
+            t = time.time(); r = windows(None, build=lambda server, started: release.wait(15)); check("Quit while a model still loads: it ends soon enough for the next start", time.time() - t < 10 and r.said == "quiet" and not r.late, (time.time() - t, vars(r)))
+        finally: release.set()
         for name, how in ("Quit", None), ("Quit, and a crash on the way out", "quit crash"), ("ended in the Task Manager", 1), ("ended by another tool", 0xFFFFFFFF), ("the PC shuts down", 0xC000013A):
             r = windows(how); check(f"{name}: it stays closed", r.plain == [False] and r.said == "quiet" and not r.late, vars(r))
     finally:
@@ -247,13 +257,26 @@ def resting():
     s.wrote = 0.0; s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: print("   ", a)
     looks = []
     def key(*a): looks.append(1); was, down[0] = down[0], 0; return was
-    app.native.since = key; threading.Thread(target=s.watch_orders, daemon=True).start()
+    app.native.since = key
+    s.tell_front = lambda: None
+    watchers = [threading.Thread(target=f, daemon=True) for f in (s.watch_orders, s.watch_escape)]
+    for watcher in watchers: watcher.start()
     def counted(): looks.clear(); ticks.clear(); time.sleep(3); return len(looks) / 3, len(ticks) / 3
     try:
         n, slow = counted(); check("without a call it looks at the Escape key 20 times a second at most", 8 < n < 21, n); check("  and at everything else as often as before", 4 < slow < 10.5, slow)
         for gap in .08, .15, .3: stopped.clear(); down[0] = 1; time.sleep(gap); down[0] = 1; time.sleep(.2); check(f"  Escape twice, {gap} s apart, still stops everything", stopped == [1], stopped); time.sleep(.7)
         s.state = "live"; n, slow = counted(); check("in a call it looks as often as before", 22 < n < 41 and 5 < slow < 10.5, (n, slow))
-    finally: s.watch_order = lambda tick: sys.exit(); app.native.since = since
+        held, release = threading.Event(), threading.Event()
+        s.watch_order = lambda tick: (held.set(), release.wait(2))
+        try:
+            stopped.clear(); assert held.wait(1)
+            down[0] = 1; time.sleep(.08); down[0] = 1; time.sleep(.2)
+            check("Escape still stops a live call while the order thread is blocked", stopped == [1], stopped)
+        finally: release.set()
+    finally:
+        s.watch_order = s.escape = lambda *a: sys.exit()
+        for watcher in watchers: watcher.join(1)
+        app.native.since = since
     names, turns, over = {1: "explorer.exe"}, [], threading.Event(); had = access.running, access.called, access.Watch.turn, access.beside.name
     access.running, access.called, access.beside.name = lambda: list(names), names.get, ""; access.Watch.turn = lambda self, now: turns.append(now) or had[2](self, now)
     try:
@@ -268,7 +291,7 @@ def bar():
     node = shutil.which("node")
     if not node: return print("left out: no Node.js here")
     page = (Path(__file__).resolve().parents[1] / "src/ui/capsule.html").read_text("utf-8"); cut = lambda a, b: page[page.index(a):page.index(b, page.index(a))]
-    js = """let at=0,ran=0,ids=0,ringer=null,busy='',ear=null,mouth=null,pc=null,play=null,muted=false,way='',holding=false,flash='',chimes=0,devicePixelRatio=1;const todo=new Map(),still={matches:false},held=false,talks=()=>{},now=()=>at,chime=()=>{chimes++};
+    js = """let at=0,ran=0,ids=0,ringer=null,busy='',ear=null,mouth=null,pc=null,play=null,muted=false,way='',holding=false,flash='',chimes=0,devicePixelRatio=1,zoom=1;const todo=new Map(),still={matches:false},held=false,talks=()=>{},now=()=>at,chime=()=>{chimes++};
 const setTimeout=(f,ms=0)=>(todo.set(++ids,[at+ms,f]),ids),setInterval=(f,ms)=>{const id=++ids,go=()=>{todo.set(id,[at+ms,go]);f()};todo.set(id,[at+ms,go]);return id},clearInterval=id=>{todo.delete(id)};
 const marks=[0,0,0,0,0].map(()=>({style:{}})),document={querySelectorAll:()=>marks},$=()=>({style:{setProperty(){}}}),high_=()=>marks.map(m=>m.style.height).join();
 function pass(ms){const end=at+ms,was=ran;for(;;){const n=[...todo].sort((a,b)=>a[1][0]-b[1][0])[0];if(!n||n[1][0]>end)break;at=n[1][0];todo.delete(n[0]);ran++;n[1][1]()}at=end;return ran-was}

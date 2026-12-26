@@ -1088,6 +1088,7 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 "Sign in to your network" = "Conectează-te la rețeaua ta"
 "Do that in the browser. Then I start" = "Fă asta în browser. Apoi pornesc"
 "Waiting for {}" = "Aștept: {}"
+"Start {}" = "Pornește {}"
 "your model" = "modelul tău"
 "the one at {}" = "cel de la {}"
 "Could not start" = "Nu am putut porni"

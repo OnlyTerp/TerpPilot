@@ -171,18 +171,19 @@ class Addon:
 
     def __init__(self, host):
         self.host, self.halt = host, threading.Event()
+        self.wire, self.asked = "tcp", {}       # asked: when the window of which program was asked to close
         self.root = re.split(r"[\\/](?:data[\\/])?addons[\\/]", str(host.here))[0]
 
     # ---- looking
     def programs(self):
-        """Every program that listens for TCP, by its number."""
+        """Every program that listens, by its number: for TCP, or while self.wire says so, for UDP."""
         try:
-            found = psutil.net_connections("tcp")
+            found = psutil.net_connections(self.wire)
         except (psutil.Error, OSError):
             raise RuntimeError("Windows did not tell me which programs listen")
         out = {}
         for c in found:
-            if c.status == psutil.CONN_LISTEN and c.laddr:
+            if (self.wire == "udp" or c.status == psutil.CONN_LISTEN) and c.laddr:
                 pid = c.pid or 0
                 out[pid] = out.get(pid) or Program(pid)
                 out[pid].at.setdefault(c.laddr.port, set()).add(c.laddr.ip)
@@ -231,6 +232,7 @@ class Addon:
     # ---- what can be asked
     def serve(self, step, window):
         self.halt.clear()
+        self.wire = "tcp"
         act = str(step.get("act") or ("who" if step.get("port") else "list"))
         if act == "restart":
             raise RuntimeError("I can stop a server, but not start it again")
@@ -257,8 +259,10 @@ class Addon:
         n = self.port(step)
         found = self.on(n)
         if not found:
-            return f"Nothing is listening on port {n}."
-        out = []
+            self.wire = "udp"
+            if not (found := self.on(n)):
+                return f"Nothing is listening on port {n}."
+        out = ["It is held over UDP, not over TCP as a web server would."] * (self.wire == "udp")
         for x in found:
             more = set(x.at) - {n}
             what = "Windows itself, perhaps for a web server such as IIS," if x.pid <= 4 else x.called
@@ -367,12 +371,13 @@ class Addon:
         """What the yes is for, short enough that nothing of it is cut off. The rest of a long list stands below it on the card."""
         others, names = sorted({k for y in family for k in y.at} - {n}), [clean(ask(p.name, "?"), 20) for p in kids]
         data = "data" in [y.sort for y in family] + [kind(ask(p.name, ""), "", [])[1] for p in kids]
-        end = f"It gets {GENTLE} seconds to close, then it is ended by force" if window else "It is ended by force"
-        end += ". DATABASE: its data can be damaged" if data else ". Your local AI stops" if x.sort == "model" else ", unsaved work is lost"
+        gentle = window and not self.pushed(x)
+        end = "Its window is asked to close, and nothing is forced before I ask you again" if gentle else "It is still open and is now ended by force" if window else "It is ended by force"
+        end += ". DATABASE: its data can be damaged" if data else ". Your local AI stops" if x.sort == "model" else "" if gentle else ", unsaved work is lost"
         for most, long in ((3, 40), (2, 30), (1, 20), (0, 14)):
             also = f" and also {ports(others, most)}" if most and others else f" and {len(others)} other port{'s' * (len(others) != 1)}" if others else ""
             some = f" ({listed(list(dict.fromkeys(names)), most)})" if most and names else ""
-            what = f'Stop {clean(x.name, 24)} ({clean(x.file, 24)})' + (f' in "{clean(x.folder, long)}"' if x.folder else "") + f" on port {n}{also}" + (f", with {len(kids)} program{'s' * (len(kids) != 1)} it started{some}" if kids else "") + f". {end}"
+            what = f'Stop {clean(x.name, 24)} ({clean(x.file, 24)})' + (f' in "{clean(x.folder, long)}"' if x.folder else "") + f" on port {n}{' (UDP)' * (self.wire == 'udp')}{also}" + (f", with {len(kids)} program{'s' * (len(kids) != 1)} it started{some}" if kids else "") + f". {end}"
             if len(what) <= 200:
                 break
         else:
@@ -385,8 +390,11 @@ class Addon:
         n = self.port(step)
         all_ = self.programs()
         found = self.on(n, all_)
-        if not found:
-            return f"Port {n} is free already."
+        if not found:                           # held all the same, only the other way
+            self.wire = "udp"
+            all_ = self.programs()
+            if not (found := self.on(n, all_)):
+                return f"Port {n} is free already."
         for x in found:                         # all of them first: ending one of two would free nothing
             if why := self.never(x):
                 raise RuntimeError(f"I left port {n} alone: {why}")
@@ -422,14 +430,21 @@ class Addon:
             raise RuntimeError(f"{x.name} changed while I asked, so I did not end it. Ask me again")
         self.end(now, kids)
 
+    def pushed(self, x):
+        """Was its window asked to close a moment ago, and is it still there? Only then may it be ended by force."""
+        return time.monotonic() - self.asked.get(x.id, -9999) < 600
+
     def end(self, x, kids):
-        shown = windows_of(x.pid) if x.p.is_running() else []
+        shown = windows_of(x.pid) if x.p.is_running() and not self.pushed(x) else []
         for handle in shown:
             shut(handle)
         until = time.monotonic() + GENTLE
         while shown and x.p.is_running() and time.monotonic() < until:
             if self.halt.wait(.05):
                 raise RuntimeError(f"stopped. I had asked {x.name} to close, but forced nothing")
+        if shown and x.p.is_running():          # it may show "Save changes?" right now
+            self.asked[x.id] = time.monotonic()
+            raise RuntimeError(f"I asked {x.name} to close, but it is still open. Look whether it asks you about saving. Tell me once more to free the port, and I ask you whether to end it by force")
         for p in [x.p, *kids]:                  # itself first, so that it does not start the others again
             try:
                 p.kill()                        # psutil looks once more whether the number still belongs to the same program

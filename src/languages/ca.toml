@@ -964,6 +964,7 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 "Sign in to your network" = "Inicia sessió a la teva xarxa"
 "Do that in the browser. Then I start" = "Fes-ho al navegador. Després començo"
 "Waiting for {}" = "Espero {}"
+"Start {}" = "Engega {}"
 "your model" = "el teu model"
 "the one at {}" = "el que és a {}"
 "Could not start" = "No he pogut començar"

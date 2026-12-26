@@ -1152,6 +1152,7 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 "Sign in to your network" = "Увійди у свою мережу"
 "Do that in the browser. Then I start" = "Зроби це в браузері. Потім я почну"
 "Waiting for {}" = "Чекаю: {}"
+"Start {}" = "Запусти {}"
 "your model" = "твоя модель"
 "the one at {}" = "та, що на {}"
 "Could not start" = "Не вдалося запуститися"

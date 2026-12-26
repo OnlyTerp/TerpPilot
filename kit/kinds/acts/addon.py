@@ -9,9 +9,6 @@ class Addon:
     To turn a check box in this window on or off, so that it is looked at afterwards:
     {"do":"acts","box":"Dark mode","to":"on"}      or "off". "box" is its name as it stands in the window.
     """
-    # There is no way_back. What host.step presses or writes, TerpPilot writes down by itself, and "undo that" puts it back.
-    # With a way_back as well it would be turned twice. Only what you change in another way needs one: see kit/kinds/keeps.
-
     def __init__(self, host):
         self.host = host
 
@@ -45,6 +42,11 @@ class Addon:
     def quick(self, text, window):
         m = window is not None and re.fullmatch(r"turn the box (\w[\w ]{0,40}) (on|off)", text)
         return dict(do="acts", box=m[1], to=m[2]) if m else None
+
+    def way_back(self, step):
+        """What host.step presses or writes, TerpPilot writes down by itself, and "undo that" puts it back. {} says that there is nothing besides that.
+        A step to take it back would turn it twice. Only what you change in another way needs one: see kit/kinds/keeps."""
+        return {}
 
     def told(self, step):
         return f"Turned a box {step.get('to')}"

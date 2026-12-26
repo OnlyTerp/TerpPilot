@@ -143,11 +143,31 @@ def others():
     from types import SimpleNamespace as Fake
     s = begin(True); how(claude="limit"); ask(s, "one"); s.standin.close(); time.sleep(1.2); how(); own_, mine = s.terppilot, s.terppilot.brain
     guest = type(own_)(s.hands, None, lambda *a: False, lambda *a, **k: None); guest.host, guest.guest = s.host, Fake(now=None)
-    def looks(): s.standin.over = threading.Event(); s.standin.full["claude"] = time.time() - 60; threading.Thread(target=s.standin.back, args=(s.standin.home,), daemon=True).start()
-    s.terppilot = guest; looks(); time.sleep(3); check("another program is just being let in: nothing is swapped in its hands", guest.brain is None and s.standin.home and parts.now()["brain"]["use"] == "local", (guest.brain, parts.now()["brain"]["use"]))
-    s.terppilot = own_; check("then it goes back, with one planner that is his", until(lambda: s.standin.home is None) and own_.brain is not mine and own_.brain.name != "big-model" and parts.now()["brain"]["use"] == "claude"); s.close()
-    s = begin(True); parts.NOW = {**parts.now(), "brain": parts.mind(own()["at x"], 0, parts.FILE)}; s.standin.home = {r: parts.now()[r] for r in ("brain", "thinker")} | dict(of="claude"); s.new_thinker = lambda setup=None: (_ for _ in ()).throw(RuntimeError(LIMIT))
-    looks(); time.sleep(4); check("the plan does only the thinking: it is not back before the thinker answers", s.standin.home and not any("plan is back" in x for x in texts("note")), texts("note")); s.close()
+    def looks():
+        s.standin.over = threading.Event()
+        s.standin.full["claude"] = time.time() - 60
+        thread = threading.Thread(target=s.standin.back, args=(s.standin.home,), daemon=True)
+        thread.start()
+        return thread
+    s.terppilot = guest; worker = looks(); time.sleep(3); check("another program is just being let in: nothing is swapped in its hands", guest.brain is None and s.standin.home and parts.now()["brain"]["use"] == "local", (guest.brain, parts.now()["brain"]["use"]))
+    s.terppilot = own_; check("then it goes back, with one planner that is his", until(lambda: s.standin.home is None) and own_.brain is not mine and own_.brain.name != "big-model" and parts.now()["brain"]["use"] == "claude")
+    # back() still has to close the previous planner and announce the change.
+    # Let that finish before the next session clears the shared event list.
+    worker.join(10)
+    check("the first plan really came back", not worker.is_alive() and any("plan is back" in x for x in texts("note")), texts("note"))
+    s.close()
+    s = begin(True); parts.NOW = {**parts.now(), "brain": parts.mind(own()["at x"], 0, parts.FILE)}; s.standin.home = {r: parts.now()[r] for r in ("brain", "thinker")} | dict(of="claude")
+    attempted = threading.Event()
+    def unavailable(setup=None):
+        attempted.set()
+        raise RuntimeError(LIMIT)
+    s.new_thinker = unavailable
+    worker = looks()
+    check("the thinker was tried", attempted.wait(10))
+    s.standin.close()
+    worker.join(10)
+    check("the plan does only the thinking: it is not back before the thinker answers", not worker.is_alive() and s.standin.home and not any("plan is back" in x for x in texts("note")), texts("note"))
+    s.close()
     s = begin(True); how(claude="limit"); ask(s, "one"); stands, home = parts.now(), {k: v for k, v in parts.now().items() if k != "away"} | {r: s.standin.home[r] for r in ("brain", "thinker")}; undone, refit = [], choices.refit
     def slow(*a): parts.NOW, s.standin.home = home, None; return lambda: None, lambda: undone.append(1)
     choices.refit = slow; page = choices.Choices(Fake(session=s, push=lambda **k: None, learned=None))

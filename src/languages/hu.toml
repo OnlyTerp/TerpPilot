@@ -1025,6 +1025,7 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 "Sign in to your network" = "Jelentkezz be a hálózatodba"
 "Do that in the browser. Then I start" = "Tedd meg a böngészőben. Aztán indulok"
 "Waiting for {}" = "Várok erre: {}"
+"Start {}" = "Indítsd el ezt: {}"
 "your model" = "a modelled"
 "the one at {}" = "ami itt van: {}"
 "Could not start" = "Nem tudtam elindulni"

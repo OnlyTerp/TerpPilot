@@ -20,6 +20,8 @@ import undo
 
 AGE = 120                       # seconds. After that "shorter" is a word again
 LOST = "I cannot find my text there any more"
+NOTHING, NONE_SUCH, SAME = "Say what to change", "There is no such version", "That is the one that stands there"
+UNDONE = LOST, NOTHING, NONE_SUCH, SAME          # nothing came of it, so perhaps it was no order at all
 LEAD = r"(?:(?:no|nah|nope|hmm|okay|ok|yes|yeah|good|great|nice|now|and|but|please|actually|also|then|can you|could you|just|hey) )*"
 AGAIN = re.compile(r"(?:(?:try|do|say|write|rewrite|phrase) (?:it |that |this )?(?:again|once more|one more time|differently|another way)|try (?:something else|another one|another version|once more|one more)|(?:give me |show me |make |i want |try )?(?:another|a different|a new|one more) (?:version|try|wording|take|variant)|(?:give me |show me )(?:another|a different) one|another one|something else|not like that|redo (?:it|that)|again|once more|one more time)(?: please)?")
 WANT = r"(?:(?:go |take me |switch |change )?back to |(?:use|take|keep|give me|put back|bring back|i want|i prefer|i liked?(?= (?:the )?\w+ version)|restore|show me) )?"
@@ -97,18 +99,19 @@ def undone(s, new, old):
 
 
 # ---- what they say --------------------------------------------------------------
-def asked(said, text):
-    """"again", "former", "more" or nothing. text: what stands there."""
+SURE = re.compile(r"\b(?:version|text|original|wording|back to|differently|another way|my (?:own )?words)\b|^(?:try|redo|rewrite|phrase)\b")          # with nothing marked, "Another one." and "Keep the old one." can as well be the next sentence
+
+
+def asked(said, text, marked=True):
+    """"again", "former", "more" or nothing. text: what stands there. marked: is it marked? Else he may only be writing on."""
     import rewrite
     if tongue.code != "en":
         return None
     bare = rewrite.plain(said)
     said = re.sub(rf"^{LEAD}", "", bare + " ").strip()
     said = re.sub(r"(?: (?:please|now|thanks|thank you|for me|then))+$", "", said)
-    if AGAIN.fullmatch(said):
-        return "again"
-    if FORMER.fullmatch(said):
-        return "former"
+    if AGAIN.fullmatch(said) or FORMER.fullmatch(said):
+        return None if not marked and not SURE.search(said) else "again" if AGAIN.fullmatch(said) else "former"
     if not said or len(said.split()) > 12 or MOOD.fullmatch(said) or any(rule.fullmatch(said) for rule in asks.NEVER):
         return None
     if TOO.fullmatch(said) or plainly.COUNT.fullmatch(said):
@@ -131,7 +134,7 @@ def step(s, mark, said):
     if kind == "again" and past.dropped and past.dropped[1] and past.dropped[2].strip() == now[0].strip():          # "undo that", and then "try again": the change they took back, in other words
         now = past.dropped
     if kind == "again":
-        return (now[2], now[1], None, now[0]) if now[1] and now[2] else "Say what to change"
+        return (now[2], now[1], None, now[0]) if now[1] and now[2] else NOTHING
     import rewrite
     bare = rewrite.plain(said)
     if kind == "former":
@@ -144,7 +147,7 @@ def step(s, mark, said):
         else:                                   # their own is the first one only while there is but one other
             n = ("first", "second", "third", "fourth").index(which) + (len(made) > 2)
             to = made[n] if n < len(made) else None
-        return "There is no such version" if not to else "That is the one that stands there" if to[0] == now[0] else (now[0], said, to[0], "")
+        return NONE_SUCH if not to else SAME if to[0] == now[0] else (now[0], said, to[0], "")
     core = re.sub(rf"^{LEAD}", "", bare + " ").strip()
     if m := TOO.fullmatch(core):
         core = OTHERWISE.get(m["x"], f"less {m['x']}")
@@ -190,7 +193,7 @@ class Onward:
     wrote = property(lambda self: getattr(self.mark, "wrote", None))
 
     def order(self, said):
-        return bool(asked(said, self.text))
+        return bool(asked(said, self.text, False))
 
     def there(self):
         """Does it stand there? Nothing is touched. For an edit box that is only known once it is marked."""

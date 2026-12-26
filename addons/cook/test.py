@@ -38,7 +38,7 @@ def say(text):
 for line, by, want, left in (
         ("200 g flour", F(3, 2), "300 g flour", ""), ("1½ cups flour", F(3, 2), "2 1/4 cups flour", ""), ("1-1/2 cups flour", 2, "3 cups flour", ""), ("3/4 cup sugar", F(2, 3), "1/2 cup sugar", ""),
         ("1 cup (240 ml) milk", F(3, 2), "1 1/2 cups (360 ml) milk", ""), ("200g/7oz plain flour", 2, "400g/14oz plain flour", ""), ("2 x 400g tins tomatoes", F(3, 2), "3 x 400g tins tomatoes", ""),
-        ("1 (14 oz) can beans", 2, "2 (14 oz) can beans", ""), ("1 can (400 g) beans", 2, "2 cans (400 g) beans", ""), ("2-3 cloves garlic", 2, "4 to 6 cloves garlic", ""), ("1 to 2 tbsp oil", F(1, 2), "1/2 to 1 tbsp oil", ""),
+        ("1 (14 oz) can beans", 2, "2 (14 oz) can beans", ""), ("1 can (400 g) beans", 2, "2 cans (400 g) beans", ""), ("2 sticks (1 cup) butter", 2, "4 sticks (2 cups) butter", ""), ("2 (4 oz) sticks butter", 2, "4 (4 oz) sticks butter", ""), ("2 sticks (4 oz each) butter", 2, "4 sticks (4 oz each) butter", "rest"), ("1 stick (1/2 cup) butter", 3, "3 sticks (1 1/2 cups) butter", ""), ("2-3 cloves garlic", 2, "4 to 6 cloves garlic", ""), ("1 to 2 tbsp oil", F(1, 2), "1/2 to 1 tbsp oil", ""),
         ("Juice of 1 lemon", 2, "Juice of 2 lemons", ""), ("1 egg", F(3, 2), "1 1/2 eggs", ""), ("two large eggs", F(1, 2), "1 large eggs", ""), ("half a lemon", 2, "1 lemon", ""), ("a pinch of salt", 2, "2 pinches of salt", ""),
         ("1 cup plus 2 tbsp sugar", F(3, 2), "1 1/2 cups plus 3 tbsp sugar", ""), ("1,5 l water", 2, "3 l water", ""), ("1,000 g beef", 2, "2000 g beef", ""), ("0,125 l cream", 2, "0.25 l cream", ""), ("100 g rice", F(1, 3), "about 33 g rice", ""),
         ("1/2 tsp salt", F(1, 3), "1/6 tsp salt", ""), ("about 200 g rice", F(1, 3), "about 67 g rice", ""), ("salt to taste", 2, "salt to taste", ""), ("2 onions (about 300 g)", 2, "4 onions (about 300 g)", "rest"),
@@ -101,7 +101,7 @@ fails("the recipe says it is for 4 to 6", "scale", people=6, serves=2)
 
 # ---- undo: only while nothing else was changed since
 back = a.way_back(dict(do="cook", act="scale"))
-assert back is None, "a look at the amounts changes nothing"
+assert back == {}, "a look at the amounts changes nothing, so \"undo that\" goes to what was done before"
 do("scale", people=6)
 back = a.way_back(dict(do="cook", act="scale"))
 assert "Took that back" in a.serve(back, None) and "For 8" in do("goods")

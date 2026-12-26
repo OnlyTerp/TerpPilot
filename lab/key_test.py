@@ -197,6 +197,22 @@ def together():
     r, said, to = run("--key", "OPENAI_API_KEY", "--model", "m1", "--yes", had=his); check("another service's key does not go to the old address", to == {("api.openai.com", "OPENAI_API_KEY")} and "address" not in r and "extra" not in r, (r, to))
     r, said, to = run("--address", "https://api.mistral.ai/v1", "--model", "m1", "--yes", had=his); check("  nor the old key to another address", ("api.mistral.ai", "WORK_KEY") not in to, (r, to))
     r, said, to = run("--key", "GROQ_API_KEY", "--model", "m1", "--yes", had='[brain]\nuse = "api"\nmaker = "anthropic"\nkey = "ANTHROPIC_API_KEY"\n'); check("  nor another one's key to Anthropic", to == {("api.groq.com", "GROQ_API_KEY")}, (r, to))
+    proxy = "https://models.company.example/v1"
+    custom = his.replace(groq, proxy)
+    for key, host in (("GROQ_API_KEY", "api.groq.com"), ("GOOGLE_API_KEY", "generativelanguage.googleapis.com"),
+                      ("OPENAI_API_KEY", "api.openai.com"), ("ANTHROPIC_API_KEY", "api.anthropic.com")):
+        r, said, to = run("--key", key, "--model", "m1", "--yes", had=custom)
+        check(f"  {key} goes only to its own service, not the previous server", to == {(host, key)} and isinstance(r, dict) and configure.host_of(configure.asked_at(r)) == host and "extra" not in r, (r, to))
+    r, said, to = run("--key", "GROQ_API_KEY", "--yes", had=custom)
+    check("  a new service without a model still never gets tried at the old address", isinstance(r, SystemExit) and "Say which model" in said and to == {("api.groq.com", "GROQ_API_KEY")}, (r, to))
+    r, said, to = run("--address", proxy, "--key", "GROQ_API_KEY", "--model", "m1", "--yes", had=custom)
+    check("  a server explicitly named with the key stays", to == {("models.company.example", "GROQ_API_KEY")} and r["address"] == proxy, (r, to))
+    r, said, to = run("--key", "GROQ_API_KEY", "--yes", had=custom.replace("WORK_KEY", "GROQ_API_KEY"))
+    check("  the same key does not move an existing setup", to == {("models.company.example", "GROQ_API_KEY")} and r["address"] == proxy, (r, to))
+    os.environ["COMPANY_MISTRAL_KEY"] = "v-COMPANY_MISTRAL_KEY"
+    r, said, to = run("--key", "COMPANY_MISTRAL_KEY", "--yes", had=custom)
+    check("  a company key with a service's name in it stays on the company's server", to == {("models.company.example", "COMPANY_MISTRAL_KEY")} and r["address"] == proxy, (r, to))
+    del os.environ["COMPANY_MISTRAL_KEY"]
     old = parts.tomllib.loads(his)["brain"]
     r, said, to = run("--model", "m1", "--yes", had=his); check("only another model: all that he set stays", r == dict(old, model="m1"), r)
     r, said, to = run("--brain", "api", "--yes", had=his); check("  the same brain once more: nothing is lost", r == old, r)

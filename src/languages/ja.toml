@@ -992,6 +992,7 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 "Sign in to your network" = "ネットワークにログインしてください"
 "Do that in the browser. Then I start" = "ブラウザで済ませてください。そのあと始めます"
 "Waiting for {}" = "{}を待っています"
+"Start {}" = "{}を起動してください"
 "your model" = "モデル"
 "the one at {}" = "{}にあるもの"
 "Could not start" = "起動できませんでした"

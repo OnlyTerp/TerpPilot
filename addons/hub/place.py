@@ -99,8 +99,10 @@ def folder(text):
 def terminal(window):
     """The folder a terminal is in, by its prompt or else its title."""
     term, title = getattr(window, "term", None), str(getattr(window, "title", "") or "")
-    lines = [str(x) for x in getattr(term, "lines", None) or []][:getattr(term, "at", 0)][-1:] if term else []
-    for text in (str(getattr(term, "before", "") or ""), *lines):
+    now = str(getattr(term, "before", "") or "")
+    above = [str(x) for x in getattr(term, "lines", None) or []][:getattr(term, "at", 0)][-1:] if term and re.match(r"\s*(?:[$❯λ%>](?: |$)|$)", now) else []
+    above = [x for x in above if not re.search(r"[>$#]\s*\S", x)]        # a row with a command may be of a shell he has left behind: after "wsl" it still names the folder of Windows
+    for text in (now, *above):
         if m := re.match(rf"\s*(?:\([^()]*\) ?)*(?:PS )?({FOLDER})>", text) or re.match(r"\s*(?:\([^()]*\) ?)*\S+@\S+ (?:MINGW\w*|MSYS|UCRT\w*|CLANG\w*) ([~/][^<>:\"|?*\x00-\x1f]*?)(?: \([^()]*\))?$", text):
             return folder(m[1])
     m = re.match(rf"(?:MINGW\w*:|MSYS:)?({FOLDER})$", title)

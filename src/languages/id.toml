@@ -973,6 +973,7 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 "Sign in to your network" = "Masuk ke jaringanmu"
 "Do that in the browser. Then I start" = "Lakukan di browser. Lalu saya mulai"
 "Waiting for {}" = "Menunggu {}"
+"Start {}" = "Jalankan {}"
 "your model" = "modelmu"
 "the one at {}" = "yang di {}"
 "Could not start" = "Saya tidak bisa mulai"

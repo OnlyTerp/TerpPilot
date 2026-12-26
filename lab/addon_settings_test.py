@@ -102,6 +102,22 @@ def main():
     r = ask("use", "falls", on=True, seal=row("falls")["seal"]); check("one with a mistake in it says where, and stays off", "KeyError" in r["wrong"] and "falls" not in parts.read()["addons"]["extra"], r)
     a.session.host.failed["busy"] = "busy does not start"; check("one that is on and could not start says that it does nothing", "does nothing: busy does not start" in row("busy")["fix"], row("busy")["fix"]); a.session.host.failed.clear()
 
+    # its files change while it is on: it ends at once, and he can leave it off as well as switch the new one on
+    f = put("news"); f = HOME / "addons" / "news" / "addon.py"; f.write_text(f.read_text("utf-8") + "    def quick(self, text, window): return dict(do='news') if text == 'any news' else None\n    def around(self): return 'News is on'\n    shut = 0\n    def close(self): self.shut += 1\n", "utf-8"); first = f.read_text("utf-8")
+    def runs(): x = a.session.host.addons["news"]; return bool(x.quick("any news", None)), bool(x.around()), bool(x.PROMPT), not x.ended
+    r = ask("use", "news", on=True, seal=row("news")["seal"]); check("one that hears a sentence and tells the planner something", not r.get("wrong") and all(runs()), (r, runs())); old = a.session.host.addons["news"].real
+    f.write_text(first + "# another\n", "utf-8"); t = row("news"); check("its files changed: once the page has seen it, it hears nothing, tells nothing and is closed", not any(runs()) and old.shut == 1 and t["changed"] and not t["on"], (runs(), old.shut, t["fix"]))
+    check("  and the planner gets a clean memory", a.session.goals >= 24, a.session.goals)
+    f.write_text(first, "utf-8"); t = row("news"); check("  with its old files back it does not begin again by itself, and the page does not say that it is on", not any(runs()) and t["changed"] and not t["on"] and "while it was on" in t["fix"], t["fix"])
+    r = ask("use", "news", on=True, seal=row("news")["seal"]); check("  switched on again, it runs", not r.get("wrong") and all(runs()) and not row("news")["changed"], (r, runs()))
+    f.write_text(first + "# another\n", "utf-8"); r, new = "", a.session.host.addons["news"].real
+    try: a.session.host.addons["news"].serve(dict(do="news"), None)
+    except RuntimeError as e: r = str(e)
+    check("asked for something first: the same, and it says why", "changed while it was on" in r and not any(runs()), (r, runs()))
+    r = ask("use", "news", on=False); check("left off: it is out of the file and not among what runs, so that share.py can take it away", not r.get("wrong") and "news" not in parts.read()["addons"].get("extra", []) and "news" not in a.session.host.addons and not row("news")["changed"] and not row("news")["fix"], (r, file()))
+    check("  and it was closed once each time, not twice", (old.shut, new.shut) == (1, 1), (old.shut, new.shut))
+    r = ask("use", "news", on=True, seal=row("news")["seal"]); check("  and the new one can be switched on after that", not r.get("wrong") and all(runs()), r); ask("use", "news", on=False)
+
     # what somebody wrote into the file
     write('# mine\n[addons]\nextra = []\n\n[options.tea]  # his\n# strong\nmilk = "soy"\ncups = 5\nsugar = 1\n\n[options.busy]\ncups = 3   # three\n'); a.session.host.addons = {}; a.page = choices.Choices(a); t = row("tea")
     check("a mistake in the file: said, and the fields hold what can be", "sugar" in t["wrong"] and [o["now"] for o in t["options"] if o["id"] in ("cups", "milk")] == ["5", ""], t)
@@ -110,6 +126,7 @@ def main():
     write('options.tea = {cups = 5}\n'); a.page = choices.Choices(a); ask("set", "tea", options=dict(loud=True)); check("written in another way, it is still right", tomllib.loads(file())["options"] == dict(tea=dict(cups=5, loud=True)), file())
     # the page
     html = (Path(ROOT) / "ui" / "panel.html").read_text("utf-8"); check("the page has a field for every kind there is, and sends what was set", all(f"o.kind==='{k}'" in html for k in ("yes", "one", "some", "many", "number")) and "do:'set',what:'addons'" in html)
+    check("one that changed has a button to leave it off, which sends off", "x.changed&&!ask&&keyed(btn('Leave it off',()=>use(false))" in html and "x.changed?use(false):draw()" in html)
     check("and switching one on still takes a second press", "if(on&&!ask){sure=x.id;draw()" in html and "seal:x.seal" in html)
 
 

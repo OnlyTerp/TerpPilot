@@ -2,10 +2,10 @@
 
 Everything here is done and then read back by this program, so "done" is a fact and not a guess.
 """
+import collections
 import concurrent.futures
 import contextlib
 import ctypes
-import itertools
 import json
 import os
 import queue
@@ -216,7 +216,22 @@ class Player:
                     self.silent = time.monotonic()
                     raise Trouble(self.RULE if getattr(e, "winerror", None) in stage.RULED else "Windows' media controls did not answer")
                 self.lines = lines = queue.Queue()
-                threading.Thread(target=lambda out=self.p.stdout: [lines.put(x) for x in itertools.chain(iter(out.readline, b""), [None])], daemon=True).start()          # None: it has ended, and nobody has to wait for it
+                self.wrong = wrong = collections.deque(maxlen=60)
+
+                def answers(out):
+                    try:
+                        for x in iter(out.readline, b""):
+                            lines.put(x)
+                    finally:
+                        lines.put(None)          # the helper has ended
+
+                def errors(err):
+                    # Drain concurrently so a full pipe cannot stop the helper. Bound even a single long line.
+                    wrong.extend(iter(lambda: err.readline(4096), b""))
+
+                threading.Thread(target=answers, args=(self.p.stdout,), daemon=True).start()
+                self.reads = threading.Thread(target=errors, args=(self.p.stderr,), daemon=True)
+                self.reads.start()
                 wait += 8
             try:
                 self.p.stdin.write(what.encode() + b"\n")
@@ -226,7 +241,9 @@ class Player:
                 p, self.p = self.p, None
                 p.kill()                        # it can take a moment to be gone, and must not get the next order
                 self.silent = time.monotonic()
-                raise Trouble(self.RULE if REFUSED.search(b"".join(p.stderr.read().split())) else "Windows' media controls did not answer")
+                self.reads.join(2)
+                message = b"".join(list(self.wrong))
+                raise Trouble(self.RULE if REFUSED.search(b"".join(message.split())) else "Windows' media controls did not answer")
             if what != "forget":                # that one never gets as far as Windows
                 self.silent = time.monotonic() if r.get("why") == "no answer" else None
         if not r.pop("ok"):
@@ -539,6 +556,7 @@ class Timers:
     def __init__(self, path, ring, bell=None, waits=False):
         self.path, self.ring, self.bell, self.lock, self.up = Path(path), ring, bell, threading.RLock(), time.time()
         self.list, self.closed, self.changed, self.trouble = [], False, lambda: None, None          # trouble: what he should know about the last change
+        self.mentioned = {}                     # "add five seconds" can refer only to a timer just set, asked about or changed
         self.paused = []                        # these stand still, each with the seconds it has left. Not in the list, so nothing here and nothing at Windows rings for them
         self.listed = {}                        # by the name of a line: under which moments Windows has it, each with its day, see when.days_of
         self.waits, self.ringing = waits, []        # waits: what has rung stays in ringing, and in the file, until he answers it
@@ -632,11 +650,17 @@ class Timers:
         import privacy                          # here, because it needs this file
         return privacy.sure(str(what))
 
+    def mention(self, rows):
+        until = time.monotonic() + 60
+        self.mentioned = {self.name(t): until for t in rows if not t.get("kind") and not when.often(t)}
+
     def add(self, seconds, what, kind=None):
         seconds = float(seconds)
         if not 1 <= seconds <= 30 * 86400:
             raise Trouble("that is not a time I can set")
-        return self.again(dict(at=time.time() + seconds, long=round(seconds), what=self.bare(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
+        new = self.again(dict(at=time.time() + seconds, long=round(seconds), what=self.bare(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
+        self.mention([new])
+        return new
 
     def set(self, step):
         """At a time on the clock, once or again and again, see when.py. The same one twice is still one."""
@@ -722,6 +746,7 @@ class Timers:
     def said(self, some=None):
         """How long is left, for the ear."""
         rows = sorted(self.all if some is None else some, key=lambda t: ("left" in t, t["at"]))
+        self.mention(rows)
         name = lambda t: f"The reminder {t['what']}" if t["what"].startswith("to ") else f"The {t['what'].lower()}" if t["what"] in ("Timer", "Alarm", "Reminder") else t["what"][:1].upper() + t["what"][1:]
         return ". ".join(f"{name(t)} is paused, with {lasting(t['left'])} left" if "left" in t else f"{name(t)} rings in {lasting(t['at'] - time.time())}, at {clock(t['at'])}" + self.often(t) for t in rows) + "." if rows else "No timer is running."
 

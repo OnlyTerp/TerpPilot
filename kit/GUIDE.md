@@ -162,7 +162,7 @@ If all you want is a page, a search or a shortcut of an app by name, that is no 
 | `quick(text, window)` | the user's words, also without `words` in `may`. A step when you are certain, else `None`. See [below](#quick) |
 | `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows, 120 letters at most: "Rolled the dice" |
-| `way_back(step)` | for "undo that", asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, `{}` when it only looked at something, so that "undo that" goes to what was done before it, or `None` when it cannot or you are not sure. That step comes to `serve` like any other. Let `mark` say which change is meant, and raise an error when something else has changed since. Not for what you did with `host.step`: TerpPilot [takes that back itself](#windows) |
+| `way_back(step)` | for "undo that", asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, `{}` when it changed nothing, because it only looked or the user said no, so that "undo that" goes to what was done before it, or `None` when it changed something and cannot take it back, or you are not sure. Without `way_back` all counts as `None`, and then "undo that" stops at a mere look: so an add-on that only looks things up needs one line, `return {}`. That step comes to `serve` like any other. Let `mark` say which change is meant, and raise an error when something else has changed since. For what you did with `host.step` give `{}`: TerpPilot [takes that back itself](#windows) |
 | `around()` | one line the planner should know right now, 300 letters at most, or `""`. It comes with every request, so keep it empty unless it matters |
 | `stop()` | the user said stop, to you or to anything else that is going on. End what happens in front of them. Something they started for later, such as a timer, goes on: then leave `stop` out |
 | `busy()` | is it working on something by itself, long after `serve` came back? Then "stop" ends that when nothing else is going on. With a job on the PC running, "stop" ends the job and leaves this alone; "stop, everybody" ends both |
@@ -220,7 +220,7 @@ What it gets is cleaned up, and that can cost you something:
 |---|---|
 | (always) | `host.approve(what, item)`, `host.log(kind, ...)`, `host.data` and `host.keep` ([its own files](#files-of-its-own)), `host.here` (where its code lies, a text), `host.name`, `host.options` ([what the user set](#what-the-user-can-set)) |
 | `windows` | the `window` in `serve` and `quick`, `host.desktop`, `host.screens()`, and `host.step(step, window)` |
-| `words` | `host.said`, what the user said last, and `host.talk()`, who said what lately |
+| `words` | `host.order` for the current request, `host.said` for the user's words including earlier requests, and `host.talk()` for who said what lately |
 | `speak` | `host.say(text)`; `host.know(text)`, something for the live voice to know and not to say; `host.live`, is a call open; `host.waiting`, is a question open. See [below](#speaking-up) |
 | `show` | `host.push(t="NAME", ...)` with the add-on's own name and no other, `host.shell(...)`, `host.draw` |
 | `brain` | `host.brain("fast")` and `host.brain("deep")`, each with `.ask(text)["text"]`. It uses the user's plan. Each is a conversation of your own: it knows what you asked before and nothing else |
@@ -262,7 +262,7 @@ To press or type, use `self.host.step({"do":"click","id":5}, window)` with a win
 - **The steps are the planner's:** `{"do":"click","id":5}`, `{"do":"set","id":8,"value":"text"}` for a field or a drop-down, `{"do":"key","keys":"ctrl+s"}`, `{"do":"menu","path":["File","Save"]}`.
 - **`host.step` gives nothing back**, and no error does not mean that it took. Read the window again and look, for a second or so, because windows can be slow.
 - **The numbers of the rows change** when the window does. Find the row again by its role and label before each step.
-- **Undo comes by itself.** "Undo that" puts back each press and each text, except what somebody changed since. So give no `way_back` for these: both together turn everything twice. The practice host has no undo, so a test cannot show you that.
+- **Undo comes by itself.** "Undo that" puts back each press and each text, except what somebody changed since. So `way_back` gives `{}` for these: a step to take them back as well would turn everything twice. The practice host has no undo, so a test cannot show you that.
 - **A no from the user is a `PermissionError`.** Let it through: a wide `except Exception` around `host.step` would press on after a no.
 
 ### Speaking up

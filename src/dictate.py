@@ -1385,7 +1385,7 @@ class Dictation:
                 self.remember()                 # "Explain that we are closed." can also be meant for the page: "paste what I said" has it then. "Make it more formal" is not kept: it would push out what he dictated before
             said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, spelling.real(signs.bare(self.text)))) or ("", "")
             if self.on:
-                if said[0] == onward.LOST:      # perhaps it was no order at all, so "paste what I said" still has it
+                if said[0] == onward.LOST or not self.mark and said[0] in onward.UNDONE:          # perhaps it was no order at all, so "paste what I said" still has it
                     self.remember(True)
                 self.on = False
                 self.s.dictated(*said)

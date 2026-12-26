@@ -31,7 +31,7 @@ ONWARD = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just) ){0,4}(?:send|
 AND_THEN = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just|maybe|quickly) ){0,4}(?!(?:the|a|an|my|then)\b)[\w']+ (?:it|them|me|us|one|the|a|an|my|that|this|these|both|all|two)\b|"          # by its shape, for the verbs that nobody listed
                       r"\band (?:i'll|i'm|if|we|maybe|quickly|report|bring|pull|get|look|scroll|work out|take|count|rank) \w")
 # He takes it back, says when or how, or tells what became of it
-BACK = re.compile(r"(?<=\w )(?:no (?:wait|not|don't|i)|wait (?:no|not|that)|actually|never ?mind|scratch that|cancel (?:it|that)|forget (?:it|that)|i (?:mean|meant)|or (?:rather|no)|make that|hold on|sorry|instead|but|because|unless|while (?:i|you|we)|if|so (?:i|we|that|you)|as soon as|"
+BACK = re.compile(r"(?<=\w )(?:no (?:wait|not|don't|i)|wait (?:no|not|that)|actually|never ?mind|scratch that|cancel (?:it|that)|forget (?:it|that)|i (?:mean|meant)|or (?:rather|no)|make that|hold on|sorry|instead|after (?:lunch|dinner|breakfast|work|school)$|before (?:lunch|dinner|bed|work|school)$|but|because|unless|while (?:i|you|we)|if|so (?:i|we|that|you)|as soon as|"
                   r"(?:when(?:ever)?|once|before|after) (?:i|i'm|you|we|the|it|he|she|that)|every (?:morning|evening|night|day|week|month|hour|\w+day)|at (?:\d+$|\d.*(?:am|pm|a m|p m|o'clock)|noon|midnight)|in (?:\w+ ){1,2}(?:minutes?|hours?|seconds?)|later|tonight|tomorrow|yesterday|"
                   r"(?:from|since|next|last) (?:last|this|week|month|\w+day)|in (?:a|the|another) (?:\w+ )?(?:background|window|tab)|without opening|sorted by|using the|(?:he|she|they) (?:said|says|told|wanted)|(?:didn't|doesn't|did not|isn't|won't) work|is (?:what|broken|terrible|a))\b")
 # He points at a thing in place of naming it
@@ -221,10 +221,12 @@ class Book:
                 return hit
         return None
 
-    def find(self, text):
-        """Which search, and for what. Nothing when the sentence goes on after it, or tells a thing instead of naming it."""
+    def find(self, text, names=()):
+        """Which search, and for what. Nothing when the sentence goes on after it, or tells a thing instead of naming it. names: what he put in quotation marks, which is a name whatever it says."""
         hit = self.sought(text)
         what = hit and hit[2]
+        if hit and what in names:
+            return hit
         if not hit or any(x.search(what) for x in (ONWARD, AND_THEN, BACK, POINTS, ABOUT_US)) or NO_NAME.fullmatch(what) or words.QUESTION.match(what) and not re.match(r"how to |(?:could|does|did|would|should|will|can) not ", what) or len(what.split()) > 12 or words.trails(what) or words.more_to_do(text):
             return None
         return hit
@@ -274,6 +276,8 @@ def filled(url, said):
     """His words in the address: a space is %20 in its path and + behind the question mark."""
     if '%22{}%22' in url:                       # the site wants them in quotation marks, and one of his would end them
         said = said.replace('"', " ")
+    if "?" not in url.partition("{}")[0]:       # a part of the path is a name, such as a ticker or a word, and no search that knows quotation marks
+        said = said.replace('"', "")
     return url.replace("{}", quote(said, safe="") if "?" not in url.partition("{}")[0] else quote_plus(said))
 
 
@@ -319,12 +323,13 @@ class Appbook:
 
     def quick(self, text, window):
         t = reflex.plain(text)
-        if not reflex.home_of(t) and (hit := self.book.place(t)) and not self.runs(hit[0], window) and (url := self.address(*hit, window)):
+        if not reflex.home_of(t) and (hit := self.book.place(t)) and (re.search(r"\bweb\b", t) or not self.runs(hit[0], window)) and (url := self.address(*hit, window)):
             return Sure(do="appbook", go=url, told=f"Opened {hit[0]['name']}: {hit[1]['say'][0]}", more=True)
-        if hit := self.book.find(t):
+        his = str(getattr(self.host, "asked", "") or "")
+        names = {spoken(x) for x in re.findall(r'["\u201c]([^"\u201c\u201d]+)["\u201d]', his)}
+        if hit := self.book.find(t, names):
             app, x, said = hit
-            his = str(getattr(self.host, "asked", "") or "")
-            if (m := re.search(r"(?:[;!?]|(?<!\bSt)(?<!\bDr)(?<!\bMr)(?<!\bMrs)(?<!\bvs)(?<!\b\w)\.|,(?!\s+(?:and |the )?(?!I\b)[A-Z0-9]))\s+(\S.*)$", his)) and len(words.clean(his[:m.start()])) > 2 and not reflex.END.fullmatch(" " + spoken(m[1])):
+            if said not in names and (m := re.search(r"(?:[;!?]|(?<!\bSt)(?<!\bDr)(?<!\bMr)(?<!\bMrs)(?<!\bvs)(?<!\b\w)\.|,(?!\s+(?:and |the )?(?!I\b)[A-Z0-9]))\s+(\S.*)$", his)) and len(words.clean(his[:m.start()])) > 2 and not reflex.END.fullmatch(" " + spoken(m[1])):
                 return None                     # something follows, and the plain words have lost the comma in front of it
             if not (url := self.address(app, x, window)):
                 return None
@@ -341,8 +346,16 @@ class Appbook:
         return target(x, here) if here.startswith("https://") and any(on(here, s) for s in app["site"]) else None
 
     def runs(self, app, window):
-        """Is the program itself in front? Then "open my Spotify queue" means the one in there, and not a page."""
-        return window is not None and getattr(window, "app", "").casefold() in app.get("exe", ())
+        """Is the program itself open, in front or behind? Then "open my Spotify queue" means the one in there, and not a page where he may not even be signed in."""
+        exe = app.get("exe", ())
+        return bool(exe) and (window is not None and getattr(window, "app", "").casefold() in exe or not self.programs().isdisjoint(exe))
+
+    @staticmethod
+    def programs():
+        """The programs that have a window open."""
+        import native
+        import privacy
+        return {privacy.program(pid).casefold() for _, pid, _ in native.titles()}
 
     def as_said(self, said):
         """"Memory leak in C++" as he wrote it: the plain words have lost the signs."""
@@ -353,7 +366,8 @@ class Appbook:
             for j in range(i + 1, len(his) + 1):
                 if spoken(words.pluses(" ".join(his[i:j]))) == said:
                     man = " ".join(his[j:]).strip(" .!?") if his[j - 1][-1:].isalnum() else ""
-                    return " ".join(his[i:j]).strip(" .,!?;:\"") + (" " + man if man in ("man", "Man", "Now", "Please", "Too", "There", "If You Can") else "")        # Iron Man: at the end it counts as a manner of speaking
+                    kept = " ".join(his[i:j]).strip(" .,!?;:")
+                    return (kept if kept.count('"') % 2 == 0 else kept.strip('"')) + (" " + man if man in ("man", "Man", "Now", "Please", "Too", "There", "If You Can") else "")        # Iron Man: at the end it counts as a manner of speaking
         return said
 
     def around(self):
@@ -383,7 +397,7 @@ class Appbook:
             to = account(step["go"], here)
             if was and here != to:
                 was = (*was[:2], "")            # another search is another page, though only the words behind the question mark changed
-            same = urlsplit(here).hostname == urlsplit(step["go"]).hostname      # Maps does not take the place of a document, though both are Google's
+            same = urlsplit(here).hostname == urlsplit(to).hostname      # Maps does not take the place of a document, though both are Google's
             pilot.window = desktop.go(to, False, window if same else None)
             undo.went(pilot, desktop, was)
             return None

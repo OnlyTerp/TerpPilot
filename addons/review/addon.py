@@ -102,7 +102,12 @@ class Addon:
                 return self.git.top(os.path.expanduser(said))
             return self.one(said, self.find.named(said, self.known), True)
         title, app, term = (str(window.title or ""), str(window.app or ""), getattr(window, "term", None)) if window else ("", "", None)
-        lines = [str(getattr(term, "before", "") or ""), *reversed([str(x) for x in (getattr(term, "lines", None) or [])][-200:])] if term else []
+        rows = [str(x) for x in (getattr(term, "lines", None) or [])]
+        rows = rows[:getattr(term, "at", len(rows)) + 1]
+        now = str(getattr(term, "before", "") or "") or (rows[-1] if rows else "")
+        lines = [now] if term else []           # only the prompt that waits now. One further up may be of a shell he has left behind: after "wsl" it still names the folder of Windows
+        if re.match(r"\s*[$❯λ%>](?: |$)", now):
+            lines += [x for x in reversed(rows[-3:-1]) if not re.search(r"[>$#]\s*\S", x)]
         for text in [*lines, title]:
             for path in paths(text[:1000]):
                 path = path if os.path.isdir(path) else os.path.dirname(path)

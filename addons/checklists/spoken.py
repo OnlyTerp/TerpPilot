@@ -16,10 +16,10 @@ START = re.compile(rf"(?:start|begin|run|do|go through|run through|go on with|co
 LISTS = re.compile(r"(?:what|which) checklists (?:do i have|are there|have i got)|what are my checklists|(?:show|read|tell)(?: me)? (?:all )?my checklists", re.I)
 LEFT = re.compile(rf"what(?:'s| is) (?:still )?(?:left|missing|open)(?: on {WHOSE}(?:(?P<name>.+?) )?(?:check)?list)?", re.I)
 OF_IT = r"(?: (?:the|this|my) checklist)"
-# Only while one is being gone through. "Next", "skip", "got it" and "I'm done" are not here: they are for the music, for nobody, or they mean the whole of it
+# Only while one is being gone through. "Next", "skip", "skip this", "got it" and "I'm done" are not here: they are for the music, for nobody, or they mean the whole of it
 SAYS = [(act, re.compile(x, re.I)) for act, x in (
     ("done", r"done|(?:that|this|it)(?:'s| is| one is| one's) (?:done|packed|ticked|checked)|(?:check|checked|packed)|(?:tick|check) (?:it|that|this|that one|this one)(?: off)?|(?:tick|check) off (?:that|this)(?: one)?"),
-    ("skip", r"(?:skip|leave) (?:it|that|this|that one|this one)(?: for (?:now|later))?|(?:that one |this one )?later"),
+    ("skip", r"(?:skip|leave) (?:the|this|that) item(?: for (?:now|later))?|leave (?:it|that|this)(?: one)? for now|(?:skip|leave) (?:it|that|this)(?: one)? for later|(?:that one |this one )?later"),
     ("back", r"(?:untick|uncheck) (?:it|that|that one|the last one)|(?:that|the last) one (?:is not|isn't|was not|wasn't) done"),
     ("over", rf"(?:start|begin){OF_IT} (?:over|again|from the (?:start|beginning))|(?:reset|untick){OF_IT}"),
     ("end", rf"(?:stop|end|leave|pause|put away|close){OF_IT}"))]

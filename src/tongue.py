@@ -599,6 +599,8 @@ def amiss(text, mark):
 
 def spare(name):
     """A label without the words of [xx.presses] spares: "Unblock", "Sent items", "Payment methods" have a word in them that is held, and do nothing of the kind."""
+    if name.isspace():
+        return name
     return "" if WHOLE and plain(name) in WHOLE else SPARES.sub(lambda m: " " * len(m[0]), name) if SPARES else name
 
 

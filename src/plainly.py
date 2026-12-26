@@ -206,7 +206,7 @@ WAYS = [(re.compile(rule), way) for rule, way in (
     (rf"(?:(?:make|turn|put|change|convert|format) {THIS} (?:(?:in|into|to|as) )?)?(?:a |an )?(?:bullet(?:ed|ted)?(?: point)? list|bullets|bullet points|list with bullets)|(?:add|put) bullets(?: (?:to|in front of|before) (?:{THIS}|(?:the|every|each) lines?))?|bullet {THIS}", lambda t: pointed(t, "- ")),
     (rf"(?:(?:make|turn|put|change|convert|format) {THIS} (?:(?:in|into|to|as) )?)?(?:a |an )?(?:numbered list|list with numbers)", lambda t: pointed(t, "")),
     (r"(?:number|add numbers to|add line numbers to|put numbers (?:in front of|before|on)) (?:the|these|those|all|all the|my|every|each) (?:lines?|items|points|rows)|add line numbers", numbered),
-    (rf"{OUT} (?:blank|empty) lines?(?: .{{0,30}})?", lambda t: "\n".join(x for x in t.split("\n") if x.strip())),
+    (rf"(?:{OUT} (?:blank|empty) lines|(?=.*\b(?:any|every) (?:blank|empty) line){OUT} (?:blank|empty) line)(?: (?:in|from|out of|of) {THIS}| between (?:(?:the|these|all|all the) )?(?:lines|paragraphs|items|points|sentences|them))?", lambda t: "\n".join(x for x in t.split("\n") if x.strip())),
     (rf"{OUT} (?:line ?breaks|new ?lines)|(?:join|merge) (?:the |these |those |all |all the )?lines(?: (?:together|into one(?: line)?))?|(?:make|put|join) {THIS} (?:all )?(?:(?:in|on|into|onto) )?(?:one|a single) line", joined),
     (rf"{OUT} (?:emojis?|emoticons|smileys)(?: (?:from|in|out of) {THIS})?", bare),
     (rf"(?:{SET}|use )?(?:straight|plain|dumb) quotes|(?:straighten|unsmart) (?:the |all |all the )?quotes|(?:{OUT}|replace) (?:the )?(?:curly|smart) quotes(?: with straight (?:ones|quotes))?", straight),

@@ -980,6 +980,7 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 "Sign in to your network" = "Kirjaudu verkkoosi"
 "Do that in the browser. Then I start" = "Tee se selaimessa. Sitten käynnistyn"
 "Waiting for {}" = "Odotan: {}"
+"Start {}" = "Käynnistä {}"
 "your model" = "mallisi"
 "the one at {}" = "osoitteessa {}"
 "Could not start" = "En voinut käynnistyä"

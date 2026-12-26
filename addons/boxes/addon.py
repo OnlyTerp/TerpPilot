@@ -133,6 +133,10 @@ class Addon:
         m = window is not None and SPOKEN.fullmatch(text)
         return dict(do="boxes", to="on" if m["on"] else "off") if m else None
 
+    def way_back(self, step):
+        """TerpPilot puts back the presses itself, and nothing else was changed here."""
+        return {}
+
     def told(self, step):
         return "Ticked the boxes" if str(step.get("to")).casefold() in ("on", "true") else "Cleared the boxes"
 

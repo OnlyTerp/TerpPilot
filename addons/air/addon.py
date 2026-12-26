@@ -132,5 +132,9 @@ class Addon:
         step = dict(do="air", what=what, when=(m["day"] or "today").lower().replace("right ", ""), more=True)      # "in Paris" or "tomorrow" can follow
         return dict(step, place=m["place"]) if m["place"] else step
 
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
+
     def told(self, step):
         return {"uv": "Looked up the UV index", "pollen": "Looked up the pollen"}.get(step.get("what"), "Looked up the air quality")

@@ -313,7 +313,8 @@ class Addon:
 
     # ---- for TerpPilot --------------------------------------------------------
     def way_back(self, step):
-        return dict(do="care", act="undo", mark=self.did) if self.did else None
+        """The change this one made. {} when it made none, so that "undo that" goes to what was done before it."""
+        return dict(do="care", act="undo", mark=self.did) if self.did else None if step.get("act") == "undo" else {}
 
     def quick(self, text, window):
         step = spoken.step(text, self.known)

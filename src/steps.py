@@ -342,7 +342,6 @@ def inside(raw, last=False):
     if end is not None and end == len(raw) - 1 and not last and OPENS.search(raw[-10:-1]):
         raw, end = raw[:-1], None                           # it can also open a word inside: the next letter tells
     body, end = raw[:end], None if end is None else end + 1
-    behind = raw[len(raw) if end is None else end - 1:]
     lines = body.split("\n")                                # a forgotten quote: the text is over where the next step begins
     for n in range(1, len(lines)):
         if n == len(lines) - 1 and end is None and not last:
@@ -351,7 +350,8 @@ def inside(raw, last=False):
             body = "\n".join(lines[:n])
             end = len(body)
             break
-        elif lines[n].strip() == "{" and not "".join(lines[n + 1:]).strip():         # the bracket of an object over several lines, if a name stands behind it
+        elif lines[n].strip() == "{":                       # the first key may look like a quoted word inside the text to quoted()
+            behind = raw[len("\n".join(lines[:n + 1])):].lstrip()
             named = re.match(r'"\w+"\s*:', behind)
             if named or not last and re.fullmatch(r'(?:"(?:\w+(?:"\s*)?)?)?', behind):     # or can still come
                 body = "\n".join(lines[:n])

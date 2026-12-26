@@ -1153,6 +1153,7 @@ over = ["(testi|sınavı) bitir", "başka soru yok", "yeter bu kadar soru"]
 "Sign in to your network" = "Ağında oturum aç"
 "Do that in the browser. Then I start" = "Bunu tarayıcıda yap. Sonra başlarım"
 "Waiting for {}" = "Bekliyorum: {}"
+"Start {}" = "{} uygulamasını başlat"
 "your model" = "modelin"
 "the one at {}" = "{} adresindeki"
 "Could not start" = "Başlayamadım"

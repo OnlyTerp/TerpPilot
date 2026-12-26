@@ -1900,7 +1900,7 @@ class Page(Window):
             if near:                            # every spot of it is something else's
                 if knobs.clear_view(self, *near) and self.lands(box, *near) is True and self.owns(r, box):       # a bubble that the pointer had brought up
                     return near
-                if clear and self.middle(y):    # it may only float there
+                if clear and self.middle(y, r["el"]):    # it may only float there
                     return self.reach(r, False)
                 self.lands(box, *near)
                 what = next((said for h in self.hits if (said := (h.accName(0) or "").strip()) and said != r["label"].strip()), "")

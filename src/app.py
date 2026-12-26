@@ -2491,7 +2491,7 @@ class Session:
     def watch_escape(self):
         """On a thread of its own: whatever else hangs, a voice service without a network or a window that does not answer, this key works."""
         while True:
-            time.sleep(.025)
+            time.sleep(.025 if self.state == "live" else .05)
             try:
                 self.escape()
             except Exception as e:
@@ -4763,15 +4763,19 @@ def main(server=None, data=DATA, more=(), ready=None):
     server, test = server or Server(test=False), server is not None
     if not test:                            # a test has a hook of its own
         server.watch_threads()
-    try:                                    # it may be running at another port than the usual one, which is free again by now
-        noted = int((data / "port").read_text("utf-8"))
-        if noted in SPARE and (hwnd := find_window()) and another(noted):
-            stage.wake(noted, data / "shell.json")          # the windows woken above knocked at the usual port, where nobody is
-            stage.rest()
-            front(hwnd)
-            return
-    except (OSError, ValueError):
-        pass
+    def shown():
+        """It may be running at another port than the usual one, which is free again by now."""
+        with contextlib.suppress(OSError, ValueError):
+            noted = int((data / "port").read_text("utf-8"))
+            if noted in SPARE and (hwnd := find_window()) and another(noted) and not elsewhere(noted):
+                stage.wake(noted, data / "shell.json")
+                stage.rest()
+                front(hwnd)
+                return True
+        return False
+
+    if shown():
+        return
     end, spare = time.time() + 12, list(SPARE)
     while True:
         try:
@@ -4797,7 +4801,13 @@ def main(server=None, data=DATA, more=(), ready=None):
                 time.sleep(.25)
                 continue
             server.port, end = spare.pop(0), time.time() + 12
-    taken(data)                             # from here on others see that this folder is in use
+    end = time.monotonic() + 12
+    while taken(data):                      # a free port does not mean the data folder is free
+        if shown():
+            return
+        if time.monotonic() >= end:
+            raise Settled(SHARED)
+        time.sleep(.25)
     native.ahead()
     server.ahead()
     data.mkdir(parents=True, exist_ok=True)
@@ -4823,7 +4833,7 @@ def main(server=None, data=DATA, more=(), ready=None):
         return p
     window = server.program = up()
     server.shelled = window is not None
-    window = window or edge(server.url, data / "window")
+    window, starting = window or edge(server.url, data / "window"), None
     try:
         end, hwnd = time.time() + 60, None      # the first time after the PC was switched on it comes from a hard disk, past a virus scanner. One that ended is not waited for
         if server.shelled:
@@ -4865,13 +4875,17 @@ def main(server=None, data=DATA, more=(), ready=None):
         def begin():
             try:
                 server.prepare(window.pid)
+                if server.closed.is_set():
+                    return
                 pc.player.glance(0)             # it takes a second to wake up, so now and not with his first request
                 if ready:
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.failed(e, begin)
         server.push(t="key", **keys, far=afar)        # before all else: while it still waits for a sign-in or a key, the bar names the keys that get him there
-        begin()
+        # Sign-in can take hours. Watch the window meanwhile so a crash does not strand the prompt.
+        starting = threading.Thread(target=begin, daemon=True)
+        starting.start()
         full, due = None, 0
         while (window.poll() is None or server.shelled and fell(window) and not server.left) and not server.closed.is_set():
             if window.poll() is not None:
@@ -4896,6 +4910,9 @@ def main(server=None, data=DATA, more=(), ready=None):
             if hwnd:
                 stay_on_top(hwnd)
     finally:
+        if starting:
+            server.closed.set()
+            starting.join(2 if sys.exc_info()[0] else 5)      # do not block a relaunch on a model still loading
         if server.phones:
             with contextlib.suppress(Exception):
                 server.desk.close()                         # or a question about a new phone keeps this process alive

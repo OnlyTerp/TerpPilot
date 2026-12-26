@@ -308,7 +308,8 @@ class Addon:
         return f"Taken back. {self.line(e)}" if before and not e["done"] else f"Taken back. The {e['thing']} is off the list."
 
     def way_back(self, step):
-        return dict(do="loans", act="undo", mark=self.last) if self.last else None
+        """The change this one made. {} when it made none, so that "undo that" goes to what was done before it."""
+        return dict(do="loans", act="undo", mark=self.last) if self.last else None if plain(step.get("act")).lower() == "undo" else {}
 
     # ---- the user's own words
 

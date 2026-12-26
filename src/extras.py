@@ -38,7 +38,7 @@ PLACES = (HERE.parent / "addons", HERE.parent / "data" / "addons")       # shipp
 # What an add-on can ask for, in the words he reads, and what it gets for it.
 MAY = dict(
     windows=("read your open windows and work in them", {"desktop", "screens", "step"}),
-    words=("know what you and TerpPilot said", {"said", "talk"}),
+    words=("know what you and TerpPilot said", {"said", "order", "talk"}),
     speak=("say things out loud", {"say", "know", "live", "waiting"}),
     show=("show things in the bar and on the screen", {"push", "shell", "draw"}),
     brain=("ask your AI models, which counts towards your plan", {"brain"}),
@@ -578,7 +578,7 @@ def off(lent, how=2):
 
 class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
-    OPEN, recipe = (), None                     # recipe: what it is made of when it has no Python, see recipe.py
+    OPEN, recipe, ended = (), None, False       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
 
     def __init__(self, host, folder, said=None):
         self.about = manifest(folder)
@@ -649,8 +649,25 @@ class Extra:
     def pane(self, window):
         return Glass(window, OURS, self.lent) if window is not None and "windows" in self.about["may"] else None
 
+    def still(self):
+        """Are its files the ones he switched on? If not it ends here: it hears no sentence any more and tells the planner nothing, until he switches it on again."""
+        if self.ended:
+            return False
+        try:
+            same = prints(self.folder) == self.prints
+        except Bad:                             # a link among them, or one that cannot be read
+            same = False
+        if not same:
+            self.ended, self.PROMPT = True, ""
+            if s := getattr(self.host, "s", None):
+                s.goals = max(getattr(s, "goals", 0), 99)       # the planner has read of it, and gets a clean memory after the next request
+            end = threading.Thread(target=self.end, daemon=True)
+            end.start()
+            end.is_alive() and end.join(1)       # one that hangs while it ends keeps nobody waiting
+        return not self.ended
+
     def serve(self, step, window):
-        if prints(self.folder) != self.prints:          # also a program or script beside it that it is about to start
+        if not self.still():                    # also a program or script beside it that it is about to start
             raise RuntimeError(f"The add-on {self.name} changed while it was on, so it did nothing. Switch it on again in the settings")
         if "private" in self.about["may"]:
             self.host.private()
@@ -661,7 +678,7 @@ class Extra:
 
     def quick(self, text, window):
         """It is asked while he is still talking, so one that takes too long is not asked again."""
-        if self.late > 3 or not hasattr(self.real, "quick"):
+        if self.ended or self.late > 3 or not hasattr(self.real, "quick"):
             return None
         start = time.perf_counter()
         try:
@@ -673,7 +690,7 @@ class Extra:
         return step if isinstance(step, dict) and step.get("do") in self.DO else None
 
     def around(self):
-        return fence.flat(str(self.real.around() or ""))[:300] if hasattr(self.real, "around") else ""
+        return fence.flat(str(self.real.around() or ""))[:300] if hasattr(self.real, "around") and not self.ended else ""
 
     def told(self, step):
         try:
@@ -696,7 +713,7 @@ class Extra:
 
     def is_it(self, what):
         try:
-            return bool(hasattr(self.real, what) and getattr(self.real, what)())
+            return bool(not self.ended and hasattr(self.real, what) and getattr(self.real, what)())
         except (Exception, SystemExit):         # one that cannot say is not: nothing waits for it
             return False
 
@@ -710,9 +727,13 @@ class Extra:
             return False
 
     def stop(self):
-        hasattr(self.real, "stop") and self.real.stop()
+        not self.ended and hasattr(self.real, "stop") and self.real.stop()
 
     def close(self):
+        if not self.ended:                      # else that is done already
+            self.end()
+
+    def end(self):
         off(self.lent, 1)
         self.forget()                           # first: a thread of its own that waits for an answer is free then
         try:

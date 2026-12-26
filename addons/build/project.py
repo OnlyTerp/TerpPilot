@@ -27,6 +27,7 @@ BETWEEN = re.compile(r"(?i)^(?!\s*[#;]).*\b(?:script-?shell|node-?options|yarn-?
 SETTINGS = dict(npm=(".npmrc",), pnpm=(".npmrc", "pnpm-workspace.yaml"), yarn=(".yarnrc.yml", ".yarnrc", ".npmrc"), bun=("bunfig.toml", ".npmrc"))
 STEERS = re.compile(r"-?include\b|sinclude\b|import\b|mod\b|set\s+(?:windows-)?(?:shell|script)|(?:(?:export|override|private)\s+)*(?:SHELL|\.SHELLFLAGS|\.RECIPEPREFIX|MAKEFLAGS|\.DEFAULT_GOAL)\s*[:?+!]*=|\$[({](?:eval|call|foreach|shell)\b|[^#]*=\s*\$[({]shell\b|[\w-]+\s*!=")         # lines of a Makefile or justfile that count for every target
 WATCHES = re.compile(r"--watch(?!(?:All)?[= ]false)(?:All)?(?![\w-])|\b(?:tsc|webpack|rollup|mocha|ava)\b[^&|;]*\s-c?w(?![\w-])|\b(?:run|pnpm|yarn|bun) [\w:.-]*\bwatch\b|\b(?:vitest|cargo) watch\b|\b(?:nodemon|chokidar|ptw|pytest-watch)\b")          # what never ends
+STARTS = re.compile(r"(?<![\w/.-])(npm-run-all2?|npm|npx|pnpm|yarn|bun|node(?= --run)|run-[sp]|concurrently|wireit|turbo|nx|lerna)(?![\w./-])([^&|;\n]*)")          # what starts other scripts of the project
 squash = lambda x: re.sub(r"[\W_]+", "", str(x).casefold())
 
 
@@ -89,6 +90,19 @@ def paths(text):
 REMOTE = re.compile(r"\[(?:SSH|WSL|Dev Container|Container|Codespaces)\b[^\]]*\]", re.I)
 
 
+def prompt(term):
+    """The folder in the prompt that waits for him now, or nothing. One further up may be of a shell he has left behind: after "wsl" it is still the one of Windows."""
+    rows = list(getattr(term, "lines", []))
+    rows = rows[:getattr(term, "at", len(rows)) + 1]
+    now = str(getattr(term, "before", "") or "") or (rows[-1] if rows else "")
+    there = lambda x: re.match(r"^(?:\(.{1,40}\) )?(?:PS )?((?:[A-Za-z]:[\\/]|/|~)[^>$#%❯➜]*)[>$#%❯➜](.*)$", x)
+    if m := there(now):
+        return m[1]
+    if re.match(r"\s*[$❯λ%>](?: |$)", now):      # the lower half of a prompt of two rows. The upper one has no command behind it
+        return next((m[1] for x in reversed(rows[-3:-1]) if (m := there(x)) and not m[2].strip()), None)
+    return None
+
+
 def shows(title, term=None):
     """The project that a window shows, as (folder, names that could be one). Titles are only a hint: the folder stands in the question."""
     if REMOTE.search(title):
@@ -96,8 +110,8 @@ def shows(title, term=None):
     parts = [x.strip(" ●*•") for x in re.split(r"\s+[-–—|]\s+", title)]
     lines = [title, *parts]
     if term is not None:                        # the last prompt counts, not what stood there before
-        prompts = [m[1] for x in reversed(getattr(term, "lines", [])[-80:]) if (m := re.match(r"^(?:\(.{1,40}\) )?(?:PS )?((?:[A-Za-z]:[\\/]|/|~)[^>$#%❯➜]*)[>$#%❯➜]", x))]
-        lines = prompts[:1] + lines
+        if (at := prompt(term)) is not None:
+            lines = [at] + lines
     for x in lines:
         for path in paths(x):
             if root := upwards(path):
@@ -340,7 +354,7 @@ class Looked:
             who = self.manager()
             more = self.narrowed_js(usable[key]) if kind == "test" else []
             files, lines = self.between(who)
-            body = "; ".join([*lines, f"{key}: {usable[key]}", *(f"{p + key}: {scripts[p + key]}" for p in ("pre", "post") if p + key in scripts)])
+            body = "; ".join([*lines, *self.called(key, scripts)])
             return self.make(kind, who, ["run", key, *(["--"] if more and who == "npm" else []), *more], who, body, ["package.json", *files], who)
         for want, start, args, marks in (("lint", "eslint/bin/eslint.js", ["."], ("eslint.config.*", ".eslintrc*")), ("types", "typescript/bin/tsc", ["--noEmit"], ("tsconfig.json",))):
             tool = os.path.join("node_modules", *start.split("/"))
@@ -348,6 +362,26 @@ class Looked:
                 said = start.split("/")[-1].removesuffix(".js")
                 return self.make(kind, "node", [tool, *args], said, watch=[tool, self.like(*marks)])
         return None
+
+    @staticmethod
+    def called(key, scripts):
+        """This script, and all that it starts of the others, each with what stands in it. What cannot be shown is said."""
+        out, notes, todo = {}, [], [key]
+        while todo:
+            now = todo.pop(0)
+            if now in out:
+                continue
+            out[now] = scripts[now]
+            todo += [p + now for p in ("pre", "post") if p + now in scripts]
+            for starts, rest in STARTS.findall(scripts[now]):
+                words = [w.strip("'\"").removeprefix("npm:") for w in rest.split()]
+                fits = [k for w in words for k in scripts if fnmatch.fnmatchcase(k, w) or w in ("t", "tst") and k == "test"]
+                todo += fits
+                if re.search(r"(?:^|\s)(?:-C|-w|-F|-r|--prefix|--cwd|--dir|--filter|--recursive|--workspaces?|workspaces?)(?![\w-])", rest):
+                    notes.append("it also runs a script of another folder, which I do not show")
+                elif not fits and (m := re.match(r"\s+(?:run|run-script)\s+(?:-\S+\s+)*([^\s-]\S*)", rest)) and starts != "bun":        # bun runs files that way
+                    notes.append(f"it also runs {m[1]}, which I do not show")
+        return [*(f"{k}: {v}" for k, v in out.items()), *dict.fromkeys(notes)]
 
     # ---- Python -----------------------------------------------------------
     def python(self, kind):
@@ -456,24 +490,39 @@ class Looked:
         return self.make(kind, start or "mvn", ["-B", goal, *some], "maven", f"{goal}, with what stands in maven.config: {more}" if more else "", watch=[file, ".mvn/wrapper/maven-wrapper.properties", ".mvn/jvm.config", ".mvn/maven.config", "pom.xml"], shown=file)
 
     def recipe(self, body, goal, tool):
-        """All that a Makefile or justfile says about one target: what it needs, every line it runs, and the settings that count for all."""
+        """All that a Makefile or justfile says about one target: every line it runs, the same of all it needs, and the settings that count for all."""
         if tool == "make" and re.search(r"^\s*\.RECIPEPREFIX", body, re.M):
             return body                             # its lines cannot be told apart by how they begin
-        steers, out, on = [], [], False
+        steers, blocks, at = [], [], None       # blocks: (targets, what stands behind the colon, its first row and its lines)
         for row in re.sub(r"\\\n\s*", " ", body).split("\n"):
             inner = row.startswith("\t") or tool == "just" and row.startswith(" ")
             row = row.strip()
             if not row or row.startswith("#") and not inner:
                 continue
             if inner:
-                out += [row] if on else []
+                at and at[2].append(row)
             elif STEERS.match(row):
                 steers.append(row)
             elif not re.match(r"(?:ifn?eq|ifn?def|else|endif)\b", row):       # a recipe goes on behind these
-                m = re.match(r"([^:=]+?)\s*::?(?!=)", row)
-                on = bool(m) and (goal in (m[1].split() if tool == "make" else m[1].lstrip("@").split()[:1]) or tool == "make" and any("$" in t and "%" not in t for t in m[1].split()))         # only make knows which target $(NAME) is, so it is shown
-                out += [row] if on else []
-        return "; ".join(steers + out)
+                m = re.match(r"([^:=]+?)\s*::?(?!=)(.*)", row)
+                at = (m[1].split() if tool == "make" else m[1].lstrip("@").split()[:1], m[2], [row]) if m else None
+                at and blocks.append(at)
+        fits = lambda t, want: t == want or tool == "make" and ("%" in t and "$" not in t and fnmatch.fnmatchcase(want, re.sub(r"([\[?*])", r"[\1]", t).replace("%", "*")))
+        out, todo, seen, notes = [], [goal], {goal}, []
+        while todo:                             # what it needs, and the targets that its lines call, run as well
+            now = todo.pop(0)
+            for block in blocks:
+                if block in out or not any(fits(t, now) or tool == "make" and "$" in t and "%" not in t for t in block[0]):         # only make knows which target $(NAME) is, so it is shown
+                    continue
+                out.append(block)
+                calls = [c for x in block[2][1:] for c in re.findall(r"(?:\$[({]MAKE[)}]|\bg?make\b|\bjust\b)([^;&|]*)", x)]
+                notes += ["it also runs a target of another folder, which I do not show"] * any(re.search(r"(?:^|\s)(?:-C|-f|--directory|--file|--justfile)\b", c) for c in calls)
+                notes += [f"it also needs {x}, and I do not know what that stands for" for x in re.findall(r"\$[({][^)}]*[)}]", block[1])] if tool == "make" else []
+                for want in re.findall(r"[\w./-]+", " ".join([block[1], *calls])):
+                    if want not in seen and any(fits(t, want) for b in blocks for t in b[0]):
+                        seen.add(want)
+                        todo.append(want)
+        return "; ".join([*steers, *(x for b in out for x in b[2]), *dict.fromkeys(notes)])
 
     def recipes(self, kind, name=""):
         """just and make: whatever has a target of that name."""

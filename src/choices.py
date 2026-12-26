@@ -526,8 +526,16 @@ def wanted(setup):
 
 
 def anew(h, setup):
-    """Add-ons somebody else wrote that he has just switched on again, after their files had changed."""
-    return [n for n in setup["addons"].get("extra", []) if n not in h.failed and getattr(h.addons.get(n), "prints", None) != (extras.switched(h.data) or {}).get(n)]
+    """Add-ons somebody else wrote that he has just switched on again, after their files had changed. One that ended because of that and has its old files back counts as well."""
+    kept = extras.switched(h.data) or {}
+    return [n for n in setup["addons"].get("extra", []) if n not in h.failed and (getattr(h.addons.get(n), "prints", None) != kept.get(n) or back(h.addons.get(n)))]
+
+
+def back(a):
+    try:
+        return getattr(a, "ended", False) is True and extras.prints(a.folder) == a.prints
+    except extras.Bad:
+        return False
 
 
 def refit(s, new, halt, redo=()):
@@ -861,6 +869,9 @@ class Choices:
                 news[n], seals[n] = extras.changed(self.server.data, n, now) if n in s["addons"].get("extra", []) else "", seal(now)
             except extras.Bad as e:
                 news[n], seals[n] = str(e), ""
+            runs = self.server.session and getattr(self.server.session.host, "addons", {}).get(n)
+            if isinstance(runs, extras.Extra) and not runs.still() and not news[n]:         # it ends as soon as this is seen, and does not begin again by itself when the old files are back
+                news[n] = "its files changed while it was on"
         rows = self.rows(s)
         self.server.push(t="choices", wrong=wrong, looking=self.found is None, told=parts.told(s), leaves=parts.leaves(s), doing=self.doing, tried=self.tried,
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
@@ -877,7 +888,7 @@ class Choices:
         fields, wrong = self.options(name, m, file)
         needs, wants = lacks(m)
         steps = [options.line(x, 600) for x in recipe.lines(m, self.now(name, m, file)[1])] if recipe.is_one(m) else []        # one in words: the user reads all of it before switching it on
-        return dict(id=name, name=name.replace("_", " ").capitalize(), about=options.line(m["about"], 500), on=on and not news, by=options.line(m["author"], 80), version=options.line(m["version"], 20), shipped=extras.find(name).parent == extras.PLACES[0],
+        return dict(id=name, name=name.replace("_", " ").capitalize(), about=options.line(m["about"], 500), on=on and not news, changed=bool(on and news), by=options.line(m["author"], 80), version=options.line(m["version"], 20), shipped=extras.find(name).parent == extras.PLACES[0],
                     says=says(m), steps=steps, may=extras.may(m), all="programs" in m["may"], options=fields, wrong=wrong if not failed else "", needs=needs, wants=wants, either=sum(bool({"key", "address"} & set(r)) for r in (m.get("sites") or {}).values()) > 1, seal=seal,
                     fix="" if not on else f"It is off now: {news}. If you know why, read what it may do and switch it on again" if news else f"It could not start, so it does nothing: {failed}" if failed else "")
 

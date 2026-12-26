@@ -1078,6 +1078,7 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 "Sign in to your network" = "سجل الدخول إلى شبكتك"
 "Do that in the browser. Then I start" = "افعل ذلك في المتصفح. ثم أبدأ"
 "Waiting for {}" = "أنتظر {}"
+"Start {}" = "شغّل {}"
 "your model" = "نموذجك"
 "the one at {}" = "الذي في {}"
 "Could not start" = "لم أستطع البدء"

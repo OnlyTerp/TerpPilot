@@ -40,5 +40,9 @@ class Addon:
         m = re.fullmatch(r"(?i)look up the book (\S.{0,80}?)[.?!]?", text)
         return dict(do="site", title=m[1], more=True) if m else None        # more: the title may still go on
 
+    def way_back(self, step):
+        """It only looks something up, so "undo that" is about what was done before it. One that changes something: see kit/kinds/keeps."""
+        return {}
+
     def told(self, step):
         return "Looked up a book"

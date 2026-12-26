@@ -128,7 +128,7 @@ check("stop in the middle: the rest stays, and it says how far it came", ended a
 b = tube(); r = run(b, "youtube"); b.open.pop(1); check("he closed one himself since: they are opened by their addresses, and his stays closed", undo.take(r.me, {})[0] and sorted(b.went) == [V + "1", V + "2"] and "How I left YouTube" not in [t.name for t in b.open], b.went)
 check("  in the window they were in, not in the browser that Windows would take", r.host.desktop.went == [], r.host.desktop.went)
 b = tube(); r = run(b, "youtube"); b.gone.append((1, T("Mine - YouTube", V + "9"))); ok, said = undo.take(r.me, {}); urls = [t.url for t in b.open]
-check("he opened and closed another one of the same site since: that is not taken for one of these, and all of these are back", ok and V + "1" in urls and V + "2" in urls, (said, urls))
+check("another tab came back too: he is told, without its name or address", not ok and "I left it open" in said and "Mine" not in said and V + "9" not in said and all(V + i in urls for i in "129"), (said, urls))
 b = tube(); r = run(b, "youtube"); b.open.pop(1); real, b.visit = b.visit, lambda url: (_ for _ in ()).throw(page.NoBar("the address bar did not take the address")); ok, said = undo.take(r.me, {}); b.visit = real
 check("they cannot be opened right now: it says so, and undo once more does it", not ok and "2 of the tabs" in said and undo.take(r.me, {})[0] and sorted(b.went) == [V + "1", V + "2"], (ok, said, b.went))
 b = tube(); r = run(b, "youtube"); b.open.pop(1); b.visit = lambda url: (_ for _ in ()).throw(page.Stop("the page did not load")); ok, said = undo.take(r.me, {}); check("one that does not load is told", "did not load" in said, (ok, said))

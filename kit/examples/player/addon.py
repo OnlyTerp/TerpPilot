@@ -123,6 +123,9 @@ class Addon:
             return dict(do="player", act="shuffle", on=(m[1] or m[3]) == "on", **(dict(app=app) if app else {}))
         return None
 
+    def way_back(self, step):
+        return {} if str(step.get("act") or "now") == "now" else None       # what only looks leaves "undo that" to what was done before it
+
     def told(self, step):
         act, app = step.get("act"), called(str(step["app"])) if step.get("app") else ""
         if act in DONE:

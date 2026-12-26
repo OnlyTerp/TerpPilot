@@ -126,7 +126,7 @@ def addons():
     f = put("goes", "from .part import x; return x()"); (f / "part.py").write_text("def x(): return 'one'\n", "utf-8"); got = {}; s.host.fill(got, (), setup("goes")); x = got["goes"]
     (f / "part.py").write_text("def x(): return 'two'\n", "utf-8"); w = said(lambda: x.serve(dict(do="goes"), None)); check("changed while it is on: it does nothing any more, and says why", "changed while it was on" in w and "Switch it on again" in w, w)
     w = said(lambda: x.real.serve({}, None)); check("nor does a thread of its own get the new file", "changed after it was read" in w, w)
-    (f / "part.py").write_text("def x(): return 'one'\n", "utf-8"); check("and with the old file it goes on", said(lambda: x.serve(dict(do="goes"), None)) == "one")
+    (f / "part.py").write_text("def x(): return 'one'\n", "utf-8"); check("with the old file back it stays off as well, until he switches it on again", "Switch it on again" in said(lambda: x.serve(dict(do="goes"), None)) and x.ended)
     n = 40; t = time.perf_counter(); [extras.prints(f) for _ in range(n)]; print(f"     reading its files again takes {1000 * (time.perf_counter() - t) / n:.1f} ms for {len(extras.prints(f))} files")
 
 

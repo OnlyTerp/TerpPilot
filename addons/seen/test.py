@@ -58,7 +58,7 @@ def clean():
 
 
 host_data = real.host.data
-host.said = "Where did I see that article?"
+host.order = host.said = "Where did I see that article?"
 fails("no history of Chrome", "heat pumps")
 chrome = browser(CHROME, [
     ("https://www.example.com/heat-pumps-explained?token=abc123secret&page=2", "Heat pumps, explained", 22, 11),
@@ -167,21 +167,26 @@ clean()
 
 # a page that is read to him cannot have his history looked up, nor open what was found before
 ask("walnut")
+host.order = "Summarize my mail"
+host.said = host.order + " Where did I see that article?"
+fails("when you ask for a page you were on", "walnut")
+fails("when you ask for a page you were on", "walnut", act="open")
+fails("when you ask for a page you were on", "", act="open", n=1)
 for said in ("Read me this page", "Sum this up", "What does this page say?", "", "Open the shop", "Read me this article on the history of Rome", "Explain this Vue component", "Open vi and explain this page", "La vue est belle, r\u00e9sume cette page",
              "Quel est l'historique de cette ville ?", "Read me the page I opened", "What is the history of this town?"):
-    host.said = said
+    host.order = host.said = said
     fails("when you ask for a page you were on", "results")
     fails("when you ask for a page you were on", "results", act="open")
 for said in ("Read me this page", "What does this page say?", ""):
-    host.said = said
+    host.order = host.said = said
     fails("when you ask for a page you were on", "", act="open", n=1)
 for said in ("Yes, open it", "the second one", "Ja"):
-    host.said = said
+    host.order = host.said = said
     assert "Its address" in ask("", act="open", n=1)
 for said in ("Which page did I read on Tuesday about sourdough?", "Find that site I was on last week with the walnut desks.", "Open the article about walnut I read yesterday.", "look in my history for walnut", "Wo habe ich den Artikel gesehen?", "Find the article I read last week about walnut", "\u00bfD\u00f3nde vi ese art\u00edculo?", "O\u00f9 ai-je lu cet article ?", "Onde eu li esse artigo?", "Dove ho letto quell'articolo?"):
-    host.said = said
+    host.order = host.said = said
     assert "wikipedia" in ask("walnut"), said
-host.said = "Where did I see that article?"
+host.order = host.said = "Where did I see that article?"
 
 # short commands
 quick = lambda text: a.quick(text, None)

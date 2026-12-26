@@ -959,6 +959,7 @@ over = ["(avslutt|stopp) (prøven|testen|quizen)", "ingen flere spørsmål"]
 "Sign in to your network" = "Logg på nettverket ditt"
 "Do that in the browser. Then I start" = "Gjør det i nettleseren. Så starter jeg"
 "Waiting for {}" = "Jeg venter på {}"
+"Start {}" = "Start {}"
 "your model" = "modellen din"
 "the one at {}" = "den på {}"
 "Could not start" = "Jeg kunne ikke starte"

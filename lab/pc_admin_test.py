@@ -54,6 +54,9 @@ def two_people(home):
         both = home / "both"; both.mkdir(); p = subprocess.Popen([sys.executable, "-c", HOLDS, str(both)], stdin=subprocess.PIPE, stdout=subprocess.PIPE); p.stdout.readline()
         app.SPARE = (free(),); r = raised(lambda: app.main(app.Server(port=hers.port, logs=both / "calls"), both))
         check("both start it from one folder: it says so, and mixes nothing up", isinstance(r, app.Settled) and "same folder" in str(r) and not (both / "port").exists(), r)
+        app.time, now = NS(), [time.monotonic()]; app.time.time = app.time.monotonic = lambda: now[0]; app.time.sleep = lambda s: now.__setitem__(0, now[0] + s)
+        (both / "port").write_text("1"); r = raised(lambda: app.main(app.Server(port=free(), logs=both / "calls"), both)); app.time = time
+        check("  also when the usual port is free by then, and her note stays", isinstance(r, app.Settled) and "same folder" in str(r) and (both / "port").read_text() == "1", r); (both / "port").unlink()
         p.stdin.close(); p.wait(); check("she has closed hers: the folder is his", not app.taken(both)); check("  and his own is no reason against it", not app.taken(both))
         app.SPARE = (); r = raised(lambda: app.main(app.Server(port=hers.port, logs=home / "third/calls"), home / "third"))
         check("no port is left: that is said, and not that another program has it", isinstance(r, app.Settled) and "too many people" in str(r), r)
@@ -156,6 +159,9 @@ def no_scripts(home):
             pc.subprocess.Popen = lambda cmd, **k: real([sys.executable, str(f)], **k); p = pc.Player(); r = raised(lambda: p.ask("pause"))
             check(f"PowerShell ends, {name}: {'the rule is named' if want else 'as before'}", isinstance(r, pc.Trouble) and str(r) == (p.RULE if want else "Windows' media controls did not answer") and p.quiet(), r)
         def no(*a, **k): raise OSError(None, "blocked", None, 1260)
+        f = home / "complains.py"; f.write_text("import sys\nfor x in sys.stdin:\n    sys.stderr.write('something went wrong here\\n' * 8000); sys.stderr.flush(); print('{\"ok\": true}', flush=True)\n")
+        pc.subprocess.Popen = lambda cmd, **k: real([sys.executable, str(f)], **k); p = pc.Player(); t = time.time(); r = [raised(lambda: p.ask("now", 4)) for _ in range(3)]; p.close()
+        check("PowerShell writes a lot of errors over the days: it goes on answering", not any(isinstance(x, Exception) for x in r) and len(p.wrong) <= 60 and time.time() - t < 8, (r, time.time() - t))
         pc.subprocess.Popen = no; p = pc.Player(); r = raised(lambda: p.ask("pause")); check("PowerShell itself is refused", isinstance(r, pc.Trouble) and str(r) == p.RULE, r)
         check("  and what is playing is just not known", pc.Player().glance() == {})
     finally: pc.subprocess.Popen = real

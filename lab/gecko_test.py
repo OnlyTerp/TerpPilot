@@ -229,7 +229,9 @@ def pictured():
 
 def wanders():
     """All tabs of a window share one address field. He goes to another tab, or clicks into the page, at any moment while an address is typed: no letter, no shortcut, no escape and no enter may go there."""
-    was = page.gecko.ours, gecko.elsewhere, page.field, page.turned; page.gecko.ours, gecko.elsewhere = lambda _: True, lambda _: False; whole = ["tap", "ctrl+a", *"a.test", "delete", "enter"]
+    was = page.gecko.ours, gecko.elsewhere, page.field, page.turned, page.tabs
+    page.gecko.ours, gecko.elsewhere, page.tabs = lambda _: True, lambda _: False, lambda _: []
+    whole = ["tap", "ctrl+a", *"a.test", "delete", "enter"]
     class Bar:
         """k: at which look the cursor is gone. A press brings it back."""
         CurrentBoundingRectangle = Fake(left=0, top=0, right=9, bottom=9)
@@ -239,7 +241,7 @@ def wanders():
         def GetCurrentPropertyValue(self, _): return self.text
     try:
         for how in ("he stays", "he clicks into the page", "he goes to another tab", "he says stop"):
-            odd, k, more = [], 0, True
+            odd, k, more, after_enter = [], 0, True, False
             while more and k < 60:
                 k += 1; did, wrong, looks, asked = [], [], [0], [0]; bar = Bar(k if "page" in how else 0); gone = lambda: looks.__setitem__(0, looks[0] + 1) or "tab" in how and looks[0] >= k; page.field, page.turned = lambda *_: bar, lambda *_: gone
                 def do(x, stay=None):
@@ -250,12 +252,28 @@ def wanders():
                     elif x == "ctrl+a": bar.text = ""
                     elif len(x) == 1: bar.text += x
                     elif x == "enter": P.url = "https://a.test/"
-                P = page.Page.__new__(page.Page); P.at, P.url, P.title, P.asks, P.body, P.doc = dict(window_id=5), "https://old.test/", "Old", "", [dict(hint="")], None; P.tap, P.chord, P.chars, P.key, P.steady, P.which, P.loading, P.quit = lambda *_, **__: do("tap"), do, do, do, lambda: P, lambda: None, lambda: False, lambda: "stop" in how and asked.__setitem__(0, asked[0] + 1) is None and asked[0] > k
+                def read():
+                    if "stop" in how and asked[0] > k: wrong.append("read after stop")
+                    return P
+                P = page.Page.__new__(page.Page); P.at, P.url, P.title, P.asks, P.body, P.doc = dict(window_id=5), "https://old.test/", "Old", "", [dict(hint="")], None; P.tap, P.chord, P.chars, P.key, P.steady, P.which, P.loading, P.quit = lambda *_, **__: do("tap"), do, do, do, read, lambda: None, lambda: False, lambda: "stop" in how and asked.__setitem__(0, asked[0] + 1) is None and asked[0] > k
                 try: P.visit("a.test"); said = None
                 except pilot.Stop as e: said = e
-                more = how != "he stays" and (bar.n >= k if "page" in how else asked[0] > k and P.url == "https://old.test/" if "stop" in how else looks[0] >= k); kind = type(said).__name__
-                ok = did == whole and not said if not more else "said stop" in str(said) and did[-1:] in ([], ["escape"]) and whole[:max(0, len(did) - 1)] == did[:-1] if "stop" in how else kind == "Moved" and whole[:len(did)] == did if "tab" in how else (did[-len(whole):] == whole and not said) or kind == "NoBar" and "enter" not in did
+                more = how != "he stays" and (bar.n >= k if "page" in how else asked[0] > k if "stop" in how else looks[0] >= k)
+                if not more:
+                    ok = did == whole and not said
+                elif "stop" in how:
+                    if "enter" in did:        # already sent when the wait for the page heard stop
+                        after_enter = True
+                        ok = did == whole and type(said) is pilot.Stop and "said stop while the page was on its way" in str(said)
+                    else:
+                        ok = type(said) is page.Moved and "said stop" in str(said) and did[-1:] in ([], ["escape"]) and whole[:len(did[:-1])] == did[:-1]
+                elif "tab" in how:
+                    ok = type(said) is page.Moved and whole[:len(did)] == did
+                else:
+                    ok = (did[-len(whole):] == whole and not said) or type(said) is page.NoBar and "enter" not in did
                 if wrong or not ok: odd.append((how, k, did, wrong, said))
+            if "stop" in how:
+                check("stop is also checked after enter, before reading the new page", after_enter and not more)
             if "tab" in how:                # both presses are lost, and he goes at one of the looks between
                 for at in range(1, 6):
                     taps, looks = [], [0]; bar = Bar(0); page.field, page.turned = lambda *_: bar, lambda *_: lambda: looks.__setitem__(0, looks[0] + 1) or looks[0] >= at; P.tap = lambda *_, **__: taps.append(1); P.has_cursor = lambda el, wait=0: False
@@ -269,7 +287,7 @@ def wanders():
                 except pilot.Stop as e: kind = type(e).__name__
                 if kind != "Moved" or did: odd.append(("before", kind, did))
             check(f"an address in Firefox, {how}" + f", at each of the {k - 1} looks" * (how != "he stays"), not odd and (k > 9 or how == "he stays"), odd[:2])
-    finally: page.gecko.ours, gecko.elsewhere, page.field, page.turned = was
+    finally: page.gecko.ours, gecko.elsewhere, page.field, page.turned, page.tabs = was
 
 
 def at_once():
@@ -463,7 +481,11 @@ def leaves():
         def seek(w_, at, still=None): still = still or pilot.staying(two); tried.append(at); still(); gone.append(1); raise page.comtypes.COMError(0, "", None)
         L.seek, L.video = seek, lambda _: None; film = Fake(fox=True, staying=two.staying, url="https://www.youtube.com/watch?v=abcdefghijk")
         why = said(lambda: L.jump(dict(to="4:10"), film)); check("a moment in a video, the page changes under it, and he goes to another tab then: not tried in that one", "another tab" in why and len(tried) == 2 and len(gone) == 1, (why, tried))
-        gone.clear(); del L.seek; L.script, L.ask = lambda _: "", lambda _: gone.append(1) or "4:10"; film.hover = lambda *_: tried.append("pointer"); tried.clear()
+        def found(text, over, fine=None):
+            check("  only a time in this transcript can be used", fine and fine("4:10") and not fine("5:00"), over)
+            gone.append(1)
+            return "4:10"
+        gone.clear(); del L.seek; L.script, L.ask = lambda _: "[4:10] the garden", found; film.hover = lambda *_: tried.append("pointer"); tried.clear()
         why = said(lambda: L.jump(dict(to="the garden"), film)); check("  or while the part he means is looked for: nothing is done there", "another tab" in why and not tried, (why, tried))
         B = dictate.Box.__new__(dictate.Box); bars = dictate.Box.bar
         P, mine, his = opened(0); did = []; mine.CurrentHasKeyboardFocus, P.chars, P.key = True, did.append, did.append; B.page, B.el, B.window, B.barred, B.many, B.row, B.left = True, mine, P, True, False, None, lambda: bool(did); dictate.Box.bar = classmethod(lambda cls, w: mine)

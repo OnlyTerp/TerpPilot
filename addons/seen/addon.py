@@ -90,7 +90,7 @@ class Addon:
         act = str(step.get("act") or "find")
         if act not in ("find", "open"):
             raise RuntimeError(f"seen cannot {act}")
-        said = str(self.host.said or "")
+        said = str(self.host.order or "")
         if not (ASKED.search(said) and not HERE.match(said.strip())) and not (act == "open" and not step.get("words") and OPENS.search(said) and not READS.search(said)):
             raise RuntimeError("I only look in the browser history when you ask for a page you were on")
         return getattr(self, act)(step)

@@ -280,15 +280,16 @@ class Closer:
                 if not undo.until(lambda: {t["id"] for t in self.now()} - before, 3):
                     break
                 self.at = self.front(self.now())
-                if not undo.until(lambda: bare(pages.address(self.hwnd)) == bare(todo[-1]), 4, .1) and pages.address(self.hwnd):
-                    break                   # not one of these, though it may be of the same site
+                if not undo.until(lambda: bare(pages.address(self.hwnd)) == bare(todo[-1]), 4, .1):
+                    bad.append("The browser also brought back a tab I could not match. I left it open.")
+                    break                   # its title and address may be private
                 todo.pop()
             while todo:                     # what is opened is off the list, so "undo that" once more goes on from there
                 self.surf.check()
                 try:
                     self.open(todo[-1])
                 except pages.NoBar as e:    # kept, so that "undo that" once more tries it again
-                    raise undo.Held(f"I could not open {len(todo)} of the tabs again: {str(e).rstrip('.')}.")
+                    raise undo.Held(" ".join([*bad, f"I could not open {len(todo)} of the tabs again: {str(e).rstrip('.')}."]))
                 except (pages.Stop, comtypes.COMError):
                     bad.append(f"{urlsplit(todo[-1]).hostname} is in a tab again, but it did not load.")
                 todo.pop()

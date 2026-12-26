@@ -79,6 +79,13 @@ w.timers.set(dict(at="07:00", alarm=True)); w.timers.set(dict(at="09:00", days="
 
 # ---- one timer, and Windows' list with it -------------------------------------------
 w = World("one"); w.timers.add(600, "pasta"); until(lambda: w.box.rows); before = w.names()
+ok("he may still say 'to the clip' after a bare time", w.step("add five seconds").get("more") and not w.step("add five seconds to the clip"))
+w.timers.mentioned = {i: time.monotonic() - 1 for i in before}
+ok("a timer not mentioned lately leaves a bare edit alone", not w.step("cut 10 seconds off") and not w.step("add five seconds"))
+ok("the timer itself still works", w.step("cut 10 seconds off the timer") and w.step("add five seconds to the pasta"))
+w("how long is left on the pasta timer")
+ok("a question names the timer again", w.step("cut 10 seconds off"))
+w.timers.mentioned.clear()
 r = w("five more minutes on the pasta"); ok("five more minutes: fifteen left, said once", near(w.left("pasta"), 900) and w.told == [r.rstrip(".") + "."] and "15 minutes" in r and "pasta timer" in r, (r, w.told))
 ok("Windows has the new time and not the old one, when it says so", set(w.box.rows) == w.names() and not before & set(w.box.rows), w.box.rows); ok("so does the file", len(w.on_disk()) == 1 and near(w.on_disk()[0]["at"] - time.time(), 900))
 r = w("take two minutes off"); ok("take two minutes off", near(w.left("pasta"), 780) and set(w.box.rows) == w.names(), (r, w.left("pasta")))
@@ -102,6 +109,8 @@ w("carry on with the timer"); ok("and goes on from where it was: it rings, once"
 
 # ---- several ------------------------------------------------------------------------------
 w = World("several"); w.timers.add(600, "pasta"); w.timers.add(1200, "rice"); w.timers.add(3000, "to call my mom")
+w.timers.mentioned.clear()
+ok("a bare adjustment before the timer question has no target", not w.step("take two minutes off"))
 r = w("pause the timer"); ok("two run: it says which, and changes nothing", not w.timers.paused and "2 timers fit" in r and "pasta" in r and "rice" in r and "mom" not in r and "pause the pasta timer" in r, r); r = w("take two minutes off"); ok("so for the time", near(w.left("pasta"), 600) and near(w.left("rice"), 1200) and "take 2 minutes off the pasta timer" in r, r)
 like = r.split('"')[1]; w(like); ok("what it proposes to say works", near(w.left("pasta"), 480), (like, w.left("pasta"))); w("pause the rice timer"); ok("by its name: only that one", [t["what"] for t in w.timers.paused] == ["rice"] and set(w.box.rows) == w.names() and len(w.timers.list) == 2)
 w("carry on with the timer"); ok("only one stands: that is the one", not w.timers.paused); r = w("five more minutes on the mom"); ok("a reminder that runs down, by its name", near(w.left("to call my mom"), 3300) and "the reminder to call your mom now rings" in r.casefold(), r)

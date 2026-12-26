@@ -1,4 +1,5 @@
 """The add-on with pretend terminals: nothing is typed anywhere, nothing runs. cases.txt holds lines and how bad each is, said.txt what is said and what is written."""
+import importlib
 import re
 import sys
 import threading
@@ -13,7 +14,8 @@ from practice import ROOT, load
 a, host = load(__file__)
 import reflex
 from terminal import Shown, refused
-real, J, S = a.real, sys.modules["addon_terminal.judge"], sys.modules["addon_terminal.spoken"]
+waits = "addon_terminal.judge" not in sys.modules
+real, J, S = a.real, importlib.import_module("addon_terminal.judge"), sys.modules["addon_terminal.spoken"]
 ORDINARY = re.search(r'ORDINARY = """(.*?)"""', (ROOT / "kit" / "kit.py").read_text("utf-8"), re.S)[1].replace("\n", "|").split("|")        # read and not imported: kit.py needs all of Windows
 bad, good = [], 0
 
@@ -26,6 +28,7 @@ def check(what, ok, more=""):
         print("FAIL", what, more)
 
 
+check("the judge waits until a line is judged", waits)
 # ---- the judge -------------------------------------------------------------------------
 # A ¦ stands in the files where lab/check.py would take a made-up path or address for a real one.
 LEVELS, SHELLS = ("fine", "changes", "dangerous", "never"), dict(b="bash", p="powershell", c="cmd", a="")
@@ -50,6 +53,7 @@ for text in ("(" * 1900, "$(" * 900, '"$(' * 600, "{a,b}" * 300, "`" * 1999, "a|
     t = time.perf_counter()
     J.told(J.judge(text))
     check(f"quick with {text[:8]}...", time.perf_counter() - t < 1)
+check("repeated wrappers keep the last options and the refusal", J.judge("sudo " * 200 + "-u test rm -rf /", "bash").level == J.NEVER)
 check("what it says", J.told(J.judge("git reset --hard", "bash")) == "Careful: it throws away every change that is not committed, for good.")
 
 # ---- from words to a line --------------------------------------------------------------------

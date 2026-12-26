@@ -62,7 +62,7 @@ NAMED = [re.compile(p) for p in (
     rf"(?:put|write|say|phrase|break|split|keep|cut|bring) {IT} (?:up |down )?(?:in|into|to|as|under|below|at|over|across) {PART}(?: .+)?", rf"(?:tone|cut|bring|trim) {IT} down(?: {HOW})?",
     rf"make (?:{SHAPE})(?: .+)?", rf"{IT} (?:in|into|to|as) {SHAPE}", rf"(?:clean|tidy|sum|spice|liven) {IT} up(?: {HOW})?", rf"(?:sound|be) {SHAPE}",
     r"(?:fix|correct|check|mend|clean up) (?:(?:the|any|all|all the|my|its) )?(?:\w+ and )?(?:typos?|spelling|grammar|punctuation|mistakes?|errors?|capitali[sz]ation|commas?)(?: .+)?",
-    r"(?:remove|delete|drop|cut|take out|leave out|get rid of|strip|lose) (?:(?:the|any|all|all the|every|both|my|his|her|their) )?(?:(?:first|last|second|third|final|extra|repeated|double) )*"
+    r"(?:remove|delete|drop|cut|take out|leave out|get rid of|strip|lose) (?:(?:the|any|all|all the|every|both|my|his|her|their) )?(?:(?:first|last|second|third|final|extra|repeated|double|blank|empty) )*"
     r"(?:words?|sentences?|lines?|paragraphs?|parts?|bullets?|bullet points?|emojis?|numbers?|names?|links?|dates?|commas|greeting|sign ?off|signature|filler(?: words)?|repetitions?|spaces|blank lines|line breaks|quotes|exclamation marks?|jargon|formatting|numbering)(?: .+)?",
     r"add (?:(?:a|an|some|the|more|in) )*(?:(?:short|friendly|polite|nice|few) )*(?:greeting|sign ?off|title|heading|headline|emojis?|commas?|punctuation|bullets|numbers to|line breaks|paragraphs|thank you|closing|intro(?:duction)?)(?: .+)?",
     r"use (?:(?:a|the|more|less|fewer|only) )?(?:\w+ )?(?:words|tone|language|sentences|english|bullet points|bullets|emojis?|present tense|past tense)(?: .+)?")]
@@ -78,6 +78,9 @@ LESS = re.compile(r"\b(?:summari[sz]e|summary|sum (?:up|this|it|that)|headline|t
 
 def plain(text):
     return " ".join(re.sub(r"[^\w'\s]|_", " ", str(text or "").casefold().replace("\u2019", "'")).split())
+
+
+LAYOUT = re.compile(r"\b(?:lines?|paragraphs?|spac\w+|indent\w*|gaps?|breaks?)\b")          # there the blanks are what it is about
 
 
 def flat(text):
@@ -294,7 +297,7 @@ def change(d, mark, said):
         new, must, may, extra = got
         if must or extra:
             return "Left as it was", f"{some(must)} would be gone" if must else f"It had made up {some(extra)}"
-        if flat(new) == flat(stood):
+        if (new.strip() == stood.strip() if LAYOUT.search(asked) else flat(new) == flat(stood)):
             return ("It came out the same", "Say what should be different") if tried else ("Nothing to change there", "")
     gone, held = f"Gone from it: {some(may)}" if may else "", d.held()
     stays = {dictate.CARD: "A question of mine is open", dictate.AWAY: "Another window came up"}.get(held) or mark.write(new)

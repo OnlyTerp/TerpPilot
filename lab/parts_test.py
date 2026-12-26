@@ -108,7 +108,7 @@ class Pretend(BaseHTTPRequestHandler):
         self.close_connection = True
         def put(d, name=""):
             self.wfile.write((f"event: {name}\n" if name else "").encode() + b"data: " + (d if isinstance(d, bytes) else json.dumps(d).encode()) + b"\n\n"); self.wfile.flush()
-        words = plan.get("say", ["Hel", "lo."])
+        words = [] if plan.pop("empty_once", False) else plan.get("say", ["Hel", "lo."])
         if self.path.endswith("/chat/completions"):
             for w in words:
                 put(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[dict(index=0, delta=dict(content=w), finish_reason=None)]))
@@ -172,8 +172,12 @@ def pretend():
         P.plan.clear(); P.plan.update(breaks=dict(code=code, message="Provider returned error 0x55")); b = local(); said = raises(brain.Down, lambda: b.ask("Hi"))
         check(f"an answer that ends in a mistake after its 200: {code}", why in said and "0x55" not in said and len(b.talk) == 1, (said, b.talk))
     P.plan.clear(); P.plan.update(breaks=dict(code=502, message="read ECONNRESET")); check("a line that broke further on is still seen as one", "ECONNRESET" in raises(Exception, lambda: local().ask("Hi")))
-    P.plan.clear(); P.plan.update(say=[], formless=True); b = local(); b.form = dict(type="json_object"); raises(brain.Down, lambda: b.ask("Hi"))
-    check("a server that says no to the form after its 200 is asked without it", b.form is None and "response_format" in P.got[-3][2] and not any("response_format" in x[2] for x in P.got[-2:]), (b.form, P.got[-1][2]))
+    P.plan.clear(); P.plan.update(say=[], formless=True); b = local(); b.form = dict(type="json_object"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Hi"))
+    check("a server that says no to the form after its 200 is asked without it", b.form is None and ["response_format" in x[2] for x in P.got[n:]] == [True, False, False] and "gave no answer" in why and len(b.talk) == 1, (b.form, P.got[n:], why))
+    P.plan.clear(); P.plan.update(empty_once=True); n = len(P.got); heard = []; r = b.ask("Retry", heard.append)
+    check("one empty turn at home, then one answer and one pair in the conversation", len(P.got) == n + 2 and r["text"] == "Hello." and heard == ["Hel", "lo."] and len(b.talk) == 3, (P.got[n:], heard, b.talk))
+    P.plan.update(say=[], end="length"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Long"))
+    check("no retry when the model ran out of room", len(P.got) == n + 1 and "ran out of room" in why and len(b.talk) == 3, (P.got[n:], why))
     P.plan.clear(); b = local(); b.at_once(); b.ask("Draw"); check("a drawing is begun without thinking first", P.got[-1][2].get("reasoning_effort") == "none", P.got[-1][2])
     b = local(effort="high"); b.at_once(); b.ask("Draw"); check("unless the setup says how much", P.got[-1][2].get("reasoning_effort") == "high", P.got[-1][2])
     b = local(); b.at_once(); P.plan.update(picky=True); r = b.ask("Draw"); b.ask("Again"); check("a server that does not know the word is asked without it", r["text"] == "Hello." and "reasoning_effort" not in P.got[-1][2] and len(P.got[-1][2]["messages"]) == 4, P.got[-1][2])
@@ -204,7 +208,9 @@ def pretend():
     check("Claude with a key", r["final"] == "Hello." and heard == ["Hel", "lo."], (r, heard))
     check("what it thought goes back unchanged", [c["type"] for c in sent["messages"][1]["content"]] == ["thinking", "text"] and sent["messages"][1]["content"][0]["signature"] == "sig", sent["messages"][1])
     check("low effort, and the rules are kept ready", sent["output_config"] == dict(effort="low") and sent["system"][0]["cache_control"]["ttl"] == "1h" and "thinking" not in sent and "tools" not in sent, sent)
-    P.plan.update(nothing=True); r = raises(brain.Down, lambda: a.ask("Hi")); P.plan.clear(); a.ask("Again"); sent = P.got[-1][2]["messages"]
+    before = list(a.talk); P.plan.update(nothing=True); r = raises(brain.Down, lambda: a.ask("Hi"))
+    check("an empty Claude turn keeps neither the question nor a made-up answer", a.talk == before, a.talk[len(before):])
+    P.plan.clear(); a.ask("Again"); sent = P.got[-1][2]["messages"]
     check("Claude ends without a word: no empty answer goes back, which the service would refuse from then on", "gave no answer" in r and all(m["content"] and all(c.get("text", "x") for c in m["content"]) for m in sent), sent)
     for blank in ("\n\n",):
         P.plan.update(blank=blank); a.ask("Hi"); P.plan.clear(); a.ask("Again"); back = P.got[-1][2]["messages"][-2]["content"]

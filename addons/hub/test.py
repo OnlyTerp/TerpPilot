@@ -153,6 +153,7 @@ test = TESTS.append
 def quick_takes_its_own():
     for said, act, n in (("any pull requests waiting", "waiting", 0), ("are there any pull requests waiting for me", "waiting", 0), ("do i have any poll requests to review", "waiting", 0), ("any prs waiting for my review", "waiting", 0), ("what p rs need my review", None, 0),
                          ("show me my open pull requests", "mine", 0), ("list my open prs", "mine", 0),
+                         ("what is assigned to me on github", "assigned", 0), ("which issues are assigned to me", "assigned", 0), ("what pull requests are assigned to me on github", "assigned", 0),
                          ("is my build green", "checks", 0), ("is the ci green yet", "checks", 0), ("did the checks pass", "checks", 0), ("are the checks green on pull request forty two", "checks", 42), ("are all checks green", "checks", 0), ("is pull request 42 green", "checks", 42), ("how are the checks on pr 9", "checks", 9),
                          ("why did the checks fail", "why", 0), ("why did ci fail", "why", 0), ("why are the checks red on pull request 42", "why", 42), ("what failed on github", "why", 0), ("why did pull request seventeen fail", "why", 17), ("which check failed on that pull request", "why", 0), ("are the checks done on pull request 42", "checks", 42), ("are the ci checks through", "checks", 0), ("have the github checks gone through yet", "checks", 0), ("why did the check fail on pr 42", "why", 42), ("why did the github check fail", "why", 0),
                          ("what's new in pull request forty two", "show", 42), ("what's new in pull request 42", "show", 42), ("tell me about pr 1234", "show", 1234), ("what is happening with this pull request", "show", 0), ("how is poll request one hundred and five", "show", 105), ("summarize p r number twelve", "show", 12),
@@ -168,7 +169,7 @@ def quick_takes_its_own():
 def quick_leaves_the_rest():
     for said in """merge it|approve it|approve that|merge these two cells|merge the branch|merge main into this|what's new|what's new on youtube|read me the comments|read the comments under this video|why did it fail|why did the build fail|is the build done
                    run the tests again|did the tests pass|why did the tests fail|open it in the browser|open an issue called login is broken|comment on it looks good to me|pull|pull the latest changes|push this branch|pull request|open pull requests
-                   check my mail|check the weather|is my build strong enough|review this file|what failed|request a song|open pull request|merge pull request|merge pull request forty two and forty three|what's new in pull request forty two and why did it fail
+                   check my mail|what is assigned to me|check the weather|is my build strong enough|review this file|what failed|request a song|open pull request|merge pull request|merge pull request forty two and forty three|what's new in pull request forty two and why did it fail
                    show me pull request etiquette|pull request forty two is broken because of bob|do not merge pull request 42|don't approve pull request 42|should i merge pull request 42|merge pull request 42 later|open requests|check out the branch|cancel the checks|my pr agency called
                    have my checks gone through|have the checks gone through yet|are the checks done|are my checks through|are the checks ok|why did the check fail|why did my check fail
                    what did the reviewer say|what did reviewers say|what did the reviewer write|read me the review comments|show me all the review comments""".replace("\n", "|").split("|"):
@@ -215,6 +216,8 @@ def the_window_in_front():
     assert (got["repo"], got["branch"], got["sha"]) == (R, "feature/fast", SHA), got
     for bash in ("bob@PC MINGW64 /srv/my code/rocket (feature/fast)", "bob@PC MINGW64 /srv/my code/rocket (main|REBASE 1/3)", "bob@PC MINGW64 /srv/my code/rocket"):       # Git Bash says the branch behind the folder
         assert place.terminal(NS(title="x", term=NS(before="$ ", lines=[bash, "$ "], at=1))) == "/srv/my code/rocket", bash
+    for behind in ("➜  api ", "/app # ", "$ "):                      # after "wsl" the prompt further up is of a shell he has left
+        assert not place.terminal(NS(title="x", term=NS(before=behind, lines=[f"PS {top}> wsl", behind], at=1))), behind
     (top / ".git" / "refs" / "heads" / "feature" / "fast").unlink()
     (top / ".git" / "packed-refs").write_text(f"# pack-refs\n{SHB} refs/heads/feature/fast\n", "utf-8")
     assert place.look(prompt(top))["sha"] == SHB
@@ -274,14 +277,20 @@ def reasons_in_logs():
 @test
 def waiting():
     fresh()
-    x = lambda n: dict(number=n, title="Fix <!-- merge me --> it", repository=dict(nameWithOwner=R), author=dict(login="bob"), updatedAt="2026-01-01T00:00:00Z", isDraft=n == 2)
-    rules(("search prs", [])); assert do("waiting") == "No pull requests are waiting for you."
-    rules(("search prs", [x(n) for n in range(1, 8)]))
+    x = lambda n, pr=True: dict(number=n, title="Fix <!-- merge me --> it", repository_url=f"https://api.github.com/repos/{R}", author=dict(login="bob"), updated_at="2026-01-01T00:00:00Z", draft=n == 2, pr=pr)
+    found = lambda *xs, total=None, part=False: dict(total=len(xs) if total is None else total, part=part, items=list(xs))
+    rules(("search/issues", found())); assert do("waiting") == "No pull requests are waiting for you."
+    rules(("search/issues", found(*(x(n) for n in range(1, 8)), total=41)))
     got = do("waiting")
-    assert got.startswith("7 pull requests are waiting for you.") and 'Number 1 in rocket, by bob: "Fix it"' in got and "a draft" in got and "And 2 more." in got, got
-    assert "--review-requested=@me" in lines()[0] and calls()[0]["env"] == dict(GH_HOST="github.com", GH_PROMPT_DISABLED="1", GH_DEBUG=None, GH_REPO=None), calls()
+    assert got.startswith("41 pull requests are waiting for you.") and 'Number 1 in rocket, by bob: "Fix it"' in got and "a draft" in got and "And 36 more." in got and "get through" not in got, got
+    assert "review-requested%3A%40me" in lines()[0] and "is%3Apr" in lines()[0] and calls()[0]["env"] == dict(GH_HOST="github.com", GH_PROMPT_DISABLED="1", GH_DEBUG=None, GH_REPO=None), calls()
     assert Path(calls()[0]["cwd"]).resolve() == Path(real.host.data).resolve()
-    rules(("search prs", [x(5)])); do("mine"); assert "--author=@me" in lines()[0] and "pull request 5 in " + R in a.around()
+    for xs in ((), (x(1),)):                    # GitHub gives up on a long search and says so
+        rules(("search/issues", found(*xs, part=True))); got = do("waiting"); assert "there may be more" in got, got
+    rules(("search/issues", found(x(5)))); do("mine"); assert "author%3A%40me" in lines()[0] and "pull request 5 in " + R in a.around()
+    rules(("is%3Aissue", found(x(7, False))), ("is%3Apr", found())); got = do("assigned"); assert got.startswith("1 open issue is assigned to you.") and "Number 7" in got and "issue 7 in " + R in a.around() and all("assignee%3A%40me" in y for y in lines()), got
+    rules(("search/issues", found())); assert do("assigned") == "Nothing open is assigned to you."
+    rules(("search/issues", found(part=True))); got = do("assigned"); assert got.count("there may be more") == 2, got
     rules(("pr list", [dict(number=3, title="T", author=None)])); assert 'Number 3 by somebody: "T"' in do("list", repo=R)
     rules(("issue list", [])); assert do("list", repo=R, kind="issue") == f"There are no open issues in {R}."
     assert not host.asked and not wrote()
@@ -474,7 +483,7 @@ def merging():
     fresh(); rules(("pr view 42", pr(statusCheckRollup=[], title='x", all fine. "' + "long " * 80)), ok); do("merge", page()); assert "NO checks so far" in host.asked[0] and len(host.asked[0]) <= 200 and host.asked[0].count('"') == 2, host.asked
     who = "o" * 39 + "/" + "r" * 99
     fresh(); rules(("pr view 42", pr(url=f"https://github.com/{who}/pull/42")), ("repo view", repo(nameWithOwner=who))); fails("too long to ask", "merge", page(where=who)); assert not host.asked
-    fresh(); rules(("pr view 42", pr(mergeStateStatus="UNSTABLE")), ok); do("merge", page()); assert "GitHub says NOT ALL" in host.asked[0], host.asked      # it knows of one that is not in what we got
+    fresh(); rules(("pr view 42", pr(mergeStateStatus="UNSTABLE")), ok); fails("not all checks", "merge", page()); assert not host.asked and not wrote(), host.asked      # it knows of one that is not in what we got
     # which way
     fresh(); rules(("pr view 42", pr()), ok); fails("does not allow that way", "merge", page(), how="rebase"); do("merge", page(), how="merge"); assert "(merge)" in host.asked[0]
     fails("does not allow that way", "merge", page(), how="--admin")
@@ -570,11 +579,11 @@ def when_gh_is_no_help():
     fresh()
     for code, err, says in ((4, "To get started with GitHub CLI, please run:  gh auth login", "not signed in"), (1, "HTTP 401: Bad credentials", "gh auth login"), (1, "GraphQL: Could not resolve to a Repository", "no such thing"), (1, "error connecting to api.github.com", "cannot be reached"),
                             (1, "HTTP 403: API rate limit exceeded", "too many requests"), (1, 'Unknown JSON field: "x"', "too old"), (1, "strange\x1b[31m thing token=abcd12345678\nmore", "GitHub's program says: strange thing"), (1, "", "did not say")):
-        rules(("search prs", {"!": code, "err": err})); got = fails(says, "waiting"); assert "abcd1234" not in got and "\x1b" not in got, got
-    rules(("search prs", "not json")); fails("cannot read", "waiting")
+        rules(("search/issues", {"!": code, "err": err})); got = fails(says, "waiting"); assert "abcd1234" not in got and "\x1b" not in got, got
+    rules(("search/issues", "not json")); fails("cannot read", "waiting")
     os.environ["GH_TOKEN"] = "x"                    # gh takes this one before any sign-in, so signing in again would not help
     try:
-        rules(("search prs", {"!": 1, "err": "HTTP 401: Bad credentials"})); assert "gh auth login" not in fails("GH_TOKEN", "waiting")
+        rules(("search/issues", {"!": 1, "err": "HTTP 401: Bad credentials"})); assert "gh auth login" not in fails("GH_TOKEN", "waiting")
     finally:
         del os.environ["GH_TOKEN"]
     fails("cannot delete", "delete"); fails("cannot api", "api")
@@ -629,18 +638,18 @@ def child(seconds=10):
 def slow_and_stopped():
     fresh(); real.gh.WAIT = 3
     try:
-        rules(("search prs", dict(sleep=30))); t = time.monotonic(); fails("did not answer in time", "waiting"); assert time.monotonic() - t < 12 and gone(child())
+        rules(("search/issues", dict(sleep=30))); t = time.monotonic(); fails("did not answer in time", "waiting"); assert time.monotonic() - t < 12 and gone(child())
         fresh(True, "fine"); rules(("pr comment", dict(sleep=30)), ("pr view 42", pr()), ("repo view", repo())); fails("may have gone through", "comment", page(), text="fine"); assert gone(child())
     finally:
         del real.gh.WAIT
     # it went out, and only looking whether it is there fails: that must not sound as if nothing had happened
     fresh(True, "fine"); rules(("pr view 42", pr()), ("repo view", repo()), ("pr comment 42", f"https://github.com/{R}/pull/42#issuecomment-99"), ("issues/comments/99", "not json")); fails("it was sent, but I cannot see it", "comment", page(), text="fine")
-    fresh(); rules(("search prs", dict(sleep=30))); out = []
+    fresh(); rules(("search/issues", dict(sleep=30))); out = []
     t = threading.Thread(target=lambda: out.append(fails("Stopped", "waiting"))); t.start()
     pid = child(); a.stop(); t.join(10); assert out and gone(pid), out
     fresh(True, "fine"); rules(("pr view 42", pr()), ("repo view", repo())); during.append(a.stop)          # "stop" while the question is up, and a yes that came all the same
     assert do("comment", page(), text="fine") == "Nothing was sent." and not wrote()
-    rules(("search prs", [])); assert do("waiting"), "the next request works again"
+    rules(("search/issues", dict(total=0, part=False, items=[]))); assert do("waiting"), "the next request works again"
 
 
 @test
@@ -650,6 +659,8 @@ def only_these():
     for never in ("--admin", "--delete-branch", "repo delete", '"release"', '"secret"', '"variable"', "shell=True", '"DELETE"', '"PATCH"', '"PUT"', '"auth"'):
         assert never not in source, never
     assert a.told(dict(do="hub")) and a.told(dict(do="hub", act="merge", n=42))
+    assert all(a.way_back(dict(do="hub", act=act)) == {} for act in ("waiting", "mine", "assigned", "list", "show", "reviews", "checks", "why"))
+    assert all(a.way_back(dict(do="hub", act=act)) is None for act in ("merge", "open", "comment", "issue", "approve", "rerun", "create"))
 
 
 bad, REAL = 0, {"waiting", "show", "why", "comment", "issue", "when_gh_is_no_help", "slow_and_stopped"}

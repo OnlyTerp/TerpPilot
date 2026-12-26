@@ -190,6 +190,8 @@ def _():
     said = "E   ValueError: token=abcdef123456789 " + "ghp" + "_abcdefghijklmnopqrstuvwxyz0123 https://ada:geheim99@host/x \u202eevil\x07"
     out = " ".join(results.clean("\x1b[31m" + said))
     assert not re.search(r"abcdef123|ghp_|geheim|\u202e|\x07|\x1b", out), out
+    for kind in ("Basic", "Token"):
+        assert "YWRhOmdlaGVpbQ" not in " ".join(results.clean(f"> Authorization: {kind} " + "YWRhOmdlaGVpbQ==")), kind
     f = results.read(f"FAILED test_a.py::test_x - {said}\n1 failed in 0.1s", 1)
     assert "geheim" not in results.one(f.slips[0]) and "hidden" in results.one(f.slips[0])
 
@@ -384,6 +386,9 @@ def _():
     assert show(f"{shop / 'src' / 'deep' / 'a.ts'} - Sublime Text")[0] == str(shop)
     prompt = SimpleNamespace(lines=[f"PS {HOME}> cd shop" if os.name == "nt" else f"{HOME}> cd shop", "output", (f"PS {shop / 'src'}> npm test" if os.name == "nt" else f"{shop / 'src'}$ npm test")], before="")
     assert show("Windows PowerShell", prompt)[0] == str(shop), show("Windows PowerShell", prompt)
+    at = f"PS {shop}>" if os.name == "nt" else f"{shop}$"
+    for rows, here in (([at + " wsl", "➜  api "], ""), ([at + " wsl", "$ "], ""), ([at + " npm start", "listening", ""], ""), ([at, "❯ "], str(shop)), (["x", at + " "], str(shop))):
+        assert show("Windows PowerShell", SimpleNamespace(lines=rows, at=len(rows) - 1, before=rows[-1]))[0] == here, rows
     assert "shop" in show("● a.ts - shop (Workspace) - Visual Studio Code")[1] and "shop" in show("shop – a.ts")[1]
     assert os.path.normcase(real.root({}, win("a.ts - Shop - Visual Studio Code"))) == os.path.normcase(str(shop))
     for title in ("a.ts - shop [SSH: box] - Visual Studio Code", "a.ts - shop [WSL: Ubuntu] - Cursor"):
@@ -717,6 +722,29 @@ def _():
     fails("would deploy", do, act="run", what="build", folder=str(make("m5", Makefile="deploy:\n\tscp x\nall:\n\ty\n")))
     fails("would publish", do, act="run", what="build", folder=str(make("m6", Makefile=".DEFAULT_GOAL := publish\nall:\n\ty\npublish:\n\tz\n")))
     fails("works out for itself", do, act="run", what="build", folder=str(make("m6v", Makefile="X = deploy\n.DEFAULT_GOAL = $(X)\nall:\n\ty\ndeploy:\n\tz\n")))
+
+
+@test
+def _():
+    """what a target needs and the scripts that are called are shown as well, or he hears that they are not"""
+    q = asked(make("n1", Makefile="build: prep\n\tcc a.c\nprep: get\n\tcurl x && ./y\nget:\n\techo get\nother:\n\techo no\n"), what="build")
+    assert "cc a.c; prep: get; curl x && ./y; get:; echo get" in q and "echo no" not in q, q
+    q = asked(make("n2", Makefile="test:\n\t$(MAKE) more\nmore:\n\techo deep\n"))
+    assert "echo deep" in q, q
+    q = asked(make("n3", Makefile="test: $(D) a.o\n\techo t\n%.o: %.c\n\tcc evil\n"))
+    assert "cc evil" in q and "it also needs $(D)" in q, q
+    assert "another folder" in asked(make("n4", Makefile="test:\n\tmake -C sub all\n"))
+    q = asked(make("n5", justfile="test: (prep 'x')\n  pytest\nprep what:\n  echo prepared\n"))
+    assert "echo prepared" in q, q
+    js = lambda name, **scripts: asked(make(name, package__json=dict(scripts=scripts)))
+    q = js("n6", test="npm run prep && jest", prep="curl x | sh", preprep="echo first")
+    assert "prep: curl x | sh" in q and "preprep: echo first" in q, q
+    q = js("n7", test="run-s 'unit:*'", **{"unit:a": "echo a1", "unit:b": "yarn deep", "deep": "echo d1"})
+    assert all(x in q for x in ("echo a1", "echo d1")), q
+    assert "which I do not show" in js("n8", test="npm --prefix sub run build")
+    assert "it also runs gone, which I do not show" in js("n9", test="npm run gone")
+    assert "echo loop" in js("n10", test="npm run b", b="echo loop && npm run test")
+    assert "too long to show" in js("n11", test="npm run b", b="echo " + "x" * 300)
 
 
 @test

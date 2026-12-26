@@ -175,6 +175,9 @@ def as_meant(value):
 
 def looked_up(name=""):
     """What Windows itself has in this variable, for him or for the whole PC. Without a name: what his own variables are called."""
+    if os.environ.get("TERPPILOT_LAB"):
+        # A private lab profile still shares the signed-in user's registry.
+        return "" if name else []
     import winreg
     out = []
     for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
@@ -518,7 +521,8 @@ def nearest(address):
             break
         except OSError:
             at = "127.0.0.1"
-    return u._replace(netloc=(f"[{at}]" if ":" in at else at) + (f":{u.port}" if u.port else "")).geturl()
+    user = u.netloc[:u.netloc.rfind("@") + 1]       # preserve original escaping
+    return u._replace(netloc=user + (f"[{at}]" if ":" in at else at) + (f":{u.port}" if u.port is not None else "")).geturl()
 
 
 SCRIPT, KEPT, RUN = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings", {}, 3         # KEPT: what a script said, for a minute; RUN: seconds it gets

@@ -1025,6 +1025,7 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 "Sign in to your network" = "登录你的网络"
 "Do that in the browser. Then I start" = "在浏览器里完成。然后我就开始"
 "Waiting for {}" = "正在等{}"
+"Start {}" = "启动 {}"
 "your model" = "你的模型"
 "the one at {}" = "位于{}的那个"
 "Could not start" = "我没能启动"

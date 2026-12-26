@@ -147,6 +147,32 @@ p, a = his("box"); does(p, "box add"); w = says(lambda: p.serve(dict(do="box", a
 extras.PLACES, H.approve = (Path(__file__).resolve().parent.parent / "addons",), lambda *a: True
 for name, first, then, says_ in (("streaks", dict(act="start", name="running"), dict(act="done", name="running"), "Running stands at 0"), ("score", dict(act="start", players=["Sam", "Alex"]), dict(act="add", who="Sam", n=2), "Took back 2 points for Sam"), ("spending", dict(act="add", amount="5", what="tea"), dict(act="add", amount="7", what="lunch"), "1 expense is noted")):
     p, a = his(name); [(p.past.begin(), p.serve(dict(step, do=name), None)) for step in (first, then)]; w = back(p); check(f"{name}: undo that takes back the last one and says how it is now", says_ in w and len(p.past.done) == 1, w)
+# what only looked, or changed nothing, leaves "undo that" to what was done before it
+H.live, H.waiting = True, False
+def after(name, *steps, no=False, ready=None, window=None):
+    """The box is changed, then these steps run. What "undo that" says after that."""
+    extras.PLACES = (HOME,); p, a = his("box"); extras.PLACES = (Path(__file__).resolve().parent.parent / "addons", Path(__file__).resolve().parent.parent / "kit" / "kinds"); p.host.addons[name] = x = extras.load(H, name, ()); ready and ready(x.real)
+    first, rest = steps[:-1], steps[-1]; [(p.past.begin(), p.serve(dict(s, do=name), window)) for s in first]; does(p, "box add"); H.approve = lambda *a: not no; p.past.begin(); p.serve(dict(rest, do=name), window); H.approve = lambda *a: True
+    w = back(p); x.close(); return w == "0 again." and not a["box"].real.n, w
+def answers(**k): return lambda real: vars(real).update({n: (lambda *a, v=v: v) for n, v in k.items()})
+lamp = [Fake(entity_id="light.hall", state="off", attributes={"friendly_name": "Hall"})]; hall = lambda real: vars(real).update(all=lambda: sys.modules["addon_house.names"].things([vars(x) for x in lamp]))
+book = lambda real: vars(real).update(host=Fake(fetch=lambda *a, **k: Fake(json=lambda: dict(docs=[]))))
+for say, name, *steps, more in (
+        ("How is the air quality in Lisbon?", "air", dict(what="air", place="Lisbon"), dict(ready=answers(where=("Lisbon", (38.7, -9.1)), most={"european_aqi": (20, "12:00")}))),
+        ("which pull requests wait for me", "hub", dict(act="reviews"), dict(ready=answers(reviews="None."))), ("is the hall light on", "house", dict(act="read", name="hall"), dict(ready=hall)),
+        ("turn off the hall light, which is off", "house", dict(act="off", name="hall"), dict(ready=hall)), ("which files have I begun", "bookmark", dict(act="list"), {}),
+        ("how many rounds are left", "rounds", dict(act="start", rounds=3, work=60), dict(act="left"), {}), ("who is next", "turns", dict(act="start", who=["Ann", "Ben"], each=60), dict(act="left"), {}),
+        ("who has my drill", "loans", dict(act="lent", thing="drill", who="Tom"), dict(act="list"), {}), ("forget the drill, and then a no", "loans", dict(act="lent", thing="saw", who="Tom"), dict(act="forget", thing="saw"), dict(no=True)),
+        ("what is due", "care", dict(act="start", name="water the plants"), dict(act="due"), {}), ("forget the plants, and then a no", "care", dict(act="start", name="feed the cat"), dict(act="drop", name="feed the cat"), dict(no=True)),
+        ("what is left on the packing list", "checklists", dict(act="make", name="packing", items=["passport", "socks"]), dict(act="left", name="packing"), {}), ("delete the packing list, and then a no", "checklists", dict(act="drop", name="packing"), dict(no=True)),
+        ("which recipes do I have", "cook", dict(act="list"), {}), ("what is the score", "score", dict(act="start", players=["Sam", "Alex"]), dict(act="show"), {}), ("three points, for whom?", "score", dict(act="start", players=["Sam", "Alex"]), dict(act="add", n=3), {}),
+        ("the pattern for counts: show", "keeps", dict(act="show"), {}), ("the pattern for sites", "site", dict(title="Dune"), dict(ready=book))):
+    ok, w = after(name, *steps, **more); check(f"{name}, {say}: undo that goes to what was done before it", ok, w)
+for name, *steps in (("checklists", dict(act="make", name="beach", items=["towel", "hat"]), dict(act="drop", name="beach")), ("checklists", dict(act="make", name="gym", items=["towel", "shoes"]), dict(act="start", name="gym")), ("rounds", dict(act="start", rounds=3, work=60)), ("score", dict(act="start", players=["Sam", "Alex"]), dict(act="end"), dict(act="undo"))):
+    ok, w = after(name, *steps); check(f"{name}, {steps[-1]['act']}: a change without a way back is still said, and nothing older is touched", not ok and "cannot be taken back" in w, w)
+extras.PLACES = (HOME,); put("standup"); (HOME / "standup" / "addon.py").unlink(); (HOME / "standup" / "addon.toml").write_text('name = "standup"\nabout = "Writes my standup"\nauthor = "Sam"\nversion = "1"\nmay = ["windows"]\nsay = ["write my standup"]\nsteps = ["Write what I did."]\n', "utf-8")
+p, a = his("box", "standup"); does(p, "box add"); p.past.begin(); p.serve(dict(do="standup"), None); p.serve(dict(do="box", act="add"), None); w = [back(p), back(p)]
+check("write my standup, an add-on in words: undo that takes back what was written, and then what was done before it", w == ["1 again.", "0 again."] and not a["box"].real.n, w)
 extras.PLACES, H.approve = (HOME,), yes
 p_ = HOME / box("badbox") / "addon.py"; p_.write_text(p_.read_text().replace("def way_back(self, step)", "def way_back(self)")); check("way_back without the step", not (w := refused("badbox", "way_back has to be def way_back(self, step)")), w)
 

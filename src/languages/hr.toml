@@ -1031,6 +1031,7 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 "Sign in to your network" = "Prijavi se na svoju mrežu"
 "Do that in the browser. Then I start" = "Učini to u pregledniku. Onda krećem"
 "Waiting for {}" = "Čekam: {}"
+"Start {}" = "Pokreni {}"
 "your model" = "tvoj model"
 "the one at {}" = "onaj na {}"
 "Could not start" = "Nisam se uspio pokrenuti"

@@ -272,6 +272,10 @@ ok("no number without a list", a.quick("open the second one", desk) is None)
 a.late = 0                                      # on a busy PC some of the hundreds before took too long, and the program then stops asking
 do("find", name="index", kind="file")
 ok("a number after a list", a.quick("open the second one", desk) == dict(do="codefind", act="open", n=2) and a.quick("number three", desk) and not a.quick("open the fifth one", desk) and not a.quick("open the second one", page) and "3 numbered places" in a.around())
+a.quick("what is the weather", desk)
+ok("nor after other talk", a.quick("open the second one", desk) is None)
+do("find", name="index", kind="file")
+ok("but after a new answer", a.quick("open the second one", desk) == dict(do="codefind", act="open", n=2))
 real.when -= 1000
 ok("and not much later", a.quick("open the second one", desk) is None and a.around() == "")
 

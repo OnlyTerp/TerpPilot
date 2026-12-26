@@ -962,6 +962,7 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 "Sign in to your network" = "Đăng nhập vào mạng của bạn"
 "Do that in the browser. Then I start" = "Làm trong trình duyệt. Rồi tôi bắt đầu"
 "Waiting for {}" = "Đang chờ {}"
+"Start {}" = "Khởi động {}"
 "your model" = "mô hình của bạn"
 "the one at {}" = "cái ở {}"
 "Could not start" = "Tôi không khởi động được"

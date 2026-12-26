@@ -115,7 +115,7 @@ def attempt(name, words):
     elif re.match(r"(act|do)=", words[0]):       # a step with a loose word in it is no sentence
         sys.exit("A step is only key=value. Put quotes around one with spaces in it, such as: " + f'python kit/kit.py try {name} {words[0]} "due=in two weeks"')
     else:
-        host.said = " ".join(words)
+        host.order = host.said = " ".join(words)
         step = a.quick(host.said if a.WHOLE else reflex.plain(host.said), None)
         if step is None:
             print(f"quick leaves it alone, so the planner decides. Hand in the step it should choose, such as: python kit/kit.py try {name} do={sorted(a.DO)[0]} ...")
@@ -235,15 +235,17 @@ def check(name, live, reps):
         if never or more or odd or hides or type(portable) is not bool:
             return card(name, rows, live)
         have, own = taken()
-        t = time.perf_counter()
-        x = extras.load(practice.Host(), name, have)
-        took = 1000 * (time.perf_counter() - t)
-        if took >= 400:                         # this PC may just have been busy, and that is not the add-on's fault
-            x.close()
+        loads, x = [], None
+        for _ in range(2):                      # allow one retry under load and report both timings
+            if x is not None:
+                x.close()
             t = time.perf_counter()
             x = extras.load(practice.Host(), name, have)
-            took = 1000 * (time.perf_counter() - t)
-        row("loads", took < 400, f"{took:.0f} ms, {len(x.PROMPT.split())} words for the planner")
+            loads.append(1000 * (time.perf_counter() - t))
+            if loads[-1] < 400:
+                break
+        times = ", ".join(f"{ms:.0f} ms" for ms in loads)
+        row("loads", min(loads) < 400, f"{times}, {len(x.PROMPT.split())} words for the planner")
         shown, wrong = set(), "" if '{"do"' in x.PROMPT else 'put each form on a line of its own: {"do":"%s"}' % sorted(x.DO)[0]
         for form in re.findall(r"^\s*(\{\"do\".*?\})(?:\s{2,}|\s*$)", x.PROMPT, re.M):
             try:

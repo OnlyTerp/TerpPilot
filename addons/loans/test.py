@@ -80,7 +80,7 @@ fails(a, "no change", act="undo", mark=back["mark"])
 do(a, act="due", thing="drill", due="in two weeks")
 moved = a.way_back({})
 do(a, act="list")
-assert a.way_back({}) is None, "looking is nothing to undo"
+assert a.way_back({}) == {}, "looking is nothing to undo, so that goes to what was done before"
 do(a, act="due", thing="drill", due="tomorrow")
 fails(a, "changed again", act="undo", mark=moved["mark"])
 do(a, act="undo")

@@ -1,4 +1,4 @@
-"""Against a pretend ntfy on this PC. Nothing goes to the internet, and no phone is there."""
+"""Against a pretend ntfy on this PC. Pass --offline for the approval and privacy checks without any sockets."""
 import http.server
 import json
 import os
@@ -14,6 +14,80 @@ from practice import load
 TOPIC, TOKEN = "pretend-topic-9f3kq27", "tk_pretend"
 os.environ.update(PHONE_TEST_TOPIC=TOPIC, PHONE_TEST_TOKEN=TOKEN, PHONE_TEST_SHORT="phone", PHONE_TEST_BAD="a topic/with more", no_proxy="*", NO_PROXY="*")
 got, how = [], {}
+
+
+def offline():
+    os.environ.update(PHONE_TEST_OTHER="pretend-topic-second", PHONE_TEST_MIXUP="tk_" + "a1" * 12)
+    a, host = load(__file__)
+    file = a.real.host.data / "phonenote.json"
+    def topic(name):
+        file.write_text(json.dumps(dict(server="https://push.invalid", topic=name, token="PHONE_TEST_TOKEN")), "utf-8")
+
+    topic("PHONE_TEST_TOPIC")
+    calls = []
+
+    def send(where, text):
+        calls.append(text)
+        if text == "offline":
+            raise RuntimeError("simulated failure")
+        return "accepted by test"
+
+    a.real.send = send
+    host.yes = True
+
+    def note(text, act="send"):
+        return a.serve(dict(do="phonenote", act=act, text=text), None)
+
+    for text in ("buy milk", "The password is in the drawer", "zip code 10115", "error code 404 on the printer",
+                 "get basic groceries", "gate B12, boarding 9:40", "read https://example.invalid/guide"):
+        assert note(text) == "accepted by test" and calls[-1] == host.cards[-1]["item"] == text
+    assert "Nothing is sent yet" in note("The render is done.", "ready")
+    before = list(host.cards), list(calls), dict(a.real.held)
+    for text in ("the render is done, and the PIN is 4711", "４８２\u200d９１３", "the code is four eight two nine one three",
+                 "password: swordfish", "the wifi password is hunter2", "4111 1111 1111 1111", "ghp_" + "a1" * 12,
+                 "API_KEY=testonly", "Bearer example_value", '{"access_token":"example"}', "https://user:pw@example.invalid/",
+                 "look https://example.invalid/reset?%74oken=example", "topic " + TOPIC, "use " + TOKEN, {"password": "test"}):
+        for act in ("send", "ready"):
+            try:
+                note(text, act)
+            except RuntimeError as e:
+                assert ("I did not send it" in str(e) or "only send a text" in str(e)) and str(text) not in str(e)
+            else:
+                raise AssertionError("a sensitive note was accepted")
+            assert (host.cards, calls, a.real.held) == before, "rejection must not ask, send or change prior approval"
+    topic("PHONE_TEST_MIXUP")
+    try:
+        note("buy milk")
+    except RuntimeError as e:
+        assert "looks like an access token" in str(e) and "tk_" not in str(e)
+    else:
+        raise AssertionError("a token was used as a topic")
+    assert (host.cards, calls, a.real.held) == before
+    host.yes = False
+    topic("PHONE_TEST_OTHER")
+    assert note("the render is done") == "Not sent." and calls == before[1] and a.real.held == before[2]
+    topic("PHONE_TEST_TOPIC")
+    attempts = len(host.cards)
+    assert note("the render is done") == "accepted by test" and calls[-1] == "The render is done."
+    assert len(host.cards) == attempts and not a.real.held
+    assert note("the render is done") == "Not sent." and len(calls) == len(before[1]) + 1
+    host.yes = True
+    note("offline", "ready")
+    host.yes = False
+    try:
+        note("offline")
+    except RuntimeError as e:
+        assert str(e) == "simulated failure"
+    else:
+        raise AssertionError("the failure was not reported")
+    assert note("offline") == "Not sent." and calls.count("offline") == 1 and not a.real.held
+    assert not host.logged and not host.aloud and not host.known
+
+
+offline()
+if "--offline" in sys.argv:
+    print("ok: offline")
+    sys.exit(0)
 
 
 class Ntfy(http.server.BaseHTTPRequestHandler):
@@ -121,7 +195,8 @@ do("the render is done"); assert not got and len(host.asked) == 2, "a no beforeh
 host.yes = True
 assert "Nothing is sent yet" in do("The render is done.", act="ready") and not got and "once within 24 hours" in host.asked[-1]
 host.yes, n = False, len(host.asked)
-assert do("the render is done, and the PIN is 4711") == "Not sent." and do("the render is not done") == "Not sent." and not got and len(host.asked) == n + 2
+assert fails("PIN", "the render is done, and the PIN is 4711") == 0 and len(host.asked) == n
+assert do("the render is done, and the oven is off") == "Not sent." and do("the render is not done") == "Not sent." and not got and len(host.asked) == n + 2
 setup(server=HERE + "/other"); assert do("the render is done") == "Not sent." and not got; setup()
 assert "The server has it" in do("the render is done") and json.loads(got.pop()[3])["message"] == "The render is done." and len(host.asked) == n + 3
 assert do("the render is done") == "Not sent." and not got and len(host.asked) == n + 4, "it counted twice"
