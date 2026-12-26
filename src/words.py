@@ -1,4 +1,5 @@
 """What counts as a spoken yes, no or stop. Decided here, never by a model."""
+import datetime
 import difflib
 import functools
 import re
@@ -114,6 +115,73 @@ DIGITS = {w: str(n) for n, w in enumerate("zero one two three four five six seve
 DIGITS |= {w: str(10 * n) for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 
 
+# A file may append a date after a space, comma or underscore. A dot
+# joining the year to the number still belongs to the identifier.
+_DATED = re.compile(r"(?<=\d)(?:\s+|,\s*|_)(\d{1,4})([-./ ])(\d{1,2})\2(\d{1,4})$")
+
+
+def numbered(text):
+    """The preceding word, the whole run of digits, attachment as in B13, and the original separators."""
+    out, before, end = [], "", -1
+    for m in re.finditer(r"([^\W\d_]+)|\d+(?:[\s.,:/_-]+\d+)*", str(text).casefold()):
+        if m[1]:
+            if not before or m[1] not in ("no", "number", "nr", "num"):    # Invoice No. 142 is still invoice 142
+                before, end = m[1], m.end()
+        else:
+            out.append((before, re.findall(r"\d+", m[0]), end == m.start(), m[0]))
+            before, end = "", -1
+    return out
+
+
+def _file_number(want, digits, raw, code):
+    # "Order B13 2025" and "Invoice 42 2025" can end with a filing year.
+    # Do not drop a dotted or hyphenated component or shorten a version.
+    if code and want == digits[:1] and re.fullmatch(r"\d+(?:\s+|,\s*|_)(?:19|20)\d{2}", raw):
+        return True
+    if want != digits[:-3] or not (date := _DATED.search(raw)):
+        return False
+    first, sep, middle, last = date.groups()
+    if len(first) == 4 and len(last) <= 2:
+        if sep == " " and len(want) > 1 and len(raw.split()) == len(digits):
+            return False  # punctuation is gone, so this could be a longer version
+        dates = [(first, middle, last)]
+    elif len(last) == 4 and len(first) <= 2 and sep != " ":
+        dates = [(last, middle, first), (last, first, middle)]
+    else:
+        return False
+    for year, month, day in dates:
+        try:
+            datetime.date(int(year), int(month), int(day))
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def same_numbers(want, text, *, filename=False):
+    """Do the numbers he said stand in it, whole and behind the same word? "Invoice 42" is "Invoice 42 of 2026", but neither "Invoice 142, issue 42" nor is version 2.2 version 2.3."""
+    need = numbered(want)
+    if not need:
+        return True
+    have = numbered(text)
+    for word, run, joined, _ in need:
+        near = [(r, raw) for w, r, _, raw in have if w == word] if word else []
+        if near:
+            # Punctuation may already be gone: "version 2 2" must not
+            # select "Version 2.2.1". Other numbered words are separate runs.
+            # A filing date can follow a document ID. It must never make
+            # a timer, tab, control or session with a longer ID eligible.
+            code = word in ("invoice", "order", "receipt") or joined and len(word) == 1
+            if not any(run == r or filename and _file_number(run, r, raw, code) for r, raw in near):
+                return False
+        elif joined or word and len(have) != 1:
+            return False                       # B13 is not C13. An unrelated issue number cannot stand in for the invoice.
+        elif not any((run == r and not attached) or (len(run) == 1 and run[0] in r[int(attached):]) for _, r, attached, _ in have):
+            # A misspelled word can still match, and "budget 2025" can be "Budget Q3 2025".
+            return False
+    return True
+
+
 def numbers(text):
     """The words, with "forty seven" as 47 and "1,000" as 1000."""
     out, open_, text = [], False, re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
@@ -136,7 +204,7 @@ def is_scrap(text):
     return len(said) == 1 and said[0] in SCRAPS
 
 
-THEN = re.compile(r"(?:\b(?:and|then)\b|,)(?: (?:and|then|also|please|just|there|in it|(?:can|could|would|will) you|now|after that|afterwards|finally|go ahead and|i (?:want|need) you to|uh|um|uhm)\b,?){0,5}+ (draw|sketch|paint|write|type|put|add|make|create|set|start|play|pause|search|find|look|go|open|close|click|press|scroll|read|tell|show|send|save|copy|paste|fill|turn|move|change|rename|delete|remove|pick|select|calculate|check|give|summarize|explain|(?:summarise|describe|print|download|email|translate|share|reply|refresh|reload|mute|unmute|unpause|resume|skip|follow|(?<!, )like|buy|submit|export|drag|switch|maximize|minimize|archive|star|bookmark|upload|attach|highlight)"
+THEN = re.compile(r"(?:\b(?:and|then)\b|,)(?>(?: (?:and|then|also|please|just|there|in it|(?:can|could|would|will) you|now|after that|afterwards|finally|go ahead and|i (?:want|need) you to|uh|um|uhm)\b,?){0,5}) (draw|sketch|paint|write|type|put|add|make|create|set|start|play|pause|search|find|look|go|open|close|click|press|scroll|read|tell|show|send|save|copy|paste|fill|turn|move|change|rename|delete|remove|pick|select|calculate|check|give|summarize|explain|(?:summarise|describe|print|download|email|translate|share|reply|refresh|reload|mute|unmute|unpause|resume|skip|follow|(?<!, )like|buy|submit|export|drag|switch|maximize|minimize|archive|star|bookmark|upload|attach|highlight)"
                   r"(?= (?:it|that|this|these|those|them|the|my|me|a|an|to|all|every|everyone)\b))\b", re.I)          # "open the invoice and print it": only opened is not done
 
 

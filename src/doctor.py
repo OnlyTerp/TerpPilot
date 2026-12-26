@@ -388,6 +388,16 @@ def unheard(why):
     return "the speech model is not here, or only a part of it" if re.search(r"model\.bin|LocalEntryNotFound|local_files_only|snapshot folder|outgoing traffic", why) else why
 
 
+def speech_keys(s):
+    import nearby
+    for what in ("ears", "voice"):
+        m = s[what]
+        on = m["use"] == "server" if what == "ears" else m["use"] == "local" and m.get("engine") == "server"
+        if on and m.get("key"):
+            why = nearby.problem(m["address"], m["key"])
+            row(f"Speech server for the {what}, key in {m['key']}", not why, "", why, needed=False)
+
+
 def ears(s):
     want = s["ears"]["use"]
     if want == "off" or s["voice"]["use"] == "none":
@@ -760,6 +770,7 @@ def main():
                 MINE.extra = False
             if s.get("spare"):
                 spare(s["spare"], told["spare"])
+            speech_keys(s)
             microphone(s)
             sound(s)
             heard()

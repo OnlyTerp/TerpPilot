@@ -14,10 +14,10 @@ from agents import Agents
 from soak_test import until
 
 HOME = soak.OUT; adapter._desktop_dir = lambda: str(HOME / "desktop"); os.environ["CLAUDE_CONFIG_DIR"] = str(HOME / "home/.claude")        # never his own
-W.WORK, W.TOOLS = HOME / "work", HOME / "work/.tools"; W.WORK.mkdir(parents=True); W.Workers.ready = lambda team: team.tools.set()
 import agents_test, deeds_test, waits_test      # their made-up apps, and a real project of an hour ago
 from agents_test import made
 deeds_test.HOME = HOME / "deeds"
+W.WORK, W.TOOLS = HOME / "work", HOME / "work/.tools"; W.WORK.mkdir(parents=True); W.Workers.ready = lambda team: team.tools.set()
 KEY = "sk-" + "a1B2c3D4" * 4
 check = lambda name, ok, more="": soak.check(name, ok, "" if ok else str(more)[:900])
 BOOK, flat = agentlog.BOOK, lambda x: json.dumps(x, ensure_ascii=False)
@@ -55,6 +55,7 @@ def apps():
 
 
 def team():
+    check("the jobs it forgets belong to this run alone", W.WORK == HOME / "work")
     BOOK.forget(); s = soak.session(); s.host.addons["workers"] = t = Team(s.host); until(lambda: s.terppilot); s.terppilot.spoken = "find out how the bakery opens"; x = begun(t, name="bakery", ask="look up the opening hours of the bakery"); key, wire = f"work/{x.id}", x.claude
     tool(x, "1", "WebFetch", url="https://bakery.example/hours"); tool(x, "2", "WebFetch", True, url="https://gone.example/"); tool(x, "3", "Read", file_path=f"C:/shop/{KEY}/notes.txt"); tool(x, "4", "mcp__pc__run", command="python count.py")
     x.answered = []; threading.Thread(target=lambda: x.answered.append(x.ask_him("Install the package", "pillow")), daemon=True).start(); until(lambda: s.pending); s.answer(True, "click"); until(lambda: x.answered)

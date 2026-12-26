@@ -153,7 +153,7 @@ def fit(want, names):
     """The category he means among those the site offers. Between two it never guesses."""
     w = set(flat(want).split())
     for test in (lambda n: flat(n) == flat(want), lambda n: joined(n) == joined(want), lambda n: w and w <= set(flat(n).split())):
-        if hits := [n for n in dict.fromkeys(names) if test(n)]:
+        if hits := [n for n in dict.fromkeys(names) if test(n) and words.same_numbers(want, n)]:
             return hits[0] if len(hits) == 1 else None
     return None
 
@@ -431,7 +431,7 @@ class Onair:
                 if [r["label"] for r in rows] != last:
                     last, since = [r["label"] for r in rows], time.perf_counter()
             names = last or names
-            if not (name := fit(text, last) or (last[0] if len(last) == 1 else None)):
+            if not (name := fit(text, last) or (last[0] if len(last) == 1 and words.same_numbers(digits(text), last[0]) else None)):
                 continue
             row = next(r for r in rows if r["label"] == name)
             if side.named(row) != name:

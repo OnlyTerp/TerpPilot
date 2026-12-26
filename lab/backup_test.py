@@ -101,6 +101,11 @@ def files():
     check("nothing is ever deleted there: his own files, the copy of a deleted one, and a copy he worked on", got["newer"] == 1 and all(now[x] == was[x] for x in ("Documents\\his own.txt", "other.txt", "Documents\\a\\file 3.bin", "Documents\\a\\file 6.bin")) and not set(was.values()) - set(now.values()), set(was) - set(now))
     (src / "ro.txt").chmod(stat.S_IWRITE); put(src / "ro.txt", b"three", 20); put(to / copies.part(p), b"half a file from a run that broke off").chmod(stat.S_IREAD); got = copies.run(p); check("read-only copies and a left-over half file are no obstacle", got["changed"] == 1 and got["missing"] == 0 and (to / "Documents/ro.txt").read_bytes() == b"three" and not (to / copies.part(p)).exists(), got)
     a, b = put(src / "hour.txt", b"one"), to / "Documents/hour.txt"; copies.run(p); a.write_bytes(b"two"); os.utime(a, (t := int(time.time()) - 86401 | 1, t)); os.utime(b, (t - 3600, t - 3600)); got = copies.run(p); check("changed exactly an hour later, with the same size: still brought up to date", b.read_bytes() == b"two", got)
+    os.utime(a, (t + .6, t + .6)); os.utime(b, (t, t)); got = copies.run(p); check("a drive that keeps whole seconds: not copied again each time", got["changed"] == 0, got); os.utime(a, (t + .1, t + .1)); os.utime(b, (t + .1, t + .1))
+    a.write_bytes(b"six"); os.utime(a, (t + .5, t + .5)); got = copies.run(p); check("an edit half a second later with the same size still goes into the backup", b.read_bytes() == b"six" and (to / copies.EARLIER / "Documents/hour.txt").read_bytes() == b"two", got)
+    b.write_bytes(b"ten"); os.utime(b, (t + .75, t + .75)); got = copies.run(p); check("the same quick edit on the copy stays there and is said", b.read_bytes() == b"ten" and str(a) in got["stayed"], got)
+    b.write_bytes(b"ten more"); os.utime(b, (t + .8, t + .8)); got = copies.run(p)
+    check("a quick edit that changed the size is kept too", b.read_bytes() == b"ten more" and str(a) in got["stayed"], got)
     n = tree(to); check("another drive with the same letter gets nothing", refuses(lambda: copies.run(plan(src, to, drive=[12345, "Elements"], where="Elements (E:)")), "Elements (E:) was not connected", copies.Away) and tree(to) == n)
     check("a folder that is gone is not made anew somewhere", refuses(lambda: copies.run(plan(src, to / "gone")), "was not there", copies.Away) and not (to / "gone").exists()); check("and the folder to back up that is gone is said", refuses(lambda: copies.run(plan(OUT / "nowhere", to)), "folder to back up was not there", copies.Away))
     real, copies.shutil = copies.shutil, Fake(disk_usage=lambda d: Fake(free=1000)); got = copies.run(p); copies.shutil = real; check("a full drive is no trouble while there is nothing to copy", got["new"] == got["changed"] == 0, got)
@@ -125,11 +130,12 @@ def files():
 
 
 def plans():
-    h, b, top = rig("plan", start=False); W = b.tasks; docs, to = str(top / "Documents"), str(top / "drive"); put(top / "Documents/a.txt"); step = dict(what="documents", to=to, days=["sun"], at="20:00")
+    h, b, top = rig("Pictures/plan", start=False); W = b.tasks; docs, to = str(top / "Documents"), str(top / "drive"); put(top / "Documents/a.txt"); step = dict(what="documents", to=to, days=["sun"], at="20:00")
     h.yes = False; no = refuses(lambda: h.ask("back up my documents", **step), "said no", pilot.No); what, item = h.cards[-1]
     check("the question says what, where to and when, and a no sets nothing up", no and what == f"Back up Documents to {to}, every Sunday at 8 PM" and to in item and "Nothing you have there is deleted" in item and "while TerpPilot is closed" in item and "same disk" in item and not W.rows and not list(top.rglob("*.json")), (what, item)); h.yes = True
     said = h.ask("back up my documents", **step); text = W.rows["1"]["text"]; check("a yes: it is on Windows' list, and he hears since when", "Done. Documents will be backed up every Sunday at 8 PM, the first time tomorrow" in said and "<Sunday/>" in text and "T20:00:00" in text and "copies.py" in text and "<StartWhenAvailable>true" in text and b.plans["1"]["from"] == [[docs, "Documents"]], (said, text))
     said = h.ask("back up my documents", **dict(step, days=["fri"])); check("the same with another day takes its place, and the question says so", "Until now it was every Sunday at 8 PM" in h.cards[-1][1] and len(W.rows) == 1 and "<Friday/>" in W.rows["1"]["text"], h.cards[-1]); h.back(); check("undo brings the old day back", "<Sunday/>" in W.rows["1"]["text"] and b.plans["1"]["days"] == [6])
+    check("a backup of Documents under Pictures does not run when he asks for Pictures", refuses(lambda: h.ask("run the pictures backup now"), "which one", pilot.Unsure) and not W.ran)
     h.ask("and pictures", what="pictures", to=to, days="daily"); check("which one? is asked", refuses(lambda: h.ask("Stop my backup"), "which one", pilot.Unsure)); said = h.ask("What backups do I have?"); check("all of them are listed", "Documents to" in said and "Pictures to" in said and "every day at 7 PM" in said, said)
     n = len(h.cards); h.yes = False; h.ask("stop backing up my pictures"); check("stopping one asks, and a no keeps it", len(h.cards) == n + 1 and len(W.rows) == 2 and "Stop backing up Pictures" in h.cards[-1][0], h.cards[-1]); h.yes = True; h.ask("stop backing up my pictures"); check("a yes takes it off Windows' list", list(W.rows) == ["1"] and list(b.plans) == ["1"]); h.back(); check("and undo puts it back", set(W.rows) == {"1", "2"})
     h.ask("back up my desktop tomorrow", what="desktop", to=to, on=(dt.date.today() + dt.timedelta(1)).isoformat(), at="17:00"); late = next(p for p in b.plans.values() if p.get("on")); h.ask("stop it", act="drop", what="desktop"); n = len(W.rows); late["on"] = (dt.date.today() - dt.timedelta(1)).isoformat()
@@ -194,15 +200,22 @@ def called():
 
 def halves():
     """A copy that does not get to its place leaves nothing behind. Runs also where there is no Windows, with a stand-in for its copying."""
-    top = OUT / "halves"; src, to, half = put(top / "src/film.mkv", b"film" * 500), top / "to", "unfinished 1.terppilot"; put(to / "Documents/film.mkv", b"old"); was = copies.long, copies.k
+    top = OUT / "halves"; src, to, half = put(top / "src/film.mkv", b"film" * 500), top / "to", "unfinished 1.terppilot"; put(to / "Documents/film.mkv", b"old", 86420); was = copies.long, copies.k
     if os.name != "nt": copies.long, copies.k = lambda p: p, Fake(CopyFileExW=lambda a, b, *_: bool(shutil.copy2(a, b)), CreateMutexW=lambda *a: 1, WaitForSingleObject=lambda *a: 0, ReleaseMutex=lambda h: 1, CloseHandle=lambda h: 1)
     def copied(name): copies.copy(str(src), str(to / name), str(to), os.path.normpath(name), half)         # with Windows' own strokes, as a backup hands them over: long paths take no others
-    real_move = copies.os.replace
+    real_move, real_install = copies.os.replace, copies.install
     def scanned(end):
         def move(a, b):
             if str(a).endswith(end): raise PermissionError(13, "a virus scanner is looking at it")
             real_move(a, b)
-        copies.os.replace = move
+        if end == half:
+            def block_install(a, b):
+                if str(a).endswith(end):
+                    raise PermissionError(13, "a virus scanner is looking at it")
+                real_install(a, b)
+            copies.install = block_install
+        else:
+            copies.os.replace = move
     scanned("film.mkv")
     try: said = refuses(lambda: copied("Documents/film.mkv"), "virus scanner", OSError)
     finally: copies.os.replace = real_move
@@ -212,8 +225,24 @@ def halves():
     copies.k = real; copied("Documents/new.mkv"); check("and when it is done, it is copied", (to / "Documents/new.mkv").read_bytes() == src.read_bytes())
     scanned(half)
     try: said = refuses(lambda: copied("Documents/film.mkv"), "virus scanner", OSError)
-    finally: copies.os.replace = real_move
-    film = to / "Documents/film.mkv"; check("the new copy cannot take its place: the one from before is back in it", said and film.is_file() and film.read_bytes() == b"old" and not (to / half).exists(), sorted(tree(to))); copies.long, copies.k = was
+    finally: copies.install = real_install
+    film = to / "Documents/film.mkv"; check("the new copy cannot take its place: the one from before is back in it", said and film.is_file() and film.read_bytes() == b"old" and not (to / half).exists(), sorted(tree(to)))
+    for rollback in (False, True):
+        name = f"Documents/race-{rollback}.mkv"
+        target = put(to / name, b"earlier", 86420)
+        def arrive(a, b):
+            if rollback and str(a).endswith(half):
+                raise PermissionError(13, "a virus scanner is looking at it")
+            target.write_bytes(b"just saved")
+            real_install(a, b)
+        copies.install = arrive
+        try:
+            failed = refuses(lambda: copied(name), "", OSError)
+        finally:
+            copies.install = real_install
+        check(f"a new file stays put during {'rollback' if rollback else 'installation'}",
+              failed and target.read_bytes() == b"just saved" and (to / copies.EARLIER / name).read_bytes() == b"earlier" and not (to / half).exists())
+    copies.long, copies.k = was
 
 
 def kept():
@@ -237,7 +266,7 @@ def kept():
     said = h.ask("back up my documents", **step); b.look(); check("the same again before he knew: he hears of the first now, and the new one runs on", "copied 1 file" in said and "has started" in said and list(b.plans) == list(b.tasks.rows) == ["1"] and not h.spoke, (said, b.plans))
     ran(b, top); here[0] = True; b.look(); b.look(); check("he is back: told, once, and the plan is gone", len(h.spoke) == 1 and "found nothing new" in h.spoke[0] and not b.plans and not b.tasks.rows, h.spoke)
     said = [h.ask(x) for x in ("Did my backup work?", "Did the backup finish?", "When was my last backup?")]; check("and he can still ask how it went", all("The backup of Documents today" in x and "Nothing is set up to run again" in x for x in said), said)
-    h.ask("and pictures", what="pictures", to=str(top / "drive"), days="daily"); check("also beside another one, for two days", "The backup of Documents today" in h.ask("Did my backup work?")); d = json.loads((top / "data/backups/once").read_text("utf-8")); d["run"]["ended"] -= 3 * 86400; copies.write(top / "data/backups/once", d); check("and then no more", "Documents" not in h.ask("Did my backup work?"))
+    h.ask("and pictures", what="pictures", to=str(top / "drive"), days="daily"); check("also beside another one, for two days", "The backup of Documents today" in h.ask("Did my backup work?")); d = json.loads((top / "data/backups/once").read_text("utf-8")); d["run"]["ended"] -= 3 * 86400; copies.write(top / "data/backups/once", d); check("and then no more", "The backup of Documents" not in h.ask("Did my backup work?"))
     # most of it is only in the cloud
     h, b, top = rig("onedrive", start=False); [far(put(top / f"Documents/{i}.txt")) for i in range(40)]; put(top / "Documents/here.txt"); rows, was, bell.Bell = [], bell.Bell, lambda data, kind: Fake(keep=lambda *a: rows.append(a)); h.ask("back up my documents", **dict(step, to=str(top / "drive"), days="daily")); p = b.plans["1"]; p["bell"] = True; b.save(p); b.is_there = lambda: False; ran(b, top)
     check("most files are only in the cloud, and nobody is there: it waits, and Windows shows it", not h.notes and not h.spoke and len(rows) == 1 and next(iter(rows[0][0].values()))[1] == "The backup of Documents left out 40 files" and rows[0][1] == "1-", (h.notes, rows)); b.is_there = lambda: True; b.look(); b.look()

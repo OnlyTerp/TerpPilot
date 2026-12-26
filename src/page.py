@@ -221,6 +221,27 @@ def counted(want, now, part=False):
     return True
 
 
+def filled(rules, tail, now, part):
+    """The words of a name an editor filled in can be the next name too. Once two readings reach the same place, try what follows it only once."""
+    places = ((i, ()) for i in range(len(now))) if part and part != "start" else [(0, ())]
+    more = re.compile(r"[ .]?[\w'-]++")
+    for rule in rules:
+        found = {}
+        for at, before in places:
+            if m := rule.match(now, at):
+                end = m.end()
+                for i in range(3):                  # the name he typed and up to two more words
+                    found.setdefault(end, before + m.groups()[:-1] + (now[m.start(m.lastindex):end],))
+                    if i == 2 or not (word := more.match(now, end)):
+                        break
+                    end = word.end()
+        if not found:
+            return None
+        places = found.items()
+    last = re.compile(tail, re.I)
+    return next((before + m.groups() for at, before in places if (m := (last.match if part else last.fullmatch)(now, at))), None)
+
+
 def same(want, now, part=False):
     """Is this the text that was typed, apart from emoji that became pictures, names that were filled in, and dashes that became the dots of a list? Gives it with the names as they are now.
     part: it can be a part of what stands there. "start": but nothing may stand in front of it."""
@@ -231,21 +252,29 @@ def same(want, now, part=False):
     if want.casefold() == now.casefold() or part and (now.casefold().startswith(want.casefold()) if part == "start" else want.casefold() in now.casefold()):
         return want or " "
     letters = lambda t: r"\s++".join(r"\s*+".join(map(re.escape, x)) for x in t.split())        # a picture leaves empty lines where it is. "+": what is behind a gap never changes how long it was, and to try that out takes for ever with a long list
-    rule, at, kinds = "", 0, []
+    rule, at, kinds, rules = "", 0, [], []
     for m in AS_SHOWN.finditer(heads):
         rule = r"\s*+".join(filter(None, (rule, letters(heads[at:m.start()]))))
         if not m["emoji"]:                      # the next line of a list does not stick to the one before
-            rule += (r"\s++" if m["head"] else r"\s*+") * bool(rule) + (SHOWN[m["head"]] if m["head"] else f"(@?{re.escape(m[0][1:])}(?:[ .]?[\\w'-]++){{0,2}}?)")
+            rule += (r"\s++" if m["head"] else r"\s*+") * bool(rule) + (SHOWN[m["head"]] if m["head"] else f"(@?{re.escape(m[0][1:])})")
+            if m["who"]:
+                rules.append(re.compile(rule, re.I))
+                rule = "(?:)"                   # the next word still has something in front of it
         kinds += ["number"] * (m["head"] == "\ue001") + ["name"] * bool(m["who"])
         at = m.end()
     if not at:
         return ""
     rule = r"\s*+".join(filter(None, (rule, letters(heads[at:]))))
-    hit = (re.match if part == "start" else re.search if part else re.fullmatch)(rule, re.sub(EMOJI + "|\ufffc", "", now, flags=re.I).strip(), re.I)
-    if hit and not counted([int(re.search(r"\d+", m[0])[0]) for m in HEADS.finditer(typed) if numbered(m[0])], [x for x, kind in zip(hit.groups(), kinds) if kind == "number"], part):
+    now = re.sub(EMOJI + "|\ufffc", "", now, flags=re.I).strip()
+    if rules:
+        groups = filled(rules, rule, now, part)
+    else:
+        hit = (re.match if part == "start" else re.search if part else re.fullmatch)(rule, now, re.I)
+        groups = hit.groups() if hit else None
+    if groups is None or not counted([int(re.search(r"\d+", m[0])[0]) for m in HEADS.finditer(typed) if numbered(m[0])], [x for x, kind in zip(groups, kinds) if kind == "number"], part):
         return ""
-    names = iter([x for x, kind in zip(hit.groups(), kinds) if kind == "name"]) if hit else ()
-    return TURNS.sub(lambda m: next(names) if m["who"] else m[0], want) if hit else ""
+    names = iter([x for x, kind in zip(groups, kinds) if kind == "name"])
+    return TURNS.sub(lambda m: next(names) if m["who"] else m[0], want)
 
 
 MANY = 60_000                   # controls of one window whose numbers are remembered
@@ -3122,8 +3151,13 @@ class Page(Window):
                 with self.held(minds=native.HANDS[1:5], stay=between if n and between else stay):
                     if his and units[1:]:
                         self.emoji(*units)
-                    else:
-                        taken = taken and all(u.SendMessageTimeoutW(hwnd, 0x102, x, 1, 2, 5000, c.byref(out)) for x in units)
+                    elif taken:
+                        for x in units:
+                            if not over and not 0xdc00 <= x <= 0xdfff and self.quit():       # never stop halfway through an emoji
+                                raise Stop("he said stop in the middle of the text")
+                            taken = u.SendMessageTimeoutW(hwnd, 0x102, x, 1, 2, 5000, c.byref(out))
+                            if not taken:
+                                break
             except (Deaf, Moved) as e:
                 if n and taken:
                     raise type(e)(f"{e}. Only the beginning of the text is there") from None
@@ -3188,9 +3222,11 @@ class Page(Window):
             self.doc.CurrentHasKeyboardFocus and self.doc or self.doc.FindFirst(4, client().CreatePropertyCondition(FOCUS, True))) or None
 
     def wanders(self, moves):
-        """Firefox, for while a key is held down: a function that says whether the cursor went somewhere else since now. Each key goes to whatever has it. So a backspace that is held would empty the next box
+        """While a key is held down, has the cursor moved to another control? Each key goes to whatever has it. So a backspace that is held would empty the next box
         he clicks into, and enter would press the next button. moves: a key that goes from row to row by itself, as the arrows do. It may, but not into a box."""
-        hwnd, at, begun = self.at["window_id"], self.with_cursor(), time.perf_counter()
+        fox = self.fox
+        cursor = self.with_cursor if fox else self.has_it
+        hwnd, at, begun = self.at["window_id"], cursor(), time.perf_counter()
         box = lambda e: e.CurrentControlType in (50003, 50004, 50016) or editor(e)
         inside = at and box(at)
 
@@ -3198,7 +3234,7 @@ class Page(Window):
             nonlocal at
             if at and gecko.front() != hwnd and at.CurrentHasKeyboardFocus:
                 return False                    # he cannot click anywhere there while it is behind, so the quick question is enough
-            now = self.with_cursor()
+            now = cursor()
             if at and now and client().CompareElements(at, now):
                 return False
             if at and not now or inside or now and (box(now) or at and not moves or not at and time.perf_counter() > begun + .5):
@@ -3208,7 +3244,7 @@ class Page(Window):
 
         def gone():
             end = time.perf_counter() + .15     # when he comes back to that window, it is a moment without a cursor
-            while gecko.active(hwnd) and other():       # one that is not active is woken before a key goes there, and asked again then
+            while (not fox or gecko.active(hwnd)) and other():       # Firefox is woken before a key goes there, and asked again then
                 if time.perf_counter() > end:
                     return True
                 time.sleep(.02)

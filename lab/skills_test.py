@@ -125,6 +125,7 @@ for r, at in ((skills.ORDER, "use my "), *((r, x) for _, r in skills.ODD for x i
     took.append((round(spent, 3), n))
 check("thousands of apostrophes in a row hold nothing up", all(n >= 20_000 for _, n in took), took)
 check("words with an apostrophe count as one, as before", skills.ODD[0][1].search("Don't, if it's done and that's fine, ask.") is None and all(skills.ODD[0][1].search(x) for x in ("Don't, if it's done, ask.", "never 'just' ask", "never it'ask", "Don't you'd they'd we'd it'd ask")))
+check("a skill that leaves out the space before the quote still gets a warning", skills.ODD[0][1].search("Never click'approve' for me."))
 odd = [(x.name, x.read().odd()) for x in s.there() if x.name in ("release-notes", "cloudflare-one", "ui-craft", "deep-one", "Übersetzer") and x.read().odd()]; check("nothing odd about the ordinary ones", not odd, odd)
 
 put("endless", "---\nname: endless\n---\nDo it.\n" + "add-" * 45_000); s.looked, start = 0, time.perf_counter()

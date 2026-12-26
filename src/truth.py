@@ -14,6 +14,7 @@ from functools import lru_cache
 import re
 
 import native
+import privacy
 import proof
 import tongue
 import words
@@ -150,11 +151,21 @@ def extra(goal, step, row, window):
 
 
 def missing(goal, window, before, touched):
-    """The boxes and choices he speaks of that nothing was done with, and that are not as he wants them. before: the window at the start. touched: the names that were pressed.
+    """The boxes and choices he speaks of that were missed. before: the window at the start. touched: the names that were pressed.
     What was right at the start and is not now was put back by the program, as a form does once it is saved."""
-    if MANY.search(goal) or TAKEN_BACK.search(goal):
+    if TAKEN_BACK.search(goal):
         return []
     there, was = ticks(window), {(n, role): on for n, role, on in ticks(before)}
+    if MANY.search(goal):        # "both" alone says little, but he may have named the two boxes exactly
+        pair = re.fullmatch(r"(?:please )?(turn (?:on|off)|enable|disable|(?:un)?tick|(?:un)?check) both (.+?) and (.+)", goal.casefold().strip(" .!"))
+        if not pair:
+            return []
+        there = [(n, role, on) for n, role, on in there if role == "CheckBox" and n.casefold() in pair.groups()[1:]]
+        if len(there) != 2 or there[0][0].casefold() == there[1][0].casefold():
+            return []
+        want = not OFF.search(pair[1])       # "turn off both spelling and check grammar": check is part of the name
+        # Both names and the requested state are explicit. A click may have turned a correct box the wrong way.
+        return [(n, on) for n, _, on in there if not SELECTS.match(n) and on != want]
     names = [n for n, *_ in there]
     meant = lambda n, role: spoken(goal, n, names) if role != "Button" else len(own := set(core(n))) > 1 and own <= set(roots(goal))       # pages are full of buttons that stay down, such as "Like this video"
     chosen = any(role == "RadioButton" and n in touched and spoken(goal, n) for n, role, on in there)       # "from Monday to Friday" speaks of both
@@ -185,12 +196,13 @@ def unsaved(goal, press, window):
 # ---- what was done, in words -----------------------------------------------
 def done(step, row, opened=False):
     """One step for did(). Nothing for one that only selects or looks."""
-    name, do = " ".join(str((row or {}).get("label") or step.get("target") or "").split())[:60], step["do"]
+    label = str((row or {}).get("label") or step.get("target") or "")
+    name, do = " ".join(label.split())[:60], step["do"]
     if do == "menu":
         return ("opened " if opened else "chose ") + " > ".join(map(str, step["path"]))[:80]
     if do == "set":
         value = str(step["value"]) if type(step["value"]) in (str, int, float) else "\n"
-        return f"set {name} to {value}" if name and 0 < len(value) < 31 and "\n" not in value and not (row or {}).get("is_password") else f"filled in {name}" if value else f"emptied {name}"
+        return f"set {name} to {value}" if name and 0 < len(value) < 31 and "\n" not in value and not (row or {}).get("is_password") and not privacy.BOX.search(label) else f"filled in {name}" if value else f"emptied {name}"
     if do == "click" and row:
         on = row.get("selected")
         return None if row["role"] in ("ListItem", "DataItem", "TreeItem", "TabItem", "Edit", "Text") else f"chose {name}" if row["role"] == "RadioButton" else f"turned {name} {'off' if on else 'on'}" if on is not None else f"pressed {name}"
@@ -202,6 +214,31 @@ def did(steps):
     steps = [s for i, s in enumerate(steps) if s and s not in steps[:i]]
     steps = steps[:3] + [f"{len(steps) - 3} more things"] if len(steps) > 4 else steps
     return "I " + (", ".join(steps[:-1]) + " and " + steps[-1] if len(steps) > 1 else steps[0]) if steps else ""
+
+
+def field_gap(goal, job, out):
+    """After filling in several fields, check the last one requested before suggesting Save.
+    If Save was already pressed, use the snapshot from just before it. A form can clear itself on saving."""
+    parts = NEXT.split(goal)
+    if len(parts) < 2:
+        return None
+    save = re.fullmatch(r"(?i)save(?: it| the changes)?[.!]?", parts[-1].strip())
+    press = job.pressed
+    pressed = save and job.steps[-1]["do"] == "click" and press and press.name.casefold() == "save"
+    sets = job.steps[:-1] if pressed else job.steps
+    if len(sets) < 2 or (out and not pressed) or any(s["do"] != "set" or SAVE.search(str(s.get("value"))) for s in sets):
+        return None
+    rows = press.rows if pressed else job.window.rows
+    last = re.split(r"[,;]\s*(?=set )", parts[-2 if save else -1].casefold().strip(" .!"))[-1]
+    if (fill := re.fullmatch(r"set (?:the )?(.+?) to (.+)", last)) and fill[2] not in ("empty", "blank", "nothing", "empty string", "an empty string") and not any(last in str(s.get("value")).casefold() for s in sets):
+        fields = [r for r in rows.values() if r["role"] == "Edit" and (r.get("label") or "").casefold() == fill[1]]
+        if len(fields) == 1 and (r := fields[0]).get("value") == "" and r["label"] not in job.touched and r.get("enabled") is not False and not r.get("is_password"):
+            if pressed:
+                return "", f"I pressed Save while {r['label']} was still empty.", False
+            return f"the user asked to set {quoted([r['label']])} too, but it is empty. If something is missing, do it now. If not, end the same way again", f"{r['label']} is still empty.", False
+    if save and not pressed and any(r["role"] == "Button" and (r.get("label") or "").casefold() == "save" and r.get("enabled") is not False and r.get("selected") is None for r in rows.values()):
+        return "the user asked to save, but only fields were filled in. If it still needs saving, do that now. If not, end the same way again", "I filled in the fields, but I did not press Save.", False
+    return None
 
 
 def gap(goal, job):
@@ -225,8 +262,14 @@ def gap(goal, job):
     if before and (at := place(goal, window, before)) and not at[3]:
         return "" if out else f"{quoted(at[:1])} is number {at[1]} of {at[2]} in its list now, and the user wants it {'first' if FIRST.search(goal) else 'last'}. Go on until it is there", f"{so_far(deeds)}{at[0]} is number {at[1]} of {at[2]} now.", True
     if before and (SWITCH.search(goal) or BOXES & set(job.touched.values())) and (left := missing(goal, window, before, job.touched)):
+        if any(n in job.touched for n, _ in left):
+            state = " and ".join(f"{n} is {'on' if on else 'off'}" for n, on in left)
+            return ("" if out else f"the user asked for both boxes to be {'off' if left[0][1] else 'on'}, but {state}. Check the boxes and correct the ones that are wrong",
+                    f"{state}.", True)
         return ("" if out else f"the user speaks of {quoted(n for n, _ in left)} too, and nothing was done with that: it is {'on' if left[0][1] else 'off'}. If it should be different, change it now. If not, end the same way again",
                 so_far(deeds) + "I did nothing with " + " and ".join(f"{n}, which is {'on' if on else 'off'}" for n, on in left) + ".", True)
+    if not job.before and len(job.steps) > 1 and not TAKEN_BACK.search(goal) and (gap_in_fields := field_gap(goal, job, out)):
+        return gap_in_fields
     chosen = [d for d in deeds if not d.startswith("opened ")]         # what cannot be taken back is not questioned: nobody wants a mail to go out twice
     if not job.before and not out and not (press and proof.COMMITS.search(press.name)) and not TAKEN_BACK.search(goal) and len(chosen) == 1 == len(job.steps) - (len(deeds) - len(chosen)) and native.u.IsWindow(press.window if press else window.at["window_id"]):
         parts, has = NEXT.split(goal), set(roots(chosen[0])) | set(roots("save") if re.search(r"(?i)ctrl\s*\+\s*s\b", chosen[0]) else ())

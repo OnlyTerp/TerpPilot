@@ -7,13 +7,14 @@ import contextlib
 import ctypes as c
 import datetime as dt
 import errno
-import filecmp
+import stat
 import html
 import os
 import re
 import shutil
 import time
 import zipfile
+import zlib
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -299,16 +300,26 @@ def taken(path):
     return None
 
 
-def unpacked(path):
+def unpacked(path, end=float("inf")):
     """Is everything in this zip already in the folder beside it?"""
-    beside = os.path.splitext(path)[0]
+    beside = os.path.abspath(os.path.splitext(path)[0])
     if not path.casefold().endswith(".zip") or not os.path.isdir(beside):
         return False
     try:
         with zipfile.ZipFile(path) as z:
             every = [x for x in z.infolist() if not x.is_dir()]
         top = os.path.basename(beside) + "/"
-        return bool(every) and all(any(os.path.isfile(p) and os.path.getsize(p) == x.file_size for p in (os.path.join(beside, x.filename), os.path.join(beside, x.filename.removeprefix(top)))) for x in every)
+        def same(p, x):
+            if time.perf_counter() >= end or not Path(os.path.realpath(p)).is_relative_to(beside) or not os.path.isfile(p) or os.path.getsize(p) != x.file_size or away(p):
+                return False
+            crc = 0                             # the zip has this already. The same length alone says nothing after an edit
+            with open(p, "rb") as f:
+                while piece := f.read(1 << 20):
+                    if time.perf_counter() >= end:
+                        return False
+                    crc = zlib.crc32(piece, crc)
+            return crc == x.CRC
+        return bool(every) and all(not Path(x.filename).anchor and ".." not in Path(x.filename).parts and any(same(os.path.join(beside, n), x) for n in {x.filename, x.filename.removeprefix(top)}) for x in every)
     except (OSError, zipfile.BadZipFile, ValueError):
         return False
 
@@ -318,12 +329,46 @@ def dated(t, how):
     return time.strftime(how, time.localtime(t)) if t >= 0 else (dt.datetime(1970, 1, 1) + dt.timedelta(seconds=t - time.timezone)).strftime(how)
 
 
-def alike(a, b):
-    """The same to the last byte? One that nobody can read right now, open in another program or stopped by the virus scanner, is not said to be: and it does not hold up the rest."""
+def alike(a, b, end=float("inf")):
+    """Read both files again even if an edit kept their sizes and timestamps."""
     try:
-        return filecmp.cmp(a, b, False)
+        with open(a, "rb") as left, open(b, "rb") as right:
+            while time.perf_counter() < end:
+                chunk = left.read(1 << 20)
+                if chunk != right.read(1 << 20):
+                    return False
+                if not chunk:
+                    return True
     except OSError:
+        pass
+    return False
+
+
+def file_mark(path):
+    """Identify the file that was offered for cleanup, including a replacement at the same path."""
+    try:
+        s = os.stat(path, follow_symlinks=False)
+        if stat.S_ISREG(s.st_mode) and not getattr(s, "st_file_attributes", 0) & 0x401400:
+            return s.st_size, s.st_mtime_ns, s.st_dev, s.st_ino
+    except OSError:
+        pass
+
+
+def still_spare(path, why, before, end):
+    """The approval can sit for minutes. Check the original and the copy that will stay."""
+    if before is None or before != file_mark(path):
         return False
+    if why == "already unpacked":
+        return unpacked(path, end) and before == file_mark(path)
+    if why == "the same file twice":
+        stem, ext = os.path.splitext(os.path.basename(path))
+        if not (m := AGAIN.match(stem)):
+            return False
+        other = os.path.join(os.path.dirname(path), m[1] + ext)
+        kept = file_mark(other)
+        return kept is not None and kept[0] == before[0] and alike(path, other, end) and kept == file_mark(other) and before == file_mark(path)
+    return why == "an old installer"
+
 
 
 def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, stopped=lambda: False):
@@ -348,14 +393,14 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         if ext in HALF or now - max(s.st_mtime, s.st_ctime) < (5 if photos else 120):        # it may still be arriving. Photos just copied from a phone are what he means
             continue
         first = bin and not away(e.path) and (m := AGAIN.match(stem)) and files.get((m[1] + "." + ext if ext else m[1]).casefold())
-        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and alike(first.path, e.path):
+        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and alike(first.path, e.path, end):
             out.append((e.path, "the same file twice"))
             continue
         kind = next((k for k in FOLDERS if k and ext in kinds.get(k, ())), "")
         if bin and kind == "app" and (ext != "exe" or SETUP.search(stem)) and now - max(s.st_mtime, s.st_ctime) > MONTH:
             out.append((e.path, "an old installer"))
             continue
-        if bin and kind == "archive" and not away(e.path) and unpacked(e.path):
+        if bin and kind == "archive" and not away(e.path) and time.perf_counter() < end and unpacked(e.path, end):
             out.append((e.path, "already unpacked"))
             continue
         day = s.st_mtime

@@ -444,7 +444,10 @@ class Backup:
         want, every = bare(step.get("what")), list(self.plans.values())
         if step.get("all") or str(step.get("what")).casefold() == "all":
             return every
-        hit = [p for p in every if want <= bare(f"{self.line(p)} {' '.join(f for f, _ in p['from'])}")]
+        if want and want <= set(CAN_MOVE):       # a backup of Documents can itself lie under Pictures
+            hit = [p for p in every if want <= bare(p["what"]) | set(p.get("usual", {}).values())]
+        else:
+            hit = [p for p in every if want <= bare(f"{self.line(p)} {' '.join(f for f, _ in p['from'])}")]
         if every and len(hit) != 1:
             raise Trouble(f"which one? There is {'; '.join(self.line(p) for p in every)}")
         return hit
