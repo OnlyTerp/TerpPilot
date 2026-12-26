@@ -1524,6 +1524,7 @@ public final class Pilot: @unchecked Sendable {
         }
         let recap = chess && ChessMatch.wantsRecap(goal)
         let wantsScore = chess && ChessMatch.wantsScore(goal)
+        let wantsEnding = chess && ChessMatch.missingEnding(goal, shown: .unknown) != nil
         func reportMatch(_ line: String, ending: ChessMatch.Ending, mate: String?, score: String?) -> Outcome {
             let requests = ChessMatch.reports(goal)
             let needsWinner = ChessMatch.missingWinner(goal, line)
@@ -1612,7 +1613,7 @@ public final class Pilot: @unchecked Sendable {
             }
         }
         var progress = GameProgress(at: .zero, initial: board.hasStatus ? board.localResults(replacing: board) : board.results)
-        var pending: (line: String, first: ChessMatch.Board, reads: Int, mate: String?, score: String?)?
+        var pending: (line: String, first: ChessMatch.Board, reads: Int, ending: ChessMatch.Ending, mate: String?, score: String?)?
         var earlierPly = 0
         var earlierScores: Set<String>? = []    // nil if we couldn't read the whole board
         var misplaced = 0
@@ -1639,25 +1640,27 @@ public final class Pilot: @unchecked Sendable {
                         !s.partial && board.finalScore(held.line, replacing: lastStatus, pending: held.first) == value ? value : nil
                     }
                     if let ending = board.confirmedEnding(held.line, replacing: lastStatus, pending: held.first) {
-                        return reportMatch(held.line, ending: ending, mate: mate, score: score)
+                        let verified = !s.partial && ending == held.ending
+                        return reportMatch(held.line, ending: verified ? ending : .unknown, mate: mate, score: score)
                     }
                     guard held.reads < 2, board.candidate(held.line, replacing: lastStatus, pending: held.first) else {
                         return finish(.unproven, "I couldn't confirm the result on the chessboard.")
                     }
-                    pending = (held.line, held.first, held.reads + 1, mate, score)
+                    let agrees = !s.partial && board.candidateEnding(held.line, replacing: lastStatus) == held.ending
+                    pending = (held.line, held.first, held.reads + 1, agrees ? held.ending : .unknown, mate, score)
                 } else if let result, moves > 0 {
-                    let ending = board.confirmedEnding(result, replacing: lastStatus)
+                    let ending: ChessMatch.Ending = s.partial ? .unknown : board.candidateEnding(result, replacing: lastStatus)
                     let mate = recap && !s.partial && ChessMatch.winShown(goal, result, side: side, ending: ending) ? board.matingMove(result, replacing: lastStatus, after: earlierPly) : nil
                     let score: String? = wantsScore && !s.partial ? board.finalScore(result, replacing: lastStatus).flatMap {
                         earlierScores?.contains($0) == false ? $0 : nil
                     } : nil
-                    if mate == nil && score == nil, let ending {
+                    if mate == nil && score == nil, !wantsEnding || ending == .unknown, !board.hasTurn {
                         return reportMatch(result, ending: ending, mate: nil, score: nil)
                     }
                     // Allow two fresh readings to clear a stale turn label. Also
-                    // confirm a mating move or final score before quoting it.
+                    // confirm a requested ending, mating move or final score.
                     // No input, other result or change of position in between.
-                    pending = (result, board, 1, mate, score)
+                    pending = (result, board, 1, ending, mate, score)
                 } else if board.hasTurn && board.follows(lastStatus) {
                     // Fix the first turn position. Following each successive
                     // label would let it walk all the way into a sidebar.

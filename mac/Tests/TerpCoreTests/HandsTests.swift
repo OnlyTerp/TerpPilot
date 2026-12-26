@@ -645,6 +645,28 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(aside.confirmedEnding(line, replacing: turn) == nil)
     }
 
+    @Test func twoReadingsOfOneWinnerKeepTheLocalMethod() {
+        let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
+        let line = "White won", full = "Checkmate. White won"
+        func board(_ text: String, _ label: String, offset: CGFloat = 0, score: String = "") -> ChessMatch.Board {
+            let sight = see([(text, 300, 100), (score, 300, 130)])
+            let row = Row(id: 9, kind: .text, label: label, frame: sight.lines[0].at.offsetBy(dx: offset, dy: 0))
+            return ChessMatch.Board(sight, [row])
+        }
+        let both = board(line, full), reversed = board(full, line)
+        let stale = ChessMatch.Board(see([("Your turn", 300, 100), ("Checkmate", 300, 90)]), [])
+        #expect(both.localResults(replacing: turn) == [line])
+        #expect(both.confirmedEnding(line, replacing: turn, pending: reversed) == .checkmate)
+        #expect(reversed.confirmedEnding(line, replacing: turn, pending: both) == .checkmate)
+        #expect(board(line, line).confirmedEnding(line, replacing: turn, pending: both) == .unknown)
+        #expect(both.confirmedEnding(line, replacing: stale) == .unknown)
+        #expect(board(line, full, offset: 430).confirmedEnding(line, replacing: turn) == nil)
+        #expect(board(line, full, score: "0-1").confirmedEnding(line, replacing: turn) == .unknown)
+        for conflict in ["Black won", "White won by timeout", "Stalemate"] {
+            #expect(board(full, conflict).localResults(replacing: turn).isEmpty)
+        }
+    }
+
     @Test func aScoreNeedsAFreshLocalResult() {
         let turn = ChessMatch.Board(see([("Your turn", 300, 100)]), [])
         func board(_ result: String, _ score: String, _ x: Double = 300) -> ChessMatch.Board {
@@ -1408,6 +1430,55 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 }
 
 @Suite struct ChessRecaps {
+    @Test(arguments: ["stable", "different", "absent", "partial first", "partial last", "lost header", "flicker"])
+    func aFadingTurnKeepsOnlyACorroboratedMatingMove(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100), ("3. Bc4 Nf6", 300, 135)]) }
+            reads += 1
+            if reads > 3 { p.halt() }
+            let first = reads == 1
+            s.partial = mode == "partial first" && first || mode == "partial last" && !first
+            var words: [(String, Double, Double)] = [("White won", 300, 100)]
+            if first || mode == "flicker" && reads == 2 { words.append(("Your turn", 300, 110)) }
+            if reads != 2 || (mode != "lost header" && mode != "flicker") { words.append(("Checkmate", 300, 75)) }
+            if first || mode != "absent" {
+                words.append((mode == "different" && !first ? "4.Qh5#" : "4.Qxf7#", 300, 135))
+            }
+            return see(words, 180)
+        }
+        let out = await p.run("Play chess until checkmate. Explain your best move.")
+        let say = out?.say ?? ""
+        #expect(reads == (mode == "flicker" ? 3 : 2))
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        #expect(say.contains("White won") && !say.contains("Qh5"))
+        if mode == "stable" {
+            #expect(out?.status == .done && say.contains("4.Qxf7#") && say.contains("no legal escape"))
+        } else {
+            #expect(!say.contains("Qxf7") && !say.contains("no legal escape"))
+            #expect(out?.status == (mode == "different" || mode == "absent" ? .done : .unproven))
+        }
+    }
+
+    @Test(arguments: [false, true]) func aCombinedAccessibilityHeaderMustPersist(_ persists: Bool) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play"}"#, key, key])
+        var reads = 0
+        p.sight = { _ in
+            if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+            reads += 1
+            if reads > 2 { p.halt() }
+            let view = see([("White won", 300, 100)], 180)
+            s.rows = persists || reads == 1 ? [Row(id: 9, kind: .text, label: "Checkmate. White won", frame: view.lines[0].at)] : []
+            return view
+        }
+        let out = await p.run("Play chess until checkmate.")
+        #expect(out?.status == (persists ? .done : .unproven))
+        #expect(reads == 2 && s.touched.count == 1 && brain.asked.count == 2)
+    }
+
     @Test(arguments: ["timeout", "agreement", "mate", "stalemate", "header", "vanished"])
     func oneGameStopsEvenWhenTheRequestedEndingIsMissing(_ mode: String) async {
         let s = blank(), key = #"{"do":"key","keys":"left"}"#

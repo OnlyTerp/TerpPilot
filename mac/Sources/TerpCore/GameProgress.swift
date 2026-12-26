@@ -511,6 +511,7 @@ enum ChessMatch {
             return []
         }
         private var endings: [String: [Slot]] = [:]
+        private var methods: [String: Ending] = [:]
         private var scores: [(value: String, slot: Slot)] = []
         private(set) var results: [String] = []
         private var us: Bool { turns.contains { $0.ours == true } }
@@ -707,6 +708,10 @@ enum ChessMatch {
                 scores.append((numeric, slot))
             } else if result.full(line) != nil {
                 let key = resultKey(line)
+                // Keep the first wording to quote. AX may also read the
+                // "Checkmate." that OCR missed before the same winner.
+                let method = Ending(line: line)
+                if method != .unknown { methods[key] = method }
                 if endings[key] == nil { results.append(line) }
                 endings[key, default: []].append(slot)
             }
@@ -737,20 +742,27 @@ enum ChessMatch {
             !hasTurn && candidate(line, replacing: prior, pending: first)
         }
 
-        // A separate Checkmate header and a nearby winner are one result.
-        // If we needed another reading, the method must survive it too.
+        // A turn may still be fading. Keep evidence to compare on the next
+        // reading, but never report it until that turn has gone.
+        func candidateEnding(_ line: String, replacing prior: Board) -> Ending {
+            guard candidate(line, replacing: prior) else { return .unknown }
+            let key = resultKey(line)
+            let local = localScores(replacing: prior)
+            guard local.count <= 1, local.allSatisfy({ consistent(key, with: $0) }) else { return .unknown }
+            let source = methods[key] == nil ? "checkmate" : key
+            guard let method = methods[source], let positions = endings[source] else { return .unknown }
+            // A stale header can be read alone in one capture and attached
+            // to the winner in another. Check either spelling at that spot.
+            for old in [source, method.rawValue].compactMap({ prior.endings[$0] }) {
+                if old.contains(where: { slot in positions.contains { $0.near(slot) } }) { return .unknown }
+            }
+            return method
+        }
+
         func confirmedEnding(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Ending? {
             guard confirms(line, replacing: prior, pending: first) else { return nil }
-            let key = resultKey(line)
-            func shown(_ board: Board) -> Ending {
-                guard let status = board.results.first(where: { resultKey($0) == key }) else { return .unknown }
-                let direct = Ending(line: status)
-                guard direct == .unknown, let header = board.endings["checkmate"] else { return direct }
-                if let old = prior.endings["checkmate"], old.contains(where: { slot in header.contains { $0.near(slot) } }) { return .unknown }
-                return .checkmate
-            }
-            let current = shown(self)
-            if let first, !first.candidate(line, replacing: prior) || shown(first) != current { return .unknown }
+            let current = candidateEnding(line, replacing: prior)
+            if let first, first.candidateEnding(line, replacing: prior) != current { return .unknown }
             return current
         }
 
