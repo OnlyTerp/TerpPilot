@@ -1093,7 +1093,23 @@ def test_chess_same_mate_in_text_and_picture(native, ocr, x, y, quote):
         assert "couldn't verify" in o.say and "#" not in o.say
 
 
-def test_chess_opening_after_recap_still_requires_a_result():
+@pytest.mark.parametrize("goal", [
+    "Play chess. Show me your best move. Then start with e4.",
+    "Play chess, explain your best move and then please open with Nf3.",
+    "Play chess. Show me your best move. After that, begin with e4.",
+    "Play chess. Explain your best move before opening with e4.",
+])
+def test_chess_advice_before_the_opening_is_not_a_recap(goal):
+    assert not P.chess_game.requested(goal)
+    assert not P.chess_game.best_move_requested(goal)
+
+
+@pytest.mark.parametrize("goal", [
+    "Play a full game of chess. Explain your best move. Start with e4.",
+    "Play chess until the end. Then explain your best move. Open with e4.",
+    "Play a full game of chess. Start with e4. Then describe the final move.",
+])
+def test_chess_opening_after_recap_still_requires_a_result(goal):
     s = chessboard()
     def moved(s, r):
         if len(s.pressed) == 1:
@@ -1103,7 +1119,7 @@ def test_chess_opening_after_recap_still_requires_a_result():
     s.on_press = moved
     p, b = make(s, [CLICK(1), DONE(CHANGED, say="Finished after e4.")], [CLICK(1), DONE(CHANGED)])
     p._settle, p._rest = lambda: None, lambda seconds: p._check()
-    o = p.run("Play a full game of chess. Explain your best move. Start with e4.")
+    o = p.run(goal)
     assert (o.status, s.pressed, len(b.asked)) == ("done", [1, 1], 2)
     assert "Black won" in o.say and "couldn't verify" in o.say and "e4" not in o.say
 

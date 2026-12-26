@@ -136,10 +136,11 @@ def analyze(goal: str) -> Request:
             score |= m[2].endswith("score")
         elif RECAP.fullmatch(clause):
             recap.extend((join, text))
-        elif not (NO_COACHING.fullmatch(clause) or PLAY_STYLE.fullmatch(clause)
-                  or NO_REPLAY.fullmatch(clause) or OPEN_WITH.fullmatch(clause)):
-            # A named opening is independent of the recap. A command like
-            # "then play it" refers to the move itself, so keep that limit.
+        elif not (NO_COACHING.fullmatch(clause) or PLAY_STYLE.fullmatch(clause) or NO_REPLAY.fullmatch(clause)):
+            # “Start with e4” can be independent advice. “Then start with e4”
+            # puts the requested explanation before play, just like “then play it”.
+            if OPEN_WITH.fullmatch(clause) and not (recap and join.endswith("then ")):
+                continue
             keep.extend(recap)
             recap.clear()
             if not DRAW_ALLOWED.fullmatch(clause) and (WIN_GOAL.match(clause) or WIN_OR_DRAW.fullmatch(clause)):
