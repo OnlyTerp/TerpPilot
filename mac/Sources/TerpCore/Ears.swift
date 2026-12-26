@@ -438,11 +438,13 @@ public final class Ears: @unchecked Sendable {
 
     /// Finish any buffer already converting before borrowing an idle call.
     /// An ordinary cut can keep a revised tail. A hold owns only new speech.
-    public func beginHold() -> Bool {
+    public func beginHold(checking: Bool = false) -> Bool {
         let boundary = converting.withLock {
             lock.withLock { () -> (SpeechAnalyzer?, CMTime)? in
                 guard live, accepting, !failed, !_muted, !answering, !answerKey, !pendingSpeechLocked else { return nil }
                 separateHoldLocked()
+                // No samples can reach either recognizer during the target check.
+                if checking { borrowed = sessionID; accepting = false }
                 return (analyzer, clock)
             }
         }
@@ -468,12 +470,13 @@ public final class Ears: @unchecked Sendable {
         }
     }
 
-    public func resumeCall() {
+    @discardableResult public func resumeCall() -> Bool {
         lock.withLock {
-            guard borrowed == sessionID, live, !failed, !_muted, !answering else { return }
+            guard borrowed == sessionID, live, !failed, !_muted, !answering else { return false }
             borrowed = nil
             separateHoldLocked()
             accepting = true
+            return true
         }
     }
 

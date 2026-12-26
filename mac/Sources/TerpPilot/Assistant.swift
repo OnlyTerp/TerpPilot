@@ -84,7 +84,7 @@ import TerpCore
 
     private func clearPen() {
         penPress.discard()
-        pen = false; penDone = false; penOpenedMic = false; marked = nil
+        pen = false; penDone = false; penOpenedMic = false; marked = nil; checkingPen = nil
         if pendingPenRetry && !locked { retryDictation() }
     }
 
@@ -442,7 +442,7 @@ import TerpCore
     func toggle() { open || opening ? end() : call() }
 
     func call() {
-        guard !locked, !open, !opening else { return }
+        guard !locked, !open, !opening, checkingPen == nil else { return }
         guard prefs.ready else { discardTalkPress(); return show("home") }
         opening = true; endAfter = false; woken = false; settling = false; failed = false; typing = false
         wakeReplies.clear()
@@ -602,7 +602,7 @@ import TerpCore
     }
 
     private func tick() {
-        waker.look(want: prefs.wake && prefs.ready && permits.mic && !locked && !open && !opening, hush: speaking || Date() < deaf)
+        waker.look(want: prefs.wake && prefs.ready && permits.mic && !locked && !open && !opening && !pen, hush: speaking || Date() < deaf)
         if waker.called { shownAt = Date() }
         for a in services.due() { ring(a) }
         askKnacks()
@@ -850,24 +850,78 @@ import TerpCore
 
     // MARK: the key for dictation. Hold it, speak, let go. No call, and no brain, unless something is selected and the words say how to change it.
 
+    private typealias PenSource = (target: Dictation.Target, text: String?)
     private func penDown(at time: Double) {
-        guard !locked, !pen, !isDown, !opening, !busy, job == nil, !muted, !dictating, !settling, !endAfter else { return }
-        if open {
-            guard phase == .listening, !woken, !speaking, !wakeInput, heard.isEmpty, waiting.isEmpty else { return }
+        guard let token = preparePen(at: time) else { return }
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid(),
+              let bundle = front.bundleIdentifier, !bundle.isEmpty else {
+            return cancelCheck(ui("Click in a text box and try dictating again."))
         }
-        guard prefs.ready else { return show("home") }
-        guard penPress.press(at: time) else { return }
-        voice.hush(); pen = true; penDone = false; penOpenedMic = !open
-        let desktop = desktop
-        // One snapshot for writing and rewriting. A focus change between two
-        // independent reads must not send the selection to another window.
-        marked = Task.detached { () -> (target: Dictation.Target, text: String?)? in
-            guard let s = desktop.current(), let target = Dictation.Target(s) else { return nil }
+        guard Trust.covers(bundle) else { return blockedPen() }
+        let desktop = desktop, pid = front.processIdentifier, page = sheet
+        // Take one snapshot off the main thread. While Accessibility is busy
+        // a release, Stop or a new press can invalidate this reservation.
+        let check = Task.detached(priority: .userInitiated) { () -> (safe: Bool, source: PenSource?) in
+            guard let s = desktop.current(), s.bundle == bundle, !s.isClosed,
+                  Trust.covers(s.bundle) else { return (false, nil) }
+            guard let target = Dictation.Target(s) else { return (true, nil) }
             let text = target.allowsRewrite ? s.selection : nil
-            return target.matches(s) ? (target, text) : nil
+            guard target.matches(s) else { return (false, nil) }
+            return (true, (target, text))
         }
+        Task {
+            let found = await check.value
+            guard self.checkingPen == token else { return }
+            guard Trust.covers(bundle) else { return self.blockedPen() }
+            guard found.safe, self.sheet == page, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+                return self.cancelCheck(self.ui("Click in a text box and try dictating again."))
+            }
+            self.startPen(token, found.source)
+        }
+    }
+
+    private func preparePen(at time: Double) -> UUID? {
+        guard !locked, !pen, !isDown, !opening, !busy, job == nil, !muted, !dictating, !settling, !endAfter else { return nil }
         if open {
-            beginning.clear(); receipt = nil; tried = ""; ears.cut(question: false, tell: false); dictating = true
+            guard phase == .listening, !woken, !speaking, !wakeInput, heard.isEmpty, waiting.isEmpty else { return nil }
+        }
+        guard prefs.ready else { show("home"); return nil }
+        guard penPress.press(at: time) else { return nil }
+        if open {
+            guard ears.beginHold(checking: true) else { penPress.discard(); return nil }
+            beginning.clear(); receipt = nil; tried = ""
+        } else {
+            waker.close()
+        }
+        let token = UUID()
+        checkingPen = token
+        voice.hush(); pen = true; penDone = false; penOpenedMic = !open
+        put(ui("One moment"))
+        return token
+    }
+
+    private func cancelCheck(_ message: String) {
+        if penOpenedMic { clearPen() } else { finishPen(opened: false) }
+        if !busy { put(message) }
+    }
+
+    private func blockedPen() {
+        permits.look()
+        cancelCheck(permits.recovery.install ?? "Allow TerpPilot to use this app in " + HandsPane.place())
+    }
+
+    private func startPen(_ token: UUID, _ source: PenSource?) {
+        guard checkingPen == token, pen, penPress.down else { return }
+        guard !locked, !busy, job == nil, !muted, !dictating, !opening, open != penOpenedMic else {
+            return cancelCheck(ui("Another task started. I didn't write anything."))
+        }
+        // A recent rewrite is reversible even after clicking out of a text field.
+        // No other utterance can write without the original target.
+        guard source != nil || canUndo else { return cancelCheck(ui("Click in a text box and try dictating again.")) }
+        checkingPen = nil; marked = source
+        if open {
+            guard ears.resumeCall() else { return hangUp() }
+            dictating = true
             put(ui("Dictating"), ui("Let go to write it"))
             NSSound(named: "Tink")?.play()
         } else {
@@ -884,6 +938,9 @@ import TerpCore
     private func penUp(at time: Double) {
         guard pen, !penDone, let held = penPress.release(at: time) else { return }
         let opened = penOpenedMic
+        if checkingPen != nil {
+            return cancelCheck(ui("Hold the key until Dictating appears, then speak and release."))
+        }
         penDone = true
         ears.finishCapture(continuingCall: !opened)
         if held < 0.3 {
@@ -901,11 +958,11 @@ import TerpCore
                 for _ in 0..<20 {
                     guard mine == self.round, self.open, self.pen else { return }
                     try? await Task.sleep(for: .milliseconds(40))
-                    if self.ears.latest === self.receipt, Date().timeIntervalSince(self.changedAt) >= 0.25 { break }
+                    if let latest = self.ears.latest, latest === self.receipt, Date().timeIntervalSince(self.changedAt) >= 0.25 { break }
                 }
             }
             let accepted = ContinuousClock.now
-            let source = await self.marked?.value
+            let source = self.marked
             guard mine == self.round, self.open, self.pen, self.penDone, !self.locked else { return }
             guard page == self.sheet, !self.muted else { return self.finishPen(opened: opened) }
             // The reader may have finished before MainActor ran the last
@@ -933,7 +990,8 @@ import TerpCore
     @ObservationIgnored private var penDone = false
     @ObservationIgnored private var penOpenedMic = false
     @ObservationIgnored private var rewrote = Date.distantPast
-    @ObservationIgnored private var marked: Task<(target: Dictation.Target, text: String?)?, Never>?          // what was selected when the key went down
+    @ObservationIgnored private var checkingPen: UUID?
+    @ObservationIgnored private var marked: PenSource?
     private(set) var penName = ""                               // empty: every one of these keys is taken
 
     // MARK: a job
@@ -1226,7 +1284,7 @@ import TerpCore
     private func away() -> String? { locked ? "the Mac is locked" : !prefs.ready ? "the user has not set TerpPilot up yet" : nil }
     private func asksForGuest() -> String? { guest != nil && phase == .holding ? question : nil }
     /// Nobody is talking, nothing runs and nothing waits.
-    private var idle: Bool { (phase == .asleep || phase == .listening) && job == nil && guest == nil && answer == nil && !trying && !opening && !dictating && !speaking && !settling && waiting.isEmpty && !talking && !locked }
+    private var idle: Bool { (phase == .asleep || phase == .listening) && job == nil && guest == nil && answer == nil && !trying && !opening && !pen && !dictating && !speaking && !settling && waiting.isEmpty && !talking && !locked }
     private func passing(_ what: String) { if idle { put(what) } }
     /// May this program come in? Asked once, until TerpPilot is quit. Nothing: the user is busy.
     private func admit(_ who: Caller) async -> Bool? {
@@ -1416,7 +1474,15 @@ import TerpCore
     func demoWriter(_ perform: @escaping @Sendable (Locked<Bool>) async -> Void) -> Task<Void, Never> {
         enqueueWrite(perform)
     }
-    func demoPenDown(at time: Double) { penDown(at: time) }
+    func demoListening() async {
+        await waker.before?.value
+        pretend(.listening, open: true, "")
+        ears.pretendCall()
+    }
+    func demoPenDown(at time: Double, pending: Bool = false) {
+        guard open, let token = preparePen(at: time), !pending else { return }
+        startPen(token, nil)
+    }
     func demoPenUp(at time: Double) { penUp(at: time) }
     var hasTalkPressForTest: Bool { isDown || pushing || settling || endAfter }
     func agePromptForTest() { askedAt = askedAt.advanced(by: .seconds(-181)) }

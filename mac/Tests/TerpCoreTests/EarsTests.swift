@@ -174,6 +174,20 @@ import Testing
         #expect(call.latest?.text == "Still part of this request.")
     }
 
+    @Test func targetChecksPauseAdmissionAndCannotRestartAClosedCall() async {
+        let ears = Ears()
+        ears.pretendCall()
+        #expect(ears.beginHold(checking: true))
+        #expect(ears.needsAnswerHold)
+        #expect(!ears.beginHold())
+        #expect(ears.resumeCall())
+        #expect(!ears.needsAnswerHold)
+        #expect(!ears.resumeCall())
+        #expect(ears.beginHold(checking: true))
+        await ears.close().value
+        #expect(!ears.resumeCall())
+    }
+
     @Test func aHoldCannotTakeOverPendingSpeechOrAnAnswer() async {
         let ears = Ears()
         #expect(!ears.beginHold())

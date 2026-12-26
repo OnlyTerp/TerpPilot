@@ -384,7 +384,21 @@ import TerpCore
             check("switching the dictation shortcut rebinds it", !t.penTaken && t.penName == "⌃⌥E")
             t.prefs.penShortcut = 0
             check("switching the dictation shortcut back works", !t.penTaken && t.penName == "⌃⌥D")
-            t.pretend(.listening, open: true, "")
+            await t.demoListening()
+            t.demoPenDown(at: 6)
+            check("no editable target leaves the call open without entering dictation",
+                  t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))
+            t.demoRewritten {}
+            t.demoPenDown(at: 7, pending: true)
+            t.demoPenUp(at: 7.6)
+            check("release during the target check cancels only this press", t.open && !t.dictating && !t.canStopForTest)
+            t.demoPenDown(at: 8); t.demoPenUp(at: 8.8)
+            await wait(0.12)
+            check("an empty first poll is not the last transcript", t.open && t.dictating)
+            t.demoHear("Stop by the store")
+            await wait(3) { !t.dictating }
+            check("a transcript posted after release belongs to the held press",
+                  t.open && !t.dictating && t.line == t.ui("Click in a text box and try dictating again."))
             t.demoPenDown(at: 10)
             check("dictation key works while already listening", t.dictating && t.open)
             t.demoTalkDown(at: 10.02); t.demoTalkUp(at: 10.05)
