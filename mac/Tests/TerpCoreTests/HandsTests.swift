@@ -255,6 +255,12 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess until the match is complete",
                      "Play chess until the game has finished",
                      "Play chess and move your knight only if it is safe",
+                     "Play chess and use the Queen’s Gambit only if Black responds with d5",
+                     "Play a full game of chess and use the Queen's Gambit unless Black plays e5",
+                     "Play chess and move the white knight only if it is safe",
+                     "Play chess and move the black bishop only if it is safe",
+                     "Play chess and try the King's Indian only if White opens with d4",
+                     "Play chess and choose the French Defense only if White opens with e4",
                       "Win or draw this chess game",
                       "Play a full game of chess and castle only if it is safe",
                      "Play a full game of chess and keep your king safe until you can castle",
@@ -293,6 +299,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                       "Play chess and look for mate in two but get mate in three",
                       "Play chess until you can castle",
                       "Play chess but move only if White is losing",
+                      "Play chess, but move your pieces only if your opponent blunders",
+                      "Play chess and move a piece only if White plays d4",
+                      "Play chess and move the pieces only if White plays d4",
+                      "Play chess and move the white knight only if it is safe, then stop",
+                      "Play chess and use the Queen’s Gambit unless Black plays e5, but stop after move 3",
                       "Play chess, use the mouse only if it is safe",
                       "Play chess, take your turn only if it is safe",
                       "Play chess only if White opens with d4",
@@ -446,6 +457,17 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.winShown("Play chess, and win or draw", "You lost"))
         #expect(ChessMatch.winShown("Playing as White, play chess against me and win", "White won"))
         #expect(!ChessMatch.winShown("Play chess and win or draw as White", "Black won"))
+        #expect(ChessMatch.winShown("Play chess. A win or draw is fine.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess. A win or draw is fine.", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win. A win or draw is fine for Black.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess and win or resign", "You resigned"))
+        #expect(!ChessMatch.winShown("Play chess and win or resign", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and win or resign", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess as White and win, then tell me whether White or Black opened better.", "White won"))
+        #expect(ChessMatch.winShown("Play chess and win as White or Black, whichever side I’m on. I’m White.", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black, whichever side I’m on. I’m White.", "Black won"))
+        #expect(!ChessMatch.winShown("Play chess and win as White or Black", "White won"))
+        #expect(!ChessMatch.winShown("Play chess as Black and win. I’m White.", "White won"))
         #expect(!ChessMatch.winShown("Win as White or as Black", "White won"))
         #expect(!ChessMatch.winShown("Win the current game of chess", "You lost"))
         #expect(!ChessMatch.winShown("Win a game of chess against a friend who is playing as White", "White won"))
