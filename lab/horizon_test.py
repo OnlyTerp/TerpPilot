@@ -170,6 +170,17 @@ class Turns(unittest.TestCase):
             self.assertTrue(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", title))
         self.assertFalse(earns(overlap, "Rendered layer 150 of 200", "Rendered layer 151 of 200", "Draft Copy — Editor"))
         self.assertFalse(earns(overlap, "Rendered layer 150", "Rendered layer 151", "Draft Copy — Editor"))
+        mismatch = "Render 500 layers in Scene, then render 200 layers in Scene B.\nDon't render 500 layers in Scene\nB."
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene"))
+        self.assertTrue(earns(mismatch, "Rendered layer 150", "Rendered layer 151", "Scene B"))
+        self.assertFalse(earns(mismatch, "Rendered layer 200", "Rendered layer 201", "Scene B"))
+        for verb in ("Review", "Save", "Open", "Check", "Edit"):
+            named = f"Render 500 layers in Client\n{verb}, then don't render 500 layers in Client {verb}"
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", f"Client {verb}"))
+            for short in ('"Draft"', "'Draft'", "“Draft”", "‘Draft’", "`Draft`"):
+                stopped = f'Render 500 layers in Draft and render 200 layers in "Draft {verb}".\nDon’t render 500 layers in {short}\n{verb}.'
+                self.assertFalse(earns(stopped, "Rendered layer 150", "Rendered layer 151", "Draft"))
+                self.assertTrue(earns(stopped, "Rendered layer 150", "Rendered layer 151", f"Draft {verb}"))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))

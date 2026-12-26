@@ -388,24 +388,31 @@ def batch_name(text):
     return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).casefold().split())
 
 
-def batch_target(masked, original, action, known):
+def batch_target(masked, original, action, known=(), cancelling=False):
     """Use the same name on every window, even when a user wraps a long
     name. A new command starts its own line. Quoted names stay masked."""
     where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", masked, re.I | re.S)
     if not where:
         return ""
     start, end = where.span(1)
+    if literal := QUOTED.match(original, start, end):
+        # A closing quote ends the name, even when the following line
+        # could make a longer name that appears elsewhere in the request.
+        return literal[0][1:-1].strip()
+
     def read(stop):
         return QUOTED.sub(lambda m: m[0][1:-1], original[start:stop]).strip()
 
     breaks = list(re.finditer(r"\r\n?|\n", where[1]))
     if known and breaks:
-        # Resolve a cancellation against the names actually requested. A
+        # Resolve a name against all explicit spellings. A
         # following instruction may use any verb. Prefer Scene A over Scene
         # when both are active and the user wrote "Scene\nA\nExport …".
         longest = max(map(len, known))
         found = ""
-        for stop in [start + br.start() for br in breaks] + [end]:
+        # The first line alone is evidence only for a cancellation.
+        # On a new request "Scene" must not cut "Scene\nB" short.
+        for stop in [start + br.start() for br in (breaks if cancelling else breaks[1:])] + [end]:
             candidate = read(stop)
             key = batch_name(candidate)
             if len(key) > longest:
@@ -430,12 +437,24 @@ def requested_batch(goal, original, action, unit, title, reported):
     modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
     jobs, cancelled = [], set()
     heading = batch_name(title)
-    for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
+    amounts = list(re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I))
+    # A later, unbroken reference can disambiguate a name such as
+    # "Client\nReview". Collect spellings only, never permission or counts.
+    names = set()
+    if "\n" in goal or "\r" in goal:
+        for m in amounts:
+            name = batch_target(goal[m.end():], original[m.end():], action)
+            if name and len(name.splitlines()) == 1:
+                names.add(batch_name(name))
+    for amount in amounts:
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
         negative = re.search(r"\b(?:not|never|don't)\s+$", before, re.I)
-        known = {batch_name(name) for n, name in jobs if n == count and name} if negative else set()
-        name = batch_target(after, original[amount.end():], action, known)
+        # Resolve the name before comparing quantities. A wrong count on
+        # "Scene B" must never redirect cancellation to a job named "Scene".
+        name = batch_target(after, original[amount.end():], action, names, bool(negative))
+        if name:
+            names.add(batch_name(name))
         if negative:
             # A restriction on hidden layers does not cancel a numbered job.
             revoked = [j for j in jobs if j[0] == count and (not name or batch_name(name) == batch_name(j[1]))]
