@@ -6,6 +6,7 @@ from here import LAB, ROOT, SCRATCH
 import re, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import nowindows         # on a Mac or Linux it stands in for Windows, and all of this still holds
 import page, extras, host, parts         # page: before anything else loads comtypes, see app.py
@@ -63,7 +64,9 @@ for name, body in [("alias", "(lambda w: w.tap(1))(window)"), ("spelled", "getat
 x = extras.load(H, put("looks", "window.rows[1]['label'] + str(len(window.read().rows))", '"windows"'), ()); check("and looking still works", x.serve(dict(do="looks"), W()) == "Send1")
 got = []; x = extras.load(H, put("blind"), ()); x.real.serve = lambda s, w: got.append(w); x.serve(dict(do="blind"), "his window"); check("without windows it does not see one", got == [None], got)
 x = extras.load(H, put("slow"), ()); n = []; x.real.quick = lambda t, w: n.append(1) or time.sleep(.01); [x.quick("a", None) for _ in range(20)]; check("a slow quick is not asked for long", len(n) == 4, len(n))
-n = []; x.late = 0; x.real.quick = lambda t, w: n.append(1) or time.sleep(.01 * (len(n) % 5 == 0)); [x.quick("a", None) for _ in range(40)]; check("a quick that a busy PC held up now and then goes on being asked", len(n) == 40, len(n))
+n, now, x.late = [], [0], 0; x.real.quick = lambda t, w: n.append(1) or now.__setitem__(0, now[0] + .01 * (len(n) % 5 == 0))        # by a clock of its own: this PC may be busy as well
+with patch.object(extras, "time", Fake(perf_counter=lambda: now[0])): [x.quick("a", None) for _ in range(40)]
+check("a quick that a busy PC held up now and then goes on being asked", len(n) == 40, len(n))
 x.late = 0; x.real.quick = lambda t, w: dict(do="click", id=1); check("quick cannot hand in somebody else's step", x.quick("a", None) is None)
 # what addon.toml can get wrong
 def told(text): put("toml"); (HOME / "toml" / "addon.toml").write_text(text, "utf-8"); return refused("toml", "\0")

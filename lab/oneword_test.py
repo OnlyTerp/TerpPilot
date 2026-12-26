@@ -73,6 +73,9 @@ def pretend():
     check("a switch that is off holds when the brain asks for \"off\"", r["status"] == "done" and r["repairs"] == 0 and w.pressed == [3], r)
     r, w, b = run("Turn the newsletter off", ['click 3\ndone 3 = "off" "The newsletter is off."'])
     check("and one that stayed on does not", r["status"] != "done" and w.real[3]["selected"], r)
+    if plain:
+        check("a visible label, but the wrong selection", plain.lacks(dict(id=3, shows="NEWS", selected=False), w.rows[3]) == "Newsletter is still on")
+        check("a missing label with the right selection", plain.lacks(dict(id=3, shows="Updates", selected=True), w.rows[3]) == 'I do not see "Updates" anywhere')
     r, w, b = run("Put two lines into the notes", ['set 8 "uno\\ndos"\ndone 8 = "uno\\ndos" "Written."'], None); w.real[8]["value"] = "uno\rdos\r"; w.read()
     check("a line ends in each program's own way", w.holds(dict(id=8, value="uno\ndos")) and not w.holds(dict(id=8, value="uno tres")), w.rows[8])
 
@@ -111,6 +114,8 @@ def pretend():
         check(f"his no: {said}", r["status"] == "declined" and r["say"].endswith(said) and not w.pressed, r)
 
     if plain:
+        missing = pilot.door.Lacks("file_id")
+        check("a missing part of the step is for the brain", "file_id" in str(missing) and plain.failed(missing) == "That did not work: I did not get that step right.", plain.failed(missing))
         for e, said in {"the user said no, so nothing was deleted": "Okay, nothing was deleted.", "he said no": "Okay, I left it as it was.", "there is no control with id 5": "That did not work: it is not there any more.",
                         "5 files fit: a.txt, b.txt. Ask him which one, then use its n": "That did not work: 5 files fit: a.txt, b.txt.", "I do not know his calendar. Its private address goes in the settings": "That did not work: I do not know your calendar. Its private address goes in the settings.",
                         "'He said, use the door' is not on this page": "That did not work: 'He said, use the door' is not on this page.", "'Ask his mother' is disabled": "That did not work: 'Ask his mother' cannot be pressed right now.",

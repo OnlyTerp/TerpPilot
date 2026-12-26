@@ -330,7 +330,7 @@ class Runs:
                     why = "it did not work" if sent.BOOK.here() else privacy.scrub(why)         # this one is written down
                     course.mark(run, at, "failed", why)
                     late = r.get("late")
-                    if shown or late or cue or not name:        # each step counts on the one before it; and one that was given up may have left anything behind
+                    if shown or late or cue or not name or r.get("lost_target"):  # never continue in a different tab after his turn
                         course.stop(run, at, "late" if late else "failed", why)
                         break
             else:
@@ -445,7 +445,7 @@ class Runs:
                 return dict(status="paused")
             began = time.monotonic()
             try:
-                if cues.holds(cue, self.shown(hwnd)):
+                if began <= end and cues.holds(cue, self.shown(hwnd)) and time.monotonic() <= end:
                     self.watched, self.known = hwnd, self.standing()
                     return dict(status="done")
                 blind = 0
@@ -453,10 +453,10 @@ class Runs:
                 blind += 1
                 if blind >= BLIND:
                     return dict(status="failed", say=str(e))
-            if time.monotonic() > end:
+            if time.monotonic() >= end:
                 what = f"it did not say {cue['shows']}" if cue.get("shows") else f"it still says {cue['gone']}"
                 return dict(status="failed", say=f"I waited {max(1, round(cue['most'] / 60))} minutes and {what}" if cue["most"] >= 90 else f"I waited {round(cue['most'])} seconds and {what}")
-            rest = time.monotonic() + max(LOOK, 10 * (time.monotonic() - began))        # a window that is slow to read is read less often
+            rest = min(end, time.monotonic() + max(LOOK, 10 * (time.monotonic() - began)))        # a window that is slow to read is read less often
             while on() and not self.pausing and (left := rest - time.monotonic()) > 0:       # but a stop does not wait for that
                 time.sleep(min(left, .1))
         return dict(status="stopped")

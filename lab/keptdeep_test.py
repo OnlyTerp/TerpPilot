@@ -217,6 +217,8 @@ def kept_names():
     every("words that only hold a name are his own", [(said, k.filled(said, {})) for said in ("Insert mailbox.", "Insert room 21.", "Mail footers.", "Remail footer.", "Insert email.", "The mail footer is wrong.", "He said insert coin, then mail footer it is.") if k.filled(said, {}) != said])
     check("two in one go, and one of them twice", k.filled("Take snippet mail footer long, snippet mail and snippet mail footer long", {}), "Take MFL, M and MFL")
     check("nothing goes in while the name may still go on", (k.marked("Insert mail", {}, whole=False)[0], k.filled("Insert mail", {})), ("Insert mail", "M"))
+    k.write(texts={"room seven": "West", "room 7 A": "East"})
+    check("the longer name still wins when the shorter one spells the number out", k.filled("See snippet room 7 A and snippet room seven.", {}), "See East and West.")
     check("a text with another one's order in it is not opened up", (k.write(texts={"one two": "Insert three four.", "three four": "no"}), k.filled("Insert one two.", {}))[1], "Insert three four.")
     k.clip = lambda: "{time} {clipboard}"; k.write(texts={"what I copied": "<{clipboard}>", "keys": "a\x08\x1bb\r\nc\rd"}); check("what is on the clipboard goes in as it stands", k.filled("Insert what I copied.", {}), "<{time} {clipboard}>")
     check("and no text ever presses a key", k.fill("keys"), "ab\nc\nd")

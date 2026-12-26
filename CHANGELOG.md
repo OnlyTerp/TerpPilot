@@ -24,9 +24,11 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Skills.** It uses those of your Claude Code plugins and of the project you have open, and writes a new one from what you just did together. You see it before it is saved. Try this: "Make a skill out of what we just did, and call it weekly report."
 - **A history for every agent.** What you asked, exactly what was sent to it, what came back, and what it asked you. In the panel, under Agents. Try this: "What did you tell Codex?"
 - **Your threads in T3 Code.** Ask what they do, write to them, start new ones, and open one in a third of a second. It knows which one you had open before. Try this: "Back to the other thread."
+- **What your agents did while you were away.** It reads what was said in their chats in that time and tells you in two or three sentences, what waits for you first. Try this: "Read the last hour of my agents' chats and give me a summary."
 - **The Minecraft teammate gets through a night and builds.** It makes iron tools and food, guards you, smelts, fills your chest, and builds where you look. For more than 100 blocks it shows the corners and asks first. It is an add-on, off until you [set it up](docs/MINECRAFT.md). Try this: "Build a wall from here to there, three high."
 - **Silent.** The microphone stays shut, nothing makes a sound, and you type. Alarms then only show on the bar, so they cannot wake you. Try this: "Be silent from now on."
 - **Backups on a schedule.** Also while TerpPilot is closed. It never deletes a file in the backup, and it tells you when one failed. Try this: "Back up my documents to the external drive every Sunday at 8 pm."
+- **Two more questions for your day.** When a reminder rings the next few times, and where there is room between your meetings: "Find 45 minutes tomorrow from nine to noon, leaving ten minutes around each meeting". Both only read, without a model. Try this: "When will my workout reminder ring the next three times?"
 - **Update by voice.** After your yes it gets the release, checks its checksum, tries it beside the old one and switches. If the new one does not start, the old one comes back by itself. Try this: "Update yourself."
 - **It begins while you are still talking.** In a longer request, the first parts that only open something, go to a tab or scroll are done while you say the rest. That works with ChatGPT's live voice, and nothing else begins early. Try this: "Open Notepad, open Spotify, and then write my shopping list."
 - **Change your mind in the middle.** The old steps are dropped, and it goes on with what you meant. Try this: "No, the other one."
@@ -105,11 +107,15 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Put this there" also takes a drawing to your other screen, a lesson finds a box by the plain words beside it, and a broken line in the log of the last call no longer keeps the next one from opening.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.
+- Uninstalling, repairs and downloads: of two programs with one name it takes the one you chose, a repair that you stop does not begin, and a download that is still being written is not called done.
 - On a busy PC the second half of a sentence could be put aside and never come back.
 - "Hello? Are you still on it?" while it works is answered at once with how far it is. It was taken for a new request before, and waited in line.
+- A message in quotes stays one message, in all six languages: the end of "Message Sam «I'm ready, then open Spotify»" is no order. "Thanks" at the end of a message stays in it as well.
 - Asked for something that was so already, like a window that is on that monitor, it now tells you. Before, nothing moved and nothing was said.
 - "Pause the music", "next song" and "louder" work at once while something else is being done, instead of after it.
+- **An update no longer fails because its plan is being read** at the moment it is written, by a virus scanner for one. It waits up to two seconds for that.
 - "Mute" right after "unmute" is a new request. It was taken for the same one heard twice.
+- Lists, counts and notes keep what you said: half a dozen eggs off two dozen leaves eighteen, "No, sixteen" asks which row you mean, and "take a note: two more chapters" keeps its "more".
 - "Doom scroll for me" and "scroll through my feed" begin at once, without asking a model.
 - **Lists arrive whole in editors that make them by themselves.** Many show a dot for a dash and begin the next line with its sign on their own. Before, the signs stood there twice, or it said that the text had not arrived although it had.
 - **"Sent" is not said too early.** A message that is still queued or uploading after ten seconds, or that a chat puts back into the box a moment later, does not count as sent. If the page gives no sign at all, a second try does not put the same words into the same box again.
@@ -125,11 +131,14 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - Settings, routines, plans, timers, calendars, window layouts and sticky notes could be gone, or start again from the first day, when a virus scanner looked at their file just as the PC started. It tries again for a moment now, and never writes over a file that it could not read.
 - **Forgetting also reaches what was only half saved:** copies left by a save that broke off, a sticky note that another program held at the start, and the second copy of a skill. One damaged note no longer keeps the rest from going.
 - "Stop", a yes or no, and what you type work while a call is still coming up. What you had asked for before a call dropped is no longer let go when the next one is slow to start.
+- Routines do the steps you named: "only step one and not step two", amounts such as .50 and -5, and "repeat click Next twenty five times". A routine that waits stops when its time is up or its document is closed.
 - On a PC in Russian, Japanese or another script that is not Latin, apps, windows, headphones and videos were mixed up, and the wrong file could be attached.
+- On the phone, a step shows once, and the answer comes in the language you chose.
 - Numbers as half of the world writes them: 3,5 in a chart was drawn as 35, a right sum such as "1.25 x 1.25 = 1.5625" was marked as wrong in a letter, and a sheet that turned 1,5 into 15 was told as filled in.
 - **Totals that say what they would leave out.** Before it adds up a column, it tells you when a price in it is only text, when an earlier total stands in the middle, and when a count or a maximum is there already. Values that would go past the cells you named are not written. An amount like 12.50 that is too long for a box in a PDF is left out and no longer shortened to 1250. A meeting on two calendars keeps you busy if only one of them says "free".
 - "Tomorrow from six to ten am" is the morning, "1:20 h" of a recording is an hour and twenty minutes, and a "stop" at the very end of a job no longer slows down the next one.
 - "Am I free tonight from one to seven" is about the coming night, and a total that lacks a zero is not "corrected" to nonsense.
+- A time that it understands only halfway, such as "in two business days at nine", goes to the model whole. And your day, a calendar entry or the weather says so when a part could not be read.
 - Calendars: "this one and all that follow", moved in Outlook, stands on its new days, and rules for the last week of December, every hour or a time zone of their own are read right.
 - **"Back up my documents" starts the plan for just that,** not one that holds more. "Check my documents backup" compares every copy with its original, and an update stops when you have changed one of its files meanwhile.
 - "You do the rest" writes a birthday of 85 as 1985, and a price of .75 stays .75.
@@ -140,7 +149,9 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "What came in" leaves out what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Dictation: a name in your word list may end in 's, "it is minus five, no, two" stays as you said it, and tidying up never makes 5 out of -5 or £25 out of $25. A price with a comma, such as 12,50 €, is read out with its cents.
+- A check of your text says what it could not check, an invoice number is no amount, and stop ends a rewrite that has not begun. Of two saved texts with names that begin alike you get the one you named.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
+- The file you named is the one that is saved, attached or joined: "Join demo.mov and demo.mp4" joins the two, a yes to replacing one file counts for that one only, and a scan of several pages is not made smaller by losing some.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.
 - The guides were checked against the program sentence by sentence, above all what leaves your PC and what needs your yes. A page plays four recorded test runs again, one of them a mistake: [docs/demo](docs/demo/index.html).
 

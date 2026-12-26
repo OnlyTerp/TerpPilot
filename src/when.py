@@ -38,7 +38,7 @@ DATE = rf"(?P<d>\d\d?(?:st|nd|rd|th)?|{any_of(UNITS)})"
 OF_DAY = r"(?: (?P<of>morning|afternoon|evening|night))?"
 DAY = re.compile("(?:" + "|".join((r"(?P<near>the day after tomorrow|today|tonight|tomorrow|this(?= (?:morning|afternoon|evening)))" + OF_DAY,
                  rf"(?:on )?(?:(?P<by>{'|'.join(DAYS)}) )?(?:the )?(?:(?P<mon>{'|'.join(MONTHS)}) (?:the )?{DATE}|{DATE.replace('<d>', '<d2>')} (?:of )?(?P<mon2>{'|'.join(MONTHS)}))(?: (?P<year>20\d\d))?",
-                 rf"(?:(?:on )?(?P<by2>{'|'.join(DAYS)}) (?:the |(?=\d+[snrt]|[a-z]))|on the ){DATE.replace('<d>', '<d3>')}", rf"(?:on )?(?:this )?(?P<week>{'|'.join(DAYS)})" + OF_DAY.replace("<of>", "<of2>"), r"in (?P<n>a|\d+|\w+) (?P<unit>days?|weeks?)")) + ")(?= |$)")
+                 rf"(?:(?:on )?(?P<by2>{'|'.join(DAYS)}) (?:the |(?=\d+[snrt]|[a-z]))|on the ){DATE.replace('<d>', '<d3>')}", rf"(?:on )?(?:this )?(?P<week>{'|'.join(DAYS)})" + OF_DAY.replace("<of>", "<of2>"), r"in (?!(?:every|each) )(?P<n>a|\d+|\w+) (?P<unit>days?|weeks?)")) + ")(?= |$)")
 LIST = rf"(?P<list>(?:{'|'.join(DAYS)})s?(?:(?: and| on)*(?: every| each)? (?:{'|'.join(DAYS)})s?)*)"
 EVERY = re.compile(rf"(?:(?P<all>every ?day|each day|daily|every single day)|(?:every|each) (?P<of>morning|afternoon|evening|night)|(?P<work>(?:every |each |on |all )?weekdays?|(?:every|each) work ?day)|(?P<end>(?:every |on )?weekends?)|"
                    rf"(?:every|each) {LIST}|on (?P<plural>(?:{'|'.join(DAYS)})s(?: and (?:on )?(?:{'|'.join(DAYS)})s)*)){OF_DAY.replace('<of>', '<of2>')}(?= |$)")
@@ -61,7 +61,14 @@ DATED = re.compile(rf"\b(?:(?:by|to|from|on|after|before|until|till|since)(?: th
 FEAST = re.compile(r"\b(?:black|good|cyber|ash|palm|easter|fat|shrove|super bowl) (?:friday|monday|tuesday|wednesday|sunday)\b")       # days with a name of their own: "about Black Friday at 9" is not "Black", on Friday
 HALF = re.compile(r"\b(?:(morning|breakfast)|evening|night|nightly|bedtime|dinner|supper)\b")
 CLOCKED = re.compile(rf"\b(?:{HOUR}|[0-5]\d) (?:am|pm|o'clock)\b|\bat (?:{HOUR})\b")
-SLIP = re.compile(rf"(?:{CLOCKED.pattern}|\b(?:at|for) .*).*\b(?:no|nope|or|sorry|wait|actually|rather|i mean)$|(?<!\w)(?:the|my|our|your|a)$")         # "6 am, no, 7 am", "at 3 or 3:30". And "about my 3 pm" is what it is about
+RELATIVE = re.compile(rf"\bin (?:an?|another|few|several|half|\d+|{SIXTY})(?: [\w-]+){{0,3}} (?:seconds?|minutes?|hours?|days?|weekdays?|weekends?|weeks?|fortnights?|months?|years?)\b")
+# What is left in the name when only part of a time was read: "at half" before "seven tonight", or "Friday week" before "at noon".
+SLIP = re.compile(rf"(?:{CLOCKED.pattern}|\b(?:at|for) .*).*\b(?:no|nope|or|sorry|wait|actually|rather|i mean)$|(?<!\w)(?:the|my|our|your|a)$|"
+                  r"\b(?:half|arvo|(?:weeks?|fortnights?)(?:'?s? time)?|diwali|anzac day|hogmanay)$")         # "6 am, no, 7 am", "at 3 or 3:30". And "about my 3 pm" is what it is about
+# "Remind me to pay rent mañana at five": the day he named is still in the label.
+OTHER_DAYS = {day for d in tongue.ALL.values() for names in d.get("when", {}).get("week", ()) for day in names.split("|")}
+OTHER_DAYS.update(day for d in tongue.ALL.values() for names in d.get("when", {}).get("days", {}).values() for day in names)
+OTHER_DAY = re.compile(rf"\b(?:{tongue.either(OTHER_DAYS)})$")
 SPEAKS = re.compile(r"\b(?:wake|get me up|alarm|remind|reminder)\b")
 
 
@@ -107,6 +114,12 @@ def usual(h, alarm):
     return h if h == 12 or (4 if alarm else 7) <= h < 12 else h + 12
 
 
+def count(text):
+    """A whole number of days or intervals. 'Half' and 'full' are percentages only on a volume control."""
+    n = reflex.hundreds(text)
+    return n if isinstance(n, int) and 0 < n <= 100 else None
+
+
 def on_day(m, now):
     """The day he named: a date, or None if there is none such."""
     today = now.date()
@@ -115,7 +128,7 @@ def on_day(m, now):
     if m["week"]:
         return today + dt.timedelta((DAYS.index(m["week"]) - today.weekday()) % 7)
     if m["n"]:
-        n = 1 if m["n"] == "a" else reflex.number(m["n"])
+        n = 1 if m["n"] == "a" else count(m["n"])
         return today + dt.timedelta(n * (7 if "week" in m["unit"] else 1)) if n else None
     raw, month, by = m["d"] or m["d2"] or m["d3"], m["mon"] or m["mon2"], m["by"] or m["by2"]
     d = UNITS.get(raw) or int(re.sub(r"\D", "", raw))
@@ -133,7 +146,7 @@ def on_day(m, now):
 def meant(got, alarm, wake, now):
     """The step for what was read, or None when only somebody who thinks can tell."""
     if m := got.get("often"):
-        n = 30 if m["half"] else (reflex.number(m["n"]) or 0 if m["n"] else 1) * (60 if m["unit"].startswith("h") else 1)
+        n = 30 if m["half"] else (count(m["n"]) or 0 if m["n"] else 1) * (60 if m["unit"].startswith("h") else 1)
         return dict(every=n) if n and not alarm else None
     day, every, today, morning = got.get("day"), got.get("every"), now.date(), ("am", "morning")
     of = next((x for m in (day, every) if m for x in (m["of"], m["of2"]) if x), "") or ("night" if day and day["near"] == "tonight" else "")
@@ -245,6 +258,10 @@ def asked(said, now=None):
             return None                         # "at nine to call Ana in the evening": is that nine in the evening, or what the call is?
         if name and (read(re.sub("^to ", "", name)) or re.match(r"(?:to|through|thru) (?:" + "|".join(DAYS) + r")\b", name) or alarm and DATED.search(name)):
             return None                         # "for seven, for seven thirty", "at seven Tuesday to Friday"
+        if got and RELATIVE.search(name if "day" in got else said):
+            return None                         # "in two business days" must not be lost on either side of "at nine"
+        if got and name and tongue.code == "en" and set(got) == {"time"} and OTHER_DAY.search(tongue.plain(name)):
+            return None
         if got and (SLIP.search(name) or "time" not in got and CLOCKED.search(name)):
             return None                         # "about the 3 pm meeting on Friday": nine in the morning is a guess
         open_ = lambda text: re.sub(r" for the (?:day|night)$", "", text) if got and "every" in got else text        # "every night at 11 to lock up for the night" has no end, "every hour ... for the night" has one

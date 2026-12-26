@@ -1,6 +1,5 @@
 # Czech. What each list means stands at the top of ../languages.toml and in README.md beside this file.
 # "jo" and "no" are said while listening, and "no" is a no in English: neither counts as a yes. "jo" in front of a real yes or an order does no harm.
-here = ["tady", "tu", "na této", "na tomto", "v tomto", "v této", "na téhle", "v tomhle"]
 
 [cs.wants]
 routine = ["když řeknu", "(pokaždé|vždy|vždycky|kdykoli|kdykoliv) když", "(kdykoli|kdykoliv|jakmile|až) řeknu", "(rutina|rutinu|rutiny|rutině|rutin)", "(režim|režimu)", "(makro|makra)", "(zkratka|zkratku|zkratky|zkratce)", "(pojmenuj|pojmenujte|pojmenovat|nazvi)", "říkej (tomu|mu|jí)", "(ulož|uložte|uložit) (to|ho|ji|mi|si|tohle|toto)", "(zapamatuj|zapamatujte|pamatuj|zapamatovat)", "(přidej|přidejte|přidat|doplň|doplnit)",
@@ -23,6 +22,7 @@ schedule = ["{n} (ledna|února|března|dubna|května|června|července|srpna|zá
 not = ["(dobré|dnes|dneska|včera) ráno", "(dobrý|včera) večer", "(dobré|včera|dnes|dneska) (dopoledne|odpoledne) (jsem|jsme|byl|byla|bylo)", "včera (ráno|dopoledne|odpoledne|večer|v noci)"]
 
 [cs]
+here = ["tady", "tu", "na této", "na tomto", "v tomto", "v této", "na téhle", "v tomhle"]
 before = ["nejdřív", "nejprve", "předtím", "napřed"]
 name = "Čeština"
 english = "Czech"
@@ -446,8 +446,10 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "And {} more." = "A ještě další, počet: {}."
 "Click into the text you are writing first, then ask me again." = "Nejdřív klikni do textu, který píšeš, a pak mi řekni znovu."
 "Dates, sums and names look right, but I could not check the spelling." = "Data, součty a jména vypadají správně, ale pravopis se zkontrolovat nepodařilo."
+"I could not check the spelling." = "Pravopis se zkontrolovat nepodařilo."
 "I found no mistakes." = "Nenašly se žádné chyby."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Nenašly se žádné chyby, ale pravopis je zkontrolovaný jen v první části. Zbytek byl moc dlouhý."
+"I only checked part of the text. The rest was too long." = "Zkontrolovaná je jen část textu. Zbytek byl příliš dlouhý."
 "Saving..." = "Ukládám..."
 "It is saved now." = "Teď je to uložené."
 "It was not saved." = "Neuložilo se to."
@@ -508,6 +510,14 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "Reminder: {}." = "Připomínka: {}."
 "It's {}." = "Je {}."
 "It's {}. Time to {}." = "Je {}. Připomínka: {}."
+"Nothing answers at {}. I go on when it is back." = "Na adrese {} nic neodpovídá. Až to zase půjde, budu pokračovat."
+"{} cannot be reached. I go on when it is back." = "{} je mimo dosah. Až to zase půjde, budu pokračovat."
+"Nothing answers at your model server. I go on when it is back." = "Tvůj server s modelem neodpovídá. Až to zase půjde, budu pokračovat."
+"Your model server cannot be reached. I go on when it is back." = "Tvůj server s modelem neodpovídá. Až to zase půjde, budu pokračovat."
+"It is back. Going on" = "Už to zase jde. Pokračuji."
+"Nobody answered, so {}" = "Nikdo neodpověděl. {}"
+"It's 1:{}." = "Je 1:{}."
+"It's 1:{}. Time to {}." = "Je 1:{}. Připomínka: {}."
 "I only opened {}, and chose nothing in it." = "Jen je teď otevřeno {} a nic v tom není vybrané."
 "I am not sure that was you, so this one needs a click." = "Nevím jistě, že to mluvíš ty, takže tohle potřebuje kliknutí."
 "You are live, so this one needs a click." = "Vysíláš živě, takže tohle potřebuje kliknutí."
@@ -624,6 +634,10 @@ blank = "mezera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
 
 [cs.cards]
+"Send excerpts from {} to your model for a summary" = "Poslat tvému modelu úryvky z {} ke shrnutí"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Poslat tvému modelu úryvky z {} od tvé poslední zprávy v každém chatu ke shrnutí"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Poslat tvému modelu úryvky ze všech chatů tvých agentů {} ke shrnutí"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Poslat tvému modelu úryvky ze všech chatů tvých agentů od tvé poslední zprávy v každém chatu ke shrnutí"
 "Go on with the routine" = "Pokračovat v rutině"
 "Pause the routine" = "Pozastavit rutinu"
 "Forget the last run" = "Zapomenout poslední spuštění"

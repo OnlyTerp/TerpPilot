@@ -123,9 +123,11 @@ def older(raw):
     return raw.decode("cp1252", "replace"), "cp1252"
 
 
-def news(host, text, exact=False, of=None):
+def news(host, text, exact=False, of=None, still=None):
     """Says what he did not ask for just now. While others would hear it, meetings.py writes it instead and keeps it. exact: somebody else's words; "secret": and they may stand in no log. of: as in host.say."""
-    kept = held(host, text, exact, of)
+    kept = held(host, text, exact, of, still)
+    if not kept and still and not still():       # hold() also returns nothing when the source went away
+        return
     if kept == UNSURE:                          # nobody can say whether others would hear it
         host.push(t="note", text="Something came in that I do not read out, because I cannot tell whether you are in a call" if exact else text)
     elif not kept:

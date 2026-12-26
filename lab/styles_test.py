@@ -162,6 +162,11 @@ TEXTS = {"my address": "12 Oak Street\nBerlin", "sign off": "Best regards,\nAnna
 
 def texts():
     kept.path = HOME / "texts.toml"; kept.write(texts=TEXTS); F = lambda t: kept.filled(t, {})
+    check("a phrase in quotes is what he said, not the text it stands for", F(dictate.written("Say quote snippet my address unquote.")), 'Say "snippet my address".')
+    check("only the one outside the quotes", F("Try \u201csaved text thanks\u201d. Insert thanks."), "Try \u201csaved text thanks\u201d. " + TEXTS["thanks"])
+    for spoken in ("Say ‘don't insert snippet my address.’", "Say 'I’m using snippet my address here.'", 'Say "insert snippet my address here'):
+        check("a contraction or unfinished quotation stays literal", kept.marked(spoken, {}, whole=False), (spoken, []))
+    check("a contraction outside quotes is ordinary dictation", F("It's snippet thanks"), "It's " + TEXTS["thanks"])
     for said, want in {"Insert my address.": TEXTS["my address"], "My address.": TEXTS["my address"], "Insert sign-off": TEXTS["sign off"], "Signoff.": TEXTS["sign off"], "Snippet thanks.": TEXTS["thanks"], "Insert thanks.": TEXTS["thanks"],
                        "I live at insert my address.": "I live at 12 Oak Street\nBerlin", "Join here: insert meeting link.": "Join here: https://meet.example/abc", "The call is at snippet meeting link. See you.": "The call is at https://meet.example/abc See you.",
                        "Please send it. Insert my address. Thank you.": "Please send it.\n12 Oak Street\nBerlin\nThank you.", "It\u2019s fine.": TEXTS["it's fine"], "Hi Tom. Insert thanks. Bye.": "Hi Tom. Thank you so much for your time. Bye."}.items():
@@ -252,6 +257,13 @@ def spoken():
     for t in ("write a mail to Tom", "type thanks", "insert a row", "save this as budget", "save the file", "delete the last paragraph", "write code in Python", "use the code style in this paragraph", "make it casual", "paste it here", "insert a picture of a cat", "search for my address", "what is my address", "use mail style in chats", "delete my address", "remember my address",
               "write a Python snippet", "insert the code snippet here", "delete the code snippet", "create a snippet that sorts the list", "paste the snippet from the docs", "dictate mail here"):
         check("not for here: " + t, A.quick(reflex.plain(t), page), None)
+    kept.write(texts={"address": "Office", "my address": "Home"})
+    for said, name, yes in (("insert my address", "address", False), ("insert address", "my address", False),
+                            ("insert my address", "my address", True), ("insert address", "address", True), ('read "snippet my address"', "my address", False)):
+        check(f"permission for {name}: {said}", styles.meant(name, said, kept.texts), yes)
+    check("a longer name with a number also needs its own permission", styles.meant("room seven", "insert room 7 A", ("room seven", "room 7 A")), False)
+    check("my can be part of the name when dictating", [kept.filled(x, {}) for x in ("Insert my address.", "Insert address.", "Insert the address.")], ["Home", "Office", "Office"])
+    check("and in an order", [A.quick(x)["name"] for x in ("insert my address", "insert address", "insert my snippet address", "delete my address snippet")], ["my address", "address", "address", "my address"])
     kept.write(texts={"thanks": "Thank you so much"}); check("one word is typed as it is, unless he says insert", (A.quick("type thanks", page), (A.quick("insert thanks", page) or {}).get("name")), (None, "thanks"))
     A.clicked(dict(t="styles", do="save", name="my mail", text="a@example.com")); A.clicked(dict(t="styles", do="save", name="mail address", text="b@example.com", was="my mail")); A.clicked(dict(t="styles", do="save", name="thanks", text="x", was="mail address")); check("settings: add, rename, not over another", (kept.look().texts, h.pushed[-1]["wrong"]), ({"thanks": "Thank you so much", "mail address": "b@example.com"}, "there is one called thanks already"))
     A.clicked(dict(t="styles", do="remove", name="thanks")); A.clicked(dict(t="styles", do="style", name="code", way="plain")); A.clicked(dict(t="styles", do="style", name="My Editor", way="code")); A.clicked(dict(t="styles", do="unstyle", name="slack")); A.clicked(dict(t="styles", do="style", name="x", way="loud"))

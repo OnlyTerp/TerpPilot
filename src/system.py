@@ -760,7 +760,7 @@ class Files:
     def inside(name, ext):
         return ext == "folder" and name.casefold() not in SKIP and not name.startswith(".")
 
-    def walk(self, start, root, until=None):
+    def walk(self, start, root, until=None, within=None):
         """The folders nearest the top first: what he asks for is hardly ever nine folders deep."""
         todo, count = collections.deque(self.rest.pop(root, ()) if until else [start]), 0
         while todo and not self.halt:
@@ -768,6 +768,9 @@ class Files:
                 self.rest.setdefault(root, collections.deque()).extend(todo)
                 break
             d = todo.popleft()
+            if within and not within(d):
+                self.rest.setdefault(root, collections.deque()).append(d)
+                continue
             rows = self.known(d)
             count += len(rows)
             if d[len(root):].count("\\") < 7:
@@ -819,6 +822,15 @@ class Files:
         with self.lock:
             for x in [x for x in self.dirs if x == d or x.startswith(d + "\\")]:
                 del self.dirs[x]
+            # A folder that disappeared from the visible listing may still be waiting
+            # for its first scan. Do not follow it later if it became hidden or a link.
+            for root, todo in list(self.rest.items()):
+                if under(d, root) or under(root, d):
+                    kept = collections.deque(p for p in todo if not under(p, d))
+                    if kept:
+                        self.rest[root] = kept
+                    else:
+                        self.rest.pop(root, None)
 
     def fresh(self):
         """Look again at the folders Windows said have changed."""
@@ -851,35 +863,67 @@ class Files:
         with self.lock:
             return list(self.dirs.items()), bool(late or self.rest)
 
-    def find(self, words="", kind="", where=None, when=None, deep=False):
+    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False):
         """The best matches first, [(path, bytes, time)], how many there are, and the folders that were still being looked through.
-        By name first. When no name fits, or with deep, by what is in the files. self.how says which it was, when that is worth saying."""
+        By name first. When no name fits, or with deep, by what is in the files. A picker asking for names_only must not read unrelated documents."""
         kind = str(kind or "").casefold()
         kind = next((CALLED.get(x, x) for x in (kind, kind.removesuffix("s")) if x in CALLED or x in KINDS), kind)
         ends = KINDS.get(kind, {kind} if kind else set())
+        if names_only:
+            words = unicodedata.normalize("NFC", str(words or ""))
         want, self.how, self.stopped = tidy.wanted(words), "", False
         a, b = span(when) if when else (0, 1e12)
         shots = bool(when) and kind == "picture"        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
         strict, end_shots, later = shots and b - a > 8 * 86400 and "download" not in str(where).casefold(), time.perf_counter() + 2.5, {}
         roots = [str(p) for p in self.where(where)] if where else self.roots
         self.hurry.set()
-        known = [] if kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
+        known = [] if names_only or kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
         end = time.perf_counter() + 4 * (not known)
         behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
         more = self.waited(0)             # asked first: what it finds after the next lines is not in them
+
+        def overlaps(d):
+            return any(under(x, d) or under(d, x) for x in roots)
+
+        if names_only and self.rest and not more and not behind:
+            # A picker needs all namesakes, even after an early hit. Resume before taking
+            # the snapshot: a deferred folder can already have an old listing in memory.
+            end = time.perf_counter() + 3
+            for r in list(self.rest):
+                if not overlaps(r):
+                    continue
+                self.walk(r, r, end, overlaps if where else None)
+                if self.stopped:
+                    return [], 0, roots
         with self.lock:
             there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
         for r in [r for r in roots if r not in self.dirs]:                      # a folder outside the usual ones is looked through now, as far as a moment goes
             there += self.beyond(r)
         used, found, near, may = self.used.all(), {}, {}, []
+        targets = {}
+
+        def target(link):
+            if link not in targets:
+                targets[link] = self.used.leads(link)
+            return targets[link]
+
+        def matches(name):
+            flat = unicodedata.normalize("NFC", name).translate(GLUE)
+            return all(x in flat for x in want)
 
         def see(rows):
             for d, name, ext, n, made, changed in rows:
                 if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db":
                     continue
                 low = name.casefold()
+                if names_only and want and not matches(low):
+                    continue
                 opened = used.get(low, (0,))[0] if when else 0
+                if names_only and opened:
+                    # A shortcut to yesterday's report is not evidence about a namesake elsewhere.
+                    if not a <= opened <= b or Path(target(used[low][1]) or "") != Path(d, name):
+                        opened = 0
                 fits, t = a <= made <= b or a <= changed <= b or when and a <= opened <= b, max(made, changed, opened)
                 if shots and max(made, changed) >= a and ext in tidy.SHOTS and (day := self.taken(os.path.join(d, name), (n, changed), end_shots)):       # no file is older than its photo
                     if a <= day <= b:
@@ -890,7 +934,7 @@ class Files:
                         continue
                 if not fits:
                     continue
-                if want:                        # this runs for every file he has, so the slow part comes last
+                if want and not names_only:     # this runs for every file he has, so the slow part comes last
                     flat = low.translate(GLUE)
                     hits = [x in flat for x in want]
                     if not all(hits) and not all(h or x in d.casefold() for h, x in zip(hits, want)):
@@ -911,15 +955,15 @@ class Files:
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         if not where and (want or when):        # what he opened himself, wherever it lies
             mine = {os.path.basename(p).casefold() for p in [*found, *near]} | {m[3].casefold() for m in may}
-            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if name not in mine and a <= t <= b and
-                   (not ends or os.path.splitext(name)[1][1:] in ends) and (not want or any(x in name for x in want))][:12]
-            see((os.path.dirname(p), *r) for p in filter(None, map(self.used.leads, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
+            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if (name not in mine or names_only and want) and a <= t <= b and
+                   (not ends or os.path.splitext(name)[1][1:] in ends) and (not want or (matches(name) if names_only else any(x in name for x in want)))][:12]
+            see((os.path.dirname(p), *r) for p in filter(None, map(target, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
         named = bool(found) and not deep        # then a file that only mentions it is not one he asked for, and "all of them" must not mean it either
         for p, n, t in known:
             if not named or all(x in p.casefold().translate(GLUE) for x in want):
                 found.setdefault(p, (50, t, n))
-        slow = [r for r in self.rest if any(under(x, r) or under(r, x) for x in roots)]
-        if want and not known and (deep or not found):
+        slow = [r for r in list(self.rest) if overlaps(r)]
+        if want and not names_only and not known and (deep or not found):
             rows = [(os.path.join(d, name), size_, t) for t, size_, d, name in heapq.nlargest(3000, may)]
             inside, n = self.reader.look(rows, want, stopped=lambda: self.stopped)
             found.update({p: (inside[p], t, size_) for p, size_, t in rows if p in inside})
@@ -927,12 +971,12 @@ class Files:
                 self.how = "by what is in it"
             if n < len(may):
                 self.how += f"{'; ' if self.how else ''}I looked into the newest {n} of {len(may)} files that can be read"
-        if not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
+        if not names_only and not found and slow and not self.stopped:         # more than the first look round got to: a little further now, and further still next time
             end, had = time.perf_counter() + 3, set(self.dirs)
             for r in slow:
                 self.walk(r, r, end)
             see((d, *r) for d in list(self.dirs) if d not in had and any(under(d, x) for x in roots) for r in self.dirs[d])
-        if not found and later:
+        if not found and later and not names_only:
             found, self.how = {p: (1, t, n) for p, (t, n) in later.items()}, "saved then, but the photos are from another time"
         if shots and time.perf_counter() > end_shots:
             self.how += "; " * bool(self.how) + "not every photo was asked for its day; ask again and I go on"
@@ -941,6 +985,10 @@ class Files:
         if not found and (any(r in self.rest for r in slow) or self.waited(0)):
             self.how = "there is more in there than I got to; ask again and I go on"
         best = sorted(found.items(), key=lambda x: x[1][:2], reverse=True)
+        if names_only:
+            behind.extend(r for r in slow if r not in behind and (not where or any(map(overlaps, self.rest.get(r, ())))))
+            if more and not behind:
+                behind = roots
         return [(p, n, t) for p, (_, t, n) in best[:2000]], len(best), behind
 
     def taken(self, path, stamp, until):
@@ -2107,7 +2155,24 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         made = getattr(getattr(self.host, "media", None), "last", None)
         return made if made and made[0] > self.fresh else None
 
+    def check_download(self, picked):
+        """A browser may have resumed writing to the same name since we said it was done."""
+        from habits import written_to
+        if self.found is not picked:
+            raise Trouble("the file selection changed, so I left it alone")
+        writing = written_to(picked[0])
+        if not writing:
+            try:
+                x = os.stat(picked[0])
+                if (x.st_size, max(x.st_mtime, x.st_ctime)) == (picked.size, picked.at):
+                    return
+            except OSError:
+                pass
+        self.found, self.every, self.fresh = [], [], 0
+        raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
+
     def open(self, path, app=None):
+        picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
         if app:
             offered, want = tidy.openers(path), simple(app)
@@ -2121,6 +2186,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Declined("the user said no, so it was not opened")
         was = self.windows()
         before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
+        if isinstance(picked, pulse.Download) and path in picked:
+            self.check_download(picked)
         start()
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
@@ -2191,6 +2258,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             paths = []
         if not paths:
             raise Trouble("there is no such file in what I found; use find first")
+        if not made and isinstance(self.found, pulse.Download):
+            self.check_download(self.found)
         gone = [p for p in paths if not os.path.exists(p)]
         if gone:
             raise Trouble(f"{os.path.basename(gone[0])} is not there any more")

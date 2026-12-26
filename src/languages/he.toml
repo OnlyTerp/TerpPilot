@@ -1,5 +1,4 @@
 # Hebrew. The comment at the top of ../languages.toml says what every list is for, README.md here what [he.presses] and [he.names] are.
-on = ["(המשך|להמשיך|הבא|אישור|אוקיי|בסדר)", "(סיום|בוצע|החל|התחל|שמור|שמירה|הבנתי|אני מבין|אני מבינה|אני בטוח|אני בטוחה)"]         # buttons that only go on, or say yes without saying to what
 #
 # "The", "in", "to", "from", "and" and "that" are one letter in front of the word, without a space: ה ב ל מ ו ש. So "ב{site}" and "ל{x}" have the hole right behind the letter,
 # and the same once more with a space, for "ב-YouTube". "and" has the verbs with a ו in front of them, or a second order would end up in the name of the first. Those with
@@ -223,6 +222,7 @@ lead = ["בבקשה", "נא", "אנא", "אז", "עכשיו", "גם", "וגם", 
 mine = ["צריך", "צריכה", "צריכים", "חייב", "חייבת", "חייבים", "הוא", "היא", "הם", "הן", "אנחנו", "אמר", "אמרה", "ניסיתי", "ניסה", "ניסתה", "שכחתי", "שכח", "שכחה", "קשה", "קל", "מנסה", "מתכוון", "מתכוונת", "אמא", "אבא", "הצלחתי", "מצליח", "מצליחה", "יכולתי", "עליי", "עלי", "עליו", "עליה", "חשוב", "כדאי", "היה", "הייתי", "הוא רוצה", "היא רוצה"]
 
 [he.presses]
+on = ["(המשך|להמשיך|הבא|אישור|אוקיי|בסדר)", "(סיום|בוצע|החל|התחל|שמור|שמירה|הבנתי|אני מבין|אני מבינה|אני בטוח|אני בטוחה)"]         # buttons that only go on, or say yes without saying to what
 backs = ["ביטול", "בטל", "לבטל", "חזרה", "חזור", "אחורה", "השאר", "שמור"]
 pushes = ["אלחץ", "ללחוץ", "לוחץ"]
 unsubscribe = ["(ביטול|בטל|בטלי|בטלו|לבטל) [את ](מינוי|המינוי|מנוי|המנוי)", "(ביטול|בטל|בטלי|בטלו|לבטל) [את ](הרשמה|ההרשמה|הרישום)", "(הסר|הסרה|הסירו|להסרה|להסיר) [אותי ](מרשימת התפוצה|מרשימת הדיוור|מרשימת הדואר|מרשימות התפוצה|מהרשימה|מרשימת תפוצה)", "(הסר|הסירו) אותי", "הפסקת קבלת"]
@@ -577,8 +577,10 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "And {} more." = "ועוד {}."
 "Click into the text you are writing first, then ask me again." = "קודם לחצו בתוך הטקסט שאתם כותבים, ואז בקשו ממני שוב."
 "Dates, sums and names look right, but I could not check the spelling." = "התאריכים, הסכומים והשמות נראים נכונים, אבל לא הצלחתי לבדוק את הכתיב."
+"I could not check the spelling." = "לא הצלחתי לבדוק את הכתיב."
 "I found no mistakes." = "לא מצאתי טעויות."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "לא מצאתי טעויות, אבל בדקתי את הכתיב רק בחלק הראשון. ההמשך היה ארוך מדי."
+"I only checked part of the text. The rest was too long." = "בדקתי רק חלק מהטקסט. השאר היה ארוך מדי."
 "Saving..." = "בשמירה..."
 "It is saved now." = "עכשיו זה שמור."
 "It was not saved." = "זה לא נשמר."
@@ -646,6 +648,14 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "Reminder: {}." = "תזכורת: {}."
 "It's {}." = "השעה {}."
 "It's {}. Time to {}." = "השעה {}. תזכורת: {}."
+"Nothing answers at {}. I go on when it is back." = "אין תשובה מ-{}. אמשיך כשזה יחזור."
+"{} cannot be reached. I go on when it is back." = "אי אפשר להגיע אל {}. אמשיך כשזה יחזור."
+"Nothing answers at your model server. I go on when it is back." = "שרת המודלים שלכם לא עונה. אמשיך כשזה יחזור."
+"Your model server cannot be reached. I go on when it is back." = "שרת המודלים שלכם לא עונה. אמשיך כשזה יחזור."
+"It is back. Going on" = "החיבור חזר. ממשיכים."
+"Nobody answered, so {}" = "אף אחד לא ענה. {}"
+"It's 1:{}." = "השעה 1:{}."
+"It's 1:{}. Time to {}." = "השעה 1:{}. תזכורת: {}."
 "I only opened {}, and chose nothing in it." = "רק פתחתי את {}, ולא בחרתי שם כלום."
 "I am not sure that was you, so this one needs a click." = "לא ברור לי אם זה הקול שלכם, אז בשביל זה צריך לחיצה."
 "You are live, so this one needs a click." = "אתם בשידור חי, אז בשביל זה צריך לחיצה."
@@ -762,6 +772,10 @@ blank = "חסר"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "הקול החי בתוכנית שלך נגמר בינתיים, ולכן השיחה הזאת משתמשת בקול של המחשב עצמו."
 
 [he.cards]
+"Send excerpts from {} to your model for a summary" = "לשלוח למודל שלכם קטעים מתוך {} כדי שיסכם אותם"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "לשלוח למודל שלכם קטעים מתוך {} מאז ההודעה האחרונה שכתבתם בכל שיחה כדי שיסכם אותם"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "לשלוח למודל שלכם קטעים מכל השיחות של הסוכנים שלכם {} כדי שיסכם אותם"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "לשלוח למודל שלכם קטעים מכל השיחות של הסוכנים שלכם מאז ההודעה האחרונה שכתבתם בכל שיחה כדי שיסכם אותם"
 "Go on with the routine" = "להמשיך את השגרה"
 "Pause the routine" = "להשהות את השגרה"
 "Forget the last run" = "לשכוח את ההרצה האחרונה"

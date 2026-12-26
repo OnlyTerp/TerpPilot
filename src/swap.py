@@ -45,18 +45,33 @@ def full(e):
 # ---- the plan --------------------------------------------------------------
 def write(path, text):
     """Whole or not at all, also when the power goes. On a full disk the room that was put aside for this is used."""
-    part, room = Path(f"{path}.part"), path.with_name("room")
+    room, left = path.with_name("room"), 20
     for last in not room.exists(), True:
+        part, mine = path.with_name(f"{path.name}.{os.urandom(8).hex()}.part"), False
         try:
-            with open(part, "w", encoding="utf-8") as f:
+            with open(part, "x", encoding="utf-8") as f:
+                mine = True
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())
-            return os.replace(part, path)
-        except OSError:
-            if last:
+            while True:
+                try:
+                    os.replace(part, path)
+                    mine = False
+                    return
+                except PermissionError:             # a virus scanner or the program itself reads the old one just now
+                    if not left:
+                        raise
+                    left -= 1
+                    time.sleep(.1)
+        except OSError as e:
+            if last or not full(e):
                 raise
             room.unlink()
+        finally:
+            if mine:                               # never unlink a concurrent writer's part
+                with contextlib.suppress(OSError):
+                    part.unlink()
 
 
 def usable(plan):

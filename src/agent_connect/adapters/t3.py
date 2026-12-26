@@ -204,7 +204,16 @@ class T3Adapter(Adapter):
         s = self._shell()
         homes = {p.get("id"): p for p in s.get("projects") or []}
         all_ = [t for t in s.get("threads") or [] if t.get("id") and not t.get("deletedAt") and not t.get("archivedAt")]
-        stuck = {(t.get("lineage") or {}).get("rootThreadId") for t in all_ if self._inside(t) and self._asks(t)}     # its subagent waits for him
+        # A helper's question belongs to its visible thread. Compare only
+        # blocking request identities, independent of the shell's row order.
+        stuck = {}
+        for t in all_:
+            if self._asks(t):
+                root = t["lineage"].get("rootThreadId") if self._inside(t) else t["id"]
+                requests = stuck.setdefault(root, set())
+                request = t["pendingRuntimeRequest"].get("id")
+                if isinstance(request, (str, int)) and request != "":
+                    requests.add(hash((t["id"], request)))
         rows = []
         for t in all_:
             if self._inside(t):
@@ -217,6 +226,9 @@ class T3Adapter(Adapter):
                          "updated": max(when(x) for x in (said.get("updatedAt"), t.get("latestUserMessageAt"), t.get("latestRunCompletedAt"), t.get("createdAt"))),
                          "steps": t.get("visibleItemCount") or 0, "extra": t.get("worktreePath") or home.get("workspaceRoot") or "",
                          "place": home.get("title") or "", "by": self._by(t), "seen": seen, "_project": t.get("projectId") or ""})
+            if requests := stuck.get(t["id"]):
+                # Only current blockers, never a history or the original IDs.
+                rows[-1]["_request"] = tuple(sorted(requests))
         rows.sort(key=lambda r: -r["updated"])
         return rows[:limit]
 

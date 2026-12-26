@@ -27,6 +27,14 @@ WORKING, IDLE, NEEDS_YOU, DONE = "working", "idle", "needs_you", "done"
 FRESH = 3600        # finished within the last hour counts as "done", after that it is just idle
 
 
+class History(list):
+    """A normal message list that can report a provider's shorter read limit."""
+
+    def __init__(self, messages, *, clipped):
+        super().__init__(messages)
+        self.clipped = bool(clipped)
+
+
 class ConnectError(Exception):
     """A user-facing failure: app not running, unknown conversation, RPC error."""
 

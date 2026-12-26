@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 import soak_test as soak
 from soak_test import app, check, parts
 import desktop, native, pc
@@ -117,7 +118,10 @@ def pending_probe():
 
 def call():
     soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["leave_out"] = "none", "off", ["agents"]
-    s = app.Session(soak.push, set(), soak.OUT / "data/calls"); s.desktop.current = lambda: None; host = s.host
+    # We call limits at both sides of the deadline. The two-second watcher must not call it between them.
+    with patch.object(app.Session, "watch_idle", lambda self: None):
+        s = app.Session(soak.push, set(), soak.OUT / "data/calls")
+    s.desktop.current = lambda: None; host = s.host
     check("all of its add-ons are there", len(host.addons) > 25 and {"system", "narrate"} <= set(host.addons), len(host.addons))
     odd = {n: got for n, a in host.addons.items() if (got := getattr(a, "busy", bool)()) not in (False, None)}
     check("nothing goes on, and every add-on says so", not odd, odd); check("  and so does the host", host.busy() is False)
@@ -132,7 +136,7 @@ def call():
     s.lastly = "It is raining."; check('"say that again" needs no model', (host.quick("say that again", None) or {}).get("act") == "again")
     soak.seen.clear(); s.written("stop"); check('"stop" with nothing going on says that', "Nothing is running" in soak.texts("note"), soak.seen)
     ends, end, s.end = [], s.end, lambda why: ends.append(why)
-    s.state, s.idle = "live", app.BRIEF
+    s.moved = s.his = time.time(); s.state, s.idle = "live", app.BRIEF
     for quiet in (app.BRIEF - 10, app.BRIEF + 10): s.moved = s.his = time.time() - quiet; s.limits(); ends.append(quiet)
     check("a call that the start phrase or a held key began closes the microphone after its short limit, and not before", ends == [app.BRIEF - 10, "Nobody spoke, so I hung up.", app.BRIEF + 10], ends)
     s.state, s.idle, s.end = "off", 0, end

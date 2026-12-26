@@ -378,8 +378,10 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "And {} more." = "Og {} til."
 "Click into the text you are writing first, then ask me again." = "Klikk først i teksten du skriver på, og spør meg så igjen."
 "Dates, sums and names look right, but I could not check the spelling." = "Datoer, summer og navn ser riktige ut, men jeg fikk ikke sjekket rettskrivingen."
+"I could not check the spelling." = "Jeg fikk ikke sjekket rettskrivingen."
 "I found no mistakes." = "Jeg fant ingen feil."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Jeg fant ingen feil, men jeg sjekket bare rettskrivingen i den første delen. Resten var for langt."
+"I only checked part of the text. The rest was too long." = "Jeg sjekket bare en del av teksten. Resten var for lang."
 
 # ---- words by which he asks for a routine, a watcher or a schedule himself. "Når starter møtet?" is a question, "når møtet starter" is not: so "når" only with who or what does it behind it ----
 "Saving..." = "Lagrer..."
@@ -449,6 +451,14 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "Reminder: {}." = "Påminnelse: {}."
 "It's {}." = "Klokka er {}."
 "It's {}. Time to {}." = "Klokka er {}. Påminnelse: {}."
+"Nothing answers at {}. I go on when it is back." = "Det kommer ikke noe svar fra {}. Jeg fortsetter når det virker igjen."
+"{} cannot be reached. I go on when it is back." = "{} kan ikke nås. Jeg fortsetter når det virker igjen."
+"Nothing answers at your model server. I go on when it is back." = "Modellserveren din svarer ikke. Jeg fortsetter når det virker igjen."
+"Your model server cannot be reached. I go on when it is back." = "Modellserveren din svarer ikke. Jeg fortsetter når det virker igjen."
+"It is back. Going on" = "Det virker igjen. Jeg fortsetter."
+"Nobody answered, so {}" = "Ingen svarte. {}"
+"It's 1:{}." = "Klokka er 1:{}."
+"It's 1:{}. Time to {}." = "Klokka er 1:{}. Påminnelse: {}."
 "I only opened {}, and chose nothing in it." = "Jeg åpnet bare {}, og valgte ingenting der."
 "I am not sure that was you, so this one needs a click." = "Jeg er ikke sikker på at det var deg, så denne gangen må du klikke."
 "You are live, so this one needs a click." = "Du er live, så denne gangen må du klikke."
@@ -608,6 +618,10 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Send excerpts from {} to your model for a summary" = "Sende utdrag fra {} til modellen din for å få et sammendrag"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Sende utdrag fra {} siden den siste meldingen din i hver chat til modellen din for å få et sammendrag"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Sende utdrag fra alle chattene til agentene dine {} til modellen din for å få et sammendrag"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Sende utdrag fra alle chattene til agentene dine siden den siste meldingen din i hver chat til modellen din for å få et sammendrag"
 "Go on with the routine" = "Fortsette rutinen"
 "Pause the routine" = "Sette rutinen på pause"
 "Forget the last run" = "Glemme den siste kjøringen"

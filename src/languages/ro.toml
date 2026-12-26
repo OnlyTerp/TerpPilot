@@ -1,6 +1,5 @@
 # Romanian. Whisper mostly writes ă, î, ș and ț, but many people write without them, and older buttons have ş and ţ.
 # From four letters on tongue.py sees no difference. Shorter words ("să", "și", "în") stand here in both ways, and [ro.presses] has every way to write a word.
-on = ["(continuă|continuați|continua|următorul|înainte|mai departe)", "(gata|finalizare|finalizează|aplică|aplicați|începe|pornește|salvează|salvați|am înțeles|înțeleg|sunt sigur|sunt sigură)"]         # buttons that only go on, or say yes without saying to what
 
 [ro]
 ordinary = ["alt", "pară"]
@@ -451,8 +450,10 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "And {} more." = "Și încă {}."
 "Click into the text you are writing first, then ask me again." = "Dă întâi clic în textul pe care îl scrii, apoi cere-mi din nou."
 "Dates, sums and names look right, but I could not check the spelling." = "Datele, sumele și numele par corecte, dar nu am putut verifica ortografia."
+"I could not check the spelling." = "Nu am putut verifica ortografia."
 "I found no mistakes." = "Nu am găsit greșeli."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Nu am găsit greșeli, dar am verificat ortografia doar în prima parte. Restul era prea lung."
+"I only checked part of the text. The rest was too long." = "Am verificat doar o parte din text. Restul era prea lung."
 
 # as they stand on buttons, with ș and ț, with ş and ţ, and without any of them
 "Saving..." = "Salvez..."
@@ -515,6 +516,14 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "Reminder: {}." = "Îți amintesc: {}."
 "It's {}." = "E ora {}."
 "It's {}. Time to {}." = "E ora {}. Îți amintesc: {}."
+"Nothing answers at {}. I go on when it is back." = "Nu răspunde nimic la {}. Continui când revine."
+"{} cannot be reached. I go on when it is back." = "{} nu poate fi contactat. Continui când revine."
+"Nothing answers at your model server. I go on when it is back." = "Serverul tău de modele nu răspunde. Continui când revine."
+"Your model server cannot be reached. I go on when it is back." = "Serverul tău de modele nu răspunde. Continui când revine."
+"It is back. Going on" = "Conexiunea a revenit. Continui."
+"Nobody answered, so {}" = "Nu a răspuns nimeni. {}"
+"It's 1:{}." = "E ora 1:{}."
+"It's 1:{}. Time to {}." = "E ora 1:{}. Îți amintesc: {}."
 "I only opened {}, and chose nothing in it." = "Am deschis doar {} și nu am ales nimic acolo."
 "I am not sure that was you, so this one needs a click." = "Nu știu sigur dacă tu ai fost, așa că aici e nevoie de un clic."
 "You are live, so this one needs a click." = "Ești în direct, așa că aici e nevoie de un clic."
@@ -631,6 +640,7 @@ blank = "spațiu gol"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Vocea live din planul tău s-a consumat deocamdată, așa că acest apel folosește vocea proprie a acestui PC."
 
 [ro.presses]
+on = ["(continuă|continuați|continua|următorul|înainte|mai departe)", "(gata|finalizare|finalizează|aplică|aplicați|începe|pornește|salvează|salvați|am înțeles|înțeleg|sunt sigur|sunt sigură)"]         # buttons that only go on, or say yes without saying to what
 backs = ["anulează", "anulare", "renunță", "înapoi", "păstrează"]
 pushes = ["apăsa", "apăs", "clic"]
 unsubscribe = ["dezabonează-te", "dezaboneaza-te", "dezabonează-mă", "dezaboneaza-ma", "dezabonează", "dezaboneaza", "dezabonați-vă", "dezabonaţi-vă", "dezabonati-va", "dezabonați", "dezabonaţi", "dezabonati", "dezabonare",
@@ -732,6 +742,10 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"Send excerpts from {} to your model for a summary" = "Trimiterea către modelul tău a unor fragmente din {} pentru a le rezuma"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Trimiterea către modelul tău a unor fragmente din {} de la ultimul tău mesaj din fiecare conversație pentru a le rezuma"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Trimiterea către modelul tău a unor fragmente din toate conversațiile agenților tăi {} pentru a le rezuma"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Trimiterea către modelul tău a unor fragmente din toate conversațiile agenților tăi de la ultimul tău mesaj din fiecare conversație pentru a le rezuma"
 "Go on with the routine" = "Continuarea rutinei"
 "Pause the routine" = "Punerea rutinei pe pauză"
 "Forget the last run" = "Uitarea ultimei rulări"

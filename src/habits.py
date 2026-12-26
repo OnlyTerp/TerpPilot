@@ -37,6 +37,7 @@ import sent
 import silent
 import course
 import fields
+import once
 import runs
 import tongue
 import tutor
@@ -95,6 +96,7 @@ CALLED = r"(?:(?:the|my|that) )?(?:(?P<a>(?!all\b|the\b)\w+(?: \w+)?(?: \d+){0,2
 LEFT = re.compile(rf"how (?:long|much(?: time| longer)?)(?: is| do i have| have i got)?(?: left| to go| remaining)?(?: on| for| until| till)? {CALLED}timers?(?: rings?| goes off| is done| left)?|"
                   rf"when (?:does|will|is) {CALLED.replace('<a>', '<b>')}timer (?:ring|go off|end|done|over)|"
                   r"(?:what|which) (?:timers|reminders) (?:are (?:running|on|set|there)|do i have|have i (?:got|set))|(?:list|show|show me) (?:all )?(?:my |the )?(?:timers|reminders)")
+AHEAD = re.compile(rf"when (?:will|does) {CALLED}reminder (?:go off|ring) (?:the )?next (?:three|3) times")
 ALARMS = re.compile(r"(?:what|which) alarms (?:are (?:on|set|there)|do i have|have i (?:got|set))|(?:list|show|show me) (?:all )?(?:my |the )?alarms|(?:when|what time) (?:is|does) (?:my|the) (?:(?P<a>\w+(?: \w+)?) )?alarm(?: set)?(?: for| go off| ring)?")
 OFF = re.compile(r"(?:cancel|stop|delete|remove|turn off|end|drop) (?:(?P<all>all)(?: of)? )?(?:(?:the|my) )?(?:(?P<a>(?!(?:all|the|an?|this|that|every)\b)[\w']+(?: [\w']+){0,3}) )?(?P<kind>alarm|reminder|timer)(?P<s>s)?(?: (?:for|at) (?P<b>.+))?")
 DROP = re.compile(rf"(?:cancel|stop|delete|remove|turn off|end) {CALLED}(?:timer|reminder)(?: (?:for|to|about) (?:the |my )?(?P<b>.+))?")
@@ -440,7 +442,7 @@ After these, end with done and no expect.'''
         self.wake, self.call = k.CreateEventW(None, False, False, None), EVENT(self.changed)
         self.since, self.seen, self.dark, self.zone = time.time(), time.time(), (0, 0), None        # when this began; when the waiting thread last came by; the last time that it did not, because the PC slept
         self.late = late.Late(host, lambda: not any(x["id"] in self.returned for x in self.state["watchers"]), self.dealt)
-        self.late.add([self.row(e["request"], e["at"], e["why"], next((x for x in self.state["schedules"] + self.state["watchers"] if x["id"] == e.get("id")), None), entry=e) for e in self.state["late"]])
+        self.late.add([self.row(e["request"], e["at"], e["why"], next((x for x in self.state["schedules"] + self.state["watchers"] if x["id"] == e.get("id")), None), about=e.get("about", ""), entry=e) for e in self.state["late"]])
         self.thread = threading.Thread(target=self.loop, daemon=True, name="habits")
         self.thread.start()
 
@@ -617,6 +619,8 @@ After these, end with done and no expect.'''
 
     def short(self, text):
         said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(text)))
+        if self.timers and (m := AHEAD.fullmatch(said)):
+            return dict(do="habit", act="timers", ahead=True, what=m["a"] or "")
         if WHAT.fullmatch(said):
             return dict(do="habit", act="list", aloud=True)
         if STOP_WATCHING.fullmatch(said):
@@ -657,7 +661,11 @@ After these, end with done and no expect.'''
             if name and (want != bare or " " in want and " " in key(name)):          # "focus" alone may mean something else, "start focus" does not
                 return None if self.blank(name) else dict(do="habit", act="run", name=name)
             m = re.fullmatch(r"(.+?) (?:for|on|about|with) (.+)", want)
-            if m and (name := self.names.get(m[1])) and self.blank(name) and (self.state["routines"][name].get("taught") or len(fields.names(self.steps(name))) == 1):       # which words go into which of several blanks: see about in runs.py
+            if m and (name := self.names.get(m[1])) and self.blank(name):
+                if not self.state["routines"][name].get("taught"):
+                    blanks = fields.names(self.steps(name))
+                    if len(blanks) != 1 or blanks[0] in fields.MONEY:
+                        continue                # about() separates several blanks and still has the decimal point, sign and currency
                 return dict(do="habit", act="run", name=name, **{"with": m[2]})
         return None
 
@@ -842,8 +850,14 @@ After these, end with done and no expect.'''
         text = "; ".join(map(str, what.values())) if isinstance(what, dict) else what
         # A page can say "run pay the rent" as well. What he said about it before is no order; "clean up" is all small words, so there the name itself has to be in it
         said = getattr(self.host, "order", None) or self.host.said or ""
+        if only is None and (any(k in step for k in ("only", "steps")) or once.limited(key(said), name, self.blank(name))):
+            raise Trouble("Which steps should I run? I did not start the whole routine.")
+        # A planner can also lose a sign. The word comparison below sees both -.50 and 50 as 50.
+        amounts = {k: v for k, v in fields.given(self.steps(name), what).items() if k in fields.MONEY}
+        heard = amounts and fields.heard(key(said), name, self.steps(name), said) or {}
+        changed = any(heard.get(k) != v for k, v in amounts.items())
         named = bool(foreign(name, "")) or f" {key(name)} " in f" {key(said)} "
-        if (foreign(f"{name} {text}", said) or not named) and not self.host.approve(f"Start {name}{': ' * bool(text)}{text}", self.preview(name, what)):
+        if (changed or foreign(f"{name} {text}", said) or not named) and not self.host.approve(f"Start {name}{': ' * bool(text)}{text}", self.preview(name, what)):
             raise Declined("he said no")
         self.begin(name, what, only)
 
@@ -901,6 +915,18 @@ After these, end with done and no expect.'''
 
     def clocks(self, step, _):
         """The timers, for the short questions and commands that need no model."""
+        if step.get("ahead"):
+            name, now = set(key(step.get("what") or "").split()), time.time()
+            mine = [t for t in self.timers.list if (t.get("kind") == "reminder" or not t.get("kind") and t["what"].startswith("to ")) and name <= set(key(t["what"]).split())]
+            mine = [t if t["at"] > now else dict(t, at=when.following(t, now)) for t in mine if t["at"] > now or when.often(t)]       # just after waking, the list may still be catching up
+            if len({t["what"] for t in mine}) > 1:
+                return "Which reminder do you mean?"
+            times = sorted(at for t in mine for at in when.ahead(t, 3))[:3]
+            if not times:
+                return "I have no such reminder coming up."
+            days, hours = [f"{time.strftime('%A %B', time.localtime(at))} {time.localtime(at).tm_mday}" for at in times], [clock(at, False) for at in times]
+            both = lambda x: " and ".join(filter(None, (", ".join(x[:-1]), x[-1])))
+            return "It rings on " + (f"{both(days)} at {hours[0]}" if len(set(hours)) == 1 else both([f"{d} at {h}" for d, h in zip(days, hours)])) + "."
         if step.get("change"):
             return self.alter(step)
         if step.get("ids"):
@@ -1184,7 +1210,7 @@ After these, end with done and no expect.'''
     def row(self, ask, at, why, x=None, window=None, so=None, about="", entry=None):
         """What late.py has to know about one that is not done yet. It is in the file as well until he has answered: he may close this program or the PC before."""
         again, text = bool(x and (x.get("days") or x.get("every") or x.get("each"))), short(ask) + (f", {about}" if about else "")
-        entry = entry or dict(request=ask, at=at, why=why, **(dict(id=x["id"]) if x else {}))
+        entry = entry or dict(request=ask, at=at, why=why, about=about, **(dict(id=x["id"]) if x else {}))
         with self.lock:
             if window is None and entry not in self.state["late"]:       # a window is only good for one run
                 self.state["late"] = (self.state["late"] + [entry])[-20:]

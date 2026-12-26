@@ -33,7 +33,7 @@ class Desk:
         self.asked, self.asks, self.nos, self.heard, self.stops, self.yes = [], [], [], [], 0, True
         self.answer, self.go, self.halt, out = threading.Event(), threading.Event(), threading.Event(), io.BytesIO(); Image.new("RGB", (320, 200), "navy").save(out, "JPEG"); self.shot = out.getvalue(), NASTY
     def let(self, name, number): self.asked.append((name, number)); self.answer.wait(15); return self.yes
-    def ask(self, text, name):
+    def ask(self, text, name, job=None):
         self.asks.append((text, name)); self.halt.clear(); self.p.saw(dict(t="working", text=text))
         while not self.go.wait(.01):
             if self.halt.is_set(): return dict(status="stopped", say="")
@@ -41,7 +41,7 @@ class Desk:
     def refuses(self, text): return ""
     def hears(self): return True
     def words(self, pcm): self.heard.append(len(pcm)); return "turn it down"
-    def stop(self): self.stops += 1; self.halt.set()
+    def stop(self, job=None): self.stops += 1; self.halt.set()
     def no(self, of): self.nos.append(of); return True
     def picture(self): return self.shot
     def locked(self): return False

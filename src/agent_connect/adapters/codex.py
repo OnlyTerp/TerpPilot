@@ -22,7 +22,7 @@ import uuid
 from typing import List, Optional
 
 from .. import __version__, procs
-from ..core import (IDLE, WORKING, Adapter, ConnectError, frame_text, parse_frame, receipt_for, rest_state,
+from ..core import (DONE, IDLE, WORKING, Adapter, ConnectError, History, frame_text, parse_frame, receipt_for, rest_state,
                     strip_frame, when)
 
 _ids = threading.Lock()
@@ -98,8 +98,8 @@ class AppServer:
                     t = o.get("params") or {}
                     self.turns[t.get("threadId")] = (t.get("turn") or {}).get("status") or "completed"
                     self.ended.notify_all()
-            elif o.get("id") in waiting:
-                waiting.pop(o["id"]).put(o)
+            elif (reply := waiting.pop(o.get("id"), None)) is not None:
+                reply.put(o)                       # a timed-out request can disappear before its reply arrives
         for q in list(waiting.values()):          # it closed: nobody should wait for an answer
             q.put({"error": {"message": "Codex's helper closed"}})
         waiting.clear()
@@ -150,11 +150,17 @@ class AppServer:
 class CodexAdapter(Adapter):
     name = "codex"
     verbs = ("ls", "read", "status", "send", "ask", "watch", "new")
+    # The watch asks for 80 rows, resolve() for 100. Share a deadline instead of
+    # allowing every summary to block the next interactive list for 30 seconds.
+    STATUS_LIMIT = 100
+    STATUS_SECONDS = 1.5
 
     def __init__(self, argv: Optional[List[str]] = None):
         self._srv: Optional[AppServer] = None
         self._argv = argv
         self._lock = threading.Lock()
+        self._working = set()
+        self._finished = {}
 
     def _server(self) -> AppServer:
         """The one warm app-server; a new one when the old one has died."""
@@ -195,8 +201,11 @@ class CodexAdapter(Adapter):
     def _threads(self, limit: int) -> List[dict]:
         # From Codex's own index. Without useStateDbOnly it first reads through every rollout file on the
         # disk (33 GB here): 24 s for a list that takes 60 ms.
-        return self._server().call("thread/list", {"limit": limit, "sortKey": "updated_at", "sortDirection": "desc",
-                                                   "useStateDbOnly": True}, timeout=20).get("data", [])[:limit]
+        data = self._server().call("thread/list", {"limit": limit, "sortKey": "updated_at", "sortDirection": "desc",
+                                                   "useStateDbOnly": True}, timeout=20).get("data")
+        if not isinstance(data, list):
+            raise ConnectError("codex: incomplete thread list")
+        return data[:limit]
 
     def list(self, limit: int = 20) -> List[dict]:
         rows = []
@@ -207,21 +216,81 @@ class CodexAdapter(Adapter):
                          "state": IDLE, "updated": t.get("updatedAt") or "",
                          "steps": t["turns"] if isinstance(t.get("turns"), int) else 0,
                          "extra": t.get("cwd") or "", "kind": t.get("originator") or "", "_path": t.get("path")})
-        # Another process runs the desktop's turns, so "is it working" is read from the thread's last turn.
-        for r in [r for r in rows if time.time() - when(r["updated"]) < 86400][:12]:
-            r["state"] = self._state(r)
+        # The index knows our active turns. Desktop turns can belong to a different
+        # process, so check the latest summary even beyond the first screen.
+        end, left = time.monotonic() + self.STATUS_SECONDS, self.STATUS_LIMIT
+        self._finished = {r["id"]: self._finished[r["id"]] for r in rows[:self.STATUS_LIMIT]
+                          if r["status"] != "active" and r["id"] in self._finished}
+        for r in rows:
+            if r["status"] == "active":
+                r["state"] = WORKING
+            elif r["id"] in self._working or time.time() - when(r["updated"]) < 86400:
+                left -= 1
+                if left < 0:
+                    raise ConnectError("codex: too many thread statuses for one check")
+                # A slow first scan can resume past confirmed, unchanged completions.
+                # Never cache a running turn or infer completion from a file date.
+                stamp = self._stamp(r)
+                if stamp and self._finished.get(r["id"]) == stamp:
+                    r["state"] = rest_state(r["updated"])
+                    continue
+                self._finished.pop(r["id"], None)
+                r["state"] = self._state(r, end)
+                if stamp and r["state"] == DONE and self._stamp(r) == stamp:
+                    self._finished[r["id"]] = stamp
+        self._working = {r["id"] for r in rows if r["state"] == WORKING}
         return rows
 
-    def _state(self, conv: dict) -> str:
-        if self.busy(conv):
-            return WORKING
-        return rest_state(conv.get("updated"))
+    @staticmethod
+    def _stamp(row):
+        if row["_path"]:
+            try:
+                st = os.stat(row["_path"])
+                return row["updated"], row["status"], st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+            except OSError:
+                pass
 
-    def _last_turn(self, srv: AppServer, tid: str, full: bool = False) -> Optional[dict]:
+    def _state(self, conv: dict, end: float) -> str:
+        """An incomplete scan must not replace the watch's last good observation."""
+        def remaining():
+            left = end - time.monotonic()
+            if left <= 0:
+                raise ConnectError("codex: thread status check timed out")
+            return left
+
+        srv, tid = self._server(), conv["id"]
+        try:
+            turn = self._last_turn(srv, tid, timeout=remaining())
+        except ConnectError:
+            turn = {}                              # some servers refuse a summary during a live turn
+        if turn is None and tid not in self._working:
+            return IDLE                            # an empty thread has not finished a job
+        status = (turn or {}).get("status")
+        if status == "completed":
+            return rest_state(conv["updated"])
+        if status in ("failed", "interrupted"):
+            return IDLE
+        if status == "inProgress":
+            try:
+                if time.time() - os.path.getmtime(conv.get("_path") or "") < 1800:
+                    return WORKING
+            except OSError:
+                return WORKING
+        thread = srv.call("thread/read", {"threadId": tid, "includeTurns": False}, timeout=remaining()).get("thread") or {}
+        live = (thread.get("status") or {}).get("type")
+        if live == "active":
+            return WORKING
+        if status == "inProgress" and live in ("idle", "notLoaded"):
+            return IDLE                            # an abandoned rollout can stay inProgress indefinitely
+        raise ConnectError("codex: incomplete thread status")
+
+    def _last_turn(self, srv: AppServer, tid: str, full: bool = False, timeout: float = 30) -> Optional[dict]:
         r = srv.call("thread/turns/list", {"threadId": tid, "limit": 1, "sortDirection": "desc",
                                            "itemsView": "full" if full else "summary"},
-                     timeout=30)
-        data = r.get("data", [])
+                     timeout=timeout)
+        data = r.get("data")
+        if not isinstance(data, list) or data and not isinstance(data[0], dict):
+            raise ConnectError("codex: incomplete turn summary")
         return data[0] if data else None
 
     def read(self, conv: dict, last: int = 20, full: bool = False) -> List[dict]:
@@ -264,7 +333,9 @@ class CodexAdapter(Adapter):
                     name = it.get("tool") or it.get("server") or t
                     out.append({"role": "tools", "text": f"({name})", "at": at, "sender": None})
                 # reasoning / plan / fileChange etc. are skipped as noise
-        return out[-last:]
+        # Some versions omit the cursor. A full page then leaves coverage unknown.
+        older = r.get("nextCursor") or ("nextCursor" not in r and len(turns) >= need_turns)
+        return History(out[-last:], clipped=older or 0 < last < len(out))
 
     def marker(self, conv: dict):
         srv = self._server()

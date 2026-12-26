@@ -53,9 +53,10 @@ def clear(m, topic, his):
     """The notes that are about this and nothing else, oldest first. His: "my dog", so a note that only has the word is not enough: "I like hot dogs"."""
     from memory import FACT as SAYS, topic as called            # here, because it needs this file
     notes, asked = m.notes.all(), CALLED.fullmatch(topic)
+    possible = lambda w, t: w in t or w.isdigit() or w.endswith("y") and w[:-1] + "ie" in t          # about() makes "allergies" into "allergy"
     if asked:
         who = {same(x) for x in (asked[1] or asked[2]).split()} - {""}
-        notes = [n for n in notes if all(w in n.casefold() or w.isdigit() for w in who)]          # most are about something else, and topic() is slow
+        notes = [n for n in notes if all(possible(w, n.casefold()) for w in who)]          # most are about something else, and topic() is slow
         named = lambda n: called(n) and called(n)[0] == 0 and {same(x) for x in called(n)[1].split()} - {""} == who
         return [n for n in notes if who and named(n)]
     if topic in ("my name", "our name"):
@@ -67,11 +68,11 @@ def clear(m, topic, his):
     if not want or not order:
         return []
     low = [(n, n.casefold().replace("’", "'")) for n in notes]
-    low = [(n, t) for n, t in low if all(w in t or w.isdigit() for w in want)]          # most notes are about something else, and that is seen quickly
+    low = [(n, t) for n, t in low if all(possible(w, t) for w in want)]          # most notes are about something else, and that is seen quickly
     if not his:
         no = re.compile(rf"\b(?:\w+n't|not|never) {re.escape(order[0])}")          # "my mouse doesn't work" says nothing about work
         return [n for n, t in low if want <= words.about(n) and not no.search(t)]
-    thing = re.escape(order[0]) + r"(?:'s|s'|s|es)?"
+    thing = re.sub("y$", "(?:y|ie)", re.escape(order[0])) + r"(?:'s|s'|s|es)?"
     whose = re.compile(rf"\b{THE} (?:([\w-]+) )?{thing}(?![\w'])|^the {thing}(?![\w'])|\b(?:i|we|i've|user|he|she) (?:have|has|had|got|own|owns|drive|drives) (?:got )?(?:an? |two |three )?(?:([\w-]+) )?{thing}(?![\w'])")
     sure = [n for n, t in low if want <= words.about(n) and any(not SAYS.search(x[1] or "") for x in whose.finditer(t))]
     if len(want) > 1:

@@ -176,6 +176,9 @@ def put(s, what, item, said, many=()):
 ENGLISH = re.compile(r"(?i)\b(?:the|should|your|this|these|each|of|things|every|with|press|send|type|move|delete it|recycle|again|from|will|goes)\b")
 def cards(s):
     """Each question in all six: whole in his language, with the name in it, and a yes to it counts. The same words about another one, or half of it, do not count."""
+    tongue.use("it")
+    head = late.told([], [dict(why="behind", ask="Zebra", at=time.time() - 60)], time.time())[0]
+    check("it: a late request is not a repeat", tongue.card(head) == "Farlo adesso", tongue.card(head))
     found = questions(); check("the program's own questions are found", len(found) > 90, len(found))
     for c in CODES:
         tongue.use(c)
@@ -190,6 +193,13 @@ def cards(s):
             if c != "en":
                 seen = re.sub(r'"[^"]*"', "", q); check(f"{c}: {q[:120]!r} is all in his language ({where})", not ENGLISH.search(seen), seen[:120] + " | a new question gets a line in [xx.cards] of languages.toml, once per language")
                 check(f"{c}: the bar says no English either: {card['what'][:60]!r}", card["what"] != what or what.startswith(("Press", "Type", "Send", "Open", "Run")) or below or what in ("Delete", "Standing mat: Delete"), card)
+        if c != "en":
+            scope = "“Zebra run” in Codex, “Kiwi” in Claude in the last two hours"
+            what = f"Send excerpts from {scope} to your model for a summary"
+            q, card, counts = put(s, what, "", "")
+            check(f"{c}: the summary names both chats and the period, on the bar and aloud", counts and card["what"] != what and scope in card["what"] and scope in q, (card, q))
+            all_chats = "Send excerpts from all your agents' chats since you last wrote there to your model for a summary"
+            check(f"{c}: the default scope and period are translated too", not ENGLISH.search(tongue.card(all_chats)), tongue.card(all_chats))
         for what, other in (("Delete the routine Morning run", "Delete the routine Evening run"), ('Press "Follow" on each of these 12', 'Press "Block" on each of these 12'), ("Restart the PC", "Shut the PC down"), ("Clear your shopping list, 5 things", "Empty the Recycle Bin: 5 things, 2 MB")):
             if c == "en": continue              # there it is as it was: its own "Should I?" about anything counts
             q = put(s, other, "", "")[0]; check(f"{c}: {q!r} is no question about {what!r}", not put(s, what, "", q)[2])
@@ -230,6 +240,24 @@ def done_his_part(s):
     for what, x, spoken in (("another program does not say it for him", "Ich bin eingeloggt", ""), ("he said it a while ago, and now he wants something else", "Schreib Ada einen Brief", "Schreib Ada einen Brief user: Weiter")):
         s.terppilot.goal, s.terppilot.spoken = x, spoken; check(what, go() != ["his turn"], go())
     h.turn = None
+
+
+def clocks():
+    import narrate
+    n, clock = narrate.Narrate(Fake(s=Fake(terppilot=Fake()))), when.clock
+    try:
+        for c, (one, other, answer) in dict(es=("Es la ", "Son las ", "Es "), pt=("É ", "São ", "É "), it=("È l'", "Sono le ", "È ")).items():
+            tongue.use(c)
+            for at in ("1:00", "1:30", "7:30", "13:00"):
+                when.clock = lambda t: at
+                want = (one if at.startswith("1:") else other) + at + "."
+                said = tongue.say(n.serve(dict(act="clock"), None))
+                check(f"{c}: the clock and an alarm at {at}", said == tongue.say(f"It's {at}.") == want, (said, tongue.say(f"It's {at}.")))
+                alarm = tongue.say(f"It's {at}. Time to Zebra.")
+                check(f"{c}: an alarm with a name at {at}", alarm.startswith(want) and "Zebra" in alarm and "Time to" not in alarm, alarm)
+            check(f"{c}: a quiz answer is not the time", tongue.say("It is Zebra.") == answer + "Zebra.")
+    finally:
+        when.clock = clock
 
 
 def words_():
@@ -291,7 +319,7 @@ def main():
     for c in CODES:
         check(f"{c}: nothing is understood wrong", not count[c]["WRONG"] and not count[c]["never: WRONG"], [x for x in lost[c] if x[0] == "WRONG"])
         check(f"{c}: nearly all of it at once", count[c]["quick"] >= 158, [x[2] for x in lost[c]])
-    done_his_part(s); words_(); cards(s); lent(s); way(s)
+    done_his_part(s); clocks(); words_(); cards(s); lent(s); way(s)
     print(f"{good}/{good + bad}")
 
 

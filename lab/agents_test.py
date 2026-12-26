@@ -313,7 +313,7 @@ def queue_recovery():
 def queue_writes():
     """No receipt or delivery before a durable save. Only an explicit reopen recovers a held queue."""
     from unittest.mock import patch
-    old = dict(app="claude", id="c1", name="Pricing", text="earlier", answer=True, at=time.time())
+    old = dict(app="claude", id="c1", name="Pricing", title="Pricing confidential", place="private", text="earlier", answer=True, at=time.time())
     file, before = object(), json.dumps(dict(kept=[old], open=[])).encode()
     with (patch.object(agents.parts, "stays", return_value=True),
           patch.object(agents.agentlog, "Turn", return_value=SimpleNamespace(shut=False)),
@@ -345,6 +345,7 @@ def queue_writes():
             b.keeper = SimpleNamespace(is_alive=lambda: True)   # an existing worker can see kept at any time
             b.resume()
             assert [k["text"] for k in b.kept] == ["earlier"] and b.kept[0]["ask"] and not write.called
+            assert (b.kept[0]["title"], b.kept[0]["place"]) == (old["title"], old["place"])
             apps["claude"].door("c1", "closed")
             conv = apps["claude"].list()[0]
             def blocked(path, data):
@@ -815,14 +816,41 @@ def first_words():
 def long_work():
     """After its message an agent works for an hour. By then the message stands before the part that was read, so the answer never counted as one and he waited for ever."""
     from agent_connect.adapters.agy import AgyAdapter
-    from agent_connect.adapters.agy_client import normalize
+    from agent_connect.adapters.agy_client import Agy
     step = lambda kind, **more: dict(type="CORTEX_STEP_TYPE_" + kind, **more)
     steps = [step("USER_INPUT", userInput=dict(userResponse="Did the tests pass?")), *[step("RUN_COMMAND", runCommand=dict(commandLine="pytest"))] * 100, step("PLANNER_RESPONSE", plannerResponse=dict(response="All 41 passed."))]
-    ad = AgyAdapter(); ad._agy = type("Agy", (), dict(raw_steps=lambda self, id, since: steps, summary=lambda self, id: dict(status="IDLE"),
-                                            read=lambda self, id, last, full: dict(steps=[normalize(s, i, full) for i, s in enumerate(steps)][-last:])))()
+    ad, reads = AgyAdapter(), []
+    client = ad._agy = Agy.__new__(Agy)
+    client.conversations = lambda: [dict(id="a1", title="Build", status="IDLE")]
+    client.raw_steps = lambda cid, offset=0: reads.append(cid) or steps
     for more in dict(base=9), {}:                                                       # in a chat that was there, and in a new one
         got = ad.answer(dict(id="a1"), receipt_for("Did the tests pass?", **more))
         assert got["seen"] and got["done"] and got["text"] == "All 41 passed.", got
+    assert reads and set(reads) == {"a1"}
+
+    # The selected conversation vanishes between listing it and reading it.
+    # Its ID can still be a useful search term, never permission to read a sibling.
+    selected = ad.resolve("Build")
+    for sibling in (dict(id="a10", title="Other"), dict(id="b2", title="Report about a1")):
+        client.conversations = lambda: [sibling]
+        assert ad.resolve("a1")["id"] == sibling["id"]
+        client.new = lambda *args, **kwargs: dict(id="a1")
+        created = ad.new("Please check the build")
+        assert created["id"] == "a1" and created["title"] != sibling["title"]
+        reads.clear()
+        try:
+            ad.read(selected, full=True)
+        except ConnectError as e:
+            assert "disappeared" in str(e) and not reads
+        else:
+            raise AssertionError("a missing conversation matched a different chat")
+    client.read = lambda *args, **kw: dict(conversation=sibling, steps=[dict(role="user", text="wrong chat")])
+    try:
+        ad.read(selected)
+    except ConnectError as e:
+        assert "changed" in str(e)
+    else:
+        raise AssertionError("the adapter accepted a transcript from a different chat")
     print("long work: all good")
 
 

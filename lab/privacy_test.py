@@ -101,6 +101,7 @@ def rules():
     from unittest.mock import patch
     a = agents.Agents.__new__(agents.Agents)
     a.host, a.lock, a.off, a.file = s.host, threading.RLock(), threading.Event(), s.data / "agents_open.json"
+    a.sums = a.reads = 1           # a summary was in flight when the owner asked to forget
     a.kept, a.was, a.open, a.answers, a.latest = [dict(name="shop", text="just now", at=now)], dict(kept=[], open=[]), {}, {}, None
     h = Fake(path=s.data / "habits.json", unread=False, state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
     with patch.object(os, "replace", side_effect=OSError("held")):
@@ -111,6 +112,7 @@ def rules():
     a.file.with_suffix(".new").write_text("just now")
     check("an unfinished save is named even if there is no other copy", "unfinished saves" in p.found())
     check("forget clears an unfinished save from before, too", a.forget(now - 600)[1] and not a.file.with_suffix(".new").exists())
+    check("forget also withdraws the in-flight summary", not a.summing() and a.veiled(dict(digest=1)))
     half = [s.data / name for name in ("agents_open.new", "habits.new", "agents_open.json.new", "weather.json.new", "feedback.cut", "memory/pins.json.new", "calls/old.cut", "lists/Notes.txt.new", "backups/3.result.new", "addons-data/skills.json.new")]
     for path in half: path.parent.mkdir(exist_ok=True); path.write_text("just now")
     other = s.data / "other.new"; other.write_text("his")

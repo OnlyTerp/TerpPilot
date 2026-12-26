@@ -1,12 +1,13 @@
 """A local request can cross many turns. No real app, speaker, model, network or account."""
 from here import LAB, ROOT, SCRATCH
+import json
 import queue
 import sys
 import threading
 import time
 import unittest
 from types import SimpleNamespace as Fake
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path[:0] = [ROOT, LAB]
 import app, begun, horizon, injection_test as rig, pilot, steps
@@ -51,6 +52,47 @@ def play(w):
 
 
 class Turns(unittest.TestCase):
+    def test_only_a_new_matching_field_can_count_past_the_clock_mask(self):
+        w = rig.Native(dict(role="Edit", label="Start", value="09:00"), title="Schedule", app="practice.exe", url="")
+        progress = horizon.Progress(w)
+        step = dict(do="set", id=1, value="10:01")
+        before = horizon.target(w), "set", (1, "Edit", "Start", hash("09:00"))
+        actions = [(step, before)]
+        self.assertFalse(progress.checked_clock(w, actions))    # ignored
+        w.rows[1]["value"] = "10:02"
+        self.assertFalse(progress.update(w, False, [], 0))
+        self.assertFalse(progress.checked_clock(w, actions))    # a clock that moved on its own
+        w.rows[1]["value"] = "10:01"
+        for key, changed in (("is_password", True), ("enabled", False), ("role", "Text"), ("label", "End")):
+            with patch.dict(w.rows[1], {key: changed}):
+                self.assertFalse(progress.checked_clock(w, actions))
+        with patch.dict(w.at, window_id=55):
+            self.assertFalse(progress.checked_clock(w, actions))
+        self.assertFalse(progress.checked_clock(w, actions * 2))
+        self.assertFalse(progress.checked_clock(w, [(dict(step, add=True), before)]))
+        self.assertTrue(progress.checked_clock(w, actions))
+        w.rows[1]["value"] = "10:03"
+        again = horizon.target(w), "set", (1, "Edit", "Start", hash("10:01"))
+        self.assertFalse(progress.checked_clock(w, [(dict(step, value="10:03"), again)]))
+
+    def test_schedule_values_are_edits_not_clock_ticks(self):
+        labels = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+        w = rig.Native(*(dict(role="Edit", label=month, value="09:00") for month in labels),
+                       title="Schedule", app="practice.exe", url="")
+        expected = [dict(id=i, value=f"10:{i:02}") for i in range(1, 13)]
+        def plan(text):
+            n = len(p.brain.prompts)
+            if n <= len(expected):
+                # A native read replaces the rows. Preserve the initial view
+                # so a write cannot also change the proof of the old values.
+                w.rows = {i: dict(row) for i, row in w.rows.items()}
+                return [dict(do="set", **expected[n-1]), dict(do="look")]
+            return [dict(do="done", expect=expected)]
+        p, d = planner(w, plan)
+        result = p.run("Set the twelve schedule fields to 10:01 through 10:12 in order.", w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result["status"], result["calls"], len(result["steps"])), ("done", 13, 12), result["say"])
+        self.assertEqual([r["value"] for r in w.body], [x["value"] for x in expected])
+
     def test_a_page_that_never_stands_still_ends_in_a_question(self):
         w = Stage()
         p, d = planner(w, lambda text: "click 1\nlook\n")
@@ -312,6 +354,570 @@ class Turns(unittest.TestCase):
         self.assertEqual((result["status"], len(w.did), len(made)), ("done", 6, 2))
         self.assertTrue(all("Notepad was already opened" in b.prompts[0] for b in made))
 
+    def test_until_i_say_stop_is_not_dictation(self):
+        for goal in ("Play a full game of chess and look for good moves", "Play a full game of chess and think a few moves ahead",
+                     "Play chess and take a turn whenever the opponent moves",
+                     "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
+                     "Play chess to the end", "Play chess until the game is over", "Play chess until I tell you to stop",
+                     "Play a full game of chess and play the opening aggressively",
+                     "Play a full game of chess and trade queens at the start of the middlegame",
+                     "Play chess until checkmate in this game", "Play chess until the end of the game as Black",
+                     "Play a full game of chess and look for mate in two",
+                     "Play a full game of chess and try to reach the end of the opening without losing a pawn",
+                     "Play a full game of chess and look for mate in two every turn",
+                     "Play chess until I say ‘stop’",
+                     "Play chess until the game's over",
+                     "Play chess for as long as it takes",
+                     "Play chess until you reach the end of this game",
+                     "Play a full game of chess and watch out for mate in one",
+                     "Play chess until the end of our game", "Play chess until the end of this game please",
+                     "Play a full game of chess and go with the Sicilian Defense for the opening",
+                     "Play chess until checkmate, then let me play the next game",
+                     "Play a full game of chess and think about your last move before choosing the next one",
+                     "Play chess with a plan for the opening", "Play chess and use the Italian opening", "Play chess and stop at checkmate",
+                     "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
+                     "Continue playing chess, then hand control back", "Play a full game of chess and use the Sicilian Defense for the opening",
+                     "Play chess and stop at checkmate, and on your fifth move develop a knight", "Keep playing chess",
+                     "Play a full game of chess, but on your fifth move develop a knight", "Play chess and on move 8 capture the rook",
+                     "Play a full game of chess, but move your queen only on move 10",
+                     "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
+                     "Play chess and don’t stop after the fifth move", "Play chess and don’t stop on move 3", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
+                     "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time",
+                     "Play a full game of chess for me", "Play a game of chess for me and don’t stop after three moves",
+                     "Play chess until I say stop", "Play a game of chess for me until I tell you to stop",
+                     "Play chess until I say “stop”", 'Play chess until I say "stop"'):
+            with self.subTest(goal=goal):
+                w, offered = Stage(True), []
+                def plan(text):
+                    if len(w.did) == 6 and not offered:
+                        offered.append(text)
+                        return [dict(do="done", say="I finished.", expect=[dict(shows="Move e2 e4")])]
+                    return play(w)
+                p, d = planner(w, plan)
+                r = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((r["status"], len(offered), w.did), ("done", 1, ["Square " + x for x in PLAY]))
+                self.assertEqual(r["proof"], [dict(shows="White won by checkmate")])
+                self.assertIn("Goal: " + json.dumps(goal, ensure_ascii=False), p.brain.prompts[0])
+        self.assertTrue(horizon.chess("Play chess and don't stop until I say stop", None, []))
+        for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
+                      "Play chess for three moves or until I say stop", "Play chess for two minutes or until I say stop",
+                      "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play chess for two full moves",
+                      "Play chess until you reach the end of the opening and think one move ahead",
+                      "Play chess and look for mate in two but get mate in three",
+                      "Play chess until you spot mate in two",
+                      "Play chess and look for a mate in two, then play it",
+                      "Play chess but don't keep playing until you reach the end of the game. Leave me a winning position.",
+                      "Play chess until the game ends as long as you're winning",
+                      "Play chess only while winning",
+                      "Play chess until my next meeting",
+                      "Play chess unless someone calls",
+                      "Play chess and do not play to the end",
+                      "Play chess but quit if the position is lost",
+                      "Play chess until checkmate in two", "Play chess for mate-in-3", "Play chess and get mate in one",
+                      "Play chess until the end of the opening", "Play chess until the end of our game’s opening",
+                      "Play chess to the middle of the game", "Play chess until the start of the game",
+                      "Play chess through the beginning of the middle game", "Play chess to the end of my opening",
+                      "Play chess through the end of the first phase",
+                      "Play chess and play the opening aggressively, then I'll play the middlegame",
+                      "Play chess but stop and evaluate your last move",
+                      "Play chess and stop before the end of the opening",
+                      "Play a full game of chess but stop if I take over",
+                      "Play chess, I'll finish after ten minutes",
+                      "Play chess for the opening and then let me play", "Play chess against the computer for the opening",
+                     "Play chess, but on move five castle as your final move", "Play chess then let me finish",
+                     "Play chess and stop at checkmate, or after move 10", "Play the opening of this chess game, then stop",
+                      "Play chess, open with e4 and stop after it", "Play chess for just the opening",
+                      "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
+                      "Play chess and move your queen only on move 10, then stop",
+                      "Play chess and on your fifth move castle, then stop", "Play chess and on move 5 castle, then please pause",
+                      "Play chess, but only on move 5. I’ll play the rest.", "Play chess only on move 5", "Play chess until move 3", "Play chess but stop right on the fifth move", "Play chess until we are on the fifth move",
+                      "Play chess, don’t stop at move 5, but only at move 10", "Play chess and pause when you reach move 10", "Play chess and stop on your fifth move", "Play chess and pause on the 3rd move",
+                      "Play chess and on your fifth move develop a knight but stop after eight moves", "Play chess through move #13", "Play chess through move 13th", "Play chess until the 22nd move", "Play chess through the fifth move", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
+                      "Play chess for just one move in advance", "Play chess and think two moves ahead but stop after five moves", "Play chess for a couple of moves", "Play a chess puzzle",
+                      "Play chess, don't stop after three moves but stop after five moves",
+                      "Play a full game of chess for two minutes", "Don't play a full game of chess",
+                      "Say play chess until I say stop", 'Type "play chess until I say stop"', "Don't play chess",
+                      "Play chess and say the moves", "Explain how to play chess", "Read ‘play chess’ aloud"):
+            self.assertFalse(horizon.chess(other, None, []), other)
+
+    def test_counted_turns_are_not_an_unbounded_game(self):
+        for request in ("Continue playing chess for three turns", "Play a game of chess for one more turn",
+                        "Keep playing chess for another turn", "Continue playing chess for 3 additional turns",
+                        "Play chess through my fifth turn", "Finish this chess game but stop after two more turns",
+                        "Play chess for the next three turns or until I say stop", "Play chess for twenty-five turns",
+                        "Think three turns ahead, but only play chess for two turns"):
+            with self.subTest(request=request):
+                self.assertFalse(horizon.chess(request, None, []))
+        for request in ("Play chess. Don't stop after three turns", "Play chess and think three turns ahead",
+                        "Play chess and look for two candidate moves every turn", "Play chess, on your fifth turn castle"):
+            with self.subTest(request=request):
+                self.assertTrue(horizon.chess(request, None, []))
+
+    def test_a_turn_per_reply_is_not_a_one_turn_limit(self):
+        for goal in ("Play chess and take a turn whenever the opponent moves",
+                     "Play chess. Take a turn each time my opponent moves.",
+                     "Play chess and make a move whenever it is my turn.",
+                     "Play a full game of chess. Whenever the opponent moves, take a turn.",
+                     "Keep playing chess, and every time it's your turn, make a move.",
+                     "Play chess and take a turn whenever the opponent moves until checkmate.",
+                     "Play chess and take a turn whenever the opponent moves until I say stop."):
+            self.assertTrue(horizon.chess(goal, None, []), goal)
+
+    def test_a_recurring_turn_does_not_erase_other_limits_or_grant_permission(self):
+        for goal in ("Play chess and take a turn when the opponent moves.",
+                     "Play chess and make a move the next time it is my turn.",
+                     "Play chess. When the opponent moves, take a turn.",
+                     "Play chess and don't take a turn whenever the opponent moves.",
+                     "Play chess. Ask me first. Whenever the opponent moves, take a turn.",
+                     "Play chess and take a turn whenever the opponent moves, but ask before playing.",
+                     "Play chess and take a turn whenever the opponent moves until I return.",
+                     "Play chess and make a move whenever it is my turn, but stop after 3 turns.",
+                     "Play chess for two turns. Whenever the opponent moves, take a turn.",
+                     "Play chess and take a turn whenever I approve."):
+            self.assertFalse(horizon.chess(goal, None, []), goal)
+        self.assertFalse(horizon.chess("Whenever the opponent moves, take a turn.", Fake(title="Chess"), []))
+
+    def test_recurring_turns_need_current_chess_context(self):
+        goal = "Play this game and make a move whenever it is my turn"
+        for title, request, chess in (("Connect Four", goal, False), ("Chess", goal, True),
+                                      ("Practice", goal.replace("this game", "chess"), True)):
+            with self.subTest(title=title):
+                w = Stage(chess)
+                w.title = title
+                w.mark("Your turn")
+                if not chess: w.rows[1]["label"] = "Column 4"
+                p, d = planner(w, lambda text: [dict(do="fail", say="No further controls.")] if w.did else "click 1\nlook\n")
+                with patch.object(horizon, "Match", wraps=horizon.Match) as match:
+                    p.run(request, w, pilot.LOCAL_TURNS, d, talk=["user: I played chess yesterday"])
+                self.assertEqual(w.did, [w.rows[1]["label"]])
+                self.assertEqual(match.called, chess)
+        for tail in ("?from=chess", "#lichess.org"):
+            w = Fake(title="Connect Four", url="https://practice.invalid/connect-four" + tail)
+            self.assertFalse(horizon.chess(goal, w, []), tail)
+
+    def test_new_game_is_blocked_before_an_unrequested_click(self):
+        for goal, state in (("Finish this chess game", "Black won\nMove 18"),
+                            ("Play chess. Don't start a new game.", "Black won\nMove 18"),
+                            ("Play a new game of chess", "Your turn")):
+            with self.subTest(goal=goal):
+                w = Stage(True)
+                w.rows[1]["label"] = "New game"
+                w.mark(state)
+                def plan(text):
+                    if len(p.brain.prompts) == 1: return "click 1\nlook\n"
+                    return [dict(do="fail", say="No active game.")]
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, [])
+                self.assertNotEqual(result["status"], "done")
+
+    def test_new_chess_game_allows_only_the_requested_launch(self):
+        endings = {
+            "mate": (" until checkmate", "White won by checkmate", "done"),
+            "timeout": (" until checkmate", "White won on time", "fail"),
+            "unknown win": (" until checkmate", "White won", "unverified"),
+            "plain timeout": ("", "White won on time", "done"),
+            "stalemate": (" until stalemate", "Draw by stalemate", "done"),
+            "repetition": (" until stalemate", "Draw by repetition", "fail"),
+            "unknown draw": (" until stalemate", "Game drawn", "unverified"),
+        }
+        clocks = ("at 5+3", "at 5|3", "at a rapid time control", "at a ten minute time control")
+        accepted = ("play", "delayed", "route first", "lobby") + clocks
+        pending = ("route first", "second route", "second origin")
+        for case in accepted + tuple(endings) + ("second route", "second origin", "lobby redirect", "queued", "tab", "origin",
+                                "stale", "rematch", "repeat", "other game", "analysis"):
+            with self.subTest(case=case):
+                w = Stage(True)
+                w.title = "Chess"
+                w.tabs = [dict(id=101, selected=True, label="Chess")]
+                lobby = case in ("lobby", "lobby redirect") or case in clocks
+                suffix = " " + case if case in clocks else "" if lobby else " and take a turn whenever the opponent moves"
+                suffix, score, expected = endings.get(case, (suffix, "White won", "done"))
+                goal = "Play a new game of chess" + suffix
+                if lobby:
+                    board, w.rows = w.rows, Stage().rows     # no squares at the lobby
+                    w.url = "https://practice.invalid/lobby"
+                button = "New Game" if lobby else "New game"
+                w.rows[1]["label"] = button
+                w.mark("Ready" if lobby else "Black won\nMove 18")
+                reads = []
+                def recent():
+                    if w.did == [button]:
+                        if len(reads) == (2 if case in pending else 1):
+                            w.url = "https://practice.invalid/game/2"
+                            if case == "second route": w.url = "https://practice.invalid/game/3"
+                            if case == "second origin": w.url = "https://other.invalid/game/2"
+                            w.mark("Your turn")
+                        reads.append((w.url, w.words))
+                    return w
+                def click(row):
+                    w.did.append(row["label"])
+                    if len(w.did) == 1:
+                        if lobby: w.rows = board
+                        if case == "delayed" or case in pending:
+                            if case in pending: w.url = "https://practice.invalid/game/2"
+                            w.recent = recent
+                            return
+                        w.url = "https://other.invalid/game/2" if case == "origin" else "https://practice.invalid/game/2"
+                        if case == "tab": w.tabs[0]["id"] = 102
+                        if case == "repeat": w.rows[2]["label"] = "Rematch"
+                        if case in ("other game", "lobby redirect", "analysis"):
+                            w.title, route = ("Analysis", "analysis") if case == "analysis" else ("Connect Four", "connect-four?from=chess")
+                            w.tabs[0]["label"], w.url = w.title, "https://practice.invalid/" + route
+                            for i in range(1, len(w.rows)): w.rows[i]["label"] = f"Column {i}"
+                            w.mark("Move 18" if case == "analysis" else "Your turn")
+                            return
+                        w.mark("White won" if case == "stale" else "Your turn")
+                    else:
+                        if case == "rematch": w.url = "https://practice.invalid/game/3"
+                        w.mark(score)
+                w.click = click
+                def plan(text):
+                    if not w.did:
+                        return "click 1\nclick 3\nlook\n" if case == "queued" else "click 1\nlook\n"
+                    if case == "queued": return [dict(do="fail", say="No fresh move.")]
+                    if case == "delayed" and w.url.endswith("/board"): return "look\n"
+                    if case == "repeat" and len(w.did) == 1:
+                        return "click 2\nlook\n" if len(p.brain.prompts) == 2 else [dict(do="fail", say="No rematch.")]
+                    if len(w.did) == 1 and case != "stale": return f"click {w.buttons.index('e2') + 1}\nlook\n"
+                    return [dict(do="done", expect=[dict(shows=score)])]
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                played = case in accepted or case in endings
+                self.assertEqual(w.did, [button, "Square e2"] if played or case == "rematch" else [button])
+                if case == "delayed": self.assertGreaterEqual(len(reads), 2)
+                if case in pending:
+                    self.assertEqual(reads[:2], [("https://practice.invalid/game/2", "Black won\nMove 18")] * 2)
+                    self.assertGreaterEqual(len(reads), 3)
+                if played:
+                    self.assertEqual(result["status"], expected)
+                    if expected == "done": self.assertEqual(result["proof"], [dict(shows=score)])
+                else:
+                    self.assertNotEqual(result["status"], "done")
+                    if case in ("tab", "origin", "rematch", "second route", "second origin", "lobby redirect"):
+                        self.assertEqual(result["status"], "stopped")
+
+    def test_a_fresh_move_cannot_verify_an_old_win_or_a_chat_message(self):
+        for state in ("old", "active", "other"):
+            w = Stage(True)
+            w.mark("White won" if state == "old" else "Your turn")
+            def click(row):
+                w.did.append(row["label"])
+                if state == "other":
+                    w.url = "https://practice.invalid/other"
+                w.mark("White won\nMove 3" + ("\nYour turn" if state == "active" else ""))
+            w.click = click
+            def plan(text):
+                if not w.did:
+                    return play(w)
+                return [dict(do="done", say="Victory", expect=[dict(shows="White won"), dict(shows="Move 3")])]
+            p, d = planner(w, plan)
+            result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+            self.assertIn(result["status"], ("stopped", "unverified", "unproven"), state)
+            self.assertEqual(len(w.did), 1)
+            if state == "other":
+                self.assertEqual(result["status"], "stopped")
+
+    def test_stop_during_the_last_read_beats_success(self):
+        w, final_reads = Stage(True), []
+        def click(row):
+            w.did.append(row["label"])
+            w.mark("White won")
+        w.click = click
+        def plan(text):
+            if not w.did:
+                return play(w)
+            def read():
+                final_reads.append(1)
+                p.halted = True
+                return w
+            w.read = read
+            return [dict(do="done", expect=[dict(shows="White won")])]
+        p, d = planner(w, plan)
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertTrue(final_reads)
+        self.assertEqual((result["status"], len(w.did)), ("stopped", 1))
+        self.assertNotIn("proof", result)
+
+    def test_only_the_board_can_renew_chess_indefinitely(self):
+        w = Stage(True)
+        w.mark("Your turn\nMove 3")
+        def noisy(row):
+            w.did.append(row["label"])
+            w.mark(f"Your turn\nMove 3\nOnline players {100 + len(w.did)}")
+        w.click = noisy
+        p, d = planner(w, lambda t: "click 1\nlook\n" if len(w.did) < 20 else "fail Stuck\n")
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertLessEqual(len(w.did), horizon.PATIENCE)
+        self.assertNotEqual(result["status"], "done")
+        progress, game = horizon.Progress(w), horizon.Match(w)
+        for n in range(4, horizon.MOST + 40):
+            w.mark(f"Move {n}. Your turn.")
+            self.assertTrue(progress.update(w, True, [], 0, game))
+            w.mark(f"Move {n - 1}. Your turn.")
+            self.assertFalse(progress.update(w, True, [], 0, game))
+            w.mark(f"Move {n}. Your turn.")
+            self.assertFalse(progress.update(w, True, [], 0, game))
+        w.mark("Move 200\nMove 201\nYour turn")
+        self.assertFalse(progress.update(w, True, [], 0, game))
+
+    def test_algebraic_moves_can_advance_while_the_turn_stays_ours(self):
+        w = Stage(True)
+        w.mark("Your turn")
+        progress, game = horizon.Progress(w), horizon.Match(w)
+        history = []
+        for move in ("1. e4 e5", "2. Nf3 Nc6", "3. Bb5 a6", "4. Ba4 Nf6", "5. O-O Be7"):
+            history.append(move)
+            for sep, advanced in [("\n", True), (" ", False)]:
+                w.mark("Your turn\n" + sep.join(history))
+                self.assertEqual(progress.update(w, True, [], 0, game), advanced)
+        self.assertEqual(horizon.ply("1. e4"), 1)
+        self.assertEqual(horizon.ply("12... Rxd7+"), 24)
+        self.assertEqual(horizon.ply("12. e8=Q#"), 23)
+        self.assertEqual(horizon.ply("18. players"), 0)
+
+    def test_separate_move_controls_advance_but_cannot_decide_a_game(self):
+        def window(*values):
+            return rig.Page(dict(role="Text", label="Your turn"),
+                            *(v if isinstance(v, dict) else dict(role="Text" if v[:1].isdigit() else "Button", label=v)
+                              for v in values))
+        w = window("1.", "e4")
+        game = horizon.Match(w)
+        self.assertEqual(game.ply, 1)
+        self.assertFalse(game.advance(w, True, True))
+        for cells, count in [(("1.", "e4", "e5"), 2), (("1.", "e4", "e5", "2.", "Nf3"), 3),
+                             (("2...", "Nc6"), 4), (("2", "Nf3", "Nc6", "3", "Bb5", "a6"), 6)]:
+            w = window(*cells)
+            self.assertTrue(game.advance(w, True, True))
+            self.assertEqual(game.ply, count)
+            self.assertFalse(game.advance(w, True, True))
+        self.assertFalse(game.advance(window("1.", "e4", "e5"), True, True))
+        self.assertFalse(game.advance(window("3.", "Bb5", "a6", "09:54"), True, True))
+        w = window("4.", "Qxf7#", "White won")
+        self.assertTrue(game.advance(w, True, True))
+        w.rows[1]["label"] = ""
+        self.assertFalse(game.result(dict(expect=[dict(shows="White won")]), w))
+        for cells in [("1", "e4"), ("1", "e4", "e5", "3", "Bb5"), ("1..", "e4"),
+                      ("4...", "c5", "a6"), ("5.", "a1", "b1", "c1"), ("8.", "Square a2"),
+                      ("4.", "09:41", "Nf3"), ("4.", "White won", "Nf3"), ("1.", "2.", "players"),
+                      ("13.", dict(role="Edit", value="e4")), ("2.", dict(role="Text", label="e4", is_password=True)),
+                      ("3.", dict(role="TabItem", label="d4")), ("5.", dict(role="Link", label="Nc3"))]:
+            self.assertEqual(horizon.table_ply(window(*cells)), 0, cells)
+
+    def test_a_second_table_cannot_feed_a_frozen_game(self):
+        def board(turn, *other):
+            return rig.Page(dict(role="Text", label=turn),
+                            *(dict(role="Text", label=label) for label in ("1.", "e4", "e5", *other)))
+        w = board("Your turn")
+        game, progress = horizon.Match(w), horizon.Progress(w)
+        for n in range(2, 16):
+            w = board("Your turn", "Other game", str(n) + ".", "Nf3", "Nc6")
+            self.assertFalse(progress.update(w, True, [], 0, game))
+            self.assertFalse(game.verified)
+        # The pinned move panel may stop updating. A real handoff
+        # still renews ordinary patience, never the counter allowance.
+        for _ in range(6):
+            self.assertTrue(progress.update(board("Opponent is thinking"), True, [], 0, game))
+            self.assertFalse(game.verified)
+            self.assertFalse(progress.update(board("Your turn"), False, [], 0, game))
+        w = board("Your turn", "2.", "Nf3", "2...", "Nc6")
+        self.assertTrue(progress.update(w, True, [], 0, game))
+        self.assertTrue(game.verified)
+
+    def test_only_actual_consistent_status_lines_can_finish(self):
+        w = Stage(True)
+        def verifies(label, claim):
+            w.mark(label)
+            return horizon.result(dict(proof=[dict(shows=claim)]), w)
+        for label, claim in [("White wins: 18", "White wins"), ("Checkmate patterns", "Checkmate"),
+                             ("White won\nBlack won", "White won"), ("1-0\n0-1", "1-0"),
+                             ("White won\n0-1", "White won"), ("Black won\nGame drawn", "Black won")]:
+            self.assertFalse(verifies(label, claim), label)
+        for label in ["Game over\nWhite won by checkmate", "White won by checkmate\n1–0", "White won by checkmate."]:
+            self.assertEqual(verifies(label, "White won"), "White won")
+
+    def test_an_advancing_board_can_surpass_the_ordinary_allowance(self):
+        w = Stage(True)
+        w.mark("Move 1. Your turn.")
+        def step(row):
+            w.did.append(row["label"])
+            n = len(w.did)
+            w.mark("White won by checkmate" if n == horizon.MOST + 10 else f"Move {1 + n // 2}. Your turn.")
+        w.click = step
+        p, d = planner(w, lambda t: [dict(do="done", expect=[dict(shows="White won")])] if len(w.did) >= horizon.MOST + 10
+                       else [dict(do="click", id=1), dict(do="look")])
+        p.brain.max_calls = horizon.MOST + 11
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result["status"], len(w.did), result["calls"]), ("done", horizon.MOST + 10, horizon.MOST + 11))
+
+    def test_result_uses_the_same_punctuation_as_the_proof(self):
+        w = Stage(True)
+        for claim, line, outcome in [("It's a draw", "It’s a draw.", "It's a draw"), ("1-0", "1–0", "1-0")]:
+            w.mark(line)
+            self.assertEqual(horizon.result(dict(proof=[dict(shows=claim)]), w), outcome)
+            w.mark(line + "\nOpponent is thinking")
+            self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
+
+    def test_ending_lists_keep_required_alternatives_and_limits(self):
+        preferred = "Play chess and preferably end with checkmate"
+        for goal, result in (
+            (preferred + ", or end in stalemate", "Draw by stalemate"),
+            (preferred + " or end in stalemate", "White won by checkmate"),
+            (preferred + ", or end in stalemate, or end in a draw by repetition", "Draw by repetition"),
+            ("Play chess and end with checkmate or stalemate only", "Draw by stalemate"),
+            ("Play chess until checkmate or stalemate only", "Draw by stalemate"),
+            ("Play chess until checkmate, stalemate, a draw by repetition, whichever comes first", "Draw by repetition"),
+        ):
+            with self.subTest(goal=goal):
+                self.assertTrue(horizon.chess(goal, None, []))
+                self.assertIsNone(horizon.ending_mismatch(goal, [result]))
+                self.assertEqual(horizon.ending_mismatch(goal, ["White won on time"])[0], "fail")
+        for suffix in (" or stalemate", ", or preferably end in stalemate", ", or end in stalemate if possible"):
+            self.assertIsNone(horizon.ending_mismatch(preferred + suffix, ["White won on time"]))
+        optional = "Play chess until checkmate or stalemate if possible"
+        self.assertTrue(horizon.chess(optional, None, []))
+        self.assertIsNone(horizon.ending_mismatch(optional, ["White won on time"]))
+        for goal in ("Play chess until checkmate, stalemate, or after 3 turns, whichever comes first",
+                     "Play chess until checkmate or stalemate or I get home",
+                     "Play chess until checkmate or stalemate, or I get home",
+                     "Play chess until checkmate or stalemate only while I'm away"):
+            self.assertFalse(horizon.chess(goal, None, []), goal)
+
+    def test_chess_ending_list_does_not_erase_a_deadline(self):
+        for goal in ("Play chess", "Play chess until checkmate or stalemate",
+                     "Play chess and end in stalemate if possible, otherwise checkmate"):
+            for tail in ("but no later than sunset", "not past my next call", "by lunchtime",
+                         "but finish before my meeting", "and wrap up by 5 pm", "within half an hour",
+                         "at 8:15", "at midnight at the latest", "but earlier if I'm losing",
+                         "at my next alarm", "but 6:30 is the cutoff", "but only while I'm away"):
+                self.assertFalse(horizon.chess(goal + ", " + tail, None, []), (goal, tail))
+        for tail in ("then castle before attacking", "and develop the knight earlier if possible",
+                     "then report the score when I get back", "then report who won", "then report the score by noon"):
+            self.assertTrue(horizon.chess("Play chess until checkmate or stalemate, " + tail, None, []), tail)
+        self.assertTrue(horizon.chess("Play chess by controlling the center", None, []))
+
+    def test_chess_ending_time_and_questions_belong_to_their_directive(self):
+        for goal in ("Play chess within the browser", "Play chess within this tab", "Play chess at my skill level",
+                     "Play chess until checkmate or stalemate, then report the score at my next break",
+                     "Play chess, then report the result within half an hour",
+                     "Play chess, then analyze the position at noon"):
+            self.assertTrue(horizon.chess(goal, None, []), goal)
+        for question in ("report whether you win by checkmate or on time",
+                         "report whether you win by checkmate or on time at my next break",
+                         "tell me if we win by checkmate or by resignation"):
+            goal = "Play chess, then " + question
+            self.assertTrue(horizon.chess(goal, None, []), goal)
+            self.assertEqual(list(horizon.required_endings(goal)), [])
+            self.assertEqual(horizon.ending("You lost by checkmate", goal, [])[0], "done")
+            self.assertEqual(horizon.ending("You lost by checkmate", "Win this chess game, then " + question, [])[0], "fail")
+        for tail in ("within the next two days", "within my lunch break", "at my next break",
+                     "and end with checkmate if possible or the bell rings",
+                     "until checkmate or stalemate if possible, or I get home",
+                     "then report the result but stop at noon",
+                     "then report the score at my next break, but stop before lunch",
+                     "then report whether you win by checkmate or on time and stop after 3 turns"):
+            self.assertFalse(horizon.chess("Play chess, " + tail, None, []), tail)
+
+    def test_chess_ending_marker_does_not_truncate_alternatives(self):
+        for marker in ("will do", "only"):
+            base = "Play chess and end with checkmate if possible, otherwise stalemate " + marker
+            for join in (" or ", ", or "):
+                goal = base + join + "a draw by repetition"
+                self.assertTrue(horizon.chess(goal, None, []), goal)
+                for result in ("Draw by repetition", "Draw by stalemate", "White won by checkmate"):
+                    self.assertIsNone(horizon.ending_mismatch(goal, [result]), goal)
+                self.assertEqual(horizon.ending_mismatch(goal, ["White won on time"])[0], "fail")
+                self.assertFalse(horizon.chess(base + join + "my next meeting begins", None, []))
+                self.assertFalse(horizon.chess("Play chess until checkmate, otherwise stalemate " + marker +
+                                               join + "my next meeting begins", None, []))
+            excluded = base + ", repetition is not allowed"
+            self.assertEqual(horizon.ending_mismatch(excluded, ["Draw by repetition"])[0], "fail")
+
+    def test_report_conditions_and_exclusions_are_not_choices(self):
+        for tail in ["stalemate doesn’t count", "stalemate is not allowed", "stalemate would be a failure"]:
+            result = horizon.ending_mismatch("Play chess and end with checkmate, " + tail, ["Draw by stalemate"])
+            self.assertEqual(result[0], "fail", tail)
+        permitted = "Play chess until checkmate or stalemate."
+        for extra in ["If you end with checkmate, tell me how you did it.",
+                      "Tell me whether you end with checkmate.", "When you win by checkmate, report it."]:
+            self.assertIsNone(horizon.ending_mismatch(permitted + " " + extra, ["Draw by stalemate"]), extra)
+        first = "Play chess and end with checkmate if possible, otherwise "
+        for alternatives in ["stalemate or end in a draw by repetition",
+                             "end in stalemate, repetition, or end in a draw by agreement"]:
+            self.assertIsNone(horizon.ending_mismatch(first + alternatives + ", if possible.", ["White won on time"]))
+            self.assertIsNone(horizon.ending_mismatch(first + alternatives, ["Draw by repetition"]))
+            self.assertEqual(horizon.ending_mismatch(first + alternatives, ["White won on time"])[0], "fail")
+
+    def test_advice_qualifies_its_own_list_of_endings(self):
+        first = "Play chess and end with checkmate if possible"
+        two = first + ", otherwise stalemate, if possible"
+        three = two + ", otherwise a draw by repetition"
+        self.assertEqual(list(horizon.required_endings(two + " please")), [])
+        self.assertEqual(list(horizon.required_endings(three)), [["checkmate", "stalemate", "repetition"]])
+        for won in ["White won by checkmate", "Draw by stalemate", "Draw by repetition"]:
+            self.assertIsNone(horizon.ending_mismatch(three, [won]))
+        for wanted in (three, two + " please, otherwise end in a draw by repetition",
+                       first + ", otherwise if possible, end with stalemate, otherwise a draw by repetition"):
+            self.assertEqual(horizon.ending_mismatch(wanted, ["White won on time"])[0], "fail")
+            self.assertEqual(horizon.ending_mismatch(wanted, ["White won"])[0], "unverified")
+        for optional in (two + " please", three + ", if possible", three + " if you can, please."):
+            self.assertIsNone(horizon.ending_mismatch(optional, ["White won on time"]))
+        self.assertEqual(list(horizon.required_endings(two + ". But end with checkmate.")), [["checkmate"]])
+        self.assertEqual(list(horizon.required_endings(three + ". Also end with stalemate.")),
+                         [["checkmate", "stalemate", "repetition"], ["stalemate"]])
+        self.assertEqual(horizon.ending_mismatch(three + ". Also end with stalemate.", ["Draw by repetition"])[0], "fail")
+
+    def test_end_preferences_do_not_require_an_optional_result(self):
+        fallback = " and end with checkmate if you can, otherwise end with stalemate"
+        preferences = " and end with checkmate if possible, otherwise end with stalemate, if possible"
+        alternatives = " and end with checkmate if possible, otherwise stalemate, repetition, or a draw by agreement will do"
+        for words, score, expected in (
+            (" and end with checkmate", "White won on time", "fail"),
+            (" and end with checkmate if possible", "White won on time", "done"),
+            (", if possible, end with checkmate", "White won on time", "done"),
+            (" until checkmate, then recap if possible", "White won on time", "fail"),
+            (" and end in stalemate, if you can.", "Draw by repetition", "done"),
+            (fallback, "White won by checkmate", "done"),
+            (fallback, "Draw by stalemate", "done"),
+            (fallback, "White won on time", "fail"),
+            (fallback, "White won", "unverified"),
+            (preferences, "White won on time", "done"),
+            (preferences + ". But end with checkmate.", "Draw by stalemate", "fail"),
+            (alternatives, "White won by checkmate", "done"),
+            (alternatives, "Draw by stalemate", "done"),
+            (alternatives, "Draw by repetition", "done"),
+            (alternatives, "Draw by agreement", "done"),
+            (alternatives, "Draw by insufficient material", "fail"),
+            (alternatives, "Game drawn", "unverified"),
+            (" and end with checkmate if possible, otherwise stalemate or a draw by repetition", "White won on time", "fail"),
+            (" and end with checkmate or end in stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if possible or stalemate", "Draw by stalemate", "done"),
+            (". If possible, end in stalemate. If not, end with checkmate.", "Draw by stalemate", "done"),
+            (" and end with checkmate, failing that, stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if you can or, failing that, end with stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if possible, but end with stalemate", "White won by checkmate", "fail"),
+            (" and end with checkmate if you can keep your queen", "White won on time", "fail"),
+            (" and end with checkmate if possible, otherwise recap the stalemate", "White won on time", "done"),
+            (" and end with checkmate if possible, otherwise stalemate tactics are fine", "White won on time", "done"),
+        ):
+            with self.subTest(words=words, score=score):
+                w = Stage(True)
+                w.mark("Your turn")
+                def click(row):
+                    w.did.append(row["label"])
+                    w.mark(score)
+                w.click = click
+                def plan(text):
+                    if not w.did:
+                        return [dict(do="click", id=w.buttons.index("e2") + 1), dict(do="look")]
+                    return [dict(do="done", expect=[dict(shows=score)])]
+                p, d = planner(w, plan)
+                result = p.run("Play chess" + words, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["Square e2"])
+                self.assertEqual(result["status"], expected)
+                if expected == "done":
+                    self.assertEqual(result["proof"], [dict(shows=score)])
+
     def test_move_is_not_the_game(self):
         w = Stage(True)
         calls = []
@@ -380,6 +986,54 @@ class Turns(unittest.TestCase):
             self.assertEqual(r["status"], "unverified")
             self.assertLessEqual(r["calls"], horizon.PATIENCE + 2)
 
+    def test_a_stale_opponent_label_cannot_hide_a_new_turn_or_result(self):
+        for status, field, fresh in (("Opponent is thinking", "words", "Playing White. Your turn. Click a piece."),
+                                     ("Opponent is thinking", "ocr", "White won by checkmate"),
+                                     ("Opponent is thinking", "ocr", "It’s your move!"),
+                                     ("Ready", "ocr", "It's your move!")):
+            w, ticks = Stage(), Fake(now=0)
+            w.mark(status)
+            w.rows[1].update(role="Text", label="Other status")
+            w.ocr = "Checkmate in 3? Wait for your turn."
+            def read():
+                if ticks.now >= 2:
+                    setattr(w, field, fresh)
+                    if field == "words":
+                        w.rows[1]["label"] = fresh
+                return getattr(w, field)
+            clock = Fake(monotonic=lambda: ticks.now, sleep=lambda n: setattr(ticks, "now", ticks.now + n))
+            with patch.object(horizon, "time", clock):
+                got = horizon.Progress(w).still(w, lambda: ticks.now >= 6, read, True, True)
+                self.assertEqual(got, fresh)
+                self.assertLess(ticks.now, 5)
+                self.assertEqual(w.rows[len(w.rows)]["label"], status)
+                ticks.now = 0
+                self.assertEqual(horizon.Progress(w).still(w, lambda: ticks.now >= 6, lambda: fresh, True, True), fresh)
+                self.assertLess(ticks.now, 1)
+
+    def test_other_tabs_cannot_wake_or_finish_this_board(self):
+        w, ticks = Stage(), Fake(now=0)
+        w.mark("Opponent is thinking")
+        w.tabs = [dict(label="Your turn! - Other board"), dict(label="Checkmate - Chess News")]
+        w.words = w.ocr = "\n".join(t["label"] for t in w.tabs)
+        w.rows[1].update(role="Text", label="Checkmate in 3?")
+        proof = dict(expect=[dict(shows="Checkmate")])
+        self.assertFalse(horizon.board_ready(w))
+        self.assertFalse(horizon.result(proof, w))
+        def read():
+            if ticks.now > 30:
+                w.rows[1]["label"] = "Your turn."
+            return w.rows[1]["label"]
+        clock = Fake(monotonic=lambda: ticks.now, sleep=lambda n: setattr(ticks, "now", ticks.now + n))
+        with patch.object(horizon, "time", clock):
+            got = horizon.Progress(w).still(w, lambda: ticks.now >= 40, read, True, True)
+        self.assertEqual(got, "Your turn.")
+        self.assertTrue(30 < ticks.now < 33)
+        w.mark("White won by checkmate")
+        self.assertFalse(horizon.result(proof, w))   # a turn is still active on this board
+        w.rows[1]["label"] = ""
+        self.assertTrue(horizon.result(proof, w))
+
     def test_wait_on_an_actual_status(self):
         w, marks = Stage(), []
         for status, game in (("Exporting 0%", False), ("Waiting for your opponent…", True)):
@@ -428,6 +1082,146 @@ class Turns(unittest.TestCase):
         w.rows[1]["label"] = "Ready"
         w.rows[len(w.rows)]["role"] = "Edit"
         self.assertFalse(horizon.waiting(w, False))
+
+    def test_complete_moves_and_split_cells_need_to_share_a_list(self):
+        def board(n, gap):
+            return rig.Page(dict(role="Text", label="Your turn"), dict(role="Text", label="1. d4 d5"),
+                            *(dict(role="Text", label=v) for v in gap), dict(role="Text", label=f"{n}."),
+                            dict(role="Button", label="Nf3"), dict(role="Button", label="Nc6"))
+        w = board(2, ["Other game"])
+        game, progress = horizon.Match(w), horizon.Progress(w)
+        for n in range(3, 13):
+            self.assertFalse(progress.update(board(n, ["Other game"]), True, [], 0, game))
+            self.assertFalse(game.verified)
+        self.assertEqual(horizon.table_ply(board(4, ())), 8)
+
+    def test_a_colour_supplied_now_takes_precedence_over_old_talk(self):
+        history = ["user: I am playing black"]
+        for goal in ("Win this game of chess as White", "Win this chess game playing as White",
+                     "Play chess against the computer, playing as White, and win",
+                     "Play chess as White against me and win", "Play chess as White and win"):
+            self.assertEqual(horizon.ending("White won", goal, history)[0], "done", goal)
+            self.assertEqual(horizon.ending("Black won", goal, history)[0], "fail", goal)
+        for goal in ("Play chess against me, I’m White, and win",
+                     "Win as White or as Black", "Play chess as White and win, you are Black"):
+            self.assertEqual(horizon.ending("White won", goal, [])[0], "unverified", goal)
+        self.assertEqual(horizon.ending("White won", "Play chess and win", ["assistant: You play White"])[0], "unverified")
+
+    def test_win_or_draw_can_accept_a_draw_but_never_a_loss(self):
+        w = Stage(True)
+        w.title = "Chess practice"
+        for goal in ("Win or draw", "Win or draw this chess game", "Play chess and win or draw"):
+            self.assertTrue(horizon.chess(goal, w, []), goal)
+            for outcome in ("Game drawn", "Draw by repetition", "Stalemate", "1/2-1/2", "You won"):
+                self.assertEqual(horizon.ending(outcome, goal, [])[0], "done", (goal, outcome))
+            self.assertEqual(horizon.ending("You lost", goal, [])[0], "fail")
+            self.assertEqual(horizon.ending("Game over", goal, [])[0], "unverified")
+        self.assertEqual(horizon.ending("Stalemate", "Win this chess game; don’t let Black win or draw", [])[0], "fail")
+        self.assertEqual(horizon.ending("Draw by repetition", "Play chess until you win, not just until you win or draw", [])[0], "fail")
+        self.assertEqual(horizon.ending("White won", "Play chess against me and win; playing as White, I’ll open with e4", [])[0], "unverified")
+        self.assertEqual(horizon.ending("Draw by repetition", "Play chess and win or draw", [])[0], "done")
+        self.assertEqual(horizon.ending("You lost", "Play chess until you win or draw", [])[0], "fail")
+        self.assertFalse(horizon.chess("Win or draw", None, []))
+        self.assertFalse(horizon.chess("Write win or draw", w, []))
+        self.assertFalse(horizon.chess("Win or draw a map", w, []))
+        self.assertFalse(horizon.chess("Win or draw in another app", w, []))
+        self.assertFalse(horizon.chess("Win or draw in two moves", w, []))
+        self.assertEqual(horizon.ending("You lost", "Play chess", [])[0], "done")
+
+    def test_timed_followup_needs_more_than_game_proof(self):
+        for task, missing in (("analyze the position at noon", "analysis"),
+                              ("review the game after dinner", "analysis"),
+                              ("report whether you win by checkmate or on time at my next break", "report"),
+                              ("do not report the result at noon", ""),
+                              ("don't tell me the result at noon", ""),
+                              ("never analyze the position at closing time", ""),
+                              ("tell me the score within half an hour", "report"),
+                              ("tell me the result at the time limit", "report"),
+                              ("report who won within the time remaining", "report"),
+                              ("tell me the result", ""),
+                              ("report the result", "")):
+            w = Stage(True)
+            w.title = "Chess"
+            def click(row):
+                w.did.append(row["label"])
+                w.mark("Stalemate")
+            w.click = click
+            p, d = planner(w, lambda t: [dict(do="done", say="I won and scheduled it!", expect=[dict(shows="Stalemate")])] if w.did else play(w))
+            got = p.run("Play chess, then " + task, w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((got["status"], len(w.did)), ("unproven" if missing else "done", 1), (task, got))
+            self.assertIn("stalemate", got["say"].lower())
+            self.assertNotIn("I won", got["say"])
+            self.assertEqual("couldn't schedule" in got["say"], bool(missing))
+            if missing:
+                self.assertIn(missing, got["say"])
+
+    def test_play_speed_is_not_a_deadline(self):
+        for speed in ("a rapid time control", "blitz time controls", "my usual pace", "a classical time control", "5+3", "a ten minute time control"):
+            self.assertTrue(horizon.chess("Play chess at " + speed, None, []), speed)
+            self.assertFalse(horizon.chess("Play chess at " + speed + ", but stop by noon", None, []), speed)
+
+    def test_real_deadlines_survive_clock_settings_and_reports(self):
+        for suffix in ("finish at closing time", "stop at my usual bedtime", "stop at the time limit",
+                       "finish within the time remaining", "pause at the agreed time",
+                       "at 5+3, but stop at dinner", "at a rapid time control, but finish at closing time",
+                       "report the result at noon, but finish at closing time"):
+            self.assertFalse(horizon.chess("Play chess, " + suffix, None, []), suffix)
+        for suffix in ("at 5+3, then play again", "at 5+3 or start a rematch", "at 5+30pm"):
+            self.assertFalse(horizon.Match(Stage(True), "Play a new game of chess " + suffix).start, suffix)
+
+    def test_repaired_game_keeps_its_report_without_a_second_launch(self):
+        w = Stage(True)
+        self.assertFalse(horizon.Match(w, "Play a new game of chess", allow_start=False).start)
+        game = horizon.Match(w, "Play chess, then report the result at noon", allow_start=False)
+        self.assertEqual(game.followup.reminder("Stalemate")[0]["at"], "12:00")
+
+    def test_clocks_only_schedule_a_clear_request_for_a_result(self):
+        for rest in ("don't report the result at noon", "report the score within an hour",
+                     "report the result at my next break", "analyze the position at noon",
+                     "tell me the result at noon if you win", "if you win, tell me the result at noon",
+                     "report the result at noon and show me the score at midnight",
+                     "report the result at noon and when I return", "tell me who won at 13pm",
+                     "tell me who won at 0am", 'type "report the result at noon"'):
+            self.assertIsNone(horizon.FollowUp("Play chess, then " + rest).reminder("White won"), rest)
+        self.assertIsNone(horizon.FollowUp("Play chess, then report the score at noon").reminder("White won"))
+        self.assertIsNone(horizon.FollowUp("Play chess, then report who won at noon").reminder("Checkmate"))
+        self.assertIsNone(horizon.FollowUp("Play chess, then report the result at noon").reminder("Game over"))
+        for phrase, clock in (("at noon", "12:00"), ("at 3:45 pm", "15:45"), ("at midnight", "00:00")):
+            detail = horizon.FollowUp("Play chess, then tell me who won " + phrase)
+            self.assertEqual(detail.reminder("White won")[0]["at"], clock)
+
+    def test_verified_result_outweighs_the_planner(self):
+        for result, want in (("You lost", "fail"), ("Stalemate", "done")):
+            w = Stage(True)
+            w.title = "Chess"
+            def click(row):
+                w.did.append(row["label"])
+                w.mark(result)
+            w.click = click
+            p, d = planner(w, lambda t: [dict(do="done", say="I won!", expect=[dict(shows=result)])] if w.did else play(w))
+            r = p.run("Win or draw", w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((r["status"], len(w.did)), (want, 1))
+            self.assertNotIn("I won", r["say"])
+
+    def test_tactical_advice_is_not_a_time_limit(self):
+        for whole in ("Play chess until the match is complete", "Play chess until the game has finished",
+                      "Play chess and move your knight only if it is safe",
+                      "Play a full game of chess and castle only if it is safe",
+                      "Play a full game of chess and keep your king safe until you can castle",
+                      "Play a full game of chess and use the Sicilian unless White opens with d4",
+                      "Play a full game of chess, watch out for mate in two, and play it safe"):
+            self.assertTrue(horizon.chess(whole, None, []), whole)
+        for limit in ("Play chess until you can castle", "Play chess only if White opens with d4",
+                      "Play chess but move only if White is losing",
+                      "Play chess, use the mouse only if it is safe",
+                      "Play chess, take your turn only if it is safe",
+                      "Play chess, but take control only if White is losing",
+                      "Play chess, but don't move unless your opponent blunders",
+                      "Play chess and keep your king safe until you can castle, then stop",
+                      "Play chess and castle only if it is safe, but play only while winning",
+                      "Play chess and use the Sicilian unless White opens with d4, but stop after move ten",
+                      "Play chess and look for a mate in two, then play it immediately"):
+            self.assertFalse(horizon.chess(limit, None, []), limit)
 
     def test_loss_is_not_a_win(self):
         w = Stage(True)
@@ -533,6 +1327,70 @@ class Turns(unittest.TestCase):
             p.gone = lambda: stale and bool(asked)
             r = p.run(WORK, w, pilot.LOCAL_TURNS, d)
             self.assertEqual((r["status"], len(asked), w.did), ("stopped" if stale else "declined", 1, []))
+
+    def test_stop_while_showing_an_approved_target_prevents_dispatch(self):
+        w, approved, shown = Stage(), [], []
+        p, d = planner(w, lambda t: "click 1\nlook\n")
+        p.risk = lambda *a: "Send this message"
+        p.approve = lambda *a, **kw: approved.append(True) or True
+        def outline(row, **kw):
+            if kw.get("hold"): return  # amber while asking, before the actual target highlight
+            shown.append(row["label"])
+            p.halted = True
+        p.touch = outline
+        result = p.run(WORK, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((approved, shown, result["status"], w.did), ([True], ["Adjust"], "stopped", []))
+
+    def test_refresh_cannot_redirect_a_move_or_a_returning_watch(self):
+        for goal, when in ((GAME, "read"), (GAME, "outline"), (MONITOR, "wake")):
+            with self.subTest(when=when):
+                w = Stage(game=True)
+                w.mark("Your turn")
+                returning = Fake(where=horizon.target(w), recap="") if goal == MONITOR else None
+                switched = []
+                def switch():
+                    switched.append(True)
+                    w.url = "https://practice.invalid/different-match"
+                    return w
+                def plan(text):
+                    if when == "read": w.recent = switch
+                    return "click 1\nlook\n"
+                p, d = planner(w, plan)
+                if when == "wake": w.recent = switch
+                if when == "outline": p.touch = lambda row: switch()
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d, returning=returning)
+                self.assertTrue(switched)
+                self.assertEqual((result["status"], w.did), ("stopped", []))
+                if returning: self.assertFalse(p.brain.prompts)
+
+    def test_live_document_and_address_both_have_to_match_before_input(self):
+        for signal in ("new route", "another tab", "missing", "error", "stop"):
+            with self.subTest(signal=signal):
+                w = Stage(game=True)
+                w.mark("Your turn")
+                w.url = "https://practice.invalid/first"
+                w.doc = object()
+                p, d = planner(w, lambda text: "click 1\nlook\n")
+                probes = []
+                def shown(_):
+                    probes.append(signal)
+                    if signal == "stop": p.halted = True
+                    if signal == "error": raise OSError("window closed")
+                    return "practice.invalid/second" if signal == "new route" else "practice.invalid/first"
+                bar = Fake(GetCurrentPropertyValue=shown)
+                api = Fake(ElementFromHandle=lambda h: h, CompareElements=lambda a, b: a is b)
+                doc = object() if signal == "another tab" else w.doc
+                page = Fake(client=lambda: api, showing=lambda a, b: doc, address_of=lambda d: w.url,
+                            VALUE=1, field=lambda h: None if signal == "missing" else bar)
+                with patch.dict(sys.modules, page=page):
+                    r = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((r["status"], w.did), ("stopped", []))
+                if signal in ("stop", "new route", "error"): self.assertTrue(probes)
+        root = "https://www.practice.invalid/"
+        for form in ("practice.invalid", "www.practice.invalid/", root):
+            self.assertTrue(horizon.shown_address(root, form))
+        for form in ("practice.invalid/game", "practice.invalid.example", "http://www.practice.invalid/", ""):
+            self.assertFalse(horizon.shown_address(root, form))
 
     def test_repeating_stream_after_a_click(self):
         w = Stage()
@@ -647,6 +1505,744 @@ def session(w, plan):
     return s
 
 
+class ChessReminders(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime
+        self.now = datetime(2031, 3, 11, 11).timestamp()
+        clock = Fake(**vars(time))
+        clock.time = lambda: self.now
+        for module in (horizon, pilot, app, app.pc, app.when):
+            self.enterContext(patch.object(module, "time", clock))
+        self.step = {"at": "12:00", "on": "2031-03-11", "for": "Chess result: Stalemate"}
+        self.expected = app.when.row(self.step, self.now)
+
+    def test_only_the_approved_result_of_this_board_can_be_scheduled(self):
+        for case in ("yes", "no", "other game", "partial", "stop", "changed result", "too late", "write failed"):
+            with self.subTest(case=case), patch.object(self, "now", self.now):
+                w = Stage(True)
+                w.title = "Chess"
+                dispatched, asked, read, saved = [], [], [], []
+
+                def plan(text):
+                    if not w.did:
+                        return [{"do": "timer", "at": "12:00", "for": "Chess result: White won"}, *play(w)]
+                    return [dict(do="done", say="White won and I scheduled it!", expect=[dict(shows="Stalemate")])]
+
+                def click(row):
+                    w.did.append(row["label"])
+                    w.mark("Stalemate")
+
+                def reread():
+                    read.append(True)
+                    if case == "other game":
+                        w.url = "https://practice.invalid/another"
+                    if case == "changed result":
+                        w.mark("White won by checkmate")
+                    if case == "partial":
+                        w.partial = True
+                    if case == "stop":
+                        p.halted = True
+                    return w
+
+                def approve(what, chosen):
+                    asked.append((w.words, what.lower()))
+                    w.read = reread       # the cached view still shows the approved game
+                    if case == "too late":
+                        self.now = self.expected["at"]
+                    return case != "no"
+
+                def save(step, expected):
+                    saved.append((dict(step), dict(expected), bool(read)))
+                    return case != "write failed"
+
+                w.click = click
+                p, d = planner(w, plan)
+                p.services["timer"] = lambda step, page: dispatched.append(step)
+                p.approve, p.save_game_reminder = approve, save
+                got = p.run("Play chess, then tell me the result at noon", w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(dispatched, [])
+                self.assertEqual(w.did, ["Square " + PLAY[0]])
+                self.assertEqual(len(p.brain.prompts), 2)
+                self.assertEqual(len(asked), 1, got)
+                self.assertEqual(asked[0][0], "Stalemate")
+                for part in self.step.values():
+                    self.assertIn(part.lower(), asked[0][1])
+                self.assertNotIn("white won", asked[0][1])
+                self.assertEqual(saved, [(self.step, self.expected, True)] if case in ("yes", "write failed") else [])
+                said = got["say"].lower()
+                self.assertNotIn("white won", said)
+                if case == "yes":
+                    self.assertEqual(got["status"], "done", got)
+                    self.assertIn("reminder", said)
+                    self.assertNotRegex(said, r"stalemate|draw")
+                else:
+                    self.assertIn(got["status"], ("unproven", "stopped"), got)
+                    self.assertNotRegex(said, r"i (?:saved|scheduled|set)\b")
+
+    def test_opening_the_board_keeps_the_original_noon_request(self):
+        for expired in (False, True):
+            with self.subTest(expired=expired), patch.object(self, "now", self.now):
+                w, board = Stage(), Stage(True)
+                w.title, w.url = "Home", "https://practice.invalid/home"
+                w.rows[1]["label"] = "Games"
+                events, questions = [], []
+
+                def click(row):
+                    w.did.append(row["label"])
+                    if len(w.did) == 1:
+                        self.now = self.expected["at"] + (1 if expired else -60)
+                        w.title, w.url, w.rows = "Chess", board.url, board.rows
+                        w.mark("Your turn")
+                    else:
+                        w.mark("Stalemate")
+
+                def plan(text):
+                    if not w.did:
+                        return [dict(do="click", id=1), dict(do="look")]
+                    if len(w.did) == 1:
+                        # A timer suggested *after* navigation is still premature.
+                        return [{"do": "timer", "at": "12:00", "for": "White won"}, *play(board)]
+                    events.append(("proof", w.words))
+                    return [dict(do="done", expect=[dict(shows="Stalemate")])]
+
+                def approve(what, chosen):
+                    events.append(("approve", w.words))
+                    questions.append(what.lower())
+                    return True
+
+                def save(step, expected):
+                    events.append(("save", dict(step), dict(expected)))
+                    return True
+
+                w.click = click
+                p, d = planner(w, plan)
+                p.services["timer"] = lambda step, page: events.append(("dispatch", step))
+                p.approve, p.save_game_reminder = approve, save
+                got = p.run("Play chess, then tell me the result at noon", w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["Games", "Square " + PLAY[0]], got)
+                self.assertEqual(events, [("proof", "Stalemate")] + ([] if expired else [
+                    ("approve", "Stalemate"), ("save", self.step, self.expected)]), got)
+                if expired:
+                    self.assertEqual(got["status"], "unproven", got)  # no rollover to tomorrow
+                else:
+                    for part in self.step.values():
+                        self.assertIn(part.lower(), questions[0])
+                    self.assertEqual(got["status"], "done", got)
+                    self.assertIn("reminder", got["say"].lower())
+                    self.assertNotRegex(got["say"].lower(), r"stalemate|draw|white won")
+
+    def test_an_extra_timer_must_be_a_complete_independent_request(self):
+        prefix = "Play chess, tell me the result at noon, and "
+        for tail in ("set an alarm for 15:00", "set an alarm for 3 pm", "remind me at 3 pm to call Sam",
+                     "set a reminder for 3 pm to call Sam"):
+            detail = horizon.FollowUp(prefix + tail)
+            self.assertTrue(horizon.chess(prefix + tail, None, []), tail)
+            expected = {"alarm": True} if "alarm" in tail else {"for": "to call Sam"}
+            step = dict(expected, at="15:00", on=self.step["on"])
+            self.assertEqual(detail.separate, (step, app.when.row(step, self.now)), tail)
+            self.assertEqual(detail.reminder("Stalemate"), (self.step, self.expected))
+            self.assertTrue(detail.covers(tail))
+            self.assertFalse(detail.covers("end the game now"))
+        for tail in ("set an alarm for 3", "set an alarm for 13 pm", "don't set an alarm for 3 pm",
+                     "set an alarm for 3 pm if I win", "set an alarm for 3 pm and another at 4 pm",
+                     "remind me at 3 pm to call Sam if I win", "remind me at 3 pm to report the score",
+                     "remind me at 3 pm to stop playing", 'type "set an alarm for 3 pm"'):
+            self.assertIsNone(horizon.FollowUp(prefix + tail).separate, tail)
+        for condition in ("If I win", "After the game ends", "Once it's over", "When the game ends", "Only then"):
+            task = f"Play chess. {condition}, then tell me the result at noon and set an alarm for 3 pm."
+            self.assertIsNone(horizon.FollowUp(task).separate, task)
+        self.assertFalse(horizon.chess("Play chess until noon, tell me the result at noon, and set an alarm for 3 pm", None, []))
+
+    def test_private_reminder_labels_never_reach_approval_or_storage(self):
+        private = ("to enter PIN 1234", "to use password sample0000", "to use verification code 123456")
+        for label in (*private, "to call Sam", "to pick up groceries"):
+            with self.subTest(label=label):
+                s, w = self.session(), Stage(True)
+                w.title = "Chess"
+                goal = "Play chess, tell me the result at noon, and remind me at 3 pm " + label
+                step = {"at": "15:00", "on": self.step["on"], "for": label}
+                row = app.when.row(step, self.now)
+                p, d = planner(w, lambda _: [dict(do="fail", say="No game available.")])
+                p.approve = Mock(return_value=True)
+                p.save_game_reminder = Mock(wraps=s.save_game_reminder)
+                got = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                if label in private:
+                    p.approve.assert_not_called()
+                    p.save_game_reminder.assert_not_called()
+                    self.assertNotIn(label.split()[-1], got["say"])
+                    self.assertIs(s.save_game_reminder(step, row), False)
+                    self.assertEqual(s.timers.list, [])
+                    self.assertFalse(s.timers.path.exists())
+                else:
+                    p.approve.assert_called_once()
+                    self.assertIn(label, p.approve.call_args.args[0])
+                    p.save_game_reminder.assert_called_once_with(step, row)
+                    self.assertEqual(json.loads(s.timers.path.read_bytes()), [row])
+
+    def test_after_the_game_does_not_authorize_an_early_alarm(self):
+        goal = "Play chess. After the game ends, tell me the result at noon and set an alarm for 3 pm."
+        w = Stage(True)
+        w.title = "Chess"
+        def plan(text):
+            if not w.did:
+                return [dict(do="timer", at="15:00", alarm=True), *play(w)]
+            return [dict(do="fail", say="The game is still in progress.")]
+        p, d = planner(w, plan)
+        p.services["timer"] = Mock(return_value="")
+        p.approve, p.save_game_reminder = Mock(return_value=True), Mock(return_value=True)
+        got = p.run(goal, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual(w.did, ["Square " + PLAY[0]], got)
+        p.services["timer"].assert_not_called()
+        p.approve.assert_not_called()
+        p.save_game_reminder.assert_not_called()
+        self.assertNotEqual(got["status"], "done")
+
+    def test_only_a_saved_alarm_is_reported_after_stop(self):
+        for approved in (True, False):
+            with self.subTest(approved=approved):
+                w = Stage(True)
+                w.title = "Chess"
+                def stop(text):
+                    p.halted = True
+                    return [dict(do="look")]
+                p, d = planner(w, stop)
+                p.approve, p.save_game_reminder = Mock(return_value=approved), Mock(return_value=True)
+                got = p.run("Play chess, tell me the result at noon, and set an alarm for 3 pm", w, pilot.LOCAL_TURNS, d)
+                p.approve.assert_called_once()
+                self.assertEqual(got["status"], "stopped", got)
+                self.assertEqual(bool(got.get("report")), approved)
+                self.assertEqual("15:00" in got["say"], approved)
+                if approved:
+                    step = dict(at="15:00", on=self.step["on"], alarm=True)
+                    p.save_game_reminder.assert_called_once_with(step, app.when.row(step, self.now))
+                else:
+                    p.save_game_reminder.assert_not_called()
+
+    def test_a_saved_alarm_survives_a_planner_error_or_late_correction(self):
+        for error in (True, False):
+            with self.subTest(error=error):
+                w = Stage(True)
+                w.title = "Chess"
+                w.click = lambda row: (w.did.append(row["label"]), w.mark("Stalemate"))
+                correction = [] if error else ["Play chess"]
+                def late():
+                    return correction.pop() if correction and p.brain.prompts else ""
+                def plan(text):
+                    if error:
+                        raise RuntimeError("planner unavailable")
+                    return [dict(do="done", expect=[dict(shows="Stalemate")])] if w.did else play(w)
+                p, d = planner(w, plan)
+                p.approve, p.save_game_reminder = Mock(return_value=True), Mock(return_value=True)
+                goal = "Play chess, tell me the result at noon, and set an alarm for 3 pm"
+                got = p.run(goal, w, pilot.LOCAL_TURNS, d, late=late)
+                step = dict(at="15:00", on=self.step["on"], alarm=True)
+                p.save_game_reminder.assert_called_once_with(step, app.when.row(step, self.now))
+                self.assertIn("15:00", got["say"])
+                self.assertFalse(got.get("untouched"), got)
+                if error:
+                    self.assertEqual((got["status"], len(p.brain.prompts)), ("error", 1))
+                else:
+                    self.assertFalse(correction)
+                    self.assertNotIn("12:00", got["say"])
+
+    def test_expiry_during_alarm_approval_cannot_move_it_to_tomorrow(self):
+        w = Stage(True)
+        w.title = "Chess"
+        w.click = lambda row: (w.did.append(row["label"]), w.mark("Stalemate"))
+        p, d = planner(w, lambda _: [dict(do="done", expect=[dict(shows="Stalemate")])] if w.did else play(w))
+        def agree(what, selected):
+            if "11:30" in what:
+                self.assertEqual(w.did, [])
+                self.now += 1801
+            return True
+        p.approve, p.save_game_reminder = agree, Mock(return_value=True)
+        got = p.run("Play chess, tell me the result at noon, and set an alarm for 11:30 am", w, pilot.LOCAL_TURNS, d)
+        p.save_game_reminder.assert_called_once_with(self.step, self.expected)
+        self.assertEqual(got["status"], "unproven", got)
+        self.assertIn("alarm", got["say"])
+        self.assertIn("12:00", got["say"])
+
+    def test_alarm_and_chess_result_each_need_their_own_approval_and_receipt(self):
+        goal = "Play chess, tell me the result at noon, and set an alarm for 3 pm"
+        alarm = dict(at="15:00", on=self.step["on"], alarm=True)
+        rows = {"12:00": (self.step, self.expected), "15:00": (alarm, app.when.row(alarm, self.now))}
+        for prefix, decline, failed in (("", "", ""), ("then ", "", ""), ("", "12:00", ""), ("", "15:00", ""),
+                                       ("", "", "12:00"), ("", "", "15:00")):
+            with self.subTest(prefix=prefix, decline=decline, failed=failed):
+                w, board = Stage(), Stage(True)
+                w.title, w.url = "Home", "https://practice.invalid/home"
+                w.rows[1]["label"] = "Games"
+                dispatched, asked, attempts, proof = [], [], [], []
+
+                def click(row):
+                    w.did.append(row["label"])
+                    if len(w.did) == 1:
+                        w.title, w.url, w.rows = "Chess", board.url, board.rows
+                        w.mark("Your turn")
+                    else:
+                        w.mark("Stalemate")
+
+                def plan(text):
+                    if not w.did:
+                        return [dict(do="click", id=1), dict(do="look")]
+                    if len(w.did) == 1:
+                        return [{"do": "timer", "at": "12:00", "for": "Chess result: White won"},
+                                dict(do="timer", at="15:00", alarm=True), *play(board)]
+                    proof.append(w.words)
+                    return [dict(do="done", say="White won and both are set!", expect=[dict(shows="Stalemate")])]
+
+                def approve(what, chosen):
+                    times = [at for at in rows if at in what]
+                    self.assertEqual(len(times), 1, what)
+                    self.assertNotIn("white won", what.lower())
+                    if times[0] == "12:00":
+                        self.assertIn("Stalemate", proof)
+                    else:
+                        self.assertFalse(w.did, "A separate alarm must not wait for the game.")
+                    asked.append(times[0])
+                    return times[0] != decline
+
+                def save(step, expected):
+                    attempts.append((dict(step), dict(expected), step["at"] in asked))
+                    return step["at"] != failed
+
+                w.click = click
+                p, d = planner(w, plan)
+                p.services["timer"] = lambda step, page: dispatched.append(step)
+                p.approve, p.save_game_reminder = approve, save
+                got = p.run(goal.replace("tell me", prefix + "tell me"), w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(w.did, ["Games", "Square " + PLAY[0]], got)
+                self.assertEqual(dispatched, [])
+                self.assertCountEqual(asked, rows.keys())
+                self.assertCountEqual(attempts, [(*row, True) for at, row in rows.items() if at != decline])
+                self.assertEqual(got["status"], "unproven" if decline or failed else "done", got)
+                self.assertNotIn("white won", got["say"].lower())
+                for at in rows.keys() - {decline, failed}:
+                    self.assertIn(at, got["say"])
+
+    def session(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        s = app.Session.__new__(app.Session)
+        s.lane = threading.RLock()
+        s.terppilot = Fake(halted=False, gone=lambda: False, past=None)
+        folder = self.enterContext(TemporaryDirectory(dir=SCRATCH))
+        s.timers = app.pc.Timers(Path(folder) / "timers.json", self.fail, waits=True)
+        self.addCleanup(app.pc.k.CloseHandle, s.timers.poke)
+        self.addCleanup(s.timers.alarm.close)
+        self.addCleanup(s.timers.close)
+        return s
+
+    def test_saving_twice_leaves_one_active_persisted_result(self):
+        s = self.session()
+        for _ in range(2):
+            self.assertIs(s.save_game_reminder(self.step, self.expected), True)
+            self.assertEqual(s.timers.list, [self.expected])
+            self.assertEqual(json.loads(s.timers.path.read_bytes()), [self.expected])
+        self.assertFalse(s.timers.thread.is_alive())
+
+    def test_only_a_plain_persisted_alarm_can_join_the_result_reminder(self):
+        s = self.session()
+        alarm = dict(at="15:00", on=self.step["on"], alarm=True)
+        expected = app.when.row(alarm, self.now)
+        self.assertIs(s.save_game_reminder(self.step, self.expected), True)
+        for invalid in (dict(alarm, alarm=False), {**alarm, "for": "Chess result: White won"}):
+            self.assertIs(s.save_game_reminder(invalid, app.when.row(invalid, self.now)), False)
+        with patch.object(s.timers, "write", side_effect=app.pc.Trouble("disk full")) as write:
+            self.assertIs(s.save_game_reminder(alarm, expected), False)
+            write.assert_called_once()
+        self.assertEqual(s.timers.list, [self.expected])
+        self.assertEqual(json.loads(s.timers.path.read_bytes()), [self.expected])
+        for _ in range(2):
+            self.assertIs(s.save_game_reminder(alarm, expected), True)
+        self.assertCountEqual(s.timers.list, [self.expected, expected])
+        self.assertCountEqual(json.loads(s.timers.path.read_bytes()), [self.expected, expected])
+        self.assertFalse(s.timers.thread.is_alive())
+
+    def test_a_failed_write_leaves_the_previous_timers_alone(self):
+        s = self.session()
+        old = s.timers.set({"at": "11:30", "for": "Lunch"})
+        with patch.object(s.timers, "write", side_effect=app.pc.Trouble("disk full")) as write:
+            self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+            write.assert_called_once()
+        self.assertEqual(s.timers.list, [old])
+        self.assertEqual(json.loads(s.timers.path.read_bytes()), [old])
+
+    def test_neither_the_file_nor_the_active_list_alone_is_a_receipt(self):
+        s = self.session()
+        s.timers.changed = lambda: s.timers.list.clear()
+        self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+        self.assertEqual(json.loads(s.timers.path.read_bytes()), [self.expected])
+        s = self.session()
+        s.timers.list = [self.expected]
+        self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+
+    def test_a_changed_or_expired_appointment_is_not_replaced(self):
+        s = self.session()
+        self.assertIs(s.save_game_reminder(dict(self.step, at="12:30"), self.expected), False)
+        self.now = self.expected["at"]
+        self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+        self.assertEqual(s.timers.list, [])
+        self.assertFalse(s.timers.path.exists())
+
+
+class SlowSessions(unittest.TestCase):
+    """Real Hub and watch, with local adapters and controlled replies."""
+    def setUp(self):
+        import agents_test as fixture
+        self.gate = threading.Event()
+        self.gate.set()
+        self.agent = fixture.App("codex", [])
+        self.calls, self.version = 0, 1
+        self.state, self.wait = "needs_you", .15
+
+        def reply(limit):
+            self.calls += 1
+            version, state = self.version, self.state
+            if not self.gate.wait(4):
+                raise AssertionError("test did not release the reply")
+            return [dict(app="codex", id="shared", state=state, updated=version,
+                         title=f"Request {version}", status="idle", extra="")]
+
+        self.agent.list = reply
+        self.hub = fixture.Hub(dict(codex=self.agent, claude=fixture.App("claude", [])))
+        host = fixture.Host()
+        with patch.object(fixture.agents.parts, "stays", return_value=True):
+            part = self.part = fixture.Agents(host, self.hub)
+        self.addCleanup(part.close)
+        self.addCleanup(self.gate.set)
+        host.addons = {"agents": part}
+        self.s = Fake(host=host, terppilot=Fake(steps=[], written=str))
+        part.look()
+        self.w = horizon.Watch(1, SESSIONS, "sessions", self.s)
+        self.version, part.fresh = 2, 0
+        self.gate.clear()
+        look = part.look
+        part.look = lambda **kw: look(**dict(kw, wait=self.wait))
+
+    def release(self):
+        self.gate.set()
+        self.hub._asking["codex"].result(2)
+
+    def test_late_change_is_seen_once_without_reporting_stale_requests(self):
+        self.assertEqual(self.w.seen(self.s), self.w.last)
+        self.assertEqual(set(self.w.pending_reads), {"codex"})
+        self.assertEqual(self.w.live, {"claude"})
+        for text in (self.part.status(), self.part.waiting(), self.part.which({"state": "working"})):
+            self.assertIn("could not reach Codex", text)
+            self.assertNotIn("Request 1", text)
+        self.assertNotIn("waiting for you", self.w.line)
+        self.assertIn("reconnect", self.w.line)
+        self.assertTrue(all(not a["rows"] for a in self.part.known if not a["ok"]))
+        self.release()
+        self.gate.clear()
+        self.part.fresh = 0
+        following = horizon.Watch(1, SESSIONS, "sessions", self.s, previous=self.w)
+        self.assertEqual(following.seen(self.s)["codex"], {("shared", "needs_you", 2)})
+        self.assertEqual(self.calls, 2)
+        self.assertFalse(following.pending_reads)
+        self.assertFalse(self.agent.sent)
+        self.version = 3
+        self.gate.set()
+        self.assertEqual(following.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+
+    def test_a_new_lookup_cannot_consume_an_old_watch_result(self):
+        self.w.seen(self.s)
+        self.release()
+        self.version = 3
+        self.assertIn("Request 3", self.part.waiting())
+        self.gate.clear()
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_a_late_private_reply_stays_private(self):
+        self.w.seen(self.s)
+        self.release()
+        self.part.private = lambda name, title="": name == "codex"
+        with self.assertRaises(LookupError):
+            self.w.seen(self.s)
+        self.assertNotIn("codex", self.w.pending_reads)
+        self.assertEqual(self.calls, 2)
+
+    def test_hidden_app_loses_its_ticket_even_if_only_the_panel_notices(self):
+        self.w.seen(self.s)
+        self.assertIn("codex", self.w.pending_reads)
+        with patch.object(self.part, "private", side_effect=lambda name, title="": name == "codex"):
+            self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+            self.release()
+        self.version, self.state = 3, "working"
+        got = self.w.seen(self.s)
+        self.assertEqual(got["codex"], {("shared", "working", None)})
+        self.assertFalse(self.w.notice(got))
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_visibility_changes_between_polls_require_a_fresh_read(self):
+        import agents
+        rules = Fake(all=lambda: [], stamp=1)
+        rules.hides = lambda app, title="": app == "Codex" and rules.stamp == 2
+        self.part.fresh = time.time()
+        self.w = horizon.Watch(1, "Watch my sessions until I say stop", "sessions", self.s)
+        self.part.fresh = 0
+        with patch.object(agents.privacy, "names", rules):
+            self.w.seen(self.s)
+            self.assertIn("codex", self.w.pending_reads)
+            rules.stamp = 2
+            self.assertTrue(self.part.private("codex"))
+            self.release()                      # the reply arrived during the hidden interval
+            rules.stamp = 3
+            row = dict(app="codex", id="other", title="Request 2", state="done", updated=3, status="idle")
+            with patch.object(self.agent, "list", return_value=[row]) as fresh:
+                got = self.w.seen(self.s)
+                fresh.assert_called_once()
+            self.assertEqual(got["codex"], {("other", "done", None)})
+            self.assertFalse(self.w.notice(got))   # same title as the late reply, different session
+            self.assertFalse(self.w.pending_reads)
+            self.assertFalse(self.agent.sent)
+
+    def test_newly_private_titles_and_projects_are_filtered_from_a_recent_list(self):
+        self.gate.set()
+        cached = self.part.look()
+        row = next(a for a in cached if a["app"] == "codex")["rows"][0]
+        row["place"] = "Project"
+        self.assertTrue(self.w.notice(self.w.seen(self.s)))
+        for name in (row["title"], row["place"]):
+            with patch.object(self.part, "private", side_effect=lambda app, title="": title == name):
+                got = self.w.seen(self.s)
+                self.assertFalse(got["codex"])
+                self.assertFalse(self.w.notice(got))
+        self.assertEqual(self.calls, 2)
+
+    def test_private_list_change_invalidates_both_recent_and_inflight_lists(self):
+        self.gate.set()
+        self.part.look()
+        self.state = "working"
+        with patch.object(self.part, "session_rules", return_value="changed"):
+            self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "working", None)})
+        self.assertEqual(self.calls, 3)
+        with patch.object(self.part, "session_rules", side_effect=["before", "after"]):
+            got = self.part.look(only=["codex"])[0]
+        self.assertFalse(got["ok"])
+        self.assertFalse(got["rows"])
+
+    def test_fresh_request_arriving_during_a_poll_waits_for_its_own_reply(self):
+        self.w.seen(self.s)
+        self.version = 3
+        started = threading.Event()
+        active = self.hub._request
+
+        def noticed(name, limit, pending):
+            request = active(name, limit, pending)
+            started.set()
+            return request
+
+        with patch.object(self.hub, "_request", side_effect=noticed):
+            new = self.part.pool.submit(self.hub.list, only=["codex"], wait=3)
+            self.assertTrue(started.wait(1))
+            self.gate.set()
+            fresh = new.result(3)[0]
+        self.assertTrue(fresh["ok"])
+        self.assertEqual(fresh["rows"][0]["updated"], 3)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_stop_before_a_late_reply_can_be_delivered(self):
+        s = self.s
+        s.epoch, s.standing, s.pending, s.dictation = 1, self.w, None, Fake(on=False)
+        s.jobs, pushed = queue.Queue(), []
+        s.push = lambda **d: pushed.append(d)
+        self.w.seen(s)
+        self.release()
+
+        def stop_first(timeout):
+            if s.epoch == 1:
+                s.epoch += 1
+                s.standing = None
+                raise queue.Empty
+            return "stop"
+
+        s.jobs.get = lambda timeout=None: stop_first(timeout)
+        self.assertEqual(self.w.next_job(s), "stop")
+        self.assertFalse(pushed)
+        self.assertFalse(self.agent.sent)
+
+    def test_an_unsuccessful_interactive_read_cannot_erase_a_late_change(self):
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+        self.version = 3
+        self.assertIn("could not reach Codex", self.part.waiting())
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 2)})
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_single_app_refresh_supersedes_a_late_change(self):
+        self.w.seen(self.s)
+        self.release()
+        self.version = 3
+        self.assertIn("Request 3", self.part.waiting("codex"))
+        self.gate.clear()
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+        self.assertEqual(self.calls, 3)
+
+    def test_refresh_resolves_a_request_while_the_watch_waits_for_another_app(self):
+        self.w.seen(self.s)
+        self.release()
+        self.version, self.state, self.wait = 3, "working", 3
+        started, resume = threading.Event(), threading.Event()
+
+        def slow(limit):
+            started.set()
+            if not resume.wait(4):
+                raise AssertionError("test did not release the second app")
+            return []
+
+        with patch.object(self.hub["claude"], "list", side_effect=slow):
+            poll = self.part.pool.submit(self.w.seen, self.s)
+            try:
+                self.assertTrue(started.wait(1))
+                fresh = self.part.look(only=["codex"])[0]
+                self.assertEqual(fresh["rows"][0]["state"], "working")
+            finally:
+                resume.set()
+            got = poll.result(3)
+        self.assertEqual(got["codex"], {("shared", "working", None)})
+        self.assertFalse(self.w.notice(got))
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_a_refresh_can_resolve_the_request_after_its_caller_timed_out(self):
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+        self.version, self.state = 3, "working"
+        self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+        self.release()
+        got = self.w.seen(self.s)
+        self.assertEqual(got["codex"], {("shared", "working", None)})
+        self.assertFalse(self.w.notice(got))
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_a_failed_lookup_after_a_late_refresh_keeps_the_latest_success(self):
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+        self.version = 3
+        self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+        self.release()
+        with patch.object(self.agent, "list", side_effect=TimeoutError):
+            self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+        self.assertFalse(self.w.pending_reads)
+
+    def test_a_late_loss_of_access_supersedes_an_unread_alert(self):
+        from agent_connect.core import ConnectError
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+
+        def denied(limit):
+            if not self.gate.wait(4):
+                raise AssertionError("test did not release the refusal")
+            raise ConnectError("codex: permission denied")
+
+        with patch.object(self.agent, "list", side_effect=denied):
+            self.assertIn("in time", self.part.look(only=["codex"])[0]["why"])
+            with self.assertRaises(ConnectError):
+                self.release()
+        with self.assertRaisesRegex(LookupError, "needs attention"):
+            self.w.seen(self.s)
+        self.assertFalse(self.w.pending_reads)
+        self.assertFalse(self.agent.sent)
+
+    def test_timeout_from_the_adapter_is_a_finished_request(self):
+        self.gate.set()
+        with patch.object(self.agent, "list", side_effect=TimeoutError):
+            self.assertEqual(self.w.seen(self.s), self.w.last)
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 2)})
+
+    def test_watch_survives_its_first_slow_read(self):
+        self.part.private = lambda name, title="": name == "claude"
+        watch = horizon.Watch(2, SESSIONS, "sessions", self.s)
+        self.assertIn("Reconnecting", watch.line)
+        self.release()
+        self.assertEqual(watch.seen(self.s), {"codex": {("shared", "needs_you", 2)}})
+
+    def busy_start(self):
+        self.part.private = lambda name, title="": name == "claude"
+        self.wait = .03
+        started, reply = threading.Event(), self.agent.list
+        def panel(limit):
+            started.set()
+            return reply(limit)
+        with patch.object(self.agent, "list", panel):
+            # The interactive read owns the adapter throughout watch startup.
+            refresh = self.part.pool.submit(type(self.part).look, self.part, wait=3)
+            self.assertTrue(started.wait(1))
+            s = self.s
+            s.epoch, s.pending, s.dictation = 2, None, Fake(on=False)
+            s.push = lambda **kw: None
+            watch = s.standing = horizon.Watch(2, SESSIONS, "sessions", s)
+        self.assertIn("Reconnecting", watch.line)
+        self.assertFalse(watch.last or watch.live)
+        self.assertEqual(self.calls, 2)  # setup and panel, no abandoned watch read
+        return watch, refresh
+
+    def test_busy_start_waits_for_its_own_fresh_poll(self):
+        from unittest.mock import Mock
+        watch, refresh = self.busy_start()
+        for delay in (40, 60, 60):
+            self.s.jobs = Fake(get=Mock(side_effect=[queue.Empty, None]), empty=lambda: True)
+            self.assertIsNone(watch.next_job(self.s))
+            self.assertEqual(watch.delay, delay)
+            self.assertEqual(self.calls, 2)
+        self.release()
+        self.assertEqual(refresh.result(1)[0]["rows"][0]["updated"], 2)
+        self.version = 3
+        self.s.jobs = Fake(get=Mock(side_effect=[queue.Empty, None]), empty=lambda: True)
+        self.assertEqual(watch.next_job(self.s), (2, SESSIONS, [], watch))
+        self.assertEqual(watch.last, {"codex": {("shared", "needs_you", 3)}})
+        self.assertEqual(watch.delay, 10)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(watch.pending_reads or self.agent.sent)
+
+    def test_busy_start_respects_stop_before_the_retry(self):
+        watch, refresh = self.busy_start()
+        self.release()
+        refresh.result(1)
+        self.s.epoch, self.s.standing = 3, None
+        self.s.jobs = Fake(get=lambda: "next order")
+        self.assertEqual(watch.next_job(self.s), "next order")
+        self.assertEqual(self.calls, 2)
+        self.assertFalse(self.agent.sent)
+
+    def test_busy_start_drops_a_newly_private_app(self):
+        watch, refresh = self.busy_start()
+        self.release()
+        refresh.result(1)
+        self.part.private = lambda *args: True
+        with self.assertRaises(LookupError):
+            watch.seen(self.s)
+        self.assertEqual(self.calls, 2)
+        self.assertFalse(watch.pending_reads or self.agent.sent)
+
+    def test_closed_or_denied_is_not_a_busy_start(self):
+        from agent_connect.core import ConnectError, NotOpen
+        self.part.private = lambda name, title="": name == "claude"
+        for error in (NotOpen("codex: it is not open"), ConnectError("codex: permission denied")):
+            with self.subTest(error=error), patch.object(self.agent, "list", side_effect=error):
+                with self.assertRaises(LookupError):
+                    horizon.Watch(2, SESSIONS, "sessions", self.s)
+        self.assertFalse(self.agent.sent)
+
+
 class Calls(unittest.TestCase):
     def begin(self, w, plan):
         s = session(w, plan)
@@ -671,6 +2267,47 @@ class Calls(unittest.TestCase):
         self.until(s, lambda: any(m.get("status") for m in s.pushed))
         self.assertEqual(s.pushed[-1]["status"], "done")
         self.assertEqual(len(w.did), 14)
+
+    def test_an_unverified_session_result_does_not_get_swallowed(self):
+        for state, ending in (("needs_you", dict(do="done")), ("done", dict(do="done", say="I sent a reply.")),
+                              ("done", dict(do="done", expect=[dict(shows="sent")])), ("done", dict(do="fail", say="Offline."))):
+            with self.subTest(state=state, ending=ending):
+                w = Stage()
+                row = dict(app="codex", id="three", state="working", updated=0)
+                s = self.begin(w, lambda t: [ending.copy()] if row["state"] != "working" else "look wait\n")
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+                s.jobs.put((s.epoch, SESSIONS, [], None))
+                self.until(s, lambda: s.standing)
+                before = s.standing
+                row["state"] = state
+                self.until(s, lambda: s.standing is not before)
+                self.assertIsNone(s.standing)
+                self.assertFalse(w.did)
+
+    def test_completing_one_session_does_not_end_the_watch(self):
+        w = Stage()
+        row = dict(app="codex", id="three", state="working", updated=0)
+        def plan(text):
+            return [dict(do="done")] if row["state"] == "done" else "look wait\n"
+        s = self.begin(w, plan)
+        s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+        p = s.terppilot.brain.prompts
+        s.jobs.put((s.epoch, SESSIONS, [], None))
+        self.until(s, lambda: s.standing)
+        before = s.standing
+        row["state"] = "done"
+        self.until(s, lambda: s.standing is not before)
+        self.assertTrue(s.standing, (len(p), s.pushed[-1]))
+        self.assertEqual(len(p), 2)
+        again = s.standing
+        row["state"] = "needs_you"
+        self.until(s, lambda: s.standing is not again)
+        self.assertTrue(s.standing)
+        self.assertEqual(len(p), 3)
+        self.assertIn("1 waiting", s.standing.line)
+        self.assertFalse(w.did)
+        s.written("stop")
+        self.assertFalse(s.standing)
 
     def test_sessions(self):
         w = Stage()
@@ -715,6 +2352,180 @@ class Calls(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(s.pushed[-1]["status"], "done")
         self.assertEqual(len(w.did), 14)
+
+    def test_first_status_survives_a_change_while_the_planner_thinks(self):
+        import agents
+        for act, prefix in (("status", None), ("waiting", None), ("status", ""), ("waiting", "Manage my sessions")):
+            with self.subTest(act=act, prefix=prefix):
+                w, heard, changed = Stage(), [], threading.Event()
+                row = dict(app="codex", id="local", state="working", title="Editor", updated=1)
+                part = agents.Agents.__new__(agents.Agents)
+                part.hub = Fake(apps=["codex"], list=lambda **kw: [dict(app="codex", ok=True, rows=[dict(row)])])
+                part.private, part.veiled = lambda *args: False, lambda r: False
+                part.known, part.fresh = [], 0.
+                part.unheard = part.held = lambda: ""
+                part.asks = lambda r: ""
+                part.about_these = lambda rows: None
+                part.pool = Fake(map=map)
+                part.show = lambda got: heard.append(got[0]["rows"][0]["state"])
+                def plan(text):
+                    if "came back" in text:
+                        if not changed.is_set():
+                            # An unrelated view can also refresh the shared cache.
+                            row.update(state="needs_you", updated=2)
+                            part.look()
+                            part.fresh -= 11
+                            changed.set()
+                        return "look wait\n"
+                    return [dict(do="agent", act=act), dict(do="look")]
+                s = self.begin(w, plan)
+                s.host.addons["agents"] = part
+                s.host.owner = lambda do: part if do == "agent" else None
+                s.terppilot.host = s.host
+                # The worker may start reading before the owner has finished speaking.
+                head = app.Head(prefix) if prefix is not None else None
+                if head:
+                    self.assertTrue(head.over(SESSIONS))
+                s.jobs.put((s.epoch, prefix if head else SESSIONS, [], head))
+                self.until(s, lambda: changed.is_set() and len(heard) >= 2 or any(m.get("status") == "fail" for m in s.pushed))
+                self.until(s, lambda: s.standing and "1 waiting" in s.standing.line)
+                time.sleep(.08)
+                self.assertEqual(heard, ["working", "needs_you"])
+                # A speculative prompt for the prefix may have started
+                # before Head supplied the complete request. Never replay it.
+                self.assertIn(len(s.terppilot.brain.prompts), (4, 5) if prefix else (4,))
+                self.assertFalse(w.did)
+                s.stop()
+                self.assertFalse(s.standing)
+
+    def test_watch_snapshot_is_private_and_tied_to_one_connection(self):
+        s = self.begin(Stage(), lambda t: "look wait\n")
+        step = horizon.SessionRead(do="agent", act="status")
+        row = dict(app="codex", id="one", state="working", updated=1, title="never include this in the receipt")
+        got = [dict(app="codex", ok=True, rows=[row, dict(row, id="closed", status="closed")])]
+        step.observe(got)
+        row["state"] = "needs_you"
+        self.assertEqual(step.seen, {"codex": frozenset({("one", "working", None)})})
+        self.assertEqual(json.loads(json.dumps(step)), dict(do="agent", act="status"))
+        part = Fake(known=got, fresh=time.time())
+        s.terppilot.steps = []
+        s.terppilot.first_sessions = part, step.seen
+        s.host.addons["agents"] = Fake(known=got, fresh=time.time())
+        with self.assertRaises(LookupError):
+            horizon.Watch(s.epoch, SESSIONS, "sessions", s)
+        s.host.addons["agents"] = part
+        part.private = lambda n: True
+        with self.assertRaises(LookupError):
+            horizon.Watch(s.epoch, SESSIONS, "sessions", s)
+
+    def test_spoken_watch_stays_local_until_his_words_are_final(self):
+        goal = "Watch my sessions until I say stop"
+        for prefix in ("", "Watch my sessions", goal):
+            with self.subTest(prefix=prefix):
+                w = Stage()
+                def offline(_):
+                    raise ConnectionError("no planner")
+                s = self.begin(w, offline)
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[
+                    dict(app="codex", id="one", state="working", updated=1)])], fresh=time.time())
+                s.desktop.current = lambda: self.fail("a session watch cannot read my current window")
+                head = app.Head(prefix)
+                self.assertTrue(head.over(goal))
+                s.jobs.put((s.epoch, prefix, [], head))
+                self.until(s, lambda: s.standing or any(m.get("status") in ("error", "fail") for m in s.pushed))
+                self.assertEqual(s.terppilot.brain.prompts, [])
+                self.assertEqual(s.standing.goal, goal)
+                self.assertFalse(w.did)
+                s.stop()
+
+    def test_spoken_watch_waits_for_a_correction_before_planning(self):
+        for final in (None, SESSIONS):
+            with self.subTest(final=final):
+                goal, waiting, w = "Watch my sessions until I say stop", threading.Event(), Stage()
+                s = self.begin(w, lambda _: "look wait\n")
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[])], fresh=time.time())
+                head = app.Head(goal)
+                original = s.all_said
+                def watch(*args):
+                    waiting.set()
+                    return original(*args)
+                s.all_said = watch
+                s.jobs.put((s.epoch, goal, [], head))
+                self.assertTrue(waiting.wait(2))
+                self.assertTrue(head.over(final))
+                self.until(s, lambda: s.standing if final else s.active is None)
+                if final:
+                    self.assertEqual(s.standing.goal, final)
+                    self.assertEqual(len(s.terppilot.brain.prompts), 1)
+                    self.assertIn(final, s.terppilot.brain.prompts[0])
+                else:
+                    self.assertFalse(s.standing or s.terppilot.brain.prompts)
+                self.assertFalse(w.did)
+                s.stop()
+
+    def test_passive_watch_reports_changes_without_a_planner(self):
+        w = Stage()
+        def disconnected(_):
+            raise ConnectionError("no planner")
+        s = self.begin(w, disconnected)
+        rows = [dict(app=n, id="same", state="working", title="PRIVATE TITLE", updated=1) for n in ("codex", "claude")]
+        part = Fake(known=[dict(app=row["app"], ok=True, rows=[row]) for row in rows], fresh=time.time())
+        s.host.addons["agents"] = part
+        s.desktop.current = lambda: self.fail("a watch does not need the current window")
+        s.written("Watch my sessions until I tell you to stop.")
+        self.until(s, lambda: s.standing)
+        self.assertEqual(s.terppilot.brain.prompts, [])
+        def reports():
+            return [m["text"] for m in s.pushed if m.get("status") == "watching"]
+        self.assertEqual(len(reports()), 1)
+        rows[0].update(state="needs_you", updated=2)
+        self.until(s, lambda: len(reports()) == 2)
+        self.assertIn("needs you", reports()[-1])
+        rows[0]["updated"] = 3   # a second question in the same conversation
+        self.until(s, lambda: len(reports()) == 3)
+        rows[1]["state"] = "done"
+        self.until(s, lambda: len(reports()) == 4)
+        self.assertIn("finished", reports()[-1])
+        part.known.reverse()
+        rows[1]["updated"] = 4
+        time.sleep(.08)
+        self.assertEqual(len(reports()), 4)
+        self.assertNotIn("PRIVATE TITLE", str(s.pushed))
+        self.assertFalse(s.terppilot.brain.prompts or w.did)
+        s.written("stop")
+        self.assertFalse(s.standing)
+        rows[0]["updated"] = 5
+        time.sleep(.06)
+        self.assertEqual(len(reports()), 4)
+        self.assertFalse(s.terppilot.brain.prompts or w.did)
+
+    def test_passive_watch_is_only_the_unqualified_owner_request(self):
+        for goal in ("Watch my sessions until I say stop", "Please monitor all my sessions while I’m gone.",
+                     "Keep watching my sessions until I tell you to stop"):
+            self.assertTrue(horizon.status_only(goal), goal)
+        for goal in (SESSIONS, "Handle all my sessions and run everything while I’m gone",
+                     "Watch my sessions until I say stop and check the builds", "Watch my sessions for a reply while I’m gone",
+                     "Watch my sessions ‘tests passed’ until I say stop", "Watch my Codex sessions until I say stop",
+                     "Watch this window until I say stop", "Don't watch my sessions until I say stop",
+                     "Watch my sessions", "Type watch my sessions until I say stop"):
+            self.assertFalse(horizon.status_only(goal), goal)
+
+    def test_already_waiting_on_the_first_pass(self):
+        for goal, calls in [(SESSIONS, 2), ("Watch my sessions until I say stop", 0),
+                            ("Watch my sessions for a reply while I’m gone", 1)]:
+            with self.subTest(goal=goal):
+                w = Stage()
+                s = self.begin(w, lambda t: "look wait\n")
+                row = dict(app="codex", id="three", state="needs_you", updated=2)
+                s.host.addons["agents"] = Fake(known=[dict(app="codex", ok=True, rows=[row])], fresh=time.time())
+                s.jobs.put((s.epoch, goal, [], None))
+                self.until(s, lambda: s.standing and len(s.terppilot.brain.prompts) >= calls)
+                # No work was requested for an observation-only watch. For
+                # management the planner gets one chance to inspect the alert.
+                time.sleep(.08)
+                self.assertEqual(len(s.terppilot.brain.prompts), calls)
+                self.assertFalse(w.did)
+                s.stop()
 
     def test_watch_uses_the_agent_service(self):
         w = Stage()
@@ -810,6 +2621,71 @@ class Calls(unittest.TestCase):
         part.private = lambda n: n == "codex"
         with self.assertRaises(LookupError):
             horizon.sessions(part, last)
+
+    def test_one_session_drops_during_the_resumed_read(self):
+        import agents
+        for act in ("status", "waiting"):
+            with self.subTest(act=act):
+                w, heard = Stage(), []
+                a = dict(app="codex", id="local", title="Editor", state="working", updated=1)
+                b = dict(app="claude", id="local", title="Tests", state="working", updated=1)
+                def results(online=True):
+                    return [dict(app="codex", ok=True, rows=[dict(a)]),
+                            dict(app="claude", ok=online, why="" if online else "not open", rows=[dict(b)] if online else [])]
+                def request(**kw):
+                    # On the resumed pass the alert's app drops between
+                    # detection by the watch and the planner's own read.
+                    return results(online=len(heard) not in (1, 2))
+                part = agents.Agents.__new__(agents.Agents)
+                part.hub = Fake(apps=["codex", "claude"], list=request)
+                part.private, part.veiled = lambda *args: False, lambda r: False
+                part.known, part.fresh = [], 0.
+                part.unheard = part.held = lambda: ""
+                part.asks = lambda r: ""
+                part.about_these = lambda rows: None
+                part.pool = Fake(map=map)
+                part.show = lambda got: heard.append(got[1]["ok"])
+                def plan(text):
+                    if "came back" in text:
+                        return "look wait\n"
+                    return [dict(do="agent", act=act), dict(do="look")]
+                s = self.begin(w, plan)
+                s.host.addons["agents"] = part
+                s.host.owner = lambda do: part if do == "agent" else None
+                s.terppilot.host = s.host
+                s.jobs.put((s.epoch, SESSIONS, [], None))
+                self.until(s, lambda: s.standing)
+                def change(online):
+                    old = s.standing
+                    part.known, part.fresh = results(online), time.time()
+                    self.until(s, lambda: s.standing and s.standing is not old)
+                b.update(state="needs_you", updated=2)
+                change(True)
+                time.sleep(.07)
+                self.assertEqual(heard, [True, False])
+                a.update(state="done", updated=3)
+                change(False)                     # an unrelated wake does not clear the pending alert
+                time.sleep(.07)
+                self.assertEqual(heard, [True, False, False])
+                change(True)                      # same alert, same timestamp, now actually readable
+                time.sleep(.08)
+                self.assertEqual(heard, [True, False, False, True])
+                self.assertEqual(len(s.terppilot.brain.prompts), 8)
+                self.assertFalse(w.did)
+                s.stop()
+
+    def test_session_recovery_never_replays_an_action(self):
+        s = self.begin(Stage(), lambda t: "look wait\n")
+        part = Fake(known=[dict(app="codex", ok=True, rows=[])], fresh=time.time())
+        s.host.addons["agents"] = part
+        s.terppilot.steps = []
+        before = horizon.Watch(s.epoch, SESSIONS, "sessions", s)
+        before.due = {"codex", "claude"}
+        s.terppilot.session_reads = {"codex"}
+        for action, retry in [("status", {"claude"}), ("send", set()), ("ask", set())]:
+            s.terppilot.steps = [dict(do="agent", act=action)]
+            after = horizon.Watch(s.epoch, SESSIONS, "sessions", s, before)
+            self.assertEqual(after.retry, retry)
 
     def test_change_during_a_pass(self):
         w = Stage()

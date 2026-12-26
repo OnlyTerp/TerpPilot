@@ -225,6 +225,8 @@ def repeat(said, names):
         if not (m := rule.fullmatch(said.text)):
             continue
         what, n = m["x"].strip(" ,"), times(m)
+        if k > 1 and n and m["n"] and (n < 10 and m["x"].casefold().split()[-1] in reflex.TENS or re.search(r"(?i)\bhundred(?: and)?$", m["x"])):
+            return None                         # "click Next twenty five times" is not five clicks on "Next twenty"
         whole = said.quote(what) or said.whole(what)
         if k > 1 and re.search(r"(?i)\bevery\b", what) or k == 2 and " " not in whole:
             return None

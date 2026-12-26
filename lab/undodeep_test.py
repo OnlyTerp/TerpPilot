@@ -33,7 +33,7 @@ def recycle(*paths, notes=None):
         os.rename(p, BIN / ("$R" + name)); (BIN / ("$I" + name)).write_bytes(struct.pack("<QQQI", 2, 0, 0, len(at) + 1) + (at + "\0").encode("utf-16-le"))
         if notes is not None: notes[p] = "$I" + name
 system.recycle, system.bin_folder, system.past_bin = recycle, lambda drive: str(BIN), lambda paths: ""
-system.shell, system.pulse = types.SimpleNamespace(SHUpdateRecycleBinIcon=lambda: None), types.SimpleNamespace(Pulse=lambda s: None)
+system.shell, system.pulse = types.SimpleNamespace(SHUpdateRecycleBinIcon=lambda: None), types.SimpleNamespace(Pulse=lambda s: None, Download=system.pulse.Download)
 
 
 def walk(top):

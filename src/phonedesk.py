@@ -82,26 +82,28 @@ class Desk:
             return "That is about how I listen at the PC, so say it there"
         return ""
 
-    def ask(self, text, name):
+    def ask(self, text, name, job=None):
         """One request, as if he had typed it. Gives what came of it, once it is over."""
         s = self.s
         if why := STARTING if s is None else LOCKED if self.locked() else self.refuses(text):
             return dict(status="declined", say=why)
         with self.lock:
+            if job and job.halted:              # Stop may have arrived before there was an Errand to call off
+                return dict(status="stopped", say="Stopped before it began.")
             if self.closed or self.back:
                 return dict(status="busy", say="Another request from a phone still runs")
             back = self.back = s.Errand()
-            back.phone = called(name)
+            back.phone, back.phone_job = called(name), job
             self.text, self.shown, self.turned = text, "", ""
         try:
             self.waits(s, back)
-            if back.off:
+            if back.off or job and job.halted:
                 return dict(status="stopped", say="Stopped before it began.")
             s.log("phone", name=called(name))
-            r = s.errand(text.strip(), still=lambda: not self.locked() and self.begins(s), waits=True, back=back)
+            r = s.errand(text.strip(), still=lambda: not self.locked() and not (job and job.halted) and self.begins(s), waits=True, back=back)
             if r.get("say") and r["status"] != "done" and (s.mode or s.state != "live"):         # as for what he types: "the second one" has to mean something
                 s.recent = (s.recent + [("assistant", r["say"])])[-8:]
-            return dict(status=str(r["status"]), say=privacy.scrub(str(r.get("say") or "")))
+            return dict(status=str(r["status"]), say=tongue.say(privacy.scrub(str(r.get("say") or ""))))
         finally:
             with self.lock:
                 self.text, self.back, self.shown = "", None, ""
@@ -110,7 +112,7 @@ class Desk:
     def waits(s, back):
         """He may be in the middle of a sentence, or dictating into a box: a request from elsewhere would drop the one and disturb the other."""
         end = time.monotonic() + TURN
-        while not back.off and (s.dictation.on or time.monotonic() < end and (s.head or s.trying)):
+        while not back.off and not (back.phone_job and back.phone_job.halted) and (s.dictation.on or time.monotonic() < end and (s.head or s.trying)):
             time.sleep(.05)
 
     @staticmethod
@@ -120,9 +122,12 @@ class Desk:
             past.asked = None
         return True
 
-    def stop(self):
+    def stop(self, job=None):
         """Its own request ends, also one that is still in line. Never session.stop(), which ends what he does himself."""
-        s, back = self.s, self.back
+        with self.lock:
+            s, back = self.s, self.back
+            if job is not None and getattr(back, "phone_job", None) is not job:
+                return
         if s and back:
             s.call_off(back)
 
@@ -142,25 +147,28 @@ class Desk:
 
     def saw(self, m):
         """Every message for the windows comes by here, from any thread. Only what belongs to the phone's request goes on, and without what no log would keep either."""
-        kind = m.get("t")
-        if kind not in ("working", "step", "hold", "held", "turn") or not self.back:
+        kind, back = m.get("t"), self.back
+        if kind not in ("working", "step", "hold", "held", "turn") or not back:
             return
         line, s = getattr(self.server, "phones", None), self.s
-        if not line or not (self.mine() or kind == "held" and self.shown):
+        if not line or not (self.mine() or kind == "held" and self.shown) or self.back is not back:
             return
+        # A new request may have started by the time a message is scrubbed.
+        owner = getattr(back, "phone_job", None)
+        send = line.saw if owner is None else lambda msg: line.saw(msg, owner)
         if kind == "working":
-            line.saw(dict(t="working", text=self.text))
+            send(dict(t="working", text=self.text))
         elif kind == "step":
-            line.saw(dict(t="step", text=privacy.scrub(str(m.get("text") or "")), ok=bool(m.get("ok"))))
+            send(dict(t="step", text=privacy.scrub(str(m.get("text") or "")), ok=bool(m.get("ok")), doing=m.get("doing"), do=m.get("do")))
         elif kind == "turn":                    # a password or a code that he has to type himself
             was, self.turned = self.turned, m.get("text") or ""          # the bar is told again each time it comes back
-            self.turned and self.turned != was and line.saw(dict(t="step", text=f"{privacy.scrub(self.turned)} (at the PC)", ok=True))
+            self.turned and self.turned != was and send(dict(t="step", text=f"{privacy.scrub(self.turned)} (at the PC)", ok=True))
         elif kind == "hold" and (p := s.pending) and p["job"] and p["card"]["of"] == m.get("of"):      # not one that another program or an agent asks meanwhile
             self.shown = m["of"]
-            line.saw(dict(t="hold", what=privacy.scrub(str(m.get("what") or "")), item=privacy.scrub(str(m.get("item") or "")), of=m["of"]))
+            send(dict(t="hold", what=privacy.scrub(str(m.get("what") or "")), item=privacy.scrub(str(m.get("item") or "")), of=m["of"]))
         elif kind == "held" and self.shown:
             self.shown = ""
-            line.saw(dict(t="held"))
+            send(dict(t="held"))
 
     # ---- its microphone and its eyes ----------------------------------------
     def hears(self):

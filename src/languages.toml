@@ -722,10 +722,10 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 
 [es.when]          # "mañana a las siete y media" is "tomorrow at 7:30". The clock: the minutes to add, m for those that he says
 at = ["a para", "a", "para", "las", "la"]
-left = ["del", "o", "día", "el día", "el próximo", "viene", "noche", "madrugada", "en la", "por la"]        # may be left out: what stands behind a time and still belongs to it, so that the planner has to take it. A date does too
+left = ["del", "o", "día", "el día", "el próximo", "viene", "noche", "madrugada", "en la", "por la", "con"]        # may be left out: what stands behind a time and still belongs to it, so that the planner has to take it. A date does too
 months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
-am = ["de la mañana", "de la madrugada"]
-pm = ["de la tarde"]
+am = ["de la mañana", "de la madrugada", "am"]
+pm = ["de la tarde", "pm"]
 evening = ["de la noche"]
 clock = { "0" = ["{h} y {m}", "{h} {m}", "{h} en punto", "{h}", "{h} horas"], "15" = ["{h} y cuarto"], "30" = ["{h} y media"], "-15" = ["{h} menos cuarto"], "-m" = ["{h} menos {m}"] }
 week = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado|sábados", "domingo|domingos"]
@@ -745,6 +745,12 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "every weekend" = ["los fines de semana", "cada fin de semana", "todos los fines de semana"]
 
 [es.says]
+"Nothing answers at {}. I go on when it is back." = "No hay respuesta en {}. Continuaré cuando vuelva a responder."
+"{} cannot be reached. I go on when it is back." = "No puedo conectar con {}. Continuaré cuando vuelva la conexión."
+"Nothing answers at your model server. I go on when it is back." = "Tu servidor de modelos no responde. Continuaré cuando vuelva a responder."
+"Your model server cannot be reached. I go on when it is back." = "Tu servidor de modelos no responde. Continuaré cuando vuelva a responder."
+"It is back. Going on" = "Ya hay conexión. Continúo."
+"Nobody answered, so {}" = "Nadie respondió. {}"
 "Page {}." = "Página {}."
 "Page {} of {}." = "Página {} de {}."
 "Page {}, the last one." = "Página {}, la última."
@@ -822,6 +828,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Reminder: {}." = "Recordatorio: {}."
 "You have a reminder." = "Tienes un recordatorio."
 "While others saw your screen: {}" = "Mientras otros veían tu pantalla: {}"
+"It's 1:{}." = "Es la 1:{}."
+"It's 1:{}. Time to {}." = "Es la 1:{}. Recordatorio: {}."
 "It's {}." = "Son las {}."
 "It's {}. Time to {}." = "Son las {}. Recordatorio: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Eso es un juego, y ahí nunca pulso ni escribo nada. Si no lo es, di: esto no es un juego."
@@ -994,7 +1002,9 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "And {} more." = "Y {} más."
 "Click into the text you are writing first, then ask me again." = "Haz clic primero en el texto que estás escribiendo y pídemelo otra vez."
 "Dates, sums and names look right, but I could not check the spelling." = "Las fechas, las cuentas y los nombres parecen bien, pero no he podido revisar la ortografía."
+"I could not check the spelling." = "No he podido revisar la ortografía."
 "I found no mistakes." = "No he encontrado errores."
+"I only checked part of the text. The rest was too long." = "Solo he revisado una parte del texto. El resto era demasiado largo."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "No he encontrado errores, pero solo he revisado la ortografía de la primera parte. El resto era demasiado largo."
 "Should I press {} on each of these {}?" = "Voy a pulsar {} en cada uno de estos {}. ¿Lo hago?"
 "Should I press {} on this one?" = "Voy a pulsar {} en este. ¿Lo hago?"
@@ -1084,6 +1094,11 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+# Keep the names and the time together. There is no separator between them.
+"Send excerpts from {} to your model for a summary" = "Enviar a tu modelo fragmentos de {} para que los resuma"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Enviar a tu modelo fragmentos de {} desde tu último mensaje en cada chat para que los resuma"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Enviar a tu modelo fragmentos de todos los chats de tus agentes {} para que los resuma"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Enviar a tu modelo fragmentos de todos los chats de tus agentes desde tu último mensaje en cada chat para que los resuma"
 "Close this tab" = "Cerrar esta pestaña"
 "Close these {} tabs" = "Cerrar estas {} pestañas"
 "Press {}, where the mouse rested" = "Pulsar {}, donde se paró el ratón"
@@ -1640,6 +1655,12 @@ every = ["jeden {d}", "{d}s"]
 "every weekend" = ["jedes wochenende", "an wochenenden", "an den wochenenden"]
 
 [de.says]
+"Nothing answers at {}. I go on when it is back." = "Unter {} antwortet nichts. Sobald es wieder geht, mache ich weiter."
+"{} cannot be reached. I go on when it is back." = "{} ist nicht erreichbar. Sobald es wieder geht, mache ich weiter."
+"Nothing answers at your model server. I go on when it is back." = "Dein Modellserver antwortet nicht. Sobald es wieder geht, mache ich weiter."
+"Your model server cannot be reached. I go on when it is back." = "Dein Modellserver antwortet nicht. Sobald es wieder geht, mache ich weiter."
+"It is back. Going on" = "Es geht wieder. Ich mache weiter."
+"Nobody answered, so {}" = "Niemand hat geantwortet. {}"
 "Page {}." = "Seite {}."
 "Page {} of {}." = "Seite {} von {}."
 "Page {}, the last one." = "Seite {}, die letzte."
@@ -1717,6 +1738,8 @@ every = ["jeden {d}", "{d}s"]
 "Reminder: {}." = "Zur Erinnerung: {}."
 "You have a reminder." = "Du hast eine Erinnerung."
 "While others saw your screen: {}" = "Während andere deinen Bildschirm sahen: {}"
+"It's 1:{}." = "Es ist 1:{}."
+"It's 1:{}. Time to {}." = "Es ist 1:{}. Zur Erinnerung: {}."
 "It's {}." = "Es ist {}."
 "It's {}. Time to {}." = "Es ist {}. Zur Erinnerung: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Das ist ein Spiel, und darin drücke und tippe ich nie etwas. Wenn es keins ist, sag: Das ist kein Spiel."
@@ -1889,7 +1912,9 @@ every = ["jeden {d}", "{d}s"]
 "And {} more." = "Und noch {} weitere."
 "Click into the text you are writing first, then ask me again." = "Klick erst in den Text, den du schreibst, und frag mich dann noch einmal."
 "Dates, sums and names look right, but I could not check the spelling." = "Daten, Summen und Namen sehen richtig aus, aber die Rechtschreibung konnte ich nicht prüfen."
+"I could not check the spelling." = "Ich konnte die Rechtschreibung nicht prüfen."
 "I found no mistakes." = "Ich habe keine Fehler gefunden."
+"I only checked part of the text. The rest was too long." = "Ich habe nur einen Teil des Textes geprüft. Der Rest war zu lang."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Ich habe keine Fehler gefunden, aber die Rechtschreibung habe ich nur im ersten Teil geprüft. Der Rest war zu lang."
 "Should I press {} on each of these {}?" = "Ich würde {} bei jedem dieser {} drücken. Soll ich das tun?"
 "Should I press {} on this one?" = "Ich würde {} bei diesem einen drücken. Soll ich das tun?"
@@ -1979,6 +2004,10 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Send excerpts from {} to your model for a summary" = "Auszüge aus {} für eine Zusammenfassung an dein Modell senden"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Auszüge aus {} seit deiner letzten Nachricht im jeweiligen Chat für eine Zusammenfassung an dein Modell senden"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Auszüge aus allen Chats deiner Agenten {} für eine Zusammenfassung an dein Modell senden"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Auszüge aus allen Chats deiner Agenten seit deiner letzten Nachricht im jeweiligen Chat für eine Zusammenfassung an dein Modell senden"
 "Close this tab" = "Diesen Tab schließen"
 "Close these {} tabs" = "Diese {} Tabs schließen"
 "Press {}, where the mouse rested" = "{} drücken, wo die Maus ruhte"
@@ -2535,6 +2564,12 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "every weekend" = ["le week-end", "tous les week-ends", "chaque week-end"]
 
 [fr.says]
+"Nothing answers at {}. I go on when it is back." = "Pas de réponse de {}. Je reprendrai dès que la connexion sera rétablie."
+"{} cannot be reached. I go on when it is back." = "{} est inaccessible. Je reprendrai dès que la connexion sera rétablie."
+"Nothing answers at your model server. I go on when it is back." = "Ton serveur de modèles ne répond pas. Je reprendrai dès que la connexion sera rétablie."
+"Your model server cannot be reached. I go on when it is back." = "Ton serveur de modèles ne répond pas. Je reprendrai dès que la connexion sera rétablie."
+"It is back. Going on" = "La connexion est rétablie. Je reprends."
+"Nobody answered, so {}" = "Personne n'a répondu. {}"
 "Page {}." = "Page {}."
 "Page {} of {}." = "Page {} sur {}."
 "Page {}, the last one." = "Page {}, la dernière."
@@ -2612,6 +2647,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Reminder: {}." = "Rappel : {}."
 "You have a reminder." = "Tu as un rappel."
 "While others saw your screen: {}" = "Pendant que d'autres voyaient ton écran : {}"
+"It's 1:{}." = "Il est 1:{}."
+"It's 1:{}. Time to {}." = "Il est 1:{}. Rappel : {}."
 "It's {}." = "Il est {}."
 "It's {}. Time to {}." = "Il est {}. Rappel : {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "C'est un jeu, et je n'y appuie ni n'y écris jamais rien. Si ce n'en est pas un, dites : ce n'est pas un jeu."
@@ -2784,7 +2821,9 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "And {} more." = "Et encore {}."
 "Click into the text you are writing first, then ask me again." = "Clique d'abord dans le texte que tu écris, puis redemande-moi."
 "Dates, sums and names look right, but I could not check the spelling." = "Les dates, les calculs et les noms semblent justes, mais je n'ai pas pu vérifier l'orthographe."
+"I could not check the spelling." = "Je n'ai pas pu vérifier l'orthographe."
 "I found no mistakes." = "Je n'ai pas trouvé de fautes."
+"I only checked part of the text. The rest was too long." = "Je n'ai vérifié qu'une partie du texte. Le reste était trop long."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Je n'ai pas trouvé de fautes, mais je n'ai vérifié l'orthographe que de la première partie. Le reste était trop long."
 "Should I press {} on each of these {}?" = "Je vais appuyer sur {} pour chacun de ces {}. Je le fais ?"
 "Should I press {} on this one?" = "Je vais appuyer sur {} pour celui-ci. Je le fais ?"
@@ -2874,6 +2913,10 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Send excerpts from {} to your model for a summary" = "Envoyer à ton modèle des extraits de {} pour qu’il les résume"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Envoyer à ton modèle des extraits de {} depuis ton dernier message dans chaque conversation pour qu’il les résume"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Envoyer à ton modèle des extraits de toutes les conversations de tes agents {} pour qu’il les résume"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Envoyer à ton modèle des extraits de toutes les conversations de tes agents depuis ton dernier message dans chacune pour qu’il les résume"
 "Close this tab" = "Fermer cet onglet"
 "Close these {} tabs" = "Fermer ces {} onglets"
 "Press {}, where the mouse rested" = "Appuyer sur {}, là où la souris s'est arrêtée"
@@ -3432,6 +3475,12 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "every weekend" = ["aos fins de semana", "nos fins de semana", "todo fim de semana", "todos os fins de semana"]
 
 [pt.says]
+"Nothing answers at {}. I go on when it is back." = "Sem resposta em {}. Continuo quando voltar a responder."
+"{} cannot be reached. I go on when it is back." = "Não consigo alcançar {}. Continuo quando a conexão voltar."
+"Nothing answers at your model server. I go on when it is back." = "Seu servidor de modelos não responde. Continuo quando voltar a responder."
+"Your model server cannot be reached. I go on when it is back." = "Seu servidor de modelos não responde. Continuo quando voltar a responder."
+"It is back. Going on" = "A conexão voltou. Vou continuar."
+"Nobody answered, so {}" = "Ninguém respondeu. {}"
 "Page {}." = "Página {}."
 "Page {} of {}." = "Página {} de {}."
 "Page {}, the last one." = "Página {}, a última."
@@ -3509,6 +3558,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Reminder: {}." = "Lembrete: {}."
 "You have a reminder." = "Você tem um lembrete."
 "While others saw your screen: {}" = "Enquanto outros viam sua tela: {}"
+"It's 1:{}." = "É 1:{}."
+"It's 1:{}. Time to {}." = "É 1:{}. Lembrete: {}."
 "It's {}." = "São {}."
 "It's {}. Time to {}." = "São {}. Lembrete: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Isso é um jogo, e eu nunca clico nem escrevo nele. Se não for, diga: isso não é um jogo."
@@ -3681,7 +3732,9 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "And {} more." = "E mais {}."
 "Click into the text you are writing first, then ask me again." = "Clique primeiro no texto que está a escrever e peça de novo."
 "Dates, sums and names look right, but I could not check the spelling." = "As datas, as contas e os nomes parecem certos, mas não consegui verificar a ortografia."
+"I could not check the spelling." = "Não consegui verificar a ortografia."
 "I found no mistakes." = "Não encontrei erros."
+"I only checked part of the text. The rest was too long." = "Só verifiquei uma parte do texto. O resto era demasiado longo."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Não encontrei erros, mas só verifiquei a ortografia da primeira parte. O resto era longo demais."
 "Should I press {} on each of these {}?" = "Vou apertar {} em cada um destes {}. Posso fazer?"
 "Should I press {} on this one?" = "Vou apertar {} neste. Posso fazer?"
@@ -3771,6 +3824,10 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Send excerpts from {} to your model for a summary" = "Enviar trechos de {} ao seu modelo para que ele os resuma"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Enviar trechos de {} desde a sua última mensagem em cada conversa ao seu modelo para que ele os resuma"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Enviar trechos de todas as conversas dos seus agentes {} ao seu modelo para que ele os resuma"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Enviar trechos de todas as conversas dos seus agentes desde a sua última mensagem em cada conversa ao seu modelo para que ele os resuma"
 "Close this tab" = "Fechar esta aba"
 "Close these {} tabs" = "Fechar estas {} abas"
 "Press {}, where the mouse rested" = "Apertar {}, onde o mouse parou"
@@ -4114,7 +4171,7 @@ closers = ["perfavore", "per me", "grazie mille", "per cortesia"]
 forms = { "apra" = "Apri", "mi apri" = "Apri", "aprirmi" = "Apri", "chiuda" = "Chiudi", "chiudimi" = "Chiudi", "metta" = "Metti", "mettimi" = "Metti", "alzi" = "Alza", "alzami" = "Alza", "abbassi" = "Abbassa", "abbassami" = "Abbassa", "cerchi" = "Cerca", "vada" = "Vai", "torni" = "Torna", "scorra" = "Scorri", "mostri" = "Mostra", "ricordi" = "Ricordami", "ricordarmi" = "Ricordami", "svegli" = "Svegliami", "mutami" = "Muta", "prema" = "Premi", "clicchi" = "Clicca", "spenga" = "Spegni", "faccia" = "Fai", "mi chiudi" = "Chiudi", "mi metti" = "Metti", "mi alzi" = "Alza", "mi abbassi" = "Abbassa", "mi cerchi" = "Cerca", "mi trovi" = "Trova", "mi fai" = "Fai", "mi svegli" = "Svegliami", "mi ricordi" = "Ricordami", "mi avvii" = "Avvia", "mi mostri" = "Mostrami", "mi togli" = "Togli", "mi spegni" = "Spegni", "mi blocchi" = "Blocca", "mi aggiungi" = "Aggiungi" }
 unsought = ["di", "niente", "nulla", "dappertutto", "=altro", "qualcos'altro", "=qualcosa", "nella pagina", "in questa pagina", "...in questa pagina", "...nella pagina", "se", "in", "nel", "nello", "nella", "nell'", "nei", "negli", "nelle", "su", "sul", "sullo", "sulla", "sull'", "sui", "sulle", "tra", "fra", "questo", "questa", "questi", "queste", "quest'", "quel", "quello", "quella", "quell'", "quei", "quegli", "quelle", "qualcosa", "qualcuno", "altro", "ancora", "tutti i", "tutti gli", "tutte le", "...nel mio...", "...nella mia...", "...nei miei...", "...nelle mie...", "...nella cartella...", "...nel documento...", "...in Outlook...", "...in Gmail...", "...sul computer...", "...sul pc...", "...sul mio...", "...sul desktop..."]
 doubts = ["intendevo", "volevo dire", "voglio dire", "scusa", "scusami", "scusi", "anzi", "in realtà", "invece", "se", "quando", "appena", "prima", "finché", "tranne", "domani", "stasera", "più tardi", "ogni", "tutti i", "tutte le", "minuti", "ore", "secondi", "ricordami"]
-apart = ["un altro", "un'altra", "se", "no", "anzi", "quando", "appena", "meglio"]
+apart = ["un altro", "un'altra", "se", "no", "anzi", "quando", "appena", "meglio", "fino", "finché", "tranne", "eccetto", "salvo", "esclusi", "per una settimana", "per 1 settimana", "per un mese", "per 1 mese", "per un anno", "per 1 anno", "giorni", "settimane", "mesi", "anni"]
 amid = ["per favore", "per piacere"]
 some = ["del", "dello", "della", "dell'", "dei", "degli", "delle", "un po' di", "dei"]
 through = ["continua", "puoi continuare", "continuare", "vai avanti", "vai pure", "puoi andare avanti", "procedi", "prosegui", "fatto", "ecco fatto", "finito", "ho finito", "sono dentro", "sono entrato", "sono entrata", "ho fatto", "ci sono", "ho fatto l'accesso"]
@@ -4326,6 +4383,12 @@ every = ["ogni {d}", "tutti i {d}"]
 "every weekend" = ["nei weekend", "nei fine settimana", "ogni weekend", "ogni fine settimana"]
 
 [it.says]
+"Nothing answers at {}. I go on when it is back." = "Nessuna risposta da {}. Riprenderò quando risponderà di nuovo."
+"{} cannot be reached. I go on when it is back." = "{} non è raggiungibile. Riprenderò appena tornerà disponibile."
+"Nothing answers at your model server. I go on when it is back." = "Il tuo server dei modelli non risponde. Riprenderò quando risponderà di nuovo."
+"Your model server cannot be reached. I go on when it is back." = "Il tuo server dei modelli non risponde. Riprenderò quando risponderà di nuovo."
+"It is back. Going on" = "La connessione è tornata. Riprendo."
+"Nobody answered, so {}" = "Nessuno ha risposto. {}"
 "Page {}." = "Pagina {}."
 "Page {} of {}." = "Pagina {} di {}."
 "Page {}, the last one." = "Pagina {}, l'ultima."
@@ -4403,6 +4466,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Reminder: {}." = "Promemoria: {}."
 "You have a reminder." = "Hai un promemoria."
 "While others saw your screen: {}" = "Mentre altri vedevano il tuo schermo: {}"
+"It's 1:{}." = "È l'1:{}."
+"It's 1:{}. Time to {}." = "È l'1:{}. Promemoria: {}."
 "It's {}." = "Sono le {}."
 "It's {}. Time to {}." = "Sono le {}. Promemoria: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "È un gioco, e lì non premo e non scrivo mai niente. Se non lo è, di': questo non è un gioco."
@@ -4575,7 +4640,9 @@ every = ["ogni {d}", "tutti i {d}"]
 "And {} more." = "E altri {}."
 "Click into the text you are writing first, then ask me again." = "Clicca prima nel testo che stai scrivendo, poi chiedimelo di nuovo."
 "Dates, sums and names look right, but I could not check the spelling." = "Date, conti e nomi sembrano giusti, ma non ho potuto controllare l'ortografia."
+"I could not check the spelling." = "Non ho potuto controllare l'ortografia."
 "I found no mistakes." = "Non ho trovato errori."
+"I only checked part of the text. The rest was too long." = "Ho controllato solo una parte del testo. Il resto era troppo lungo."
 "I found no mistakes, but I only checked the spelling of the first part. The rest was too long." = "Non ho trovato errori, ma ho controllato l'ortografia solo della prima parte. Il resto era troppo lungo."
 "Should I press {} on each of these {}?" = "Sto per premere {} su ognuno di questi {}. Lo faccio?"
 "Should I press {} on this one?" = "Sto per premere {} su questo. Lo faccio?"
@@ -4665,6 +4732,10 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Send excerpts from {} to your model for a summary" = "Inviare al tuo modello estratti di {} per farli riassumere"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Inviare al tuo modello estratti di {} a partire dal tuo ultimo messaggio in ogni chat per farli riassumere"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Inviare al tuo modello estratti di tutte le chat dei tuoi agenti {} per farli riassumere"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Inviare al tuo modello estratti di tutte le chat dei tuoi agenti a partire dal tuo ultimo messaggio in ogni chat per farli riassumere"
 "Close this tab" = "Chiudere questa scheda"
 "Close these {} tabs" = "Chiudere queste {} schede"
 "Press {}, where the mouse rested" = "Premere {}, dove il mouse si è fermato"
@@ -4881,7 +4952,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Open the email" = "Aprire l'email"
 "Open the email{}" = "Aprire l'email{}"
 "Write a reply, without sending it" = "Scrivere una risposta, senza inviarla"
-"Still do this" = "Farlo ancora"
+"Still do this" = "Farlo adesso"
 "Do these {} now" = "Fare questi {} adesso"
 
 [it.about]

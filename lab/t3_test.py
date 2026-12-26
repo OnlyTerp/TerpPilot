@@ -166,6 +166,77 @@ def watch_access():
             part.hub.close()
 
 
+def watch_requests():
+    """A second blocking question can arrive without any new visible message."""
+    for owner in ("root", "helper"):
+        root = thread("a", "Private title", 10, status="running")
+        lineage = dict(relationshipToParent="subagent", rootThreadId="a")
+        helper = thread("private-helper", "Private helper", 2, lineage=lineage)
+        other = thread("other", "Another helper", 1, lineage=lineage, pendingRuntimeRequest=dict(id="background", blocking=False))
+        threads = [root, helper, other]
+        a = T.T3Adapter(str(HOME))
+        a._shell = lambda: dict(threads=threads)
+        target = root if owner == "root" else helper
+        before = a.list()[0]
+        check(f"{owner}: a nonblocking request needs no attention", before["state"] == WORKING)
+        target["pendingRuntimeRequest"] = dict(id="private-A", blocking=True, text="Private question")
+        def snapshot():
+            app = dict(app="t3", ok=True, rows=a.list())
+            read = horizon.SessionRead()
+            read.observe([app])
+            return read.seen
+        watch = horizon.Watch.__new__(horizon.Watch)
+        watch.live, watch.last = {"t3"}, snapshot()
+        target["pendingRuntimeRequest"]["id"] = "private-B"
+        changed = snapshot()
+        check(f"{owner}: one fresh alert at the same visible time", watch.notice(changed) == "One session needs you."
+              and a.list()[0]["updated"] == before["updated"])
+        check(f"{owner}: only the root identity and an opaque marker reach the watch",
+              "private" not in repr(changed).lower() and "private-" not in json.dumps(a.list()))
+        watch.last = changed
+        other["pendingRuntimeRequest"]["id"] = "background-2"
+        target["pendingRuntimeRequest"]["text"] = "Reworded"
+        root.update(updatedAt=iso(0), lastVisitedAt=iso(0), visibleItemCount=19)
+        check(f"{owner}: ordinary updates are quiet", snapshot() == changed and not watch.notice(snapshot()))
+        other["pendingRuntimeRequest"]["blocking"] = True
+        watch.last = snapshot()
+        threads.reverse()
+        check(f"{owner}: two pending questions survive reordering", snapshot() == watch.last and not watch.notice(snapshot()))
+
+    for app in ("t3", "claude"):
+        def legacy(stamp):
+            return {app: horizon.session_rows(dict(rows=[dict(id="one", state=NEEDS_YOU, updated=stamp)]))}
+        watch.live, watch.last = {app}, legacy(1)
+        check(f"{app}: timestamp-only questions still work", not watch.notice(legacy(1)) and watch.notice(legacy(2)) == "One session needs you.")
+
+
+def watch_simultaneous():
+    import queue
+
+    for goal in ("Watch my sessions until I say stop", "Handle my sessions while I am away"):
+        root = thread("root", "Project", 1, status="running")
+        child = thread("child", "Helper", 1, lineage=dict(relationshipToParent="subagent", rootThreadId="root"))
+        adapter = T.T3Adapter(str(HOME))
+        adapter._shell = lambda: dict(threads=[root, child])
+        part = SimpleNamespace(fresh=0, look=lambda wait: [dict(app="t3", ok=True, rows=adapter.list())])
+        s = SimpleNamespace(epoch=1, pending=None, dictation=SimpleNamespace(on=False),
+                            host=SimpleNamespace(addons={"agents": part}), terppilot=SimpleNamespace(steps=[], written=str))
+        s.standing = horizon.Watch(1, goal, "sessions", s)
+        wakes = []
+        for a, b in (("A", None), ("A", "B"), (None, "B"), (None, "B"), (None, "C")):
+            root["pendingRuntimeRequest"] = dict(id=a) if a else None
+            child["pendingRuntimeRequest"] = dict(id=b) if b else None
+            def poll(timeout):
+                s.jobs.get = lambda timeout: None    # one poll per observation
+                raise queue.Empty
+            s.jobs = SimpleNamespace(get=poll, empty=lambda: True)
+            job = s.standing.next_job(s)
+            wakes.append(bool(job))
+            if job:
+                s.standing = horizon.Watch(1, goal, "sessions", s, job[-1])
+        check(f"{goal}: wake for A, B and C, not when A clears or B stays", wakes == [True, True, False, False, True], wakes)
+
+
 def connection():
     a = T.T3Adapter(str(HOME)); rows = {r["id"]: r for r in a.list()}
     check("a helper within a thread and one that is put away are not in the list", set(rows) == {"a1", "b2", "c3", "mcp:d4", "e5"}, list(rows))
@@ -492,7 +563,39 @@ def by_name():
     check("and it is one word for each word", agents.spelled("\u0917\u0940\u0924\u093e \u0926\u0947\u0935\u0940") == ["\u0917\u0940\u0924\u093e", "\u0926\u0947\u0935\u0940"], agents.spelled("\u0917\u0940\u0924\u093e \u0926\u0947\u0935\u0940"))
 
 
+def whole_titles():
+    """A password in a title is not said, and all the same another chat of that name is noticed."""
+    a, h, g, *_ = made(at="c3"); apps = a.hub.apps; codex = apps["codex"]; codex.rows[0] = ("x1", "Password is broken in the price table", *codex.rows[0][2:]); a.look(); h.said = h.order = "tell the price thread to run the tests"
+    row = next(r for x in a.known if x["app"] == "t3" for r in x["rows"] if r["id"] == "c3"); two = a.addressed(row, "Run the tests.", g); codex.rows[0] = ("x1", "Something else", *codex.rows[0][2:]); a.look(); check("two of that name in two apps: he sees first which one it is for", not two and a.addressed(row, "Run the tests.", g), (two, row))
+
+
+def last_hour():
+    """"Read the last hour and give me a summary": of the thread that is open, and what he missed is everywhere."""
+    a, h, g, *_ = made(at="c3"); mind = []; h.live = True; hides = privacy.names.hides
+    h.brain = lambda kind, whose: SimpleNamespace(ask=lambda text, before: before() or mind.append(text) or dict(final="All is well."))
+    approvals = []
+    h.forget = lambda owner: None
+    h.approve = lambda what: approvals.append(what) or True
+    W.talk["c3"], W.talk["a1"] = [("user_message", "Look at the lamp price"), ("assistant_message", "The lamp costs ten now.")], [("user_message", "Fix the login"), ("assistant_message", "The login works.")]
+    def hears(text):
+        mind.clear(); approvals.clear(); h.said = text; step = quick(a, text, g); first = step and says(lambda: a.serve(step, g)); end = time.time() + 5
+        while a.summing() and time.time() < end: time.sleep(.02)
+        return step and step["to"], first, "".join(mind)
+    for text in ("Read the last hour and give me a summary", "Sum up the last two hours", "Catch me up on this thread"):
+        to, first, asked = hears(text); check(f'"{text}": the one that is open', to == ["this thread"] and "Reading Price list in T3 Code" in first and "ten now" in asked and "login works" not in asked, (to, first, asked[-300:]))
+    for text in ("What did I miss?", "What happened in the last hour?", "What did my agents do in the last hour?", "Catch me up"):
+        to, first, asked = hears(text); check(f'"{text}": all of them only by name or with approval', to == [] and bool(approvals) == ("my agents" not in text) and "ten now" in asked and "login works" in asked, (to, first, asked[-300:]))
+    to, first, asked = hears("What did Codex do in the last hour?"); check("Codex works in T3 Code as well", to == ["codex"] and "ten now" in asked and "The user: Send the report" in asked and "Fix the Firefox menu" not in asked, (to, first, asked[-600:]))
+    apps = a.hub.apps; a.hub.apps = {"t3": apps["t3"]}; to, first, asked = hears("What did Claude do in the last hour?"); check("Claude is there in T3 Code only", to == ["claude"] and "Reading one chat" in first, (to, first)); a.hub.apps = apps
+    check("and then \"go there\" is the one that was summed up", hears("Catch me up on the login page thread")[0] == ["the login page thread"] and (a.lately() or {}).get("id") == "a1", a.lately())
+    g.at = g.url = ""; g.read(); to, first, asked = hears("Read the last hour and give me a summary")
+    check("no open thread never widens to all apps", to == ["this thread"] and "cannot see" in first and not asked, (to, first))
+    g.at = "c3"; g.read()
+    try: privacy.names.hides = lambda app, title="": "it" if "lamp-shop" in str(title).lower() else ""; a.look(); to, first, asked = hears("What did I miss?"); check("the threads of a private project are left out", "ten now" not in asked and "login works" not in asked, (first, asked[-300:]))
+    finally: privacy.names.hides = hides; a.look()
+
+
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", 0), Server); PORT = server.server_address[1]; threading.Thread(target=server.serve_forever, daemon=True).start(); home(PORT)
-    watch_access(); connection(); places(); there(); stands(); sends(); meanwhile(); by_name()
+    watch_access(); watch_requests(); watch_simultaneous(); connection(); places(); there(); stands(); sends(); meanwhile(); by_name(); last_hour(); whole_titles()
     print("t3: " + (f"{len(BAD)} bad: {BAD}" if BAD else "all good") + f", after {time.time() - START:.0f} s"); sys.stdout.flush(); os._exit(bool(BAD))

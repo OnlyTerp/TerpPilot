@@ -137,6 +137,8 @@ def told():
                         ("What's the weather next Wednesday?", "On Wednesday the 30th in London: 3 to 7 degrees")]:
         got = tell(w, text); check(text, got and wants in got, got)
     got = forecast(); h = got["hourly"]; h["precipitation_probability"] = [80 if t[8:10] in ("24", "31") else 5 for t in h["time"]]; ten = [weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True)).say("next 10 days", x) for x in ("", "rain")]
+    got["current"]["apparent_temperature"] = None; sky = weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True))
+    check("no felt temperature: he still hears today's weather and whether to take a coat", "12 degrees and partly cloudy in London." in sky.say("today") and "Yes," in sky.say("today", "coat"))
     check("in ten days there are two Thursdays, and he hears which is which", all("Thursday and Thursday the 31st" in x for x in ten), ten)
     check("one forecast served them all", len(asked) == 1 and not w.host.models, asked)
     check("all that went out: a position to about a kilometer, and no word of his", set(asked[0]["q"]) == {"latitude", "longitude", "timezone", "forecast_days", "current", "hourly", "daily"} and asked[0]["q"]["latitude"] == "51.51" and asked[0]["agent"] == "TerpPilot", asked)
@@ -160,7 +162,7 @@ def town():
     w = fresh(); got = tell(w, "Do I need an umbrella tomorrow?")
     check("without a town it asks, and nothing goes out", got.startswith("Which town are you in?") and not asked, (got, asked))
     check("an order in between is no town", w.quick("open youtube", None) is None and w.quick("stop", None) is None and w.quick("yes", None) is None)
-    talk = [t for t in ("Go back", "Louder", "New tab", "Whatever", "Good morning", "One second", "In five minutes", "I don't know", "Hello", "Who cares?", "None of your business", "I won't tell you", "How are you?", "Is that safe?", "Where are my files?", "Never mind", "Thank you") if w.quick(reflex.plain(t), None)]
+    talk = [t for t in ("Go back", "Louder", "New tab", "Whatever", "Good morning", "One second", "In five minutes", "I don't know", "Hello", "Who cares?", "None of your business", "I won't tell you", "How are you?", "Is that safe?", "Where are my files?", "Never mind", "Thank you", "Note to self", "Buy milk", "Shopping list, milk", "Read notes", "Pick up milk", "Get my notes", "Pay rent", "Dentist at eight", "Dentist 8 am") if w.quick(reflex.plain(t), None)]
     check("nor is anything else he may say then, so it is not sent out", not talk, talk)
     check("towns are", all(w.quick(reflex.plain(t), None) for t in ("Bath", "San Francisco", "I'm in New York", "near Oslo", "It's Portland, Maine")))
     got = tell(w, "I'm in London"); check("the answer is about what he asked", got == "Yes, take one: rain is likely in London, England tomorrow, in the afternoon.", got)
