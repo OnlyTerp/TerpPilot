@@ -1,6 +1,6 @@
 """backup.py, copies.py, scheduler.py: backups by Windows' own scheduler. Practice folders, and a folder of its own in the scheduler that is gone afterwards. No window, no model, no sound.
 
-    python lab/backup_test.py [part ...]      parts: words called files halves plan kept windows app closed wake
+    python lab/backup_test.py [part ...]      parts: words called files verify halves plan kept windows app closed wake
 """
 import ctypes, datetime as dt, hashlib, json, os, random, shutil, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -129,7 +129,225 @@ def files():
     check("two backups at the same moment to one drive: every file whole, and its own", codes == [0, 0] and got == want, (codes, sum(got[x] != want[x] for x in want)))
 
 
+def named_destination():
+    h, b, top = rig("named-destination", start=False)
+    src, archive = top / "Pictures", top / "Pictures Archive"
+    put(src / "photo.jpg"); put(archive / "own/Pictures/photo.jpg")
+    def pictures(id, dest):
+        return plan(src, dest, id=id, what="Pictures", below="own", **{"from": [[str(src), "Pictures"]]})
+    b.plans["1"] = pictures(1, archive)
+    ask = lambda: h.ask("Verify backup of Pictures to Pictures Archive")
+    check("Pictures in both the source and destination is one source", ask() == "I found 1 match. Nothing was changed.")
+    check("a source alias works without renaming the destination", h.ask("Verify backup of Photos to Pictures Archive") == "I found 1 match. Nothing was changed.")
+    for said in ("Verify backup of Pictures to Archive", "Verify backup of Pictures to Archive Pictures", "Verify backup of Pictures Archive to Pictures Archive",
+                 "Verify backup of Pictures and Pictures to Pictures Archive", "Verify backup of Pictures and Photos to Pictures Archive",
+                 "Verify backup of Documents to Pictures Archive", "Run the Pictures backup to Pictures Archive 2 now"):
+        check(said + " does not fit", refuses(lambda: h.ask(said), "which", pilot.Unsure) and not b.tasks.ran)
+    other = top / "copies/Pictures/Archive"; other.mkdir(parents=True)
+    b.plans["2"] = pictures(2, other)
+    check("a parent named Pictures does not turn Archive into Pictures Archive", ask() == "I found 1 match. Nothing was changed." and "1 missing" in h.ask("Verify my Pictures backup to Archive"))
+    check("a separate destination field narrows the same selection", b.pick(dict(what="pictures", to=str(archive))) == [b.plans["1"]])
+    check("conflicting destinations have no match", refuses(lambda: b.pick(dict(what="pictures to Pictures Archive", to=str(other))), "which"))
+    check("stopping by destination preserves that restriction", b.pick(h.quick("Stop all Pictures backups to Pictures Archive", None)) == [b.plans["1"]])
+    check("without a destination the two backups still need a choice", refuses(lambda: h.ask("Check my Pictures backup"), "which", pilot.Unsure))
+    ready, vault = top / "Ready to Ship", top / "Vault"
+    put(ready / "letter.txt"); put(vault / "own/Ready to Ship/letter.txt")
+    b.plans["3"] = plan(ready, vault, id=3, what=ready.name, below="own", **{"from": [[str(ready), ready.name]]})
+    for said in ("Verify backup of Ready to Ship", "Verify backup of Ready to Ship to Vault", "Verify the Ready to Ship backup to Vault"):
+        check(said + " keeps the source name whole", h.ask(said) == "I found 1 match. Nothing was changed.")
+    check("a complete source name cannot override a wrong destination", refuses(lambda: h.ask("Verify backup of Ready to Ship to Archive"), "which", pilot.Unsure))
+    b.plans["4"] = plan(top / "Ready", top / "Ship", id=4, what="Ready", **{"from": [[str(top / "Ready"), "Ready"]]})
+    check("a name that is also a source and destination needs a choice", refuses(lambda: h.ask("Verify backup of Ready to Ship"), "which", pilot.Unsure))
+
+
+def verify():
+    named_destination()
+    h, b, top = rig("verify", start=False); src, to = top / "Documents", top / "drive/own/Documents"
+    ask = lambda: h.ask("Check my documents backup")
+    check("there is no plan to check", "No backup" in ask())
+    b.plans["1"] = plan(src, top / "drive", below="own")
+    check("an empty folder is not proof of a match", "no original files" in ask())
+    put(src / "same")
+    check("no copy folder yet: a missing file, not a failed check", "1 missing" in ask())
+    put(to / "same"); check("all match", ask() == "I found 1 match. Nothing was changed.")
+    put(to / "only here"); put(to.parent / copies.EARLIER / "Documents/old"); put(to.parent / "Pictures/unrelated")
+    said = ask()
+    check("only this plan's current copies are checked, including a file whose original is gone", "1 match" in said and "1 only on the backup" in said, said)
+    real, compare, direct = copies.look, copies.compare, copies.direct
+    try:
+        copies.look = lambda path: real(str(src / "same")) if path == str(to / "same") else real(path)
+        said = ask()
+        check("a hard link to the original is not an independent copy", "1 linked instead of copied" in said and "0 matches" in said, said)
+        copies.look = lambda path: Fake(st_reparse_tag=copies.LINKS[0]) if path == str(to) else real(path)
+        said = ask()
+        check("the backup folder was replaced by a junction: do not follow it", "1 link skipped" in said and "0 matches" in said, said)
+        read = []
+        def compared(*args):
+            result = compare(*args)
+            read.append(result)
+            return result
+        copies.compare = compared
+        for parent in (top / "drive", top):
+            copies.look = lambda path: Fake(st_reparse_tag=copies.LINKS[0]) if path == str(parent) else real(path)
+            said = ask()
+            check("a junction higher up: neither side is read through it", "1 link skipped" in said and "0 matches" in said and not read, said)
+        copies.look = real
+        def denied(folder):
+            if folder == str(to): raise PermissionError()
+            return direct(folder)
+        copies.direct = denied
+        said = ask()
+        check("the destination cannot be resolved: no comparison", "1 unreadable" in said and "0 matches" in said and not read, said)
+        copies.direct = direct
+        copies.look = lambda path: Fake(st_reparse_tag=copies.LINKS[0]) if read and path == str(top / "drive") else real(path)
+        said = ask()
+        check("the root changes after reading: discard provisional matches", read == ["match"] and "0 matches" in said and "1 link skipped" in said, said)
+    finally:
+        copies.look, copies.compare, copies.direct = real, compare, direct
+    a, z = put(src / "sub/one", bytes(1 << 20) + b"a"), put(to / "sub/one", bytes(1 << 20) + b"b"); os.utime(z, ns=(a.stat().st_atime_ns, a.stat().st_mtime_ns))
+    put(src / "missing"); put(src / "new"); put(to / "new", b"y", 0)
+    for name in ("busy", "cloud"): put(src / name); put(to / name)
+    ctypes.windll.kernel32.SetFileAttributesW(str(to / "cloud"), 0x1000)
+    before, opened = tree(top), []
+    def reading(path, mode):
+        assert mode == "rb" and not path.endswith("cloud")
+        if path.endswith("busy"): raise PermissionError()
+        opened.append(path); return open(path, mode)
+    copies.open = reading
+    try:
+        said = ask()
+        check("same size and time, different last byte, and what could not be checked", all(x in said for x in ("1 match", "1 different", "1 missing", "1 newer", "1 unreadable", "1 only in the cloud")), said)
+        check("no changes or scheduled runs", tree(top) == before and not b.tasks.ran and not h.cards)
+        opened.clear(); blocks = []
+        def changing():
+            if opened and opened[-1].endswith("one"):
+                blocks.append(1)
+                if len(blocks) == 2: os.utime(a)
+        h.L.check = changing; said = ask(); check("an original changes while it is read", "1 changed during" in said, said)
+        opened.clear(); blocks.clear()
+        def stop():
+            if opened and opened[-1].endswith("one"):
+                blocks.append(1)
+                if len(blocks) == 2: raise pilot.Halt()
+        h.L.check = stop; check("Stop interrupts the comparison", refuses(ask, "", pilot.Halt) and not h.L.report)
+    finally: del copies.open
+    h.L.check = lambda: None
+    from unittest.mock import patch
+    put(src / "sub/deep/another"); put(src / "submarine/another")
+    scan = os.scandir
+    def blocked(path):
+        if os.path.normpath(path) == copies.long(str(denied)):
+            raise PermissionError("cannot list this folder")
+        return scan(path)
+    with patch.object(copies.os, "scandir", blocked):
+        denied = to / "sub"
+        said = ask()
+        check("a denied copy folder hides its descendants, not missing siblings with similar names", "1 unreadable" in said and "2 missing" in said and "1 different" not in said and "2 matches" in said, said)
+        denied = to
+        said = ask()
+        check("no listing of the copy: no claims of missing files or matches", "1 unreadable" in said and "0 matches" in said and "missing" not in said, said)
+    (top / "drive").rename(top / "away")
+    check("an unplugged drive is not a match", "not connected" in ask() and not (top / "drive").exists())
+
+
+def two_documents():
+    h, b, top = rig("two-documents", start=False)
+    docs = h.addons["system"].files.places["documents"]
+    cloud = top / "OneDrive/Documents"; cloud.mkdir(parents=True); docs.insert(0, cloud)
+    try:
+        said = h.ask("back up my documents", what="documents", to=str(top / "drive"), days="daily")
+        p = b.plans["1"]
+        check("Windows has two Documents folders: two separate copies in one plan", p["from"] == [[str(cloud), "Documents"], [str(top / "Documents"), "Documents 2"]] and "Say run it now" in said, p)
+        b.noted("back up my documents", dict(steps=[dict(do="backup"), dict(do="done")]))
+        check("run it now follows that offer", "has started" in h.ask("Run it now") and b.tasks.ran == ["1"])
+        for said in ("check my documents backup", "verify the documents and documents 2 backup"):
+            check(said, "no original files" in h.ask(said))
+        old = h.quick("Run it now", None)
+        h.ask("run the documents backup now"); h.ask("run the documents and documents 2 backup now")
+        check("both names run only that plan", b.tasks.ran == ["1"] * 3)
+        check("the second label alone is not both folders", refuses(lambda: h.ask("run the documents 2 backup now"), "which", pilot.Unsure) and len(b.tasks.ran) == 3)
+        docs.pop()
+        check("a namesake outside the registered folders is not silently included", refuses(lambda: h.ask("check my documents backup"), "which", pilot.Unsure))
+        docs.append(top / "Documents")
+        stick = top / "stick"; stick.mkdir()
+        h.ask("a second copy", what="documents", to=str(stick), days="daily")
+        check("a destination distinguishes the plans", b.pick(dict(what="documents to stick")) == [b.plans["2"]])
+        for said in ("check my documents backup", "run the documents and documents 2 backup now", "stop backing up my documents"):
+            check(said + " needs a choice between two destinations", refuses(lambda: h.ask(said), "which", pilot.Unsure) and len(b.tasks.ran) == 3 and len(b.tasks.rows) == 2)
+        h.ask("change the second schedule", what="documents", to=str(stick), days=["fri"])
+        b.noted("open notes", dict(steps=[dict(do="sys")]))
+        check("run it now is not about a backup after another request", not h.quick("Run it now", None))
+        check("a pending run it now cannot follow a different request", old and refuses(lambda: b.serve(old, None), "which backup", pilot.Unsure) and len(b.tasks.ran) == 3)
+    finally:
+        b.close()
+
+
+def named_drives():
+    """Only made-up volumes. No drive is opened or scheduled."""
+    from unittest.mock import patch
+    h, b, top = rig("named-drives", start=False)
+    def add(id, letter, number, label):
+        b.tasks.put(id, "")
+        b.plans[str(id)] = dict(id=id, root=letter + ":\\", below="", where=f"{label} ({letter}:)", drive=[number, label], what="Documents",
+                                days=[6], at="19:00", **{"from": [[str(top / "Documents"), "Documents"]]})
+    add(1, "E", 101, "My Passport"); add(2, "F", 202, "Passport")
+    mounted = {"E": (101, "My Passport"), "F": (202, "Passport")}
+    def volume(root):
+        return mounted.get(root[0])
+    def outside():
+        return [(k, v[1]) for k, v in mounted.items()]
+    stop = "Stop my Documents backup to the external drive"
+    try:
+        with patch.object(backup, "outside", outside), patch.object(copies, "volume", volume), patch.object(backup, "letters", lambda: list(mounted)):
+            h.ask("Run the Documents backup to My Passport now"); h.ask("Run the Documents backup to Passport now")
+            check("My is part of this volume label", b.tasks.ran == ["1", "2"], b.tasks.ran)
+            with patch.object(backup, "os", Fake(path=Fake(isdir=lambda path: path in ("E:\\", "F:\\")))):
+                check("the same label sets up a backup on the same drive", b.target("My Passport")[0] == "E:\\")
+                with patch.object(copies, "volume", side_effect=[mounted["E"], mounted["F"], (303, "My Passport")]):
+                    check("the drive was swapped between matching the label and reading it back", refuses(lambda: b.target("My Passport"), "drive changed"))
+                mounted["F"] = (202, "My Passport")
+                check("two mounted drives with that name need a letter", refuses(lambda: b.target("My Passport"), "more than one"))
+            add(2, "F", 202, "My Passport")
+            check("two plans with that label need a choice", refuses(lambda: h.ask("Run the Documents backup to My Passport now"), "which", pilot.Unsure) and b.tasks.ran == ["1", "2"])
+            check("its letter identifies the mounted volume with that label", b.pick(dict(what="documents", to="drive f")) == [b.plans["2"]])
+            add(1, "E", 101, "Backup Drive"); add(2, "F", 202, "Passport")
+            mounted.clear(); mounted["F"] = (202, "Passport")
+            h.ask("Run the Documents backup to my Backup Drive now")
+            check("the other drive is the only one plugged in, but its plan was not requested", b.tasks.ran == ["1", "2", "1"], b.tasks.ran)
+            add(1, "E", 101, "Elements"); add(2, "F", 202, "Passport")
+            for drives in ({}, {"E": (303, "Elements")}, {"E": (0, "Elements")}, {"E": (101, "Elements"), "F": (202, "Passport")}):
+                mounted.clear(); mounted.update(drives)
+                check("no unique connected external volume: no card or stop", refuses(lambda: h.ask(stop), "which", pilot.Unsure) and not h.cards and len(b.tasks.rows) == 2, drives)
+            mounted.pop("F")
+            h.meanwhile = lambda: mounted.update(E=(303, "Elements"))
+            check("a new volume took its letter during the question", refuses(lambda: h.ask(stop), "which", pilot.Unsure) and len(h.cards) == 1 and len(b.tasks.rows) == 2)
+            h.meanwhile = None
+            mounted.clear(); mounted["G"] = (101, "Elements")
+            check("only the original external drive, even at another letter", b.pick(h.quick("Stop all backups to the external drive", None)) == [b.plans["1"]])
+            h.ask(stop)
+            check("only Elements was shown and stopped", "Elements (E:)" in h.cards[-1][0] and "Passport" not in h.cards[-1][0] and list(b.tasks.rows) == ["2"], h.cards)
+            add(3, "E", 101, "Elements"); add(4, "E", 101, "Elements")
+            for key, name in (("3", "Docs"), ("4", "Photos")):
+                folder = str(Path(b.plans[key]["root"]) / name)
+                b.plans[key].update(root=folder, where=folder)
+            b.plans["4"].update(what="Pictures", **{"from": [[str(top / "Pictures"), "Pictures"]]})
+            mounted.clear(); mounted.update(E=(101, "Elements"), F=(202, "Passport"))
+            bulk = "Stop all backups to drive E"
+            check("one drive with several folders still needs 'all'", refuses(lambda: b.pick(dict(to="drive E")), "which"))
+            h.meanwhile = lambda: mounted.update(E=(303, "Elements"))
+            check("a different drive during the bulk confirmation keeps both schedules", refuses(lambda: h.ask(bulk), "which", pilot.Unsure) and len(b.tasks.rows) == 3)
+            h.meanwhile = None
+            mounted["E"] = (101, "Elements")
+            h.ask(bulk)
+            check("both folders on that drive alone appear on the card and leave the schedule",
+                  list(b.tasks.rows) == ["2"] and all(f in h.cards[-1][0] for f in ("Docs", "Photos")) and "Passport" not in h.cards[-1][0], h.cards[-1])
+    finally:
+        b.close()
+
+
 def plans():
+    named_drives()
+    two_documents()
     h, b, top = rig("Pictures/plan", start=False); W = b.tasks; docs, to = str(top / "Documents"), str(top / "drive"); put(top / "Documents/a.txt"); step = dict(what="documents", to=to, days=["sun"], at="20:00")
     h.yes = False; no = refuses(lambda: h.ask("back up my documents", **step), "said no", pilot.No); what, item = h.cards[-1]
     check("the question says what, where to and when, and a no sets nothing up", no and what == f"Back up Documents to {to}, every Sunday at 8 PM" and to in item and "Nothing you have there is deleted" in item and "while TerpPilot is closed" in item and "same disk" in item and not W.rows and not list(top.rglob("*.json")), (what, item)); h.yes = True
@@ -164,6 +382,11 @@ def plans():
     W.rows.clear(); check("and the list says it as well", "gone from Windows' scheduler" in h.ask("what backups do I have")); (top / "data/backups/9.json").write_text("{", "utf-8"); h2 = Host(top / "data", {}); b2 = backup.Backup(h2, W, wait=9999); check("a damaged plan does not take the others with it", list(b2.plans) == ["1"], b2.plans)
     n = len(b.plans); h.ask("once", what="pictures", to=to); h.ask("once more", what="pictures", to=to); check("one that did not work the first time is not listed twice", len(b.plans) == n + 1, b.plans)
     b.forget(); check("delete everything: the plans go from Windows' list", not W.rows and not b.plans)
+    h, b, top = rig("letters", start=False); to = str(top / "drive"); step = dict(what="documents", to=to, days=["sun"]); b.target = lambda name: (to, [101, "Home"], "Home"); h.ask("every Sunday", **step)
+    b.target = lambda name: (to, [202, "Work"], "Work"); h.ask("and to Work every Friday", **dict(step, days=["fri"]))
+    check("a second drive under the same letter leaves the first one's plan alone", [p["drive"][0] for p in b.plans.values()] == [101, 202] and "<Sunday/>" in b.tasks.rows["1"]["text"])
+    b.plans["1"]["root"] = ("M" if to[0] != "M" else "N") + to[1:]; b.target = lambda name: (to, [101, "Home"], "Home"); h.ask("Home on Monday instead", **dict(step, days=["mon"]))
+    check("the same drive under another letter: still one plan for it", len(b.tasks.rows) == 2 and "<Monday/>" in b.tasks.rows["1"]["text"] and "<Friday/>" in b.tasks.rows["2"]["text"])
     h, b, top = rig("names", start=False); to = top / "drive"; ran = lambda b, top: (time.sleep(.05), copies.main(str(top / "data/backups/1.json")), b.look())
     for x, age in (("Oak", 100), ("Elm", 5000)): h.ask("back up these", what=str(put(top / x / "Invoices/1.txt", x.encode(), age).parent), to=str(to)); ran(b, top)
     own = next(to.glob("Backup of *"), to); got = {str(p.relative_to(own)): p.read_bytes() for p in to.rglob("*.txt")}; check("two folders of one name, the second when the first backup is long over: still not in one", not b.plans and got == {"Invoices\\1.txt": b"Oak", "Invoices 2\\1.txt": b"Elm"}, (got, h.spoke))
@@ -174,6 +397,11 @@ def plans():
     h.ask("back up my documents", **dict(step, days=["fri"])); check("the same with another day goes on in its own copies", b.plans["1"]["from"] == [[str(docs), "Documents 3"]] and len(b.plans) == 1, b.plans); h.ask("stop all my backups"); h.ask("back up my documents", **step); check("and so does one that he had stopped", b.plans["1"]["from"] == [[str(docs), "Documents 3"]], b.plans)
     two = top / "stick"; put(two / own / "Documents 3/budget.txt", b"theirs"); h.ask("and on the stick", **dict(step, to=str(two))); check("a folder it knows from another drive: there it looks as well", b.plans["2"]["from"] == [[str(docs), "Documents"]], b.plans)
     b.plans["1"].update(below="", **{"from": [[str(docs), "Documents"]]}); h.ask("back up my documents", **dict(step, days=["sun"])); check("a plan from before, without a folder of its own there, stays with its copies", (b.plans["1"]["below"], b.plans["1"]["from"], b.plans["1"]["days"]) == ("", [[str(docs), "Documents"]], [6]), b.plans)
+    h, b, top = rig("missed", start=False); h.ask("once", what="documents", to=str(top / "drive")); p = b.plans["1"]; p["made"] = time.time() - 300; b.save(p); b.close()
+    b.tasks.rows["1"].update(last=dt.datetime.fromtimestamp(int(p["made"])), trouble="the program for it is gone")
+    h, b, top = rig("missed", b.tasks, start=False); b.look(True); b.look(True)
+    check("the very first start came to nothing: said once after a restart", len(h.spoke) == 1 and "program for it is gone" in h.spoke[0] and not b.plans["1"].get("asked"), h.spoke)
+    check("and he can ask why", "program for it is gone" in h.ask("Did my backup work?"))
     h, b, top = rig("ahead", start=False); put(top / "Documents/a.txt"); h.ask("back up my documents", what="documents", to=str(top / "drive"), on=(dt.date.today() + dt.timedelta(3)).isoformat(), at="20:00"); h.ask("run the backup now", act="now", what=""); ran(b, top)
     check("one for a later day still stands on Windows' list after it ran now as well", list(b.plans) == list(b.tasks.rows) == ["1"], (b.plans, h.spoke)); [p.update(on=dt.date.today().isoformat(), at="00:00") for p in b.plans.values()]; ran(b, top); check("and it goes when its day is over", not b.plans and not b.tasks.rows, b.plans)
     h, b, top = rig("call", start=False); kept = []; h.addons["meetings"] = Fake(hold=lambda text, exact=False, of=None: kept.append(text) or text); b.tell("The backup of Documents did not work.", True); check("in his video call it is written and kept, not said", len(kept) == 1 and not h.spoke, (kept, h.spoke))
@@ -186,6 +414,24 @@ def plans():
     mine, was = b.plans["1"]["below"], os.environ.get("USERNAME"); os.environ["USERNAME"] = "Mara"
     h, b, top = rig("network2", start=False); b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); copies.look = real; os.environ.pop("USERNAME"); os.environ.update({"USERNAME": was} if was else {})
     check("and so has each person on one PC: their Documents do not end up in one", b.plans["1"]["below"] != mine and "(Mara)" in b.plans["1"]["below"], (mine, b.plans["1"]["below"]))
+    h, b, top = rig("choosing", start=False); to = str(top / "drive"); h.ask("both", what=["documents", "pictures"], to=to, days="daily")
+    check("back up my documents: not the pictures as well", refuses(lambda: h.ask("back up my documents"), "which", pilot.Unsure) and not b.tasks.ran, b.tasks.ran)
+    for said in ("run the documents backup now", "start the backup of my documents", "check my documents backup", "stop backing up my documents"):
+        check(f"{said}: never silently choose a plan with more folders", refuses(lambda: h.ask(said), "which", pilot.Unsure) and not b.tasks.ran and list(b.tasks.rows) == ["1"], b.tasks.ran)
+    h.ask("just documents", what="documents", to=to, days=["fri"]); h.ask("back up my documents"); check("the plan for just these folders runs", b.tasks.ran == ["2"], b.tasks.ran)
+    h.ask("run the documents backup now"); h.ask("run the documents and pictures backup now")
+    check("both phrasings select exactly the sources named", b.tasks.ran == ["2", "2", "1"], b.tasks.ran)
+    check("verify chooses the same exact plan", "no original files" in h.ask("verify my documents backup"))
+    stick = top / "stick"; stick.mkdir(); h.ask("also to the stick", what="documents", to=str(stick), days=["sun"])
+    for said in ("back up my documents", "run the documents backup now", "check my documents backup"):
+        check(f"{said}: two plans for just these folders: which one?", refuses(lambda: h.ask(said), "which", pilot.Unsure) and b.tasks.ran == ["2", "2", "1"], b.tasks.ran)
+    h.ask("stop all my documents backups")
+    check("all with a folder name stops only its exact plans", list(b.tasks.rows) == ["1"], b.tasks.rows)
+    office = put(top / "Office/report.txt").parent
+    h.ask("both", what=[str(office), "documents"], to=to, days="daily")
+    check("a custom name alone cannot start a broader plan either", refuses(lambda: h.ask("run the office backup now"), "which", pilot.Unsure))
+    h.ask("run the office and documents backup now")
+    check("a custom and a known folder together name their own plan", b.tasks.ran[-1] == "2", b.tasks.ran)
 
 
 
@@ -284,6 +530,8 @@ def kept():
     new.mkdir(parents=True); os.replace(docs / "a.txt", new / "a.txt"); put(docs / "desktop.ini"); ran(b, top); check("an empty folder is not called nothing new, and it is no good backup", "found no files in it" in h.notes[-1]["text"] and p["good"] == good and not h.spoke, h.notes); backup.places = lambda: dict(documents=[new, docs]); ran(b, top); b.look(True)
     check("Windows has them in another place: he is told where, once", len(h.spoke) == 1 and f"Windows has your Documents in {new.parent} now" in h.spoke[0] and p["good"] == good, h.spoke); h.ask("back up my documents", **step); check("he sets it up again: the new place is in it, and it is still one backup", len(b.plans) == len(b.tasks.rows) == 1 and [f for f, _ in b.plans["1"]["from"]] == [str(new), str(docs)] and "Until now it was every Sunday" in h.cards[-1][1], (b.plans, h.cards[-1]))
     b.look(True); check("and then all is well", len(h.spoke) == 1, h.spoke); backup.places = lambda: dict(documents=[docs]); q = dict(b.plans["1"], **{"from": [[str(new), "Documents"]]}); check("OneDrive gives them back: noticed as well", b.moved(q) == {"documents": str(docs)}, b.moved(q)); check("a drive that is not plugged in has not moved anything", not b.moved(dict(q, usual={next(f"{x}:" for x in "QXYZJKLMN" if not os.path.exists(f"{x}:\\")) + "\\Documents": "documents"}))); backup.places = dict
+    res = top / "data/backups/1.result.json"; res.write_text("[1]"); b.look()
+    check("a damaged result does not stop reports or spoil the plan", not b.came(b.plans["1"]) and "Documents to" in h.ask("What backups do I have?"))
     # without a call nobody says it
     h, b, top = rig("no call", start=False); off = []; res = top / "data/backups/1.result.json"; h.ask("back up my documents", what="documents", to=str(top / "drive"), days="daily"); b.bell = Fake(keep=lambda *a: off.append(a)); row = dict(began=time.time() - 5, ended=time.time() - 3, trouble="the drive was full"); copies.write(res, row); b.look()
     check("no call is open: Windows' notification stays", len(h.spoke) == 1 and not off, off); h.s = Fake(state="live", mode="hold"); copies.write(res, dict(row, ended=time.time() - 2)); b.look(); check("nor while it only listens", len(h.spoke) == 2 and not off, off); h.s = Fake(state="idle", mode="")
@@ -292,6 +540,11 @@ def kept():
     h, b, top = rig("unread", start=False); W, to, file = b.tasks, str(top / "drive"), top / "data/backups/1.json"; h.ask("back up my documents", what="documents", to=to, days="daily"); real, order, swaps = os.fsync, [], os.replace; os.fsync = lambda n: order.append("disk") or real(n); os.replace = lambda *a: order.append("name") or swaps(*a); b.save(b.plans["1"]); os.fsync, os.replace = real, swaps; check("a plan is on the disk before it takes the place of the old one", order == ["disk", "name"], order)
     k = ctypes.windll.kernel32; k.CreateFileW.restype = ctypes.c_void_p; held = k.CreateFileW(str(file), 0x80000000, 0, None, 3, 0, None); h2 = Host(top / "data", {"pictures": [top / "Pictures"]}); b2 = h2.addons["backup"] = backup.Backup(h2, W, wait=9999); said = h2.ask("What backups do I have?"); h2.ask("and pictures", what="pictures", to=to, days="daily"); k.CloseHandle(ctypes.c_void_p(held))
     check("another program holds it at the start: not taken for none, and a new one does not get its number", "cannot be read right now" in said and "No backup" not in said and list(b2.plans) == ["2"] and set(W.rows) == {"1", "2"}, (said, b2.plans)); b2.look(); check("and it is there at the next look", set(b2.plans) == {"1", "2"} and not b2.unread and not h2.spoke, (b2.plans, h2.spoke))
+    file.with_name("3.json").write_text("[1]"); h4 = Host(top / "data", {}); b4 = backup.Backup(h4, W, wait=9999); said = b4.list({}); b4.close()
+    check("a list in place of a plan: he hears which backups still run", "is damaged" in said and "Documents" in said and "Pictures" in said and set(W.rows) == {"1", "2"}, said)
+    file.with_name("3.json").write_bytes(file.read_bytes())
+    h5 = Host(top / "data", {}); b5 = backup.Backup(h5, W, wait=9999); said = b5.list({}); b5.close()
+    check("a plan with another backup's number cannot replace or stop that backup", "is damaged" in said and set(b5.plans) == set(W.rows) == {"1", "2"}, said)
     file.write_bytes(bytes(399)); (top / "data/backups/2.json").write_bytes(b""); h3 = Host(top / "data", {}); b3 = h3.addons["backup"] = backup.Backup(h3, W, wait=9999); check("damaged after a power cut: somebody looks after it", b3.thread and b3.thread.is_alive() and set(b3.unread) == {"1", "2"}); b3.look(); b3.look()
     check("he is told, once, and Windows lets go of them", len(h3.spoke) == 1 and "2 of your backups are damaged" in h3.spoke[0] and not W.rows and not list(file.parent.glob("[12].json")), (h3.spoke, W.rows)); check("and then there is none", "No backup is set up" in h3.ask("What backups do I have?")); [x.close() for x in (b, b2, b3)]
 
@@ -366,9 +619,9 @@ def wake():
 
 
 if __name__ == "__main__":
-    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "called", "files", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
+    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "called", "files", "verify", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
     try:
-        for name, part in dict(words=words, called=called, files=files, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
+        for name, part in dict(words=words, called=called, files=files, verify=verify, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
             if not PARTS or name in PARTS: part()
     finally:
         (OUT / "f/src/loop").exists() and os.rmdir(OUT / "f/src/loop")          # only the link

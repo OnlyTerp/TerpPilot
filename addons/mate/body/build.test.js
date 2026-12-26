@@ -50,6 +50,18 @@ test('a house out of boxes: nothing of it before his yes when it is over a hundr
   const none = play(4, { do: 'build', parts: big }, { before: look, yes: null, minutes: 3 }); assert.ok(none.w.placed.size <= 4); assert.equal(none.stages.filter(x => x === 'ask').length, 1, 'asked once')
 })
 
+test('the four corners count towards the hundred blocks too', () => {
+  const r = play(4, { do: 'build', parts: [{ box: [0, 0, 0, 5, 0, 16], of: 'dirt' }] }, { before: w => { w.him.look = { x: 24, z: 20 } }, yes: null, minutes: 3, bag: { dirt: 150 } })
+  assert.equal(r.stages.filter(x => x === 'ask').length, 1, JSON.stringify(r.last)); assert.ok(r.w.placed.size <= 4)
+})
+
+test('the four corners still count when he asks for it one lower instead of saying yes', () => {
+  const lower = n => play(4, { do: 'build', parts: [{ box: [0, 0, 0, 5, 1, n - 1], of: 'dirt' }] }, { before: w => { w.him.look = { x: 24, z: 20 } }, yes: null, minutes: 3, bag: { dirt: 250 }, on: (m, w, b) => { if (m.what === 'ask' && m.rev === 1) b.hears({ id: 1, how: 'lower', n: 1 }) } })
+  const big = lower(17), small = lower(16)
+  assert.deepEqual(big.said.filter(m => m.what === 'ask').map(m => m.n), [204, 102]); assert.ok(big.w.placed.size <= 4)
+  assert.equal(small.last.is, 'done'); assert.equal(small.last.n, 96)
+})
+
 test('a yes counts only for the plan he was asked about', () => {
   let rev = 0
   const r = play(4, { do: 'build', parts: [{ box: [0, 0, 0, 5, 3, 5], of: 'cobblestone' }] }, { yes: null, minutes: 6, before: w => { w.him.look = { x: 24, z: 20 } }, on: (m, w, b) => { if (m.what !== 'ask') return; if (!rev) { rev = m.rev; b.hears({ id: 1, how: 'higher', n: 1 }); b.hears({ id: 1, yes: true, rev }) } else assert.ok(m.rev > rev && m.n > 150) } })

@@ -42,7 +42,9 @@ Three more things to know. A file you name yourself is attached without another 
 
 **A yes without aiming.** In Settings, under Privacy, "Your yes" can be **One key**: No and Yes are marked in turn, and F9, or a key you pick, takes the marked one. Or **Resting mouse**: rest it on a button to press it. With either, a spoken yes does not count.
 
-**Without looking at the screen.** Switch on "Say every step out loud" in Settings, or say it. In a call you then hear each step when it is done, or how many there were and the last two if they are quicker than the voice, and what needs your yes is read to you in full. "Stop saying every step" ends it. If NVDA, Narrator or JAWS runs, that one reads the answers and TerpPilot stays silent; you can change that in Settings, under Voice. This has not been tried with a real screen reader yet.
+**Without looking at the screen.** Switch on "Say every step out loud" in Settings, or say it. In a call you then hear each step when it is done, or how many there were and the last two if they are quicker than the voice. "Stop saying every step" ends it. If NVDA, Narrator or JAWS runs, that one reads the answers and TerpPilot stays silent. You can change that in Settings, under Voice. This has not been tried with a real screen reader yet.
+
+**Your yes covers the whole list on the card.** Even with "Say every step out loud" on, TerpPilot reads out at most the first 20 items and can shorten each one. A screen reader can also get only the beginning of a long question. If you cannot check the rest, say no and ask for fewer at a time.
 
 ## When others see your screen or hear you
 

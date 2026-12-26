@@ -105,7 +105,11 @@ def used(name, began=NOON - 3 * HOUR, spoke=NOON - 20 * MINUTE, more=False):
         if file in ("calls", "memory", "lists", "agents.jsonl", "agents.old.jsonl", "feedback.md", "memory.md", "weather.json", "system.json", "timers.json", "usage.json"):
             continue
         file = file.replace("*", "4f")
-        if "." in file or file in ("learned", "port"): put(data / file, f"his {file}")
+        if file == "agents_open.json":          # a disabled agent can still have a queue on disk
+            put(data / file, json.dumps(dict(kept=[dict(at=old, app="editor", name="note", id="earlier", answer=None, text="his message")], open=[]), indent=2))
+        elif file == "habits.new":              # an unfinished save from before the cutoff must also survive byte for byte
+            put(data / file, f"his {file}", old)
+        elif "." in file or file in ("learned", "port"): put(data / file, f"his {file}")
         else: [put(data / file / x, f"his {file}") for x in ("a.txt", "deep/er/Grüße 日本.json")]; (data / file / "empty").mkdir()
     put(data / "calls/2025-06-17_190000.jsonl", line(yesterday, OLD + " y1") + "\n" + "no line of ours\n" + line(yesterday + 9, OLD + " y2"), yesterday + 9)
     put(data / "calls/2025-06-18_typed.jsonl", line(old, OLD + " t1") + line(new, NEW), new); put(data / "calls/2025-06-18_144500.jsonl", line(new, NEW) + line(new + 1, NEW.upper(), who=dict(deep=[NEW])), new)

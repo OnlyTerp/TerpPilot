@@ -72,6 +72,7 @@ for name, title in (("\u0411\u043b\u043e\u043a\u043d\u043e\u0442", "\u0411\u0435
 opens("an accent he does not say", "Parametres", [store("Param\u00e8tres", "Vendor.Parametres_1")], f"{STORE}Vendor.Parametres_1!App", win(7, "x.exe", "Param\u00e8tres"))
 shop = [exe("Adobe Photoshop 2024", r"C:\Adobe\24\Photoshop.exe"), exe("Adobe Photoshop 2025", r"C:\Adobe\25\Photoshop.exe"), exe("Adobe Photoshop Elements 2024", r"C:\Adobe\e\Elements.exe")]
 opens("Photoshop is Adobe Photoshop, the newer one", "Photoshop", shop, r"C:\Adobe\25\Photoshop.exe", win(7, "Photoshop.exe", "Adobe Photoshop 2025"))
+opens("the wrong year already open under the same program name", "Photoshop 2025", shop, r"C:\Adobe\25\Photoshop.exe", win(7, "Photoshop.exe", "Adobe Photoshop 2025"), open_=[win(4, "Photoshop.exe", "Adobe Photoshop 2024")])
 studio = [exe("Visual Studio Code", r"C:\VS\Code.exe"), exe("Visual Studio 2022", r"C:\VS\devenv.exe")]
 opens("Visual Studio is not Visual Studio Code", "Visual Studio", studio, r"C:\VS\devenv.exe", win(7, "devenv.exe", "Microsoft Visual Studio"))
 opens("VS Code is", "VS Code", studio, r"C:\VS\Code.exe", win(7, "Code.exe", "Welcome - Visual Studio Code"))

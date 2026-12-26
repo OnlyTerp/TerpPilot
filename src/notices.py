@@ -199,17 +199,23 @@ class Notices:
             self.no = [x for x in no if isinstance(x, str) and re.fullmatch(r"[0-9a-f]{16}", x)] if isinstance(no, list) else []
         off = self.chosen() is False and bool(self.rows or self.no)        # switched off by hand in the settings file: then nothing stays here either
         off and self.empty()
-        if self.trim() or off:
+        changed, _ = self.trim()
+        if changed or off:
             self.save()
 
     def trim(self):
-        """What is too old or too much goes, and what he has made private since. Gives whether something went."""
+        """Return whether history changed and whether it is safe to make suggestions."""
         with self.lock:
             had, old = len(self.rows), time.time() - AGE
-            shut = {t for t in {x[1] for x in self.rows} if (name := understood(t).name) and privacy.names.hides(name, name)}
-            self.rows = [x for x in self.rows if x[0] >= old and x[1] not in shut][-MOST:]
+            named = {t: name for t in {x[1] for x in self.rows} if (name := understood(t).name)}
+            shut = privacy.names.private_targets(set(named.values()))
+            # A temporary read failure is not a decision to forget every app.
+            # Age, size and explicit Forget still apply while the file is held.
+            self.rows = [x for x in self.rows if x[0] >= old and (not shut or named.get(x[1]) not in shut)][-MOST:]
             self.no = self.no[-SETTLED:]
-            return len(self.rows) < had
+            if shut is None:
+                self.offered, self.seen = [], {}
+            return len(self.rows) < had, shut is not None
 
     def empty(self):
         with self.lock:
@@ -218,7 +224,8 @@ class Notices:
     def daily(self):
         """It gets older also while he asks for nothing."""
         while not self.off.wait(86400):
-            if self.trim():
+            changed, _ = self.trim()
+            if changed:
                 self.save()
 
     def save(self):
@@ -337,8 +344,8 @@ class Notices:
             self.offered = []                   # after something else "the first one" is none of these
         if last and (undo.SAID.match(reflex.plain(goal)) or memory.NO.match(" ".join(words.clean(goal)))):
             with self.lock:                     # it was not what he wanted
-                if last in self.rows:
-                    self.rows.remove(last)
+                if self.rows and self.rows[-1] is last:         # two requests in the same minute can look alike
+                    self.rows.pop()
                     self.save()
             return
         plain = lambda s: s.get("do") in STEPS and (STEPS[s["do"]] is None or str(s.get("act")) in STEPS[s["do"]])
@@ -348,7 +355,7 @@ class Notices:
         if not ask or privacy.secret(goal) or self.asked() or not self.his() or self.private() or ask.name and not self.known(ask.name) or not self.habits() or not self.on():
             return
         with self.lock:
-            if turn != self.turn:               # he said "forget" or "stop noticing" meanwhile
+            if turn != self.turn or privacy.names.all() is privacy.names.UNREAD:
                 return
             self.last = [at, as_said(reflex.plain(goal), goal)]
             self.rows.append(self.last)
@@ -361,7 +368,11 @@ class Notices:
         if not (habits := self.habits()):
             return []
         with self.lock:
-            self.trim() and self.save()
+            changed, readable = self.trim()
+            if changed:
+                self.save()
+            if not readable:
+                return []
             rows, no = list(self.rows), set(self.no)
         same = lambda text: ask.key if (ask := understood(text)) else memory.key(text)
         with habits.lock:
@@ -462,13 +473,15 @@ class Notices:
         if HERE.search(text):
             return None
         raw, text = " ".join(re.findall(r"[\w']+", text.lower().replace("\u2019", "'"))), reflex.plain(text)
-        no = raw.split()[:1] in (["no"], ["nope"], ["nah"])           # plain() drops it, and "no, set up the first one" must not set it up
+        no = {"no", "nope", "nah"}.intersection(raw.split())           # plain() drops it also after "Hey Terp", and a no must never set it up
         for act, rule in (("list", NOTICED), ("stop", STOP), ("clear", CLEAR), ("start", START)):
             if rule.fullmatch(text):
                 return Sure(do="notice", act=act)
         if self.offered and time.time() - self.told_at < FRESH:
+            if no and text.startswith("to ") and "no to " in raw:
+                text = "no " + text
             for act, rule in (("take", TAKE), ("no", LEAVE)):
-                if m := not (no and act == "take") and rule.fullmatch(raw if no else text):
+                if m := not (no and act == "take") and rule.fullmatch(text):
                     n = next((ORDER[x] for x in m.groups() if x), len(self.offered) == 1 and 1)         # "it" is only clear when there is one
                     if n and n <= len(self.offered):
                         return Sure(do="notice", act=act, id=self.offered[n - 1])

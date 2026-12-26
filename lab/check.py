@@ -657,8 +657,12 @@ def run(test, tmp, limit=170):
         said.seek(0); return code, time.perf_counter() - start, said.read().decode("utf-8", "replace")
 
 
+TESTS.append("speechguards_test.py")
+STRICT.add("speechguards")
 TESTS.append("pc_kbd_test.py")
 TESTS.append("pc_mic_test.py")
+TESTS.append("delivery_test.py")
+STRICT.add("delivery")
 
 
 def failures(text):

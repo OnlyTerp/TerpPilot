@@ -402,7 +402,7 @@ let told='';
 function fit(){if(window.shell)return;const h=Math.ceil($('stage').getBoundingClientRect().height+(rise?tall*zoom-$('cap').getBoundingClientRect().height:0));if(h===told||rise&&h<told)return;told=h;send({t:'size',w:Math.round((516*zoom+Math.max(0,outerWidth-innerWidth))*devicePixelRatio),h:Math.round((h+Math.max(0,outerHeight-innerHeight))*devicePixelRatio)})}
 new ResizeObserver(fit).observe($('stage'));
 /* what was said or done stays for a moment, then only the mark is left */
-setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours||ill()&&!full);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(undo.isConnected?6000:3200,1200+text[0].length*55)))rest();
+setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours||ill()&&!full||offer&&kind!=='you');else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(undo.isConnected?6000:3200,1200+text[0].length*55)))rest();
  else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(helps()&&kind!=='quiet'?20000:6000,1200+text[0].length*55))rest();
  if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts();if(grain!==devicePixelRatio*zoom)stir()},300);
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */

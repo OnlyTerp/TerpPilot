@@ -371,8 +371,11 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         """Everything is on the board: it gives back the room nothing stands on. It only ever gets smaller, and what is drawn stays where it is."""
         with self.lock:
             mine = [m for m in self.made if m["batch"] == batch and not m["bare"]]
-            board, ink = next((m for m in mine if m["k"] == "board"), None), [p for m in mine if m["k"] != "board" for p in m["parts"]]
-            if not board or not ink:
+            board = next((m for m in mine if m["k"] == "board"), None)
+            if not board:
+                return
+            ink = [p for m in mine if m["k"] != "board" and m["screen"] == board["screen"] for p in m["parts"]]
+            if not ink:
                 return
             old, (a, b, c_, d) = board["parts"][0], scene.box_of_all(ink)
             x, y = max(old["x"], round(a - pad)), max(old["y"], round(b - pad))
@@ -569,11 +572,11 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
 
     def erase(self, what=None):
         """One thing by its name or words, or everything the last request drew. If all it did was go to another screen, it comes back."""
-        if what in (None, True, "last", "that", "it") and self.went and self.went[0] == self.batch:
-            return self.carry(self.went[1])
         ended = None
         with self.lock:
             if what in (None, True, "last", "that", "it"):
+                if self.went and self.went[0] == self.batch:
+                    return self.carry(None)
                 items = [m for m in self.made if m["batch"] == max((m["batch"] for m in self.made), default=0)]
                 if items and items[0]["batch"] == getattr(self.sheet, "batch", None):       # a diagram that is still growing does not come back
                     ended, self.sheet = self.sheet, None
@@ -623,7 +626,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                 self.map[j] = old[i]
             home = next((s for s in self.map if s.get("main")), self.map[0])
             self.lost += [(s, home) for i, s in enumerate(old) if i not in stays]
-            for s, to in self.lost:                             # who still holds the one that is gone holds the main one now
+            for s, to in reversed(self.lost):                   # a previous main screen may itself have gone since
                 s.update(to)
             made, touched = {i: [m for m in self.made if m["screen"] == i] for i in range(len(old))}, set()
             for i, (a, b) in enumerate(zip(was, old)):
@@ -638,9 +641,11 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                 self.host.push(t="draw", op="add", screen=n, seq=0, still=True, groups=[self.wire(m) for m in self.made if m["screen"] == n])
             return self.map
 
-    def bend(self, items, a, b, src, to, first, last):
-        """Drawings go from monitor a to b. What is glued to a thing in a window stays where that is; the rest gets as large as it fits, and what is still to come for it follows."""
-        k = min(b["w"] / a["w"], b["h"] / a["h"])
+    @staticmethod
+    def fit(items, a, b, reverse=False):
+        """Move from monitor a to b, keeping glued marks on their windows. This alone does not redirect later strokes."""
+        # Going back over the same route must undo the original fit, not shrink the drawing a second time.
+        k = (max if reverse else min)(b["w"] / a["w"], b["h"] / a["h"])
         by = (k, (b["w"] - k * a["w"]) / 2, (b["h"] - k * a["h"]) / 2)
         for m in items:
             m["screen"] = b["id"]
@@ -648,27 +653,58 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                 m["parts"] = [scene.moved(p, 1, a["x"] - b["x"], a["y"] - b["y"]) for p in m["parts"]]
             elif by != (1, 0, 0):
                 m.update(parts=[scene.moved(p, k, k * m["dx"] + by[1], k * m["dy"] + by[2]) for p in m["parts"]], dx=0, dy=0)
+        return by
+
+    def bend(self, items, a, b, src, to, first, last, reverse=False):
+        """Move the drawing and send what is still to come after it."""
+        by = self.fit(items, a, b, reverse)
         if by != (1, 0, 0) or src is not to:
             self.bends.append((src, first, last, by, to))
 
     def carry(self, where):
-        """The last drawing goes to the monitor he names. Marks on things in a window stay on those."""
+        """The last drawing goes to the monitor he names. None puts each piece back on its own monitor."""
         with self.lock:
             all_, free = self.screens(), [m for m in self.made if not m["glue"]]
             if not free:
                 raise pc.Trouble("there is no drawing of mine to move")
-            last = max(m["batch"] for m in free)
+            back = where is None
+            if back:
+                _, last, home, origins, routes = self.went
+                self.went = None
+            else:
+                last = max(m["batch"] for m in free)
             items = [m for m in free if m["batch"] == last]
-            src = all_[items[0]["screen"]]
-            back = isinstance(where, dict)
-            to = all_[where["id"]] if back else self.named(where, src)
-            if to is src:
+            if not items:
                 return
-            self.host.push(t="draw", op="gone", screen=src["id"], ids=[m["id"] for m in items])
-            self.bend(items, src, to, src, to, last, last)
-            self.went, self.drawn_at = None if back else (self.batch, src), time.time()
-        self.host.shell("show-overlay", screen=to["id"])
-        self.host.push(t="draw", op="add", screen=to["id"], seq=0, still=True, groups=[self.wire(m) for m in items])
+            # "Put this there" may have taken just one piece elsewhere. Keep the monitor objects:
+            # screens() updates them on a reorder and redirects a lost one to the main screen.
+            board = next((m for m in items if m["k"] == "board"), items[0])
+            src = all_[board["screen"]]
+            if not back:
+                home = self.named(where, src)
+                origins = {m["id"]: all_[m["screen"]] for m in items}
+            moves = {}
+            for m in items:
+                dest = origins.get(m["id"], home) if back else home
+                if m["screen"] != dest["id"]:
+                    moves.setdefault((m["screen"], dest["id"]), []).append(m)
+            if not moves:
+                return
+            # Screen numbers can change. A different monitor or size needs a fresh fit on the way back.
+            size = lambda i: (id(all_[i]), all_[i]["w"], all_[i]["h"])
+            if not back:
+                self.went = self.batch, last, src, origins, {(size(j), size(i)) for i, j in moves}
+            # Only the board's path determines where later strokes of this batch go.
+            for (i, j), some in moves.items():
+                self.host.push(t="draw", op="gone", screen=i, ids=[m["id"] for m in some])
+                reverse = back and (size(i), size(j)) in routes
+                if i == src["id"] and j == home["id"]:
+                    self.bend(some, all_[i], all_[j], all_[i], all_[j], last, last, reverse)
+                else:
+                    self.fit(some, all_[i], all_[j], reverse)
+                self.host.shell("show-overlay", screen=j)
+                self.host.push(t="draw", op="add", screen=j, seq=0, still=True, groups=[self.wire(m) for m in some])
+            self.drawn_at = time.time()
 
     def named(self, name, now):
         """The monitor he calls that."""
@@ -961,7 +997,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
 
     # ---- words he says --------------------------------------------------------
     CLEAR = re.compile(r"(?:(?:clear|erase|remove|wipe|delete|hide|get rid of|take (?:away|off|down)|close) (?:off )?(?:all )?(?:of )?(?:the|that|this|your|those|these|all|every|all the|all those)? ?"
-                       r"(?:drawings?|board|white ?board|diagram|annotations?|marks?|markings?|lines|circles?|scribbles?|sketch|doodles?)(?: (?:off|from) (?:the|my) screen)?|clean (?:the|my) screen|(?:clear|wipe) (?:the|my) screen|stop drawing)")
+                       r"(?:drawings?|board|white ?board|diagram|annotations?|marks?|markings?|scribbles?|sketch|doodles?)(?: (?:off|from) (?:the|my) screen)?|clean (?:the|my) screen|(?:clear|wipe) (?:the|my) screen|stop drawing)")
     LAST = re.compile(r"(?:undo|undo (?:that|it)|erase (?:that|it|the last one)|(?:take|wipe) (?:that|it) (?:off|away)|remove (?:that|it)|clear (?:that|it|this)|get rid of (?:that|it))")
     # Looser: "just take that off my screen", "get rid of the arrow", "you can hide it now". Only while something of ours is up, and only if all of it is understood.
     OFF = r"(?: (?:(?:off|from|on)(?: of)? (?:the|my|this) screen|(?:that |which )?you(?:'ve)? (?:just )?(?:drew|drawn|made|wrote|put)(?: (?:there|up|here|on (?:the|my) screen))?|again|already))*(?: any ?more)?"
@@ -969,7 +1005,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             re.compile(r"(take|get|wipe|clear) (.+?) (?:off|away|down)(?: (?:of |from )?(?:the|my|this) screen)?" + OFF), re.compile(r"(make) (.+?) (?:go away|disappear|vanish)" + OFF)]
     PRONOUN = re.compile(r"it|that|this|that thing|this thing|(?:all (?:of )?)?(?:that|this|it|them|those|these)(?: stuff| things)?|everything")
     # What he calls the shapes that we draw. The page can have these as well, so they only count while we have one up.
-    CALLED = {"ring": "circles?|rings?", "ellipse": "circles?|ovals?", "mark": "highlights?|highlighting|highlighter", "underline": "underlines?|underlining|lines?", "point": "arrows?|pointer", "arrow": "arrows?|lines?", "text": "writing|text|words|title",
+    CALLED = {"ring": "circles?|rings?", "ellipse": "circles?|ovals?", "mark": "highlights?|highlighting|highlighter", "underline": "underlines?|underlining|lines?", "point": "arrows?|pointer", "arrow": "arrows?|lines?", "line": "lines?", "text": "writing|text|words|title",
               "note": "notes?|writing", "chart": "chart|graph", "math": "formula|equation|math", "cross": "cross", "tick": "ticks?|checkmarks?", "badge": "numbers?", "box": "box|boxes", "spot": "spotlight", "flow": "boxes|arrows?|writing"}
     OURS = re.compile(rf"(?:all (?:of )?)?(?:the |that |this |those |these |your )?(?:(?:little|big|whole|entire|red|green|blue|white|yellow|purple) )?(?:(drawings?|sketch(?:es)?|doodles?|scribbles?|annotations?|markings?|overlay|diagram|flow ?chart|white ?board)|({'|'.join(CALLED.values())}))(?: thing| stuff)?")
     # "show me on the left one", "move the diagram to my other screen". "Put it on the left screen" is about his window.
@@ -1021,6 +1057,11 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
             return dict(do="draw", clear=True)
         fits = {k for k, names in self.CALLED.items() if re.fullmatch(names, name[2])}
         if not fits & up or weighty and not (ours or fresh):
+            return None
+        # A line can be an arrow or an underline as well. "The line" is only one of them.
+        if name[2] in ("line", "circle") and sum(x["k"] != "board" for x in self.made) > 1:
+            return None
+        if name[2] in ("lines", "circles") and len(up) > 1:
             return None
         # "the arrow" in a drawing that has more in it than arrows is a part of it, and which part is for the brain to say
         whole = up <= fits or re.fullmatch("writing|text|words|chart|graph|formula|equation|math", name[2]) and len({x["batch"] for x in self.made}) == 1

@@ -15,6 +15,7 @@ import urllib.request
 from inspect import cleandoc
 
 import native
+import saves
 import truth
 import words
 
@@ -207,7 +208,7 @@ FORM = {}               # by server and model: True once a small one gave an ans
 
 
 def form(brain):
-    """What to send along so that the server only lets steps through, or nothing. Only a model that has slipped gets it: a 27B model writes 2.7 times slower with it, and hardly ever slips."""
+    """What to send along so that the server only lets steps through, or nothing. Only a model that has slipped or ignored the request not to think gets it: a 27B model writes 2.7 times slower with it, and hardly ever slips."""
     if FORM.get((brain.where, brain.name)):
         return dict(type="json_schema", json_schema=dict(name="steps", strict=True, schema=schema(brain.rules)))
 
@@ -315,6 +316,11 @@ COMMAND = re.compile(r"(?i)\b(?:menu|command|export|import|print)")
 
 def flat(text):
     return " ".join(re.findall(r"\w+", str(text or "").casefold()))
+
+
+def codes(name):
+    """In a control name, B13 and 13B are each one identifier. The number alone cannot pick it."""
+    return {word for word in name.split() if any(c.isdigit() for c in word) and any(c.isalpha() for c in word)}
 
 
 def ticked(step, window, meant=None):
@@ -484,7 +490,8 @@ class Guard:
         if len(fits) == 1:
             self.note(f"{step['do']} {step.get('id')} is not {step['name']!r}, but {fits[0]} is"[:200])
             step["id"] = fits[0]
-        elif not row or not stems(want) & stems(has):           # a name that is only shortened or put in other words will do
+        elif not row or not stems(want) & stems(has) or not codes(want) <= codes(has) or not words.same_numbers(want, has) or (step["do"] == "click" and row["role"] in ("Button", "SplitButton", "MenuItem") and
+                                                         (saves.NAME.search(want) or saves.NAME.search(has)) and not (saves.names(step["name"]) and saves.names(row["label"]))):      # a shorter name will do, but not another number, and "Save as" is not "Save"
             there = ", ".join(f"{i} is {json.dumps(rows[i].get('label'), ensure_ascii=False)}" for i in (fits or [step.get("id")])[:4] if i in rows)
             self.back("name", f"{json.dumps(step['name'], ensure_ascii=False)} is not control {step.get('id')}{' (' + there + ')' if there else ''}. Copy name and id from the same line of the window", True)
 

@@ -233,6 +233,57 @@ for name, (layout, _) in LAYOUTS.items():
     check(f"{name}: unplugged in the middle of a drawing, it goes on where he can see it", not wrong, wrong[:2])
 
 three = LAYOUTS["three in a row, main in the middle"][0]
+
+
+def pointed_moves():
+    """A single piece moves by pointing. A later request can still move the drawing as a whole."""
+    import pointat
+
+    def split(layout, start, end):
+        h, d = pen(layout)
+        backs = []
+        h.addons, h.terppilot = dict(draw=d), Fake(past=Fake(add=lambda kind, name, back: backs.append(back)))
+        d.batch = 1
+        a, b = d.map[start], d.map[end]
+        d.put([dict(id=str(x), k="box", parts=[dict(k="pane", x=x, y=100, w=100, h=80)]) for x in (100, 400)], a)
+        one = Fake(ours=d.made[1], point=(a["x"] + 440, a["y"] + 120))
+        to = Fake(point=(b["x"] + 640, b["y"] + 220))
+        pointat.Pointat(h).redraw(Fake(act="put", what=[one], to=to), one)
+        return h, d, backs.pop()
+
+    for target, screen in (("right", "D2"), ("main", "D0"), ("left", "D1")):
+        h, d, undo_point = split(three, 0, 1)
+        before = sorted(h.boxes())
+        d.serve(dict(do="draw", to=target), None)
+        check(f"a split drawing goes to {target} without leaving a copy", len(h.boxes()) == 2 and {n for n, _ in h.boxes()} == {screen} and inside(h), h.boxes())
+        d.serve(dict(do="draw", undo=True), None)
+        check(f"undo the move to {target}: each piece back on its own screen", sorted(h.boxes()) == before, h.boxes())
+        undo_point()
+        check("undo the pointing too", sorted(h.boxes()) == [("D0", (100, 100, 200, 180)), ("D0", (400, 100, 500, 180))], h.boxes())
+
+    h, d, _ = split([(0, 0, *FHD), (-2560, 0, *QHD), (1920, 0, *TALL)], 0, 1)
+    before = sorted(h.boxes())
+    d.serve(dict(do="draw", to="right"), None)
+    check("both pieces fit on the portrait monitor", len(h.boxes()) == 2 and {n for n, _ in h.boxes()} == {"D2"} and inside(h), h.boxes())
+    d.serve(dict(do="draw", undo=True), None)
+    check("each fit is reversed on its own monitor", sorted(h.boxes()) == before, h.boxes())
+
+    h, d, undo_point = split(three, 2, 0)
+    h.change([s for s in h.all if s["name"] != "D1"])     # D2 now has number 1
+    undo_point()
+    check("undo after renumbering finds the original monitor", sorted(h.boxes()) == [("D2", (2020, 100, 2120, 180)), ("D2", (2320, 100, 2420, 180))], h.boxes())
+    h, d, undo_point = split([(0, 0, *FHD), (-2560, 0, *QHD), (1920, 0, *FHD)], 1, 2)
+    h.change([s for s in h.all if s["name"] != "D1"])     # D2 takes the old number of the unplugged screen
+    undo_point()
+    check("undo after unplugging fits both pieces to the main screen", sorted(h.boxes()) == [("D0", (75, 75, 150, 135)), ("D0", (300, 75, 375, 135))], h.boxes())
+    h, d, _ = split(three, 0, 2)
+    d.serve(dict(do="draw", to="left"), None)
+    h.change([s for s in h.all if s["name"] != "D1"])
+    d.serve(dict(do="draw", undo=True), None)
+    check("the batch still comes apart after its destination goes away", sorted(h.boxes()) == [("D0", (100, 100, 200, 180)), ("D2", (2520, 200, 2620, 280))], h.boxes())
+
+
+pointed_moves()
 h, d = pen(three, (-1900, 0, -900, 900)); d.serve(dict(do="draw", shapes=[dict(k="ring", on=1)]), win(row_(1, -1500, 300))); d.serve(dict(do="draw", shapes=[dict(k="box", text="hi", x=800, y=500)]), None)
 h.change([dict(s) for s in made_up(three) if s["name"] != "D2"]); check("another screen goes: a ring stays on its button, a box where it was", (g := h.boxes())[0][0] in "D0D1" and any(n == "D1" and ring(b, -1500, 300) for n, b in g) and len(g) == 2, g)
 h, d = pen(three); w = win(row_(1, 300, 300)); d.serve(dict(do="draw", shapes=[dict(k="ring", on=1), dict(k="arrow", **{"from": [100, 100], "to": [600, 500], "in": "window"})]), w); old = dict(ring=h.boxes()[0][1], arrow=h.boxes()[1][1])

@@ -41,6 +41,33 @@ CHANGES = {
 }
 
 
+def covered(h, at):
+    """Our usual test browser stays awake behind other windows. Let this one sleep, as on his PC."""
+    import native
+    real = subprocess.Popen
+    def start(args, *a, **kw):
+        if args[0] == lc.CH:
+            args = [x.replace("CalculateNativeWinOcclusion,", "") for x in args] + ["--enable-features=CalculateNativeWinOcclusion", "--disable-gpu"]
+        return real(args, *a, **kw)
+    subprocess.Popen = start
+    try: pid, hwnd = lc.reuse(h, at + "?kind=list&n=30")
+    finally: subprocess.Popen = real
+    tab = lc.Tab(lc.pages()[0]["webSocketDebuggerUrl"])
+    P = page.Page(None, pid, hwnd).read(); row = next(r for r in P.body if r["label"] == "Go")
+    cover = native.u.CreateWindowExW(0, "STATIC", "Cover", 0x11CF0000, 0, 0, 3500, 2000, None, None, None, None)
+    try:
+        time.sleep(1)
+        hidden = tab.js("document.hidden")
+        tab.js("var b=document.querySelector('nav button');b.textContent='Send now';window.hits=0;b.onclick=()=>window.hits++;0"); time.sleep(.4)
+        L = TerpPilot(h, None, lambda *a: False); L.steps, L.served, L.typed, L.prior, L.first, L.began, L.waited = [], 0, None, {}, None, 0, 0
+        try: L.act(dict(do="click", id=row["id"]), P); got = "pressed"
+        except (Stop, PermissionError) as e: got = str(e)
+        time.sleep(.3); hits = tab.js("window.hits")
+        check("Chrome behind another window: Go turned into Send now, so nothing was pressed", hidden and "Send now" in got and not hits and native.covered(hwnd), (hidden, got, hits))
+    finally:
+        native.u.DestroyWindow(native.w.HWND(cover)); tab.close()
+
+
 def main():
     if "deaf" in sys.argv:
         changes.mark = lambda hwnd: (1, 1, 1, 1)
@@ -62,6 +89,9 @@ def main():
     at = f"http://127.0.0.1:{server.server_port}/big.html"
     h = Hands("freshlab"); h.call("set_agent_cursor_enabled", enabled=False); d = None
     try:
+        if os.environ.get("TERPPILOT_BROWSER") != "firefox":
+            covered(h, at)
+            if "covered" in sys.argv: sys.exit(not all(good))
         pid, hwnd = lc.reuse(h, at + "?kind=article&n=100")
         P, a = page.Page(None, pid, hwnd), page.client(); P.read()
         # the quicker question finds the same, in the same order

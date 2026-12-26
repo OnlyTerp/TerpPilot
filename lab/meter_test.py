@@ -140,6 +140,17 @@ def file():
     for bad in ("", "[1]", '{"2099-01-01": 3}', '{"2099-01-01": {"call": 1, "by": {"X": [1]}}}'):
         (OUT / "file/usage.json").write_text(bad); b = meter.Book(); b.open(OUT / "file"); add(b); check(f"a damaged file is no trouble: {bad[:28]!r}", b.today().by["X"][0] == 1 and b.aloud())
     b.live(); b.forget(); u = b.look(); check("delete everything: nothing is left, and nothing breaks", not u["week"]["by"] and u["week"]["call"] < 1 and u["live"], u)
+    import pc
+    b = book("erased"); add(b); b.save(); add(b)
+    writing, erased, keep = threading.Event(), threading.Event(), pc.keep
+    def slow(path, text):
+        writing.set(); erased.wait(.5); keep(path, text)
+    pc.keep = slow
+    try:
+        t = threading.Thread(target=b.save); t.start(); started = writing.wait(2)
+        b.forget(); b.path.unlink(missing_ok=True); erased.set(); t.join(2)
+        check("a save already under way cannot bring the numbers back after deletion", started and not t.is_alive() and not b.path.exists())
+    finally: pc.keep = keep
     clock = meter.time = Clock()              # its thread looks every half minute, and then the lid is closed for a night
     try:
         b = book("asleep"); b.live()

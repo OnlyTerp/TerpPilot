@@ -164,8 +164,8 @@ class Any:
 
 host, h = begin("forget", stream_mode=["open OBS", "wait 10 minutes", "open Twitch"]); host.addons["habits"] = h
 say(h, "Let me teach you a routine called Podcast Setup"); say(h, "open Audacity"); h.begin("stream mode"); until(lambda: h.state["course"]["at"] == 1)
-forget, found = method("privacy.py", "Privacy", "wipe", "found", re=re, Path=Path, pc=pc, FILES=[x for x in privacy.FILES if x[0] == "habits.json"], Trouble=Trouble)
-timers = types.SimpleNamespace(ringing=[], all=[], put=lambda x: None); host.s = types.SimpleNamespace(timers=timers, notes=types.SimpleNamespace(all=list), terppilot=Any())
+forget, found = method("privacy.py", "Privacy", "wipe", "found", re=re, Path=Path, pc=pc, FILES=[x for x in privacy.FILES if x[0] == "habits.json"], Trouble=Trouble, unfinished=lambda *a: [], copies=lambda *a: [])
+timers = types.SimpleNamespace(ringing=[], all=[], put=lambda x: None); host.s = types.SimpleNamespace(timers=timers, notes=types.SimpleNamespace(all=lambda *a: []), terppilot=Any())
 me = types.SimpleNamespace(host=host, found=lambda: [], lately=lambda n: None, agents=lambda n: ("", 0), notes=lambda n: [], gone=lambda p: p.unlink(missing_ok=True) or True, elsewhere=lambda: "")
 bad = gives(lambda: forget(me, {}, None)); until(lambda: not h.running, 2)
 ok("forget everything: the run ends", bad is None and not h.running, (bad, h.running)); h.stop(); over(h)

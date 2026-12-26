@@ -682,7 +682,7 @@ def keys():
     """Firefox makes the letter of enter, tab, escape and backspace by itself, also when the key is handed over to it. With one beside it, enter sent a form twice."""
     was = page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir
     P = page.Page.__new__(page.Page); P.at, P.url, P.body, P.writes_in, P.loading, P.ripe, P.aimed = dict(window_id=5), "", [], lambda: None, lambda: False, lambda: None, lambda: None
-    def held(self, held=(), stay=None):
+    def held(self, held=(), stay=None, minds=()):
         if stay:
             stay()
         return contextlib.nullcontext()
@@ -700,6 +700,12 @@ def keys():
                 try: action(moved)
                 except page.Moved: pass
                 check(f"{whose} gets no key if the cursor moves while waiting", not did, did)
+        page.gecko.ours, P.quit, P.hears = lambda _: False, lambda: bool(did), lambda: True
+        for text, want in (("Dear Ada", [ord("D")]), ("\U0001f375 tea", [0xd83c, 0xdf75])):
+            did = []
+            try: P.chars(text, True); stopped = False
+            except pilot.Stop: stopped = True
+            check(f"stop after the first letter of {text!r} in Chrome leaves it whole and nothing more", stopped and did == [(0x102, x) for x in want], did)
     finally: page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir = was
 
 

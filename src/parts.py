@@ -3,6 +3,7 @@
 It is read once, at the start, from data/setup.toml. Without that file everything is as the owner has it: Claude and ChatGPT on his own
 plans, no keys. setup.example.toml shows every choice. A key itself never goes in the file, only the name of the variable that holds it.
 """
+import http.client
 import ipaddress
 import math
 import os
@@ -18,7 +19,7 @@ FILE = Path(os.environ.get("TERPPILOT_SETUP") or HERE.parent / "data" / "setup.t
 BRAINS = ("claude", "chatgpt", "api", "local")
 MODELS = dict(claude=("claude-sonnet-5-6", "claude-opus-5-6"), chatgpt=("gpt-6.2-sol", "gpt-6.3-astra"), anthropic=("claude-sonnet-5-6", "claude-opus-5-6"))      # who plans, who thinks
 MIND = dict(use=str, model=str, effort=str, maker=str, address=str, key=str, context=int, sees=bool, rules=str, extra=dict)
-FIELDS = dict(brain=MIND, thinker=MIND, spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool), ears=dict(use=str, device=str, address=str, model=str), addons=dict(use=list, leave_out=list, extra=list))
+FIELDS = dict(brain=MIND, thinker=MIND, spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool, key=str), ears=dict(use=str, device=str, address=str, model=str, key=str, names_at=str), addons=dict(use=list, leave_out=list, extra=list))
 SERVER = ("command", "args", "keys")
 CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("spare", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"), ("spare", "maker"): ("anthropic", "openai"),
            ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu")}
@@ -124,6 +125,9 @@ def read(path=None, said=None):
     if out["voice"]["use"] == "local" and out["ears"]["use"] == "off":
         raise Wrong(f"{path.name}: the local voice needs this PC's ears, and [ears] is off")
     for table, field in (("ears", "use"), ("voice", "engine")):
+        key = out[table].get("key")
+        if key is not None and (not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", key) or is_key(key)):
+            raise Wrong(f"{path.name}: key in [{table}] is the name of an environment variable, never the key itself")
         if out[table].get(field) == "server" and not web(out[table].get("address", "")):
             raise Wrong(f"{path.name}: say where the speech server for [{table}] is, as address = \"http://other-pc:8000/v1\"")
     return out
@@ -133,7 +137,7 @@ def web(address):
     """Could a server be there?"""
     try:
         u = urlsplit(address)
-        return u.scheme in ("http", "https") and bool((u.hostname or "").encode("idna")) and (u.port is None or u.port > 0) and not u.username and not u.query
+        return u.scheme in ("http", "https") and bool((u.hostname or "").encode("idna")) and (u.port is None or u.port > 0) and u.username is None and not u.query and not u.fragment
     except ValueError:                          # a port or a name that cannot be
         return False
 
@@ -314,6 +318,29 @@ def here(host):
     return host in ("127.0.0.1", "localhost", "::1")
 
 
+LESS = ((r"qwen[-_ .]?3[\W_]?\d?.*?(?<!\d)(?:2[7-9]|3[0-2])b(?!-a\d)", "none"),              # Qwen 3.x of about 27B did all 22 test tasks that way, in half the time. Gemma 12B changed the wrong thing in 7 of 22
+        (r"glimmer[-_ .]?1[-_ .]5(?!\d)(?!.*?(?<![\da-z.])(?!30b)[\d.]+b(?![a-z]))", "low"),
+        (r"qwen[-_ .]?4(?!\d).*?(?<!\d)35b", "low"),
+        (r"inkling[-_ .]?2(?!\d).*?mini", "low"))
+
+
+def light(model):
+    """How much this model at home should think before it plans: "none", "low", or "" for its usual amount. Only where less was measured to be quicker and as good, see docs/MODELS.md."""
+    return next((effort for how, effort in LESS if re.search(rf"(?i){how}", str(model))), "")
+
+
+def less(model, ask):
+    """The same, once its server has shown that it takes it. ask: sends one question there and gives the answer."""
+    if not (effort := light(model)):
+        return ""
+    try:
+        said = ask(dict(model=model, messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30 if effort == "none" else 400, reasoning_effort=effort))["choices"][0]["message"]
+        text = said.get("content") or ""
+        return effort if re.fullmatch(r"ready[.!]?", text.strip(), re.I) and (effort != "none" or not (said.get("reasoning_content") or said.get("reasoning"))) else ""
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, http.client.HTTPException):
+        return ""
+
+
 def at_home(m):
     """Does this model run on this PC itself, not just on one nearby?"""
     return here(urlsplit(m.get("address", "")).hostname or "")
@@ -448,6 +475,8 @@ def leaves(setup=None):
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"
     hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front and from Your words in the settings." if s.get("ears", {}).get("use") == "elevenlabs" else \
         f" {mine} goes to your speech server, {far['ears']}{', as well' if live else ''}." if far["ears"] else " Your voice stays on this PC." if s["voice"]["use"] == "local" else ""
+    if far["ears"] and s["ears"]["use"] == "server" and s["ears"].get("names_at") == s["ears"]["address"]:
+        hears += " In a call short names from the window in front and from Your words go there too."
     says = f" What it says aloud goes to {'that server' if far['voice'] == far['ears'] else 'your speech server, ' + far['voice']}, to be spoken." if far["voice"] else ""
     return asked + (" During a call your voice goes to OpenAI, live from your microphone, with the title of the window in front, what Terp remembers about you and what it answers." if live else "") + hears + says + sky + theirs
 

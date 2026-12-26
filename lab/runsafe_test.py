@@ -144,7 +144,16 @@ host, h = begin("lesson"); say(h, "let me teach you a routine called podcast set
 host.during = lambda text: h.noted(text, dict(status="done", steps=[dict(do="click")])); h.hand_in("open my calendar"); host.during = None          # as app.py does it: every request that ends is noted, before the errand gets its answer
 ok("what a schedule or a watcher does meanwhile is no step of the lesson", h.lesson.steps() == ["open Audacity"], h.lesson.steps())
 for text in ("log in with password hunter2", "type my password hunter2", "my pin is 4711", "enter the card number 4111 1111 1111 1111", "use the passphrase correct horse"): say(h, text)
-say(h, "done"); ok("a lesson keeps no secrets", not any(x in file(h) for x in ("hunter2", "4711", "4111", "correct horse")), h.state["routines"]); h.close()
+say(h, "enter my code 246810"); say(h, "enter my code\n975310"); say(h, "just note it, don't do it: type the OTP 135790")
+say(h, "done"); secrets = ("hunter2", "4711", "4111", "correct horse", "246810", "975310", "135790")
+ok("a lesson keeps no secrets", not any(x in file(h) for x in secrets), h.state["routines"])
+host.said = "remember what I just did as morning check"; saved = serve(h, act="keep", name="morning check")
+ok("remembering it again keeps the ordinary step without the secrets", not isinstance(saved, Trouble) and "open Audacity" in h.steps("morning check") and not any(x in file(h) for x in secrets), saved); h.close()
+host, h = begin("drag"); say(h, "let me teach you a routine called desk setup"); say(h, "open Audacity")
+host.said = "drag number 12 to number 24"; h.noted(host.said, dict(status="done", steps=[dict(do="numbers", act="drag")]))
+ok("a numbered drag cannot become a lesson step", h.lesson.steps() == ["open Audacity"] and "number" in h.lesson.why, h.lesson.steps())
+say(h, "done"); host.said = "remember what I just did as move clip"; saved = serve(h, act="keep", name="move clip")
+ok("remembering it afterwards cannot replay a numbered drag", isinstance(saved, Trouble) and "numbers" in str(saved) and "move clip" not in h.state["routines"], saved); h.close()
 host, h = begin("which", stream_mode=["mute Slack", "open OBS", "mute Discord"]); say(h, "in stream mode, remove the mute step"); asked = h.which
 ok("two steps fit, so it asks which", asked and len(h.steps("stream mode")) == 3, host.told); say(h, "message Kim that I am late"); host.said = "the second one"
 ok('after another request, "the second one" is not about the routine any more', h.whole("the second one") is None, h.whole("the second one")); h.close()
