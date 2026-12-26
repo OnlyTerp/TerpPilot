@@ -40,7 +40,7 @@ OWNER_STOP = (
 # The same words attached to "play" or "stop" must limit the task.
 TACTIC_CONDITION = re.compile(
     r"\b((?:castle|trade|move|take|capture|exchange|use|choose|sacrifice|defend|protect|keep (?:the|my|your|our) (?:king|queen|rook|bishop|knight|pawns?))"
-    r"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|only|until|till|unless)\b)[\w'’-]+){0,5}?)"
+    r"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|control|over|only|until|till|unless)\b)[\w'’-]+){0,5}?)"
     r" (?:only (?:if|while)|unless|until|till|as long as|provided that) "
     r"(?=(?:white|black|(?:your|the|my|their|our) (?:king|queen|rook|bishop|knight|pawns?|opponent)"
     r"|(?:it |that )(?:is |looks |seems )?(?:safe|legal|sound)"
@@ -61,8 +61,10 @@ OPENING_STYLE = re.compile(r"\b(?:and|but) play (?:the |your )?opening (?:aggres
 PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))|take over|finish the rest|play the rest|let me (?:play(?! (?:the )?next (?:chess )?(?:game|match)\b)|continue|finish)|(?:final|last) (?:chess )?(?:move|turn))\b|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b")
 
 
-WANTS_WIN = re.compile(r"\b(?:(?:^|please |you |to |and |then )win (?:at |a |the |this |my |our |one )?(?:game|match|chess|lichess)\b|(?:until|till) (?:you |i |we )?(?:win\b(?! or )|(?:have )?won\b)|(?:and |to )win\b(?! or ))", re.I)
-SIDE = re.compile(r"\b(?:play(?:ing)? as|i(?:['’]m| am)(?: playing)?(?: as)?|you(?:['’]re| are)(?: playing)?(?: as)?|as) (white|black)\b", re.I)
+RESTRICT_MOVES = re.compile(r"\b(?:(?:don['’]t|do not|never|not to) (?:make (?:a |any )?moves?|move|play|continue)|(?:avoid|stop) (?:making moves|playing|moving)) (?:unless|until|till|if|when|while|before)\b")
+WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))", re.I)
+SIDE = re.compile(r"\b(?:(?:i|you)(?:['’](?:m|re)| am| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)? as) (white|black)\b", re.I)
+OPPOSING = re.compile(r"\b(?:against|versus|vs\.?) (?:me|us)\b", re.I)
 WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
 
 
@@ -70,6 +72,9 @@ def win_shown(goal: str, result: str) -> bool:
     """A fresh result can prove the match ended without proving we won."""
     if not WANTS_WIN.search(goal) or WON.match(result):
         return True
+    # Playing against the speaker makes first-person colour claims ambiguous.
+    if OPPOSING.search(goal):
+        return False
     sides = {side.casefold() for side in SIDE.findall(goal)}
     if len(sides) != 1:
         return False
@@ -82,7 +87,7 @@ def win_shown(goal: str, result: str) -> bool:
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
-    if not PLAY.search(line):
+    if not PLAY.search(line) or RESTRICT_MOVES.search(line):
         return False
     line = TACTIC_CONDITION.sub(r"\1 ", line)
     if CONDITION.search(line):
@@ -297,8 +302,9 @@ class Match:
             return "wait", ""
         number = max((n for n, at in board.counters if local(at)), default=0)
         ply = max((n for n, at in board.history if local(at)), default=0)
-        if self.anchors and not ply:
-            ply = max((n for n, at in board.table if local(at)), default=0)
+        if self.anchors:
+            # Earlier full rows can stay visible above newer move buttons.
+            ply = max(ply, max((n for n, at in board.table if local(at)), default=0))
         advanced = self.opponent or self.number < number or self.ply < ply
         self.opponent = False
         self.number, self.ply = max(number, self.number), max(ply, self.ply)  # no credit for replaying an earlier position
