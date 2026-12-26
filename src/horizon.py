@@ -364,7 +364,19 @@ def scene(window):
     return hash((place, rows, labels, drawing))
 
 
-COUNTED = re.compile(r"([a-z]{3,}ed) ([a-z]{3,}) #?(\d{1,8})(?: of \d{1,8})?[.!]?", re.I)
+QUANTITY = r"(?:\d{1,8}|\d{1,3},\d{3}|\d{1,2},\d{3},\d{3})"
+COUNTED = re.compile(rf"([a-z]{{3,}}ed) ([a-z]{{3,}}) #?({QUANTITY})(?: of ({QUANTITY}))?[.!]?", re.I)
+
+
+def operation(verb):
+    """Match the action itself, including 'rendering', 'save' and 'copy'."""
+    stem = verb[:-2]
+    forms = [stem + r"(?:e|s|es|ed|ing)?"]
+    if stem.endswith("i"):
+        forms.append(stem[:-1] + r"y(?:ing)?")
+    if stem[-1] == stem[-2]:
+        forms.append(stem[:-1])
+    return r"\b(?:" + "|".join(forms) + r")\b"
 
 
 def counted(window, goal, standing):
@@ -374,14 +386,24 @@ def counted(window, goal, standing):
         if row.get("role") not in ("Text", "StatusBar"):
             continue
         if match := COUNTED.fullmatch(str(row.get("label") or "").lower()):
-            verb, unit, n = match.groups()
-            total = re.search(rf"\b(\d{{1,8}}) {unit}s?\b", goal, re.I)
-            if total:
-                if int(n) > int(total[1]):
-                    continue
-            elif not standing or not re.search(rf"\b(?:{verb[:-2]}\w*|{unit}s?)\b", goal, re.I):
+            verb, unit, number, of = match.groups()
+            n = int(number.replace(",", ""))
+            if of and n > int(of.replace(",", "")):
                 continue
-            yield (verb, unit), int(n)
+            # A comma is a word boundary, so do not pick up the last group on its own.
+            total = re.search(rf"(?<![\w.,+-])({QUANTITY})\s+{unit}s?\b", goal, re.I)
+            action = operation(verb)
+            if total:
+                if n > int(total[1].replace(",", "")):
+                    continue
+                # "Open the file and render 200 layers" does not ask to open 200 layers.
+                if not re.search(action + r"\s+(?:(?:all|of|the|these|those|my|next|last|first|another|exactly)\s+)*$", goal[:total.start()], re.I):
+                    continue
+            elif not standing or not (re.search(action, goal, re.I) or
+                                      re.search(rf"\b(?:each|every) (?:new )?{unit}\b", goal, re.I) and
+                                      verb not in ("selected", "opened", "viewed", "focused", "highlighted", "visited", "clicked", "scrolled", "navigated")):
+                continue
+            yield (verb, unit), n
 
 
 class Progress:
