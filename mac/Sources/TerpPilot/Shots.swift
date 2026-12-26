@@ -303,6 +303,9 @@ import TerpCore
                 async let pending = t.pretendAsk("Send: “Hi”")
                 await wait(1) { t.phase == .holding }
                 let prompt = t.questionID
+                t.demoHear("Can you stop")
+                t.demoSettleStop(after: 1)
+                check("an extended stop cannot take over an approval", t.phase == .holding && t.questionID == prompt)
                 t.demoHear("yes")
                 if route == "switch" {
                     t.prefs.buttonApprovals = true
@@ -329,6 +332,54 @@ import TerpCore
                 check("approval result for \(route)", accepted == (route == "default" || route == "click"))
             }
             t.prefs.buttonApprovals = false
+            // Feed volatile revisions through the same receipt check as the
+            // timer. Use an inert working state, no microphone, job or voice.
+            t.pretend(.working, "Working")
+            for (start, whole) in [("Can you stop", "Can you stop the timer?"), ("Scrap that", "Scrap that idea"),
+                                   ("That’ll do", "That’ll do nicely"), ("I said stop", "I said “stop”")] {
+                t.demoHear(start)
+                t.demoSettleStop(after: 0.2)
+                t.demoSettleStop(after: 1, quiet: 0.1)
+                t.demoHear(whole)
+                t.demoSettleStop(after: 2)
+                check("a revised interruption keeps working: \(whole)", t.line == "Working")
+            }
+            t.demoHear("Can you stop")
+            t.demoPendingRevision("Can you stop the music?")
+            t.demoSettleStop(after: 1)
+            check("a newer receipt wins before its callback arrives", t.line == "Working")
+            t.demoHear("Scrap that")
+            t.demoPendingRevision("Scrap that")
+            t.demoSettleStop(after: 1)
+            check("even identical words need the current receipt", t.line == "Working")
+            t.demoHear("Scrap that")
+            t.demoHear("")
+            t.demoSettleStop(after: 1)
+            check("a withdrawn interruption cannot halt a job", t.line == "Working")
+            t.demoHear("That’ll do")
+            t.demoSettleStop(after: 1)
+            check("a settled request stops the running job", t.line == "Stopped")
+            t.pretend(.working, "Working")
+            t.demoPlayback("I heard you say, can you stop, before.")
+            t.demoHear("Can you stop")
+            t.demoSettleStop(after: 1)
+            check("playback does not stop itself", t.line == "Working")
+            t.said("Can you stop")
+            check("a typed request during that playback still stops", t.line == "Stopped" && t.waiting.isEmpty)
+            t.demoPlayback("Working on the file.")
+            t.pretend(.working, "Working")
+            t.demoHear("I said stop")
+            t.demoSettleStop(after: 1)
+            check("a distinct settled request can interrupt playback", t.line == "Stopped")
+            t.said("dictation")
+            t.demoHear("Scrap that")
+            t.demoSettleStop(after: 1)
+            check("an extended interruption during playback does not end dictation", t.dictating)
+            t.stop()
+            t.demoPlayback("")
+            t.pretend(.working, "Working")
+            t.demoHear("Stop!")
+            check("legacy Stop still works immediately", t.line == "Stopped")
             t.pretend(.asleep, open: false, "")
             // Use the real Stop paths with inert watches and an isolated store.
             for route in ["voice", "escape", "approval"] {

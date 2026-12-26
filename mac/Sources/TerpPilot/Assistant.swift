@@ -120,6 +120,7 @@ import TerpCore
     @ObservationIgnored private var mending: Slips.Fix?          // what the job now was told about the one before
     @ObservationIgnored private var beginning = Words.Beginning()
     @ObservationIgnored private var receipt: Ears.Receipt?
+    @ObservationIgnored private var pendingStop: (words: Ears.Receipt, since: Date, job: Task<Void, Never>?)?
     private var heard: String { receipt?.text ?? "" }
     @ObservationIgnored private var changedAt = Date()
     @ObservationIgnored private var tried = ""
@@ -537,15 +538,41 @@ import TerpCore
     }
 
 
+    private var interruptible: Bool { !pen && !dictating && phase != .holding && (busy || trying || pilot.rolling) }
+    private var possibleEcho: String? { speaking || Date() < deaf ? spokenText : nil }
+
+    /// “Can you stop” can still become “Can you stop the timer?”. These
+    /// candidates never enter the command queue, including during playback.
+    private func settleStop(at now: Date, quiet: TimeInterval) {
+        guard let pending = pendingStop else { return }
+        guard open, !muted, !locked, interruptible, job == pending.job, pending.words === ears.latest else {
+            pendingStop = nil
+            return
+        }
+        let unchanged = now.timeIntervalSince(pending.since)
+        guard !ears.transcribing, unchanged >= 0.75, quiet >= 0.65 || unchanged >= 4 else { return }
+        pendingStop = nil
+        guard tongue.isStopRequest(pending.words.text, hearing: possibleEcho), ears.accept(pending.words) else { return }
+        stop()
+    }
+
     private func hear(_ current: Ears.Receipt) {
         guard open, !muted, current === ears.latest else { return }
         let text = current.text
+        let prior = pendingStop
+        pendingStop = nil
+        if interruptible, !tongue.isStop(text), tongue.isStopRequest(text, hearing: possibleEcho) {
+            var since = Date()
+            if let prior, prior.words.text == text, prior.words.age == current.age, prior.job == job { since = prior.since }
+            pendingStop = (current, since, job)
+            receipt = nil; tried = ""
+            return
+        }
         if speaking || Date() < deaf {              // it may be hearing itself. Only "stop" gets through
             if pen { return }                      // a partial "stop" can still become dictated prose
-            let request = phase != .holding && !dictating && (busy || trying || pilot.rolling) && tongue.isStopRequest(text, hearing: spokenText)
             if tongue.isOpen(text) {                // "para": the end of it, or the beginning of what the voice itself is saying?
                 Task { try? await Task.sleep(for: .milliseconds(400)); if self.speaking, self.ears.accept(current) { self.stop() } }
-            } else if tongue.isStop(text) || request, ears.accept(current) { stop() }
+            } else if tongue.isStop(text), ears.accept(current) { stop() }
             return
         }
         // A final result can move the end of the audio without changing
@@ -558,8 +585,7 @@ import TerpCore
         // Only the settled words at release can stop a held dictation.
         if pen { return }
         // "Stop" never waits for a pause.
-        let stopping = (phase == .holding || dictating) ? tongue.isStop(text) : tongue.isStopRequest(text, hearing: speaking || Date() < deaf ? spokenText : "")
-        if !tongue.isOpen(text), stopping && (busy || trying || pilot.rolling) || pilot.rolling && tongue.isEnough(text), ears.accept(current) { stop() }
+        if !tongue.isOpen(text), tongue.isStop(text) && (busy || trying || pilot.rolling) || pilot.rolling && tongue.isEnough(text), ears.accept(current) { stop() }
     }
 
     /// Most requests are about the window in front. A model on the user's own machine reads it while they speak: when the microphone opens, and again with the first word, because it may be another window by then.
@@ -578,6 +604,7 @@ import TerpCore
     }
 
     private func tick() {
+        if pendingStop != nil { settleStop(at: Date(), quiet: ears.levels.quietFor) }
         waker.look(want: prefs.wake && prefs.ready && permits.mic && !locked && !open && !opening, hush: speaking || Date() < deaf)
         if waker.called { shownAt = Date() }
         for a in services.due() { ring(a) }
@@ -682,7 +709,7 @@ import TerpCore
             if Words.endsDictation(known) { dictating = false; return tell("Dictation is off", aloud: false) }
             return write(t)
         }
-        if (busy || trying || pilot.rolling), tongue.isStopRequest(t, hearing: speaking || Date() < deaf ? spokenText : "") { return stop() }
+        if interruptible, tongue.isStopRequest(t, hearing: spoken ? possibleEcho : nil) { return stop() }
         if Words.isGoodbye(known) && open { voice.hush(); hangUp(); return }
         if Words.mode(known) != nil { beginning.clear() }
         if let speed = Words.voiceSpeed(known, current: prefs.voiceSpeed) {
@@ -1057,6 +1084,7 @@ import TerpCore
     func stop() { interrupt(cancelActions: true) }
 
     private func interrupt(cancelActions: Bool) {
+        pendingStop = nil
         for w in watches where (cancelActions ? w.canAct : w.presses) { remove(w) }
         for n in waiting { n.after?.drop() }
         late += Turns.lost(waiting); waiting = []; beginning.clear(); pilot.forgetOpenedApp(); instead = false; fixing = nil; chain = nil; dictating = false; written = [:]; book += 1; sheet += 1; receipt = nil; tried = ""; aiming = nil; if open { ears.cut() }
@@ -1348,6 +1376,11 @@ import TerpCore
     /// Listens without a microphone: `demoHear` brings the words instead. From there on everything is real.
     func demo() { prefs.ready = true; prefs.speaks = false; open = true; phase = .listening; ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } } }
     func demoHear(_ t: String) { ears.levels.pretend(); hear(ears.pretend(t)) }
+    func demoSettleStop(after delay: TimeInterval, quiet: TimeInterval = 1) {
+        if let pendingStop { settleStop(at: pendingStop.since.addingTimeInterval(delay), quiet: quiet) }
+    }
+    func demoPendingRevision(_ text: String) { _ = ears.pretend(text) }
+    func demoPlayback(_ text: String) { speaking = !text.isEmpty; spokenText = text }
     func demoCommit() { commit() }
     func demoTalkDown(at time: Double) { keyDown(at: time) }
     func demoTalkUp(at time: Double) { keyUp(at: time) }

@@ -54,12 +54,16 @@ public enum Words {
         .caseInsensitive
     )
     public static func isStop(_ text: String) -> Bool { stop.full(joined(text)) != nil }
+    // Keep apostrophes within contractions such as “that’ll” and “didn't”.
+    // Joining the words first would lose the distinction between a request and a quotation.
+    private static let quotedStop = Rule(#"["“”„‟«»‹›「」『』＂`]|(?<!\p{L})['‘’]|['‘’](?!\p{L})"#)
     /// A stop or a clear request to stop while a job is running. `spoken` is Terp's own speech, so its echo does not interrupt it.
     public static func isStopRequest(_ text: String, hearing spoken: String? = nil) -> Bool {
         let said = joined(text)
-        let old = stop.full(said) != nil
-        guard old || stopRequest.full(said) != nil || (!text.contains("?") && !text.contains("？") && stopStatement.full(said) != nil) else { return false }
-        if !old, let spoken, !spoken.isEmpty, joined(spoken).contains(said) { return false }
+        if stop.full(said) != nil { return true }
+        guard !quotedStop.has(text),
+              stopRequest.full(said) != nil || (!text.contains("?") && !text.contains("？") && stopStatement.full(said) != nil) else { return false }
+        if let spoken, !spoken.isEmpty, joined(spoken).contains(said) { return false }
         return true
     }
 

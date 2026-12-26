@@ -320,6 +320,12 @@ func temporary() -> Store { Store(folder: FileManager.default.temporaryDirectory
         #expect(!Words.isStop(t)); #expect(!Tongue.en.isStop(t)); #expect(Words.isStopRequest(t)); #expect(Tongue.en.isStopRequest(t))
     }
     @Test(arguments: ["Don't stop", "until I tell you to stop"]) func theseAreNotStops(_ t: String) { #expect(!Words.isStop(t) && !Words.isStopRequest(t)) }
+    @Test(arguments: ["“Can you stop?”", "\"Scrap that\"", "I said “stop”", "‘That’ll do’",
+                      "`I told you to stop`", "I said `stop`", "«Can you stop»", "「Scrap that」"])
+    func quotedRequestsAreNotInterruptions(_ t: String) {
+        #expect(!Words.isStopRequest(t))
+        #expect(!Tongue.en.isStopRequest(t))
+    }
     @Test func ownSpeechEchoIsNotAStopRequest() {
         #expect(!Words.isStopRequest("Can you stop", hearing: "I heard you say, Can you stop, before."))
         #expect(!Words.isStopRequest("Scrap that", hearing: "I will scrap that plan."))
