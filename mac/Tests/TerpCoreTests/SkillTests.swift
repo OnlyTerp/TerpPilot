@@ -201,6 +201,52 @@ private final class SkillMCPProbe: MCPHost, Sendable {
         #expect(!b.asked.isEmpty && approvals.all.isEmpty)
     }
 
+    @Test(arguments: [false, true]) func completedSiteSearchCanBeFollowedByOneApprovedRead(_ allow: Bool) async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let desk = Desk(Fake(form)), approvals = SkillApprovals()
+        let (p, b) = pilot(desk, [read, #"{"do":"answer","say":"Ready."}"#])
+        p.configureSkills(SkillIndex(directory: dir), destination: destination)
+        p.approve = { question in
+            #expect(GermanText.approvalIsSkill && GermanText.approvalRequiresClick)
+            approvals.add(question)
+            return allow
+        }
+        let goal = "Search YouTube for skills and read the calendar skill"
+        let partial = await p.run(goal, quick: true, direct: true)
+        #expect(partial == nil && desk.did.isEmpty && approvals.all.isEmpty && b.asked.isEmpty)
+        let out = await p.run(goal, direct: true)
+        #expect(desk.did == ["go https://www.youtube.com/results?search_query=skills"])
+        let question = try #require(Gate.skillQuestion(names: ["calendar"], destination: destination, contents: true))
+        #expect(approvals.all == [question])
+        #expect(out?.status == (allow ? .answer : .declined))
+        let expected = allow ? [false, true] : [false]
+        #expect(b.asked.map { $0.contains("PRIVATE_CALENDAR_BODY") } == expected)
+    }
+
+    @Test func queriesTitlesAndOtherGuidesCannotAuthorizeASkillStep() async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = SkillIndex(directory: dir)
+        let mixed = "Search YouTube for skills and read the calendar skill"
+        for (goal, step) in [
+            ("Search YouTube for how to read the calendar skill", read),
+            ("Search YouTube for “skills and read the calendar skill” and summarize it", read),
+            ("Search skills on YouTube and read the article “The calendar skill”", read),
+            ("Read the article “How to use the calendar skill”", read),
+            (mixed, search),
+            (mixed, #"{"do":"skill","name":"SkyLens"}"#)
+        ] {
+            let approvals = SkillApprovals()
+            let (p, b) = pilot(Desk(Fake(form)), [step, fail])
+            p.configureSkills(index, destination: destination)
+            p.approve = { approvals.add($0); return true }
+            _ = await p.run(goal, direct: true)
+            #expect(approvals.all.isEmpty, "\(goal)")
+            #expect(!b.asked.contains { $0.contains("PRIVATE_") || $0.contains("WindCard") })
+        }
+    }
+
     @Test func localSkillSearchCannotBecomeABrowserSearch() async throws {
         let screen = Fake(form), desk = Desk(screen)
         let (p, b) = pilot(desk, [#"{"do":"go","url":"https://example.com"}"#, fail])

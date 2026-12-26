@@ -195,6 +195,9 @@ public final class Pilot: @unchecked Sendable {
     // destination understood by the browser shortcut can take this route.
     private static let siteSearch = Rule(#"search (?:the )?skills?\b(?: .+)? on (\w+)|search (?:on )?(\w+) for skills?\b.*|(?:suche|such) (?:skills|fähigkeiten|fahigkeiten)\b(?: .+)? (?:auf|bei) (\w+)"#)
     private enum SkillSearch { case local, site }
+    private static let searchCommand = Rule(#"^(?:search|look up|google|suche|such)\b"#)
+    private static let quotedTitle = Rule(#"["“”„][^"“”„]*["“”„]|(?<!\w)['‘][^'’]*['’](?!\w)"#)
+    private static let namedGuide = Rule(#"(?:please )?(?:read|use) (?:(?:the|my) )?(?:(?:local|installed) )?([\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*) skill(?: please)?[.!?]?"#, .caseInsensitive)
     private static func skillSearch(_ goal: String, parts: [String]) -> SkillSearch? {
         var site = false
         // A following instruction isn't part of the destination. An explicit
@@ -2162,9 +2165,16 @@ public final class Pilot: @unchecked Sendable {
         defer { shownText = [:] }
         usedModel = true
         emit(.thinking)
-        let search = Self.skillSearch(goal, parts: tongue.parts(goal))
-        let mayUseSkill = search != .site && version != nil && previous == nil && fix == nil && !guest && after == nil && !tongue.isLater(goal)
-            && !Set(Words.clean(goal)).isDisjoint(with: ["skill", "skills", "fähigkeit", "fähigkeiten", "fahigkeit", "fahigkeiten"])
+        let parts = tongue.parts(goal), search = Self.skillSearch(goal, parts: parts)
+        // The query and its quoted titles aren't permission to open guides. Only
+        // a separate named read remaining after a completed web search qualifies.
+        func searchesWeb(_ part: String) -> Bool { Self.searchCommand.has(Reflexes.civil(part)) }
+        let web = search == .site || (search != .local && parts.contains(where: searchesWeb))
+        let readAfterSearch = web && already.contains(where: searchesWeb)
+            ? parts.dropFirst(already.count).first.flatMap { Self.namedGuide.full($0.trimmingCharacters(in: .whitespacesAndNewlines))?[1] } : nil
+        let explicitSkill = web ? readAfterSearch != nil : !Set(Words.clean(Self.quotedTitle.replace(goal, " ")))
+            .isDisjoint(with: ["skill", "skills", "fähigkeit", "fähigkeiten", "fahigkeit", "fahigkeiten"])
+        let mayUseSkill = explicitSkill && version != nil && previous == nil && fix == nil && !guest && after == nil && !tongue.isLater(goal)
         let requestedSession = mayUseSkill ? lock.withLock { skills } : nil
         var disclosure: GuideTransfer?
         defer { lock.withLock { sharingSkills = false } }
@@ -2287,6 +2297,9 @@ public final class Pilot: @unchecked Sendable {
                     else if Self.hosted.contains(step.act) {
                         if step.act == "mcp" || step.act == "skill" {
                             if step.act == "skill" {
+                                if let name = readAfterSearch, step.string("name")?.caseInsensitiveCompare(name) != .orderedSame {
+                                    throw Trouble("Only the separately requested local skill may be read.")
+                                }
                                 disclosure = try await callSkill(step, session: skillSession)
                             } else {
                                 let result = try await callMCP(step, offered: offered)
