@@ -217,6 +217,8 @@ p = show(Pane(box(), "✳ Shop", on=claude)); act.meanwhile = [ask]
 fails("dropped", "tell", text="also add a test"); check("a question that came while he thought: nothing typed", not p.keys, p.keys)
 p = show(Pane(box(), "✳ Shop", on=claude)); act.meanwhile = [lambda p: None, ask]
 fails("dropped", "tell", text="also add a test"); check("a question that came before Enter: no Enter", p.keys == ["also add a test"], p.keys)
+p = show(Pane(box(), "✳ Shop", on=claude)); act.meanwhile = [lambda p: None, lambda p: setattr(p, "body", p.body.replace("test▓", "te▓st"))]
+fails("dropped", "tell", text="also add a test"); check("same words, cursor moved while waiting: no Enter", p.keys == ["also add a test"] and len(host.asked) == 2, p.keys)
 p = show(Pane(box(), "✳ Shop", on=lambda p, step: ask(p)))
 fails("did not press Enter", "tell", text="also add a test"); check("a question right after typing: no Enter", p.keys == ["also add a test"], p.keys)
 p = show(Pane(box(), "✳ Shop", on=lambda p, step: setattr(p, "body", box("half of it"))))
@@ -226,6 +228,7 @@ fails("still stand in the box", "tell", text="also add a test")
 p = show(Pane(box("his own words"), "✳ Shop", on=claude)); fails("typed in the box of Claude Code already", "tell", text="also add a test"); check("his draft stays", not p.keys)
 p = show(Pane(box().replace("▓", "") + "\n▓", "✳ Shop", on=claude)); fails("cursor is not in the box", "tell", text="also add a test"); check("no guard, no typing", not p.keys)
 p = show(gold("codex_working")); fails("would not hold", "tell", text="also add a test"); fails("Press Escape there yourself", "stop"); check("no question whose yes cannot count", not host.asked)
+check("a running clock split by the cursor still counts", scr.ticks(Shown("• Working (3", "s • esc to interrupt)").sign()))
 p = show(Pane(GOLD["claude_working"][1], "⠂ Shop", on=claude)); got = do("tell", text="also add a test")
 check("while it works", "taken up" in got or "takes that up" in got, got)
 long = "please add a test for the expired session and one for a user who has two tabs open at once and logs out in one of them"
