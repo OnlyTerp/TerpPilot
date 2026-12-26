@@ -105,7 +105,7 @@ def resets():
     s = begin(False)
     reset = dt.datetime(2026, 12, 25, 15).timestamp()
     with patch.object(fallback, "time", wraps=time) as clock:
-        for offset, delay in ((-60, 0), (0, 0), (120, 0), (-1, 2)):
+        for offset, delay in ((-60, 0), (-60, 30), (0, 0), (120, 0), (120, 60), (-1, 2)):
             clock.time.return_value = reset + offset
             questions = []
             def decline(what, item, **kw):
@@ -120,6 +120,9 @@ def resets():
             check("only a future reset is announced", questions and ("3:00 PM" in questions[0]) == (offset < 0), questions)
             quiet = reset if offset + delay < 0 else clock.time() + fallback.QUIET
             check("a real reset ends the refusal, a stale one gets a quiet period", spare.quiet.get("claude") == quiet, spare.quiet)
+            clock.time.return_value = quiet - 1
+            spare.offer(RuntimeError(LIMIT))
+            check("reading the card does not spend the quiet period", len(questions) == 1, questions)
             clock.time.return_value = quiet + 1
             spare.offer(RuntimeError(LIMIT))
             check("a new limit can be offered after that", len(questions) == 2, questions)
