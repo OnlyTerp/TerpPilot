@@ -227,6 +227,8 @@ private struct Paper {
     @Test func askedOnceMore() async {
         let (o, s, b, _) = await go(Self.mail, "Shorter.", [Self.bad, Self.good]); #expect(o?.status == .done && s.selection == Self.good && b.asked.count == 2 && b.asked[1].contains("4:30"))
         let (n, t, c, _) = await go(Self.mail, "Shorter.", [Self.bad, Self.bad]); #expect(n?.status == .fail && t.selection == Self.mail && c.asked.count == 2 && n?.say.contains("4:30") == true)
+        #expect(o?.modelCalls == b.asked.count && o?.plannerCalls == 0)
+        #expect(n?.modelCalls == c.asked.count && n?.plannerCalls == 0)
     }
     @Test func leftAlone() async {
         #expect(await go(Self.mail, "Make it purple.", ["CANNOT"]).1.selection == Self.mail)
