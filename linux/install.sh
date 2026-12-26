@@ -2,16 +2,20 @@
 # Sets TerpPilot up for the person who runs it. Running it again repairs or changes a setup, and goes on where a cut-off one stopped.
 #
 #   ./install.sh                                              asks what you want
+#   ./install.sh --brain none --voice none                    short commands only, by typing
 #   ./install.sh --brain claude --yes                         your Claude plan, no questions
+#   ./install.sh --brain chatgpt --voice none                 use Codex, keep typing
 #   ./install.sh --brain local --yes                          nothing leaves this PC. Finds Ollama, LM Studio, llama.cpp or vLLM by itself
 #   ./install.sh --brain local --address http://127.0.0.1:8080/v1 --model MODEL --yes
 #   ./install.sh --brain api --address https://openrouter.ai/api/v1 --key OPENROUTER_API_KEY --model vendor/model --yes
 #
-#   --brain WHAT    claude, chatgpt, api, local or none (short commands only)
+#   --brain WHAT    claude, chatgpt, api, local or none (short commands only). On a rerun the default is to keep your choice.
 #   --voice WHAT    local (speech becomes text on this PC) or none (typing)
+#   --model NAME    choose --brain explicitly when specifying a model, address, key or maker
 #   --key NAME      the NAME of the environment variable that holds your key, never the key itself
 #   --maker WHAT    openai or anthropic: whose way of talking the address understands
 #   --yes           no questions: also installs the missing system packages, for which sudo may want your password
+#                   First setup defaults to Claude Code, then Codex, then none. A saved choice of none keeps planning off.
 #   --keep          leaves your settings as they are
 #   --autostart     starts TerpPilot when you sign in
 #   --uinput        lets your user make a keyboard and a mouse of its own. Only for desktops where nothing else works. It says what that means and asks
@@ -73,13 +77,15 @@ why() {                                         # what usually stands behind a f
         *CERTIFICATE_VERIFY*|*SSLError*) echo 'Something on the way opens the encrypted connection, often a company network. Try another network, or ask whoever manages this PC.' ;;
         *'HASHES'*|*'hashes'*) echo 'What arrived is not what was published. Run this again, and if it stays like this, please tell us: https://github.com/OnlyTerp/TerpPilot/issues' ;;
         *NewConnectionError*|*'Name or service not known'*|*'timed out'*|*'Temporary failure'*|*ConnectionReset*) echo 'The download did not get through. Check the internet connection and run this again: what is here already stays.' ;;
-        *'No matching distribution'*|*'from versions: none'*) echo 'There is no ready-made package for this Python or this processor yet.' ;;
+        *'No matching distribution'*|*'from versions: none'*) echo "pip found no compatible speech package for $("$py" -V) on $(uname -m). Check the Python version and Linux libraries in linux/README.md." ;;
         *) echo 'The lines above say why. Run this again once that is solved: what is here already stays.' ;;
     esac
 }
 
 need() { [[ $# -ge 2 && -n $2 ]] || stop "$1 needs a word after it. ./install.sh --help shows them all"; }
+brain_option=''
 while (($#)); do
+    case ${1%%=*} in --model|--address|--key|--maker) brain_option=${1%%=*} ;; esac
     case $1 in
         --brain|--voice|--model|--address|--key|--maker) need "$@"; printf -v "${1#--}" '%s' "$2"; shift ;;
         --brain=*|--voice=*|--model=*|--address=*|--key=*|--maker=*) x=${1%%=*}; printf -v "${x#--}" '%s' "${1#*=}" ;;
@@ -98,8 +104,9 @@ done
 in_list() { local x=$1 y; shift; for y in "$@"; do [[ $x == "$y" ]] && return 0; done; return 1; }
 in_list "$brain" '' claude chatgpt api local none || stop "--brain is claude, chatgpt, api, local or none, not $brain"
 in_list "$voice" '' local none || stop "--voice is local or none, not $voice. ChatGPT's live voice is only in the Windows version so far"
-in_list "$maker" '' openai anthropic || stop "--maker is openai or anthropic, not $maker"
+in_list "$maker" '' openai anthropic || stop '--maker is openai or anthropic'
 [[ -z $key || $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ && ! $key =~ ^(sk|pk|gsk|hf)_?[A-Za-z0-9_]{16,}$ ]] || stop '--key wants the name of an environment variable, such as OPENROUTER_API_KEY. Never put the key itself there'
+[[ -z $brain_option || -n $brain ]] || stop "$brain_option needs an explicit --brain choice. Use --brain local for Ollama, --brain api for a service with a key, or --brain chatgpt or claude for a plan."
 
 # ---- which Linux ----
 [[ $(uname -s) == Linux ]] || stop 'This is TerpPilot for Linux. For a Mac see mac/README.md, for Windows README.md.'
@@ -179,15 +186,40 @@ there() {                                       # is what a row brings here alre
 }
 
 # ---- what to run on. First, so that all questions come before the long wait ----
+have_cli() {
+    # Same places as terp/brains/program.py:find, before Python is necessarily available.
+    local found dir
+    found=$(type -P "$1")
+    [[ -f $found && -x $found ]] && return 0
+    for dir in "$HOME"/{.local/bin,.claude/local,.npm-global/bin,.bun/bin,.volta/bin,.local/share/pnpm,bin} \
+               "$sys"/{usr/local/bin,usr/bin,bin,snap/bin,home/linuxbrew/.linuxbrew/bin} "$HOME"/.nvm/versions/node/v*/bin; do
+        [[ -f $dir/$1 && -x $dir/$1 ]] && return 0
+    done
+    return 1
+}
 settings() { "$venv/bin/python" -I -m terp.doctor "$@"; }
 if ((!keep)); then
     if [[ -z $brain ]]; then
         say 'What should do the thinking?'
         note 'Short commands need nothing. For whole jobs, the text of the window in front goes to what you choose.'
-        default=none; have codex && default=chatgpt; have claude && default=claude
-        choose "$default" 'claude|your Claude plan, through Claude Code' 'chatgpt|your ChatGPT plan, through Codex' 'local|a model on this PC or in your network: Ollama, LM Studio, llama.cpp, vLLM' \
-            'api|a service with a key, paid per use' 'none|nothing: only short commands, such as "open Firefox" and "click Save"'
-        brain=$answer
+        saved=$config/terppilot/settings.json
+        [[ -z ${TERPPILOT_HOME:-} ]] || saved=$TERPPILOT_HOME/config/settings.json
+        if [[ -e $saved || -L $saved ]]; then
+            default=unchanged                    # a saved server, for example, is not one of the menu words
+        else
+            default=none; have_cli codex && default=chatgpt; have_cli claude && default=claude
+        fi
+        if [[ $default == unchanged && -n $voice ]]; then
+            note 'Leaving the brain setting unchanged. Use --brain none for short commands only.'
+        else
+            choose "$default" 'claude|your Claude plan, through Claude Code' 'chatgpt|your ChatGPT plan, through Codex' 'local|a model on this PC or in your network: Ollama, LM Studio, llama.cpp, vLLM' \
+                'api|a service with a key, paid per use' 'none|nothing: only short commands, such as "open Firefox" and "click Save"'
+            [[ $answer == unchanged ]] || brain=$answer
+        fi
+    fi
+    if [[ $brain == none ]]; then
+        note 'Short commands only. Installing a CLI later leaves planning off. To enable it, choose a model in Settings under Brain.'
+        note 'To keep typing, run ./install.sh --brain claude --voice none or ./install.sh --brain chatgpt --voice none.'
     fi
     if [[ -z $voice ]]; then
         say 'How do you want to talk to it?'
@@ -329,14 +361,17 @@ pathlib.Path(sysconfig.get_path("purelib"), "terppilot.pth").write_text(sys.argv
 PY
 fi
 need_file=$here/requirements.txt
+speech_ready=0
 if [[ $voice != none ]] && grep -q '^[a-zA-Z]' "$need_file"; then
     say 'Python packages for speech, from pypi.org, checked against the list in this folder'
-    if ((dry)); then note "It would run: $venv/bin/python -I -m pip install --require-hashes -r $need_file"
+    if ((dry)); then note "It would run: $venv/bin/python -I -m pip install --only-binary :all: --require-hashes -r $need_file"
     else
-        if log=$(PIP_DISABLE_PIP_VERSION_CHECK=1 "$venv/bin/python" -I -m pip install --progress-bar off --only-binary :all: --require-hashes -r "$need_file" 2>&1); then note 'done'
+        if log=$(PIP_DISABLE_PIP_VERSION_CHECK=1 "$venv/bin/python" -I -m pip install --progress-bar off --only-binary :all: --require-hashes -r "$need_file" 2>&1); then
+            speech_ready=1
+            note 'done'
         else
             grep -i error <<<"$log" | tail -n 6 | while IFS= read -r x; do note "$x"; done
-            warn "$(why "$log")"; note 'It goes on without them: typing works, and speech does once ./install.sh --keep gets them.'
+            warn "$(why "$log")"; note 'Skipping the speech model downloads. You can type instead. Run ./install.sh --keep to retry later.'
         fi
     fi
 fi
@@ -352,7 +387,7 @@ official() {                                    # somebody else's own installer:
     hash -r; PATH=$PATH:$HOME/.local/bin
 }
 plan() {                                        # program, name, its installer, the maker's page
-    have "$1" || [[ -x $HOME/.local/bin/$1 ]] && return
+    have_cli "$1" && return
     say "$2: your plan is reached through it"
     if ((dry)); then note "It would offer the maker's own installer, $3"; return; fi
     if ! have curl; then note "It is not here. The maker's page says how to get it: $4"; return; fi
@@ -368,10 +403,10 @@ esac
 if ((!keep)); then
     say 'Settings'
     more=(--set "brain=$brain" "voice=$voice" "model=$model" "address=$address" "key=$key" "maker=$maker")
-    if ((dry)); then note "It would save: brain $brain, voice $voice${model:+, model $model}${address:+, at $address}${key:+, key from the variable $key}"
+    if ((dry)); then note "It would save: brain ${brain:-unchanged}, voice $voice${model:+, model $model}${address:+, supplied address}${key:+, key from the environment}"
     else settings "${more[@]}" || stop 'Your settings were not changed. Do what stands above, then run this again: it goes on from here.'; fi
 fi
-if ((!dry)) && [[ $voice != none ]]; then
+if ((speech_ready)); then
     get=$(settings --speech list) || get=''
     if [[ -n $get ]]; then
         say 'Speech models, from the releases of sherpa-onnx on GitHub'
@@ -488,7 +523,7 @@ say 'Health check'
 settings; ok=$?                                 # 0 all there, 2 only a sign-in is missing
 echo
 case $ok in
-    0) printf '  %sReady. Start it from the menu, or with: terppilot. Then press Ctrl+Alt+L and talk.%s\n' "$green" "$plain" ;;
+    0) printf '  %sReady. Start it from the menu or run terppilot. You can type your first request in the window.%s\n' "$green" "$plain" ;;
     2) printf '  %sReady, except for signing in. Start it from the menu and click Sign in.%s\n' "$green" "$plain" ;;
     *) printf '  %sAlmost. Do what stands behind FIX above. This can be repeated as often as you like.%s\n  Stuck? This makes a short report without private things: terppilot doctor --report\n' "$amber" "$plain" ;;
 esac
