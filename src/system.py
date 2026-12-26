@@ -51,6 +51,7 @@ from pc import Declined, Trouble, patient
 u, k, g, dwm, shell = c.WinDLL("user32"), c.WinDLL("kernel32"), c.WinDLL("gdi32"), c.WinDLL("dwmapi"), c.WinDLL("shell32")
 H, I, P = w.HWND, c.c_int, c.c_void_p
 for f, args, back in ((k.GlobalAlloc, [w.UINT, c.c_size_t], P), (k.GlobalLock, [P], P), (k.GlobalUnlock, [P], w.BOOL), (k.GlobalSize, [P], c.c_size_t), (k.OpenProcess, [w.DWORD, w.BOOL, w.DWORD], P), (k.CloseHandle, [P], w.BOOL),
+                      (k.DuplicateHandle, [P, P, P, c.POINTER(P), w.DWORD, w.BOOL, w.DWORD], w.BOOL),
                       (k.CreateFileW, [w.LPCWSTR, w.DWORD, w.DWORD, P, w.DWORD, w.DWORD, P], P),
                       (k.GetFileInformationByHandleEx, [P, I, P, w.DWORD], w.BOOL),
                       (k.SetFileInformationByHandle, [P, I, P, w.DWORD], w.BOOL),
@@ -1004,10 +1005,24 @@ pc.k.CopyFileExW.argtypes, pc.k.CopyFileExW.restype = [w.LPCWSTR, w.LPCWSTR, PRO
 
 def poured(a, b, stopped):
     """One file, copied by Windows: with its dates and with what hangs on it, such as the mark that it came from the internet. Never over one that is there. stopped is asked all the time."""
-    if stopped() or not pc.k.CopyFileExW(a, b, PROGRESS(lambda *_: bool(stopped())), None, None, 1):         # 1: only if there is none yet
-        why = 1235 if stopped() else c.get_last_error()
-        raise Trouble("stopped; the original is untouched") if why == 1235 else Trouble("there is not enough room for it there") if why in (39, 112) else c.WinError(why)
-    return b
+    held = P()
+    def progress(total, done, size, through, stream, why, source, dest, data):
+        if stopped():
+            return 1
+        if dest and not held.value:
+            # Keep the very file Windows is writing. Reopening b after the copy
+            # could give us a sync client's replacement instead.
+            k.DuplicateHandle(P(-1), dest, P(-1), c.byref(held), 0, False, 2)
+        return 0
+    try:
+        if stopped() or not pc.k.CopyFileExW(a, b, PROGRESS(progress), None, None, 1):    # fail if the name is taken
+            why = 1235 if stopped() else c.get_last_error()
+            raise Trouble("stopped; the original is untouched") if why == 1235 else Trouble("there is not enough room for it there") if why in (39, 112) else c.WinError(why)
+        # CopyFileEx finishes the timestamps after its last progress callback.
+        return copy_stamp(held) if held.value else None
+    finally:
+        if held.value:
+            k.CloseHandle(held)
 
 
 def copy_stamp(h):
@@ -1025,9 +1040,9 @@ def copy_stamp(h):
 
 
 @contextlib.contextmanager
-def copy_handle(path, removing=False):
+def copy_handle(path, removing=False, stable=False):
     # Open a reparse point itself. Deny writes and renames during the final check.
-    h = k.CreateFileW(path, 0x10080 if removing else 0x81, 1 if removing else 3, None, 3, 0x02200000, None)
+    h = k.CreateFileW(path, 0x10080 if removing else 0x81, 1 if removing or stable else 3, None, 3, 0x02200000, None)
     try:
         yield h if h != P(-1).value else None
     finally:
@@ -1081,8 +1096,6 @@ def copy_folder(source, dest, bring, stopped, created, evidence):
                         walk(x, y)
                     else:
                         bring(x, y)
-                        with copy_handle(y) as h:
-                            created[y] = copy_stamp(h) if h else None
                 except shutil.Error:
                     raise
                 except OSError as e:
@@ -1102,12 +1115,23 @@ def cleared(folder):
     return not os.path.lexists(folder)
 
 
-def unmade(path):
-    """Takes away a copy that was made a moment ago: a scanner may be looking at it, and it can be write-protected like the first one. Is it gone?"""
-    with contextlib.suppress(OSError):
-        os.chmod(path, stat.S_IWRITE)
-        patient(lambda: os.remove(path), .6)
-    return not os.path.lexists(path)
+def copy_identity(path):
+    with copy_handle(path) as h:
+        return copy_stamp(h) if h else None
+
+
+def finish_move(a, b, original, receipt, stopped):
+    """Do not sacrifice a newer original, or rely on a destination another app can still replace."""
+    with copy_handle(b, stable=True) as target:
+        if not receipt or not target or copy_stamp(target) != receipt:
+            raise Trouble("I could not verify the copy, so I left the original where it is")
+        if not original or copy_identity(a) != original:
+            raise Trouble("the original changed during the move, so I left both files")
+        if not stopped():
+            return left_behind(a)
+    # Close the deny-delete handle before cleaning up our cancelled copy.
+    undo_partial({b: receipt})
+    raise Trouble("stopped; the original is untouched")
 
 
 def left_behind(path):
@@ -2376,11 +2400,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         stopped = stopped or (lambda: self.halt)
         evidence, created = {}, {}
 
+        def transfer(x, y, stop):
+            created[y] = poured(x, y, stop)
+
         def bring(x, y):
-            if move or new is None:
-                return poured(x, y, stopped)
-            evidence[y] = undo.copied_file(x, y, poured, stopped) or ()
-            return y
+            evidence[y] = undo.copied_file(x, y, transfer, stopped) or ()
+            if not created[y]:
+                evidence[y] = ()              # no verified handle, no future deletion
+            elif copy_identity(y) != created[y]:
+                raise Trouble("stopped; the destination changed during the copy")
 
         real, ours = lambda p: os.path.normcase(os.path.realpath(p)), False
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
@@ -2416,6 +2444,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if folder:
                     copy_folder(a, b, bring, stopped, created, evidence)
                 else:
+                    original = copy_identity(a) if move else None
                     bring(a, b)
         except (OSError, Trouble) as e:
             # An empty log means we never created the destination. A new item from another app stays.
@@ -2430,20 +2459,23 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}"
             raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
         if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
-            unmade(b)
+            if os.path.exists(a):
+                undo_partial(created)
             raise Trouble("it did not arrive as it should, so I left the old one where it is" if move else "it did not arrive as it should")
         if not os.path.exists(b) or move and not far and not same and os.path.exists(a):
             raise Trouble("it did not arrive as it should")
         if move and far:
             if folder:
-                undo.made(self.host, b, "the copy")
+                undo.made(self.host, b, "the copy", was={b: evidence})
                 raise Trouble("I copied the folder to the other drive and left the old one where it is")
             try:
-                left_behind(a)
+                finish_move(a, b, original, created[b], stopped)
             except OSError:
-                if (home or getattr(undo.past(self.host), "busy", False)) and os.path.exists(a) and unmade(b):       # a second one there would stop the next try. Never when the first cannot be seen any more, as on a stick that was pulled out
-                    raise Trouble("another program has that file open")
-                undo.made(self.host, b, "the copy")
+                if (home or getattr(undo.past(self.host), "busy", False)) and os.path.exists(a):
+                    undo_partial(created)
+                    if not os.path.lexists(b):
+                        raise Trouble("another program has that file open")
+                undo.made(self.host, b, "the copy", was={b: evidence})
                 raise Trouble(f"I copied {os.path.basename(a)}, but the old one is still there: another program has it open")
         if move:
             self.found, self.every = ([b if x == a else x for x in y] for y in (self.found, self.whole()))
@@ -2452,7 +2484,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         elif new is not None:
             new[b] = evidence
         else:
-            undo.made(self.host, b, "the copy")
+            undo.made(self.host, b, "the copy", was={b: evidence})
         self.files.dirty |= {os.path.dirname(a), os.path.dirname(b)}
 
     def show(self, path):

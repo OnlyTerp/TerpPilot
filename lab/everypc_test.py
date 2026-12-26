@@ -93,7 +93,7 @@ check("Windows does not tell what it can: tried all the same", lambda: sleeps(te
 def other_drive(a, b): raise OSError(errno.EXDEV, "The system cannot move the file to a different disk drive")
 def carried(a, b, **more):
     did = []; s = mine(**more); a.write_bytes(b"x" * 500)
-    with instead((system.os, "rename", other_drive), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): s.carry(str(a), str(b), True, did)
+    with instead((system.os, "rename", other_drive)): s.carry(str(a), str(b), True, did)
     return did
 check("Documents is a link to another drive: a file is moved there all the same", lambda: carried(A / "lease.pdf", B / "lease.pdf") == [["move", str(A / "lease.pdf"), str(B / "lease.pdf")]] and (B / "lease.pdf").stat().st_size == 500 and not (A / "lease.pdf").exists())
 def held():
@@ -111,8 +111,8 @@ def shielded():
         if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
         return real(p, *k)
     a.write_bytes(b"x" * 500)
-    def copy(x, y, stopped): os.chmod(x, stat.S_IREAD); shutil.copy(x, y)
-    with instead((system.os, "remove", remove), (system.os, "rename", other_drive), (system, "poured", copy)): mine().carry(str(a), str(b), True, [])
+    os.chmod(a, stat.S_IREAD)
+    with instead((system.os, "remove", remove), (system.os, "rename", other_drive)): mine().carry(str(a), str(b), True, [])
     return b.exists() and not a.exists() and not os.stat(b).st_mode & stat.S_IWRITE
 check("a write-protected file moves to another drive too, and stays write-protected", shielded)
 
@@ -129,7 +129,7 @@ def gone_home(why="held", readonly=False, by="book"):
     def rename(x, y):
         if str(x) != str(y): other_drive(x, y)
     s = mine(host=Fake(said="undo that", hands=None, approve=lambda *a: True, terppilot=Fake(past=undo.Past())), save=lambda: None); s.host.addons = {}
-    with instead((system.os, "remove", remove), (system.os, "rename", rename), (system, "poured", lambda x, y, stopped: shutil.copy(x, y))):
+    with instead((system.os, "remove", remove), (system.os, "rename", rename)):
         if by == "book": lost = s.returned(dict(id=1, at=0, what="moved", made=[], did=[["move", str(a), str(b)]]))[0]
         else:
             undo.files(s.host, [(a, b)], "a.pdf")
@@ -144,11 +144,35 @@ check("  somebody took the first one away meanwhile: the copy is all there is, a
 def grows(far):
     """A log that a program goes on writing to while it is moved."""
     a, b, real = A / "app.log", B / "app.log", os.rename; b.exists() and b.unlink(); a.write_bytes(b"x" * 50); did = []
-    def more(x, y, *k): b.write_bytes(a.read_bytes() + b"more"); return b
+    pour = system.poured
+    def more(x, y, stopped):
+        a.write_bytes(a.read_bytes() + b"more")
+        return pour(x, y, stopped)
     def rename(x, y): other_drive(x, y) if far else real(x, y); b.write_bytes(b.read_bytes() + b"more")
     with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
 check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
 check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
+def contested_move(change):
+    root = Path(tempfile.mkdtemp(dir=HOME))
+    a, b = root / "old.txt", root / "new.txt"
+    a.write_bytes(b"mine")
+    pour, s, did = system.poured, mine(), []
+    def interrupt(x, y, stopped):
+        stamp = pour(x, y, stopped)
+        if change == "missing": return None
+        if change == "stop": s.halt = True
+        if change == "source": a.write_bytes(b"edit")
+        return stamp
+    with instead((system.os, "rename", other_drive), (system, "poured", interrupt)):
+        report = said(lambda: s.carry(str(a), str(b), True, did))
+    if did or report == "it did not refuse": return False
+    if change == "missing": return a.read_bytes() == b"mine" and b.read_bytes() == b"mine"
+    if change == "source": return a.read_bytes() == b"edit"
+    return a.read_bytes() == b"mine" and not b.exists()
+check("another drive without a copy receipt keeps the original", lambda: contested_move("missing"))
+check("an edit to the original before the move finishes stays", lambda: contested_move("source"))
+check("Stop before removing the original cancels a move across drives", lambda: contested_move("stop"))
+
 def contested_folder():
     a, b = A / "Album", B / "Album"
     a.mkdir()
@@ -176,7 +200,16 @@ def partial_folder(how):
     def interrupt(x, y, stopped):
         if not first:
             first.append(Path(y))
-            return pour(x, y, stopped)
+            done = pour(x, y, stopped)
+            if how == "unverified":
+                s.halt = True
+                return None
+            if how == "early":
+                arrival = B / "immediate"
+                arrival.write_bytes(b"kept")
+                os.replace(arrival, y)
+                s.halt = True
+            return done
         if how == "incoming":
             (b / "cover.jpg").write_bytes(b"new")
         if how == "replaced":
@@ -197,17 +230,21 @@ def partial_folder(how):
         return False
     if how == "incoming":
         return (b / "cover.jpg").read_bytes() == b"new" and not first[0].exists()
-    if how in ("replaced", "edited"):
+    if how == "unverified":
+        return first[0].read_bytes() == b"mine"
+    if how in ("replaced", "edited", "early"):
         return first[0].read_bytes() == b"kept"
     return not b.exists()
 check("a half copy loses only its own files, not a new arrival", lambda: partial_folder("incoming"))
+check("no receipt from the Windows copy handle means no deletion", lambda: partial_folder("unverified"))
+check("a sync replacement before the copy helper returns stays", lambda: partial_folder("early"))
 check("an identically dated replacement in a half copy stays", lambda: partial_folder("replaced"))
 check("an edit in place with a restored date in a half copy stays", lambda: partial_folder("edited"))
 check("a half copy with a read-only file can still be removed", lambda: partial_folder("readonly"))
 
 def folder_far():
     a, b = HOME / "Tax", HOME / "far Tax"; a.mkdir(); (a / "x.pdf").write_text("x"); s = mine()
-    with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): t = said(lambda: s.carry(str(a), str(b), True, []))
+    with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None)): t = said(lambda: s.carry(str(a), str(b), True, []))
     return "copied the folder" in t and [d.said for d in s.host.terppilot.past.done]
 check("a folder is copied to another drive and stays here as well: undo that is about this copy, and not about something older", lambda: folder_far() == ["Put the copy in the Recycle Bin."])
 
