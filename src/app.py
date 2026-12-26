@@ -1295,7 +1295,8 @@ class Session:
         if "hold" in (ask, words.mode(text)) and (thinks := door.ask(self.host, "quiz", "waits", text)) is not None:
             return thinks                   # a test waits for his answer: "give me a second" is for the question then
         for_ = reflex.quiet_for(text) if ask == "hush" else None
-        if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_):
+        changed = ask == self.mode == "hush" and self.quiet_till and re.fullmatch(rf" {silent.LASTS}(?: please| thanks| thank you)?", words.HUSH.sub("", " ".join(words.clean(tongue.en(text)))))
+        if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_ or changed):
             why = ask == "dictate" and (self.no_ears() or self.dictate(first=words.behind(text)))
             if why:
                 self.speak(tongue.say(why) + ".")
