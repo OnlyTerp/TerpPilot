@@ -5,6 +5,7 @@ brain. What came up is passed on word for word; what it means is for the brain t
 """
 import re
 import time
+import unicodedata
 from urllib.parse import unquote, urlsplit
 
 import effects
@@ -14,12 +15,13 @@ import words
 
 # Words that say no, in what came up after a press. A wrong guess costs one more question, never a wrong step, so it may be generous.
 WRONG = re.compile(r"\b(?:errors?|invalid|incorrect|wrong|fail(?:ed|ure|s)?|denied|expired|rejected|declined|unavailable|unable to|required|mandatory|missing|cannot|"
-                   r"(?:can|could|did|does|do|is|was|were|has|have|must|may|should)(?:n[’']t| not)|not (?:yet |been )?(?:\w+ed|sent|found|possible|valid|a valid)|"
+                   r"(?:ca|wo)n[’']t|(?:can|could|did|does|do|is|was|were|has|have|must|may|should)(?:n[’']t| not)|not (?:yet |been )?(?:\w+ed|sent|found|possible|valid|a valid)|"
                    r"too (?:long|short|large|big|small|many|few|weak)|already (?:taken|exists?|in use|used|booked)|must (?:be|have|contain|match)|has to be|try again|(?:log|sign) in (?:again|to|first)|"
                    r"please (?:enter|select|choose|fill|check|provide|correct|add|pick|tick|specify|complete)|no longer|"
                    r"fehler\w*|ungültig\w*|erforderlich|fehlgeschlagen|bitte (?:geben|wählen|füllen)|pflichtfeld|obligatori[oa]s?|inválid[oa]s?|erreurs?|invalides?|obligatoires?|échoué\w*|"
                    r"errore|obbligatori[oa]|verplicht|ongeldig\w*|obrigatóri[oa])\b", re.I)
-FINE = re.compile(r"\b(?:no|0|zero|without(?: any)?)\s+(?:\w+\s+)?(?:errors?|problems?|failures?|issues?)\b", re.I)
+FINE = re.compile(r"\b(?:no|0|zero|without(?: any)?)\s+(?:\w+\s+)?(?:errors?|problems?|failures?|issues?)\b|"
+                  r"\b(?:you|we) (?:won[’']t|will not) (?:see|get|receive|hear|show|notify|recommend|be (?:shown|notified))\b", re.I)         # the second is what Hide and Mute promise
 BUSY = re.compile(r"\W*(?:please wait|one moment|(?:loading|saving|sending|submitting|uploading|processing|working|verifying|checking|posting|updating|deleting|creating|connecting|publishing|"
                   r"signing in|placing)(?: (?!was|is|done)[\w']+){0,4})\s*(?:\.{2,3}|…)?\W*", re.I)
 # An AI that answers says that it works, and its page has a button to stop it. Both together are not about the message any more. A bare "Cancel" is no such button: uploads have it as well.
@@ -43,8 +45,14 @@ PAIRS = [[x.split("|") for x in p.split(" > ")] for p in (
     "open > close", "more|mehr > less|weniger", "join > leave", "folgen > folge ich|gefolgt|nicht mehr folgen", "seguir > siguiendo|dejar de seguir|seguindo|deixar de seguir", "suivre > abonné|abonnée|suivi|suivie|ne plus suivre", "segui > segui già|seguito|seguita|non seguire più", "add > remove", "enter > exit", "send > sent", "connect > disconnect", "enable > disable")]
 ACTS = {"click", "key", "set", "type", "menu", "point", "pick"}
 ELSEWHERE = re.compile(r"\b(?:log|sign)[ _-]?in\b|\b(?:signin|login|captcha|40[134]|not found|error|expired)\b", re.I)       # an address or a page like that is never where he wanted to go
+NOT = "not", "not yet", "nicht", "noch nicht", "non", "niet", "não"        # a line that starts so and says one thing more says the opposite of that
+TURNS = re.compile(r"(?:^|[\W\d_])(?:un|dis|in|de)$")
 OPENS = ("Hyperlink", "ListItem", "TabItem", "TreeItem", "DataItem")        # these open something to read
-flat = lambda t: " ".join(str(t or "").split()).casefold()
+# Word makes ’ out of ', and Windows puts signs nobody sees into its dates. To a check that is the same text.
+SIGNS = str.maketrans({**dict.fromkeys("\u2018\u2019\u201a\u201b", "'"), **dict.fromkeys("\u201c\u201d\u201e\u201f", '"'), **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"), "\u2026": "...",
+                       **dict.fromkeys([0xad, 0x61c, 0xfeff, *range(0x200b, 0x2010), *range(0x202a, 0x202f), *range(0x2060, 0x206a)])})
+signs = lambda t: t if t.isascii() else unicodedata.normalize("NFC", t).translate(SIGNS)
+flat = lambda t: " ".join(signs(str(t or "")).split()).casefold()
 bare = lambda t: re.findall(r"[^\W\d_]+", flat(t))                    # its words, without numbers and signs
 plain = lambda t: " ".join(re.findall(r"[^\W_]+", flat(t)))           # with the numbers
 numbers = lambda t: [int(re.sub(r"\D", "", n)) for n in re.findall(r"\d+(?:[.,]\d{3})*", flat(t))]
@@ -59,17 +67,59 @@ def around(text, typed):
     return text
 
 
+def stands_in(text, there):
+    """Does this text stand there, as a check means it? 1 is not in "Row 10", "connected" not in "Disconnected", and not in a line that only says "Not connected"."""
+    want = flat(str(text))
+    want = want[:-3].rstrip() if len(want) > 40 and want.endswith("...") else want         # a long name is told to the brain cut off like that
+    seen = flat(there)
+    if not want or want not in seen:
+        return not want
+    if want[0].isalpha() and any(f"{no} {want}" in seen for no in NOT):
+        seen = flat(re.sub(rf"(?im)(^|[,;:(]|\s-\s)\s*(?:{'|'.join(NOT)})\s+{re.escape(want)}\W*$", r"\1", signs(str(there))))
+    first, last, at = re.match(r"\d{1,4}(?!\d)", want), re.search(r"(?<!\d)\d{1,4}$", want), seen.find(want)       # in a longer number a country code or the like may stand before it
+    while at >= 0:
+        end = at + len(want)
+        if not (first and re.search(r"\d*$", seen[max(0, at - 20):at])[0].strip("0") or last and seen[end:end + 1].isdigit() or want[0].isalpha() and TURNS.search(seen[max(0, at - 6):at])):
+            return True
+        at = seen.find(want, at + 1)
+    return False
+
+
+def same_value(want, has):
+    """Does a box hold what was put in? It may write a number its own way: 5 as "5.00" or "5 %", 1200 as "1,200". 0012 that became 12 is another one, and so is 1.5 that became 15.
+    1.500 and 1,500 can be fifteen hundred, so a box that says 1.5 now does not hold that."""
+    a, b = flat(want), flat(has)
+    if a == b:
+        return True
+    a, b = re.fullmatch(r"(-?)(0|[1-9]\d*)(?:(?:(?<=\b0)\.|\.(?!\d{3}$))(\d+)|,(\d{1,2}))?", a), re.fullmatch(r"(-?)[$€£]? ?(\d{1,3}(?:([.,' ])\d{3})(?:\3\d{3})*|0|[1-9]\d*)(?:[.,](\d{1,2}))? ?[%$€£]?", b)
+    return bool(a and b) and (a[1], a[2], (a[3] or a[4] or "").rstrip("0")) == (b[1], re.sub(r"\D", "", b[2]), (b[4] or "").rstrip("0"))
+
+
+def leads_to(want, url):
+    """Is this in the address? However its letters are written there, but not where a sign-in page only notes where it will go on to, and x.com is not in netflix.com."""
+    def clear(x):
+        x = re.sub(r"(?i)([?&](?:continue|next|follow\w*|goto|service|target|\w*(?:return|redirect|callback)\w*)=)(?:https?(?::|%3a)|/|%2f|[\w-]+\.)[^&#]*", r"\1", str(x))
+        return flat(unquote(re.sub(r"(?i)%2f", "%252f", x.replace("+", " "))))
+    want = re.sub(r"^(?:https?://)?(?:www\.)?(?=.)", "", clear(want))
+    want = want.rstrip("/") or want
+    return bool(re.search((r"(?<![\w-])" if re.match(r"[\w-]+\.\w", want) else "") + re.escape(want), clear(url)))
+
+
 def turned_on(was, now):
     """Do these two names of one button say that it was pressed: "Play" and then "Pause"? True if it is on now, False if it is off, nothing if they say neither."""
     a, b = bare(was), bare(now)
     for off, on in PAIRS:                       # the whole name, also when it got longer: "Folgen" and then "Folge ich"
         if " ".join(a) in off and " ".join(b) in on or " ".join(a) in on and " ".join(b) in off:
             return " ".join(b) in on
+    if ["exit", *a] == b or ["exit", *b] == a:              # "Full screen (f)" and then "Exit full screen (f)"
+        return len(b) > len(a)
+    if {"turn", "switch"} & set(a) & set(b) and {*a, *b} >= {"on", "off"} and [x for x in a if x not in ("on", "off")] == [x for x in b if x not in ("on", "off")]:      # it says what the next press does
+        return "off" in b
     if len(b) > len(a) or bad(now) or ELSEWHERE.search(now) or BUSY.fullmatch(now):
         return None
     for off, on in PAIRS:
         for x, y, to in ((off, on, True), (on, off, False)):
-            if (set(x) & set(a)) and (set(y) & set(b)) and set(b) - set(y) <= set(a) - set(x):
+            if (set(x) & set(a)) and (set(y) & set(b)) and set(b) - set(y) - {"from", "to"} <= set(a) - set(x):       # "Add to favorites", "Remove from favorites"
                 return to
     done = lambda x, y: len(x) > 2 and (y == "un" + x or x[-1] == "y" and y == x[:-1] + "ied" or x[3:] and x[-1] == "e" and y == x + "d" or re.fullmatch(re.escape(x) + r"\w?ed", y) or y == x + "ing" and x in ("follow", "play"))
     new, gone = [x for x in b if x not in a], [x for x in a if x not in b]
@@ -395,9 +445,13 @@ class Press:
         return row["role"] == "Hyperlink" and href[-1:] != "#" and bool(href) and href.rstrip("/") == url.rstrip("/")
 
     def went(self, window):
-        """Did the press lead to another page, and is that not one that sends him away?"""
-        return bool(self.url) and window.url != self.url and not ELSEWHERE.search(unquote(window.url) + " " + window.title) and \
-            not (len(window.body) < 25 and any(len(t) < 200 and (bad(t) or ELSEWHERE.search(t)) for t in self.new(window).values()))
+        """Did the press lead to another page, and is that not one that sends him away? A link called "How to fix error 404" leads to a page that says so."""
+        name = flat((self.rows.get(self.step.get("id")) or {}).get("label") or self.name)
+        away = lambda t: any(not within(m[0], name) for m in ELSEWHERE.finditer(t))
+        if re.search(r"(?i)/(?:log|sign)[-_]?in/?(?:[?#]|$)", getattr(window, "url", "")) and not re.fullmatch(r"(?:log|sign)[ _-]?in(?: (?:to|with|here|now|or|as)\b.*)?", name):       # "Login history" that wants a sign-in first
+            return False
+        return bool(self.url) and window.url != self.url and not away(unquote(window.url) + " " + window.title) and \
+            not (len(window.body) < 25 and any(len(t) < 200 and (bad(around(flat(t), [name] * bool(name))) or away(t)) for t in self.new(window).values()))
 
     def led(self, want, had, url, window, said_so=()):
         """The address, when it is written another way than one would guess: "/notifications" is at "/i/notifications". The last word of the path has to be right."""
@@ -509,6 +563,15 @@ class Press:
             return False
         plain = lambda x: re.sub(r"\d+", "", repr((x[0], sorted(x[1].items()), sorted(x[2]))))
         return now == last or plain(now) != plain((self.place, self.was, self.words))
+
+    def stays(self, window):
+        """Is the form of a normal window still there as it was filled in, with the button that was to send it, and nothing else shows what was filled in?"""
+        if hasattr(window, "tap") or self.step["do"] != "click" or not self.typed or not COMMITS.search(self.name):
+            return False
+        had, now, boxes = self.rows.get(self.step.get("id")), self.now(self.step.get("id"), window), ("Edit", "ComboBox", "Document", "Spinner")
+        filled = lambda rows: sorted((flat(r.get("label")), flat(r.get("value"))) for r in rows.values() if r["role"] in boxes)
+        named = lambda rows: sum(any(within(t, flat(r.get("label"))) for t in self.typed) for r in rows.values() if r["role"] not in boxes)
+        return bool(had and now) and (now.get("label"), now.get("enabled")) == (had.get("label"), had.get("enabled")) and filled(window.rows) == filled(self.rows) and named(window.rows) <= named(self.rows)
 
     def complaint(self, window, how=""):
         """What came up after the press and reads like a no, word for word. Each is given once. With "few" only what is most likely an answer to the press,

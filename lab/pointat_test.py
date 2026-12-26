@@ -397,8 +397,73 @@ def mix_ups():
     t = pointat.Trail(lambda: True, lambda: True, None); t.heard([("old", clock() - 60, clock() - 59.5)]); t.words.append(("old", clock() - 60, clock() - 59.5)); had = t.words; t.heard([]); check("words that grow old are not taken from under the watch", len(had) == 1 and not t.words, (had, t.words))
 
 
+# ---- "copy the text under my mouse" ---------------------------------------------------------------------
+def written(*rows, high=16):
+    """Lines as text recognition gives them, of (words, x, y): ten pixels a letter."""
+    return [[(t, x + 10 * len(" ".join(text.split()[:i] + [""] * bool(i))), y, 10 * len(t), high) for i, t in enumerate(text.split())] for text, x, y in rows]
+
+
+def trouble(f):
+    try: return f()
+    except pointat.Trouble as e: return f"Trouble: {e}"
+
+
+def under_mouse():
+    import gaming, host as hosts, native, sight, undermouse
+    from pointat import beneath
+    for text, want in {"copy the text under my mouse": ("copy", "text"), "Copy what I'm pointing at.": ("copy", ""), "copy what I\u2019m pointing at": ("copy", ""), "can you copy the line under my mouse please": ("copy", "line"), "please copy the error message under the pointer": ("copy", "error message"), "copy the text that's under my cursor": ("copy", "text"), "copy the word under the mouse cursor": ("copy", "word"),
+                       "read what's under the mouse": ("read", ""), "read me the text I'm hovering over": ("read", "text"), "read the paragraph under my mouse out loud": ("read", "paragraph"), "read out what is under my mouse": ("read", ""), "grab the text under my mouse for me": ("copy", "text")}.items(): check(f"{text}: {want}", beneath(text) == want, beneath(text))
+    for text in ("copy the file under my mouse", "copy the link under my mouse", "copy the mouse", "copy the line under the cursor", "copy the paragraph under my cursor", "copy the text under the heading", "copy the text under my name", "copy what I'm saying", "copy what he is pointing at", "read what's under the tree", "read the text under the mouse picture", "read about the mouse", "what is under my mouse", "click what I'm pointing at", "delete the text under my mouse",
+                 "don't copy the text under my mouse", "copy the text under my mouse into the mail to Ann", "tell me what I'm pointing at", "make the mouse pointer bigger", "copy this", "read this"): check(f"{text}: not this", beneath(text) is None, beneath(text))
+    # the words nearest to the pointer
+    near, page_ = undermouse.nearest, written(("Error 0x80070005 while saving", 100, 100), ("The disk is full, so nothing", 100, 122), ("was written to it.", 100, 144), ("Try again later", 100, 220), ("Notes", 700, 100), ("Buy milk", 700, 122))
+    for what, args, want in (("a line in a paragraph: all of it", (200, 130), "Error 0x80070005 while saving\nThe disk is full, so nothing\nwas written to it."), ("only this line", (200, 130, "line"), "The disk is full, so nothing"), ("only this word", (145, 130, "word"), "disk"), ("a paragraph further down", (150, 228), "Try again later"), ("the column beside it", (720, 125), "Notes\nBuy milk"), ("a little beside it", (90, 228), "Try again later"), ("far from everything", (500, 400), ""), ("between two lines, one is wanted", (200, 119, "line"), "Trouble: two texts")):
+        got = trouble(lambda: near(page_, *args)); check(f"a picture, {what}", got == want or want.startswith("Trouble") and got.startswith(want), got)
+    got = trouble(lambda: near(written(("Left one", 100, 100), ("Right one", 220, 100)), 200, 108)); check("exactly between two texts: asked for, not guessed", got.startswith("Trouble: two texts"), got)
+    got = near(written(("On the photo", 120, 120), ("Below it", 120, 210)), 300, 190, "", 1.0, (100, 100, 400, 200)); check("a photo: what is written in it, not below it", got == "On the photo", got)
+    for what, rows, at in (("before it", (("Password:", 100, 100), ("hunter2", 260, 100)), (280, 108)), ("above it", (("Password", 100, 100), ("hunter2", 104, 126)), (120, 130)), ("dots", (("\u2022\u2022\u2022\u2022\u2022\u2022", 100, 100),), (120, 108)), ("dots read as letters", (("ooooooo", 100, 100),), (120, 108))): got = trouble(lambda: near(written(*rows), *at)); check(f"a painted password, {what}: never", got.startswith("Trouble") and "hunter" not in got, got)
+    got = near(written(("Password must have eight letters or more", 100, 100),), 120, 108); check("a sentence about passwords is only a sentence", "eight" in got, got)
+    # the whole way: his words, the place, the window
+    import numpy as np
+    was = native.kind, pointat.fresh, pointat.above, gaming.closed, sight.capture, sight.lines_in, undermouse.hidden, undermouse.u, page.modern
+    def go(text, leaf=None, kind="Paint", shut=None, locked=(), rows=(), live=True, mine=False, place=(230, 230), path=(), heard=()):
+        """leaf: what Windows knows there. The picture of the window shows page_, and its corner is at 30, 100 on the screen."""
+        out, looked = [], []; system = Fake(copied=lambda t: out.append(("copied", t)), selected=lambda w: "", clip=Fake(files=lambda f: out.append(("files", f))))
+        native.kind, pointat.fresh, pointat.above, gaming.closed, page.modern = lambda h: kind, lambda t: t, lambda t, most=14: iter([t]), lambda h, url=None, look=False: shut, lambda h: False
+        undermouse.hidden, undermouse.u = lambda top: list(locked), Fake(WindowFromPoint=lambda p: 5, GetAncestor=lambda *a: 5)
+        sight.capture = lambda window: (looked.append(1), (np.arange(600 * 900 * 3) % 251).astype(np.uint8).reshape(600, 900, 3), (30, 100), 1.0, 1.0)[1:]; sight.lines_in = lambda image, reader, size: page_
+        it = Fake(at=dict(window_id=5), app="x.exe", title="X", tabs=(), rows={i: r for i, r in enumerate(rows)}, read=lambda: None)
+        h = Fake(live=live, s=Fake(ears=None), system=system, log=lambda *a, **k: print("     ", a, k), broken=lambda *a: out.append(a), quote=lambda t, secret=False: out.append(("quoted", t, secret)), private=lambda: out.append("no log"), desktop=Fake(eyes=1, known=lambda h: it, allowed=lambda pid: not mine), terppilot=Fake(guest=None, check=lambda: None, touch=lambda r: None))
+        P = pointat.Pointat(h, lambda: place); h.addons = dict(pointat=P, system=system); P.under = lambda x, y: (out.append(("at", x, y)) if path else None, pointat.Bag(top=None if shut or mine else 5, leaf=leaf, ours=[]))[1]
+        P.trail.path.extend(path); P.trail.words.extend(heard); P.trail.spots.extend((t, x, y, None) for t, x, y in path[:1]); window = P.home(text, it); out.clear(); step = hosts.Host.quick(h, text, window)
+        return trouble(lambda: P.serve(step, window)) if step else None, out, looked
+    say = lambda role, name, **k: pointat.Bag(**{**dict(el=Fake(GetCurrentPropertyValue=lambda n: 0), key=(1,), role=role, name=name, at=(100, 200, 700, 400), value="", secret=False, can=True), **k})
+    try:
+        full = "Error 0x80070005 while saving\nThe disk is full, so nothing\nwas written to it."
+        got = go("copy the text under my mouse"); check("a window that paints itself: the paragraph from its picture", got[1] == [("copied", full)] and got[0].startswith('Copied "Error') and len(got[0]) < 80, got)
+        got = go("copy the line under my mouse", say("Pane", "canvas")); check("only the line", got[1] == [("copied", "The disk is full, so nothing")], got)
+        got = go("copy what I'm pointing at", say("Image", "A chart of sales", at=(100, 200, 400, 300))); check("a picture: the words in it, not what it is called", got[1] == [("copied", full)], got)
+        got = go("copy what I'm pointing at", say("Text", "Autumn sale")); check("words that Windows knows: no picture is read", got[1] == [("copied", "Autumn sale")] and not got[2], got)
+        got = go("copy the line under my mouse", say("Edit", "Notes", value="one\ntwo")); check("one line of a long box: from the picture", got[1] == [("copied", "The disk is full, so nothing")], got)
+        box = [dict(role="Text", label="The file is in use.", at=(0, 0, 9, 9)), dict(role="Button", label="OK", at=(0, 0, 9, 9))]
+        for text, leaf in (("copy what I'm pointing at", say("Window", "Error")), ("copy the error under my mouse", say("Image", ""))): got = go(text, leaf, "#32770", rows=box); check(f"a message box, {text}: what it says, without its buttons", got[1] == [("copied", "The file is in use.")] and not got[2], got)
+        got = go("copy what I'm pointing at", say("Window", "Save as"), "#32770", rows=box + [dict(role="Edit", label="Name", at=(0, 0, 9, 9))]); check("a dialog with a field is no message: what is next to the pointer", got[1] == [("copied", full)], got)
+        got = go("read what's under the mouse"); check("read: word for word, out of the logs", got[1] == [("quoted", full, True)] and "disk" not in got[0], got)
+        got = go("read what's under the mouse", live=False); check("read, typed without a call: it is the answer, and in no log", got[0] == full and got[1] == ["no log"], got)
+        for what, more in (("a password box", dict(leaf=say("Edit", "Password", value="", secret=True))), ("a private window", dict(shut="private, so I leave it alone")), ("a password box that only the picture shows", dict(locked=[(200, 220, 400, 250)])), ("our own window", dict(mine=True)), ("dots", dict(leaf=say("Text", "\u2022\u2022\u2022\u2022\u2022\u2022"))), ("no mouse", dict(place=None))):
+            for text in ("copy the text under my mouse", "read what's under the mouse"): got = go(text, **more); check(f"{what}, {text.split()[0]}: never", got[0].startswith("Trouble") and not got[1] and not got[2], got)
+        got = go("copy the text under my mouse", locked=[(130, 200, 420, 218)]); check("a password box above the paragraph: its words are left out", got[1] == [("copied", "The disk is full, so nothing\nwas written to it.")], got)
+        got = go("copy the text under my mouse", say("Text", "sk-ant-api03-" + "Ab1" * 12 + "")); check("a key is copied, and not said", got[0] == "Copied it.", got)
+        now = clock(); said_ = [(x, now - 2 + .25 * i, now - 1.8 + .25 * i) for i, x in enumerate("copy the text under my mouse".split())]
+        way = [(now - 9 + .03 * k, *((230, 230) if .03 * k < 8.6 else (600, 480))) for k in range(300)]
+        got = go("copy the text under my mouse", path=way, heard=said_, place=(600, 480)); check("where the mouse was as he said it, not where it is now", ("at", 230, 230) in got[1] and ("copied", full) in got[1], got)
+        got = go("copy the text under my mouse", path=[(now - 25 + .03 * k, 230, 230) for k in range(830)], heard=said_); check("it has not moved for half a minute: he says himself that it counts", ("copied", full) in got[1], got)
+        import ears; check("the ears tell when he said these words", all(ears.POINTS.search(x) for x in ("copy the text under my mouse", "copy what I'm pointing at", "read what I'm hovering over")) and not ears.POINTS.search("point nine is next"))
+    finally: native.kind, pointat.fresh, pointat.above, gaming.closed, sight.capture, sight.lines_in, undermouse.hidden, undermouse.u, page.modern = was
+
+
 def plain():
-    mix_ups(); words_(); arithmetic(); screens(); folders(); right_one(); drawings(); watch(); cost(); whole_way()
+    under_mouse(); mix_ups(); words_(); arithmetic(); screens(); folders(); right_one(); drawings(); watch(); cost(); whole_way()
 
 
 # ---- the sentences -------------------------------------------------------------------------------

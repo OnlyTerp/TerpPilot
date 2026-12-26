@@ -270,7 +270,7 @@ class Wake:
             self.kept, self.levels, self.loud, self.close_by = self.kept[-9:], [], 4, 0
         if on:
             self.levels.append(level)
-        full = len(self.kept) > 24 + 3.5 * len(self.phrase)         # longer than anybody needs for it
+        full = len(self.kept) > 24 + 3.5 * len(self.phrase) + self.more()         # longer than anybody needs for it
         if self.quiet == REST or full:
             # A video on this PC does not begin a call. That is asked before the look, which can take seconds on a busy PC: what was playing is only remembered for eight. And where nobody can tell, he says it again
             heard = self.loud > 7 and self.s.speakers.theirs(self.since_first(), self.at) is False and self.affords() and self.hears(np.concatenate(self.kept))
@@ -307,6 +307,16 @@ class Wake:
         self.s.brief()
         self.s.push(t="woke")
 
+    def more(self):
+        """Quiet frames that he gets on top, if he asked for more time to speak."""
+        return round(words.extra() * RATE / FRAME)
+
+    def stops(self):
+        """A stop does not wait for his longer pause to be over. The words are looked at once more then, and dropped here."""
+        self.said, text = [], self.read()
+        self.said = []
+        return words.is_stop(behind(text, self.called) if self.first else text)
+
     def goes_on(self, frame):
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
         self.kept.append(frame)
@@ -318,7 +328,7 @@ class Wake:
         if not self.ahead and self.quiet >= EARLY and (self.first or self.loud > 3):      # what comes in meanwhile waits in the queue
             self.ahead = True
             self.guess = ears.read(self.s.ears.model, np.concatenate(self.kept), self.s.names)
-        if self.quiet >= DONE and (self.first or self.loud > 3) or len(self.kept) >= LONG:
+        if self.quiet >= DONE + self.more() and (self.first or self.loud > 3) or len(self.kept) >= LONG or self.more() and self.quiet == DONE and self.loud > 3 and self.stops():
             self.said = []
             text = self.read()
             text = behind(text, self.called) if self.first else text
@@ -328,7 +338,7 @@ class Wake:
                 if self.s.voice.kind == "none":         # no call will come: that was it
                     return self.over()
         if not self.first and not self.loud and self.quiet >= DONE:
-            if self.s.state == "live" or time.monotonic() - self.since > PATIENCE:
+            if self.s.state == "live" or time.monotonic() - self.since > PATIENCE + 2 * words.extra():
                 return self.over()
             self.kept = self.kept[-8:]
 

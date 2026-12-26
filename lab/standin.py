@@ -38,7 +38,7 @@ def claude():
         if how.startswith("dies"): os._exit(3)
         if how in FAILS: out(type="result", is_error=True, result=FAILS[how]); continue
         rest = say.get("steps", [])[1:] if "already ran" in text else say.get("steps", [])
-        said = "ok" if "Warm up" in text else next((x for k, x in say.get("write", {}).items() if k in text), None) or "\n".join(json.dumps(s) for s in rest or [dict(do="answer", say="Fine.")]); write(said); out(type="result", is_error=False, result=said)
+        said = "ok" if "Warm up" in text else next((x for k, x in say.get("write", {}).items() if k in text), None) or "\n".join(json.dumps(s) for s in rest or [dict(do="answer", say="Fine.")]); write(said); out(type="stream_event", event=dict(type="message_stop")); out(type="result", is_error=False, result=said)
 
 
 def driver():
