@@ -713,7 +713,7 @@ class Session:
             return False                        # what he dictates is text, "five more minutes" too
         if not heard:
             self.quieted(later)
-        return not (stop and (self.active or self.pending or self.dictation.on or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()))
+        return not (stop and (self.standing or self.active or self.pending or self.dictation.on or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()))
 
     def in_line(self, text, began=None):
         """"What's waiting?", "skip that one", "do the last one first": about what stands behind the work or the question of this moment, so it cannot wait behind it as well."""
