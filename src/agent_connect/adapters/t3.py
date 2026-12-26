@@ -62,7 +62,8 @@ class T3Adapter(Adapter):
 
     def _check_access(self) -> None:
         if self._denied:
-            raise ConnectError("t3: access was refused. Restart TerpPilot to try again")
+            # Hub passes only the message to horizon.sessions. "Permission denied" ends a standing watch.
+            raise ConnectError("t3: permission denied. Restart TerpPilot to try again")
 
     def _runtime(self) -> dict:
         """Where its server listens right now."""

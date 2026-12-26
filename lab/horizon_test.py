@@ -83,6 +83,43 @@ class Turns(unittest.TestCase):
                 self.assertEqual((result["status"], result["calls"], len(result["steps"])), (status, 19, 18))
                 self.assertEqual(w.rows[1]["value"] if edit else w.words, "Label 18" if edit else "Rendered layer 18")
 
+    def test_numbered_work_must_advance_the_requested_operation(self):
+        def earns(goal, first, second):
+            w, step = Stage(), dict(do="click", id=1)
+            w.mark(first)
+            progress, mode = horizon.Progress(w), horizon.watching(goal)
+            prior = progress.before(w, step, goal, mode)
+            w.mark(second)
+            if prior:
+                progress.extend(horizon.MOST, w, [(step, prior)], goal, mode)
+            return progress.limit > horizon.MOST
+
+        for verb in ("Selected", "Viewed", "Opened", "Processed"):
+            self.assertFalse(earns("Open the file and render 200 layers", f"{verb} layer 150", f"{verb} layer 151"), verb)
+        self.assertFalse(earns("Render 200 layers", "Selected layer 150", "Selected layer 151"))
+        self.assertFalse(earns("Watch and click Adjust on each new layer until I say stop", "Selected layer 150", "Selected layer 151"))
+        for goal in ("Render 200 layers", "From these 300 layers, render 200 layers", "Render the remaining 200 layers"):
+            with self.subTest(goal=goal):
+                self.assertTrue(earns(goal, "Rendered layer 199", "Rendered layer 200"))
+                self.assertFalse(earns(goal, "Rendered layer 200", "Rendered layer 201"))
+                self.assertFalse(earns(goal, "Selected layer 150", "Selected layer 151"))
+        each = "Watch and click Adjust for each of the new layers until I say stop"
+        self.assertTrue(earns(each, "Rendered layer 150", "Rendered layer 151"))
+        self.assertFalse(earns(each, "Viewed layer 150", "Viewed layer 151"))
+        self.assertFalse(earns(each, "Rendered frame 150", "Rendered frame 151"))
+        self.assertFalse(earns("Do not render 200 layers", "Rendered layer 150", "Rendered layer 151"))
+        self.assertFalse(earns("Keep working to render 1,20 layers until I say stop", "Rendered layer 10", "Rendered layer 11"))
+        self.assertTrue(earns("Save all 200 files", "Saved file 150", "Saved file 151"))
+        self.assertTrue(earns("Copy the next 200 rows", "Copied row 150", "Copied row 151"))
+        for total in ("1000", "1,000"):
+            goal = f"Process {total} rows"
+            self.assertTrue(earns(goal, "Processed row 150", "Processed row 151"))
+            self.assertTrue(earns(goal, "Processed row 999 of 1,000", "Processed row 1,000 of 1,000"))
+            self.assertFalse(earns(goal, "Processed row 1,000", "Processed row 1,001"))
+            self.assertFalse(earns(goal, "Processed row 999", "Processed row 1,00"))
+        self.assertFalse(earns("Process 1,20 rows", "Processed row 10", "Processed row 11"))
+        self.assertFalse(earns("Process 1000 rows", "Processed row 150 of 150", "Processed row 151 of 150"))
+
     def test_only_the_recorded_action_in_the_same_field_earns_more_turns(self):
         w = Stage()
         w.rows[1].update(role="Edit", label="Notes", focused=True, value="old")
