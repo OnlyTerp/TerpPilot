@@ -150,6 +150,14 @@ def named_destination():
     check("conflicting destinations have no match", refuses(lambda: b.pick(dict(what="pictures to Pictures Archive", to=str(other))), "which"))
     check("stopping by destination preserves that restriction", b.pick(h.quick("Stop all Pictures backups to Pictures Archive", None)) == [b.plans["1"]])
     check("without a destination the two backups still need a choice", refuses(lambda: h.ask("Check my Pictures backup"), "which", pilot.Unsure))
+    ready, vault = top / "Ready to Ship", top / "Vault"
+    put(ready / "letter.txt"); put(vault / "own/Ready to Ship/letter.txt")
+    b.plans["3"] = plan(ready, vault, id=3, what=ready.name, below="own", **{"from": [[str(ready), ready.name]]})
+    for said in ("Verify backup of Ready to Ship", "Verify backup of Ready to Ship to Vault", "Verify the Ready to Ship backup to Vault"):
+        check(said + " keeps the source name whole", h.ask(said) == "I found 1 match. Nothing was changed.")
+    check("a complete source name cannot override a wrong destination", refuses(lambda: h.ask("Verify backup of Ready to Ship to Archive"), "which", pilot.Unsure))
+    b.plans["4"] = plan(top / "Ready", top / "Ship", id=4, what="Ready", **{"from": [[str(top / "Ready"), "Ready"]]})
+    check("a name that is also a source and destination needs a choice", refuses(lambda: h.ask("Verify backup of Ready to Ship"), "which", pilot.Unsure))
 
 
 def verify():
@@ -274,7 +282,52 @@ def two_documents():
         b.close()
 
 
+def named_drives():
+    """Only made-up volumes. No drive is opened or scheduled."""
+    from unittest.mock import patch
+    h, b, top = rig("named-drives", start=False)
+    def add(id, letter, number, label):
+        b.tasks.put(id, "")
+        b.plans[str(id)] = dict(id=id, root=letter + ":\\", below="", where=f"{label} ({letter}:)", drive=[number, label], what="Documents",
+                                days=[6], at="19:00", **{"from": [[str(top / "Documents"), "Documents"]]})
+    add(1, "E", 101, "My Passport"); add(2, "F", 202, "Passport")
+    mounted = {"E": (101, "My Passport"), "F": (202, "Passport")}
+    def volume(root):
+        return mounted.get(root[0])
+    def outside():
+        return [(k, v[1]) for k, v in mounted.items()]
+    stop = "Stop my Documents backup to the external drive"
+    try:
+        with patch.object(backup, "outside", outside), patch.object(copies, "volume", volume), patch.object(backup, "letters", lambda: list(mounted)):
+            h.ask("Run the Documents backup to My Passport now"); h.ask("Run the Documents backup to Passport now")
+            check("My is part of this volume label", b.tasks.ran == ["1", "2"], b.tasks.ran)
+            with patch.object(backup, "os", Fake(path=Fake(isdir=lambda path: path in ("E:\\", "F:\\")))):
+                check("the same label sets up a backup on the same drive", b.target("My Passport")[0] == "E:\\")
+                with patch.object(copies, "volume", side_effect=[mounted["E"], mounted["F"], (303, "My Passport")]):
+                    check("the drive was swapped between matching the label and reading it back", refuses(lambda: b.target("My Passport"), "drive changed"))
+                mounted["F"] = (202, "My Passport")
+                check("two mounted drives with that name need a letter", refuses(lambda: b.target("My Passport"), "more than one"))
+            add(2, "F", 202, "My Passport")
+            check("two plans with that label need a choice", refuses(lambda: h.ask("Run the Documents backup to My Passport now"), "which", pilot.Unsure) and b.tasks.ran == ["1", "2"])
+            check("its letter identifies the mounted volume with that label", b.pick(dict(what="documents", to="drive f")) == [b.plans["2"]])
+            add(1, "E", 101, "Elements"); add(2, "F", 202, "Passport")
+            for drives in ({}, {"E": (303, "Elements")}, {"E": (0, "Elements")}, {"E": (101, "Elements"), "F": (202, "Passport")}):
+                mounted.clear(); mounted.update(drives)
+                check("no unique connected external volume: no card or stop", refuses(lambda: h.ask(stop), "which", pilot.Unsure) and not h.cards and len(b.tasks.rows) == 2, drives)
+            mounted.pop("F")
+            h.meanwhile = lambda: mounted.update(E=(303, "Elements"))
+            check("a new volume took its letter during the question", refuses(lambda: h.ask(stop), "which", pilot.Unsure) and len(h.cards) == 1 and len(b.tasks.rows) == 2)
+            h.meanwhile = None
+            mounted.clear(); mounted["G"] = (101, "Elements")
+            check("only the original external drive, even at another letter", b.pick(h.quick("Stop all backups to the external drive", None)) == [b.plans["1"]])
+            h.ask(stop)
+            check("only Elements was shown and stopped", "Elements (E:)" in h.cards[-1][0] and "Passport" not in h.cards[-1][0] and list(b.tasks.rows) == ["2"], h.cards)
+    finally:
+        b.close()
+
+
 def plans():
+    named_drives()
     two_documents()
     h, b, top = rig("Pictures/plan", start=False); W = b.tasks; docs, to = str(top / "Documents"), str(top / "drive"); put(top / "Documents/a.txt"); step = dict(what="documents", to=to, days=["sun"], at="20:00")
     h.yes = False; no = refuses(lambda: h.ask("back up my documents", **step), "said no", pilot.No); what, item = h.cards[-1]
