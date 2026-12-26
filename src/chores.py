@@ -19,7 +19,7 @@ import space
 import tidy
 import undo
 from pilot import No, Unsure
-from pc import Trouble
+from pc import Trouble, barred, patient
 from system import KINDS, listed, size, until
 
 MB, SIDE, HANDS, SEEN = 1e6, 2048, 4, 8      # a picture to send: at most this big, and this many dots along its longer side. How many are made at once. How many found files he was told by name
@@ -416,7 +416,7 @@ class Chores:
                 except OSError as e:
                     self.halt = True            # the next one would not fit either
                     if not new:
-                        raise Trouble(f"I cannot put a file into {os.path.basename(base) or base}: {reason(e, 'write there')}")
+                        raise Trouble(barred(e, os.path.join(base, "~")) or f"I cannot put a file into {os.path.basename(base) or base}: {reason(e, 'write there')}")
                     bad.append((path, reason(e, "write there")))
         return new, of, bad, os.path.basename(made)
 
@@ -481,7 +481,7 @@ class Chores:
         try:
             n, bad = write(to, fill)
         except OSError as e:
-            raise Trouble(f"I cannot put a file into {os.path.basename(os.path.dirname(to)) or to}: {reason(e, 'write there')}")
+            raise Trouble(barred(e, to) or f"I cannot put a file into {os.path.basename(os.path.dirname(to)) or to}: {reason(e, 'write there')}")
         self.ready([to], "the PDF")
         return self.tell(paths, [to], bad, "", f"One PDF with {n} page{'s' * (n != 1)}, {size(os.path.getsize(to))}")
 
@@ -582,7 +582,7 @@ def write(to, fill):
             os.remove(part)
             raise
     try:
-        os.rename(part, to)                     # Windows refuses when somebody has taken the name meanwhile
+        patient(lambda: os.rename(part, to))                     # Windows refuses when somebody has taken the name meanwhile
     except OSError:
         os.remove(part)
         raise

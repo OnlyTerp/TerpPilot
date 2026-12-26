@@ -40,8 +40,7 @@ ABOVE = re.compile(r"(?:and |also |now |you |do |take )*the (?:ones?|rows?) abov
 TURN = re.compile(r"(?:now )?(?:it's )?your turn(?: now)?|(?:you )?take (?:it|over)(?: from here)?|that(?:'s| is| was) (?:one|the first(?: one)?)")
 ON = re.compile(r"(?:go on|continue|carry on|keep going)(?: with (?:it|them|that))?")
 TOTAL = re.compile(r"(?i)\W*(?:(?:grand |sub-?)?totals?|sum|summe|(?:ins)?gesamt(?:summe)?|zwischensumme|totale|somme|suma|soma)\b")
-YES = {"yes", "y", "true", "1", "x", "on", "checked", "ja", "s\u00ed", "si", "oui", "sim", "\u2713", "\u2714"}
-NO = {"no", "n", "false", "0", "off", "unchecked", "nein", "non", "n\u00e3o", "-", ""}
+YES, NO = bulk.YES, bulk.NO
 PUSH = {"Button", "SplitButton", "Hyperlink", "MenuItem", "TabItem"}
 CHOSEN = {"ComboBox", "RadioButton"}
 CARD, FRESH, CHAT = 60, 600, 120        # rows on one card; seconds that what is left can still be asked for; and that "you do the rest" can be about what the brain just did
@@ -392,7 +391,7 @@ class Filler(bulk.Bulk):
             return True
         if row["role"] == "RadioButton":
             return bool(row["el"].GetCurrentPropertyValue(page.PICKED)) if self.web else bool(row.get("selected"))
-        return super().holds(row, value) or row["role"] in ("Edit", "Spinner") and bool(value) and alike(value, self.held(row))
+        return super().holds(row, value)
 
     def swiftly(self, here, cells):
         """Empty boxes in sight, one right after the other, without the pauses that page.set makes for editors. What does not stand there to the letter at once is left to page.set, and so is everything after that."""
@@ -502,7 +501,7 @@ class Filler(bulk.Bulk):
         while True:                         # a page that comes up takes its time, and one that stays may still show the last row
             there = self.whole()
             here = [self.now(r, there) for r in rows]
-            old = self.plan.first and self.last and time.perf_counter() - start < .6 and all(here) and all(self.holds(r, x) for r, x in zip(here, self.last))
+            old = self.plan.first and self.last and time.perf_counter() - start < .6 and all(here) and all(self.shows(r, x) for r, x in zip(here, self.last))
             if all(here) and not old and not self.moved(self.where):        # on a busy PC the address and the tabs come later than what the page shows
                 break
             if time.perf_counter() - start > 8:
@@ -545,6 +544,8 @@ class Filler(bulk.Bulk):
         self.tap(hits[0])
 
     def saved(self, here, item, before):
+        if self.plan.stays:                 # and many a button is off as long as nothing new stands in the form: that is no slow server
+            self.slow = 3
         why = super().saved(here, item, before)
         if why == bulk.SILENT and self.plan.stays:         # it keeps what was typed, so nothing tells
             self.silent, why = True, None
@@ -591,9 +592,11 @@ class Rest:
 
     def answer(self, said):
         """Which of the things it asked about he means, or nothing."""
-        said = re.sub(r"^(?:(?:it's|its|it is|from|take|use|the|i mean|um|uh|column) )+|(?: (?:one|column|please))+$", "", said)
-        order = {"first": 0, "1": 0, "second": 1, "2": 1, "third": 2, "3": 2, "fourth": 3, "4": 3, "last": len(self.open.options) - 1}
+        said = re.sub(r"^(?:(?:it's|its|it is|from|take|use|the|i mean|um|uh|column|number|option) )+|(?: (?:one|column|please))+$", "", said)
+        order = {"first": 0, "1": 0, "one": 0, "1st": 0, "second": 1, "2": 1, "two": 1, "2nd": 1, "third": 2, "3": 2, "three": 2, "3rd": 2, "fourth": 3, "4": 3, "four": 3, "4th": 3, "last": len(self.open.options) - 1}
         names = [key(x).split() for x in self.open.options]
+        if order.get(said, 9) < len(names) and [said] not in names and any(said in x for x in names) and said not in names[order[said]]:
+            return None                     # "Last name or First name?" - "the last one": that can be either
         hits = [n for n, x in enumerate(names) if said.split() == x] or ([order[said]] if order.get(said, 9) < len(names) else []) or [n for n, x in enumerate(names) if said and set(said.split()) <= set(x)]
         return hits[0] if len(hits) == 1 else None
 

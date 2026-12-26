@@ -6,15 +6,15 @@ No answer in time, no key or no internet: the model on this PC has heard the sam
 """
 import asyncio
 import base64
-import os
 import re
 import threading
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import numpy as np
 
 import nearby
+import parts
 import privacy
 import words
 
@@ -53,7 +53,7 @@ def hints(seen):
 
 class Scribe:
     def __init__(self, key=None, where=WHERE, language="en"):
-        self.key, self.where, self.language = key or os.environ.get(KEY, ""), where, language
+        self.key, self.where, self.language = key or parts.key(KEY), where, language
         if not self.key:
             raise RuntimeError(f"there is no ElevenLabs key in {KEY}")
         self.failed, self.took, self.phrase, self.rest_until, self.missed = None, 0.0, None, 0.0, 0
@@ -153,12 +153,21 @@ class Scribe:
                 pass
         asyncio.ensure_future(self.hang_up())       # saying goodbye can take seconds
         ask = dict(model_id=MODEL, audio_format=f"pcm_{RATE}", commit_strategy="manual", no_verbatim="true", language_code=self.language, keepalive_interval_ms=5000)
+        at = urlsplit(self.where)
+        way = await asyncio.to_thread(parts.proxy, at.hostname, at.port or (443 if at.scheme == "wss" else 80))        # aiohttp looks for none by itself
+        way = way if way.startswith(("http://", "https://")) else ""         # it cannot speak SOCKS, as from Tor or an SSH tunnel, and would get no answer there. Then straight, as before
+
         async def elsewhere(*_):
             raise ConnectionError("ElevenLabs sent me to another address")
         watch = aiohttp.TraceConfig(); watch.on_request_redirect.append(elsewhere)         # aiohttp would take the key and his voice along to wherever that is
         web = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=3), trace_configs=[watch])
         try:
-            ws = await asyncio.wait_for(web.ws_connect(f"{self.where}?{urlencode(ask)}", headers={"xi-api-key": self.key}), 4)
+            for through in dict.fromkeys((way or None, None)):
+                try:
+                    ws = await asyncio.wait_for(web.ws_connect(f"{self.where}?{urlencode(ask)}", headers={"xi-api-key": self.key}, proxy=through), 4)
+                    break
+                except aiohttp.ClientProxyConnectionError:         # a VPN that was closed leaves its address behind
+                    pass
         except BaseException:
             await web.close()
             raise

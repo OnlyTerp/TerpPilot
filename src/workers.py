@@ -45,9 +45,9 @@ from brain import DEFAULT, THINKER
 from pilot import whole
 
 NOWINDOW = 0x08000000
-WORK = Path.home() / "TerpPilot"
+HOME = Path(os.path.realpath(Path.home()))      # where it really is: some have moved it to another drive and left a link, and real() below follows that. What is private is told by this
+WORK = HOME / "TerpPilot"
 TOOLS = WORK / ".tools"
-HOME = Path.home()
 CAP, KEEP, LINGER = 6, 2, 600       # working at once; finished ones kept awake for a follow-up, and for how many seconds
 LONGEST = 3600                      # seconds that one command of an agent may take. How long the whole job may take is a setting, see LIMITS in meter.py
 SHOWN = 2 * 86400           # seconds: how long results stay known
@@ -194,12 +194,13 @@ def printed(raw):
 
 
 def follow(out, p, job, seconds):
-    got = []
+    got, cut = [], []
 
     def read():
         with open(out, "rb", 0) as f:
             while piece := f.read(65536):
                 got.append(piece)
+                cut[:] = cut or got[200:-200]
                 del got[200:-200]                   # a command that never stops printing must not fill the memory
     t = threading.Thread(target=read, daemon=True)
     t.start()
@@ -210,6 +211,8 @@ def follow(out, p, job, seconds):
     t.join(5)
     for h in (p.thread, p.process):
         k.CloseHandle(w.HANDLE(h))
+    if cut:                     # half a letter on either side of the gap would make a whole line of UTF-8 look like the console's own way of writing
+        got[199], got[200] = re.sub(rb"[\xc0-\xff][\x80-\xbf]{0,3}$", b"", got[199]), got[200].lstrip(bytes(range(0x80, 0xc0)))
     return None if late else code.value, printed(b"".join(got))
 
 
@@ -248,6 +251,7 @@ def toolbox():
 
 # ---- what is his alone --------------------------------------------------------
 PRIVATE = [HOME / n for n in ("AppData", ".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".config", ".claude", ".claude.json", ".codex", ".gemini", ".grok", ".omp")] + [Path(__file__).resolve().parents[1] / "data"]
+PRIVATE += [x for p in PRIVATE if (x := Path(os.path.realpath(p))) != p]          # one of them alone can be such a link too
 SECRET = re.compile(r"(?i)^(\.env(?!\.(example|sample|template)$).*|.*\.(pem|key|pfx|p12|kdbx|ppk|jks|keystore)|id_(rsa|dsa|ecdsa|ed25519).*|\.?credentials?(\..*)?|(client_)?secrets?(\..*)?|(auth|access|refresh)?[-_]?tokens?(\.(json|txt|yaml|yml))?|"
                     r"cookies(\.\w+)?|login data.*|web data|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|wallet\.dat|passwords?(\..*)?|seed[-_ ]?phrase.*)$")
 SPAWNERS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".lnk", ".reg", ".scr", ".com", ".hta", ".jar", ".py", ".pyw", ".url"}
@@ -284,7 +288,13 @@ def place(text):
     head, _, rest = text.replace("/", "\\").removeprefix("~\\").partition("\\")
     if head.lower() in ("desktop", "documents", "downloads", "pictures", "videos", "music"):
         import win32com.shell.shell as shell, win32com.shell.shellcon as con
-        text = os.path.join(shell.SHGetKnownFolderPath(getattr(con, "FOLDERID_" + head.capitalize()), 0, None), rest)        # OneDrive may have moved it
+        from pywintypes import com_error
+        try:
+            base = shell.SHGetKnownFolderPath(getattr(con, "FOLDERID_" + head.capitalize()), 0, None)
+        except (com_error, OSError) as error:
+            # A redirected or disconnected folder must never be guessed from the profile.
+            raise pc.Trouble(f"Windows could not find {head}. Tell me the full path of the folder") from error
+        text = os.path.join(base, rest)
     try:
         path = real(os.path.expanduser(text))
     except ValueError:
@@ -595,7 +605,7 @@ class Worker:
                     d.update(name=self.known, private=True, ask="", said="", result="", details="", had=[], did=[])
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.with_suffix(".new").write_text(json.dumps(d), "utf-8")
-                os.replace(file.with_suffix(".new"), file)
+                pc.patient(lambda: os.replace(file.with_suffix(".new"), file))
         except OSError as e:
             self.team.log(f"not written down: {e!r}")
 
@@ -912,7 +922,7 @@ class Worker:
             if name == "Glob" and re.search(r":|\.\.|^[/\\~]", str(a.get("pattern"))):
                 return "deny", "Put the folder in path and only a relative pattern in pattern.", a, None
         path = real(a[key])
-        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, HOME / ".claude/projects"):
+        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, os.path.realpath(HOME / ".claude/projects")):
             return "allow", "", a, None                 # a long answer Claude Code set aside for this very worker
         if inside(path, self.own):
             return "allow", "", a, None
