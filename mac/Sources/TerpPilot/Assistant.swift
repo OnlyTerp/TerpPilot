@@ -277,11 +277,14 @@ import TerpCore
         // The numbers belong to the window they were made for.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if let p = self?.pilot { p.forgetPlan(); Task.detached { p.lookAgain() } } } }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.permits.look(); self?.listenForEscape() } }
-        retryShortcut(); retryDictation(); pilot.sight = { [weak self] s in await Camera.of(s, keep: await MainActor.run { self?.prefs.pictures == true }, hidden: { self?.desktop.hidden() ?? [] }, closed: self?.services.closed) }
+        retryShortcut(); retryDictation()
+        pilot.sight = { [weak self] s in
+            let (keep, language) = await MainActor.run { (self?.prefs.pictures == true, self?.tongue ?? .en) }
+            return await Camera.of(s, keep: keep, language: language, hidden: { self?.desktop.hidden() ?? [] }, closed: self?.services.closed)
+        }
         openGate()
-        if CGPreflightScreenCaptureAccess() { Task.detached(priority: .utility) { Eyes.warm() } }
-        let lang = prefs.language
-        Task.detached(priority: .utility) { try? await Ears.prepare(lang) }
+        if CGPreflightScreenCaptureAccess() { Task.detached(priority: .utility) { [language = tongue] in Eyes.warm(language: language) } }
+        warmSpeech()
         // Escape twice ends everything, in whichever app the mouse is being moved. The Escape that Terp presses in a game does not count.
         let twice: (NSEvent) -> Void = { [weak self] e in
             guard e.keyCode == 53, !e.isARepeat, e.cgEvent?.getIntegerValueField(.eventSourceUserData) != Fingers.mark else { return }
@@ -322,12 +325,17 @@ import TerpCore
         if old.speaks && !prefs.speaks { stopReading() }          // also in the middle of a sentence
         if prefs.shortcut != old.shortcut { retryShortcut() }
         if prefs.penShortcut != old.penShortcut { retryDictation() }
-        if prefs.language != old.language { let lang = prefs.language; Task.detached(priority: .utility) { try? await Ears.prepare(lang) } }
+        if prefs.language != old.language || prefs.speechServer != old.speechServer { warmSpeech() }
         if prefs.speechServer != old.speechServer { applySpeechServer() }
         overlay.pointer = prefs.pointer; overlay.recorded = prefs.recorded; DiagramWindow.shared.recorded = prefs.recorded
         brains.use(prefs)
         if prefs.outside != old.outside { openGate() }
         if prefs.language != old.language { hangUp(); speakIn(prefs.language) }          // the ears open again in the new one
+    }
+    private func warmSpeech() {
+        guard prefs.ready, !prefs.speechServer.enabled else { return }
+        let language = prefs.language
+        Task.detached(priority: .utility) { await Ears.warmInstalled(language) }
     }
     private func speakIn(_ t: Tongue) { ears.tongue = t; waker.tongue = t; pilot.tongue = t; Task.detached(priority: .utility) { t.warm() } }
     func applySpeechServer() {
@@ -799,7 +807,7 @@ import TerpCore
                 let same = old.map { $0.key == s.key && $0.box == box?.id && (!held || Date().timeIntervalSince($0.at) < 180) } ?? false
                 let said = tongue.dictated(t)          // nothing for "scratch that"
                 if said == nil, !same { throw Trouble("I can only take back what I wrote last, where I wrote it") }
-                var page = same ? old!.sheet : Dictation.Sheet(foreign: tongue != .en)
+                var page = same && old?.sheet.language == tongue ? old!.sheet : Dictation.Sheet(language: tongue)
                 let change = try page.hear(said ?? "scratch that", before: s.before(80), many: box?.kind != .field)
                 try heldIn?.validateInsertion(change.put)
                 guard await MainActor.run(body: {
@@ -1040,8 +1048,8 @@ import TerpCore
         store.save("history", history)
         overlay.rest()
         var speech: UUID?
-        if !instead, o.status != .stopped, o.aloud || o.voice != nil {
-            speech = speakResult(o.voice ?? o.say, by: o.usedModel ? tongue : .en)
+        if let result = o.resultSpeech(redirected: instead) {
+            speech = speakResult(result, by: o.usedModel && !instead ? tongue : .en)
         }
         let left = Turns.left(waiting, o.status, chain: chain, corrected: instead); waiting = left.waits; late += left.lost
         past = (goal, o, mending, Date(), speech)

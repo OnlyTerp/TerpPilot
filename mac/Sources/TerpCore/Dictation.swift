@@ -370,14 +370,16 @@ public enum Dictation {
         public struct Change: Equatable, Sendable { public let back: String, put: String }
         private var pieces: [String] = [], had: String?
         public private(set) var typed = ""
-        private let foreign: Bool
+        public let language: Tongue?
+        private var foreign: Bool { language != .en }
+        public init(language: Tongue) { self.language = language }
         /// `foreign`: these words are not English, so the English rules for signs and numbers leave them alone.
-        public init(foreign: Bool = false) { self.foreign = foreign }
+        public init(foreign: Bool = false) { language = foreign ? nil : .en }
 
         /// The next words. `before`: what stands before the cursor, or nothing if this box does not tell. `many`: it can hold several lines.
         public mutating func hear(_ text: String, before: String?, many: Bool = true) throws -> Change {
-            let before = before.map(Sheet.plain), scratch = Words.isScratch(text)
-            let mine = !typed.isEmpty && (before.map { $0.hasSuffix(Sheet.plain(String(typed.suffix(min(typed.count, 40))))) } ?? true)
+            let existing = before.map(Sheet.plain), scratch = Words.isScratch(text)
+            let mine = !typed.isEmpty && (existing.map { $0.hasSuffix(Sheet.plain(String(typed.suffix(min(typed.count, 40))))) } ?? true)
             if scratch {
                 guard !pieces.isEmpty, mine else { throw Trouble("I can only take back what I wrote last, where I wrote it") }
                 pieces.removeLast(); return turn(many)
@@ -389,7 +391,7 @@ public enum Dictation {
                 // The user wrote something themselves since then. What is new goes there, but nothing is changed behind their back.
                 if !mine, !c.back.trimmed.isEmpty, Pat(#"\w"#).has(c.back) { throw Trouble("something else stands there now, so I changed nothing") }
             }
-            self = Sheet(foreign: foreign); had = before; pieces = [text]
+            typed = ""; had = language == .zh ? before : existing; pieces = [text]
             return turn(many)
         }
 
@@ -408,8 +410,22 @@ public enum Dictation {
             typed = new
             return Change(back: String(a[n...]), put: String(b[n...]))
         }
+        // Speech can split a Chinese sentence anywhere, including before a
+        // punctuation mark. Keep the spaces between Latin words and the
+        // user's explicit line breaks. Never rewrite the text before the cursor.
+        private static let compact = Rule(#"(?<=\p{Han}) +(?=\p{Han})|(?<=[\n，。！？；：、…“”‘’（）【】《》「」『』]) +| +(?=[\n，。！？；：、…“”‘’（）【】《》「」『』,.;:!?)])"#)
+        private func mandarin(_ many: Bool) -> String {
+            var text = pieces.joined(separator: " ")
+            if !many { text = text.replacingOccurrences(of: #"\s*\n\s*"#, with: " ", options: .regularExpression) }
+            let t = Self.compact.replace(text, "").trimmingCharacters(in: .whitespaces)
+            guard let left = had?.last, !left.isWhitespace, let right = t.first,
+                  !"([{@#/".contains(left), !Self.compact.has("\(left) \(right)") else { return t }
+            return " " + t
+        }
+
         /// As it goes into this box: behind "I think we" it begins with a space and a small letter.
         private func fit(_ many: Bool) -> String {
+            if language == .zh { return mandarin(many) }
             var whole = ""
             for p in pieces { whole += (whole.isEmpty || !foreign && alone.values.contains(p) ? "" : " ") + p }
             var t = foreign ? whole.replacingOccurrences(of: #" *\n *"#, with: "\n", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: " ")) : Dictation.written(whole)

@@ -15,7 +15,7 @@ enum PicturesMac {
             lighter: { try lighter($0) },
             turned: { try turned($0, $1) },
             pages: { try paper($0, whole: false).pageCount },
-            text: { p in try autoreleasepool { try text(p) } },
+            text: { p in try autoreleasepool { try text(p, language: m.store.load("settings", Reading()).language) } },
             copy: { try copy($0) },
             opens: { opens($0) },
             show: { NSWorkspace.shared.activateFileViewerSelecting($0.map { URL(fileURLWithPath: $0) }) },
@@ -155,11 +155,11 @@ enum PicturesMac {
         return (again, png ? "png" : "jpg")
     }
 
-    private static func text(_ p: String) throws -> String {
-        let i = try upright(try source(p), 4000), ask = VNRecognizeTextRequest()
-        ask.recognitionLevel = .accurate; ask.usesLanguageCorrection = true; ask.automaticallyDetectsLanguage = true
-        do { try VNImageRequestHandler(cgImage: i).perform([ask]) } catch { throw Trouble("macOS could not read the picture") }
-        let found: [VNRecognizedTextObservation] = ask.results ?? []
+    private struct Reading: Codable { var language = Tongue.en }
+    private static func text(_ p: String, language: Tongue) throws -> String {
+        let i = try upright(try source(p), 4000)
+        let found: [VNRecognizedTextObservation]
+        do { found = try Eyes.recognized(i, language: language, photo: true) } catch { throw Trouble("macOS could not read the picture") }
         return found.compactMap { r -> String? in r.topCandidates(1).first.flatMap { $0.confidence > 0.25 ? $0.string : nil } }.joined(separator: "\n")
     }
     private static func copy(_ t: String) throws -> () throws -> Void {

@@ -241,6 +241,15 @@ public final class Ears: @unchecked Sendable {
         return nil
     }
 
+    /// App startup must not prompt for the mic or start downloading a language.
+    public static func warmInstalled(_ tongue: Tongue) async {
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+              SpeechTranscriber.isAvailable, let l = await locale(tongue) else { return }
+        let t = SpeechTranscriber(locale: l, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+        guard await AssetInventory.status(forModules: [t]) == .installed else { return }
+        readyLock.withLock { readyLocales[tongue] = l }
+    }
+
     /// Makes sure the speech model is on this Mac. macOS downloads it once.
     public static func prepare(_ tongue: Tongue = .en) async throws {
         if readyLock.withLock({ readyLocales[tongue] != nil }) { return }

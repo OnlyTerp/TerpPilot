@@ -535,6 +535,40 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
         let again = replies.take(call: 1, listening: false)
         #expect(again.isEmpty && !e.accept(current))
     }
+    @Test func aCorrectionKeepsThePartialReceiptWithoutRepeatingPrivateText() async throws {
+        let formScreen = Fake(form)
+        let (p, _) = pilot(Desk(formScreen), [#"{"do":"set","id":1,"value":"Hi Ada"}"# + "\n" + #"{"do":"click","id":2}"# + "\n" + #"{"do":"done","say":"Sent"}"#])
+        p.approve = { _ in false }
+        let result = await p.run("tell Ada hi and post it")
+        var filled = try #require(result)
+        #expect(filled.status == .declined && !formScreen.did.contains("press Send"))
+        let receipt = try #require(filled.resultSpeech(redirected: true))
+        #expect(receipt.contains("earlier edits") && !receipt.contains("Ada"))
+        #expect(filled.resultSpeech(redirected: false) == filled.say)
+        filled.voice = "Private selection"
+        #expect(filled.resultSpeech(redirected: true) == receipt)
+        filled.status = .stopped
+        #expect(filled.resultSpeech(redirected: false) == nil && filled.resultSpeech(redirected: true) == nil)
+
+        let empty = Pilot.Outcome(status: .declined, say: "No", steps: [], ms: 0, usedModel: false, aloud: true)
+        #expect(empty.resultSpeech(redirected: true) == nil)
+        let reading = Pilot.Outcome(status: .done, say: "Read", steps: ["Read"], ms: 1, usedModel: false, aloud: false, voice: "Selected words")
+        #expect(reading.resultSpeech(redirected: true) == nil && reading.resultSpeech(redirected: false) == "Selected words")
+    }
+
+    @Test func aCorrectionAfterClearingDoesNotClaimTheFieldIsFilled() async throws {
+        let s = Fake(form)
+        s.rows[0].value = "Private draft"
+        let (p, _) = pilot(Desk(s), [#"{"do":"set","id":1,"value":""}"# + "\n" + #"{"do":"click","id":2}"# + "\n" + #"{"do":"done","say":"Sent"}"#])
+        p.approve = { _ in false }
+        let result = await p.run("clear the message and post it")
+        let cleared = try #require(result)
+        #expect(cleared.status == .declined && s.rows[0].value.isEmpty && !s.did.contains("press Send"))
+        #expect(cleared.say.contains("edited Message") && !cleared.say.contains("filled in"))
+        let receipt = try #require(cleared.resultSpeech(redirected: true))
+        #expect(receipt.contains("earlier edits") && !receipt.contains("filled") && !receipt.contains("Private draft"))
+    }
+
     @Test func correctingAWakeReadingDropsOnlyTheReplacedAnswer() throws {
         var replies = WakeReplies()
         _ = replies.hold("Previous answer", by: .en, call: 1, listening: true)
