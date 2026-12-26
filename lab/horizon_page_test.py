@@ -71,21 +71,29 @@ def exercise(hands, window, tab, stop):
             raise AssertionError(("board did not reset", window.text[:200]))
         time.sleep(.05)
 
+    goal = GAME if stop else "Play a game of chess for me until I say stop"
+    premature = []
     def plan(prompt):
-        if GAME not in prompt:
+        if goal not in prompt:
             raise AssertionError("The goal was lost")
         if "White won by checkmate" in window.text:
             return [dict(do="done", expect=[dict(shows="White won by checkmate")])]
         if "Opponent is thinking" in window.text:
             return "look wait\n"
         square = window.text.split("Next square ", 1)[1][:2]
+        if not stop and square == PLAY[6] and not premature:
+            # Three moves are visible, but the game is not finished.
+            premature.append(square)
+            return [dict(do="done", expect=[dict(shows="Next square " + square)])]
         number = next(i for i, row in window.rows.items() if row.get("label") == "Square " + square)
         return [dict(do="click", id=number), dict(do="look")]
 
     agent = pilot.TerpPilot(hands, Script(plan), lambda *a, **k: False)
     if stop:
         agent.gone = lambda: len(getattr(agent, "steps", ())) >= stop
-    result = agent.run(GAME, window, pilot.LOCAL_TURNS)
+    result = agent.run(goal, window, pilot.LOCAL_TURNS)
+    if not stop and not premature:
+        raise AssertionError("Expected a premature finish after move three")
     actual = tab.js("hits.slice()")
     wanted = "stopped" if stop else "done"
     if actual != PLAY[:stop] or result["status"] != wanted or result["calls"] <= 8:

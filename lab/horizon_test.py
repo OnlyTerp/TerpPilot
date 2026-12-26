@@ -1,5 +1,6 @@
 """A local request can cross many turns. No real app, speaker, model, network or account."""
 from here import LAB, ROOT, SCRATCH
+import json
 import queue
 import sys
 import threading
@@ -312,6 +313,26 @@ class Turns(unittest.TestCase):
         self.assertEqual((result["status"], len(w.did), len(made)), ("done", 6, 2))
         self.assertTrue(all("Notepad was already opened" in b.prompts[0] for b in made))
 
+    def test_until_i_say_stop_is_not_dictation(self):
+        for goal in ("Play chess until I say stop", "Play a game of chess for me until I tell you to stop",
+                     "Play chess until I say “stop”", 'Play chess until I say "stop"'):
+            with self.subTest(goal=goal):
+                w, offered = Stage(True), []
+                def plan(text):
+                    if len(w.did) == 6 and not offered:
+                        offered.append(text)
+                        return [dict(do="done", say="I finished.", expect=[dict(shows="Move e2 e4")])]
+                    return play(w)
+                p, d = planner(w, plan)
+                r = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((r["status"], len(offered), w.did), ("done", 1, ["Square " + x for x in PLAY]))
+                self.assertEqual(r["proof"], [dict(shows="White won by checkmate")])
+                self.assertIn("Goal: " + json.dumps(goal, ensure_ascii=False), p.brain.prompts[0])
+        for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
+                      "Say play chess until I say stop", 'Type "play chess until I say stop"', "Don't play chess",
+                      "Play chess and say the moves", "Explain how to play chess", "Read ‘play chess’ aloud"):
+            self.assertFalse(horizon.chess(other, None, []), other)
+
     def test_move_is_not_the_game(self):
         w = Stage(True)
         calls = []
@@ -379,6 +400,27 @@ class Turns(unittest.TestCase):
             r = p.run(WORK, w, pilot.LOCAL_TURNS, d)
             self.assertEqual(r["status"], "unverified")
             self.assertLessEqual(r["calls"], horizon.PATIENCE + 2)
+
+    def test_a_stale_opponent_label_cannot_hide_a_new_turn_or_result(self):
+        for status, field, fresh in (("Opponent is thinking", "words", "Playing White. Your turn. Click a piece."),
+                                     ("Opponent is thinking", "ocr", "White won by checkmate"),
+                                     ("Ready", "ocr", "It's your move!")):
+            w, ticks = Stage(), Fake(now=0)
+            w.mark(status)
+            w.ocr = "Checkmate in 3? Wait for your turn."
+            def read():
+                if ticks.now >= 2:
+                    setattr(w, field, fresh)
+                return getattr(w, field)
+            clock = Fake(monotonic=lambda: ticks.now, sleep=lambda n: setattr(ticks, "now", ticks.now + n))
+            with patch.object(horizon, "time", clock):
+                got = horizon.Progress(w).still(w, lambda: ticks.now >= 6, read, True, True)
+                self.assertEqual(got, fresh)
+                self.assertLess(ticks.now, 5)
+                self.assertEqual(w.rows[len(w.rows)]["label"], status)
+                ticks.now = 0
+                self.assertEqual(horizon.Progress(w).still(w, lambda: ticks.now >= 6, lambda: fresh, True, True), fresh)
+                self.assertLess(ticks.now, 1)
 
     def test_wait_on_an_actual_status(self):
         w, marks = Stage(), []

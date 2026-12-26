@@ -225,7 +225,9 @@ class Watch:
 
 def chess(goal, window, talk):
     """A whole game, including 'win the game' after the owner named chess."""
-    if not MATCH.search(goal) or ONE.search(goal):
+    # "Say" in the owner's stop condition is not a request to dictate.
+    command = UNTIL.sub(" ", order(goal))
+    if not MATCH.search(command) or ONE.search(command) or LITERAL.search(command):
         return False
     where = " ".join((goal, getattr(window, "title", "") or "", getattr(window, "url", "") or "",
                       *(x for x in talk if x.startswith("user:"))))
@@ -660,8 +662,8 @@ class Progress:
         what it is waiting for, let that finish. Empty looks are brief."""
         delay = min(1.5, .1 * 2 ** min(4, self.idle))
         signal = waiting(window, game) if wait else None
-        if wait and game and not signal and board_ready(window):
-            wait = False
+        if wait and game and board_ready(window):
+            wait, signal = False, None
         where = target(window)
         if signal and notice:
             notice("Waiting for " + signal + ". Say Stop to cancel.")
@@ -677,6 +679,10 @@ class Progress:
             if stopped():
                 return None
             view = read()
+            # A live turn or score may appear before the opponent label is removed.
+            # Wake the planner. The normal result checks still decide completion.
+            if wait and game and board_ready(window):
+                return view
             if signal:
                 if target(window) != where or waiting(window, game) != signal:
                     return view
