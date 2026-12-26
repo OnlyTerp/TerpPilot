@@ -33,7 +33,7 @@ WHOLE, ROOM, FEW = 30_000, 16_000, 6000                 # letters that go to the
 SHELF = 300_000_000                                     # letters that are kept in all, the newest files first
 WAIT = 7                                                # seconds the first question waits for the reading
 TEXT = 5600                                             # letters of a document that the planner gets at once
-VERSION = 6
+VERSION = 7
 VAGUE = STOPS | set("my our mine his her me us we i am be been being if or not no yes of on in at to by do so as up it's i'm look looking search find check tell according much many long often big ever still have's let know need want files documents paper papers paperwork "
                     "folder folders pc computer anything something mention mentions mentioned state states written stand stands somewhere please just really exactly under will again then than also more most other some them they he she s ll ve re m t".split())
 JOINED = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u00a0": " ", "\u00ad": None, "\u200b": None, "\ufeff": None, "\ufff9": None, "\ufffa": None, "\ufffb": None, "\x07": " | "})
@@ -354,31 +354,78 @@ WRAPPED = re.compile(r"(?P<social>\b\d{3}\s*-\s*\d{2}\s*-\s*\d{4}\b)|"
                      r"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){12,15}(?!\d|\.\d)")
 
 
-def protect_number(m):
-    if not m["social"] and not privacy.luhn(m[0]):
-        return m[0]
-    # Keep exactly the original line count when a number occupies several
-    # lines, so the remaining words go back to the right page or table row.
-    return privacy.GONE + "\n" * m[0].count("\n")
+# A pair of separately named order and shipment IDs is not one card. Only
+# isolate whole short identifiers with explicit business column names. Unknown
+# columns, labels such as "First half", and a full number still get checked.
+BUSINESS_ID = re.compile(r"(?:order|shipment|product|invoice|ticket|item|purchase|tracking)[ _-]+(?:id|no\.?|number)", re.I)
+MARKDOWN = re.compile(r"#{1,6}[ \t]+")
+
+
+def number_view(field, head):
+    """A same-length view for matching only. Never use it as the document."""
+    if not head or "|" not in field or not BUSINESS_ID.search(head):
+        return field
+    cells, columns = field.split("|"), head.split("|")
+    if len(cells) != len(columns):
+        return field
+    ids = {i for i, name in enumerate(columns) if BUSINESS_ID.fullmatch(name.strip())
+           and re.fullmatch(r"\d{4,10}", cells[i].strip())}
+    if not ids:
+        return field
+    # A single ID label doesn't rule out a wrapped card. Require two
+    # distinct labels, or a complete independent card in the other cells.
+    for i in ids:
+        cells[i] = "x" * len(cells[i])
+    view = "|".join(cells)
+    if len({columns[i].strip().casefold() for i in ids}) > 1:
+        return view
+    card = WRAPPED.search(view)
+    return view if card and not card["social"] and privacy.luhn(card[0]) else field
+
+
+def protect_numbers(text, view):
+    # Do not let an unrelated number before a card consume its first group.
+    # Probe the next possible start even when the first checksum fails.
+    pieces, start, cursor = [], 0, 0
+    while m := WRAPPED.search(view, start):
+        start = m.start() + 1
+        if not m["social"] and not privacy.luhn(m[0]):
+            continue
+        lo = max(cursor, m.start())
+        if m.end() > lo:
+            pieces.append(text[cursor:lo])
+            # Each affected cell keeps its place, including empty cells in
+            # between. Newlines must still match their original rows/pages.
+            pieces.append(re.sub(r"\d[^\n|]*\d|\d", privacy.GONE, text[lo:m.end()]))
+            cursor = m.end()
+    return "".join(pieces) + text[cursor:] if pieces else text
 
 
 def protected_rows(rows):
-    pending, checked, fields = "", [], []
+    pending, checked, fields, views = "", [], [], []
     for place, text, head in rows:
-        text, pending = headers(text, pending)
-        checked.append((place, text, head))
-        fields.append(ROW_PREFIX.sub("", text, count=1) if text.startswith("row ") else text)
-    # read() already bounds a document at MOST characters. Match once on
-    # that bounded view, then restore row labels only if a match changed it.
-    view = "\n".join(fields)
-    clean = WRAPPED.sub(protect_number, view)
-    if clean == view:
-        yield from checked
-        return
+        label = ROW_PREFIX.match(text) or (place.startswith('under "') and MARKDOWN.match(text))
+        prefix = label[0] if label else ""
+        raw = text[len(prefix):]
+        field, pending = headers(raw, pending)
+        checked.append((place, prefix, raw, head))
+        fields.append(field)
+        views.append(number_view(field, head))
+    # read() bounds the document at MOST characters. Inspect it before
+    # clipping, inserting heading labels or splitting it into search results.
+    clean = protect_numbers("\n".join(fields), "\n".join(views))
     lines = iter(clean.split("\n"))
-    for (place, text, head), field in zip(checked, fields):
-        prefix = text[:len(text) - len(field)]
-        yield place, prefix + "\n".join(next(lines) for _ in range(field.count("\n") + 1)), head
+    titles, columns = {}, {}
+    for (place, prefix, raw, head), field in zip(checked, fields):
+        body = "\n".join(next(lines) for _ in range(field.count("\n") + 1))
+        if raw != body:
+            # A title/column label is a copy. If its source row was redacted,
+            # rebuild that copy before it can be repeated on subsequent rows.
+            if place.startswith('under "') and (prefix.startswith("#") or under(safe(" ".join(raw.split()))[:80]) == place):
+                titles[place] = under(safe(" ".join(body.split()))[:80])
+            if head and safe(raw)[:300] == head:
+                columns[place, head] = safe(body)[:300]
+        yield titles.get(place, place), prefix + body, columns.get((place, head), head)
 
 
 def safe(text):
@@ -459,7 +506,7 @@ class Shelf:
         for x in ("synchronous=off", "journal_mode=memory", "secure_delete=on"):         # all of it in one file, and what goes out of it is overwritten
             db.execute("pragma " + x)
         was = db.execute("pragma user_version").fetchone()[0]
-        if was not in (0, 1, 2, 3, 4, 5, VERSION):
+        if was not in (0, 1, 2, 3, 4, 5, 6, VERSION):
             raise sqlite3.DatabaseError("another version")
         if was in (1, 2):                       # of a table it had read the first 20,000 rows only, or lost its empty cells in front, so these are read once more
             db.execute("update files set size=-1 where " + " or ".join(f"path like '%.{x}'" for x in ("csv", "tsv", "xlsx", "ods")))
@@ -469,8 +516,10 @@ class Shelf:
             # A previous index may have cut through a number or a credential.
             # Keep unrelated single-piece documents, including ordinary tables.
             stale = {p for p, in db.execute("select distinct path from bits where bits match 'authorization OR bearer'")}
-            if was in (4, 5):
+            if was in (4, 5, 6):
                 stale.update(p for p, in db.execute("select path from files where first < last"))
+                # A redacted body could still carry an old title or table header.
+                stale.update(p for p, in db.execute("select path from bits where place like 'under %' or instr(text, ?)", (privacy.GONE,)))
             for path, text in db.execute("select path, text from bits where instr(text, char(10)) or instr(text, '|')"):
                 if path not in stale and WRAPPED.search(re.sub(r"(?m)^row \d+: ", "", text)):
                     stale.add(path)

@@ -231,19 +231,35 @@ check("Stop after copying a file open in a viewer leaves only the original", lam
 check("Stop with a missing original never deletes the last copy", lambda: stopped_after_copy("gone"))
 check("Stop after a different file takes the name preserves both", lambda: stopped_after_copy("replaced"))
 
-def replaced_file(change):
+def replaced_file(change, same_clock=False):
     """Only the two scratch files can move here. No contact with the real Recycle Bin."""
     root = Path(tempfile.mkdtemp(dir=HOME))
     a, b, saved = root / "source.txt", root / "destination.txt", root / "in the bin"
     a.write_bytes(b"mine"); b.write_bytes(b"kept")
     s, did, bin_calls, real = mine(), [], [], system.move_identity
+    info, digest, agreed = system.k.GetFileInformationByHandleEx, undo.file_digest, []
+    def contents(path, stopped):
+        if path == str(b) and agreed:
+            if change == "unreadable": raise OSError("the file is busy")
+            if change == "reading": s.halt = True
+        return digest(path, stopped)
+    def fixed_clock(h, kind, out, length):
+        ok = info(h, kind, out, length)
+        if same_clock and ok and kind == 0:
+            out._obj[2] = out._obj[3] = 133750000000000000
+        return ok
     def identity(path):
         if change == "offline" and path == str(a): raise pc.Trouble("cannot verify the original")
         return real(path)
     def approve(*args):
-        if change == "edit": b.write_bytes(b"edit")
+        agreed.append(True)
         if change == "stop": s.halt = True
-        if change == "source": a.write_bytes(b"edit")
+        if change in ("edit", "source"):
+            target = b if change == "edit" else a
+            was = target.stat()
+            target.write_bytes(b"edit")
+            if same_clock:
+                os.utime(target, ns=(was.st_atime_ns, was.st_mtime_ns))
         return True
     def recycle(path, notes):
         assert path == str(b)
@@ -259,17 +275,23 @@ def replaced_file(change):
         os.replace(saved, b)
         return True
     s.host.approve = approve
-    with instead((system, "move_identity", identity), (system, "bin_takes", lambda paths: None),
+    with instead((system.k, "GetFileInformationByHandleEx", fixed_clock), (undo, "file_digest", contents),
+                 (system, "move_identity", identity), (system, "bin_takes", lambda paths: None),
                  (system, "recycle", recycle), (system, "binned", lambda path, name: name),
                  (system, "unbin", unbin), (system.os, "rename", other_drive), (system, "poured", fail)):
         why = said(lambda: s.carry(str(a), str(b), True, did))
     if why == "it did not refuse" or a.read_bytes() != (b"edit" if change == "source" else b"mine"): return False
+    if change in ("reading", "unreadable") and not agreed: return False
+    if change == "reading" and ("stopped" not in why or not s.halt): return False
     if change == "arrival":
         return saved.read_bytes() == b"kept" and b.read_bytes() == b"new!" and did == [["bin", str(b), "this receipt"]]
     return not did and not saved.exists() and len(bin_calls) == int(change in ("failure", "binned")) and b.read_bytes() == (b"edit" if change == "edit" else b"kept")
 check("an offline source never sends an approved destination to the bin", lambda: replaced_file("offline"))
 check("Stop during approval leaves both files alone", lambda: replaced_file("stop"))
 check("edits to either file during approval cancel replacement", lambda: all(replaced_file(x) for x in ("edit", "source")))
+check("same size and dates cannot hide a change to the file to replace", lambda: replaced_file("edit", same_clock=True))
+check("same size and dates cannot hide a change to the incoming file", lambda: replaced_file("source", same_clock=True))
+check("Stop or a read failure during revalidation leaves both files alone", lambda: all(replaced_file(x) for x in ("reading", "unreadable")))
 check("a failed move restores only the receipt for this replacement", lambda: replaced_file("failure"))
 check("Stop during recycling restores the destination without creating a copy", lambda: replaced_file("binned"))
 check("nothing is restored over a new arrival", lambda: replaced_file("arrival"))

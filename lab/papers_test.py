@@ -144,6 +144,17 @@ def plain():
             [("page 1", cut + left + "\r\n " + right + " paid " + cut, "")],
             [("page 1", left, ""), ("page 2", right + " paid", "")],
             list(papers.table("Bank", [(1, [left, right, "paid"])])))))
+    split = list(papers.table("Bank", [(1, ["Order ID", "First half", "Second half", "Status"]),
+                                      (2, ["2500", "4111111111", "111111", "paid"])]))
+    with patch.object(papers, "read", return_value=split):
+        check("redaction preserves cells and a preceding order number in both readings",
+              lambda: all("2500 | (not kept) | (not kept) | paid" in text for text in (papers.Papers.load("test.csv"), str(papers.bits(split)))))
+    ids = list(papers.table("Orders", [(1, ["Order ID", "Shipment ID", "Status"]), (2, ["20261226", "73190268", "paid"])]))
+    with patch.object(papers, "read", return_value=ids):
+        check("IDs in separately labelled columns survive an accidental joint checksum",
+              lambda: all("20261226 | 73190268 | paid" in text for text in (papers.Papers.load("ids.csv"), str(papers.bits(ids)))))
+    check("a single label cannot make a split card public", lambda: spans(list(papers.table("Bank", [
+        (1, ["Order ID", "Notes", "Status"]), (2, ["41111111", "11111111", "paid"])]))))
     check("a number can cross several rows", lambda: spans([("", "4111", ""), ("", "1111", ""), ("", "1111", ""), ("", "1111 paid", "")]))
     check("an identifier wrapped after a hyphen stays out", lambda: hidden_in_both([("", "123-\n45-6789 paid", "")], "6789"))
     unchanged = [("page 1", "4111 1111", ""), ("page 2", "1111 1112", "")]
@@ -154,6 +165,13 @@ def plain():
     import xml.etree.ElementTree as ET
     title = "Review " + "x" * 65 + " " + card
     note = ROOT / "shortened.md"
+    word = ET.fromstring("<body><p><t>Authorization: Basic</t></p><h><t>AbcdEFgh</t></h><p><t>paid</t></p></body>")
+    check("a credential is not copied into a Word heading", lambda: hidden_in_both(papers.running(word, set()), "AbcdEFgh"))
+    for heading, fragment in (("# Review 4111 1111\n1111 1111 paid", "4111"), ("Authorization: Basic\n# AbcdEFgh\npaid", "AbcdEFgh")):
+        note.write_text(heading, encoding="utf-8")
+        check("a folded secret is not copied into the Markdown heading", lambda: hidden_in_both(list(papers.plain(str(note), "md")), fragment))
+    check("the repeated table label also loses its number fragment", lambda: hidden_in_both(
+        list(papers.table("Test", [(1, ["Heading", "Ref 41"]), (2, ["11111111111111 paid"])])), "41"))
     note.write_text("# " + title + "\npaid", encoding="utf-8")
     headings = (papers.plain(str(note), "md"), papers.running(ET.fromstring(f"<body><h><t>{title}</t></h><p><t>paid</t></p></body>"), set()))
     for kind, rows in zip(("Markdown", "Word"), headings):
@@ -190,6 +208,15 @@ def plain():
     s.db.execute("pragma user_version=5")
     s.close()
     check("a cached wrapped card is read afresh, the other files stay", lambda: not s.of(str(number)) and s.of(str(few)))
+    s.close()
+
+    note.write_text("# Review 4111 1111\n1111 1111 paid", encoding="utf-8")
+    s.take(str(note), *was(note))
+    s.db.execute("update bits set place=? where path=?", (papers.under("Review 4111 1111"), str(note)))
+    s.db.execute("pragma user_version=6")
+    s.close()
+    check("a masked body does not excuse an old unmasked title", lambda: not s.of(str(note)) and s.of(str(few)))
+    check("a fresh title stays redacted after reopening", lambda: s.take(str(note), *was(note)) and (s.close(), s.of(str(note)))[1] and "4111" not in str(s.of(str(note))))
     s.close()
 
     # ---- an answer, with its proof

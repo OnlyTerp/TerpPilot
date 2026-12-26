@@ -1035,7 +1035,7 @@ def hydrated_file(h, attributes):
 
 
 def copy_stamp(h, source=False):
-    """The identity and change time of the open object, even if an edit restored its size and date."""
+    """The open object and its timestamps. Some filesystems coalesce rapid changes."""
     identity = (c.c_ulonglong * 3)()       # FILE_ID_INFO: volume serial and 128-bit file ID
     basic = (c.c_longlong * 5)()           # FILE_BASIC_INFO: four timestamps and attributes
     if (k.GetFileInformationByHandleEx(h, 18, c.byref(identity), c.sizeof(identity))
@@ -1157,14 +1157,29 @@ def discard_duplicate(a, b, original, receipt):
 def replacing(host, a, b, did, stopped):
     """The approval covers these two entries. Keep this replacement's exact bin receipt until it succeeds."""
     def entries():
-        return move_identity(a), copy_identity(b, existing=True), os.lstat(a).st_mtime_ns, os.lstat(b).st_mtime_ns
+        original = move_identity(a)    # even a same-letter move may cross a mount point
+        with copy_handle(a, stable=True) as source, copy_handle(b, stable=True) as target:
+            prior = target and copy_stamp(target, source=True)
+            if not source or copy_stamp(source, source=True) != original or not prior:
+                raise Trouble("I could not verify the files to replace, so I left both in place")
+            # Both entries stay read-only while checked. Timestamps can have
+            # the same value across a quick edit, even on a local drive.
+            def content(path, stamp):
+                if isinstance(stamp, bytes):     # directories have only an identity
+                    return os.lstat(path).st_mtime_ns
+                try:
+                    return undo.file_digest(path, stopped)
+                except OSError as e:
+                    raise Trouble("stopped; the original is untouched" if stopped() else
+                                  "I could not read both files to verify the replacement, so I left them in place") from e
+            return original, prior, content(a, original), content(b, prior)
 
-    before = entries()                 # even a same-letter move may cross a mount point
-    if not before[1]:
-        raise Trouble("I could not verify the file to replace, so I left it in place")
+    before = entries()
     bin_takes([b])
     if not host.approve(f"Replace {os.path.basename(b)} in {os.path.basename(os.path.dirname(b))}", "The old one goes to the Recycle Bin"):
         raise Declined(f"{os.path.basename(b)} already exists there, so I left both as they are")
+    if stopped():
+        raise Trouble("stopped; the original is untouched")
     if entries() != before:
         raise Trouble("one of the files changed during approval, so I left both as they are")
     if stopped():
