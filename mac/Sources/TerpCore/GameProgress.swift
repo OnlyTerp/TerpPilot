@@ -5,7 +5,7 @@ import Foundation
 enum ChessMatch {
     private static let name = Rule(#"\b(?:chess|lichess)\b"#, .caseInsensitive)
     private static let play = Rule(#"\b(?:play(?: out)?|finish|win|continue|keep playing|start)\b.{0,80}\b(?:chess|match|game|lichess)\b|\b(?:keep playing|continue playing|play on)\b"#, .caseInsensitive)
-    private static let short = Rule(#"\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|(?:a|one|two|three|four|five|the next|just|single|\d+) moves?|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
+    private static let short = Rule(#"\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|(?:for|only|next|just) (?:[\w-]+ ){1,4}moves?|(?:a|one|two|three|four|five|the next|just|single|\d+) moves?|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
         guard play.has(line), !short.has(line) else { return false }
@@ -16,7 +16,7 @@ enum ChessMatch {
     // button and the model's own description are not evidence of a result.
     private static let result = Rule(#"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:wins?|won|lost|loses|resigned|resigns|ran out of time|timed out)(?: (?:by|on) (?:checkmate|time|timeout|resignation|forfeit|abandonment))?|(?:checkmate|stalemate|game over)(?:[.!:, -]+(?:white|black|you) (?:wins?|won))?|(?:game drawn|draw by (?:agreement|repetition|stalemate|insufficient material|the fifty[- ]move rule)|(?:1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)))[.!]?"#, .caseInsensitive)
     private static let opponent = Rule(#"(?:waiting for (?:your |the )?opponent(?:['’]s move)?|opponent['’]s (?:move|turn)|(?:your )?opponent is thinking)[.…!]*"#, .caseInsensitive)
-    private static let ours = Rule(#"(?:(?:it['’]s )?your (?:move|turn)|you (?:are )?to move)[.!]?"#, .caseInsensitive)
+    private static let ours = Rule(#"(?:playing (?:as )?(?:white|black)[.!] )?(?:(?:it(?:['’]s| is) )?your (?:move|turn)|you (?:are )?to move)(?:[.!:] (?:click|select) a piece)?[.!]?"#, .caseInsensitive)
 
     private static let moveNumber = Rule(#"move [0-9]{1,4}"#, .caseInsensitive)
     private static let score = Rule(#"(?:1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)[.!]?"#)
@@ -41,13 +41,14 @@ enum ChessMatch {
             }
         }
 
-        private var active: [Slot] = []
+        private var turns: [Slot] = []
+        private var numbers: [(number: Int, slot: Slot)] = []
+        private var active: [Slot] { turns + numbers.map(\.slot) }
         private var endings: [String: [Slot]] = [:]
         private(set) var results: [String] = []
-        private(set) var move: Int?
         private var us = false, other = false
         var waiting: Bool { other && !us }
-        var hasStatus: Bool { !active.isEmpty }
+        var hasStatus: Bool { !turns.isEmpty || !numbers.isEmpty }
 
         init(_ sight: Sight, _ rows: [Row]) {
             for line in sight.lines {
@@ -62,10 +63,10 @@ enum ChessMatch {
         private mutating func read(_ raw: String, at slot: Slot) {
             guard !raw.isEmpty, raw.utf8.count <= 160 else { return }
             let line = raw.flat
-            if opponent.full(line) != nil { other = true; active.append(slot) }
-            if ours.full(line) != nil { us = true; active.append(slot) }
+            if opponent.full(line) != nil { other = true; turns.append(slot) }
+            if ours.full(line) != nil { us = true; turns.append(slot) }
             if moveNumber.full(line) != nil, let n = Int(line.dropFirst(5)) {
-                move = max(move ?? 0, n); active.append(slot)
+                numbers.append((n, slot))
             }
             if result.full(line) != nil, score.full(line) == nil {
                 if endings[line] == nil { results.append(line) }
@@ -73,17 +74,25 @@ enum ChessMatch {
             }
         }
 
-        func confirms(_ line: String, replacing prior: Board) -> Bool {
-            // A chat, another game's score and a result beside "Your turn"
-            // do not end this match. Require the result in a live status slot.
-            guard !us, !other, results.count == 1, let positions = endings[line] else { return false }
-            return positions.contains { end in prior.active.contains { end.near($0) } }
+        func candidate(_ line: String, replacing prior: Board) -> Bool {
+            // A result in a chat or on a second board cannot end this game.
+            guard results.count == 1, let positions = endings[line] else { return false }
+            return prior.active.contains { here in positions.allSatisfy { $0.near(here) } }
+        }
+
+        func confirms(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
+            guard !us, !other, candidate(line, replacing: prior) else { return false }
+            guard let first else { return true }
+            guard let before = first.endings[line], let now = endings[line] else { return false }
+            return now.allSatisfy { end in before.allSatisfy { end.near($0) } }
         }
 
         func advanced(from prior: Board) -> Bool {
-            guard active.contains(where: { here in prior.active.contains { here.near($0) } }) else { return false }
-            if let move, let before = prior.move, move > before { return true }
-            return waiting && prior.us && !prior.other
+            if numbers.contains(where: { here in
+                prior.numbers.contains { here.slot.near($0.slot) && here.number > $0.number }
+            }) { return true }
+            return waiting && prior.us && !prior.other &&
+                turns.contains { here in prior.turns.contains { here.near($0) } }
         }
     }
 }

@@ -1249,6 +1249,7 @@ public final class Pilot: @unchecked Sendable {
         let clock = ContinuousClock(), began = clock.now
         var board = ChessMatch.Board(now, s.rows), lastStatus = board
         var progress = GameProgress(at: .zero, initial: board.results)
+        var pending: (line: String, first: ChessMatch.Board)?
         var changed = false
         while !progress.idle(at: began.duration(to: clock.now)) {
             try check()
@@ -1263,9 +1264,21 @@ public final class Pilot: @unchecked Sendable {
             let result = progress.observed(board.results, moved: changed && chess, at: began.duration(to: clock.now))
             changed = false
             if chess {
-                if let result, moves > 0, board.confirms(result, replacing: lastStatus) { return finish(.done, "The board says “\(result)”.") }
-                if board.hasStatus { lastStatus = board }
-                if board.waiting {
+                if let held = pending {
+                    guard board.confirms(held.line, replacing: lastStatus, pending: held.first) else {
+                        return finish(.unproven, "I couldn't confirm the result on the chessboard.")
+                    }
+                    return finish(.done, "The board says “\(held.line)”.")
+                }
+                if let result, moves > 0, board.candidate(result, replacing: lastStatus) {
+                    if board.confirms(result, replacing: lastStatus) { return finish(.done, "The board says “\(result)”.") }
+                    // The picture and accessibility text can disagree for one frame.
+                    // Hold the original position and read once more before any input.
+                    pending = (result, board)
+                } else if board.hasStatus {
+                    lastStatus = board
+                }
+                if pending != nil || board.waiting {
                     // Keep Stop and focus checks live while the opponent thinks. No planner calls here.
                     for _ in 0..<12 { try check(); try? await Task.sleep(for: .milliseconds(50)) }
                     guard let view = await picture(s) else { return finish(.fail, "I can't see the game any more.") }
@@ -1273,6 +1286,7 @@ public final class Pilot: @unchecked Sendable {
                     continue
                 }
             }
+            if dead > 7 { return finish(.unproven, "The game does not react to me any more, so I stopped after \(moves) moves.") }
             glance = (s.key, now); heard = String((heard + " " + now.text).suffix(20_000))
             if turn % 8 == 0 { brain.fresh() }              // what matters is in the notes
             let controls = s.rows.filter { $0.kind != .text && $0.kind != .image }.prefix(40).map { $0.line(120) }.joined(separator: "\n")
@@ -1335,9 +1349,7 @@ public final class Pilot: @unchecked Sendable {
             guard var after = await picture(s) else { return finish(.fail, "I can't see the game any more.") }
             try check()
             if made > 0, !after.differs(now) { for _ in 0..<17 { try check(); try? await Task.sleep(for: .milliseconds(20)) }; after = await picture(s) ?? after; try check() }
-            let reacted = made > 0 && after.differs(now)
-            dead = reacted ? 0 : made > 0 ? dead + 1 : dead
-            if dead > 7 { return finish(.unproven, "The game does not react to me any more, so I stopped after \(moves) moves.") }
+            let pictureChanged = made > 0 && after.differs(now)
             now = after; try? s.read()
             if chess {
                 board = ChessMatch.Board(now, s.rows)
@@ -1345,6 +1357,7 @@ public final class Pilot: @unchecked Sendable {
                 // Only an advancing move number or a turn handoff renews the hour.
                 changed = made > 0 && board.advanced(from: lastStatus)
             }
+            if made > 0 { dead = pictureChanged || changed ? 0 : dead + 1 }
         }
         return finish(.unproven, "I couldn't confirm progress in the game for an hour. Please check it.")
     }

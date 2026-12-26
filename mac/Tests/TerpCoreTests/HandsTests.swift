@@ -184,12 +184,49 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(waits == 2 && s.touched.count == 1 && brain.asked.count == 2)
     }
 
+    @Test func finalScoreCanArriveJustBeforeTheTurnLabelClears() async {
+        for final in ["confirmed", "moved", "gone", "conflict"] {
+            let s = blank(), (p, brain) = pilot(Desk(s), [go, #"{"do":"key","keys":"left"}"#])
+            var reads = 0
+            p.sight = { _ in
+                if s.touched.isEmpty { return see([("Your turn", 300, 100)]) }
+                reads += 1
+                if reads == 1 || final == "conflict" {
+                    return see([("Opponent resigned", 300, 100), ("Opponent’s turn", 300, 105)], 80)
+                }
+                if final == "gone" { return see([("Your turn", 300, 100)], 80) }
+                return see([("Opponent resigned", final == "moved" ? 900 : 300, 100)], 80)
+            }
+            let outcome = await p.run("Play a game of chess for me until I say stop")
+            if final == "confirmed" {
+                #expect(outcome?.status == .done && outcome?.say.contains("resigned") == true)
+            } else {
+                #expect(outcome?.status == .unproven)
+            }
+            #expect(s.touched.count == 1 && reads == 2 && brain.asked.count == 2)
+        }
+    }
+
+    @Test func moveNumbersCanAdvanceWithoutDifferentPixels() async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [go] + Array(repeating: key, count: 9))
+        s.rows = [Row(id: 1, kind: .text, label: "Move 0")]
+        s.onTouch = { _, _ in
+            let n = s.touched.count
+            s.rows[0].label = n < 9 ? "Move \(n)" : "White won by checkmate"
+        }
+        p.sight = { _ in see([("Chess", 790, 200)], 10) }
+        let outcome = await p.run("Play chess until I say stop")
+        #expect(outcome?.status == .done && outcome?.say.contains("White won") == true)
+        #expect(s.touched.count == 9 && brain.asked.count == 10)
+    }
+
     @Test func fullMatchOnly() {
         let d = blank()
         for goal in ["Play chess", "Finish this chess game", "Win a game of chess for me"] {
             #expect(ChessMatch.requested(goal, in: d))
         }
-        for goal in ["Play one move of chess", "Play chess for two minutes", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
+        for goal in ["Play one move of chess", "Play chess for two minutes", "Play chess for twelve moves", "How should I play chess?", "Play a chess puzzle", "Play this game", "Open Chess"] {
             #expect(!ChessMatch.requested(goal, in: d))
         }
         d.isBrowser = true; d.url = "https://lichess.org/example"
@@ -199,6 +236,8 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(ChessMatch.Board(view, [Row(id: 1, kind: .button, label: "Checkmate")]).results.isEmpty)
         #expect(ChessMatch.Board(view, [Row(id: 1, kind: .text, label: "Draw by repetition")]).results == ["Draw by repetition"])
         #expect(!ChessMatch.Board(see([("Opponent's turn", 1, 1), ("Your move", 2, 1)]), []).waiting)
+        #expect(!ChessMatch.Board(see([("Opponent's turn", 1, 1), ("Playing White. Your turn. Click a piece.", 2, 1)]), []).waiting)
+        #expect(ChessMatch.Board(see([("Opponent's turn", 1, 1), ("Wait for your turn.", 2, 1)]), []).waiting)
     }
 
     @Test func gameResultMustReplaceALiveStatus() {
@@ -215,6 +254,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!clock.advanced(from: turn))
         let other = ChessMatch.Board(see([("Opponent's turn", 310, 95)], 42), [])
         #expect(other.advanced(from: turn) && !other.advanced(from: other))
+        let first = ChessMatch.Board(see([("Your turn", 300, 90), ("Move 3", 100, 800)]), [])
+        let chat = ChessMatch.Board(see([("Your turn", 300, 90), ("Move 4", 900, 200)]), [])
+        #expect(!chat.advanced(from: first))
+        let two = ChessMatch.Board(see([(winner, 300, 90), (winner, 900, 800)]), [])
+        #expect(!two.candidate(winner, replacing: turn))
     }
 
     @Test func noSecondMoveOnAnotherGameAtTheSameSite() async {
