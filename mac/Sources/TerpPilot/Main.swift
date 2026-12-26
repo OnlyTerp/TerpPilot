@@ -296,12 +296,16 @@ private struct HistoryRow: View {
                     Spacer(minLength: 8)
                     HStack(spacing: 5) {
                         if !r.usedModel { Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(Look.lime).help("Handled without a model").accessibilityLabel("Handled without a model") }
-                        Text(r.ms < 100 ? "\(r.ms) ms" : String(format: "%.1f s", Double(r.ms) / 1000)).modifier(Small())
+                        Text(r.durationLabel).modifier(Small())
                     }
                 }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityValue(r.ended + (open ? ", expanded" : ", collapsed"))
             if open {
                 VStack(alignment: .leading, spacing: 5) {
+                    if let detail = r.timingDetail {
+                        Text(detail).font(.system(size: 13).monospacedDigit()).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
+                            .help("Total time includes waiting for approval. Model calls include failed attempts.")
+                    }
                     ForEach(Array(r.steps.enumerated()), id: \.offset) { i, s in HStack(alignment: .firstTextBaseline, spacing: 9) { Text("\(i + 1)").modifier(Small()).frame(width: 16, alignment: .trailing); Text(s).font(.system(size: 13.5)).foregroundStyle(Look.ink.opacity(0.85)) } }
                     HStack(spacing: 8) {
                         Button("Do it again", action: again).buttonStyle(Pill(tall: 30))

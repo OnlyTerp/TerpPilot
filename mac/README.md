@@ -58,6 +58,10 @@ It is a native Mac app in Swift, with no Python, no Electron and no other packag
 </tr>
 </table>
 
+Expand a new History entry to see total time and model calls, including how many were for planning. The same figures appear in **Save as text**. Time starts when the app accepts the spoken or typed request and ends when the result reaches the app. It includes queueing and waiting for your approval. It excludes transcription and reading the answer aloud. Routine steps and later follow-ups have separate entries. A scheduled task or watch follow-up starts its clock when it joins the queue after the trigger fires.
+
+Each request sent to a model by the task counts once, even if it fails or you stop it. Planning includes retries and game moves that ask the planner again. Warm-up, provider-internal retries and background helpers are outside this count. Older entries keep their original timings.
+
 ## The bubble
 
 You rarely need the window. A small bubble floats over whatever you are doing. Drag it anywhere, and it stays there.

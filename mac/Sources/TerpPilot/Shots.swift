@@ -158,6 +158,25 @@ import TerpCore
                       && t.history.first?.goal == whole && t.history.first?.usedModel == false)
             }
             t.pretend(.asleep, open: false, t.line)
+            // A scheduled request and a watch have just fired. Keep them
+            // queued before letting the real dispatcher write both receipts.
+            let scheduled = "set a timer for 12 minutes", follow = "set a timer for 13 minutes"
+            let watch = Watch(picture: "Finished", "Build", goal: follow)
+            let beforeQueue = ContinuousClock.now, count = t.history.count
+            t.enqueueDue(scheduled)
+            t.enqueueDue(follow, after: watch)
+            let queued = ContinuousClock.now
+            check("both triggers start their clocks at enqueue", t.waiting.count == 2 &&
+                  t.waiting.allSatisfy { $0.accepted.map { (beforeQueue...queued).contains($0) } == true } &&
+                  t.waiting.first?.due == true && t.waiting.last?.after?.id == watch.id)
+            await wait(0.2)
+            t.demoNext()
+            await wait(6) { t.history.count >= count + 2 && !t.busy }
+            for goal in [scheduled, follow] {
+                let record = t.history.prefix(2).first { $0.goal == goal }
+                check("history includes the queue delay for \(goal)", record?.status == .done &&
+                      (record?.timing?.elapsedMS ?? 0) >= (record?.ms ?? 0) + 150 && record?.timing?.modelCalls == 0)
+            }
             if CommandLine.arguments.contains("--ask") {           // uses the model of this Mac
                 let from = Date(); t.said("what is seven times eight?"); await wait(30) { !t.busy && t.line != "" && Date().timeIntervalSince(from) > 0.3 }
                 check("a question to the Mac's own model  →  \(t.line)  (\(Int(Date().timeIntervalSince(from) * 1000)) ms)", t.line.contains("56") || t.line.lowercased().contains("fifty-six"))

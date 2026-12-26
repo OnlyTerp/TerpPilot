@@ -4,7 +4,8 @@ import Foundation
 /// `due`: nobody said it just now, its time has come.
 public struct Turn: Equatable {
     public var goal: String, of: Int?, after: Watch?, fix: Slips.Fix?, due: Bool
-    public init(goal: String, of: Int? = nil, after: Watch? = nil, fix: Slips.Fix? = nil, due: Bool = false) { self.goal = goal; self.of = of; self.after = after; self.fix = fix; self.due = due }
+    public var accepted: ContinuousClock.Instant?
+    public init(goal: String, of: Int? = nil, after: Watch? = nil, fix: Slips.Fix? = nil, due: Bool = false, accepted: ContinuousClock.Instant? = nil) { self.goal = goal; self.of = of; self.after = after; self.fix = fix; self.due = due; self.accepted = accepted }
     /// It stands by itself, and has nothing to do with the job that is running or with what is being said.
     public var alone: Bool { due || after != nil }
 }
