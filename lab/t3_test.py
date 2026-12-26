@@ -440,6 +440,14 @@ def by_name():
         a, h, g, *_ = made(at="c3"); g.read = lambda url=url: (setattr(g, "url", url), g)[1]; n = len(sent())
         for to in ("this thread", "the other thread"): h.yes = True; check(f"its address is {url!r}: nothing goes to {to}", "cannot see which" in says(lambda: a.serve(dict(act="send", to=f"{to} in T3 Code", text="Run the tests"), g)) and len(sent()) == n, sent()[-1])
         h.yes = False; h.said = "tell this thread to run the tests"; h.asked.clear(); says(lambda: a.serve(dict(act="send", to="Price list in T3 Code", text="Run the tests"), g)); check("and by its name he sees it first", h.asked and len(sent()) == n, h.asked)
+    # a chat that is called "Running", and another one that is
+    a, h, g, *_ = made(at="c3"); real = a.hub.apps["claude"].list
+    a.hub.apps["claude"].list = lambda limit=20: [dict(r, title=t, state=s) for r, t, s in zip(real(limit), ("Running", "Video edit"), (IDLE, WORKING))]; a.look(); rows = next(x["rows"] for x in a.known if x["app"] == "claude")
+    check("two chats in Claude, one called Running and the other one running", [(r["title"], r["state"]) for r in rows] == [("Running", IDLE), ("Video edit", WORKING)], rows)
+    for to in ('the "Running" thread in Claude', "the running thread in Claude", "the running chat in Claude"): check(f"{to}: the one that is called that", a.find(to)["title"] == "Running", a.find(to))
+    check("the one that is running in Claude: how it stands, and no name", a.find("the thread that is running in Claude")["title"] == "Video edit", a.find("the thread that is running in Claude"))
+    a.hub.apps["claude"].list = real
+    was = W.threads[2]["title"]; W.threads[2]["title"] = "Waiting"; a.look(); check("one in T3 Code that is called Waiting: he sees it first", tell("tell the waiting thread in t3 code to run the tests", "the waiting thread in T3 Code") == "asked", h.asked); W.threads[2]["title"] = was
     # the only one that waits is the open one, and T3 Code does not say when he was there
     a, h, g, *_ = made(at="mcp:d4"); was = W.threads[3].pop("lastVisitedAt"); h.yes, n = True, len(sent()); check("the other one that waits is not the open one, also without a time", "none of the others is waiting" in says(lambda: a.serve(dict(act="send", to="the other waiting thread in T3 Code", text="Run the tests"), g)) and len(sent()) == n, sent()[-1]); W.threads[3]["lastVisitedAt"] = was
     try:
