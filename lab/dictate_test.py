@@ -137,7 +137,7 @@ WRITTEN |= {stays: stays for stays in (
 WRITTEN |= {        # and these are still commands
     "Is that the last question mark": "Is that the last?", "Should I take the red one or the blue question mark": "Should I take the red one or the blue?", "Is anything missing question mark": "Is anything missing?", "Monday the second full stop we meet at noon": "Monday the second. We meet at noon",
     "I like the red comma the green comma and the blue.": "I like the red, the green, and the blue.", "The answer is no comma we can't": "The answer is no, we can't", "What we need colon, milk": "What we need: milk", "Thanks. And then .So": "Thanks. And then. So",
-    "So I, I think we should go.": "So I think we should go.", "And we, we went for for a walk with with Tom.": "And we went for a walk with Tom.", "I want to to go.": "I want to go.", "We need to, to go.": "We need to go.", "Open grok but please.": "Open Grokbot please.", "Start o b s now.": "Start OBS now.",
+    "So I, I think we should go.": "So I think we should go.", "And we, we went for for a walk with with Tom.": "And we went for a walk with Tom.", "I want to to go.": "I want to go.", "We need to, to go.": "We need to go.", "Open grok but.": "Open Grokbot.", "Open grok but please.": "Open Grokbot please.", "Start o b s now.": "Start OBS now.",
 }
 
 def interrupted():
