@@ -448,9 +448,8 @@ private enum Mandarin {
     private static let app = Rule(#"(?:打开|启动) *([A-Za-z][A-Za-z0-9+.-]*(?: [A-Za-z0-9+.-]+){0,3})"#)
     private static let search = Rule(#"(?:在 *(Google|YouTube|GitHub|Reddit|Wikipedia) *)?(?:搜索一下|搜索|搜一下|搜一搜) *(.+)"#, .caseInsensitive)
     private static let searchPause = #"[，,；;。.!！]"#
-    private static let firstPause = Rule(searchPause)
     private static let afterSearch = Rule(searchPause + #" *(?:然后|接着|再) *"#)
-    private static let conditional = Rule(#"一旦|如果|假如|要是|除非|直到|等到|只要|若是|等[^，,。；;]{0,20}(?:后|完|好|了)|(?:成功|失败|完成|出现|返回)(?:时|后)|之后|的时候|再说|"#
+    private static let conditional = Rule(#"一旦|如果|假如|要是|除非|直到|等到|只要|若是|等[^，,。；;]{0,20}(?:后|完|好|了|同意|确认)|(?:成功|失败|完成|出现|返回)(?:时|后)|之后|的时候|再说|"#
         + searchPause + #" *(?:(?:然后|接着|再) *)?(?:请)?等"#)
     private static let uncertain = Rule(#"^(?:先别|不要|别|请勿|不许|不准|不可以|不用|取消|停止|等|先|请等)"#)
     private static let quotation = Rule(#"["“”‘’「」『』《》]"#)
@@ -476,11 +475,11 @@ private enum Mandarin {
             var next: [Lingo.Piece] = []
             if !quotation.has(query) {
                 let boundaries = afterSearch.all(query)
-                // 如果爱 can be the title. Check every clause from the first
-                // pause, including a condition before a later 再 or 然后.
-                if !boundaries.isEmpty, let pause = firstPause.find(query) {
-                    let clauses = gaps.replace(String(query[pause.range.lowerBound...]), "")
-                    if query.contains("？") || query.contains("?") || conditional.has(clauses) { return original }
+                // A leading 如果 or 等到 can begin a title. Once the query
+                // has started, a condition need not have a comma before it.
+                if !boundaries.isEmpty {
+                    let terms = gaps.replace(query.trimmed, "")
+                    if terms.contains("？") || terms.contains("?") || conditional.has(String(terms.dropFirst())) { return original }
                 }
                 for boundary in boundaries {
                     let words = String(query[..<boundary.range.lowerBound]).trimmed
@@ -538,12 +537,16 @@ private enum Mandarin {
         // share a single comma. Quoted words, even unfinished ones, stay literal.
         let literal = #""[^"]*(?:"|$)|“[^”]*(?:”|$)|‘[^’]*(?:’|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|《[^》]*(?:》|$)"#
         let edge = "[" + pause + sentence + "\r\n]"
-        let token = "(" + layout.keys.joined(separator: "|") + ")"
+        let name = "(?:" + layout.keys.joined(separator: "|") + ")"
+        // Like a quotation, an explicit choice between formats is literal.
+        // A shared comma alone still permits consecutive commands.
+        let alternatives = name + #"\h*[，,、]\h*(?:(?:或者|还是|或)\h*(?:不\h*)?|不\h*)"# + name
+        let token = "(" + name + ")"
         let separate = "(?:^|(?<=" + edge + ")|(?<=[:：]))" + token + "(?=$|" + edge + ")"
         // 换行 also names word wrap. Without pauses require explicit line numbers.
         let numbered = "(?<=[行段])" + token + "(?=第[零一二三四五六七八九十百0-9]+[行段])"
         let inline = "(?<!的)(" + signs.keys.joined(separator: "|") + ")(?![符键是的怎么])"
-        return Rule([literal, separate, numbered, inline].joined(separator: "|"))
+        return Rule([literal, alternatives, separate, numbered, inline].joined(separator: "|"))
     }()
     private static let notAnOrder = Rule(#"(?:不要|别|不|不用|无需|请勿|取消|禁止|自动|手动|软|硬)$"#)
     static func dictated(_ text: String) -> String {
@@ -555,8 +558,9 @@ private enum Mandarin {
             while start > at, pause.contains(t[t.index(before: start)]) { t.formIndex(before: &start) }
             let before = String(t[at..<start])
             if notAnOrder.has(before) { continue }
-            // After a colon, 换行 can name an option. Require the explicit verb 另起.
-            if layout[word] != nil, !word.hasPrefix("另起"), let last = before.last ?? out.last, ":：".contains(last) { continue }
+            // A printed colon can introduce a label. A spoken 冒号 was
+            // already formatted, so the next 换行 is a separate instruction.
+            if layout[word] != nil, !word.hasPrefix("另起"), let last = before.last, ":：".contains(last) { continue }
             out += before + mark
             at = m.range.upperBound
             // A sentence ending before the command belongs to the speaker.
