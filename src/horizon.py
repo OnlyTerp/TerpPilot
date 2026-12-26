@@ -16,10 +16,10 @@ CLOCK = re.compile(r"(?<!\d)(?:\d{1,2}:){1,2}\d{2}(?:[.,]\d+)?(?:\s*[ap]m)?\b|\b
 MATCH = re.compile(r"\b(?:finish|win|continue(?: playing)?|keep playing|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|full|whole|entire|online|new)\s+)*(?:chess\b|game\b)", re.I)
 NUMBER = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|seventieth|eightieth|ninetieth|hundredth|\d+(?:st|nd|rd|th)?)"
 MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
-              r"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!moves?\b)[\w-]+ ){0,2}moves?\b"
-              r"|(?:a |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?moves?\b)")
+              r"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!(?:moves?|turns?)\b)[\w-]+ ){0,2}(?:moves?|turns?)\b"
+              r"|(?:a |another |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?(?:moves?|turns?)\b)")
 # Thinking three moves ahead is strategy. Playing one move in advance is a limit.
-STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
+STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?|turns?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
 ENDPOINT = r"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?" + NUMBER + r"\b|" + MOVE_COUNT + r")"
 NUMBERED_END = re.compile(r"\b(?:until|through|up to|(?:or|but) (?:at|on|before|after)|or(?= (?:move|turn) )|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
 # A named opening choice doesn't set a duration. Leave other limits intact.
@@ -33,7 +33,7 @@ AFTER_GAME = re.compile(r"\b(?:stop|pause|halt|quit|hand (?:it|control) back) (?
 WHOLE_GAME = re.compile(r"\b(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing|start) (?:(?:a|the|this|my|our|current|new|whole|full|entire|online|game|match|of|on) )*(?:(?:chess|lichess)(?: (?:game|match))?|game|match)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$", re.I)
 # "On your fifth move develop a knight" gives advice within the game.
 ADVICE_AT = re.compile(r"(?:\b(?:and|but|then)|[,;]) +on " + ENDPOINT + r",? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check|play|push|use|try)\b)", re.I)
-ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
+ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}(?:move|turn)\b", re.I)
 # A limit ending at a phase is different from a tactic at that phase.
 # An unknown "until" is the owner's stopping point. Check before removing
 # tactical advice so "until you spot mate in two" cannot become a full game.
@@ -191,7 +191,9 @@ def sessions(part, previous=None, live=None, pending=None):
     if known and hasattr(part, "session_cache"):
         known = part.session_cache()
     reachable = {a["app"] for a in known if a.get("ok")}
-    if reachable and (not pending or reachable.issuperset(pending)):
+    # None marks an adapter busy with a read that predates this watch.
+    # Even if that reply reached the panel, the watch still needs its own.
+    if reachable and (not pending or None not in pending.values() and reachable.issuperset(pending)):
         # A newer list can supersede a late read, but an unrelated app
         # answering successfully must not hide the one we're waiting for.
         if pending:
@@ -311,8 +313,8 @@ class Watch:
             except ConnectionError:
                 if not self.agents or not self.pending_reads:
                     raise
-                # The very first check can time out too. Keep its ticket,
-                # without treating an empty response as a quiet account.
+                # Keep the ticket or the need for a fresh read if the
+                # adapter was still busy with an earlier request.
                 self.last, self.delay = {}, 20
         # A manage request can reach look wait before asking for any status.
         # Offer existing alerts once, without replaying an action already taken.

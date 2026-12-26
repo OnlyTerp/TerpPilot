@@ -96,9 +96,12 @@ class Hub:
                 # Wait for the adapter to be free, never past the common
                 # deadline. Do not queue an abandoned request behind it.
                 wait_for([job], timeout=max(0.0, end - time.monotonic()))
-                if not job.done() or time.monotonic() >= end:
-                    continue
-                ticket, job = jobs[n] = self._request(n, limit, pending)
+                if job.done() and time.monotonic() < end:
+                    ticket, job = jobs[n] = self._request(n, limit, pending)
+                if ticket is None and pending is not None:
+                    # The adapter was busy. Retry later without claiming
+                    # another caller's reply or starting a queued read.
+                    pending[n] = None
             if ticket is not None and not job.done():
                 wait_for([job], timeout=max(0.0, end - time.monotonic()))
         if pending is not None:

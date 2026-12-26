@@ -64,6 +64,56 @@ def named_dates():
         if find("invoice.pdf") != ([(target, 1, 150)], 1, []) or find("missing.pdf") != ([], 0, []): return False
         f.waited = lambda t: True
         return find("invoice.pdf")[2] == [base]
+def deferred_files():
+    from unittest.mock import patch
+    root = str(ROOT / "Practice")
+    early, late = (os.path.join(root, n) for n in ("early", "late"))
+    invoice = ("invoice.pdf", "pdf", 1, 1, 1)
+    def scan(d):
+        visits.append(d)
+        if d == root:
+            if case == "hidden" and len(visits) > 1:
+                return [invoice, ("late", "folder", 0, 1, 1)]     # early is no longer visible
+            return [invoice] + [(n, "folder", 0, 1, 1) for n in (".private", "AppData", "early", "late")]
+        if d == early:
+            if case == "stop": f.stopped = True
+            if case == "timeout": clock[0] += 4
+            return []
+        if d != late: raise AssertionError(d)
+        return [] if case == "unique" else [invoice]
+    def find(names_only=True):
+        return f.find("invoice.pdf", "pdf", names_only=names_only)
+    for case in ("unique", "duplicate", "timeout", "stop", "hidden", "scoped"):
+        visits, clock = [], [1]
+        f = system.Files.__new__(system.Files)
+        f.roots, f.ready, f.dirs, f.rest = [root], {root: Fake(wait=lambda t: True)}, {}, {}
+        f.hurry, f.lock, f.limit, f.halt = threading.Event(), threading.RLock(), 1, False
+        f.fresh, f.scan, f.used = lambda: None, scan, Fake(all=lambda: {})
+        f.hurry.set()
+        f.walk(root, root)
+        # A refresh can defer a folder whose previous listing was already in memory.
+        if case == "duplicate": f.dirs[late] = []
+        with patch.object(system, "time", Fake(perf_counter=lambda: clock[0])), patch.object(system.tidy, "index", return_value=[]) as index:
+            if find(False)[1] != 1 or visits != [root]: return False
+            if case == "hidden":
+                f.known(root)
+                if find()[1:] != (2, []) or visits != [root, root, late]: return False
+                continue
+            if case == "scoped":
+                f.places = {"documents": [Path(root)]}
+                result = f.find("invoice.pdf", "pdf", "documents/late", names_only=True)
+                if result != ([(os.path.join(late, "invoice.pdf"), 1, 1)], 1, []): return False
+                if visits != [root, late] or list(f.rest[root]) != [early]: return False
+                if find()[1:] != (2, []) or visits != [root, late, early]: return False
+                continue
+            hits, count, pending = find()
+            if case in ("timeout", "stop"):
+                if pending != [root] or visits != [root, early]: return False
+                hits, count, pending = find()
+            if pending or visits != [root, early, late] or index.call_count != 1: return False
+            expected = [root] if case == "unique" else [root, late]
+            if count != len(expected) or [os.path.dirname(p) for p, *_ in hits] != expected: return False
+    return True
 def same_save():
     from unittest.mock import patch
     versions, pressed, asked = {"plan.txt": 1, "plan.pdf": 9}, [], []
@@ -224,6 +274,7 @@ try:
 
     check("a date does not excuse a missing, partial or duplicate attachment name", named_files)
     check("an opened date belongs to the path its shortcut leads to", named_dates)
+    check("an early attachment match still checks deferred folders for duplicates", deferred_files)
     check("a different extension or a changed file has no overwrite approval", same_save)
     check("a hidden default ending still needs exact save and overwrite proof", hidden_extension)
     check("a recent file with the same name or a longer one is no proof of a save", save_checked)
