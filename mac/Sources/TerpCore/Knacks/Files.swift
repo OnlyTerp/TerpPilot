@@ -13,13 +13,16 @@ public struct FilesKnack: Knack {
     {"do":"files","act":"open","which":"download"}   the newest one in Downloads. Or "which":"screenshot" or "recording". With "kind":"pdf|picture|video|sound|zip|spreadsheet|presentation|document" and "when":"today|yesterday|monday" if they say so, "show":true to only select it in the Finder
     {"do":"files","act":"downloading"}  is a download done? {"do":"files","act":"wait"} opens it as soon as it is there
     {"do":"files","act":"zip"}  what is selected in the Finder. Also duplicate, path (copies it), size, trash, and rename with "name":"Budget"
+    {"do":"files","act":"count","where":"desktop|downloads|documents|pictures|movies|music|home"}  count the files and folders directly there, without a command. Gives numbers only and selects nothing
     {"do":"files","act":"folder","name":"Taxes","where":"desktop|downloads|documents|here"}   a new folder. "with":"selected" puts what is selected into it
     {"do":"files","act":"eject","name":""}  a disk
     """
 
     // MARK: the words
 
-    private static let cue = Rule(#"\b(?:screen ?shots?|screen (?:shots?|grab|capture|recording)|download(?:ed|ing|s)?|zip|compress|duplicate|copy|rename|name|folder|how (?:big|large|heavy|much)|size|trash|bin|delete|throw|eject|unmount|safely)\b"#)
+    private static let cue = Rule(#"\b(?:screen ?shots?|screen (?:shots?|grab|capture|recording)|download(?:ed|ing|s)?|zip|compress|duplicate|copy|rename|name|folder|how (?:big|large|heavy|much|many)|count|size|trash|bin|delete|throw|eject|unmount|safely)\b"#)
+    private static let folderPlaces = ["desktop", "downloads", "documents"], countPlaces = folderPlaces + ["pictures", "movies", "music", "home"]
+    private static let counts = Rule("(?:how many files(?: and folders)? (?:are(?: there)?|do i have)|count (?:the )?files(?: and folders)?) (?:on (?:my |the )?(desktop)|in (?:my |the )?(\(countPlaces.joined(separator: "|")))(?: folder)?)")
     private static let thing = #"(?:files?|folders?|items?|things?|ones?|documents?|pdfs?|pictures?|photos?|images?|videos?|screenshots?|selection)"#
     private static let these = "(?:(?:this|these|those|that)(?: \(thing))?|the selected \(thing)|the selection|(?:the \(thing) )?(?:that )?i(?:'ve| have)? selected)"
     private static let any = "(?:it|them|\(these))"
@@ -99,6 +102,8 @@ public struct FilesKnack: Knack {
         func far(_ m: Rule.Match) -> String? { m.groups.dropFirst().contains { $0?.hasSuffix("finder") == true && $0?.hasPrefix(" ") == true } ? "yes" : nil }
         func rest(_ m: Rule.Match) -> [String] { m.groups.dropFirst().compactMap { $0 }.filter { !($0.hasPrefix(" ") && $0.hasSuffix("finder")) } }
 
+        // Not "said": that has lost "on this page", and "in the documents folder on this page" is not about this Mac.
+        if let m = Self.counts.full(Reflexes.civil(text)) { return step("count", ["where": m[1] == nil ? m[2] : "desktop"]) }
         if Self.landed.full(said) != nil { return step("open", ["which": "finished"]) }
         for r in Self.opens {
             guard let m = r.full(said), let verb = m[1] else { continue }
@@ -218,6 +223,7 @@ public struct FilesKnack: Knack {
         case "duplicate": return "Duplicated it"
         case "path": return "Copied the path"
         case "size": return "Looked at the size"
+        case "count": return "Counted the files"
         case "trash": return "Moved it to the Trash"
         case "rename": return "Renamed it to \(n)"
         case "folder": return "Made a folder" + (n.isEmpty ? "" : " called \(n)")
@@ -241,6 +247,7 @@ public struct FilesKnack: Knack {
         case "open": return try open(step, h, m)
         case "downloading": return try downloading(h, m)
         case "wait": return try later(step, h, m)
+        case "count": return try count(step, h, m)
         case "folder": return try folder(step, h, m)
         case "eject": return try eject(step, h, m)
         case "trash":
@@ -288,6 +295,26 @@ public struct FilesKnack: Knack {
         case "rename": return try retitle(step, h, m)
         default: throw Trouble("I don't know how to do \((step.string("act") ?? "").cut(40).json) with files")
         }
+    }
+
+    private static func place(_ at: String, _ h: FilesHand) -> URL {
+        if at == "home" { return h.home }
+        return at == "downloads" ? h.downloads : h.home.appendingPathComponent(at.capitalized)
+    }
+    private func count(_ step: Step, _ h: FilesHand, _ m: Moment) throws -> String {
+        guard let at = step.string("where"), Self.countPlaces.contains(at) else { throw Trouble("say which of your folders to count") }
+        let name = at == "desktop" ? "your desktop" : "your \(at) folder", keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        let folder = Self.place(at, h).resolvingSymlinksInPath()          // Downloads may be a link to another disk
+        var files = 0, folders = 0
+        let all = try Self.doing("read \(name)") {
+            do { return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles) } catch CocoaError.fileReadNoSuchFile { throw Trouble("I can't find \(name)") }
+        }
+        for u in all {
+            try m.check()
+            guard let v = try? u.resourceValues(forKeys: keys) else { continue }          // gone meanwhile
+            if v.isDirectory == true, v.isSymbolicLink != true, !h.package(u.path) { folders += 1 } else { files += 1 }
+        }
+        return "There \(files == 1 ? "is" : "are") \(files) \(files == 1 ? "file" : "files") and \(folders) \(folders == 1 ? "folder" : "folders") \(at == "desktop" ? "on" : "in") \(name), hidden ones not counted."
     }
 
     /// What is meant: the newest of a kind, or what is selected in the Finder. In another app "delete this" is about something else.
@@ -521,7 +548,7 @@ public struct FilesKnack: Knack {
         guard said.isEmpty || Self.clean(said) != nil else { throw Trouble("a folder can't have that name") }
         let all = gather ? try targets(step, h, stopped: m.stopped, m.isPrivate) : [], parent: String, place: String
         if gather { parent = try Self.parent(all); place = "" }
-        else if let f = ["desktop": "Desktop", "downloads": "Downloads", "documents": "Documents"][at] { parent = at == "downloads" ? h.downloads.path : h.home.appendingPathComponent(f).path; place = at == "desktop" ? " on your desktop" : " in your \(f)" }
+        else if Self.folderPlaces.contains(at) { parent = Self.place(at, h).path; place = at == "desktop" ? " on your desktop" : " in your \(at.capitalized)" }
         else {
             guard at == "here" else { throw Trouble("I make folders on the desktop, in Downloads, in Documents, or in the Finder window in front") }
             guard step.on("finder") || h.front() == "com.apple.finder" else { throw Pass() }

@@ -41,6 +41,78 @@ private final class FilesDesk: @unchecked Sendable {
 }
 private func files(_ t: String) -> [String: String]? { var s = FilesKnack().asked(Reflexes.plain(t), t); s?["do"] = nil; return s }
 
+@Suite struct FilesCounting {
+    private func step(_ where_: String) -> Step { Step(["do": "files", "act": "count", "where": where_]) }
+
+    @Test(arguments: [
+        ("How many files are on my desktop?", "desktop"), ("count the files on my desktop", "desktop"),
+        ("how many files and folders do I have in my downloads folder", "downloads"),
+    ]) func understood(_ t: String, _ where_: String) { #expect(files(t) == ["act": "count", "where": where_]) }
+
+    @Test(arguments: [
+        "how many PDFs are on my desktop", "how many files from yesterday are on my desktop", "how many files are in this folder",
+        "how many files are on my desktop and delete them", "count the files on my desktop if there are any", "do not count the files on my desktop",
+        "how many files are in the documents folder on this page", "how many files are in my downloads folder in my browser", "how many files are on my screen",
+    ]) func leftAlone(_ t: String) { #expect(files(t) == nil) }
+
+    /// Alone the count would be lost, and "them" would be what is selected in the Finder.
+    @Test(arguments: ["How many files are on my desktop and open Notes", "How many files are on my desktop and put them in a new folder called Old", "Count the files on my desktop, then make a zip of them"])
+    func staysWhole(_ t: String) { #expect(Reflexes.parts(t) == [t]) }
+
+    @Test func countsOnlyWhatIsThere() throws {
+        let d = try FilesDesk(), fm = FileManager.default, desktop = d.home.appendingPathComponent("Desktop")
+        try d.file("Desktop/note", ""); try d.file("Desktop/Box/inside"); try d.file("Desktop/Another/inside")
+        try d.file("Desktop/Demo.app/inside"); try d.file("Desktop/Draft.pages/inside"); try d.file("Desktop/.hidden/inside")
+        var invisible = URL(fileURLWithPath: try d.file("Desktop/invisible"))
+        var values = URLResourceValues(); values.isHidden = true; try invisible.setResourceValues(values)
+        try fm.createSymbolicLink(at: desktop.appendingPathComponent("link"), withDestinationURL: desktop.appendingPathComponent("Box"))
+        try fm.createSymbolicLink(at: desktop.appendingPathComponent("broken"), withDestinationURL: desktop.appendingPathComponent("missing"))
+        #expect(try d.say("how many files are on my desktop") == "There are 5 files and 2 folders on your desktop, hidden ones not counted.")
+        #expect(d.opened.isEmpty && d.shown.isEmpty && d.backs.isEmpty && d.asks == 0)
+    }
+
+    @Test func emptyAndSingular() throws {
+        let d = try FilesDesk(), s = step("downloads")
+        #expect(d.knack.question(s, spoken: "how many files are in my downloads folder") == nil)
+        #expect(d.knack.told(s) == "Counted the files")
+        #expect(try d.knack.serve(s, d.moment) == "There are 0 files and 0 folders in your downloads folder, hidden ones not counted.")
+        try d.file("Downloads/a")
+        #expect(try d.knack.serve(s, d.moment) == "There is 1 file and 0 folders in your downloads folder, hidden ones not counted.")
+        try d.file("Downloads/Box/inside")
+        #expect(try d.knack.serve(s, d.moment) == "There is 1 file and 1 folder in your downloads folder, hidden ones not counted.")
+    }
+
+    @Test(arguments: ["desktop", "downloads", "documents", "pictures", "movies", "music", "home"]) func places(_ where_: String) throws {
+        let d = try FilesDesk()
+        try d.file(where_ == "home" ? "a" : where_.capitalized + "/a")
+        #expect(try d.knack.serve(step(where_), d.moment).contains("1 file and"))
+    }
+
+    @Test func cannotReadIt() throws {
+        let d = try FilesDesk(), fm = FileManager.default, path = d.home.path + "/Downloads"
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path) }
+        let denied = #expect(throws: Trouble.self) { try d.knack.serve(step("downloads"), d.moment) }
+        #expect(denied?.description.contains("macOS did not let me read your downloads folder") == true)
+        let missing = #expect(throws: Trouble.self) { try d.knack.serve(step("pictures"), d.moment) }
+        #expect(missing?.description.contains("can't find your pictures folder") == true)
+    }
+
+    @Test func downloadsOnAnotherDisk() throws {
+        let d = try FilesDesk(), fm = FileManager.default, there = d.home.appendingPathComponent("Disk")
+        try d.file("Disk/a"); try d.file("Disk/Box/inside")
+        try fm.removeItem(at: d.home.appendingPathComponent("Downloads")); try fm.createSymbolicLink(at: d.home.appendingPathComponent("Downloads"), withDestinationURL: there)
+        #expect(try d.say("how many files are in my downloads") == "There is 1 file and 1 folder in your downloads folder, hidden ones not counted.")
+    }
+
+    @Test func onlyKnownPlacesAndNoPractice() throws {
+        let d = try FilesDesk()
+        let bad = #expect(throws: Trouble.self) { try d.knack.serve(step(d.home.path), d.moment) }
+        #expect(bad?.description.contains(d.home.path) == false)
+        #expect(throws: Trouble.self) { try FilesKnack().serve(step("desktop"), Moment(store: d.store)) }
+    }
+}
+
 @Suite struct FilesWords {
     @Test(arguments: [
         ("Open my latest screenshot.", ["act": "open", "which": "screenshot"]), ("show me the screenshot I just took", ["act": "open", "which": "screenshot"]),
