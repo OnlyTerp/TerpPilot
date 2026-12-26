@@ -616,6 +616,10 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Send excerpts from {} to your model for a summary" = "Sende utdrag fra {} til modellen din for å få et sammendrag"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Sende utdrag fra {} siden den siste meldingen din i hver chat til modellen din for å få et sammendrag"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Sende utdrag fra alle chattene til agentene dine {} til modellen din for å få et sammendrag"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Sende utdrag fra alle chattene til agentene dine siden den siste meldingen din i hver chat til modellen din for å få et sammendrag"
 "Go on with the routine" = "Fortsette rutinen"
 "Pause the routine" = "Sette rutinen på pause"
 "Forget the last run" = "Glemme den siste kjøringen"

@@ -845,6 +845,10 @@ blank = "luka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Głos na żywo z twojego planu na razie się wyczerpał, więc ta rozmowa używa własnego głosu tego komputera."
 
 [pl.cards]
+"Send excerpts from {} to your model for a summary" = "Przesłać twojemu modelowi fragmenty z {} do podsumowania"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Przesłać twojemu modelowi fragmenty z {} od twojej ostatniej wiadomości w każdym czacie do podsumowania"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Przesłać twojemu modelowi fragmenty ze wszystkich czatów twoich agentów {} do podsumowania"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Przesłać twojemu modelowi fragmenty ze wszystkich czatów twoich agentów od twojej ostatniej wiadomości w każdym czacie do podsumowania"
 "Go on with the routine" = "Kontynuować rutynę"
 "Pause the routine" = "Wstrzymać rutynę"
 "Forget the last run" = "Zapomnieć ostatnie uruchomienie"

@@ -1092,6 +1092,11 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+# Keep the names and the time together. There is no separator between them.
+"Send excerpts from {} to your model for a summary" = "Enviar a tu modelo fragmentos de {} para que los resuma"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Enviar a tu modelo fragmentos de {} desde tu último mensaje en cada chat para que los resuma"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Enviar a tu modelo fragmentos de todos los chats de tus agentes {} para que los resuma"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Enviar a tu modelo fragmentos de todos los chats de tus agentes desde tu último mensaje en cada chat para que los resuma"
 "Close this tab" = "Cerrar esta pestaña"
 "Close these {} tabs" = "Cerrar estas {} pestañas"
 "Press {}, where the mouse rested" = "Pulsar {}, donde se paró el ratón"
@@ -1995,6 +2000,10 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Send excerpts from {} to your model for a summary" = "Auszüge aus {} für eine Zusammenfassung an dein Modell senden"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Auszüge aus {} seit deiner letzten Nachricht im jeweiligen Chat für eine Zusammenfassung an dein Modell senden"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Auszüge aus allen Chats deiner Agenten {} für eine Zusammenfassung an dein Modell senden"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Auszüge aus allen Chats deiner Agenten seit deiner letzten Nachricht im jeweiligen Chat für eine Zusammenfassung an dein Modell senden"
 "Close this tab" = "Diesen Tab schließen"
 "Close these {} tabs" = "Diese {} Tabs schließen"
 "Press {}, where the mouse rested" = "{} drücken, wo die Maus ruhte"
@@ -2898,6 +2907,10 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Send excerpts from {} to your model for a summary" = "Envoyer à ton modèle des extraits de {} pour qu’il les résume"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Envoyer à ton modèle des extraits de {} depuis ton dernier message dans chaque conversation pour qu’il les résume"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Envoyer à ton modèle des extraits de toutes les conversations de tes agents {} pour qu’il les résume"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Envoyer à ton modèle des extraits de toutes les conversations de tes agents depuis ton dernier message dans chacune pour qu’il les résume"
 "Close this tab" = "Fermer cet onglet"
 "Close these {} tabs" = "Fermer ces {} onglets"
 "Press {}, where the mouse rested" = "Appuyer sur {}, là où la souris s'est arrêtée"
@@ -3803,6 +3816,10 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Send excerpts from {} to your model for a summary" = "Enviar trechos de {} ao seu modelo para que ele os resuma"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Enviar trechos de {} desde a sua última mensagem em cada conversa ao seu modelo para que ele os resuma"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Enviar trechos de todas as conversas dos seus agentes {} ao seu modelo para que ele os resuma"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Enviar trechos de todas as conversas dos seus agentes desde a sua última mensagem em cada conversa ao seu modelo para que ele os resuma"
 "Close this tab" = "Fechar esta aba"
 "Close these {} tabs" = "Fechar estas {} abas"
 "Press {}, where the mouse rested" = "Apertar {}, onde o mouse parou"
@@ -4705,6 +4722,10 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Send excerpts from {} to your model for a summary" = "Inviare al tuo modello estratti di {} per farli riassumere"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Inviare al tuo modello estratti di {} a partire dal tuo ultimo messaggio in ogni chat per farli riassumere"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Inviare al tuo modello estratti di tutte le chat dei tuoi agenti {} per farli riassumere"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Inviare al tuo modello estratti di tutte le chat dei tuoi agenti a partire dal tuo ultimo messaggio in ogni chat per farli riassumere"
 "Close this tab" = "Chiudere questa scheda"
 "Close these {} tabs" = "Chiudere queste {} schede"
 "Press {}, where the mouse rested" = "Premere {}, dove il mouse si è fermato"

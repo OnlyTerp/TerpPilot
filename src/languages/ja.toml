@@ -654,6 +654,10 @@ blank = "空欄"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "プランのライブ音声を今は使い切ったので、この通話ではこのPC自身の声を使います。"
 
 [ja.cards]
+"Send excerpts from {} to your model for a summary" = "要約のため、{} から抜粋した内容をあなたのモデルに送ります"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "要約のため、{} から各チャットであなたが最後に送ったメッセージ以降の内容を抜粋し、あなたのモデルに送ります"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "要約のため、あなたのエージェントのすべてのチャットから {} の内容を抜粋し、あなたのモデルに送ります"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "要約のため、あなたのエージェントのすべてのチャットから、各チャットであなたが最後に送ったメッセージ以降の内容を抜粋し、あなたのモデルに送ります"
 "Go on with the routine" = "ルーティンを続けます"
 "Pause the routine" = "ルーティンを一時停止します"
 "Forget the last run" = "前回の実行を忘れます"

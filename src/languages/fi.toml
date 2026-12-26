@@ -635,6 +635,10 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Send excerpts from {} to your model for a summary" = "Lähettäisin mallillesi otteita tiivistettäväksi, lähteenä {}"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Lähettäisin mallillesi otteita tiivistettäväksi, lähteenä {}. Kustakin keskustelusta tulisi mukaan vain viimeisen viestisi jälkeisiä otteita"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Lähettäisin mallillesi tiivistettäväksi otteita kaikista agenttiesi keskusteluista {}"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Lähettäisin mallillesi tiivistettäväksi otteita kaikista agenttiesi keskusteluista, kustakin vain viimeisen viestisi jälkeiseltä ajalta"
 "Go on with the routine" = "Jatkaisin rutiinia"
 "Pause the routine" = "Keskeyttäisin rutiinin hetkeksi"
 "Forget the last run" = "Unohtaisin viimeisimmän suorituksen"

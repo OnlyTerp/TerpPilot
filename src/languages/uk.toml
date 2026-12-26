@@ -807,6 +807,10 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живий голос твого тарифу поки вичерпано, тому ця розмова йде власним голосом цього комп'ютера."
 
 [uk.cards]
+"Send excerpts from {} to your model for a summary" = "Надіслати твоїй моделі уривки з {}, щоб вона їх підсумувала"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Надіслати твоїй моделі уривки з {} від часу твого останнього повідомлення в кожному чаті, щоб вона їх підсумувала"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Надіслати твоїй моделі уривки з усіх чатів твоїх агентів {}, щоб вона їх підсумувала"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Надіслати твоїй моделі уривки з усіх чатів твоїх агентів від часу твого останнього повідомлення в кожному чаті, щоб вона їх підсумувала"
 "Go on with the routine" = "Продовжити рутину"
 "Pause the routine" = "Призупинити рутину"
 "Forget the last run" = "Забути останній запуск"

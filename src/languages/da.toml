@@ -616,6 +616,10 @@ blank = "tomt felt"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Dit abonnements livestemme er brugt op for nu, så dette opkald bruger pc'ens egen stemme."
 
 [da.cards]
+"Send excerpts from {} to your model for a summary" = "Sende uddrag fra {} til din model for at få et resumé"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "Sende uddrag fra {} siden din seneste besked i hver chat til din model for at få et resumé"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "Sende uddrag fra alle dine agenters chats {} til din model for at få et resumé"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "Sende uddrag fra alle dine agenters chats siden din seneste besked i hver chat til din model for at få et resumé"
 "Go on with the routine" = "Fortsætte rutinen"
 "Pause the routine" = "Sætte rutinen på pause"
 "Forget the last run" = "Glemme den seneste kørsel"

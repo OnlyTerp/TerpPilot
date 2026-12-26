@@ -736,6 +736,10 @@ blank = "فراغ"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "نفد الصوت المباشر في خطتك حاليا، لذلك تستخدم هذه المكالمة صوت هذا الكمبيوتر نفسه."
 
 [ar.cards]
+"Send excerpts from {} to your model for a summary" = "إرسال مقتطفات من {} إلى نموذجك لتلخيصها"
+"Send excerpts from {} since you last wrote there to your model for a summary" = "إرسال مقتطفات من {} منذ آخر رسالة كتبتها في كل محادثة إلى نموذجك لتلخيصها"
+"Send excerpts from all your agents' chats {} to your model for a summary" = "إرسال مقتطفات من جميع محادثات وكلائك {} إلى نموذجك لتلخيصها"
+"Send excerpts from all your agents' chats since you last wrote there to your model for a summary" = "إرسال مقتطفات من جميع محادثات وكلائك منذ آخر رسالة كتبتها في كل محادثة إلى نموذجك لتلخيصها"
 "Go on with the routine" = "متابعة الروتين"
 "Pause the routine" = "إيقاف الروتين مؤقتا"
 "Forget the last run" = "نسيان التشغيل الأخير"
