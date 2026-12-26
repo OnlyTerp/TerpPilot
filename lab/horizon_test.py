@@ -1133,13 +1133,14 @@ class SlowSessions(unittest.TestCase):
         self.gate.set()
         self.agent = fixture.App("codex", [])
         self.calls, self.version = 0, 1
+        self.state, self.wait = "needs_you", .15
 
         def reply(limit):
             self.calls += 1
-            version = self.version
+            version, state = self.version, self.state
             if not self.gate.wait(4):
                 raise AssertionError("test did not release the reply")
-            return [dict(app="codex", id="shared", state="needs_you", updated=version,
+            return [dict(app="codex", id="shared", state=state, updated=version,
                          title=f"Request {version}", status="idle", extra="")]
 
         self.agent.list = reply
@@ -1156,7 +1157,7 @@ class SlowSessions(unittest.TestCase):
         self.version, part.fresh = 2, 0
         self.gate.clear()
         look = part.look
-        part.look = lambda **kw: look(**dict(kw, wait=.15))
+        part.look = lambda **kw: look(**dict(kw, wait=self.wait))
 
     def release(self):
         self.gate.set()
@@ -1203,6 +1204,67 @@ class SlowSessions(unittest.TestCase):
             self.w.seen(self.s)
         self.assertNotIn("codex", self.w.pending_reads)
         self.assertEqual(self.calls, 2)
+
+    def test_hidden_app_loses_its_ticket_even_if_only_the_panel_notices(self):
+        self.w.seen(self.s)
+        self.assertIn("codex", self.w.pending_reads)
+        with patch.object(self.part, "private", side_effect=lambda name, title="": name == "codex"):
+            self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+            self.release()
+        self.version, self.state = 3, "working"
+        got = self.w.seen(self.s)
+        self.assertEqual(got["codex"], {("shared", "working", None)})
+        self.assertFalse(self.w.notice(got))
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_visibility_changes_between_polls_require_a_fresh_read(self):
+        import agents
+        rules = Fake(all=lambda: [], stamp=1)
+        rules.hides = lambda app, title="": app == "Codex" and rules.stamp == 2
+        self.part.fresh = time.time()
+        self.w = horizon.Watch(1, "Watch my sessions until I say stop", "sessions", self.s)
+        self.part.fresh = 0
+        with patch.object(agents.privacy, "names", rules):
+            self.w.seen(self.s)
+            self.assertIn("codex", self.w.pending_reads)
+            rules.stamp = 2
+            self.assertTrue(self.part.private("codex"))
+            self.release()                      # the reply arrived during the hidden interval
+            rules.stamp = 3
+            row = dict(app="codex", id="other", title="Request 2", state="done", updated=3, status="idle")
+            with patch.object(self.agent, "list", return_value=[row]) as fresh:
+                got = self.w.seen(self.s)
+                fresh.assert_called_once()
+            self.assertEqual(got["codex"], {("other", "done", None)})
+            self.assertFalse(self.w.notice(got))   # same title as the late reply, different session
+            self.assertFalse(self.w.pending_reads)
+            self.assertFalse(self.agent.sent)
+
+    def test_newly_private_titles_and_projects_are_filtered_from_a_recent_list(self):
+        self.gate.set()
+        cached = self.part.look()
+        row = next(a for a in cached if a["app"] == "codex")["rows"][0]
+        row["place"] = "Project"
+        self.assertTrue(self.w.notice(self.w.seen(self.s)))
+        for name in (row["title"], row["place"]):
+            with patch.object(self.part, "private", side_effect=lambda app, title="": title == name):
+                got = self.w.seen(self.s)
+                self.assertFalse(got["codex"])
+                self.assertFalse(self.w.notice(got))
+        self.assertEqual(self.calls, 2)
+
+    def test_private_list_change_invalidates_both_recent_and_inflight_lists(self):
+        self.gate.set()
+        self.part.look()
+        self.state = "working"
+        with patch.object(self.part, "session_rules", return_value="changed"):
+            self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "working", None)})
+        self.assertEqual(self.calls, 3)
+        with patch.object(self.part, "session_rules", side_effect=["before", "after"]):
+            got = self.part.look(only=["codex"])[0]
+        self.assertFalse(got["ok"])
+        self.assertFalse(got["rows"])
 
     def test_fresh_request_arriving_during_a_poll_waits_for_its_own_reply(self):
         self.w.seen(self.s)
@@ -1264,6 +1326,79 @@ class SlowSessions(unittest.TestCase):
         self.gate.clear()
         self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 3)})
         self.assertEqual(self.calls, 3)
+
+    def test_refresh_resolves_a_request_while_the_watch_waits_for_another_app(self):
+        self.w.seen(self.s)
+        self.release()
+        self.version, self.state, self.wait = 3, "working", 3
+        started, resume = threading.Event(), threading.Event()
+
+        def slow(limit):
+            started.set()
+            if not resume.wait(4):
+                raise AssertionError("test did not release the second app")
+            return []
+
+        with patch.object(self.hub["claude"], "list", side_effect=slow):
+            poll = self.part.pool.submit(self.w.seen, self.s)
+            try:
+                self.assertTrue(started.wait(1))
+                fresh = self.part.look(only=["codex"])[0]
+                self.assertEqual(fresh["rows"][0]["state"], "working")
+            finally:
+                resume.set()
+            got = poll.result(3)
+        self.assertEqual(got["codex"], {("shared", "working", None)})
+        self.assertFalse(self.w.notice(got))
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_a_refresh_can_resolve_the_request_after_its_caller_timed_out(self):
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+        self.version, self.state = 3, "working"
+        self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+        self.release()
+        got = self.w.seen(self.s)
+        self.assertEqual(got["codex"], {("shared", "working", None)})
+        self.assertFalse(self.w.notice(got))
+        self.assertFalse(self.w.pending_reads)
+        self.assertEqual(self.calls, 3)
+        self.assertFalse(self.agent.sent)
+
+    def test_a_failed_lookup_after_a_late_refresh_keeps_the_latest_success(self):
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+        self.version = 3
+        self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+        self.release()
+        with patch.object(self.agent, "list", side_effect=TimeoutError):
+            self.assertFalse(self.part.look(only=["codex"])[0]["ok"])
+        self.assertEqual(self.w.seen(self.s)["codex"], {("shared", "needs_you", 3)})
+        self.assertFalse(self.w.pending_reads)
+
+    def test_a_late_loss_of_access_supersedes_an_unread_alert(self):
+        from agent_connect.core import ConnectError
+        self.w.seen(self.s)
+        self.release()
+        self.gate.clear()
+
+        def denied(limit):
+            if not self.gate.wait(4):
+                raise AssertionError("test did not release the refusal")
+            raise ConnectError("codex: permission denied")
+
+        with patch.object(self.agent, "list", side_effect=denied):
+            self.assertIn("in time", self.part.look(only=["codex"])[0]["why"])
+            with self.assertRaises(ConnectError):
+                self.release()
+        with self.assertRaisesRegex(LookupError, "needs attention"):
+            self.w.seen(self.s)
+        self.assertFalse(self.w.pending_reads)
+        self.assertFalse(self.agent.sent)
 
     def test_timeout_from_the_adapter_is_a_finished_request(self):
         self.gate.set()
