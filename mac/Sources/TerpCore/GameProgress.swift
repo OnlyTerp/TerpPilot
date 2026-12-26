@@ -5,8 +5,10 @@ import Foundation
 enum ChessMatch {
     private static let name = Rule(#"\b(?:chess|lichess)\b"#, .caseInsensitive)
     private static let play = Rule(#"\b(?:play(?: out)?|finish|win|continue|keep playing|start)\b.{0,80}\b(?:chess|match|game|lichess)\b|\b(?:keep playing|continue playing|play on)\b"#, .caseInsensitive)
-    private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop after (?:just |only )?(?:one|two|three|four|five|six|seven|eight|nine|ten|a|\d+) moves?\b"#, .caseInsensitive)
-    private static let short = Rule(#"\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|(?:for|only|next|just) (?:[\w-]+ ){1,4}moves?|(?:a|one|two|three|four|five|six|seven|eight|nine|ten|the next|just|single|\d+) moves?|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
+    // An actual count can limit play. Looking "for good moves" is strategy.
+    private static let count = #"(?:(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|\d+)[- ](?:and )?){1,5}|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) |a |just )(?:(?:more|additional|chess|opening|best|good) )?moves?\b"#
+    private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop after (?:just |only )?\#(count)"#, .caseInsensitive)
+    private static let short = Rule(#"\b\#(count)|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
         guard play.has(line), !short.has(notALimit.replace(line, " ")) else { return false }
@@ -48,6 +50,7 @@ enum ChessMatch {
         // establish a current move. Comparing that frame with itself must be inert.
         private var move: (number: Int, slot: Slot)? {
             guard let first = numbers.first,
+                  turns.isEmpty || turns.contains(where: { $0.near(first.slot) }),
                   numbers.allSatisfy({ $0.number == first.number && $0.slot.near(first.slot) }) else { return nil }
             return first
         }
@@ -92,17 +95,18 @@ enum ChessMatch {
                 numbers.append((n, slot))
             }
             if result.full(line) != nil, score.full(line) == nil {
-                if endings[line] == nil { results.append(line) }
-                endings[line, default: []].append(slot)
+                let key = resultKey(line)
+                if endings[key] == nil { results.append(line) }
+                endings[key, default: []].append(slot)
             }
         }
 
         func candidate(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
             // A result in a chat or on a second board cannot end this game.
-            guard results.count == 1, let positions = endings[line] else { return false }
+            guard results.count == 1, let positions = endings[resultKey(line)] else { return false }
             guard prior.active.contains(where: { here in positions.allSatisfy { $0.near(here) } }) else { return false }
             guard let first else { return true }
-            guard let before = first.endings[line] else { return false }
+            guard let before = first.endings[resultKey(line)] else { return false }
             return positions.allSatisfy { end in before.allSatisfy { end.near($0) } }
         }
 
@@ -118,6 +122,12 @@ enum ChessMatch {
     }
 }
 
+// A second capture may supply different capitalization or final punctuation.
+// Keep the actual visible wording for the owner, and compare only the identity.
+private func resultKey(_ line: String) -> String {
+    line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+}
+
 /// An hour without a move that changed the game ends an unattended session.
 /// Long games that still progress can continue. A timeout proves no result.
 struct GameProgress {
@@ -126,13 +136,13 @@ struct GameProgress {
     private var missed = 0
     init(at now: Duration, initial: [String]) {
         last = now
-        seen = Set(initial.map { $0.lowercased() })
+        seen = Set(initial.map(resultKey))
     }
     func idle(at now: Duration) -> Bool { now - last >= .seconds(3600) }
     mutating func observed(_ results: [String], moved: Bool, at now: Duration) -> String? {
         if moved { last = now; missed = 0 }
-        let fresh = results.first { !seen.contains($0.lowercased()) }
-        seen.formUnion(results.map { $0.lowercased() })
+        let fresh = results.first { !seen.contains(resultKey($0)) }
+        seen.formUnion(results.map(resultKey))
         return fresh
     }
     mutating func mayRetryEnding() -> Bool {

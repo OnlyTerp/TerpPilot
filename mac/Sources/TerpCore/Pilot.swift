@@ -1366,10 +1366,13 @@ public final class Pilot: @unchecked Sendable {
             let pictureChanged = made > 0 && after.differs(now)
             now = after; try? s.read()
             if chess {
+                // The trusted status can be several frames old. Measure progress
+                // only against the capture immediately before this input.
+                let previous = board
                 board = ChessMatch.Board(now, s.rows)
                 // Pixels can change forever on a clock or an animated overlay.
                 // Only an advancing move number or a turn handoff renews the hour.
-                changed = made > 0 && board.advanced(from: lastStatus)
+                changed = made > 0 && board.follows(lastStatus) && board.advanced(from: previous)
             }
             if made > 0 { dead = pictureChanged || changed ? 0 : dead + 1 }
         }
