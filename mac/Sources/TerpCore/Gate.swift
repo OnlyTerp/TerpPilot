@@ -356,14 +356,13 @@ public enum Gate {
             default: return false
             }
         }
-        guard MCPServerConfig.validName(server), MCPServerConfig.validName(tool), visible(args, depth: 0),
+        guard let label = MCPToolInfo.label(server: server, tool: tool), visible(args, depth: 0),
               let data = try? JSONSerialization.data(withJSONObject: args, options: [.sortedKeys, .withoutEscapingSlashes]),
               data.count <= limit else { return nil }
         // The menu folds runs of whitespace. Preserve them as JSON escapes.
         let json = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "  ", with: #"\u0020\u0020"#)
         guard json.utf8.count <= limit else { return nil }
-        func label(_ name: String) -> String { name.contains(".") ? "\"\(name)\"" : name }
-        return "Use MCP tool \(label(server)).\(label(tool)): \(json)\n\(mcpNotice)"
+        return "Use MCP tool \(label): \(json)\n\(mcpNotice)"
     }
 
     static func press(_ r: Row, _ typed: (box: String, text: String)?) -> String? {
