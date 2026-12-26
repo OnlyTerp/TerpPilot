@@ -46,7 +46,8 @@ macOS has renamed the first one twice. Terp shows the name that your Mac uses. P
 **From macOS 27.3 on** nothing asks you, and TerpPilot is not in the list by itself. Press the plus button, pick TerpPilot, then choose **Override System Protections** for every app, or **Choose Apps** for the ones you
 pick. With chosen apps Terp works in those only, and says so when you ask for something in another one.
 
-**If the switch is already on,** press **Show app** on Home or in TerpPilot Settings to find the running copy. Quit TerpPilot and reopen that copy.
+**If you see Open Applications,** macOS is running a temporary copy or the app is on a read-only volume. Quit TerpPilot, copy the original downloaded app into Applications in Finder and open that copy before granting access.
+**If the switch is already on** and you see **Show app**, press it on Home or in TerpPilot Settings to find the running copy. Quit TerpPilot and reopen that copy.
 If it still cannot see your windows, [check for an old entry](PROBLEMS.md#permissions). **Allow** leaves existing Accessibility choices in place.
 
 ### Signing local rebuilds

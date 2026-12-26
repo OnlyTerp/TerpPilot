@@ -308,7 +308,9 @@ struct HandsRecovery: View {
 struct Permissions: View {
     @Bindable var terp: Assistant
     var all = false
-    private var handsHelp: String { HandsPane.help(terp.permits.appName, bundled: terp.permits.isAppBundle, terp.permits.reach) }
+    private var handsHelp: String {
+        terp.permits.recovery.install ?? HandsPane.help(terp.permits.appName, bundled: terp.permits.isAppBundle, terp.permits.reach)
+    }
     var body: some View {
         Block {
             VStack(alignment: .leading, spacing: 10) {
