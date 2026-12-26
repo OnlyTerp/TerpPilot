@@ -82,7 +82,7 @@ VERBS = {"is", "are", "was", "were", "will", "would", "can", "could", "should", 
 def cut_last(text):
     """Without its last sentence."""
     text = text.rstrip()
-    found = list(re.finditer(r"(?<=[.!?])\s+|\n", text))
+    found = list(re.finditer(r"""(?<=[.!?])(?:\s+|["'\u2019\u201d]\s+(?![a-z\s]))|\n""", text))        # "Are we there?" she asked. That is one sentence
     return text[:found[-1].end()].rstrip(" ") if found else ""
 
 

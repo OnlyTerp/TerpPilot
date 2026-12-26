@@ -444,6 +444,10 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "every weekend" = ["los fines de semana", "cada fin de semana", "todos los fines de semana"]
 
 [es.says]
+"Nothing answers at {}. I go on when it is back." = "No hay respuesta en {}. Continuaré cuando vuelva a responder."
+"{} cannot be reached. I go on when it is back." = "No puedo conectar con {}. Continuaré cuando vuelva la conexión."
+"It is back. Going on" = "Ya hay conexión. Continúo."
+"Nobody answered, so {}" = "Nadie respondió. {}"
 "Saving..." = "Guardando..."
 "It is saved now." = "Ya está guardado."
 "It was not saved." = "No se ha guardado."
@@ -496,6 +500,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Reminder: {}." = "Recordatorio: {}."
 "You have a reminder." = "Tienes un recordatorio."
 "While others saw your screen: {}" = "Mientras otros veían tu pantalla: {}"
+"It's 1:{}." = "Es la 1:{}."
+"It's 1:{}. Time to {}." = "Es la 1:{}. Recordatorio: {}."
 "It's {}." = "Son las {}."
 "It's {}. Time to {}." = "Son las {}. Recordatorio: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Eso es un juego, y ahí nunca pulso ni escribo nada. Si no lo es, di: esto no es un juego."
@@ -1246,6 +1252,10 @@ every = ["jeden {d}", "{d}s"]
 "every weekend" = ["jedes wochenende", "an wochenenden", "an den wochenenden"]
 
 [de.says]
+"Nothing answers at {}. I go on when it is back." = "Unter {} antwortet nichts. Sobald es wieder geht, mache ich weiter."
+"{} cannot be reached. I go on when it is back." = "{} ist nicht erreichbar. Sobald es wieder geht, mache ich weiter."
+"It is back. Going on" = "Es geht wieder. Ich mache weiter."
+"Nobody answered, so {}" = "Niemand hat geantwortet. {}"
 "Saving..." = "Speichere..."
 "It is saved now." = "Jetzt ist es gespeichert."
 "It was not saved." = "Es wurde nicht gespeichert."
@@ -1298,6 +1308,8 @@ every = ["jeden {d}", "{d}s"]
 "Reminder: {}." = "Zur Erinnerung: {}."
 "You have a reminder." = "Du hast eine Erinnerung."
 "While others saw your screen: {}" = "Während andere deinen Bildschirm sahen: {}"
+"It's 1:{}." = "Es ist 1:{}."
+"It's 1:{}. Time to {}." = "Es ist 1:{}. Zur Erinnerung: {}."
 "It's {}." = "Es ist {}."
 "It's {}. Time to {}." = "Es ist {}. Zur Erinnerung: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Das ist ein Spiel, und darin drücke und tippe ich nie etwas. Wenn es keins ist, sag: Das ist kein Spiel."
@@ -2047,6 +2059,10 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "every weekend" = ["le week-end", "tous les week-ends", "chaque week-end"]
 
 [fr.says]
+"Nothing answers at {}. I go on when it is back." = "Pas de réponse de {}. Je reprendrai dès que la connexion sera rétablie."
+"{} cannot be reached. I go on when it is back." = "{} est inaccessible. Je reprendrai dès que la connexion sera rétablie."
+"It is back. Going on" = "La connexion est rétablie. Je reprends."
+"Nobody answered, so {}" = "Personne n'a répondu. {}"
 "Saving..." = "Enregistrement..."
 "It is saved now." = "C'est enregistré maintenant."
 "It was not saved." = "Ce n'est pas enregistré."
@@ -2099,6 +2115,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Reminder: {}." = "Rappel : {}."
 "You have a reminder." = "Tu as un rappel."
 "While others saw your screen: {}" = "Pendant que d'autres voyaient ton écran : {}"
+"It's 1:{}." = "Il est 1:{}."
+"It's 1:{}. Time to {}." = "Il est 1:{}. Rappel : {}."
 "It's {}." = "Il est {}."
 "It's {}. Time to {}." = "Il est {}. Rappel : {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "C'est un jeu, et je n'y appuie ni n'y écris jamais rien. Si ce n'en est pas un, dites : ce n'est pas un jeu."
@@ -2850,6 +2868,10 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "every weekend" = ["aos fins de semana", "nos fins de semana", "todo fim de semana", "todos os fins de semana"]
 
 [pt.says]
+"Nothing answers at {}. I go on when it is back." = "Sem resposta em {}. Continuo quando voltar a responder."
+"{} cannot be reached. I go on when it is back." = "Não consigo alcançar {}. Continuo quando a conexão voltar."
+"It is back. Going on" = "A conexão voltou. Vou continuar."
+"Nobody answered, so {}" = "Ninguém respondeu. {}"
 "Saving..." = "Salvando..."
 "It is saved now." = "Agora está salvo."
 "It was not saved." = "Não foi salvo."
@@ -2902,6 +2924,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Reminder: {}." = "Lembrete: {}."
 "You have a reminder." = "Você tem um lembrete."
 "While others saw your screen: {}" = "Enquanto outros viam sua tela: {}"
+"It's 1:{}." = "É 1:{}."
+"It's 1:{}. Time to {}." = "É 1:{}. Lembrete: {}."
 "It's {}." = "São {}."
 "It's {}. Time to {}." = "São {}. Lembrete: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Isso é um jogo, e eu nunca clico nem escrevo nele. Se não for, diga: isso não é um jogo."
@@ -3651,6 +3675,10 @@ every = ["ogni {d}", "tutti i {d}"]
 "every weekend" = ["nei weekend", "nei fine settimana", "ogni weekend", "ogni fine settimana"]
 
 [it.says]
+"Nothing answers at {}. I go on when it is back." = "Nessuna risposta da {}. Riprenderò quando risponderà di nuovo."
+"{} cannot be reached. I go on when it is back." = "{} non è raggiungibile. Riprenderò appena tornerà disponibile."
+"It is back. Going on" = "La connessione è tornata. Riprendo."
+"Nobody answered, so {}" = "Nessuno ha risposto. {}"
 "Saving..." = "Salvataggio..."
 "It is saved now." = "Ora è salvato."
 "It was not saved." = "Non è stato salvato."
@@ -3703,6 +3731,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Reminder: {}." = "Promemoria: {}."
 "You have a reminder." = "Hai un promemoria."
 "While others saw your screen: {}" = "Mentre altri vedevano il tuo schermo: {}"
+"It's 1:{}." = "È l'1:{}."
+"It's 1:{}. Time to {}." = "È l'1:{}. Promemoria: {}."
 "It's {}." = "Sono le {}."
 "It's {}. Time to {}." = "Sono le {}. Promemoria: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "È un gioco, e lì non premo e non scrivo mai niente. Se non lo è, di': questo non è un gioco."
@@ -4159,7 +4189,7 @@ every = ["ogni {d}", "tutti i {d}"]
 "Open the email" = "Aprire l'email"
 "Open the email{}" = "Aprire l'email{}"
 "Write a reply, without sending it" = "Scrivere una risposta, senza inviarla"
-"Still do this" = "Farlo ancora"
+"Still do this" = "Farlo adesso"
 "Do these {} now" = "Fare questi {} adesso"
 
 [it.about]

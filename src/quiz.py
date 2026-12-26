@@ -129,6 +129,8 @@ def same(item, said, others=()):
     """Is that the covered word? None: only somebody who knows the subject can say."""
     said, key = bare(said), lambda t: "".join(likely.root(w) for w in t.split())
     rights = [bare(x) for x in (item.word, *item.also)]
+    if re.search(r"\d \d", said) or re.search(r"\d \d", rights[0]):       # "three point five" is "3 5" here. Neither "35" nor "3" will do
+        return True if said in rights else None
     if any(key(said) == key(r) for r in rights):
         return True
     if any(key(said) == key(bare(o.word)) for o in others if o is not item):
@@ -308,7 +310,7 @@ class Quiz:
         self.outcome, act, t = "", str(step.get("act") or ""), self.open()
         self.host.private()                     # what he reads and what he does not know is nobody else's business
         if act in ("", "cover", "missed"):
-            if t and not t.asks and not act:    # covered already
+            if t and not t.asks and not act and (window is None or window.at["window_id"] == t.hwnd):    # covered already, in this window
                 t.asks = True
                 return self.ask(t)
             self.stop()
