@@ -747,6 +747,11 @@ def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
     ("Play chess until we win or until we lose", "You lost", "done", "You lost"),
     ("Play chess. Show me who has won.", "Game over: White won", "done", "White won"),
     ("Play chess. Tell me who won.", "Game drawn", "done", "Game drawn"),
+    ("Play chess. Don’t coach me. Tell me who won.", "Game over", "unproven", "who won"),
+    ("Play chess. Tell me who won, and the final score.", "White won", "unproven", "final score"),
+    ("Play chess and tell me the score and who won. Don’t coach me.", "1-0", "done", "White won"),
+    ("Play chess until we win or until we draw and tell me the final score", "½-½", "done", "½-½"),
+    ("Play chess until we win or until we draw and tell me the final score", "Game drawn", "unproven", "final score"),
     ("Play chess till we win or draw, whichever comes first", "Stalemate", "done", "Stalemate"),
 ])
 def test_chess_terminal_header_never_authorizes_another_game(goal, ending, status, report):
@@ -782,6 +787,20 @@ def test_chess_a_header_can_only_support_a_consistent_result(request_text, first
     assert (o.status, s.pressed, len(b.asked)) == (status, [1], 1) and shown in o.say
     if status == "unproven" and shown == "White won":
         assert "couldn't verify the final score" in o.say and "1-0" not in o.say
+
+
+@pytest.mark.parametrize("personal", ["You lost", "Your opponent won", "You resigned"])
+def test_chess_conflicting_result_clauses(personal):
+    s = chessboard()
+    def moved(s, r):
+        s.swap(2, label=personal)
+        s.swap(3, label="1-0")
+    s.on_press = moved
+    p, b = make(s, [CLICK(1), DONE(CHANGED)], CLICK(1))
+    p._settle, p._rest = lambda: None, lambda seconds: p._check()
+    o = p.run("Win this chess game as White and tell me the final score")
+    assert (o.status, s.pressed, len(b.asked)) == ("unproven", [1], 1)
+    assert "single result" in o.say and "won" not in o.say
 
 
 @pytest.mark.parametrize("mode", ["winner", "late winner", "stale winner", "stale header", "partial", "no turn", "conflict"])
@@ -839,6 +858,14 @@ def test_chess_game_over_in_the_sidebar_does_not_end_the_live_game():
     ("Play chess till you win or draw. Tell me who won.", "you lost", False),
     ("Play chess and win or draw. Don’t coach me.", "stalemate", True),
     ("Play chess and win or draw. Don’t coach me.", "you lost", False),
+    ("Play chess until we win or until we draw and tell me the final score", "½-½", True),
+    ("Play chess as White and win or draw, then tell me who won and the final score", "0-1", False),
+    ("Play chess and win or draw only by repetition. Don’t coach me. Tell me who won.", "stalemate", False),
+    ("Play chess and win. Explain your best move. Don’t coach me.", "you lost", False),
+    ("Play chess. Win. Tell me who won.", "you lost", False),
+    ("Play chess. Win or draw. Don’t coach me.", "stalemate", True),
+    ("Play chess. Win or draw. Don’t coach me.", "you lost", False),
+    ("Play chess. Win or draw is fine. Tell me who won.", "game drawn", True),
     ("Play chess to win or draw only by repetition, but do not coach us.", "stalemate", False),
     ("Play chess until we win or until we draw, whichever comes first.", "game drawn", True),
     ("Play chess until we win or until we draw, whichever comes first.", "you lost", False),
@@ -991,7 +1018,7 @@ def test_chess_separate_move_cells_without_a_turn_change(table):
         assert o.status == "unproven" and len(s.pressed) <= 10
 
 
-@pytest.mark.parametrize("mode", ["mate", "plain", "stale", "changed", "missing", "private", "partial",
+@pytest.mark.parametrize("mode", ["mate", "no coach", "plain", "stale", "changed", "missing", "private", "partial",
                                   "distant", "conflict", "opposite", "stop", "unproven"])
 def test_chess_terminal_recap_never_reopens_the_game(mode):
     s = chessboard()
@@ -1019,7 +1046,8 @@ def test_chess_terminal_recap_never_reopens_the_game(mode):
     p, b = make(s, [CLICK(1), CLICK(5), DONE(CHANGED, say="My best move was e4.")], CLICK(5), words=True)
     p._settle, p._rest = lambda: None, wait
     goal = "Win this chess game as White" if mode == "unproven" else "Play chess and stop when it ends"
-    o = p.run(goal + ("." if mode == "plain" else ". Explain your best move."))
+    goal += "." if mode == "plain" else ". Explain your best move."
+    o = p.run("Play chess and explain your best move. Don’t coach me." if mode == "no coach" else goal)
     assert s.pressed == [1] and len(b.asked) == 1 and len(b.answers) == 1
     assert "e4" not in o.say and "Qg5" not in o.say
     if mode in ("stop", "unproven"):
@@ -1029,7 +1057,7 @@ def test_chess_terminal_recap_never_reopens_the_game(mode):
         assert o.status == "done" and o.say == f"The board shows {result}."
     else:
         assert o.status == "done" and result in o.say
-        if mode == "mate":
+        if mode in ("mate", "no coach"):
             assert "2...Qh4#" in o.say and "no legal escape" in o.say and "can't rank" in o.say
         else:
             assert "Qh4" not in o.say and "couldn't verify" in o.say
@@ -1284,6 +1312,13 @@ def test_chess_moving_the_window_preserves_the_board():
                                   "I don’t want you to play chess. Don’t coach me.",
                                   "Play chess. I don’t want you to play chess. Don’t coach me.",
                                   "Play chess. Do not play the game. Don't coach me.",
+                                  "Play chess. Don’t coach me. Try not to play the game. Tell me who won.",
+                                  "Play chess and explain your best move, but stop if I return. Don’t coach me.",
+                                  "Play chess and explain your best move, then play again.",
+                                  "Play chess. Don’t coach me. Report the score and start a rematch.",
+                                  "Play chess until we win or until I return and tell me the final score.",
+                                  "Play chess. Tell me who won, and the final score, but only play the opening.",
+                                  "Play chess. Tell me who won, then coach me on my next move.",
                                   "Play chess but do not continue playing. Don't coach me.",
                                   "Play chess until we win or until I return.",
                                   "Play chess until we win or until we lose, or I come back.",
@@ -1373,6 +1408,11 @@ def test_chess_keep_limited_jobs_on_the_normal_path(goal):
                                   "Play a full game of chess against the computer, but develop your knights earlier if possible",
                                   "Play a full game of chess against the computer. Don’t coach me.",
                                   "Play a full game of chess, but don’t play the game too aggressively",
+                                  "Play a full game of chess, but try not to play the game too aggressively",
+                                  "Play chess. Don’t coach me. Tell me who won.",
+                                  "Play chess and explain your best move. Don’t coach me.",
+                                  "Play chess until we win or until we draw and tell me the final score",
+                                  "Play chess. Report the winner, and the final score. Don’t coach us.",
                                   "Play chess and do not play the match so defensively. Don't coach me.",
                                   "Play chess until we win or until we lose",
                                   "Play chess till we win or till we draw, whichever happens first. Tell me who won.",
