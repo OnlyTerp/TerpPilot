@@ -301,6 +301,16 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(!pending.waiting(at: at.addingTimeInterval(5)))
         }
     }
+    @Test func aBareLabelCanCompleteAPausedClick() {
+        for label in ["Save", "Send", "Copy", "Download"] {
+            var pending = Words.Beginning()
+            #expect(pending.take("Click", listening: true) == nil)
+            #expect(pending.take(label, listening: true) == "Click " + label)
+        }
+        #expect(Words.whole("Click", "stop") == "stop")
+        #expect(Words.whole("Click", "Send the report to") == "Send the report to")
+    }
+
     @Test func aReplacementActionDoesNotBorrowAnOldVerb() {
         for request in ["Send the report to", "Please forward this to", "Save a copy to"] {
             var pending = Words.Beginning()
@@ -312,6 +322,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
 
     @Test func aConditionOrAnIndirectQuestionCanFinishTheRequest() {
         for (first, rest, full) in [
+            ("Tell me which report you need and", "when you need to have it", "Tell me which report you need and when you need to have it"),
+            ("Tell me which reports arrived and", "when I should read them", "Tell me which reports arrived and when I should read them"),
             ("Open Calendar and", "tell me if I'm not free", "Open Calendar and tell me if I'm not free"),
             ("Open Calendar and…", "and tell me if I’m not free.", "Open Calendar and tell me if I’m not free."),
             ("Tell me who is on call and", "when their shift ends", "Tell me who is on call and when their shift ends"),
