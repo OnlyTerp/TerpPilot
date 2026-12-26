@@ -6,7 +6,9 @@ enum ChessMatch {
     private static let name = Rule(#"\b(?:chess|lichess)\b"#, .caseInsensitive)
     private static let play = Rule(#"\b(?:play(?: out)?|finish|win|continue|keep playing|start)\b.{0,80}\b(?:chess|match|game|lichess)\b|\b(?:keep playing|continue playing|play on)\b"#, .caseInsensitive)
     // An actual count can limit play. Looking "for good moves" is strategy.
-    private static let count = #"(?:(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|\d+)[- ](?:and )?){1,5}|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) |a |just )(?:(?:more|additional|chess|opening|best|good) )?moves?\b"#
+    private static let count = #"(?:(?:(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|\d+)[- ](?:and )?){1,5}"# +
+        #"|(?:a |the )?(?:single|next|first|last|few|several|couple(?: of)?|dozen) )(?:(?!moves?\b)[\w-]+ ){0,2}moves?\b(?! (?:ahead|in advance|deep)\b)"# +
+        #"|(?:a |just )(?:(?:more|additional|chess|opening|best|good|full|half|legal|quick) )?moves?\b(?! (?:ahead|in advance|deep)\b))"#
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop after (?:just |only )?\#(count)"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
     static func requested(_ goal: String, in s: Screen?) -> Bool {
@@ -50,7 +52,6 @@ enum ChessMatch {
         // establish a current move. Comparing that frame with itself must be inert.
         private var move: (number: Int, slot: Slot)? {
             guard let first = numbers.first,
-                  turns.isEmpty || turns.contains(where: { $0.near(first.slot) }),
                   numbers.allSatisfy({ $0.number == first.number && $0.slot.near(first.slot) }) else { return nil }
             return first
         }
@@ -115,7 +116,10 @@ enum ChessMatch {
         }
 
         func advanced(from prior: Board) -> Bool {
-            if let move, let old = prior.move, move.slot.near(old.slot), move.number > old.number { return true }
+            // Compare counters to one another, even if the turn is displayed
+            // elsewhere. A lone counter must not take over a missing turn.
+            if let move, let old = prior.move, move.slot.near(old.slot),
+               move.number > old.number, follows(prior) { return true }
             return waiting && prior.us && !prior.other &&
                 turns.contains { here in prior.turns.contains { here.near($0) } }
         }
