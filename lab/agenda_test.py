@@ -217,6 +217,26 @@ def says():
     a.feeds[0].at -= 1000; Service.how = "gone"; a.feeds.append(agenda.Feed("", "example.invalid", ""))
     got = ask(a, "Find 45 minutes tomorrow, leaving ten minutes around each meeting.") or ""
     check("a gap from an old calendar says when it was read and how many were checked", "how it was" in got and "1 of 2 calendars" in got and "9:10 to 9:55 AM" in got and not leaks(got), got)
+    a = mine(events=[day("Away", "20261224", "20261225")])
+    for hours in ("midnight to 9 am", "12 am to 9 am", "9 pm to midnight"):
+        got = ask(a, f"find 45 minutes tomorrow from {hours}") or ""
+        check(f"Thursday is full even though Friday is free: {hours}", "No gap" in got, got)
+    got = ask(a, "find 45 minutes tomorrow from 10 pm to 3 am") or ""
+    check("the free time belongs to Friday", "you have time from midnight to 3 AM on Friday." in got, got)
+    a = mine(events=[ev("Call", "20261224T220000", "20261225T003000"), ev("Review", "20261224T233000", "20261225T010000")])
+    got = ask(a, "find an hour tomorrow from 10 pm to 3 am, leaving ten minutes around each meeting") or ""
+    check("overlapping meetings end on Friday and still need room", "you have time from 1:10 to 3 AM on Friday." in got, got)
+    got = ask(a, "find three hours on December 31 from 10 pm to 2 am") or ""
+    check("an open slot across New Year names both dates", "from 10 PM on Thursday, December 31 to 2 AM on Friday, January 1." in got, got)
+    a = mine(datetime(2026, 3, 28, 9), events=[ev("Later", "20260329T170000", "20260329T180000")])
+    got = ask(a, "find three hours tomorrow from 1 am to 4 am") or ""
+    check("the spring clock change leaves only two hours", "No gap" in got, got)
+    a = mine(datetime(2026, 10, 24, 9), events=[ev("Later", "20261025T170000", "20261025T180000")])
+    got = ask(a, "find four hours tomorrow from 1 am to 4 am") or ""
+    check("the fall clock change leaves four real hours", "you have time from 1 to 4 AM (4 hours with the clock change)" in got, got)
+    a = mine(datetime(2026, 10, 24, 9), events=["DTSTART:20261025T010000Z\nDTEND:20261025T030000Z"])
+    got = ask(a, "find an hour tomorrow from 2 am to 4 am") or ""
+    check("a meeting at the second 2 AM leaves the first hour free", "you have time from the first 2 AM to the second 2 AM" in got, got)
     a = mine(events=[ev("Mass", "20261223T230000", "20261224T010000"), ev("Call", "20261224T090000", "20261224T093000"), ev("Fair", "20261226T080000", "20261228T170000")])
     for text, want in (("what do I have tomorrow", '2 things tomorrow: "Mass" until 1 AM tomorrow and "Call" at 9 AM.'), ("am I free tomorrow", 'Tomorrow you have "Mass" until 1 AM tomorrow and "Call" from 9 to 9:30 AM. You are free from 1 to 9 AM and after 9:30 AM.'),
                        ("what do I have today", 'One thing today: "Mass" from 11 PM to 1 AM.'), ("what do I have on Sunday", 'One thing on Sunday: "Fair" from Saturday at 8 AM to Monday at 5 PM.')):
@@ -396,7 +416,9 @@ def spans():
                        ("tomorrow from 9 to 5 pm", "tomorrow from 9 AM to 5 PM"), ("tomorrow from 12 to 1 pm", "tomorrow from noon to 1 PM"), ("tomorrow from quarter to 9 to 10 am", "tomorrow from 8:45 to 10 AM"), ("friday night from 12 to 2 am", "on Friday night from midnight to 2 AM")):
         s = span(said, datetime(2026, 12, 23, 10, 5)); check(f"one am or pm for both: {said!r}", s and s.label == want, s)
     for said, want in (("friday night from 12 to 6 am", "26 00:00 to 26 06:00"), ("tonight from 1 to 7 am", "24 01:00 to 24 07:00"), ("tonight from 9 to 12 pm", "23 21:00 to 24 00:00"), ("tonight from 10 to 6 am", "23 22:00 to 24 06:00"),
-                       ("tomorrow morning from 9 to 12 am", "24 09:00 to 24 12:00"), ("from 9 to midnight", "23 21:00 to 24 00:00")):
+                       ("tomorrow morning from 9 to 12 am", "24 09:00 to 24 12:00"), ("from 9 to midnight", "23 21:00 to 24 00:00"),
+                       ("tomorrow from midnight", "24 00:00 to 25 00:00"), ("tomorrow between midnight and noon", "24 00:00 to 24 12:00"),
+                       ("friday night from midnight to 2 am", "26 00:00 to 26 02:00"), ("tomorrow before midnight", "24 00:00 to 25 00:00")):
         s = span(said, datetime(2026, 12, 23, 10, 5)); got = s and f"{s.since:%d %H:%M} to {s.until:%d %H:%M}"; check(f"the night he means: {said!r}", got == want, got)
 
 
