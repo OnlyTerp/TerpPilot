@@ -135,6 +135,8 @@ def test_recurring_turn_does_not_erase_limits_or_grant_permission(goal):
 
 TWO_PREFERENCES = "Play chess and end with checkmate if possible, otherwise stalemate, if possible"
 THREE_CHOICES = TWO_PREFERENCES + ", otherwise a draw by repetition"
+PREFERRED = "Play chess and preferably end with checkmate"
+FIRST_OF_THREE = "Play chess until checkmate, stalemate, a draw by repetition, whichever comes first"
 
 
 @pytest.mark.parametrize("tail", ["or when I get back", "or after three moves", "but stop after 3 turns",
@@ -142,6 +144,15 @@ THREE_CHOICES = TWO_PREFERENCES + ", otherwise a draw by repetition"
 def test_chess_ending_preferences_preserve_limits(tail):
     assert not game.requested("Play chess until checkmate or stalemate, " + tail)
     assert not game.requested(THREE_CHOICES + ", " + tail)
+    assert not game.requested(FIRST_OF_THREE + ", " + tail)
+
+
+@pytest.mark.parametrize("goal", ["Play chess until checkmate, stalemate, or after 3 turns, whichever comes first",
+                                  "Play chess until checkmate or stalemate or I get home",
+                                  "Play chess until checkmate or stalemate, or I get home",
+                                  "Play chess until checkmate or stalemate only while I'm away"])
+def test_chess_ending_unknown_alternative_is_a_limit(goal):
+    assert not game.requested(goal)
 
 
 @pytest.mark.parametrize("tail", ["stalemate doesn’t count", "stalemate is not allowed", "stalemate would be a failure"])
@@ -164,6 +175,17 @@ def test_chess_ending_options_qualify_the_whole_list(alternatives):
 
 
 @pytest.mark.parametrize("goal, result, ok", [
+    (PREFERRED + ", or end in stalemate", "white won on time", False),
+    (PREFERRED + ", or end in stalemate", "draw by stalemate", True),
+    (PREFERRED + " or end in stalemate", "white won by checkmate", True),
+    (PREFERRED + ", or end in stalemate, or end in a draw by repetition", "draw by repetition", True),
+    (PREFERRED + " or stalemate", "white won on time", True),
+    (PREFERRED + ", or preferably end in stalemate", "white won on time", True),
+    (PREFERRED + ", or end in stalemate if possible", "white won on time", True),
+    ("Play chess and end with checkmate or stalemate only", "draw by stalemate", True),
+    ("Play chess until checkmate or stalemate only", "white won on time", False),
+    (FIRST_OF_THREE, "draw by repetition", True),
+    (FIRST_OF_THREE, "white won on time", False),
     ("Play chess until checkmate if possible", "white won on time", True),
     ("Play chess until checkmate, if possible", "white won on time", True),
     ("Play chess and end with checkmate", "white won on time", False),

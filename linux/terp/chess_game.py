@@ -140,7 +140,7 @@ CLAUSE = re.compile(rf"(?P<join>^|{JOIN})(?:(?:please )?(?P<hint>{PLAY_HINT})|(?
 TACTIC_TIMING = re.compile(r"\b(castle|(?:develop|move|trade|exchange|sacrifice|advance|push|promote|capture) (?:(?:the|my|your|our|their|a) )?(?:white |black )?(?:pieces?|knights?|bishops?|pawns?|queens?|rooks?|king)) (?:earlier|sooner) (?:if|when|once)\b")
 EARLIER = re.compile(r"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever|until|till)"
                      r"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:'m| am)|we(?:'re| are)) back)"
-                     r"|(?:by|on|upon|before) (?:my|our) return|whichever (?:comes |happens |is )?(?:first|earlier|sooner))\b")
+                     r"|(?:by|on|upon|before) (?:my|our) return)\b")
 RESULT_TAIL = r"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}$"
 WIN_GOAL = re.compile(OUTCOME_LEAD + r"win\b(?! or lose\b)", re.I)
 WIN_OR_DRAW = re.compile(OUTCOME_LEAD + r"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+?))?|(?:draw|tie) or win)" + RESULT_TAIL, re.I)
@@ -157,22 +157,42 @@ END_PREFIX = rf"(?:{END_OPTION}|try to|aim to|preferably|ideally),? (?:please )?
 END_ACTION = r"(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by)"
 DRAW_REASON = r"(?:stalemate|repetition|agreement|insufficient material)"
 END_CHOICE = rf"(?:a )?(?:checkmate|(?:draw by )?{DRAW_REASON})"
-END_ITEM = rf"(?:{END_ACTION} )?{END_CHOICE}"
 END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
-END_TAIL = r"(?=$|[.,;:!?]| (?:and|then|but|please|for me|as|against|with|on|in)\b)"
-END_BOUNDARY = re.compile(END_TAIL)
-# A comma can introduce an exclusion. Only 'or' joins a list, even when
-# the last item repeats the verb ("stalemate or end in a draw by repetition").
-END_LIST = (rf"{END_CHOICE}(?:(?:, {END_ITEM})*,? or {END_ITEM}"
-            rf"(?={END_TAIL}| (?:will do|{END_OPTION}|{END_LINK})\b))?(?: will do)?")
+END_TAIL = r"(?:$|[.,;:!?]| (?:and|then|but|please|for me|as|against|with|on|in)\b)"
+# A comma before an unrecognized "or" still leaves a possible early stop.
+END_BOUNDARY = re.compile(rf"(?![.,;:!?] or\b){END_TAIL}")
+# A bare comma may introduce an exclusion. Accept through the last "or",
+# or the entire list when it closes with "whichever comes first".
+END_FIRST = r"whichever (?:comes |happens |is )?(?:first|earlier|sooner)"
+END_AFTER = rf"(?={END_TAIL}| (?:only|will do|{END_OPTION}|{END_FIRST}|{END_LINK})\b)"
+END_ITEM = re.compile(rf"(?:(?P<either>,? or )|, )(?:(?P<verb>{END_ACTION}) )?{END_CHOICE}{END_AFTER}")
+END_ORDER = re.compile(rf",? {END_FIRST}(?={END_TAIL})")
+END_CLOSE = re.compile(rf" (?:only|will do)(?={END_TAIL})")
+UNMATCHED_ORDER = re.compile(rf"\b{END_FIRST}\b")
 END_CLAUSE = re.compile(rf"\b(?P<before>{END_PREFIX})?(?P<action>{END_ACTION}) "
-                        rf"(?=(?:a )?(?:checkmate|stalemate|draw by )){END_LIST}\b")
+                        rf"(?=(?:a )?(?:checkmate|stalemate|draw by )){END_CHOICE}\b")
 END_SUFFIX = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?(?={END_TAIL}| {END_LINK}\b)")
 END_FALLBACK = re.compile(rf"[,.;:]? {END_LINK},? (?:please )?(?P<before>{END_PREFIX})?(?:{END_ACTION} )?"
-                          rf"{END_LIST}(?={END_TAIL}| (?:{END_LINK}|{END_OPTION})\b)")
+                          rf"{END_CHOICE}{END_AFTER}")
 END_MENTION = re.compile(
     r"\b(?:if|when|whether|unless|in case|how|why) (?:(?:you|we|i|they|it|the (?:game|match)) )?"
     r"(?:(?:can|could|did|do|should|might|happen to|manage to|eventually|actually|ever|also) )*$")
+
+
+def _end_list(text: str, part: re.Match) -> tuple[int, bool]:
+    """Return the confirmed list boundary and whether a new verb overrides
+    a leading preference. A trailing qualifier still governs the whole list."""
+    cursor = accepted = part.end()
+    repeated = new_verb = False
+    while item := END_ITEM.match(text, cursor):
+        cursor = item.end()
+        repeated |= bool(item["verb"])
+        if item["either"]:
+            accepted, new_verb = cursor, repeated
+    if cursor > part.end() and (order := END_ORDER.match(text, cursor)):
+        return order.end(), repeated
+    close = END_CLOSE.match(text, accepted)
+    return close.end() if close else accepted, new_verb
 
 
 def _endings(line: str) -> tuple[str, list[tuple[str, ...]]]:
@@ -187,11 +207,12 @@ def _endings(line: str) -> tuple[str, list[tuple[str, ...]]]:
         choices, required = [], 0
         part = clause
         while part:
-            choices.extend(re.findall(rf"checkmate|{DRAW_REASON}", part[0]))
-            option = END_SUFFIX.match(line, part.end())
-            if not (part["before"] or option):
+            end, new_verb = _end_list(line, part)
+            choices.extend(re.findall(rf"checkmate|{DRAW_REASON}", line[part.start():end]))
+            option = END_SUFFIX.match(line, end)
+            if not option and (not part["before"] or new_verb):
                 required = len(choices)
-            cursor = option.end() if option else part.end()
+            cursor = option.end() if option else end
             part = END_FALLBACK.match(line, cursor)
         if not END_BOUNDARY.match(line, cursor):
             remaining.append(line[clause.start():cursor])  # unknown limit
@@ -382,6 +403,8 @@ def requested(goal: str) -> bool:
     if re.search(r"\b(?:full|whole|entire) (?:chess )?(?:game|match)\b", line) and not re.search(r"\b(?:moves?|turns?)\b", line):
         line = re.sub(r"\bi(?:'ll| will) play the next one\b", "i will play the next game", line)
     line, _ = _endings(line)
+    if UNMATCHED_ORDER.search(line):
+        return False
     line = WHOLE.sub(" ", AFTER.sub(" ", KEEP.sub(" ", line)))
     line = OPENING_GOAL.sub(" ", line)
     # An instruction to execute the moves or stop there overrides tactical advice.
