@@ -294,7 +294,17 @@ public final class Pilot: @unchecked Sendable {
         // What is waited for goes on as the user's own request, and nobody would know any more that it was not.
         if guest, ([goal] + parts).contains(where: { Reflexes.react($0) != nil }) { return finish(.fail, "Waiting for something is only for the user themselves.") }
         // "As soon as it says Uploaded, open Twitch." Only the user's own sentence gets here, never a step of a brain.
-        if !guest, let r = Knacks.asked(goal) == nil ? Reflexes.react(goal) : nil { return quick ? nil : await react(r, talk) }
+        if !guest, let r = Knacks.asked(goal) == nil ? Reflexes.react(goal) : nil {
+            // "Play chess and stop when it ends" describes the match itself.
+            // Keep a separate trigger when the deferred goal itself still
+            // contains the stop, as in "when the download ends, play ...".
+            switch r {
+            case .wait(let w) where w.until == .bar && ChessMatch.stopAfterGame(goal)
+                && !ChessMatch.stopAfterGame(w.goal ?? "") && ChessMatch.requested(goal, in: screen):
+                if quick { return nil }
+            default: return quick ? nil : await react(r, talk)
+            }
+        }
         // What comes after waiting would run now, not then.
         if parts.dropLast().contains(where: tongue.isLater) { return finish(.fail, "I did not understand what to wait for. Say it like this: as soon as it says Uploaded, open Twitch.") }
         for (i, part) in parts.enumerated() {               // "open Hacker News and tell me the top story": the first half needs no thought
@@ -1288,19 +1298,38 @@ public final class Pilot: @unchecked Sendable {
         func away(_ n: Int) -> Outcome { finish(.stopped, "Another page is there now, so I stopped playing after \(n) moves.", aloud: false) }
         let chess = !guest && ChessMatch.requested(goal, in: s)
         let recap = chess && ChessMatch.wantsRecap(goal)
-        func reportMatch(_ line: String, mate: String?) -> Outcome {
-            let shown = "The board says “\(line)”."
-            if ChessMatch.missingWinner(goal, line) {
-                return finish(.unproven, shown + " The game ended, but I couldn't verify who won.")
+        let wantsScore = chess && ChessMatch.wantsScore(goal)
+        func reportMatch(_ line: String, mate: String?, score: String?) -> Outcome {
+            var shown = "The board says “\(line)”."
+            let needsWinner = ChessMatch.missingWinner(goal, line)
+            if let score {
+                shown += " The final score is \(score)."
+                if needsWinner {
+                    switch score {
+                    case "1-0": shown += " White won."
+                    case "0-1": shown += " Black won."
+                    case "1/2-1/2": shown += " The game was a draw."
+                    default: break
+                    }
+                }
             }
-            guard ChessMatch.winShown(goal, line) else {
+            let missingScore = wantsScore && score == nil
+            if missingScore { shown += " I couldn't verify the final score." }
+            let missingWinner = needsWinner && score == nil
+            if missingWinner {
+                shown += " The game ended, but I couldn't verify who won."
+            } else if !ChessMatch.winShown(goal, line) && !ChessMatch.winShown(goal, score ?? line) {
                 return finish(.unproven, shown + " I couldn't verify a win for you. I stopped after this game.")
             }
-            guard recap else { return finish(.done, shown) }
-            guard let mate else {
-                return finish(.done, shown + " I couldn't verify the deciding move or rank my moves from this board.")
+            // A verified move is still useful when the result lacks a winner.
+            if recap {
+                if let mate {
+                    shown += " The move list marks \(mate) as checkmate. The king was in check with no legal escape. I can't rank the moves from that alone."
+                } else {
+                    shown += " I couldn't verify the deciding move or rank the moves from this board."
+                }
             }
-            return finish(.done, shown + " The score marks \(mate) as checkmate. The king was in check with no legal escape. I can't rank my moves from that alone.")
+            return finish(missingWinner || missingScore ? .unproven : .done, shown)
         }
         func sameGame(_ window: Screen) -> Bool {
             guard !window.isClosed else { return false }
@@ -1336,8 +1365,9 @@ public final class Pilot: @unchecked Sendable {
         let clock = ContinuousClock(), began = clock.now
         var board = ChessMatch.Board(now, s.rows), lastStatus = board
         var progress = GameProgress(at: .zero, initial: board.hasStatus ? board.localResults(replacing: board) : board.results)
-        var pending: (line: String, first: ChessMatch.Board, reads: Int, mate: String?)?
+        var pending: (line: String, first: ChessMatch.Board, reads: Int, mate: String?, score: String?)?
         var earlierPly = 0
+        var earlierScores: Set<String>? = []    // nil if we couldn't read the whole board
         var misplaced = 0
         var changed = false
         while !progress.idle(at: began.duration(to: clock.now)) {
@@ -1358,20 +1388,26 @@ public final class Pilot: @unchecked Sendable {
                     let mate = held.mate.flatMap { notation in
                         !s.partial && board.matingMove(held.line, replacing: lastStatus, after: earlierPly, pending: held.first) == notation ? notation : nil
                     }
+                    let score = held.score.flatMap { value in
+                        !s.partial && board.finalScore(held.line, replacing: lastStatus, pending: held.first) == value ? value : nil
+                    }
                     if board.confirms(held.line, replacing: lastStatus, pending: held.first) {
-                        return reportMatch(held.line, mate: mate)
+                        return reportMatch(held.line, mate: mate, score: score)
                     }
                     guard held.reads < 2, board.candidate(held.line, replacing: lastStatus, pending: held.first) else {
                         return finish(.unproven, "I couldn't confirm the result on the chessboard.")
                     }
-                    pending = (held.line, held.first, held.reads + 1, mate)
+                    pending = (held.line, held.first, held.reads + 1, mate, score)
                 } else if let result, moves > 0 {
                     let mate = recap && !s.partial && ChessMatch.winShown(goal, result) ? board.matingMove(result, replacing: lastStatus, after: earlierPly) : nil
-                    if mate == nil && board.confirms(result, replacing: lastStatus) { return reportMatch(result, mate: nil) }
+                    let score: String? = wantsScore && !s.partial ? board.finalScore(result, replacing: lastStatus).flatMap {
+                        earlierScores?.contains($0) == false ? $0 : nil
+                    } : nil
+                    if mate == nil && score == nil && board.confirms(result, replacing: lastStatus) { return reportMatch(result, mate: nil, score: nil) }
                     // Allow two fresh readings to clear a stale turn label. Also
-                    // confirm a mating move before quoting it in a requested recap.
+                    // confirm a mating move or final score before quoting it.
                     // No input, other result or change of position in between.
-                    pending = (result, board, 1, mate)
+                    pending = (result, board, 1, mate, score)
                 } else if board.hasTurn && board.follows(lastStatus) {
                     // Fix the first turn position. Following each successive
                     // label would let it walk all the way into a sidebar.
@@ -1386,6 +1422,10 @@ public final class Pilot: @unchecked Sendable {
                     lastStatus = board
                 }
                 if recap && pending == nil { earlierPly = s.partial ? Int.max : max(earlierPly, board.recordedPly) }
+                if wantsScore && pending == nil {
+                    if s.partial { earlierScores = nil }
+                    else { earlierScores?.formUnion(board.localScores(replacing: lastStatus)) }
+                }
                 if pending != nil || misplaced > 0 || board.waiting {
                     // Keep Stop and focus checks live while the opponent thinks. No planner calls here.
                     for _ in 0..<12 { try check(); try? await Task.sleep(for: .milliseconds(50)) }

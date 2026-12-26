@@ -79,10 +79,11 @@ enum ChessMatch {
         #"(?:(?:and (?:then )?|then )(?:play to )?|(?:until|till) (?:we |you |i )?|to ))?(?:either )?"#
     private static let recap = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?[.!?]?$"#, .caseInsensitive)
     private static let coaching = Rule(#"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b"#, .caseInsensitive)
-    // Only a separate instruction declining coaching, never a conditional
-    // instruction about how long to play or a request not to play at all.
-    private static let noCoaching = Rule(#"(?:[.!?;,] | (?:and|but) )(?:please )?(?:don['’]t|do not|never) coach (?:me|us)[.!?]?$"#, .caseInsensitive)
-    private static let noPlay = Rule(#"\b(?:don['’]t|do not|never|not to) (?:play|start|finish|continue|keep playing)(?=$|[.,;!?]| (?:a |the |this |my |our |full |whole |game |match |of )*(?:chess|lichess|game|match|playing)\b)"#, .caseInsensitive)
+    // Only a separate preference can qualify how to play. Keep any
+    // restrictions on permission, time, moves or acceptable outcomes.
+    private static let preference = Rule(#"(?:[.!?;,] (?:and |but )?| (?:and|but) )(?:please )?(?:don['’]t|do not|never) "# +
+        #"(?:coach (?:me|us)|play (?:(?:the|this) (?:chess )?(?:game|match) )?(?:too |so )?(?:aggressively|defensively|quickly|slowly|conservatively))[.!?]?$"#, .caseInsensitive)
+    private static let noPlay = Rule(#"\b(?:don['’]t|do not|never|not to) (?:(?:want|ask|need) (?:you |us )?to )?(?:play(?: out)?|start|finish|continue|keep playing)(?=$|[.,;!?]| (?:a |the |this |my |our |full |whole |game |match |of )*(?:chess|lichess|game|match|playing)\b)"#, .caseInsensitive)
     private static let openWith = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:please )?(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h][1-8]|[a-h][1-8][- ]?[a-h][1-8])[.!?]?$"#, .caseInsensitive)
     private static let earlier = Rule(#"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever)|whichever (?:comes |happens |is )?(?:first|earlier|sooner))\b"#, .caseInsensitive)
     // Check return limits before reducing a pair of game outcomes. The
@@ -90,16 +91,34 @@ enum ChessMatch {
     private static let returnLimit = Rule(#"\b(?:or (?:until|till)|while (?:i(?:['’]m| am)|we(?:['’]re| are)) (?:away|out|gone|absent|not (?:here|around|back))"# +
         #"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)"# +
         #"|(?:by|on|upon|before) (?:my|our) return)\b"#, .caseInsensitive)
-    private static let report = #"(?:(?:tell|show) me (?:who (?:has )?won|(?:the )?(?:final )?(?:result|winner|score))|report (?:the )?(?:final )?(?:result|winner|score))"#
-    private static let winnerRequest = Rule(#"(?:^|[.!?;,] | (?:and|then) )(?:then )?(?:please )?(?:(?:tell me|show me|let me know|report) (?:who (?:has )?won|(?:the )?(?:final )?winner)|who (?:has )?won)\b"#, .caseInsensitive)
+    private static let reportLead = #"(?:^|[.!?;,] (?:and )?| (?:and|then) )(?:then )?(?:please )?"#
+    private static let reportVerb = #"(?:tell me|show me|let me know|report) "#
+    private static let who = #"(?:who (?:has )?won|(?:the )?(?:final )?winner)"#
+    private static let points = #"(?:the )?(?:final )?score"#
+    private static let report = #"\#(reportVerb)(?:\#(who)(?: and \#(points))?|\#(points)(?: and \#(who))?|(?:the )?(?:final )?result)"#
+    private static let winnerRequest = Rule(#"\#(reportLead)(?:\#(reportVerb)(?:\#(points) and )?\#(who)|who (?:has )?won)\b"#, .caseInsensitive)
+    private static let scoreRequest = Rule(#"\#(reportLead)\#(reportVerb)(?:\#(who) and )?\#(points)\b"#, .caseInsensitive)
+    static func wantsScore(_ goal: String) -> Bool { scoreRequest.has(goal.flat) }
     static func missingWinner(_ goal: String, _ line: String) -> Bool {
         ["game over", "checkmate"].contains(resultKey(line)) && winnerRequest.has(goal.flat)
+    }
+    // A return can qualify the report instead of ending play. Only drop
+    // that timing from a complete report clause, never a competing limit.
+    private static let reportOnReturn = Rule(#"(\#(reportLead)\#(report)) (?:(?:when|once|as soon as) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)|(?:on|upon) (?:my|our) return)[.!?]?$"#, .caseInsensitive)
+    private static let repeatedUntil = Rule(#"\b((?:until|till) (i|we|you) (?:win|lose|draw)),? or (?:until|till) \2 (win|lose|draw)(?=$|[.!?;]|,? (?:whichever|and|then)\b)"#, .caseInsensitive)
+    private static func playRequest(_ goal: String) -> String {
+        let line = preference.replace(goal.flat, "")
+        return repeatedUntil.replace(reportOnReturn.replace(line, "$1"), "$1 or $3")
     }
     private static let resultOrder = Rule(#"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)"# +
         #"(?:(?:[.!?;,] (?:then )?|,? (?:and then |then |and ))(?:please )?\#(report))?[.!?]?$"#, .caseInsensitive)
     // Timing attached directly to a tactic never erases a separate stop.
     private static let tacticTiming = Rule(#"\b(castle|(?:develop|move|trade|exchange|sacrifice|advance|push|promote|capture) (?:(?:the|my|your|our|their|a) )?(?:white |black )?(?:pieces?|knights?|bishops?|pawns?|queens?|rooks?|king)) (?:earlier|sooner) (?:if|when|once)\b"#, .caseInsensitive)
     static func wantsRecap(_ goal: String) -> Bool { recap.has(goal.flat) }
+    static func stopAfterGame(_ goal: String) -> Bool {
+        let command = recap.replace(playRequest(goal), "")
+        return afterGame.has(command)
+    }
     private static let resultTail = #"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|with me|(?:playing )?as (?:white|black))){0,2}(?:[.!?]|[.!?] (?:then )?\#(report)[.!?]?)?$"#
     private static let winGoal = Rule(outcomeLead + #"win\b(?! or lose\b)"#, .caseInsensitive)
     private static let winOrDraw = Rule(outcomeLead + #"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+?))?|(?:draw|tie) or win)"# + resultTail, .caseInsensitive)
@@ -117,7 +136,7 @@ enum ChessMatch {
         let result = resultKey(line)
         // Strip only a specific opening or recap. A qualification of a
         // draw or resignation must stay part of the requested outcome.
-        let request = resultOrder.replace(openWith.replace(recap.replace(goal.flat.lowercased(), ""), ""), "$1")
+        let request = resultOrder.replace(openWith.replace(recap.replace(playRequest(goal).lowercased(), ""), ""), "$1")
         if won.has(result) { return true }
         let choice = request.replacingOccurrences(of: ",", with: " ").flat
         let draw = winOrDraw.find(choice)
@@ -143,8 +162,8 @@ enum ChessMatch {
     }
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
-        let line = goal.flat
-        guard !returnLimit.has(line), !noPlay.has(line), !coaching.has(noCoaching.replace(line, "")) else { return false }
+        let line = playRequest(goal)
+        guard !returnLimit.has(line), !noPlay.has(line), !coaching.has(line) else { return false }
         let instruction = notALimit.replace(recap.replace(line, ""), " ")
         let command = tacticTiming.replace(resultOrder.replace(instruction, "$1"), "$1")
         // Keep the stop verb available for a second limit in the same sentence.
@@ -171,7 +190,7 @@ enum ChessMatch {
 
     // Match a whole status line. A move list, a puzzle countdown, a Draw
     // button and the model's own description are not evidence of a result.
-    private static let result = Rule(#"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:wins?|won|lost|loses|resigned|resigns|ran out of time|timed out)(?: (?:by|on) (?:checkmate|time|timeout|resignation|forfeit|abandonment))?|(?:checkmate|stalemate|game over)(?:[.!:, -]+(?:white|black|you) (?:wins?|won))?|(?:game drawn|draw by (?:agreement|repetition|stalemate|insufficient material|the fifty[- ]move rule)|(?:1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)))[.!]?"#, .caseInsensitive)
+    private static let result = Rule(#"(?:(?:white|black|you|your opponent|opponent) (?:has |have )?(?:wins?|won|lost|loses|resigned|resigns|ran out of time|timed out)(?: (?:by|on) (?:checkmate|time|timeout|resignation|forfeit|abandonment))?|(?:checkmate|game over)(?:[.!:, -]+(?:white|black|you) (?:wins?|won))?|game over: ?checkmate|stalemate|game drawn|draw by (?:agreement|repetition|stalemate|insufficient material|the fifty[- ]move rule))[.!]?"#, .caseInsensitive)
     private static let opponent = Rule(#"(?:waiting for (?:your |the )?opponent(?:['’]s move)?|opponent['’]s (?:move|turn)|(?:your )?opponent is thinking)[.…!]*"#, .caseInsensitive)
     private static let ours = Rule(#"(?:playing (?:as )?(?:white|black)[.!] )?(?:(?:it(?:['’]s| is) )?your (?:move|turn)|you (?:are )?to move)(?:[.!:] (?:click|select) a piece)?[.!]?"#, .caseInsensitive)
 
@@ -180,7 +199,7 @@ enum ChessMatch {
     // turn". Treat it as progress only, never as the location of a result.
     private static let san = #"(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?)[+#]?[!?]{0,2}"#
     private static let pair = Rule(#"(\d{1,4})\.(\.\.)? *\#(san)(?: +(\#(san)))?"#)
-    private static let score = Rule(#"(?:1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)[.!]?"#)
+    private static let score = Rule(#"(?:(?:final )?score: ?)?(1[–-]0|0[–-]1|½[–-]½|1/2[–-]1/2)[.!]?"#, .caseInsensitive)
 
     struct Board {
         /// The position of a status on the window, independent of a window drag.
@@ -218,7 +237,8 @@ enum ChessMatch {
             max(records.map(\.ply).max() ?? 0, 2 * (move?.number ?? 1) - 2)
         }
 
-        private static let winner = Rule(#"(white|black) (?:has )?(?:won|wins?)(?: by checkmate)?"#)
+        private static let winner = Rule(#"(white|black|you) (?:(?:has|have) )?(?:won|wins?)(?: by checkmate)?"#)
+        private static func mateScore(_ ply: Int) -> String { ply.isMultiple(of: 2) ? "0-1" : "1-0" }
         func matingMove(_ result: String, replacing prior: Board, after ply: Int, pending first: Board? = nil) -> String? {
             let key = resultKey(result)
             guard let mate = mates.first, mate.ply > ply,
@@ -226,6 +246,7 @@ enum ChessMatch {
                   (mate.ply + 1) / 2 >= (move?.number ?? 0),
                   prior.active.contains(where: { $0.near(mate.slot) }),
                   endings[key]?.allSatisfy({ $0.near(mate.slot) }) == true,
+                  localScores(replacing: prior).allSatisfy({ $0 == Self.mateScore(mate.ply) }),
                   key == "checkmate" || Self.winner.full(key)?[1] == (mate.ply.isMultiple(of: 2) ? "black" : "white") else { return nil }
             let latestHere = records.filter { $0.ply >= mate.ply && $0.slot.near(mate.slot) }
             guard latestHere.count == mates.count, let record = latestHere.first,
@@ -251,6 +272,7 @@ enum ChessMatch {
             return []
         }
         private var endings: [String: [Slot]] = [:]
+        private var scores: [(value: String, slot: Slot)] = []
         private(set) var results: [String] = []
         private var us: Bool { turns.contains { $0.ours } }
         private var other: Bool { turns.contains { !$0.ours } }
@@ -269,6 +291,10 @@ enum ChessMatch {
 
         func localResults(replacing prior: Board) -> [String] {
             results.filter { candidate($0, replacing: prior) }
+        }
+
+        func localScores(replacing prior: Board) -> Set<String> {
+            Set(scores.compactMap { score in prior.active.contains { $0.near(score.slot) } ? score.value : nil })
         }
 
         // AX may expose one number and two move buttons rather than a
@@ -352,7 +378,10 @@ enum ChessMatch {
                     }
                 }
             }
-            if result.full(line) != nil, score.full(line) == nil {
+            if let value = score.full(line)?[1] {
+                let numeric = value.replacingOccurrences(of: "–", with: "-").replacingOccurrences(of: "½", with: "1/2")
+                scores.append((numeric, slot))
+            } else if result.full(line) != nil {
                 let key = resultKey(line)
                 if endings[key] == nil { results.append(line) }
                 endings[key, default: []].append(slot)
@@ -365,7 +394,12 @@ enum ChessMatch {
             guard let positions = endings[key] else { return false }
             if endings.count > 1 {
                 // Keep the specific outcome when a nearby header agrees.
-                guard endings.count == 2, key != "game over", endings["game over"] != nil else { return false }
+                guard key != "game over" else { return false }
+                let specific = endings.keys.filter { $0 != "game over" && $0 != "checkmate" }
+                if !specific.isEmpty {
+                    guard specific.count == 1, specific.first == key,
+                          endings["checkmate"] == nil || Self.winner.full(key) != nil else { return false }
+                }
             }
             guard prior.active.contains(where: { here in endings.values.joined().allSatisfy { $0.near(here) } }) else { return false }
             guard let first else { return true }
@@ -377,6 +411,32 @@ enum ChessMatch {
 
         func confirms(_ line: String, replacing prior: Board, pending first: Board? = nil) -> Bool {
             !us && !other && candidate(line, replacing: prior, pending: first)
+        }
+
+        // A number is never a game-ending signal. It must appear with the
+        // result in the live status area and agree with any identified side.
+        func finalScore(_ result: String, replacing prior: Board, pending first: Board? = nil) -> String? {
+            let key = resultKey(result)
+            guard let positions = endings[key], candidate(result, replacing: prior, pending: first) else { return nil }
+            func local(_ score: Slot) -> Bool {
+                prior.active.contains { $0.near(score) } && positions.contains { $0.near(score) }
+            }
+            let here = scores.filter { local($0.slot) }
+            guard let found = here.first, localScores(replacing: prior) == [found.value],
+                  here.allSatisfy({ $0.slot.near(found.slot) }),
+                  mates.allSatisfy({ !local($0.slot) || Self.mateScore($0.ply) == found.value }),
+                  !prior.scores.contains(where: { $0.value == found.value && $0.slot.near(found.slot) }) else { return nil }
+            if let first {
+                guard first.finalScore(result, replacing: prior) == found.value,
+                      first.scores.contains(where: { $0.value == found.value && local($0.slot) && $0.slot.near(found.slot) }) else { return nil }
+            }
+            let tie = found.value == "1/2-1/2"
+            if key != "game over" && drawn.has(key) != tie { return nil }
+            if let side = colour.find(key), let player = side[1], let action = side[2] {
+                let whiteWon = (player == "white") == action.hasPrefix("w")
+                if found.value != (whiteWon ? "1-0" : "0-1") { return nil }
+            }
+            return found.value
         }
 
         func advanced(from prior: Board) -> Bool {
@@ -396,8 +456,10 @@ enum ChessMatch {
 
 // A second capture may supply different capitalization or final punctuation.
 // Keep the actual visible wording for the owner, and compare only the identity.
+private let resultHeader = Rule(#"(?:game over|checkmate)[.!:, -]+(checkmate|(?:white|black|you) (?:wins?|won))"#)
 private func resultKey(_ line: String) -> String {
-    line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+    let key = line.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+    return resultHeader.full(key)?[1] ?? key
 }
 
 /// An hour without a move that changed the game ends an unattended session.
