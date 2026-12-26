@@ -292,6 +292,10 @@ check("and so it is when something else was done since", not q("close it", late)
 check("the kind of shape has to be one that is up", q("get rid of the arrow", drawing("point")).get("clear") and not q("get rid of the arrow", drawing("ring")) and not q("get rid of the chart", drawing("ring")))
 check("a part of a bigger drawing is not all of it", not q("get rid of the arrow", drawing("box", "arrow", "text")) and q("get rid of the writing", drawing("board", "text", "arrow")).get("clear"))
 check("a circle goes and the diagram stays: not decided here", not q("hide the arrow", drawing("ring", "arrow", batches=2)))
+for text, kind in (("remove the circle", "ring"), ("erase the lines", "line")):
+    check(f"{text} clears only a drawing of its own kind", q(text, drawing(kind)).get("clear") and not q(text, drawing(kind, "mark")) and not q(text, drawing("mark")))
+check("the line is not the arrow or the underline", not q("remove the line", drawing("line", "arrow")) and not q("erase the lines", drawing("line", "underline")))
+check("the circle is not the oval or both circles", not q("remove the circle", drawing("ring", "ellipse")) and not q("remove the circle", drawing("ring", "ring")) and q("remove the circles", drawing("ring", "ring")).get("clear"))
 d = UP; d.host.terppilot = None; t = time.perf_counter(); [at_once(x, d=d) for x in ALIKE]; ms = 1000 * (time.perf_counter() - t) / len(ALIKE)
 check("deciding takes next to nothing", ms < 5, ms); print(f"     {ms:.2f} ms for one sentence")
 

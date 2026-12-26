@@ -81,6 +81,11 @@ def money(text):
 
 def held(want, got):
     """Is that what was put in? The bar shows a formula as it is written, and a date or a time in the sheet's own way."""
+    if str(want).lstrip().removeprefix("'").startswith("="):
+        def formula(text):              # spaces and capitals in quoted text are part of the value
+            parts = re.split(r"""("[^"]*"|'[^']*')""", str(text).strip().removeprefix("'"))
+            return [part if i % 2 else "".join(part.split()).casefold() for i, part in enumerate(parts)]
+        return formula(want) == formula(got)
     want, got = flat(want).removeprefix("'"), flat(got).removeprefix("'")
     if re.fullmatch(r"[-+\d.,$\u20ac\u00a3% ]+", want + got):       # 8,5 is not 85, and 5 dollars are not 5 euros
         if money(want) and money(got) and money(want) != money(got):
@@ -88,8 +93,6 @@ def held(want, got):
         want, got = (x.replace(".", "").replace(",", ".") if re.search(r",(?!\d{3}(?!\d))", x) else x for x in (want, got))
     if alike(want, got) or want[-1:] == got[-1:] == "%" and alike(want[:-1], got[:-1]):
         return True
-    if want[:1] == "=":
-        return "".join(want.split()).casefold() == "".join(got.split()).casefold()
     if DAYS.fullmatch(want) and KEPT.fullmatch(got):
         there = [int(x) for x in re.findall(r"\d+", got)]
         return all(int(x) in there or int(x) + (1900 if len(x) == 2 and int(x) > 29 else 2000) in there for x in re.findall(r"\d+", want))
@@ -517,18 +520,21 @@ For other questions about the text use page."""
         shown = lambda: str(at.GetCurrentPropertyValue(page.VALUE) or "")
 
         def there():
+            on["typed"] = on["sent"]            # the previous send returned before this check
             self.stay(window, on)
             self.at_it(on, at)
             on["sent"] = text[:len(on["sent"]) + 1]          # one more goes out now
-        on["sent"] = ""
+        on["sent"] = on["typed"] = ""
         if not text:
             return
         was = shown()
         window.chars(text[:1], True, there)
+        on["typed"] = on["sent"]
         if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
             on["echo"] = False                  # this box does not say what is typed into it
         if text[1:]:
             window.chars(text[1:], True, there)
+            on["typed"] = on["sent"]
         if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
             there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
 
@@ -673,7 +679,7 @@ For other questions about the text use page."""
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
-            kept[at], on["sent"] = undo.Begun(want[at]), ""
+            on["sent"] = on["typed"] = ""
             try:
                 if not want[at]:
                     self.hit(window, on, "delete", on["cells"])
@@ -687,6 +693,10 @@ For other questions about the text use page."""
             except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
                 if self.drop(window, on):
                     raise
+                # Keep a precise prefix only when we know how many keys went
+                # through. A shorter prefix typed later is the user's edit.
+                if on["typed"] and "\n" not in want[at]:
+                    kept[at] = undo.Begun(on["typed"])
                 on["half"] = True
                 raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None
             kept[at] = want[at]
@@ -781,7 +791,11 @@ For other questions about the text use page."""
             raise undo.Left("That sheet is not showing any more, so its cells stay as they are.")
         seen = self.walk(window, kept)
         other = {c for c, x in seen.items() if not held(was[c], x)}         # not as it was
-        mine = {c: was[c] for c in kept if c in other and (held(now.get(c, kept[c]), seen[c]) or isinstance(kept[c], undo.Begun) and kept[c].left(seen[c]))}
+        def ours(c):
+            if isinstance(kept[c], undo.Begun):
+                return seen[c] in (kept[c], "'" + kept[c])
+            return held(now.get(c, kept[c]), seen[c])
+        mine = {c: was[c] for c in kept if c in other and ours(c)}
         if not mine:
             raise undo.Left("You changed those cells since, so I left them.") if other else undo.Gone("Those cells are as they were already.")
         self.kept.pop(window.at["window_id"], None)
