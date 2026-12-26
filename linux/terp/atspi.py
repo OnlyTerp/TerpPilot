@@ -1299,25 +1299,52 @@ class AtspiScreen:
     def field_ref(self, row: Row) -> Acc | None:
         """A real editable text box. Never a spreadsheet, spin button or secret."""
         n = self._node(row)
-        if self._private or n.acc in self._cells or n.role in (SECRET, 52) or not n.states & EDITABLE:
+        if self._private or row.secret or n.acc in self._cells or n.role in (SECRET, 52) or not n.states & EDITABLE:
             return None
         return n.acc
 
     def field_text(self, row: Row) -> str | None:
         """An unanswered query is different from a verified empty box."""
         a = self.field_ref(row)
-        if a is None or row.secret or self._role(a) != self._node(row).role:
+        if a is None or self._role(a) != self._node(row).role:
             return None
-        count = ask_all([_get(a, TEXT, "CharacterCount")], .6)[0]
-        if not isinstance(count, int) or not 0 <= count <= 512:
+        current = next((r for r in self.rows if r.id == row.id), None)
+        if not current or current.secret or (current.kind, current.label, current.hint) != (row.kind, row.label, row.hint):
+            return None
+        # A form can reuse an accessible while the front-window check runs.
+        # Check its identity and GTK 4's displayed characters before asking
+        # for the text, then check again in case it changed during that read.
+        n = self._node(row)
+        checks = [(a, ACC, "GetRole", ""), (a, ACC, "GetState", ""), _get(a, ACC, "Name"),
+                  _get(a, ACC, "Description"), _get(a, TEXT, "CharacterCount")]
+        if self.gtk4:
+            checks.append((a, ACC, "GetAttributes", ""))
+            checks.extend((a, TEXT, "GetStringAtOffset", "iu", at, 0) for at in (0, 1))
+
+        def verified_size() -> int | None:
+            role, state, name, about, size, *shown = ask_all(checks, .6)
+            st = _states(state)
+            if (role, name, about) != (n.role, n.name, n.about) or not st & EDITABLE or not st & (SENSITIVE | ENABLED):
+                return None
+            if st & (DEFUNCT | READ_ONLY) or not isinstance(size, int) or not 0 <= size <= 512:
+                return None
+            if self.gtk4:
+                attrs, *letters = shown
+                if not isinstance(attrs, dict) or any(attrs.get(k) != n.attrs.get(k) for k in ("placeholder", "placeholder-text")):
+                    return None
+                if self._masks(letters) or any(not isinstance(g, (tuple, list)) or not g or not g[0] for g in letters[:size]):
+                    return None
+            return size
+
+        count = verified_size()
+        if count is None:
             return None
         value = ask_all([(a, TEXT, "GetText", "ii", 0, count or -1)], .8)[0]
         if not isinstance(value, str) or len(value) != count:
             return None
         # A bounded read can return our exact text as a prefix of someone
         # else's longer edit. Some toolkits also reject -1 for the end.
-        size = ask_all([_get(a, TEXT, "CharacterCount")], .6)[0]
-        return value if isinstance(size, int) and size == count and self.field_ref(row) == a else None
+        return value if verified_size() == count and self.field_ref(row) == a else None
 
     def set_field(self, row: Row, ref: Acc, expected: str, value: str, guard: Callable[[], None]) -> None:
         """For a long form, write once through the intended control. No keys or focus fallback."""
