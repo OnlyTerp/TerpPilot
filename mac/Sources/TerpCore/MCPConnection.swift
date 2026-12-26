@@ -145,7 +145,7 @@ actor MCPConnection {
             try check(exchange.deadline)
             guard let next = page["nextCursor"] else { return config.tools.compactMap { listed[$0] } }
             // A cursor is opaque. Preserve its exact spelling, including Unicode.
-            guard let cursor = next as? String, !cursor.isEmpty, seen.insert(Data(cursor.utf8)).inserted else {
+            guard let cursor = next as? String, seen.insert(Data(cursor.utf8)).inserted else {
                 throw Trouble("Invalid MCP cursor.")
             }
             params = ["cursor": cursor]
