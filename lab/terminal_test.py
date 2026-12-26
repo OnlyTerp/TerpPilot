@@ -67,6 +67,9 @@ def rules():
     asks = ("Password: ", "Enter passphrase for key 'id': ", "[sudo] password for terp:", "Verification code: ", "Geben Sie das Kennwort für PC\\Terp ein: ", "Contraseña: ", "パスワード：")
     check("a password is his to type", all(terminal.refused(dict(do="type", text="x"), win(b)) for b in asks) and not terminal.refused(dict(do="type", text="x"), win("C:\\passwords>")) and not any(terminal.SECRET.search(x) for x in ("C:\\dev\\password-manager>", "PS C:\\pin> ", "me@pc:~/otp>")), [terminal.refused(dict(do="type", text="x"), win(b)) for b in asks])
     sign = lambda x: Shown(x).sign()
+    prompt = Shown("old\r\nfirst\r\nWorking... 1s\r\nsecond\r\nC:\\w>echo ", "hi").sign()
+    check("add-ons get a flat list with the cursor prefix, two stable lines and the whole command", isinstance(prompt, list) and prompt == ["C:\\w>echo ", "first", "second", "C:\\w>echo hi"], prompt)
+    check("a yes holds at the same cursor when only earlier output advances", prompt == Shown("first\r\nWorking... 2s\r\nsecond\r\nC:\\w>echo ", "hi").sign())
     check("a yes for a paste goes with the place of the cursor, spaces too", sign("C:\\w>echo hi") != Shown("C:\\w>echo ", "hi").sign() and sign("C:\\w>echo") != sign("C:\\w>echo "))
     check("a timer in the command cannot hide a changed suffix", Shown("C:\\w>echo ", "Working... 12s").sign() != Shown("C:\\w>echo ", "Working... 12s | sort").sign())
     wrapped = "C:\\w>echo " + "a" * 70 + "\r\n"

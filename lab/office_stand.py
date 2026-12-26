@@ -95,18 +95,25 @@ class Look(Thing):
     def __init__(self, cells, part): self.__dict__.update(cells=cells, part=part)
     def __getattr__(self, k):
         defaults = dict(Bold=False, Italic=False, Underline=-4142, Color=0, Size=11.0, ColorIndex=-4105 if self.part == "Font" else -4142, ThemeColor=0, TintAndShade=0.)
+        if self.part == "Fill":
+            defaults.update(Pattern=-4142, PatternColor=0, PatternColorIndex=-4105, PatternThemeColor=0, PatternTintAndShade=0.)
         if k not in defaults: raise AttributeError(k)
         value = self.cells.one(self.part + k, defaults[k])
-        if k == "ThemeColor" and not value and self.cells.s.ThemeError:
+        if k in ("ThemeColor", "PatternThemeColor") and not value and self.cells.s.ThemeError:
             raise pythoncom.com_error(*self.cells.s.ThemeError)
         return value
     def __setattr__(self, k, v):
         if k == "_com_": self.__dict__[k] = v; return
         self.cells.all(self.part + k, v)
-        if k in ("Color", "ThemeColor"): self.cells.all(self.part + "ColorIndex", 3)
-        if k in ("Color", "ColorIndex"): self.cells.all(self.part + "ThemeColor", 0)
-        if k in ("Color", "ColorIndex", "ThemeColor"): self.cells.all(self.part + "TintAndShade", 0.)
-        if k == "ThemeColor": self.cells.all(self.part + "Color", 0x224400 + v)     # the stand-in's palette
+        if self.part == "Fill":
+            if k in ("Color", "ThemeColor") and self.Pattern == -4142: self.cells.all("FillPattern", 1)
+            if k == "ColorIndex" and v == -4142: self.cells.all("FillPattern", -4142)
+        part = self.part
+        if k.startswith("Pattern"): part, k = part + "Pattern", k[7:]
+        if k in ("Color", "ThemeColor"): self.cells.all(part + "ColorIndex", 3)
+        if k in ("Color", "ColorIndex"): self.cells.all(part + "ThemeColor", 0)
+        if k in ("Color", "ColorIndex", "ThemeColor"): self.cells.all(part + "TintAndShade", 0.)
+        if k == "ThemeColor": self.cells.all(part + "Color", self.cells.s.book.Theme.ThemeColorScheme.Colors(v).RGB)
 
 
 class Cells(Thing):
@@ -196,7 +203,10 @@ class Sheets(Thing):
 
 class Book(Thing):
     """The workbook, and also its window."""
-    def __init__(self): self.Worksheets = Sheets(self); self.Parent = self; self.ActiveSheet = Sheet(self, "Data"); self.Worksheets.all.append(self.ActiveSheet); self.RangeSelection = Cells(self.ActiveSheet, 1, 1, 1, 1); self.Application = App()
+    def __init__(self):
+        palette = {i: bag(RGB=0x224400 + i) for i in range(1, 13)}
+        self.Theme = bag(ThemeColorScheme=bag(Colors=palette.__getitem__))
+        self.Worksheets = Sheets(self); self.Parent = self; self.ActiveSheet = Sheet(self, "Data"); self.Worksheets.all.append(self.ActiveSheet); self.RangeSelection = Cells(self.ActiveSheet, 1, 1, 1, 1); self.Application = App()
     def sheet(self, name): return next(s for s in self.Worksheets.all if s.Name.casefold() == name.casefold())
 class App(Thing):
     WorksheetFunction = bag(CountA=lambda r: sum(k in r.s.raw for k in r.keys()))
