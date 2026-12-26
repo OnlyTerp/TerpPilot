@@ -35,6 +35,12 @@ def plain():
     said = {"next": "next", "okay done": "next", "i did it": "next", "keep going": "next", "again": "again", "play that again": "again", "show me that step again": "again", "go back a step": "back", "skip this one": "skip", "which step are we on": "where",
             "how many steps are left": "where", "just let it play": "leave", "stop following the video": "end", "why": None, "do it for me": None, "open the next tab": None, "nothing happened": None, "play some music": None, "next video": None}
     check("his words on the way", all(act(x) == want for x, want in said.items()), {x: act(x) for x, want in said.items() if act(x) != want})
+    replay = follow.Together.__new__(follow.Together)
+    replay.at, replay.since, replay.rate, replay.spoken, replay.taken = 0, 100, 1, [(6, "next")], {0}
+    replay.jump = lambda at: None
+    check("a second next at the same time is his", replay.says("next", 106) is None)
+    replay.obey("again", dict(a=2))
+    check("when he replays the step the video says next again", replay.says("next", 106) == 0)
     worded = "Transcript\nSearch transcript\nChapter 1: Start\n0 seconds\nhello there\n8 seconds\nopen the menu\n1 minute, 5 seconds\npress save\n1 hour, 2 minutes, 3 seconds\nbye"
     check("a transcript that spells its times", listen.lines(listen.shown(worded), 0) == [[0, "hello there"], [8, "open the menu"], [65, "press save"], [3723, "bye"]], listen.shown(worded))
     check("and one that does not", listen.lines(listen.shown("0:00\nhello\n0:31\nwait\n1:05\nsave it"), 0) == [[0, "hello"], [31, "wait"], [65, "save it"]])
@@ -43,6 +49,20 @@ def plain():
     T = follow.Together.__new__(follow.Together); T.steps, T.rows = [], [[0, "a"], [50, "b"]]
     for a, b, say in (("0:05", "0:15", "one"), ("0:10", "0:12", "inside the first"), ("0:14", "0:30", "two"), ("0:40", "0:35", "backwards"), ("0:45", "9:00", "to the end"), ("5:00", "6:00", "past the end"), ("x", "0:50", "no time")): T.add({"from": a, "to": b, "say": say})
     check("only steps whose times make sense", [(s["a"], s["to"], s["say"]) for s in T.steps] == [(5, 15, "one"), (15, 30, "two"), (45, 80, "to the end")], T.steps)
+    from types import SimpleNamespace as Fake
+    calls = []
+    T.key, T.lengths, T.on = "a" * 11, {45}, True
+    T.window = Fake(doc=Fake(GetCurrentPropertyValue=lambda prop: "https://www.youtube.com/watch?v=" + "b" * 11))
+    T.player = Fake(ad=False, long=45, look=lambda fully: True, press=lambda play: calls.append(play) or True)
+    T.host = Fake(listen=Fake(seek=lambda w, at: calls.append(at)))
+    T.certain = lambda: None
+    for act in (T.go, lambda: T.jump(5), T.still):
+        try: act()
+        except follow.Stop: pass
+    check("another video of the same length is neither played, moved nor paused", not calls, calls)
+    T.window.doc.GetCurrentPropertyValue = lambda prop: "https://www.youtube.com/watch?v=" + T.key + "&t=4"
+    T.go(); T.jump(5)
+    check("the same video at another time is still his", calls == [True, False, 5], calls)
     T.hwnd, T.place, T.on, T.orders, T.typed, came = 5, follow.native.u.GetDesktopWindow(), True, [], True, []; was, begun = (follow.shared, getattr(follow, "habits", None) and follow.habits.by_hand), P()
     T.host = type("H", (), dict(desktop=type("D", (), dict(windows=lambda self: [dict(window_id=5)], front_of=lambda self, x: came.append(P() - begun)))()))()
     follow.shared = lambda a, b: 1.0

@@ -338,18 +338,19 @@ class Captions:
             if fresh:
                 self.can()
                 self.forget()
-                self.both, self.hears, self.streams = False, None, {}
+                self.both, self.streams = False, {}
             self.to, self.both = "en" if to == "en" else None, act == "both" or self.both and to == "en"
             if fresh or of or to and to != "en":
                 self.of = of or (to if to != "en" else None)            # "captions in Spanish": that is what is spoken
             if fresh:
+                self.hears = self.of           # rebuilding the stream at the first pause would lose that pause
                 self.put, self.seen = 0.0, False
                 self.turn, self.on = self.turn + 1, True
                 threading.Thread(target=self.run, args=(self.turn,), daemon=True).start()
 
     def film(self, window):
         """The window with the video: the one in front, or one whose title says what it is: he may be at work on one screen and watch on another."""
-        if window is None or not SITES.search(window.title) and not CALLS.search(window.title):
+        if not self.shows(window):
             if found := next((h for h, _, title in native.titles() if SITES.search(title)), None):
                 return found
         return window and window.at["window_id"]
@@ -389,6 +390,8 @@ class Captions:
     def off(self):
         with self.lock:
             self.on = False
+            if self.listen:
+                self.listen.also = False       # a model may still be busy with the last sentence
             self.paint([])
 
     stop = off
@@ -487,7 +490,10 @@ class Captions:
     def run(self, turn):
         mine, why = lambda: self.on and self.turn == turn, ""
         try:
-            self.listen.also = True
+            with self.lock:
+                if self.turn != turn:
+                    return
+                self.listen.also = self.on
             why = self.go(mine)
         except Trouble as e:
             why = str(e)
