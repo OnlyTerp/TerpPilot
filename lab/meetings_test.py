@@ -74,10 +74,48 @@ def words_alone():
     site = lambda u: [name for name, rule, _ in meetings.SITES if meetings.re.match(rule, u)]; real = ("https://teams.microsoft.com/v2/", "https://teams.live.com/light-meetings/launch", "https://teams.cloud.microsoft/", "https://teams.microsoft.com")
     others = ("https://teams.live.example.com/x", "https://teams.microsoft.example.com/", "https://teams.microsoft.com.example.com/", "https://teams.cloud.example.com/", "https://example.com/https://teams.microsoft.com/", "https://meet.google.com.example.com/a")
     check("a page counts as Teams by its whole address", all(site(u) == ["Teams"] for u in real) and not any(map(site, others)), {u: site(u) for u in real + others})
+    found, hit = meetings.Call.found, []
+    try:
+        meetings.Call.found = lambda c: True
+        m.windows = lambda: [(1, 17, "First", "ms-teams.exe"), (2, 17, "Small", "ms-teams.exe"), (3, 18, "Second", "ms-teams.exe")]
+        m.switch = lambda call, *_: hit.append(call.hwnd)
+        calls = [c.hwnd for c in m.calls()]
+        m.serve(dict(act="mute"), Fake(at=dict(window_id=3))); m.serve(dict(act="mute"))
+        check("two Teams processes: mute only the one in front, discounting its small window", calls == [1, 3] and hit == [3], (calls, hit))
+    finally:
+        meetings.Call.found = found
+        del m.windows, m.switch
     teams = meetings.Call("Teams", 1, 1, False); teams.parts = dict(mic=[(True, "a", "Mute mic (Ctrl+Shift+M)"), (True, "b", "Mute mic")], leave=[(None, "x", "Leave"), (None, "y", "Leave call")]); zoom = meetings.Call("Zoom", 1, 1, False); zoom.parts = dict(mic=[(True, "a", "Mute"), (True, "b", "Mute")])
     try: zoom.row("mic"); two = False
     except meetings.pc.Trouble: two = True
     check("Teams shows its buttons twice, somebody else's in Zoom are not his", teams.row("mic")[1] == "a" and teams.row("leave")[1] == "y" and two)
+    was, pressed = meetings.press, []
+    try:
+        meetings.press = lambda e: pressed.append(e.CurrentName)
+        for part, before, after in (("mic", "Mute", "Unmute"), ("cam", "Stop Video", "Start Video")):
+            button = Fake(CurrentName=after, GetCurrentPropertyValue=lambda _: None)
+            zoom.parts = {part: [(True, Fake(CurrentName="", GetCurrentPropertyValue=lambda _: None), before)]}
+            zoom.look = lambda: Fake(row=lambda _: (True, button, before))
+            m.flip(zoom, part, False)
+        check("a replacement button already says Unmute or Start Video, so it is left alone", not pressed, pressed)
+    finally: meetings.press = was
+    page, pressed = meetings.page, []
+    was = meetings.Call.look, meetings.press, page.address, page.tabs
+    def look(call):
+        name = "Leave call" if not pressed else "Leave"
+        call.parts = dict(mic=[(True, None, "Mute")], leave=[(None, name, name)]) if len(pressed) < 2 else {}
+        return call
+    try:
+        meetings.Call.look, meetings.press = look, pressed.append
+        page.address, page.tabs = lambda _: "https://meet.google.com/" + ("second" if pressed else "first"), lambda _: []
+        m.windows = lambda: [(4, 19, "Meet", "chrome.exe")]
+        m.host.terppilot.goal = "leave this call"
+        try: m.serve(dict(act="leave"))
+        except meetings.pc.Trouble: pass
+        check("the Leave button of the next tab is no confirmation for the first", pressed == ["Leave call"], pressed)
+    finally:
+        meetings.Call.look, meetings.press, page.address, page.tabs = was
+        del m.windows
     t = clock(); [m.quick("could you please tell me what the weather will be like in the mountains", None) for _ in range(500)]; check("and that costs nothing", (each := (clock() - t) / 500 * 1000) < 2, f"{each:.3f} ms each")
 
 

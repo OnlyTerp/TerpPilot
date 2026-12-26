@@ -386,6 +386,7 @@ class Pretend:
             self.now = to
 
     def tap(self, *_): raise AssertionError
+    def named(self, r): return r["label"]
     def clear_way(self): return None
 
 

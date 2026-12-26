@@ -1990,7 +1990,7 @@ class Page(Window):
             try:
                 what = self.lying(over)         # first, because it takes a moment, and between looking and pressing there must be none
                 x, y = self.point(r)
-                if self.lands(r["at"], x, y) is not True:
+                if self.lands(r["at"], x, y) is not True or self.named(r) != r["label"]:       # the same button can now say "Subscribe"
                     continue
                 self.tap(x, y)
                 end = time.perf_counter() + 1.5

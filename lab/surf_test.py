@@ -47,6 +47,12 @@ def words_alone():
     wait = "Loading...", "Wird geladen…", "Bitte warten", "Einen Moment bitte", "Chargement en cours…", "Veuillez patienter", "Cargando...", "Un momento, por favor", "Caricamento in corso", "Even geduld", "Carregando", "Ładowanie…"
     got = [x for x in wait if not overlay.waiting([T(x)])]; check("a page that only says it is loading, in other languages", not got and not overlay.waiting([T("Laden"), T("Der Wagen wird geladen und fährt dann nach Hamburg weiter"), T("Un momento inolvidable en la playa")]), str(got))
     check("not while his own words are in it", overlay.closer([B("subject", "Edit", value="Dear Ada"), B("Close")], box) == [])
+    for old, now in (("No thanks", "No thanks"), ("No thanks", "Subscribe"), ("Reject all", "Accept all"), ("Close", "Buy now")):
+        did = []; button = B(old, el=types.SimpleNamespace(CurrentName=now))
+        p = types.SimpleNamespace(body=[T(ask), button], url="", lying=lambda box: "", point=lambda r: (45, 15), lands=lambda *args: True, tap=lambda x, y: did.append(now), steady=lambda: types.SimpleNamespace(rows={}))
+        p.named = lambda r: surf.pages.Page.named(p, r)
+        surf.pages.Page.clear_way(p, box)
+        check(f"closing a popup: {old} now says {now}", did == ([old] if old == now else []), did)
     check("human or not", bool(overlay.HUMAN.search("Verify you are human")) and bool(overlay.HUMAN.search("I'm not a robot")) and not overlay.HUMAN.search("The human body"))
     s = surf.Surf(types.SimpleNamespace()); page = types.SimpleNamespace(tap=1, app="chrome.exe", at=dict(window_id=1)); s.last = surf.Last(1, "", "refund", 0, time.time())
     does = {"Reject the cookies.": ("no cookies", None), "Can you get rid of that annoying cookie banner please?": ("no cookies", None), "no cookies": ("no cookies", None), "close the popup": ("close popup", None), "Get rid of this popup": ("close popup", None),
@@ -88,6 +94,40 @@ def words_alone():
         s.check = lambda: None
         check("words in rows loaded at once", s.further(types.SimpleNamespace(doc=1), "lighthouse", 3) == ["lighthouse"])
     finally: surf.pages.scrolling, surf.places = real
+    changing_notice()
+
+
+def changing_notice():
+    """A notice can keep the same button and put new words on it while it loads."""
+    text = dict(id=1, role="Text", label="We use cookies")
+    button = lambda label: dict(id=2, role="Button", label=label, web=True, enabled=True)
+    yes, ads = dict(button("Accept all"), id=3), dict(button("Marketing"), id=4, role="CheckBox", selected=False)
+    host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, risk=lambda *args: None))
+    p = types.SimpleNamespace(url="https://a.example/", read=lambda: None, named=lambda r: r["label"])
+    for now in ("Reject all", "Accept all", "Buy now", ""):
+        pressed = []; no = button("Reject all")
+        p.body, p.rows = [text, no, yes], {2: no, 3: yes}
+        def steady():
+            p.body = [text, button(now), yes] if now and not pressed else []
+            p.rows = {r["id"]: r for r in p.body}
+            return p
+        p.steady, p.click = steady, lambda r: pressed.append(r["label"])
+        try: surf.Surf(host).away(p, True)
+        except surf.Trouble: pass
+        check(f"reject cookies when the button now says {now!r}", pressed == ([now] if now == "Reject all" else []), pressed)
+    for on in (False, True):
+        settings, save, pressed = button("Cookie settings"), button("Save choices"), []
+        p.body, p.rows = [text, settings, yes], {2: settings, 3: yes}
+        def choose(row):
+            pressed.append(row["label"])
+            p.body = [text, ads, save] if row == settings else []
+            p.rows = {r["id"]: r for r in p.body}
+        p.click, p.steady = choose, lambda: p
+        looks = iter([[], ["Marketing"] if on else []])
+        s = surf.Surf(host); s.still_on = lambda page, row: next(looks)
+        try: s.away(p, True)
+        except surf.Trouble: pass
+        check(f"marketing came on just before saving: {on}", pressed == (["Cookie settings"] if on else ["Cookie settings", "Save choices"]), pressed)
 
 
 def loading_tab():

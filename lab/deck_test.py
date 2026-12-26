@@ -61,15 +61,20 @@ def new(): deck.last = None, None, False
 def adverts():
     """What is in front of the video, look after look: True: an advert that cannot be skipped yet, "skip": one with its button. When the button was pressed it is gone."""
     listener = type("Listener", (), dict(serve=lambda s, step, w: log.append(tuple(sorted(step.items())))))()
-    v = Video("video", True); v.window.url, was = "https://www.youtube.com/watch?v=abcDEF12_-9", deck.time
+    v = Video("video", True); v.window.url, v.window.tabs, was = "https://www.youtube.com/watch?v=abcDEF12_-9", [dict(id=1, selected=True)], deck.time
     class Clock:                                # no waiting in a test
         now = 0.0
         def perf_counter(s): return s.now
         def sleep(s, t): s.now += t
         def __getattr__(s, n): return getattr(was, n)
-    def run(looks, do, then=(None,)):
+    def run(looks, do, then=(None,), change=None):
         """looks: how often each is seen. then: what comes after a press"""
         log.clear(); scene(v); left = list(looks); deck.time = Clock()
+        if change:
+            def again(w):
+                if len(left) == 1: change()
+                return v
+            deck.deck = again
         deck.ad = lambda d: left.pop(0) if len(left) > 1 else left[0] if left else None
         def press(b): log.append("skip ad"); left[:] = [None] if len(log) > 1 else then; return True
         listen.invoke = press
@@ -90,6 +95,8 @@ def adverts():
         check("moving the video waits for the advert first", not run([True] * 9 + ["skip"], lambda: deck.seek(v.window, by=30, listener=listener)) and log == ["skip ad", (("act", "jump"), ("by", 30))], log)
         halts = iter([False] * 5 + [True] * 99); check("a stop while it waits: the video is not moved any more", run([True] * 9 + ["skip"], lambda: deck.seek(v.window, by=30, listener=listener, halted=lambda: next(halts))) == "stopped" and not log, log)
         check("to a moment", not run([None], lambda: deck.seek(v.window, to=150, listener=listener)) and log == [(("act", "jump"), ("to", "2:30"))], log)
+        check("another tab with the same video while waiting for the ad: no jump there", run([True, None], lambda: deck.seek(v.window, by=30, listener=listener), change=lambda: v.window.tabs[0].update(id=2)) and not log, log)
+        check("another video in the same tab: its ad is left alone", run([True, "skip"], lambda: skip(skips="ad"), change=lambda: setattr(v.window, "url", "https://www.youtube.com/watch?v=abcdefghijk")) and not log, log)
         v.window.url = "https://www.youtube.com/"; check("no video there: it says so", "do not see a video" in run([None], lambda: deck.seek(v.window, by=30, listener=listener)) and not log, log)
     finally: deck.ad, listen.invoke = real[6:]
 

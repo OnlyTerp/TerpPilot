@@ -117,6 +117,7 @@ class Call:
 
     def __init__(self, app, hwnd, pid, web, tab=None):
         self.app, self.hwnd, self.pid, self.web, self.tab, self.parts = app, hwnd, pid, web, tab, {}
+        self.url = ""
 
     def look(self):
         a, self.parts = page.client(), {}
@@ -135,13 +136,22 @@ class Call:
     joined = property(lambda self: "mic" in self.parts and bool({"leave", "end"} & set(self.parts)))
     lobby = property(lambda self: "join" in self.parts and bool({"mic", "cam"} & set(self.parts)))
 
-    def found(self):
+    def found(self, url=""):
         """Is there a call in it? A page describes itself only once somebody asks, so one without a single button gets a moment, once."""
+        self.url = url
         if not self.look().parts and page.modern(self.hwnd) and (self.hwnd, self.pid) not in woken:
             woken.add((self.hwnd, self.pid))
             page.wake(self.hwnd)
             until(lambda: self.look().parts, .5, .05)
         return self.joined or self.lobby
+
+    def press(self, el, state=None):
+        """A new tab in the same window can have the same buttons, even while waiting for a confirmation."""
+        if self.url and page.address(self.hwnd) != self.url:
+            raise pc.Trouble("the page changed, so I stopped. Look at the call before you go on")
+        if self.url and state and now(el) != state:         # the switch may have changed while looking up the address
+            raise pc.Trouble("the button changed, so I did not press it")
+        press(el)
 
     def row(self, part):
         """The one button for this. A host's list of people has a "Mute" for each of them, so several are fine only where all are his own:
@@ -281,7 +291,7 @@ class Meetings:
                 return f"You are in more than one {names[0]} call. Bring the one you mean to the front and say it again."
         call, step["app"] = calls[0], names[0]          # told() names it
         with shown(call):
-            if call.tab and not until(lambda: any(call.app == name and re.match(rule, page.address(call.hwnd)) for name, rule, _ in SITES) and call.found(), 2, .05):      # any page can call itself Meet
+            if call.tab and not until(lambda: any(call.app == name and re.match(rule, url := page.address(call.hwnd)) and call.found(url) for name, rule, _ in SITES), 2, .05):      # any page can call itself Meet
                 return "I see no call that is on, so I changed nothing."
             text = self.leave(call) if act == "leave" else self.end(call) if act == "end for all" else self.switch(call, act, *DOES[act])
         step["did"] = not text                          # read back, so told() may say it as a fact
@@ -316,11 +326,11 @@ class Meetings:
         """Every call he is in. One in a tab that is not showing counts by its title, and is looked at once it is chosen."""
         out, tabs, fits = [], [], lambda name: not app or app.casefold() == name.casefold()
         for h, pid, title, exe in self.windows():
-            if exe in APPS and fits(name := APPS[exe]) and all(x.web or x.app != name for x in out):        # the small window of a call is no second call
+            if exe in APPS and fits(name := APPS[exe]) and all(x.pid != pid for x in out):        # beside() already included the small window of this process, but another process can have its own call
                 out += [x for x in [Call(name, h, pid, False)] if x.found()]
             elif exe in WEB:
                 url = page.address(h)
-                out += [x for name, rule, _ in SITES if fits(name) and re.match(rule, url) for x in [Call(name, h, pid, True)] if x.found()]
+                out += [x for name, rule, _ in SITES if fits(name) and re.match(rule, url) for x in [Call(name, h, pid, True)] if x.found(url)]
                 for t in page.tabs(h):
                     if not t["selected"] and t["label"] != "(private)":
                         uses = bool(USES.search(t["el"].CachedName or ""))
@@ -349,7 +359,7 @@ class Meetings:
         self.flip(call, part, on)
 
         def back():
-            again = next((x for x in self.calls(call.app) if x.hwnd == call.hwnd and not x.tab), None)
+            again = next((x for x in self.calls(call.app) if x.hwnd == call.hwnd and x.pid == call.pid and x.url == call.url and not x.tab), None)
             if not again:
                 raise undo.Gone("That call is not showing any more.")
             self.flip(again, part, False)
@@ -359,13 +369,15 @@ class Meetings:
     def flip(self, call, part, on):
         """Pressed once, whatever comes of it. The button is asked what it is just before and after."""
         row = call.row(part)
-        if not row or now(row[1]) != (part, row[0]):
+        state = row and now(row[1])
+        if not row or state != (part, row[0]):
             row = call.look().row(part)
-        if row is None:
+            state = row and now(row[1])          # he may have muted himself while the new button was being drawn
+        if not state or state[0] != part:
             raise pc.Trouble(f"the {THING[part]} button went away in {call.app}")
-        if row[0] == on:
+        if state[1] == on:
             return
-        press(row[1])
+        call.press(row[1], state)
 
         def turned():
             if (at := now(row[1])) and at[0] == part:
@@ -399,12 +411,12 @@ class Meetings:
         if not call.joined:
             return f"That {call.app} call is over already."
         row, old = call.row("leave") or call.row("end"), {r[2] for rows in call.parts.values() for r in rows}
-        press(row[1])
+        call.press(row[1])
         # a host is asked whether to end it as well; only the button that leaves is pressed then
         stay = lambda: new("stay", call, old) or new("leave", call, old)
         until(lambda: not call.look().joined or stay(), 3, .04)
         if stay():
-            press(stay()[0][1])
+            call.press(stay()[0][1])
         if not until(lambda: not call.look().joined, 3, .04):
             raise pc.Trouble(f"I pressed {row[2]!r} in {call.app}, but the call is still there. It may be asking you something")
         undo.note(self.host, "other", f"I left the {call.app} call")
@@ -419,15 +431,15 @@ class Meetings:
         if not door():
             raise pc.Trouble("the call changed while I asked, so I pressed nothing")
         if "all" not in call.parts:
-            press(door()[1])
+            call.press(door()[1])
             until(lambda: "all" in call.look().parts or not call.joined, 3, .04)
             if "all" not in call.parts:
                 return no if call.joined else f"{call.app} did not ask whether to end it, so you have left, and the others are still in it."
         old = {r[2] for r in call.parts.get("end", [])}
-        press(call.row("all")[1])
+        call.press(call.row("all")[1])
         until(lambda: not call.look().joined or new("end", call, old), 3, .04)
         if sure := new("end", call, old):           # Teams asks once more itself, and that is what he said yes to
-            press(sure[0][1])
+            call.press(sure[0][1])
         if not until(lambda: not call.look().joined, 3, .04):
             raise pc.Trouble(f"{call.app} still shows the call. It may be asking you something")
         undo.note(self.host, "other", f"I ended the {call.app} call")
