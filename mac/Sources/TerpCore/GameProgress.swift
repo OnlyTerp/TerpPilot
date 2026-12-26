@@ -60,8 +60,11 @@ enum ChessMatch {
     private static let notALimit = Rule(#"\b(?:don['’]t|do not|never) stop (?:after|on|at) (?:just |only )?\#(endpoint)"#, .caseInsensitive)
     private static let mateAdvice = Rule(#"\b(?:look(?: out)? for|watch(?: out)? for|avoid|prevent|defend against|check for|seek|consider|spot|notice|recognize|ignore)(?: (?:a|the|any|possible|their|an? opponent['’]s|your opponent['’]s)){0,3} (?:check)?mate[ -]in[ -]\#(number)\b(?: moves?\b)?"#, .caseInsensitive)
     private static let short = Rule(#"\b\#(count)|\b(?:check)?mate[ -]in[ -]\#(number)\b|\b(?:puzzles?|lessons?|practice|hint|how (?:do|can|should) I|show me how|teach|analyse|analyze|explain|seconds?|minutes?|hours?)\b"#, .caseInsensitive)
-    private static let wantsWin = Rule(#"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))"#, .caseInsensitive)
-    private static let side = Rule(#"\b(?:(?:i|you)(?:['’](?:m|re)| am| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)? as) (white|black)\b"#, .caseInsensitive)
+    private static let wantsWin = Rule(#"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or (?:lose|resign)\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))"#, .caseInsensitive)
+    private static let side = Rule(#"(?:\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as)|(?:^|[,;] )playing as) (white|black)\b"#, .caseInsensitive)
+    private static let speaker = Rule(#"\bi(?:['’]m| am| play)(?: playing)?(?: as)? (white|black)\b"#, .caseInsensitive)
+    private static let winOrDraw = Rule(#"\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b"#, .caseInsensitive)
+    private static let drawn = Rule(#"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$"#)
     private static let opposing = Rule(#"\b(?:against|versus|vs\.?) (?:me|us)\b"#, .caseInsensitive)
     private static let won = Rule(#"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out|ran out of time))\b"#)
     private static let colour = Rule(#"^(white|black) (?:has )?(won|wins?|lost|loses|resigned|resigns|timed out|ran out of time)\b"#)
@@ -70,10 +73,16 @@ enum ChessMatch {
     /// also needs a winner we can tie to the requested side.
     static func winShown(_ goal: String, _ line: String) -> Bool {
         let result = resultKey(line)
-        if !wantsWin.has(goal.flat) || won.has(result) { return true }
-        // Playing against the speaker makes first-person colour claims ambiguous.
-        guard !opposing.has(goal.flat) else { return false }
-        let sides = Set(side.all(goal.flat.lowercased()).compactMap { $0[1] })
+        let request = goal.flat.lowercased()
+        if won.has(result) { return true }
+        if winOrDraw.has(request) {
+            if drawn.has(result) { return true }
+        } else if !wantsWin.has(request) { return true }
+        // Keep the assigned side separate from a person playing against us.
+        var sides = Set(side.all(request).compactMap { $0[1] })
+        if !opposing.has(request) {
+            sides.formUnion(speaker.all(request).compactMap { $0[1] })
+        }
         guard sides.count == 1, let us = sides.first else { return false }
         if result == (us == "white" ? "1-0" : "0-1") { return true }
         guard let match = colour.find(result), let player = match[1], let action = match[2] else { return false }
@@ -190,6 +199,11 @@ enum ChessMatch {
                 let moves = cells.dropFirst(i + 1).prefix(3).prefix { Self.moveCell.full($0) != nil }
                 let black = marker[2] == "..."
                 guard (1...2).contains(moves.count), !black || moves.count == 1 else { continue }
+                // A second game's list can be nearby. Only join full rows
+                // and split rows that belong to the same run of controls.
+                if end == nil, let last = cells.indices.last(where: {
+                    rows[$0].kind == .text && ChessMatch.pair.full(cells[$0]) != nil
+                }), last != i - 1 { return }
                 let sameRow = black && n == number && table.last?.ply == 2 * n - 1
                 if let end, end != i || (n != number + 1 && !sameRow) { return }
                 if marker[2] != nil || end != nil {
