@@ -74,16 +74,27 @@ enum ChessMatch {
         #"(?:(?:play(?: out)?|finish|continue(?: playing)?|keep playing) "# +
         #"(?:(?:a|the|my|this|our|whole|full|entire|online|current|new|game|match|of|on|chess|lichess) ){0,9}"# +
         #"(?:(?:for me|with me|(?:playing )?as (?:white|black)) ){0,2}"# +
-        #"(?:(?:against|versus|vs\.?) (?:(?!(?:to|and|then|for|until|as|if|or|don['’]t|not|never|who|that|trained|programmed|trying|wants?)\b)[\w'’-]+ ){1,5})?"# +
+        #"(?:(?:against|versus|vs\.?) (?:(?!(?:to|and|then|for|until|till|as|if|or|don['’]t|not|never|who|that|trained|programmed|trying|wants?)\b)[\w'’-]+ ){1,5})?"# +
         #"(?:(?:for me|with me|(?:playing )?as (?:white|black)) ){0,2}"# +
-        #"(?:(?:and (?:then )?|then )(?:play to )?|until (?:we |you |i )?|to ))?(?:either )?"#
+        #"(?:(?:and (?:then )?|then )(?:play to )?|(?:until|till) (?:we |you |i )?|to ))?(?:either )?"#
     private static let recap = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?[.!?]?$"#, .caseInsensitive)
     private static let coaching = Rule(#"\b(?:as (?:a |my |our )?(?:chess )?(?:coach|teacher|tutor)|coach (?:me|us))\b"#, .caseInsensitive)
+    // Only a separate instruction declining coaching, never a conditional
+    // instruction about how long to play or a request not to play at all.
+    private static let noCoaching = Rule(#"(?:[.!?;,] | (?:and|but) )(?:please )?(?:don['’]t|do not|never) coach (?:me|us)[.!?]?$"#, .caseInsensitive)
+    private static let noPlay = Rule(#"\b(?:don['’]t|do not|never|not to) (?:play|start|finish|continue|keep playing)(?=$|[.,;!?]| (?:a |the |this |my |our |full |whole |game |match |of )*(?:chess|lichess|game|match|playing)\b)"#, .caseInsensitive)
     private static let openWith = Rule(#"(?:[.!?;,] (?:and then |then |and )?| (?:and then |then |and ))(?:please )?(?:open|start|begin)(?: the game)? with (?:[kqrbn]?[a-h][1-8]|[a-h][1-8][- ]?[a-h][1-8])[.!?]?$"#, .caseInsensitive)
     private static let earlier = Rule(#"\b(?:before then|(?:earlier|sooner) (?:if|when|once|than)|or (?:after|before|by|if|when|once|as soon as|whenever)|whichever (?:comes |happens |is )?(?:first|earlier|sooner))\b"#, .caseInsensitive)
-    // Only a pair of game outcomes can share this ending. A clock, an
-    // owner's return or any other alternative still limits play.
+    // Check return limits before reducing a pair of game outcomes. The
+    // first limit can be earlier in the sentence than "or until we win".
+    private static let returnLimit = Rule(#"\b(?:or (?:until|till)|while (?:i(?:['’]m| am)|we(?:['’]re| are)) (?:away|out|gone|absent|not (?:here|around|back))"# +
+        #"|(?:when|once|before|by the time|as soon as|if|or) (?:(?:i|we) (?:return|(?:get|come) back)|(?:i(?:['’]m| am)|we(?:['’]re| are)) back)"# +
+        #"|(?:by|on|upon|before) (?:my|our) return)\b"#, .caseInsensitive)
     private static let report = #"(?:(?:tell|show) me (?:who (?:has )?won|(?:the )?(?:final )?(?:result|winner|score))|report (?:the )?(?:final )?(?:result|winner|score))"#
+    private static let winnerRequest = Rule(#"(?:^|[.!?;,] | (?:and|then) )(?:then )?(?:please )?(?:(?:tell me|show me|let me know|report) (?:who (?:has )?won|(?:the )?(?:final )?winner)|who (?:has )?won)\b"#, .caseInsensitive)
+    static func missingWinner(_ goal: String, _ line: String) -> Bool {
+        ["game over", "checkmate"].contains(resultKey(line)) && winnerRequest.has(goal.flat)
+    }
     private static let resultOrder = Rule(#"\b((?:until|till|when|once|after) (?:i|we|you) (?:win|lose|draw) or (?:win|lose|draw)),? whichever (?:comes |happens |is )?(?:first|earlier|sooner)"# +
         #"(?:(?:[.!?;,] (?:then )?|,? (?:and then |then |and ))(?:please )?\#(report))?[.!?]?$"#, .caseInsensitive)
     // Timing attached directly to a tactic never erases a separate stop.
@@ -133,7 +144,7 @@ enum ChessMatch {
 
     static func requested(_ goal: String, in s: Screen?) -> Bool {
         let line = goal.flat
-        guard !coaching.has(line) else { return false }
+        guard !returnLimit.has(line), !noPlay.has(line), !coaching.has(noCoaching.replace(line, "")) else { return false }
         let instruction = notALimit.replace(recap.replace(line, ""), " ")
         let command = tacticTiming.replace(resultOrder.replace(instruction, "$1"), "$1")
         // Keep the stop verb available for a second limit in the same sentence.

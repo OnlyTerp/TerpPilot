@@ -1290,6 +1290,9 @@ public final class Pilot: @unchecked Sendable {
         let recap = chess && ChessMatch.wantsRecap(goal)
         func reportMatch(_ line: String, mate: String?) -> Outcome {
             let shown = "The board says “\(line)”."
+            if ChessMatch.missingWinner(goal, line) {
+                return finish(.unproven, shown + " The game ended, but I couldn't verify who won.")
+            }
             guard ChessMatch.winShown(goal, line) else {
                 return finish(.unproven, shown + " I couldn't verify a win for you. I stopped after this game.")
             }

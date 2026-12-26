@@ -289,6 +289,10 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess until you win or draw, whichever comes first. Please tell me the winner.",
                      "Play chess until you win or draw whichever comes first.",
                      "Play chess against my coach and finish the game",
+                     "Play a full game of chess against the computer. Don't coach me.",
+                     "Play a full game of chess but please do not coach me.",
+                     "Play chess and don't play too aggressively. Don’t coach me.",
+                     "Play chess till we win or draw, whichever comes first.",
                      "Play chess and hand control back to me after the game ends",
                      "Play chess and pass control to me after stalemate",
                      "Play a full game of chess and leave the rest to me after checkmate",
@@ -347,6 +351,17 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess as my coach and show me the best move",
                      "Play chess as a chess coach and explain the best move",
                      "Play chess and coach me, then show me the best move",
+                     "Don't play a full game of chess. Don't coach me.",
+                     "Play chess for two moves. Don't coach me.",
+                     "Play chess as my coach. Don't coach me.",
+                     "Play chess only if I'm winning. Don't coach me.",
+                     "Play chess while I’m away, or until we win or lose, whichever comes first. Tell me who won.",
+                     "Play chess while I am away.",
+                     "Play chess while we're gone, or till we win or draw, whichever happens first.",
+                     "Play chess when I leave and finish by the time I get back.",
+                     "Play chess only until I return. Don't coach me.",
+                     "Play chess until we win or lose. Stop on my return.",
+                     "Play chess when I'm back or until we win or lose, whichever comes first.",
                      "Play chess and stop when it ends, or stop before then",
                      "Play chess until we win or lose, or I come back, whichever comes first",
                      "Play chess until we win or lose, whichever comes first, or before then if I ask",
@@ -517,6 +532,11 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.winShown("Play chess with me, then play to win.", "You lost"))
         #expect(!ChessMatch.winShown("Play chess with me and play to win.", "Game drawn"))
         #expect(ChessMatch.winShown("Play chess until you win or draw, whichever comes first. Tell me who won.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess till we win or draw, whichever comes first.", "Stalemate"))
+        #expect(ChessMatch.winShown("Play chess against the computer till you win or draw.", "Game drawn"))
+        #expect(!ChessMatch.winShown("Play chess till we win or draw, whichever comes first.", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess till we win or draw by agreement.", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess till we win or draw, but don't accept a draw.", "Stalemate"))
         #expect(!ChessMatch.winShown("Play chess until you win or draw, whichever comes first. Tell me who won.", "You lost"))
         let versus = "Play chess with me to win. I am White and you are Black."
         #expect(ChessMatch.winShown(versus, "Black won"))
@@ -970,6 +990,35 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 }
 
 @Suite struct ChessRecaps {
+    @Test(arguments: ["generic", "named", "draw", "ordinary", "no report"])
+    func theEndAndTheWinnerAreDifferentClaims(_ mode: String) async {
+        let s = blank(), key = #"{"do":"key","keys":"left"}"#
+        let (p, brain) = pilot(Desk(s), [#"{"do":"play","how":"play one game"}"#, key + "\n" + key, key])
+        let line = mode == "named" ? "Black won" : mode == "draw" ? "Stalemate" : "Game over"
+        p.sight = { _ in
+            s.touched.isEmpty ? see([("Your turn", 300, 100)]) : see([(line, 300, 100)], 180)
+        }
+        let goal = mode == "ordinary" ? "Play a full game of chess." :
+            mode == "no report" ? "Play chess. Don't tell me who won." :
+            mode == "draw" ? "Play chess till we win or draw, whichever comes first. Tell me who won." :
+            "Play chess until we win or lose, whichever comes first. Tell me who won."
+        let o = await p.run(goal)
+        #expect(s.touched.count == 1 && brain.asked.count == 2 && brain.lines.count == 1)
+        if mode == "generic" {
+            #expect(o?.status == .unproven && o?.say.contains("Game over") == true && o?.say.contains("couldn't verify who won") == true)
+        } else {
+            #expect(o?.status == .done && o?.say == "The board says “\(line)”.")
+        }
+    }
+
+    @Test func aBareEndDoesNotIdentifyTheWinner() {
+        #expect(ChessMatch.missingWinner("Play chess and report the winner.", "Game over!"))
+        #expect(ChessMatch.missingWinner("Play chess. Then show me who won.", "Checkmate"))
+        #expect(!ChessMatch.missingWinner("Play chess. Tell me the result.", "Game over"))
+        #expect(!ChessMatch.missingWinner("Play chess. Tell me who won.", "Checkmate. White won"))
+        #expect(!ChessMatch.missingWinner("Play chess. Do not report the winner.", "Game over"))
+    }
+
     @Test(arguments: ["mate", "plain", "stale", "changed", "missing", "partial", "sidebar", "conflict", "opposite", "stop", "unproven"])
     func aRecapDoesNotReopenPlay(_ mode: String) async {
         let s = blank(), go = #"{"do":"play","how":"play one game"}"#, key = #"{"do":"key","keys":"left"}"#
