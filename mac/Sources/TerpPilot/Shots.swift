@@ -139,8 +139,77 @@ import TerpCore
             t.demoTalkDown(at: 1)
             check("declining Talk leaves no held key", !t.hasTalkPressForTest && !t.open)
             t.prefs.ready = true
+            let firstEscape = Date(timeIntervalSinceReferenceDate: 100)
+            await t.demoDictation(from: 8)
+            t.escape(at: firstEscape)
+            check("one Escape leaves an opening dictation alone", t.phase == .opening && !t.open)
+            t.escape(at: firstEscape.addingTimeInterval(0.2))
+            check("double Escape cancels dictation before the microphone opens", t.phase == .asleep && !t.canStopForTest)
+            await t.demoDictation(from: 10, to: 10.1)
+            check("a quick dictation tap explains the hold", !t.open && t.line.hasPrefix("Hold "))
+            await t.demoDictation(from: 11, to: 12.2)
+            check("queued key events retain their physical hold duration", t.open)
+            await wait(3) { !t.open }
+            check("a real hold without audio reports an empty capture", !t.open && t.line == "I heard nothing")
+            await t.demoDictation(from: 13, to: 14, hearing: ["Stop", "Stop by the store"])
+            await wait(3) { !t.open }
+            check("a partial Stop followed by prose reaches the missing target check",
+                  !t.open && t.line == t.ui("Click in a text box and try dictating again."))
+
+            let undone = Locked(wrappedValue: false)
+            t.demoRewritten { undone.wrappedValue = true }
+            await t.demoDictation(from: 14.1, to: 14.9, hearing: ["Undo that"])
+            await wait(4) { undone.wrappedValue && !t.busy }
+            check("a recent rewrite can be undone away from the text field", undone.wrappedValue && !t.busy)
+            await t.demoDictation(from: 14.95, to: 15.55, hearing: ["Undo that"])
+            await wait(3) { !t.open }
+            check("a second hold cannot undo an older job away from a field",
+                  !t.open && t.line == t.ui("Click in a text box and try dictating again."))
+
+            // Real writer queue, inert destinations. Hold the first just before
+            // its final permission check and put another behind it.
+            for route in ["double Escape", "spoken Stop"] {
+                let (started, ready) = AsyncStream<Void>.makeStream()
+                let (delay, release) = AsyncStream<Void>.makeStream()
+                let stale = Locked(wrappedValue: false), queued = Locked(wrappedValue: false)
+                let first = t.demoWriter { permit in
+                    ready.finish()
+                    for await _ in delay {}
+                    stale.wrappedValue = permit.wrappedValue
+                }
+                for await _ in started {}
+                let second = t.demoWriter { _ in queued.wrappedValue = true }
+                check("writers still count after hang-up", !t.open && !t.dictating && t.canStopForTest)
+                if route == "double Escape" {
+                    let now = firstEscape.addingTimeInterval(2)
+                    t.escape(at: now)
+                    check("one Escape keeps pending dictation", t.canStopForTest)
+                    t.escape(at: now.addingTimeInterval(0.2))
+                } else {
+                    await t.demoDictation(from: 15, to: 16, hearing: ["Stop!"])
+                    check("a partial Stop waits for the release to settle", t.open)
+                    await wait(3) { !t.open }
+                }
+                check("\(route) revokes the pending sheet", !t.open && !t.canStopForTest)
+                let (hold, finish) = AsyncStream<Void>.makeStream()
+                let written = Locked(wrappedValue: false)
+                let fresh = t.demoWriter { permit in
+                    for await _ in hold {}
+                    written.wrappedValue = permit.wrappedValue
+                }
+                release.finish()
+                await first.value; await second.value
+                check("\(route) prevents both stale writes without clearing a new one",
+                      !stale.wrappedValue && !queued.wrappedValue && t.canStopForTest)
+                finish.finish(); await fresh.value
+                check("a fresh write completes and clears pending work", written.wrappedValue && !t.canStopForTest)
+            }
+            await t.demoDictation(from: 17, to: 18)
+            t.stop()
             t.pretend(.listening, open: true, "")
             t.demoTalkUp(at: 2)
+            await wait(0.5)
+            check("a stopped dictation cannot end a new call", t.open && !t.busy && t.line.isEmpty)
             check("an old release leaves the next call open", t.open && !t.hasTalkPressForTest)
             for (start, rest, whole) in [
                 ("I want you", "set a timer for 8 minutes", "I want you to set a timer for 8 minutes"),
@@ -158,6 +227,25 @@ import TerpCore
                       && t.history.first?.goal == whole && t.history.first?.usedModel == false)
             }
             t.pretend(.asleep, open: false, t.line)
+            // A scheduled request and a watch have just fired. Keep them
+            // queued before letting the real dispatcher write both receipts.
+            let scheduled = "set a timer for 12 minutes", follow = "set a timer for 13 minutes"
+            let watch = Watch(picture: "Finished", "Build", goal: follow)
+            let beforeQueue = ContinuousClock.now, count = t.history.count
+            t.enqueueDue(scheduled)
+            t.enqueueDue(follow, after: watch)
+            let queued = ContinuousClock.now
+            check("both triggers start their clocks at enqueue", t.waiting.count == 2 &&
+                  t.waiting.allSatisfy { $0.accepted.map { (beforeQueue...queued).contains($0) } == true } &&
+                  t.waiting.first?.due == true && t.waiting.last?.after?.id == watch.id)
+            await wait(0.2)
+            t.demoNext()
+            await wait(6) { t.history.count >= count + 2 && !t.busy }
+            for goal in [scheduled, follow] {
+                let record = t.history.prefix(2).first { $0.goal == goal }
+                check("history includes the queue delay for \(goal)", record?.status == .done &&
+                      (record?.timing?.elapsedMS ?? 0) >= (record?.ms ?? 0) + 150 && record?.timing?.modelCalls == 0)
+            }
             if CommandLine.arguments.contains("--ask") {           // uses the model of this Mac
                 let from = Date(); t.said("what is seven times eight?"); await wait(30) { !t.busy && t.line != "" && Date().timeIntervalSince(from) > 0.3 }
                 check("a question to the Mac's own model  →  \(t.line)  (\(Int(Date().timeIntervalSince(from) * 1000)) ms)", t.line.contains("56") || t.line.lowercased().contains("fifty-six"))
@@ -205,6 +293,43 @@ import TerpCore
                 let accepted = await old
                 check("an expired \(route) cannot approve between timer ticks", answered && !accepted && t.line == "Leaving it")
             }
+            // Feed a buffered answer through the real receipt and dispatch
+            // paths. No microphone, model or action behind the prompt.
+            t.pretend(.listening, open: true, "")
+            let oldSettings = try? JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
+            check("older settings keep spoken approvals", oldSettings?.buttonApprovals == false)
+            for route in ["default", "switch", "no", "stop", "click"] {
+                t.prefs.buttonApprovals = route != "default" && route != "switch"
+                async let pending = t.pretendAsk("Send: “Hi”")
+                await wait(1) { t.phase == .holding }
+                let prompt = t.questionID
+                t.demoHear("yes")
+                if route == "switch" {
+                    t.prefs.buttonApprovals = true
+                    check("the click requirement persists", t.store.load("settings", Preferences()).buttonApprovals)
+                    t.prefs.buttonApprovals = false
+                }
+                t.demoCommit()
+                if route != "default" {
+                    if t.phase == .holding { t.said("yes", spoken: true) }
+                    if t.phase == .holding { t.reply(true) }
+                    check("a yes without a click leaves the prompt open (\(route))", t.phase == .holding && t.sub == "Click Yes to approve")
+                    if route == "click" {
+                        await wait(0.75)
+                        t.click(true, asked: prior)
+                        check("a stale click still cannot approve", t.phase == .holding)
+                        t.click(true, asked: prompt)
+                    } else if t.phase == .holding {
+                        t.said(route == "stop" ? "stop" : "no", spoken: true)
+                        check("a spoken decline or Stop still closes the prompt (\(route))", t.phase != .holding)
+                    }
+                }
+                if t.phase == .holding { t.reply(false) }
+                let accepted = await pending
+                check("approval result for \(route)", accepted == (route == "default" || route == "click"))
+            }
+            t.prefs.buttonApprovals = false
+            t.pretend(.asleep, open: false, "")
             // Use the real Stop paths with inert watches and an isolated store.
             for route in ["voice", "escape", "approval"] {
                 let pending = Watch(picture: "Uploaded", "Files", goal: "open Calculator")

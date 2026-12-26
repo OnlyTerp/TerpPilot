@@ -242,6 +242,28 @@ private struct Paper {
         let (p, b) = pilot(Desk(s), answers); then(s)
         return (await p.run(said, marked: old), s, b, p)
     }
+    @Test func aHeldRewriteStaysInTheOriginalField() async throws {
+        let s = Fake([Row(id: 1, kind: .field, label: "First"), Row(id: 2, kind: .field, label: "Second")])
+        s.at = 1; s.selection = Self.mail; s.isBrowser = true; s.url = "https://example.org/first"
+        let target = try #require(Dictation.Target(s))
+        let (p, b) = pilot(Desk(s), [Self.good])
+        for (window, field, page) in [(2, 1, "first"), (1, 2, "first"), (1, 1, "second")] {
+            s.key = window; s.at = field; s.url = "https://example.org/" + page
+            let result = await p.run("Shorter.", marked: Self.mail, markedTarget: target)
+            #expect(result?.status == .fail && s.selection == Self.mail && b.asked.isEmpty && s.did.isEmpty)
+        }
+        s.url = "https://example.org/first"
+        let same = await p.run("Shorter.", marked: Self.mail, markedTarget: target)
+        #expect(same?.status == .done && s.selection == Self.good && b.asked.count == 1)
+    }
+
+    @Test func dictationRequiresAnIdentifiableSafeTarget() {
+        let s = Fake(form)
+        #expect(Dictation.Target(s) == nil)
+        s.at = 1; s.app = "Terminal"; s.bundle = "com.apple.Terminal"
+        #expect(Dictation.Target(s) == nil)
+    }
+
     @Test func changedAndBack() async {
         let (o, s, b, p) = await go(Self.mail, "Shorter.", [Self.good])
         #expect(o?.status == .done && o?.undo == true && s.selection == Self.good && b.asked.count == 1 && s.did.isEmpty); _ = await p.run("undo that"); #expect(s.selection == Self.mail)
@@ -249,6 +271,8 @@ private struct Paper {
     @Test func askedOnceMore() async {
         let (o, s, b, _) = await go(Self.mail, "Shorter.", [Self.bad, Self.good]); #expect(o?.status == .done && s.selection == Self.good && b.asked.count == 2 && b.asked[1].contains("4:30"))
         let (n, t, c, _) = await go(Self.mail, "Shorter.", [Self.bad, Self.bad]); #expect(n?.status == .fail && t.selection == Self.mail && c.asked.count == 2 && n?.say.contains("4:30") == true)
+        #expect(o?.modelCalls == b.asked.count && o?.plannerCalls == 0)
+        #expect(n?.modelCalls == c.asked.count && n?.plannerCalls == 0)
     }
     @Test func leftAlone() async {
         #expect(await go(Self.mail, "Make it purple.", ["CANNOT"]).1.selection == Self.mail)

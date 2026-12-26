@@ -52,6 +52,7 @@ public final class Pilot: @unchecked Sendable {
         public var granted: [String] = []
         /// What the history and the talk keep instead of `say`, if that was private.
         public var kept: String? = nil
+        public internal(set) var modelCalls = 0, plannerCalls = 0
         /// A correction can cancel the next step without undoing earlier work.
         /// Never read the old selection or field values over a redirected request.
         public var redirectedReceipt: String? = nil
@@ -62,6 +63,38 @@ public final class Pilot: @unchecked Sendable {
             return voice ?? (aloud ? say : nil)
         }
     }
+
+    /// Count requests at the Brain boundary, including ones that fail. A
+    /// detached worker may outlive Stop, so it holds only its own run's counter.
+    private final class Requests: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ended = false, total = 0, plans = 0
+
+        /// Stop closes the dispatch gate even if a detached task has not started yet.
+        func stop() { lock.withLock { ended = true } }
+
+        func ask(_ brain: Brain, _ text: String, picture: Data?, planning: Bool,
+                 onText: @escaping @Sendable (String) -> Void) async throws -> String {
+            try lock.withLock {
+                guard !ended else { throw Halt() }
+                try Task.checkCancellation()
+                total += 1
+                if planning { plans += 1 }
+            }
+            return try await brain.ask(text, picture: picture, onText: onText)
+        }
+
+        func finish(_ outcome: Outcome?) -> Outcome? {
+            lock.withLock {
+                ended = true
+                var result = outcome
+                result?.modelCalls = total
+                result?.plannerCalls = plans
+                return result
+            }
+        }
+    }
+    private var requests = Requests()
 
     public let desktop: Desktop
     public weak var services: Services?
@@ -125,7 +158,7 @@ public final class Pilot: @unchecked Sendable {
     public var halted: Bool { lock.withLock { _halted } }
     public func halt() {
         forgetOpenedApp()
-        let (b, l) = lock.withLock { _halted = true; return (asking, leave) }
+        let (b, l) = lock.withLock { requests.stop(); _halted = true; return (asking, leave) }
         l?()
         b?.stop()
     }
@@ -215,8 +248,14 @@ public final class Pilot: @unchecked Sendable {
     /// `fix`: it corrects the request before. `marked`: the goal says how this selected text should be changed, and nothing else is done.
     /// `armed`: `arm` was called when the job was given. `more`: it belongs to the request before, as the steps of a routine do.
     /// `guest`: it comes from another program. None of its words count as the user's then, see `Guests`.
-    public func run(_ goal: String, talk: [String] = [], quick: Bool = false, armed: Bool = false, more: Bool = false, guest: Bool = false, fix: Slips.Fix? = nil, marked: String? = nil, direct: Bool = false) async -> Outcome? {
+    public func run(_ goal: String, talk: [String] = [], quick: Bool = false, armed: Bool = false, more: Bool = false, guest: Bool = false, fix: Slips.Fix? = nil, marked: String? = nil, markedTarget: Dictation.Target? = nil, direct: Bool = false) async -> Outcome? {
         if !armed { arm() }
+        let these = Requests()
+        lock.withLock { requests = these }
+        let result = await execute(goal, talk: talk, quick: quick, more: more, guest: guest, fix: fix, marked: marked, markedTarget: markedTarget, direct: direct)
+        return these.finish(result)
+    }
+    private func execute(_ goal: String, talk: [String], quick: Bool, more: Bool, guest: Bool, fix: Slips.Fix?, marked: String?, markedTarget: Dictation.Target?, direct: Bool) async -> Outcome? {
         lock.withLock { if more { job = real } else { top += 1; job = top } }
         self.fix = fix; granted = fix?.granted ?? []
         if halted { return Outcome(status: .stopped, say: "", steps: [], ms: 0, usedModel: false, aloud: false, granted: granted) }
@@ -247,7 +286,7 @@ public final class Pilot: @unchecked Sendable {
         }
         // What the old request waited for would happen as well as the new one.
         if let fix, let v = vow, fix.steps.contains(v.line) { v.watch.drop(); emit(.drop(v.watch)); vow = nil }
-        if let marked { return await rewrite(goal, marked) }
+        if let marked { return await rewrite(goal, marked, markedTarget) }
         if ChessMatch.requiresApproval(goal, in: screen) {
             if quick { return nil }
             return finish(.ask, "I haven't moved any pieces. Which move do you approve?")
@@ -443,15 +482,16 @@ public final class Pilot: @unchecked Sendable {
         }
         let again = sought.flatMap { Reflexes.onward.full(Reflexes.plain(text)) != nil && $0.screen.key == screen?.key ? $0 : nil }
         guard let hit = again != nil ? .onward : Reflexes.find(text, screen: screen, desktop: desktop, rolling: rolling, rows: look) else { return nil }
+        if case .chromeTab = hit, quick || !Reflexes.wantsChromeTab(spoken) { return nil }
         // A window, location or condition can still follow the app name.
         if quick {
             if case .quit = hit { return nil }
             if case .step(let args) = hit, args["do"] == "pc",
-               ["close", "close tab", "shut down"].contains(args["act"] ?? "") { return nil }
+               ["close", "close tab", "new tab", "shut down"].contains(args["act"] ?? "") { return nil }
         }
         // Nobody else can do these better. What goes wrong with them is told, not handed to a brain, which would set the timer twice, or undo what it should not.
         if guest, !Guests.quick(hit) { return nil }
-        let own = switch hit { case .scroll, .arrange, .seek, .onward, .watch, .unwatch, .numbers, .grid, .aloud, .how, .step, .film: true; default: false }
+        let own = switch hit { case .scroll, .arrange, .seek, .onward, .watch, .unwatch, .numbers, .grid, .aloud, .how, .step, .film, .chromeTab: true; default: false }
         emit(.began); dropNumbers(); endGuide()
         if case .scroll = hit {} else if case .pace = hit {} else if case .roll = hit {} else { stopRolling() }
         let t = Date()
@@ -486,6 +526,9 @@ public final class Pilot: @unchecked Sendable {
             case .scroll(let to):
                 stopRolling()
                 try screen?.scroll(to); note("Scrolled \(to)")
+            case .chromeTab:
+                try await newChromeTab()
+                note("Opened a new Chrome tab")
             case .app(let name):
                 screen = try desktop.open(name); note("Opened \(screen?.app ?? name)")
                 if let s = screen, !s.bundle.isEmpty, s.bundle != "com.apple.finder",
@@ -563,6 +606,46 @@ public final class Pilot: @unchecked Sendable {
             if own || held { return finish(.fail, plainly(error)) }          // after a yes, nobody begins again from the start
             return nil                                      // the brain may know another way
         }
+    }
+
+    /// Use Chrome's menu once. An uncertain result must never send another command through the planner.
+    private func newChromeTab() async throws {
+        let bundle = "com.google.Chrome"
+        guard services?.isPrivate("Google Chrome", screen) != true else { throw Closed.no }
+        let s: Screen
+        if let current = screen, current.bundle == bundle { s = current }
+        else { s = try desktop.openChrome() }
+        func front() -> Bool {
+            guard let now = desktop.current() else { return false }
+            return now.bundle == bundle && now.key == s.key && !now.isClosed
+        }
+        try check()
+        guard s.bundle == bundle, s.isBrowser, !s.isClosed, front() else { throw Trouble("I could not confirm the Chrome window in front") }
+        screen = s
+        try s.read()
+        if s.partial { try s.readAll() }
+        let before = Set(s.tabs.map(\.id))
+        guard !s.partial, !before.isEmpty, let path = AXScreen.chromeTabPath(s),
+              Gate.risk(Step(["do": "menu", "path": path]), s, typed: nil) == nil else {
+            throw Trouble("I could not verify Chrome's tab bar and New Tab command")
+        }
+        try check()
+        guard front(), !s.isClosed else { throw Trouble("the Chrome window changed") }
+        try s.pressChromeNewTab(path)
+        let end = Date().addingTimeInterval(1.6)
+        repeat {
+            try check()
+            guard front() else { break }
+            do {
+                try s.read()
+                try check()
+                let tabs = s.tabs, ids = Set(tabs.map(\.id)), selected = tabs.filter { $0.selected == true }
+                if !s.partial, tabs.allSatisfy({ $0.selected != nil }), ids.count == tabs.count, ids.count == before.count + 1, before.isSubset(of: ids),
+                   selected.count == 1, !before.contains(selected[0].id), front() { return }
+            } catch is Halt { throw Halt() } catch { if s.isClosed { break } }
+            try await Task.sleep(for: .milliseconds(80))
+        } while Date() < end
+        throw Unsure("I chose New Tab in Chrome but could not confirm a new tab")
     }
 
     // MARK: videos
@@ -1480,7 +1563,7 @@ public final class Pilot: @unchecked Sendable {
             emit(.thinking); trouble = ""; turn += 1
             var ending: Step?, made = 0, waited = false
             var handoff: (Sight, ChessMatch.Board)?
-            let (stream, over) = listen(brain, q, sees ? now.image : nil)
+            let (stream, over) = try listen(brain, q, sees ? now.image : nil)
             defer { over() }
             for await piece in stream {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
@@ -1718,12 +1801,20 @@ public final class Pilot: @unchecked Sendable {
     }
     private enum Piece { case step(Step), end, failed(Error) }
     /// Asks, and gives the steps as they are being written. The second one has to be called when nobody listens any more.
-    private func listen(_ brain: Brain, _ question: String, _ shot: Data?) -> (AsyncStream<Piece>, () -> Void) {
+    private func listen(_ brain: Brain, _ question: String, _ shot: Data?) throws -> (AsyncStream<Piece>, () -> Void) {
         let (stream, put) = AsyncStream<Piece>.makeStream()
         let steps = Steps { put.yield(.step($0)) }
         let beat = Beat(), question = question + tongue.note
+        // A listener can call Stop synchronously on the thinking event.
+        // Register the cancellation path before a worker can reach the brain.
+        let requests = try lock.withLock {
+            guard !_halted else { throw Halt() }
+            asking = brain
+            leave = { put.yield(.failed(Halt())); put.finish() }
+            return self.requests
+        }
         let job = Task.detached {
-            do { _ = try await brain.ask(question, picture: shot) { beat.now(); steps.add($0) }; steps.end(); put.yield(.end) }
+            do { _ = try await requests.ask(brain, question, picture: shot, planning: true) { beat.now(); steps.add($0) }; steps.end(); put.yield(.end) }
             catch { put.yield(.failed(error)) }
             put.finish()
         }
@@ -1731,7 +1822,6 @@ public final class Pilot: @unchecked Sendable {
             while beat.quiet < 170 { try await Task.sleep(for: .seconds(1)) }
             put.yield(.failed(Down("The model stopped answering. Ask me once more, or choose another brain in Settings."))); put.finish()
         }
-        if lock.withLock({ asking = brain; leave = { put.yield(.failed(Halt())); put.finish() }; return _halted }) { put.finish(); brain.stop() }
         return (stream, { [self] in job.cancel(); late.cancel(); lock.withLock { asking = nil; leave = nil } })
     }
 
@@ -1785,7 +1875,7 @@ public final class Pilot: @unchecked Sendable {
             var edits: [PlanProgress.Edit] = []
             var scroll: PlanProgress.Scroll?
             guard matchesForm() else { return changedForm() }
-            let (stream, over) = listen(brain, prompt, shot)
+            let (stream, over) = try listen(brain, prompt, shot)
             defer { over() }
             for await piece in stream {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
@@ -2084,10 +2174,10 @@ public final class Pilot: @unchecked Sendable {
     }
 
     /// The brain only writes the new text here. It is looked at, and then put in the place of the old one by the same step, with the same questions, as any other.
-    private func rewrite(_ goal: String, _ old: String) async -> Outcome {
+    private func rewrite(_ goal: String, _ old: String, _ target: Dictation.Target?) async -> Outcome {
         dropNumbers(); endGuide(); stopRolling()
         do {
-            guard let s = screen, s.selection == old else { throw Trouble("that text is not selected any more") }
+            guard let s = screen, target?.matches(s) != false, s.selection == old else { throw Trouble("that text is not selected any more") }
             emit(.thinking)
             let (new, gone) = try await Rewrite.ask(goal, old) { [self] q in
                 let brain = try await patient(60) { [thinker] in try await thinker(false) }
@@ -2095,12 +2185,13 @@ public final class Pilot: @unchecked Sendable {
                 brain.fresh(); usedModel = true
                 lock.withLock { asking = brain }
                 defer { lock.withLock { asking = nil } }
-                do { return try await patient(120) { try await brain.ask(q, picture: nil) { _ in } } } catch { brain.stop(); throw error }
+                do { return try await patient(120) { [requests] in try await requests.ask(brain, q, picture: nil, planning: false) { _ in } } } catch { brain.stop(); throw error }
             }
             try check()
             guard let now = desktop.current(), now.key == s.key else { throw Trouble("you went to another window, so I left the text as it was") }
+            guard target?.matches(now) != false else { throw Trouble("the selected text is in a different field") }
             marking = old
-            try await act(Step(["do": "replace", "text": new]))
+            try await act(Step(["do": "replace", "text": new]), stillValid: { target?.matches(s) != false })
             return finish(.done, gone.isEmpty ? "Changed. Say undo that for the old text" : "Changed. Gone from it: \(Rewrite.some(gone))", aloud: !gone.isEmpty)
         }
         catch is Halt { return finish(.stopped, "", aloud: false) }
@@ -2127,8 +2218,8 @@ public final class Pilot: @unchecked Sendable {
         let (question, seen) = (q + tongue.note, shot), told = Told()
         let answer: String
         do {
-            answer = try await patient(240) { [weak self] in
-                try await brain.ask(question, picture: seen) { [weak self] t in for s in told.add(t) where self?.halted == false { self?.emit(.said(s)) } }
+            answer = try await patient(240) { [weak self, requests] in
+                try await requests.ask(brain, question, picture: seen, planning: false) { [weak self] t in for s in told.add(t) where self?.halted == false { self?.emit(.said(s)) } }
             }
         } catch { brain.stop(); throw error }              // or it would go on, and the next question would wait for it
         try check()

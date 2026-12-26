@@ -47,7 +47,7 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
     }
     private func make() throws -> Program {
         guard !name.isEmpty else { throw Down("Enter a Claude Code model in Settings under Brain.") }
-        guard let exe = Program.claude() else { throw Down("Claude Code is not installed on this Mac.") }
+        guard let exe = Program.claude() else { throw Down(String(localized: "TerpPilot couldn't find Claude Code. Install Claude Code, then sign in under Settings, Brain.")) }
         return try Program(exe, ["-p", "--model", name, "--effort", "low", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools", tools]
             + (tools.isEmpty ? [] : ["--allowedTools", tools]) + ["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt", rules], drop: Self.drop, add: ["MAX_THINKING_TOKENS": "0"])
     }
@@ -88,9 +88,7 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
                 // It tidies up for a moment before it reports the same again.
                 if let all = end.add(v) { lock.withLock { late = p }; return all }
             } else if e["type"] as? String == "result" {
-                let text = e["result"] as? String ?? ""
-                if e["is_error"] as? Bool == true { throw Self.down(text + "\n" + ((e["errors"] as? [String]) ?? []).joined(separator: "\n")) }
-                return text
+                return try Self.result(e)
             }
         }
     }
@@ -109,9 +107,18 @@ public final class ClaudeBrain: Brain, @unchecked Sendable {
             return nil
         }
     }
+    static func result(_ event: [String: Any]) throws -> String {
+        let text = event["result"] as? String ?? ""
+        if event["is_error"] as? Bool == true || (event["subtype"] as? String)?.hasPrefix("error_") == true {
+            throw down(text + "\n" + ((event["errors"] as? [String]) ?? []).joined(separator: "\n"))
+        }
+        guard !text.allSatisfy(\.isWhitespace) else { throw Down(String(localized: "Claude Code returned no text. Check the selected models in Settings under Brain.")) }
+        return text
+    }
     static func down(_ why: String) -> Down {
-        if Rule(#"/login|not logged in|oauth token|authentication_error|invalid api key|\b401\b"#, .caseInsensitive).has(why) { return Down("Claude Code is signed out on this Mac. Run claude auth login in Terminal or press Sign in under Settings, Brain.") }
-        if Rule(#"you've hit|you have hit|usage limit|limit reached"#, .caseInsensitive).has(why) { return Down("Claude reached its usage limit. Check Claude Code for the reset time.") }
+        if Rule(#"(?:^|\s)/login\b|not logged in|signed out"#, .caseInsensitive).has(why) { return Down("Claude Code is signed out on this Mac. Run claude auth login in Terminal or press Sign in under Settings, Brain.") }
+        if Rule(#"authentication_error|invalid api key|token[ _](?:has )?expired|invalid_grant|\b401\b"#, .caseInsensitive).has(why) { return Down(String(localized: "Claude Code couldn't verify your sign-in. Run claude auth login in Terminal or press Sign in under Settings, Brain.")) }
+        if let hint = Down.recovery(why, from: .claude) { return hint }
         if Rule(#"unknown (?:option|flag)|unexpected argument"#, .caseInsensitive).has(why) { return Down("This version of Claude Code didn't recognize a startup option. Update Claude Code and try again.") }
         if Down.unavailableModel.has(why) { return Down("Claude Code couldn't use this model. In Settings under Brain, enter a model your Claude plan offers.") }
         return Down("Claude stopped working on that. Ask me once more.")

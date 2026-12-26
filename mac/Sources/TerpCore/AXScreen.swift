@@ -569,6 +569,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
         guard let c = Chord(combo), let code = Keys.code(c.key) else { throw Trouble("there is no key called \(combo.json)") }
         try check(); try mine()
         if Keys.ansi[c.key] != nil, c.mods.isDisjoint(with: [.cmd, .ctrl]) || c.key == "v" { try neverSecret() } else if c.key == "space" || c.erases { try neverSecret() }
+        try checkWriting()
         for down in [true, false] {
             guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { throw Trouble("the key could not be sent") }
             e.flags = c.flags
@@ -578,8 +579,40 @@ public final class AXScreen: Screen, @unchecked Sendable {
         Thread.sleep(forTimeInterval: 0.03)
     }
 
+    // A dictation uses its own window handle so a new Pilot.arm() cannot
+    // re-enable an older writer after Stop. Do not change a shared screen's
+    // cancellation callback or bring a former window back to the front.
+    private var writing: (permit: Locked<Bool>, field: AXUIElement?)?
+    public func writer(for target: Dictation.Target?, permit: Locked<Bool>) throws -> AXScreen {
+        var field: AXUIElement?
+        if let target {
+            guard target.matches(self), let f = AX.element(root, kAXFocusedUIElementAttribute),
+                  lock.withLock({ numbers[f] }) == target.field, !Self.secret(f) else {
+                throw Trouble("the text box changed before I could write")
+            }
+            field = f
+        }
+        let copy = AXScreen(pid: pid, window: window, key: key, closed: closed)
+        copy.writing = (permit, field)
+        let stop = stopped
+        copy.stopped = { !permit.wrappedValue || stop() }
+        return copy
+    }
+    private func checkWriting() throws {
+        guard let writing else { return }
+        if let field = writing.field {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let here = AX.element(root, kAXFocusedWindowAttribute), CFEqual(here, window),
+                  let now = AX.element(root, kAXFocusedUIElementAttribute), CFEqual(now, field), !Self.secret(now) else {
+                throw Trouble("the text box changed while I was dictating")
+            }
+        }
+        if !writing.permit.wrappedValue || stopped() { throw Halt() }
+    }
+
     /// Keys go to the app, and there to the window that has the cursor. That has to be this one.
     private func mine() throws {
+        if writing?.field != nil { return try checkWriting() }
         guard pid != getpid() else { return }
         func here() -> Bool {
             guard let f = AX.element(root, kAXFocusedWindowAttribute) else { return true }
@@ -621,6 +654,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
                 var take = min(16, rest.count)
                 if take < rest.count, UTF16.isLeadSurrogate(rest[rest.startIndex + take - 1]) { take -= 1 }
                 let part = Array(rest.prefix(take)); rest = rest.dropFirst(take)
+                try checkWriting()
                 for down in [true, false] {
                     guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { throw Trouble("the text could not be typed") }
                     e.flags = []
@@ -696,6 +730,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
             let n = (t as NSString).length
             guard n > 0, r.location >= n, r.location <= all.length, all.substring(with: NSRange(location: r.location - n, length: n)) == t else { continue }
             let from = r.location - n
+            try checkWriting()
             if select(e, from, n) {          // one Delete, and only for exactly these words
                 var sure = false
                 for _ in 0..<15 where !sure { if let now = range(e), now.location == from, now.length == n { sure = true } else { Thread.sleep(forTimeInterval: 0.02) } }
@@ -878,6 +913,89 @@ public final class AXScreen: Screen, @unchecked Sendable {
     }
 
     private func only(_ all: [AXUIElement]) -> AXUIElement? { all.count == 1 ? all[0] : nil }
+
+    static func exactMenuItem<T>(_ title: String, in items: [T], named: (T) -> String?) throws -> T {
+        let matches = items.filter { named($0) == title }
+        guard matches.count == 1 else { throw Trouble("I could not verify a unique \(title) menu item in Chrome") }
+        return matches[0]
+    }
+
+    // A shortcut is evidence for a localized command, never a key to send.
+    // A remapped shortcut, a page title in History or a submenu cannot qualify.
+    private static let chromeTabMenus = [
+        ["File", "New Tab"], ["Ablage", "Neuer Tab"], ["Datei", "Neuer Tab"],
+        ["Fichier", "Nouvel onglet"], ["Archivo", "Nueva pestaña"], ["File", "Nuova scheda"],
+        ["Arquivo", "Nova guia"], ["Ficheiro", "Novo separador"], ["文件", "打开新的标签页"]
+    ]
+    static func chromeTabPath(_ s: Screen) -> [String]? {
+        guard s.bundle == "com.google.Chrome", s.isBrowser, !s.isClosed else { return nil }
+        let paths = s.menuCommands().filter { chromeTabMenus.contains($0) }
+        guard paths.count == 1, let path = paths.first else { return nil }
+        let command = s.command(Chord([.cmd], "t"))
+        return command == path || (command == nil && path == ["File", "New Tab"]) ? path : nil
+    }
+
+    static func chromeTabShortcut(_ path: [String], char: String?, modifiers: Int?) -> Bool {
+        if char == nil && modifiers == nil { return path == ["File", "New Tab"] }
+        return modifiers == 0 && char?.lowercased() == "t"
+    }
+
+    /// Home remembers the last real app. Only relinquish our own foreground,
+    /// and only for the same window Chrome already had selected.
+    static func prepareChrome<T: Equatable>(_ pid: pid_t, window: T, home: pid_t, front: () -> pid_t?,
+                                            selected: () -> T?, activate: () throws -> Void) throws {
+        guard let owner = front(), owner == pid || owner == home, selected() == window, front() == owner else {
+            throw Trouble("the Chrome window changed")
+        }
+        if owner == home { try activate() }
+    }
+
+    /// A focused-window lookup can take time. Check the foreground process on both sides of it.
+    static func pressInChrome<T: Equatable>(_ pid: pid_t, window: T, front: () -> pid_t?, focused: () -> T?, press: () throws -> Void) throws {
+        guard front() == pid, let current = focused(), current == window, front() == pid else {
+            throw Trouble("the Chrome window changed")
+        }
+        try press()
+    }
+
+    public func pressChromeNewTab(_ path: [String]) throws {
+        try check()
+        guard bundle == "com.google.Chrome", Self.chromeTabMenus.contains(path) else {
+            throw Trouble("I could not verify Chrome's New Tab command")
+        }
+        try Self.prepareChrome(pid, window: window, home: getpid(), front: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+                               selected: { AX.element(self.root, kAXFocusedWindowAttribute) ?? AX.element(self.root, kAXMainWindowAttribute) }) {
+            if self.stopped() { throw Halt() }
+            try Front.bring(self.pid, self.app) { try self.check() }
+        }
+        try check()
+        guard let bar = AX.element(root, kAXMenuBarAttribute) else {
+            throw Trouble("I could not verify Chrome's menu bar")
+        }
+        func title(_ item: AXUIElement) -> String? { AX.string(item, kAXTitleAttribute) }
+        let file = try Self.exactMenuItem(path[0], in: AX.elements(bar, kAXChildrenAttribute), named: title)
+        let menus = AX.elements(file, kAXChildrenAttribute)
+        guard AX.string(file, kAXRoleAttribute) == kAXMenuBarItemRole, menus.count == 1,
+              AX.string(menus[0], kAXRoleAttribute) == kAXMenuRole else { throw Trouble("Chrome's File menu changed") }
+        let item = try Self.exactMenuItem(path[1], in: AX.elements(menus[0], kAXChildrenAttribute), named: title)
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(item, &owner) == .success, owner == pid,
+              AX.string(item, kAXRoleAttribute) == kAXMenuItemRole, AX.get(item, kAXEnabledAttribute) as? Bool == true,
+              title(file) == path[0], title(item) == path[1],
+              Self.chromeTabShortcut(path, char: AX.string(item, kAXMenuItemCmdCharAttribute),
+                                     modifiers: (AX.get(item, kAXMenuItemCmdModifiersAttribute) as? NSNumber)?.intValue)
+        else { throw Trouble("Chrome's New Tab command changed") }
+        covered.at = .distantPast
+        try check()
+        try Self.pressInChrome(pid, window: window, front: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+                               focused: { AX.element(self.root, kAXFocusedWindowAttribute) }) {
+            if self.stopped() { throw Halt() }
+            let got = AX.perform(item, kAXPressAction)
+            self.lock.withLock { self.menus = nil }
+            guard got == .success || got == .cannotComplete else { throw Unsure("Chrome did not confirm the New Tab command") }
+        }
+    }
+
     public func menu(_ path: [String]) throws {
         guard path.count > 1, let bar = AX.element(root, kAXMenuBarAttribute) else { throw Trouble("give the full path of the menu command") }
         var level = Array(AX.elements(bar, kAXChildrenAttribute).dropFirst()), at: AXUIElement?

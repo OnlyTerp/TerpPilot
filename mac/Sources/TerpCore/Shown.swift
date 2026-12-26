@@ -48,6 +48,16 @@ public struct Recall: Sendable {
 }
 
 extension Record {
+    public var durationLabel: String {
+        let value = timing?.elapsedMS ?? ms
+        if value >= 60_000 { return "\(value / 60_000) min \(value / 1000 % 60) s" }
+        return value < 100 ? "\(value) ms" : String(format: "%.1f s", Double(value) / 1000)
+    }
+    public var timingDetail: String? {
+        guard let timing else { return nil }
+        let calls = timing.modelCalls == 1 ? "1 model call" : "\(timing.modelCalls) model calls"
+        return "\(durationLabel) total · \(calls) · \(timing.plannerCalls) for planning"
+    }
     public func has(_ words: String) -> Bool { Seek.has(words, in: ([goal, say, app] + steps).joined(separator: " ")) }
     /// How it ended, for whoever does not see the colour.
     public var ended: String {
@@ -63,7 +73,10 @@ extension Record {
     public func written(_ zone: TimeZone = .current) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = "yyyy-MM-dd HH:mm"
         let did = steps.enumerated().map { "\($0 + 1). \($1)" }
-        return ([f.string(from: at) + (app.isEmpty ? "" : ", " + app), "", "You: " + goal, "Terp: " + (say.isEmpty ? ended : say)] + (did.isEmpty ? [] : [""] + did)).joined(separator: "\n") + "\n"
+        var lines = [f.string(from: at) + (app.isEmpty ? "" : ", " + app), "", "You: " + goal, "Terp: " + (say.isEmpty ? ended : say)]
+        if let timingDetail { lines.append(timingDetail) }
+        if !did.isEmpty { lines += [""] + did }
+        return lines.joined(separator: "\n") + "\n"
     }
     /// A text file of its own. Nothing that is there is written over.
     public func save(in folder: URL) throws -> URL {

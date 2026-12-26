@@ -225,17 +225,19 @@ private struct Alarms: View {
 private struct Missing: View {
     var terp: Assistant
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "hand.raised.fill").foregroundStyle(Look.amber).font(.system(size: 17))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(terp.permits.hands ? "Terp can't hear you yet" : "Terp can't see your windows yet").font(.system(size: 14, weight: .semibold))
-                Text(terp.permits.hands ? "Allow the microphone, or just type." : "\(HandsPane.turnOn(terp.permits.appName, bundled: terp.permits.isAppBundle)) Opening apps and websites already works.").font(.system(size: 13)).foregroundStyle(Look.dim)
+        let permits = terp.permits
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                Image(systemName: "hand.raised.fill").foregroundStyle(Look.amber).font(.system(size: 17))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(permits.hands ? "Terp can't hear you yet" : "Terp can't see your windows yet").font(.system(size: 14, weight: .semibold))
+                    Text(permits.hands ? "Allow the microphone, or just type." : permits.recovery.install ?? HandsPane.turnOn(permits.appName, bundled: permits.isAppBundle))
+                        .font(.system(size: 13)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button(permits.hands ? "Allow" : permits.handsLabel) { permits.hands ? permits.askMic() : permits.askHands() }.buttonStyle(Pill(kind: .amber))
             }
-            Spacer()
-            if !terp.permits.hands && terp.permits.askedHands && terp.permits.isAppBundle {
-                Button("Show app") { terp.permits.revealApp() }.buttonStyle(Pill())
-            }
-            Button(!terp.permits.hands && terp.permits.askedHands ? "Open Settings" : "Allow") { terp.permits.hands ? terp.permits.askMic() : terp.permits.askHands() }.buttonStyle(Pill(kind: .amber))
+            if !permits.hands { HandsRecovery(recovery: permits.recovery) }
         }
         .padding(14).background(Look.softer, in: .rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Look.amber.opacity(0.4)))
     }
@@ -296,12 +298,16 @@ private struct HistoryRow: View {
                     Spacer(minLength: 8)
                     HStack(spacing: 5) {
                         if !r.usedModel { Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(Look.lime).help("Handled without a model").accessibilityLabel("Handled without a model") }
-                        Text(r.ms < 100 ? "\(r.ms) ms" : String(format: "%.1f s", Double(r.ms) / 1000)).modifier(Small())
+                        Text(r.durationLabel).modifier(Small())
                     }
                 }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityValue(r.ended + (open ? ", expanded" : ", collapsed"))
             if open {
                 VStack(alignment: .leading, spacing: 5) {
+                    if let detail = r.timingDetail {
+                        Text(detail).font(.system(size: 13).monospacedDigit()).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
+                            .help("Total time includes waiting for approval. Model calls include failed attempts.")
+                    }
                     ForEach(Array(r.steps.enumerated()), id: \.offset) { i, s in HStack(alignment: .firstTextBaseline, spacing: 9) { Text("\(i + 1)").modifier(Small()).frame(width: 16, alignment: .trailing); Text(s).font(.system(size: 13.5)).foregroundStyle(Look.ink.opacity(0.85)) } }
                     HStack(spacing: 8) {
                         Button("Do it again", action: again).buttonStyle(Pill(tall: 30))

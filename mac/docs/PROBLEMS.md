@@ -17,8 +17,8 @@ more: a check started in Terminal gets macOS's answer for Terminal, so it says "
 That is Gatekeeper. TerpPilot is not notarized by Apple, so a copy that came from the internet or from another Mac is stopped. The best way is to [build it yourself](../README.md#install): what you built on this Mac opens without that. If you were given a copy and
 trust where it comes from, try to open it once, then look in System Settings, Privacy & Security, for **Open Anyway**. Do not switch Gatekeeper off for it.
 
-**The check says "from a hidden copy" or "on the disk image".**
-macOS runs a downloaded app from a hidden place until you move it, and permissions do not stick there. Quit TerpPilot, drag it into Applications in the Finder, and open it there.
+**The check says “temporary copy” or “read-only volume”.**
+macOS can run a download from a temporary location. Follow the [installation steps below](#permissions) before granting access.
 
 **`./build.sh` stops.**
 You need macOS 26 and Xcode 26 or later, not the Command Line Tools alone. Open Xcode once, so that it can finish its own setup.
@@ -28,15 +28,20 @@ No. It needs Apple silicon and macOS 26.
 
 ## Permissions
 
-**I switched Accessibility on, and Terp still says "Allow".**
-Often it was built again. macOS then sees a new app, and the old entry stays in the list, switched on and without effect.
+**I switched Accessibility on, and Terp still can't see my windows.**
+The switch may belong to a different copy or an older build. Terp checks the access macOS gives the running copy.
 
-1. Quit TerpPilot and open it again.
-2. Press **Allow** in its Settings, and switch it on in the list once more. Terp removes the old entry by itself.
-3. Still not? Take TerpPilot off the list with the minus button, and add it again with the plus button.
+If Home or Settings shows **Open Applications**, press it to open the folder in Finder. Quit TerpPilot. Copy the original downloaded app from your download or disk image into Applications, then open that copy. Leave the temporary copy out of the Accessibility list.
 
-**I have to do that after every build.**
-Yes, as long as it is signed for this Mac only. With your own certificate it stays: `SIGN_ID="Developer ID Application: ..." ./build.sh --install`.
+1. Press **Show app** on Home or in TerpPilot Settings. Finder selects the running copy. Quit TerpPilot and reopen that copy from Finder.
+2. Still blocked? Press **Allow** or **Open Settings**. In System Settings under **Privacy & Security**, check the page named in TerpPilot. If the entry is missing, add that copy with **+**.
+3. If an old entry is already on, remove that entry with **−**, then add the copy from Finder with **+**. Turn it on, quit TerpPilot and reopen that copy.
+
+If Terp already works in some apps, use **Choose Apps** to add just the ones you want. Keep the existing entry.
+If you ran the program from source without an app bundle, macOS checks the terminal. To give TerpPilot its own entry, build and open the app.
+
+**Why does Accessibility keep asking after local rebuilds?**
+Look at **Signature** in **Check everything**. “For this Mac only” means the build was signed ad hoc. A changed build can need approval again. If you already have a Developer ID Application identity, follow [Signing local rebuilds](MANUAL.md#signing-local-rebuilds). If the check says “with a certificate”, compare the signing identity across builds using the commands there. That message alone cannot tell you whether the identity changed.
 
 **Pictures of windows are on, but it sees none.**
 Allow TerpPilot in System Settings, Privacy & Security, Screen & System Audio Recording, then quit it and open it again. The brain has to be able to see pictures, too.
@@ -99,7 +104,7 @@ There is [a crash in macOS itself](MANUAL.md#what-was-tested) that no app can pr
 
 ## Everything else
 
-**How do I update it?** Quit it, run `git pull` and `./build.sh --install` in the folder `mac`, and open it. Settings and history stay. The permissions may have to be given again, see above.
+**How do I update it?** Quit TerpPilot. If you installed a download, use the [Mac release](../README.md#install). If you build from source, update your checkout and rerun the same build command in `mac`, including [`SIGN_ID` if you used it before](MANUAL.md#signing-local-rebuilds). Open the copy in Applications and check its permissions.
 
 **How do I get rid of it?** Turn off **Open at login** in Settings, quit it, and move TerpPilot from Applications to the Trash. Settings, history, notes and routines are in `~/Library/Application Support/TerpPilot`; to lose them too, move that folder to the Trash. A key you saved is in
 the Keychain, under `com.onlyterp.TerpPilot`.

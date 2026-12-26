@@ -14,7 +14,7 @@ This is a first version. Read [what was tested](#what-was-tested) before you rel
 
 ## Start
 
-You need macOS 26 or later, a Mac with Apple silicon, and Xcode 26 or later to build it.
+You need macOS 26 or later and a Mac with Apple silicon. For the [official download](../README.md#install), skip the build commands. You only need Xcode 26 or later to build from source. If you already sign your builds, use the [same signing identity](#signing-local-rebuilds) again.
 
 ```bash
 cd mac
@@ -35,7 +35,7 @@ The first start walks you through two permissions, **Accessibility** and **Micro
 
 Something does not work? [Problems and answers](PROBLEMS.md).
 
-macOS has renamed the first one twice. Terp shows the name that your Mac uses, and **Allow** opens that page in System Settings, under Privacy & Security:
+macOS has renamed the first one twice. Terp shows the name that your Mac uses. Press **Allow** or **Open Settings** to open System Settings under Privacy & Security.
 
 | macOS | Name of the page |
 |---|---|
@@ -46,9 +46,27 @@ macOS has renamed the first one twice. Terp shows the name that your Mac uses, a
 **From macOS 27.3 on** nothing asks you, and TerpPilot is not in the list by itself. Press the plus button, pick TerpPilot, then choose **Override System Protections** for every app, or **Choose Apps** for the ones you
 pick. With chosen apps Terp works in those only, and says so when you ask for something in another one.
 
-**If you build it again,** macOS sees a new app and drops the Accessibility permission. Quit Terp, open it again, press **Allow** and switch it on
-in the list once more; Terp removes its old entry by itself. This does not happen when you sign with your own certificate: `SIGN_ID="Developer ID Application: ..." ./build.sh`. The app is not notarized, so on another
-Mac Gatekeeper blocks it until you do that.
+**If you see Open Applications,** macOS is running a temporary copy or the app is on a read-only volume. Quit TerpPilot, copy the original downloaded app into Applications in Finder and open that copy before granting access.
+**If the switch is already on** and you see **Show app**, press it on Home or in TerpPilot Settings to find the running copy. Quit TerpPilot and reopen that copy.
+If it still cannot see your windows, [check for an old entry](PROBLEMS.md#permissions). **Allow** leaves existing Accessibility choices in place.
+
+### Signing local rebuilds
+
+Without `SIGN_ID`, `build.sh` uses an ad hoc signature. When the code changes, macOS can treat the next build as a different app and ask for Accessibility access again. Keeping the same app name and path alone may not preserve access.
+
+If you already have a **Developer ID Application** signing identity and its private key in your keychain, use the same identity on every build. In Terminal, run `security find-identity -v -p codesigning` to see available identities. Replace the example below with the exact name from your Mac. Quit TerpPilot and run these commands from the repository's `mac` directory.
+
+```bash
+SIGN_ID="Developer ID Application: Example Name (TEAMID)" ./build.sh --install
+codesign --verify --strict /Applications/TerpPilot.app
+codesign -dv --verbose=4 /Applications/TerpPilot.app
+```
+
+The script requests a timestamp, which needs network access. The assignment above applies to that invocation only. Repeat it when updating. Check that `Identifier` is `com.onlyterp.TerpPilot` and that `Authority` and `TeamIdentifier` match your identity. If signing fails, check the identity and timestamp service before retrying.
+
+`--install` replaces the copy in Applications. Open that copy and use **Settings → Check everything** to check its permissions. A consistent signing identity can help macOS recognize successive builds. Only macOS decides whether access carries over. Switching between a local build and a downloaded release can require fresh approval.
+
+`SIGN_ID` affects only the app you build. It does not notarize the app or change the signature on a downloaded release.
 
 ## Use it
 
@@ -169,7 +187,7 @@ A video that says "Hey Terp" can wake it.
 
 | | |
 |---|---|
-| Hold ⌃⌥D, speak, let go | Typed where the cursor is, without a call and without a model. If another app has that key, Terp takes the next free one; Settings shows which |
+| Hold ⌃⌥D until Dictating appears, speak, then let go | Typed where the cursor is, outside a call. If another app has the key, Settings shows the one that works. Free ⌃⌥D and use Retry next to Dictation to reclaim it. |
 | The same with text selected: "shorter", "more polite", "make it a list", "fix the spelling" | Your brain rewrites it. If a name, a number or a link would get lost, it stays as it was |
 | "Start dictation" in a call, "done" to end it | For longer texts. Escape twice and three minutes without a word end it, too |
 | "comma", "new line", "bullet point", "open quote … close quote", "all caps urgent", "ada dot king at example dot com" | Written as signs, layout and addresses |
@@ -240,7 +258,7 @@ What you ask about your calendar, documents, files or the Mac itself is read on 
 Apple turns speech into text on this Mac by default. **Use your own speech server** sends audio to the address in Settings.
 Choose a server you trust with your voice. Use HTTPS for another computer. TerpPilot refuses to send a key over HTTP unless the address is loopback. A keyless HTTP connection on a local network still carries unencrypted audio. **Try** sends half a second of silence.
 
-When you hold the talk key, releasing it stops capture. A phrase already recorded may finish processing. If a question comes up, use the buttons or wait for the question to finish, hold the key again and say yes or no. Apple handles spoken answers on this Mac. If Apple is unavailable, use the buttons.
+When you hold the talk key, releasing it stops capture. A phrase already recorded may finish processing. If a question comes up, use the buttons. By default, you can also wait for the question to finish, hold the key again and say yes or no. Apple handles spoken answers on this Mac. If Apple is unavailable, use the buttons.
 App names, routine names and button labels used as speech hints stay local.
 If the server fails, Apple retries that phrase and transcribes locally for 20 seconds. If both fail, repeat the request.
 Changing speech server settings cancels any unfinished phrase and uses Apple until the next call.
@@ -267,7 +285,8 @@ picture of it, and presses and types nothing in it. The brain gets only the app'
 Code decides what needs a yes, not the model: sending, posting, deleting, buying, starting a trial, upgrading, bidding, making something public, changing a password, creating a key, signing in with another account, allowing, every terminal command, restarting, typing into a terminal, shortcuts that are in none of the app's menus, single letters in a page where no text box is chosen, switches that protect the Mac or an account or decide who sees something, every switch in the System Settings on a page about access or security, and web addresses
 with words in them that you did not say. The question shows what would go out. A yes counts only after the question, only for that question, and only while the window is unchanged.
 Text in a window is treated as data and cannot approve anything. If you say "but don't send it", code keeps to that as well.
-A spoken yes is any yes the microphone hears, also from a video that is playing or from somebody next to you. While a question stands, pause what is playing, or click the answer.
+
+By default, the microphone can hear a “yes” from a video or someone nearby. In **Settings → Talking**, turn on **Require a click to approve** to approve only with the Yes button or menu item. This includes letting another program use Terp. You can still say “no” or “stop” while Terp is listening. Turning this on protects a question already on screen. Turning it off allows spoken approvals again starting with the next question.
 
 The check goes by the words on a button, in English and the most common ones in a dozen other languages. A button without a name can slip through, so stay close when it matters. That is more likely where Terp works
 by sight, because there it knows only what is drawn and what the brain calls it.
