@@ -21,10 +21,12 @@ MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
 # Thinking three moves ahead is strategy. Playing one move in advance is a limit.
 STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
 ENDPOINT = r"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?" + NUMBER + r"\b|" + MOVE_COUNT + r")"
-NUMBERED_END = re.compile(r"\b(?:until|through|up to|only (?:at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
+NUMBERED_END = re.compile(r"\b(?:until|through|up to|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
 # "On your fifth move develop a knight" gives advice within the game.
 ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
-CARRY_OUT = re.compile(r"\b(?:and|then) stop(?: there)?[.!]?$|\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", re.I)
+HAND_BACK = re.compile(r"\b(?:and|then) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:take over|play (?:the )?rest)|hand (?:it|control) back)\b", re.I)
+TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade)(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only on " + ENDPOINT, re.I)
+CARRY_OUT = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", re.I)
 NOT_A_LIMIT = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:just |only )?" + ENDPOINT, re.I)
 ONE = re.compile(r"\b" + MOVE_COUNT + r"|"
                  r"\b(?:seconds?|minutes?|hours?|puzzles?|lessons?|"
@@ -250,8 +252,11 @@ def chess(goal, window, talk):
     # Remove analysis first ("look through three candidate moves"), then
     # honor stopping clauses even with words between the verb and move.
     # Only after that can "on your fifth move" be tactical advice.
-    scope = command if CARRY_OUT.search(command) else STRATEGY.sub(" ", command)
-    if NUMBERED_END.search(scope) or ONE.search(ON_MOVE.sub(" ", scope)):
+    if HAND_BACK.search(command):
+        return False
+    execute = CARRY_OUT.search(command)
+    scope = command if execute else TACTIC.sub(" ", STRATEGY.sub(" ", command))
+    if NUMBERED_END.search(scope) or ONE.search(scope if execute else ON_MOVE.sub(" ", scope)):
         return False
     where = " ".join((goal, getattr(window, "title", "") or "", getattr(window, "url", "") or "",
                       *(x for x in talk if x.startswith("user:"))))
