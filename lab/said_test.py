@@ -410,6 +410,12 @@ def say(s, said, k=None, page="social"):
         s.written(said)
     if hasattr(s, "ran") and not s.ran.wait(10):
         raise AssertionError(f"not all the steps of {said!r} came back")
+    # A local session watch starts in the worker, outside serve(). Count
+    # it only when the watch is live and the user got the matching result.
+    if s.standing and s.standing.local_alerts:
+        announced = any(m.get("t") == "result" and m.get("status") == "watching" for m in soak.seen)
+        check(f"watching locally without a planner: {said}", announced and not HEARD and not DID, (DID, soak.seen))
+        DID.append("watch sessions"); STEP.append(("watch", s.standing.kind))
     return list(DID), [h for h in HEARD if "said" in h.casefold() or "goal" in h.casefold()], [m for m in soak.seen if m["t"] in ("note", "result", "mode")]
 
 
