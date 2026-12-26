@@ -48,6 +48,15 @@ GAME_END = (
 OWNER_STOP = (
     r"i (?:say |tell you to |ask you to |tell you |hit |press )?[\"“‘']?(?:stop|quit|pause|enough)\b"
 )
+# "A turn" is per reply only in a direct game order with a recurring
+# trigger. Match the entire request so no permission or limit is lost.
+TURN_TRIGGER = r"(?:whenever|(?:each|every) time) (?:(?:the|my|your|our) opponent moves|it(?:'s| is) (?:my|your|our) turn)"
+TURN_ACTION = r"(?:take a turn|make a move)"
+RECURRING_TURN = re.compile(
+    r"(?:(?:can|could|would) you )?(?:please )?(?P<game>" + MATCH.pattern + r"(?: of chess| game)?(?: for me)?)"
+    r"(?:[.!?,;:] (?:and )?| and )(?:please )?"
+    rf"(?:{TURN_ACTION} {TURN_TRIGGER}|{TURN_TRIGGER},? {TURN_ACTION})"
+    rf"(?P<end> (?:until|till) (?:{OWNER_STOP}|{GAME_END}))?[.!?]?", re.I)
 # Only erase a condition attached to a specific tactical action.
 # The same words attached to "play" or "stop" must limit the task.
 TACTIC_CONDITION = re.compile(
@@ -450,8 +459,11 @@ class Watch:
 
 def chess(goal, window, talk):
     """A whole game, including 'win the game' after the owner named chess."""
+    command = order(goal)
+    if recurring := RECURRING_TURN.fullmatch(command):
+        command = recurring["game"] + (recurring["end"] or "")
     # "Say" in the owner's stop condition is not a request to dictate.
-    command = UNTIL.sub(" ", order(goal))
+    command = UNTIL.sub(" ", command)
     request = MATCH.search(command)
     if not request and (request := WIN_OR_DRAW.match(command)):
         if not re.fullmatch(r"(?: (?:this |the |a |our |my )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?[.!]?", command[request.end():].rstrip(), re.I):

@@ -356,6 +356,7 @@ class Turns(unittest.TestCase):
 
     def test_until_i_say_stop_is_not_dictation(self):
         for goal in ("Play a full game of chess and look for good moves", "Play a full game of chess and think a few moves ahead",
+                     "Play chess and take a turn whenever the opponent moves",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
                      "Play chess to the end", "Play chess until the game is over", "Play chess until I tell you to stop",
                      "Play a full game of chess and play the opening aggressively",
@@ -451,6 +452,30 @@ class Turns(unittest.TestCase):
                         "Play chess and look for two candidate moves every turn", "Play chess, on your fifth turn castle"):
             with self.subTest(request=request):
                 self.assertTrue(horizon.chess(request, None, []))
+
+    def test_a_turn_per_reply_is_not_a_one_turn_limit(self):
+        for goal in ("Play chess and take a turn whenever the opponent moves",
+                     "Play chess. Take a turn each time my opponent moves.",
+                     "Play chess and make a move whenever it is my turn.",
+                     "Play a full game of chess. Whenever the opponent moves, take a turn.",
+                     "Keep playing chess, and every time it's your turn, make a move.",
+                     "Play chess and take a turn whenever the opponent moves until checkmate.",
+                     "Play chess and take a turn whenever the opponent moves until I say stop."):
+            self.assertTrue(horizon.chess(goal, None, []), goal)
+
+    def test_a_recurring_turn_does_not_erase_other_limits_or_grant_permission(self):
+        for goal in ("Play chess and take a turn when the opponent moves.",
+                     "Play chess and make a move the next time it is my turn.",
+                     "Play chess. When the opponent moves, take a turn.",
+                     "Play chess and don't take a turn whenever the opponent moves.",
+                     "Play chess. Ask me first. Whenever the opponent moves, take a turn.",
+                     "Play chess and take a turn whenever the opponent moves, but ask before playing.",
+                     "Play chess and take a turn whenever the opponent moves until I return.",
+                     "Play chess and make a move whenever it is my turn, but stop after 3 turns.",
+                     "Play chess for two turns. Whenever the opponent moves, take a turn.",
+                     "Play chess and take a turn whenever I approve."):
+            self.assertFalse(horizon.chess(goal, None, []), goal)
+        self.assertFalse(horizon.chess("Whenever the opponent moves, take a turn.", Fake(title="Chess"), []))
 
     def test_a_fresh_move_cannot_verify_an_old_win_or_a_chat_message(self):
         for state in ("old", "active", "other"):
