@@ -796,6 +796,13 @@ def test_chess_one_game_must_verify_an_explicit_win_request(result, side, want):
     ("Play chess and win, then tell me if your opponent wanted to win or resign", "you resigned", False),
     ("Play chess to win or draw", "stalemate", True),
     ("Play chess to win or draw", "you lost", False),
+    ("Play chess with me and play to win.", "you lost", False),
+    ("Play chess with me and play to win.", "you won", True),
+    ("Play chess and win or draw. Open with e4.", "stalemate", True),
+    ("Play chess and win or draw. Explain your best move.", "stalemate", True),
+    ("Play chess and win or draw. Start with Nf3. Describe the final move.", "stalemate", True),
+    ("Play chess and win or draw. Open with e4, but don't draw.", "stalemate", False),
+    ("Play chess and win or draw. Explain your best move.", "you lost", False),
     ("Play chess and play to win", "you lost", False),
     ("Play chess and play to win", "stalemate", False),
     ("Play chess and play to win or draw", "stalemate", True),
@@ -873,6 +880,50 @@ def test_chess_separate_move_cells_without_a_turn_change(table):
         assert o.status == "done" and len(s.pressed) == len(b.asked) == 14
     else:
         assert o.status == "unproven" and len(s.pressed) <= 10
+
+
+@pytest.mark.parametrize("mode", ["mate", "plain", "stale", "changed", "missing", "private", "partial",
+                                  "distant", "conflict", "opposite", "stop", "unproven"])
+def test_chess_terminal_recap_never_reopens_the_game(mode):
+    s = chessboard()
+    s.swap(3, label="2. g4 Qh4#" if mode == "stale" else "2. g4")
+    s.rows.append(row(5, "button", "Rematch"))
+    result = "White won" if mode == "opposite" else "Black won by checkmate"
+
+    def moved(s, r):
+        s.swap(2, label=result)
+        s.swap(3, label="Move 2" if mode == "missing" else "2. g4 Qh4#", secret=mode == "private")
+        if mode == "distant":
+            s.swap(3, frame=Rect(900, 600, 90, 22))
+        if mode == "conflict":
+            s.rows.append(row(6, "text", "2... Qg5#", frame=s.row(3).frame))
+        s.partial = mode == "partial"
+
+    def wait(seconds):
+        if mode == "changed":
+            s.swap(3, label="2... Qg5#")
+        if mode == "stop":
+            p.halt()
+        p._check()
+
+    s.on_press = moved
+    p, b = make(s, [CLICK(1), CLICK(5), DONE(CHANGED, say="My best move was e4.")], CLICK(5), words=True)
+    p._settle, p._rest = lambda: None, wait
+    goal = "Win this chess game as White" if mode == "unproven" else "Play chess and stop when it ends"
+    o = p.run(goal + ("." if mode == "plain" else ". Explain your best move."))
+    assert s.pressed == [1] and len(b.asked) == 1 and len(b.answers) == 1
+    assert "e4" not in o.say and "Qg5" not in o.say
+    if mode in ("stop", "unproven"):
+        assert o.status == ("stopped" if mode == "stop" else "unproven")
+        assert "Qh4" not in o.say and "best" not in o.say
+    elif mode == "plain":
+        assert o.status == "done" and o.say == f"The board shows {result}."
+    else:
+        assert o.status == "done" and result in o.say
+        if mode == "mate":
+            assert "2...Qh4#" in o.say and "no legal escape" in o.say and "can't rank" in o.say
+        else:
+            assert "Qh4" not in o.say and "couldn't verify" in o.say
 
 
 def test_chess_follows_the_board_past_a_premature_ending():
@@ -1091,6 +1142,11 @@ def test_chess_moving_the_window_preserves_the_board():
                                   "Play chess and play the opening aggressively, then I’ll take it from here",
                                   "Play chess and give control back to me after opening",
                                   "Play chess and give control back to me after checkmate or after move ten",
+                                  "Play chess and stop after checkmate. Before then if you’re losing.",
+                                  "Play chess until checkmate, or when I get back. Explain your best move.",
+                                  "Play chess and stop at checkmate. Or once the bus arrives.",
+                                  "Play chess until the game ends. Earlier if the call starts.",
+                                  "Play chess until checkmate, or before my meeting.",
                                   "Play chess and stop after checkmate. Or sooner if you start losing.",
                                   "Play chess and give control back after checkmate. But earlier if my queen falls.",
                                   "Play chess and give control back to me after checkmate, or if Black takes my queen",
