@@ -78,6 +78,12 @@ def test_match():
     ok("nor is Export Do not export, or Not now Now", not hit("Export", (B, "Do not export")) and not hit("Not now", (B, "Now")) and hit("Export", (B, "Export as PDF")) and not hit("Удалить", (B, "Удалить все")))
     ok("two that could be it: neither", not hit("Save", (B, "Save"), (B, "Save")) and not hit("New letter", (B, "New letter A"), (B, "New letter B")))
     ok("a text with that name is no button", not hit("Save", ("Text", "Save")) and not hit("Save", ("Edit", "Save")))
+    from types import SimpleNamespace
+    step = lesson.parsed(json.dumps(lesson.written("Letter", shown_steps())))["steps"][4]
+    label, field, other = box(1, "Text", "Letter"), box(2, "Edit", ""), box(3, "Edit", "")
+    P.known, P.looked, P.sight = (None, {}), 1, SimpleNamespace(body=[label, field], tabs=[], extra=[], rows={2: field})
+    ok("the box beside Letter, now under it, although the label itself cannot be pressed", P.here_now(step) is field)
+    ok("two unnamed boxes under Letter: neither", P.match(step, [label, field, other]) is None)
 
 
 # ---- what a brain writes -----------------------------------------------------------
