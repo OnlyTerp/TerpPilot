@@ -26,7 +26,7 @@ from native import u, w
 from system import OBS, procs, program, rect, until
 
 APPS = {"zoom.exe": "Zoom", "ms-teams.exe": "Teams", "teams.exe": "Teams", "discord.exe": "Discord", "discordptb.exe": "Discord", "discordcanary.exe": "Discord", "slack.exe": "Slack"}
-OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
+OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "whatsapp.root.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
 WEB = {**{x: x[:-4].capitalize() for x in reflex.BROWSERS}, "msedge.exe": "Edge", "firefox.exe": "Firefox"}
 # the address of the page, and the title of its tab when another one is showing
 SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft\.(?:com|us)|live\.com|cloud\.microsoft)(?:[/:?#]|$)", r".*\bMicrosoft Teams$"),
@@ -490,7 +490,7 @@ class Meetings:
             a = page.client()
             for name, what in (("streamButton", "live"), ("recordButton", "recording")):
                 e = a.ElementFromHandle(h).FindFirst(4, a.CreatePropertyCondition(page.AUTO, OBS + name))
-                if e and (e.GetCurrentPropertyValue(page.TOGGLE) == 1 or re.match(r"Stop|Detener|Arr\u00eater|Parar|Interrompi|Ferma|.*beenden", e.CurrentName or "")):
+                if e and (e.GetCurrentPropertyValue(page.TOGGLE) == 1 or re.match(r"Stop|Detener|Arr\u00eater|Parar|Interromp(?:i|er)\b|Ferma|Termina\b|.*beenden", e.CurrentName or "")):
                     return what
 
     @staticmethod

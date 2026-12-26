@@ -60,6 +60,16 @@ def link(b):
     rows = g.evaluate("(()=>{const t='aW.%i'.repeat(80);const r=wrap(t,300);return [r.join('')===t,r.every(x=>wide(x,15)<=300),r.slice(0,-1).every((x,i)=>wide(x+r[i+1][0],15)>300),wrap('i',20),wrap('two words',300)]})()"); check("each line of it is as full as it can be, and nothing is left out", rows == [True, True, True, ["i"], ["two words"]], rows); g.close()
 
 
+def old_press(b):
+    """A question is answered elsewhere while the mouse is still down on Yes. The same button is now on a different card."""
+    g = opened(b); g.emulate_media(reduced_motion="reduce"); g.goto((UI / "capsule.html").as_uri() + "?preview&test")
+    g.evaluate("window.sentHere=[];ws={readyState:1,send:t=>sentHere.push(JSON.parse(t))};preview({t:'ready',voice:'none',learned:3});preview({t:'hold',of:'a',head:'Send A?'})")
+    g.wait_for_function("!tooSoon()"); r = g.locator("#yes").bounding_box(); x, y = r["x"] + 32, r["y"] + 20; g.mouse.move(x, y); g.mouse.down()
+    g.evaluate("preview({t:'held',gone:true});preview({t:'hold',of:'b',head:'Send B?'})"); g.wait_for_function("!tooSoon()"); g.mouse.move(x + 20, y); g.mouse.up()
+    answers = lambda: g.evaluate("sentHere.filter(m=>m.t==='answer').map(m=>m.yes)")
+    check("letting go on the next question is no answer to it", not answers(), answers()); g.mouse.click(x + 20, y); check("a new click answers it", answers() == [True], answers()); check("  and no error", not g.wrong, g.wrong); g.close()
+
+
 def again(b):
     """The real program behind the real page, and the line between them cut, as with every sleep of the PC."""
     import app, handover, teach, type_test
@@ -86,7 +96,7 @@ def again(b):
     check("no error in the page", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray, boxes, undo_time, link, again]
+PARTS = [tray, boxes, undo_time, link, old_press, again]
 
 if __name__ == "__main__":
     with sync_playwright() as play:

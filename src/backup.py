@@ -306,14 +306,12 @@ class Backup:
             raise Trouble("a backup goes by days of the week and a time, such as every day at 19:00")
         if not (at or days or on):
             return {}
-        m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", at or "19:00")
-        if not m:
+        out = dict(at=when.on_clock(at or "19:00"))
+        if not out["at"]:
             raise Trouble("it needs a time, such as 19:00")
-        out = dict(at=f"{int(m[1]):02}:{m[2]}")
         if days or not on:
-            named = when.SPANS.get(days, [days]) if isinstance(days, str) else days or when.SPANS["daily"]
-            out["days"] = sorted({d if isinstance(d, int) else next((n for n, x in enumerate(scheduler.DAYS) if x[:3].casefold() == str(d).casefold()[:3]), -1) for d in named})
-            if not all(0 <= d < 7 for d in out["days"]):
+            out["days"] = when.week(days or "daily")
+            if not out["days"]:
                 raise Trouble("it needs days of the week, such as mon")
             return out
         try:

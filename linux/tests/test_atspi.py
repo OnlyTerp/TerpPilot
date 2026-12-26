@@ -1,0 +1,593 @@
+"""terp/atspi.py on a made-up app: no desktop and no D-Bus is needed. The real windows are in lab/atspi_live.py."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from terp import atspi as S                                   # noqa: E402
+from terp.core import Rect, Trouble                           # noqa: E402
+
+ON = S.SHOWING | S.VISIBLE | S.ENABLED | S.SENSITIVE
+
+
+class Thing:
+    def __init__(self, role, name="", at=(0, 0, 100, 20), kids=(), states=ON, **more):
+        self.role, self.name, self.at, self.kids, self.states = role, name, at, list(kids), states
+        self.text, self.about, self.rel, self.attrs, self.acts, self.url, self.num, self.key, self.locked = (more.get(k) for k in ("text", "about", "rel", "attrs", "acts", "url", "num", "key", "locked"))
+        self.shown, self.chosen = more.get("shown"), more.get("chosen")
+        self.up, self.pressed = None, 0
+
+
+class Bus:
+    """Answers like an app would."""
+    def __init__(self, monkeypatch, *tops, kit="gtk", version="3.24", name="Shop"):
+        self.root = Thing(75, name, kids=tops)
+        self.kit, self.version, self.all, self.asked, self.dead = kit, version, {}, [], False
+        self.note(self.root, S.ROOT)
+        monkeypatch.setattr(S, "ask_all", self.ask)
+        monkeypatch.setattr(S, "_pid", lambda bus: 0)
+        monkeypatch.setattr(S, "_sly", lambda a, b: False)
+        monkeypatch.setattr(S.time, "sleep", lambda s: None)
+
+    def note(self, t, path=None):
+        t.acc = S.Acc(":1.9", path or f"/org/a11y/atspi/accessible/{len(self.all) + 1}")
+        self.all[t.acc] = t
+        for k in t.kids:
+            k.up = t
+            self.note(k)
+
+    def ask(self, asks, wait=1.0):
+        return [S.No("org.freedesktop.DBus.Error.NoReply") if self.dead else self.answer(*a) for a in asks]
+
+    def answer(self, a, iface, method, sig="", *args):
+        t, no = self.all.get(a), S.No("org.freedesktop.DBus.Error.UnknownMethod")
+        if t is None:
+            return no
+        self.asked.append((t, iface, method))
+        if iface == S.PROPS and method == "Get":
+            what = args[1]
+            return {"Name": t.name, "Description": t.about or "", "ChildCount": len(t.kids), "ToolkitName": self.kit, "Version": self.version, "Parent": t.up.acc if t.up else no,
+                    "CharacterCount": len(t.text) if t.text is not None else no, "CurrentValue": t.num if t.num is not None else no}.get(what, no)
+        if method == "GetState":
+            return [t.states & 0xffffffff, t.states >> 32]
+        if method == "GetRole":
+            return t.role
+        if method == "GetExtents":
+            return t.at
+        if method == "GetChildren":
+            return [k.acc for k in t.kids]
+        if method == "GetIndexInParent":
+            return t.up.kids.index(t) if t.up else -1
+        if method == "GetRelationSet":
+            return [(2, [t.rel.acc])] if t.rel else []
+        if method == "GetAttributes":
+            return t.attrs or {}
+        if method == "GetText" and self.kit == "Qt" and args[1] > len(t.text or ""):
+            return ""                                         # as Qt does it
+        if method == "GetStringAtOffset":
+            c = (t.shown if t.shown is not None else t.text or "")[args[0]:args[0] + 1]
+            return c, args[0], args[0] + len(c)
+        if method == "GetSelectedChild" and t.chosen:
+            return t.chosen.acc
+        if method == "SelectChild" and t.chosen:
+            t.chosen = t.kids[0].kids[args[0]]
+            for k in t.kids[0].kids:
+                k.states = S.SELECTED if k is t.chosen else 0
+            return True
+        if method == "GetText":
+            return t.text[args[0]:args[1] if args[1] >= 0 else None] if t.text is not None else no
+        if method == "SetTextContents" and t.text is not None and not t.locked:
+            t.text = args[0]
+            return True
+        if method == "GetActions":
+            return [(n, "", "") for n in t.acts] if t.acts else no
+        if method == "DoAction":
+            t.pressed += 1
+            if t.role == 7:
+                t.states ^= S.CHECKED
+            return True
+        if method == "GetKeyBinding":
+            return t.key or ""
+        if method == "GetURI":
+            return t.url or no
+        if method == "GetAttributeValue":
+            return t.url or no
+        return no
+
+
+def window(*kids, role=23, title="Order"):
+    return Thing(role, title, (0, 0, 800, 600), kids)
+
+
+def rows(s):
+    s.read()
+    return {r.label: r for r in s.rows}
+
+
+def test_rows(monkeypatch):
+    label = Thing(29, "Name")
+    box = Thing(61, "", text="Ann", rel=label, states=ON | S.EDITABLE | S.FOCUSABLE)
+    pw = Thing(40, "Password", text="hunter2", states=ON | S.EDITABLE)
+    hidden = Thing(43, "Hidden", states=S.VISIBLE)
+    grey = Thing(43, "Refund", acts=["Click"], states=S.SHOWING | S.VISIBLE)
+    combo = Thing(11, "Germany", rel=Thing(29, "Country"), kids=[Thing(33, "", kids=[Thing(35, "Germany", states=S.SELECTED), Thing(35, "France", states=0)], states=0)])
+    w = window(label, box, pw, hidden, grey, combo, combo.rel, Thing(43, "Pay", acts=["Click"]), Thing(7, "Gift", acts=["Click"]))
+    bus = Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    got = rows(s)
+    assert "Hidden" not in got and not got["Refund"].enabled
+    assert got["Password"].secret and "hunter2" not in repr(s.rows)
+    assert not any(t is pw and i == S.TEXT for t, i, _ in bus.asked)              # not even asked for
+    name = next(r for r in s.rows if r.holds_text and r.label == "Name")
+    assert name.value == "Ann" and s.whole(name) == "Ann"
+    popup = next(r for r in s.rows if r.kind == "popup")
+    assert (popup.label, popup.value, popup.options) == ("Country", "Germany", ("Germany", "France"))
+    ids = [r.id for r in s.rows]
+    s.read()
+    assert ids == [r.id for r in s.rows]
+    s.press(got["Pay"])
+    assert next(t for t in bus.all.values() if t.name == "Pay").pressed == 1
+    with pytest.raises(Trouble, match="greyed"):
+        s.press(got["Refund"])
+    with pytest.raises(Trouble, match="password"):
+        s.set(got["Password"], "x")
+    assert pw.text == "hunter2"
+    s.set(got["Gift"], "on")
+    s.set(got["Gift"], "on")
+    assert rows(s)["Gift"].selected is True
+
+
+def test_writing(monkeypatch):
+    box = Thing(61, "Name", text="", states=ON | S.EDITABLE | S.FOCUSABLE)
+    stuck = Thing(61, "Stuck", text="old", locked=True, states=ON | S.EDITABLE | S.FOCUSABLE)
+    w = window(box, stuck)
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    s.set(rows(s)["Name"], "Ann\nLee")
+    assert box.text == "Ann Lee"                              # Return in a box of one line could send the form
+    s.set(rows(s)["Name"], "Ü", add=True)
+    assert box.text == "Ann Lee Ü"
+    with pytest.raises(Trouble, match="no keys"):
+        s.set(rows(s)["Stuck"], "new")
+    with pytest.raises(Trouble):
+        s.key_press("ctrl+s")
+
+
+@pytest.mark.parametrize("outer, inner", [(S.HAS_POPUP, 0), (0, S.HAS_POPUP)])
+def test_gtk4_menu_button(monkeypatch, outer, inner):
+    """Only the button inside says that it has a menu, since GTK 4.22. Before, the one around it did."""
+    w = window(Thing(43, "Main Menu", states=ON | outer, kids=[Thing(62, "Main Menu", states=ON | inner, acts=["click"])]))
+    Bus(monkeypatch, w, version="4.22")
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    assert [b.act for b in s._openers] == [w.kids[0].kids[0].acc]
+
+
+def test_gtk4_hides_a_pin(monkeypatch):
+    """GTK 4 gives away the text of a box that shows dots."""
+    w = window(Thing(61, "PIN", text="4711", states=ON | S.EDITABLE), Thing(61, "Pinboard", text="hello", states=ON | S.EDITABLE))
+    Bus(monkeypatch, w, version="4.14")
+    s = S.AtspiScreen(w.acc)
+    got = rows(s)
+    assert got["PIN"].secret and "4711" not in repr(s.rows) and s.whole(got["PIN"]) == "" and got["Pinboard"].value == "hello"
+
+
+def test_gone_and_hanging(monkeypatch):
+    w = window(Thing(43, "Pay", acts=["Click"]))
+    bus = Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    pay = rows(s)["Pay"]
+    bus.dead = True
+    with pytest.raises(Trouble, match="does not answer"):
+        s.read()
+    assert s.rows == []
+    bus.dead, w.states = False, 0
+    with pytest.raises(Trouble, match="gone"):
+        s.read()
+    with pytest.raises(Trouble, match="gone"):
+        s.press(pay)                                          # nothing old may be pressed
+
+
+def test_private(monkeypatch):
+    page = Thing(95, "Bank", (0, 100, 800, 500), [Thing(116, "Balance 12", (10, 120, 100, 20))], url="https://www.chase.com/x")
+    w = window(page, title="Bank - Firefox")
+    bus = Bus(monkeypatch, w, kit="Gecko", name="Firefox")
+    s = S.AtspiScreen(w.acc)
+    assert "Balance 12" in rows(s) and s.is_browser and s.host == "chase.com" and s.url.endswith("/x")
+    shut = S.AtspiScreen(w.acc, is_private=lambda look: look.host == "chase.com")
+    bus.asked.clear()
+    with pytest.raises(Trouble, match="private"):
+        shut.read()
+    assert not any(t.name == "Balance 12" for t, *_ in bus.asked)               # nothing below the page was looked at
+    assert (shut.rows, shut.title, shut.url, shut.selection(), shut.focused()) == ([], S.PRIVATE, "", "", None)
+
+
+def test_page(monkeypatch):
+    text = Thing(73, "", (0, 100, 500, 20), [Thing(116, "Read the ", (0, 100, 50, 20)), Thing(88, "help", (50, 100, 50, 20), url="https://a.b/help", acts=["jump"])])
+    below = Thing(73, "Far below", (0, 5000, 500, 20))
+    page = Thing(95, "Page", (0, 100, 800, 500), [text, below], url="https://a.b/")
+    w = window(Thing(43, "Reload", (0, 0, 20, 20), acts=["press"]), page)
+    Bus(monkeypatch, w, kit="Chromium", name="Chromium")
+    s = S.AtspiScreen(w.acc, frame=Rect(100, 50, 800, 600))
+    got = rows(s)
+    assert got["help"].web and got["help"].url == "https://a.b/help" and not got["Reload"].web and "Far below" not in got
+    assert got["help"].frame == Rect(150, 150, 50, 20) and s.frame == Rect(100, 50, 800, 600)
+
+
+def test_mute_chromium_says_why(monkeypatch):
+    w = window(title="Page - Chromium")
+    Bus(monkeypatch, w, kit="Chromium", name="Chromium")
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    assert s.partial and "--force-renderer-accessibility" in s.hint
+
+
+def test_dialog(monkeypatch):
+    w = window(Thing(29, "Delete all orders?"), Thing(43, "Cancel", acts=["Click"]), role=16)
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    assert s.dialog == ["Delete all orders?"]
+
+
+def test_table_lines(monkeypatch):
+    cells = [Thing(56, t, (x, y, 50, 20)) for y in (0, 20) for x, t in ((0, f"Item {y}"), (50, f"{y}.50"))]
+    w = window(Thing(55, "", (0, 0, 100, 40), cells))
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    assert list(rows(s)) == ["Item 0 · 0.50", "Item 20 · 20.50"] and s.rows[0].frame == Rect(0, 0, 100, 20)
+
+
+def test_menu(monkeypatch):
+    def item(name, key="", **more):
+        return Thing(35, name, states=more.pop("states", S.ENABLED | S.SENSITIVE), acts=["Click"], key=key, **more)
+    save, undo = item("Save", "s;<Alt>f:s;<Primary>s"), item("Undo", states=0)
+    w = window(Thing(34, "", kids=[Thing(33, "File", kids=[save, Thing(33, "Export", kids=[item("PDF…")], states=0)]), Thing(33, "Edit", kids=[undo])]))
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    assert s.menu_commands() == [["File", "Save"], ["File", "Export", "PDF…"], ["Edit", "Undo"]]
+    assert s.shortcut(["File", "Save"]) == "ctrl+s" and s.command("Ctrl+S") == ["File", "Save"]
+    s.menu(["file", "save"])
+    assert save.pressed == 1
+    for path, words in ((["Edit", "Undo"], "greyed"), (["File", "Fly"], "no menu command")):
+        with pytest.raises(Trouble, match=words):
+            s.menu(path)
+
+
+@pytest.mark.parametrize("said, ours", [("s;<Alt>f:s;<Primary>s", "ctrl+s"), ("Ctrl+S", "ctrl+s"), ("S;;Ctrl+S", "ctrl+s"), ("E;;", ""), ("F5", "f5"), ("Alt+F", ""), ("Ctrl++", "ctrl++"), ("Shift+Ctrl+Z", "ctrl+shift+z"),
+                                        ("<Primary><Shift>Page_Up", "ctrl+shift+pageup"), ("", ""), ("p", "")])
+def test_shortcuts(said, ours):
+    assert S._keys(said) == ours
+
+
+def test_find(monkeypatch):
+    a, b, c = (S.Acc(":1.1", f"/{n}") for n in "abc")
+    monkeypatch.setattr(S, "windows", lambda wait=0: [(a, 5, "Editor", "one.txt - Editor", False), (b, 5, "Editor", "two.txt - Editor", True), (c, 9, "Mail", "Inbox", False)])
+    monkeypatch.setattr(S, "_relatives", lambda pid: set())
+    assert S.find(5, "one.txt — Editor") == a and S.find(5) == b and S.find(77, "Inbox") == c
+    assert S.find(77, "Something else") is None and S.find(0, "") is None
+
+
+def test_flags():
+    assert S.app_flags("/usr/bin/google-chrome-stable") == ["--force-renderer-accessibility"] and S.app_flags("/usr/bin/gedit") == []
+
+
+def test_gtk4_knows_dots_without_a_label(monkeypatch):
+    """The letter at a place comes as a dot there, while the text itself is given away. So the text is not even asked for."""
+    box = Thing(61, "", text="4711", shown="●●●●", attrs={"placeholder-text": "Door"}, states=ON | S.EDITABLE | S.FOCUSABLE)
+    dot, plain = Thing(61, "List", text="● one", states=ON | S.EDITABLE), Thing(61, "Name", text="Ann", states=ON | S.EDITABLE)
+    w = window(box, dot, plain)
+    bus = Bus(monkeypatch, w, version="4.14")
+    s = S.AtspiScreen(w.acc)
+    got = rows(s)
+    assert got["Door"].secret and not got["Door"].value and got["Name"].value == "Ann" and got["List"].value == "● one"
+    assert not any(t is box and m == "GetText" for t, _, m in bus.asked)
+    s._focus, box.states = box.acc, box.states | S.FOCUSED
+    s.rows, s._ids = [], {}                                   # it was not in the rows
+    assert s.focused().secret and not s.focused().value
+    with pytest.raises(Trouble, match="password"):
+        s._never_secret()
+
+
+def test_qt_text_is_read(monkeypatch):
+    """Qt gives nothing when more letters are asked for than there are."""
+    w = window(Thing(61, "Notes", text="Dear all", states=ON | S.EDITABLE | S.MULTI_LINE))
+    Bus(monkeypatch, w, kit="Qt", version="5.15")
+    assert rows(S.AtspiScreen(w.acc))["Notes"].value == "Dear all"
+
+
+def test_an_old_row_does_not_hide_a_popup(monkeypatch):
+    """The row still says Germany, but by now it is set to France."""
+    a, b = Thing(35, "Germany", states=S.SELECTED), Thing(35, "France", states=0)
+    combo = Thing(11, "", rel=Thing(29, "Country"), kids=[Thing(33, "", kids=[a, b], states=0)], chosen=a)
+    w = window(combo.rel, combo)
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    row = next(r for r in s.rows if r.kind == "popup")
+    assert row.value == "Germany"
+    combo.chosen, a.states, b.states = b, 0, S.SELECTED
+    s.set(row, "Germany")
+    assert combo.chosen is a
+
+
+class Keys:
+    """Keys that come before the list is open are lost, as on a busy PC."""
+    def __init__(self, bus, button, items, lost):
+        self.bus, self.button, self.items, self.lost, self.at, self.log = bus, button, items, lost, 0, []
+
+    def key(self, k):
+        self.log.append(k)
+        if self.lost and k == "down":
+            self.lost -= 1
+            return
+        self.at = dict(home=0, down=min(self.at + 1, len(self.items) - 1)).get(k, self.at)
+        for i, t in enumerate(self.items):
+            t.states = ON | (S.SELECTED | S.FOCUSED if i == self.at else 0)
+        if k == "enter":
+            self.button.kids[0].name = self.items[self.at].name
+
+
+@pytest.mark.parametrize("lost, ends", [(0, "Italy"), (2, "Italy"), (99, "Germany")])
+def test_gtk4_popup_is_looked_at_before_enter(monkeypatch, lost, ends):
+    items = [Thing(32, n, states=ON) for n in ("Germany", "France", "Spain", "Italy")]
+    button = Thing(62, "", kids=[Thing(29, "Germany")], acts=["click"])
+    combo = Thing(11, "", kids=[button, Thing(31, "", kids=items)], states=ON | S.EXPANDED)
+    w = window(combo)
+    w.states |= S.ACTIVE
+    bus = Bus(monkeypatch, w, version="4.14")
+    clock = iter(range(10 ** 6))
+    monkeypatch.setattr(S.time, "monotonic", lambda: next(clock) * .01)
+    keys = Keys(bus, button, items, lost)
+    s = S.AtspiScreen(w.acc, hands=keys)
+    s.read()
+    row = next(r for r in s.rows if r.kind == "popup")
+    if lost == 99:
+        with pytest.raises(Trouble, match="left it"):
+            s.set(row, "Italy")
+        assert "enter" not in keys.log
+    else:
+        s.set(row, "Italy")
+    assert s._shown(s._node(row)) == ends
+
+
+class Line:
+    made = []
+
+    def __init__(self, at):
+        self.at, self.sent = at, []
+        Line.made.append(self)
+
+    def send_message_with_reply(self, m, back, wait, require_main_loop):
+        self.sent.append((m.get_member(), m.get_path()))
+        return type("Late", (), {"block": lambda _: None})()
+
+    def close(self): pass
+
+
+def test_a_press_goes_on_a_line_of_its_own(monkeypatch):
+    """A GTK 3 program that waits in dialog.run() takes nothing more from the line that brought the press."""
+    import types
+    pytest.importorskip("_dbus_bindings")
+    import dbus.connection
+    asked, at = [], "unix:path=/tmp/x/socket,guid=1"
+    monkeypatch.setattr(S, "ask_all", lambda asks, wait=1.0: [asked.append(a[2]) or (at if a[2] == "GetApplicationBusAddress" else True) for a in asks])
+    monkeypatch.setattr(dbus, "connection", types.SimpleNamespace(Connection=Line))
+    Line.made.clear()
+    press = (S.Acc(":1.9", "/org/a11y/atspi/accessible/7"), S.ACT, "DoAction", "i", 0)
+    assert S.act_all([press], .05)[0].late and Line.made[0].sent == [("DoAction", press[0].path)] and "DoAction" not in asked
+    at = "unixexec:path=/bin/true"                            # an address must not start a program
+    assert S.act_all([press], .05) == [True] and len(Line.made) == 1 and asked[-1] == "DoAction"
+
+
+class Info:
+    def __init__(self, frame, **more):
+        self.frame = frame
+        vars(self).update(more)
+
+
+@pytest.mark.parametrize("info, top, want", [
+    (Info(Rect(30, 60, 1200, 900), scale=1.5), (0, 0, 800, 600), Rect(45, 120, 150, 30)),                                        # sway, Hyprland
+    (Info(Rect(30, 6, 1200, 954), surface=Rect(30, 60, 1200, 900), scale=1.5), (0, 0, 800, 600), Rect(45, 120, 150, 30)),       # KWin draws a title bar
+    (Info(Rect(30, 60, 1200, 900), scale=1.5, x11=True), (0, 0, 1200, 900), Rect(40, 100, 100, 20)),                             # an X11 program that counts pixels
+    (Info(Rect(30, 60, 1600, 1200), buffer=Rect(4, 34, 1652, 1252)), (0, 0, 800, 600), Rect(50, 140, 200, 40)),                  # GNOME, twice as large
+    (Info(Rect(30, 60, 1200, 900), scale=1.5), (0, 0, 852, 652), Rect(6, 81, 150, 30)),                                         # a shadow that belongs to the program
+])
+def test_places_on_a_scaled_screen(monkeypatch, info, top, want):
+    w = window(Thing(43, "Pay", (10, 40, 100, 20), acts=["Click"]))
+    w.at = top
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc, frame=lambda: info)
+    assert rows(s)["Pay"].frame == want and s.frame == info.frame
+
+
+def test_a_tab_never_leaves_the_box_that_is_written_in():
+    """Typed with real keys, "\t " would go to the next button and press it."""
+    from types import SimpleNamespace as N
+    from unittest.mock import MagicMock
+    from terp.atspi import AtspiScreen
+    from terp.core import Row
+    now, s = [""], MagicMock()
+    s._node.return_value = N(role=61, acc=("x", "y"), web=True, above=lambda: ())
+    s._role.return_value, s._state.return_value, s.whole.return_value = 61, 0, ""
+    s._text.side_effect = lambda n: now[0]
+    s._typed.side_effect = lambda t, lines=True: now.__setitem__(0, t)
+    s._soon.side_effect = lambda f, wait: f()
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr("terp.atspi.ask_all", lambda *a, **k: [None])
+        AtspiScreen.set(s, Row(1, "area", "Text", web=True), "a\t b")
+    assert s._typed.call_args[0][0] == "a     b"
+
+
+def test_one_that_hangs_does_not_silence_the_others(monkeypatch):
+    """On a real bus: the answer of the second was there all the time, while the first was waited for."""
+    import os
+    import shutil
+    import signal
+    import subprocess
+    import time
+    pytest.importorskip("dbus")
+    if not shutil.which("dbus-daemon"):
+        pytest.skip("no dbus-daemon")
+    serve = "import sys, dbus, dbus.bus, dbus.lowlevel as L\nfrom gi.repository import GLib\nfrom dbus.mainloop.glib import DBusGMainLoop\nDBusGMainLoop(set_as_default=True)\nc = dbus.bus.BusConnection(sys.argv[1])\n" \
+        "c.add_message_filter(lambda c, m: (c.send_message(L.MethodReturnMessage(m)), 0)[1] if m.get_type() == 1 else 1)\nprint(c.get_unique_name(), flush=True)\nGLib.MainLoop().run()"
+    bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--nopidfile", "--print-address=1"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    apps = []
+    try:
+        at = bus.stdout.readline().strip()
+        for _ in range(3):
+            apps.append(subprocess.Popen([sys.executable, "-c", serve, at], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True))
+        names = [p.stdout.readline().strip() for p in apps]
+        monkeypatch.setattr(S, "_where", lambda: at)
+        monkeypatch.setattr(S, "_lines", [])
+        os.kill(apps[0].pid, signal.SIGSTOP)
+        t = time.monotonic()
+        got = S.ask_all([(S.Acc(n, "/x"), "a.b", "Hello", "") for n in names for _ in range(50)], .4)
+        assert time.monotonic() - t < 1.2
+        assert all(isinstance(v, S.No) and v.late for v in got[:50]) and not any(isinstance(v, S.No) for v in got[50:])
+        for line in S._lines:
+            line.close()
+    finally:
+        for p in [*apps, bus]:
+            p.kill()
+            p.wait()
+
+
+def firefox(monkeypatch, *in_page, more=()):
+    """Firefox gives no text at all to whoever asks for more letters than there are."""
+    page = Thing(95, "Shop", (0, 40, 800, 500), in_page)
+    w = window(*more, page, title="Shop — Mozilla Firefox")
+    bus = Bus(monkeypatch, w, kit="Gecko", version="162.0", name="Firefox")
+    usual = bus.answer
+
+    def answer(a, iface, method, sig="", *args):
+        t = bus.all.get(a)
+        assert method not in ("GetActions", "GetKeyBinding")                    # Thunderbird 162 ends when it is asked this about a menu command
+        if t and method == "Get" and args[1] == "NActions":
+            return len(t.acts or ())
+        if t and method == "GetName" and iface == S.ACT:
+            return t.acts[args[0]] if t.acts else ""
+        if t and method == "GetText" and t.text is not None and args[1] > len(t.text):
+            return ""
+        return usual(a, iface, method, sig, *args)
+    bus.answer = answer
+    return S.AtspiScreen(w.acc), bus
+
+
+def test_firefox_page(monkeypatch):
+    link = Thing(88, "second page", (0, 50, 100, 20), acts=["jump"], states=ON | S.FOCUSABLE)
+    box = Thing(61, "Name", (0, 50, 100, 20), text="Ann", states=ON | S.EDITABLE | S.FOCUSABLE)
+    shown = Thing(61, "Password", (0, 50, 100, 20), text="hunter2", states=ON | S.EDITABLE | S.FOCUSABLE)
+    tick = Thing(7, "Gift", (0, 50, 100, 20), acts=["check"])
+    popup = Thing(11, "Country", (0, 50, 100, 20), rel=Thing(29, "Country Germany"), attrs={"valuetext": "Germany"}, acts=["open"])
+    day = Thing(12, "Day", (0, 50, 100, 20), text="Month/Year", states=ON | S.EDITABLE | S.MULTI_LINE, kids=[Thing(52, "Month", (0, 50, 100, 20), attrs={"valuetext": "05"}), Thing(52, "Year", (0, 50, 100, 20), attrs={"valuetext": "2031"})])
+    s, bus = firefox(monkeypatch, Thing(73, "", (0, 50, 100, 20), text=f"Read the {S.HOLE} first.", kids=[link]), Thing(54, "", (0, 50, 100, 20), text="Nothing sent"), box, shown, tick, popup, popup.rel, day)
+    s.read()
+    said = [r.label for r in s.rows if r.kind == "text"]
+    assert "Read the second page first." in said and "Nothing sent" in said
+    got = {(r.label, r.kind): r for r in s.rows}
+    assert got["Name", "field"].value == "Ann" and got["Country", "popup"].value == "Germany" and got["Day", "field"].value == "05/2031"
+    assert got["Password", "field"].secret and "hunter2" not in repr(s.rows)
+    s.press(got["second page", "link"])
+    s.set(got["Gift", "checkbox"], "on")
+    assert link.pressed == 1 and tick.pressed == 1
+
+
+def test_firefox_menu(monkeypatch):
+    new, off = Thing(35, "New Tab", acts=["click"]), Thing(35, "Share", acts=["click"], states=S.SHOWING | S.VISIBLE)
+    file = Thing(33, "File", acts=["click"], kids=[new, off], states=S.VISIBLE | S.SENSITIVE)
+    s, bus = firefox(monkeypatch, more=[Thing(64, "", kids=[Thing(34, "", kids=[file], states=S.VISIBLE)])])
+    s.menu(["File", "New Tab"])
+    assert file.pressed == 1 and new.pressed == 1
+    with pytest.raises(Trouble, match="greyed"):
+        s.menu(["File", "Share"])
+    with pytest.raises(Trouble, match="no menu command"):
+        s.menu(["File", "Nothing"])
+
+
+def test_spreadsheet(monkeypatch):
+    """A sheet has more than a thousand million cells. Only those in sight are asked for, and nobody looks through all of them for the cursor."""
+    cells = {(y, x): Thing(56, f"{'ABCDEF'[x]}{y + 1}", (x * 50, 100 + y * 20, 50, 20), text="") for y in range(10) for x in range(6)}
+    cells[1, 2].text = "Lamp"
+    table = Thing(55, "Sheet1", (0, 100, 300, 200), states=ON | S.EDITABLE | S.MANAGES)
+    w = window(table, title="Prices — LibreOffice Calc")
+    bus = Bus(monkeypatch, w, name="soffice")
+    for c in cells.values():
+        c.up = table
+        bus.note(c)
+    usual = bus.answer
+
+    def answer(a, iface, method, sig="", *args):
+        if bus.all.get(a) is table:
+            if method == "Get" and args[1] == "ChildCount":
+                return 2 ** 31 - 1
+            if method == "GetAccessibleAt":
+                return cells[args].acc
+            if method == "GetAccessibleAtPoint":
+                return cells[min(9, (args[1] - 100) // 20), min(5, args[0] // 50)].acc
+            assert method not in ("GetChildren", "GetMatches")
+        return usual(a, iface, method, sig, *args)
+    bus.answer = answer
+    s = S.AtspiScreen(w.acc)
+    s.bundle = "soffice.bin"
+    s.read()
+    got = {r.label: r for r in s.rows}
+    assert got["C2"].kind == "field" and got["C2"].value == "Lamp" and got["A1"].value == ""
+    assert "F9" not in got and len(got) < 40
+    s._focus = None
+    assert s._never_secret() is None and not any(m == "GetMatches" for _, _, m in bus.asked)
+    with pytest.raises(Trouble, match="real keys"):
+        s.set(got["A1"], "5")
+
+
+def test_a_program_that_terp_started_is_not_terp_itself(monkeypatch):
+    """Both run in Python then, and one is the parent of the other."""
+    import os
+    mine = S.Acc(":1.1", "/bar")
+    monkeypatch.setattr(S, "windows", lambda wait=.6: [(mine, os.getpid(), "TerpPilot", "TerpPilot marks", False)])
+    monkeypatch.setattr(S, "_relatives", lambda pid: {os.getpid()})
+    assert S.find(999, "Practice paint", "Python") is None and S.find(os.getpid(), "TerpPilot marks") == mine
+
+
+def test_a_form_that_is_still_changing(monkeypatch):
+    """After a press on another entry of a list the box shows the old choice for a moment. That it is the wanted one already means nothing yet."""
+    w, asked = window(Thing(7, "Gift wrap", acts=["click"])), []
+    Bus(monkeypatch, w)
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    row = next(r for r in s.rows if r.kind == "checkbox")
+    answers = iter([S.CHECKED | ON] * 2 + [ON] * 3)
+    monkeypatch.setattr(s, "_state", lambda a: next(answers, S.CHECKED | ON))
+    monkeypatch.setattr(s, "press", lambda r: asked.append(r.label))
+    s.set(row, "on")
+    assert asked == ["Gift wrap"]
+
+
+def test_one_paragraph_of_a_letter_is_not_all_of_it(monkeypatch):
+    """Ctrl+A in Writer or in a mail takes the whole letter. Setting one paragraph must leave the others."""
+    kids = [Thing(73, "", (0, 40 + 30 * i, 700, 20), text=t, locked=True, states=ON | S.EDITABLE | S.FOCUSABLE) for i, t in enumerate(("Dear Maya", "See you at 8"))]
+    page = Thing(95, "Letter", (0, 40, 800, 500), kids, states=ON | S.EDITABLE | S.FOCUSABLE, text=S.HOLE * 2)
+    s, bus = firefox(monkeypatch, more=[page])
+    keys = []
+
+    class Hands:
+        def key(self, combo): keys.append(combo)
+        def type(self, text): keys.append(text)
+    s.hands = Hands()
+    s.activate = lambda: None
+    s.read()
+    monkeypatch.setattr(s, "_ahead", lambda: True)
+    with pytest.raises(Trouble, match="just this part"):                    # this app does not let a part be selected: then nothing is typed
+        s.set(next(r for r in s.rows if r.value == "See you at 8"), "See you at 9")
+    assert keys == []
+
+
+def test_a_tab_is_never_a_key():
+    from unittest.mock import MagicMock
+    from terp.atspi import AtspiScreen
+    s = MagicMock(bundle="firefox")
+    s.stopped.return_value = False
+    AtspiScreen._typed(s, "hello\t and\t\t more")
+    assert "".join(c[0][0] for c in s.hands.type.call_args_list) == "hello  and   more" and not s.hands.key.called

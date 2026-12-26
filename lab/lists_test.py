@@ -157,6 +157,15 @@ def files():
         r = Room(shopping=was); [r.says(x) for x in says]; mid = r.k.items("shopping"); [r.k.lately(time.time() - 60) for _ in range(2)]; check(f"forget the last ten minutes: what he only changed in them is as it was: {says[-1]}", r.k.items("shopping") == then and (mid != then or len(says) > 1), (mid, r.k.items("shopping")))
 
 
+def places():
+    """The second one, and the fourth: by where they stand, all counted before anything goes."""
+    def after(text): r = Room(shopping="milk\r\n2 eggs\r\nbread\r\nbutter\r\nsecond toothbrush\r\nsalt\r\n"); s = r.step(text); s and r.says(text); return s and r.k.items("shopping")
+    all_ = ["milk", "2 eggs", "bread", "butter", "second toothbrush", "salt"]; but = lambda *n: [x for i, x in enumerate(all_, 1) if i not in n]
+    for text, w in {"take the second one off my shopping list": but(2), "take the second and the fourth one off my shopping list": but(2, 4), "take the first, the third and the last one off my shopping list": but(1, 3, 6), "take the sixth one off my shopping list": but(6), "take the second toothbrush off my shopping list": but(5)}.items(): got = after(text); check(text, got == w, got)
+    for text in ("take the ninth one off my shopping list", "take the second and the ninth one off my shopping list", "take number 3 off my shopping list", "take the second to last one off my shopping list", "take milk and the second one off my shopping list"): got = after(text); check(f"the brain looks at the list first: {text}", got is None, got)
+    r = Room(shopping="milk\r\nMilk\r\nsalt\r\n"); r.says("take milk off my shopping list"); check("the same thing on it twice: both go, and no question that nobody can answer", r.k.items("shopping") == ["salt"], r.r)
+
+
 def checked():
     """What the checker found: the wrong list, too much taken off, something gone that was not shown, a click that did nothing."""
     import veil
@@ -265,7 +274,7 @@ def panel():
     finally: tab.close(); chrome.stop(); H.close()
 
 
-ALL = dict(words=words_, real_talk=real_talk, files=files, checked=checked, brain=brain, app=app_)
+ALL = dict(words=words_, real_talk=real_talk, files=files, places=places, checked=checked, brain=brain, app=app_)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)

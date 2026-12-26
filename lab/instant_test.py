@@ -7,7 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
-import draw, effects, pilot, reflex, words
+import threading
+import byname, draw, effects, pilot, reflex, words
 good = bad = 0
 
 
@@ -223,6 +224,39 @@ for text, name in {"follow": "Follow", "can you subscribe": "Subscribe", "please
 for text in ("You can look at Chase again", "you should run my morning routine", "maybe remind me", "we can write that down"):
     check("the add-ons get every word: " + text, reflex.plain(text) == " ".join(words.clean(text)), reflex.plain(text))
 
+# ---- a part of it is not the whole, and some of it is not the opposite ----------------------------
+class Shop(Page):
+    url, tabs = "https://shop.example/", [tab(20, "Lamps - Shop", True), tab(22, "Home / X")]
+    body = [row(1, "Edit", "Search"), row(2, "Hyperlink", "New", "https://shop.example/new"), row(3, "Button", "Like"), row(4, "Button", "Save"), row(5, "Hyperlink", "Orders", "https://shop.example/orders")]
+for text in ("Volume up 10.", "turn the volume down 10", "turn volume up ten percent", "volume down 20"): check("ten more is not ten: " + text, len(at_once(text)) == 1 and at_once(text)[0] and at_once(text)[0][1].split()[1:] in (["louder"], ["quieter"]), at_once(text))
+for text, to in {"turn the volume up to 40": 40, "volume down to ten": 10, "volume up max": 100, "volume 25": 25, "turn the volume back to 30": 30}.items(): check("a volume he names: " + text, at_once(text) == [("pc", f"volume {to}")], at_once(text))
+for text in ("Open Discord, open Calculator.", "Can you open Discord, can you open the calculator?", "Click like, click save.", "Search for cats, search for dogs.", "Go to X, go to orders."):
+    check("two things are not only one of them: " + text, not any(at_once(text, Shop)), at_once(text, Shop))
+for text in ("Close Word. Save it first.", "Refresh the page. Copy the text before you do that."): check("what has to be done before is not left for later: " + text, len(reflex.parts(text)) == 1, reflex.parts(text))
+check("and the first one is only the first one", len(reflex.parts("Open Gmail. Open the first.")) == 2, reflex.parts("Open Gmail. Open the first."))
+for text, got in {"Open the, um, open Discord.": ("app", "discord"), "open Disc, open Discord": ("app", "discord"), "Click like, no, click save.": ("click", "Save"), "Can you open, uh, can you open Discord?": ("app", "discord"), "scroll down, scroll down": ("scroll", "down")}.items():
+    check("he only began again: " + text, at_once(text, Shop) == [got], at_once(text, Shop))
+for text in ("open a new tab", "Open new tab.", "go to a new tab"): check("a new tab is not the link called New: " + text, at_once(text, Shop) == [None], at_once(text, Shop))
+check("which is still pressed by its name", at_once("click new", Shop) == [("click", "New")] == at_once("go to new", Shop), at_once("go to new", Shop))
+for text in ("search my emails for the invoice", "search this document for total", "search Spotify for drake", "search for drake on Spotify", "search Google Drive for the report", "search for a job on LinkedIn", "search for Anna in my contacts",
+             "search downloads for the pdf", "search for cats on Google and YouTube", "search for shoes on Amazon under fifty dollars", "search for cats but not on YouTube", "search for headphones and buy the cheapest one", "search for spam and delete it", "search for cats in a new tab",
+             "Search for cats. Never mind.", "Search for cats. Actually, dogs.", "search for cats never mind", "Search for cats, no wait.", "Search for shoes. Copy the link first.", "Google cats. Close this tab first.", "Search for cats. Not yet.", "search again", "search for the same thing on YouTube", "Google Meet", "search for Anna in Discord", "search for cats in the other window", "search this site for lamps"):
+    check("not only the words for the box in front: " + text, not any(at_once(text, Shop)), at_once(text, Shop))
+for text, what in {"search for search engines": "search engines", "search for iced tea and lemonade": "iced tea and lemonade", "search for hotels in paris for two people": "hotels in paris for two people", "search YouTube for the best apps on my phone": "the best apps on my phone", "google pizza": "pizza", "search the web for cats": "cats", "search the web for news": "news", "search Google for photos from the moon": "photos from the moon",
+                   "search for lo-fi on YouTube": "lo fi", "search for the man in the window": "the man in the window", "search for food on the table": "food on the table", "search for songs in my head": "songs in my head", "search for to be or not": "to be or not", "search for tribes in Amazon rainforest": "tribes in amazon rainforest",
+                   "search for YouTube for kids": "youtube for kids", "look for Discord for Mac": "discord for mac", "search for everything but the girl": "everything but the girl", "search for Adam and the Ants": "adam and the ants", "search for job search sites": "job search sites", "Could you please search for word search puzzles": "word search puzzles", "search for the one who came first": "the one who came first"}.items():
+    got = at_once(text, Shop); check("and these are words to search for: " + text, got[0] and got[0][1].endswith("results for " + what), got)
+check("five minutes in is a place in the video, and not five minutes further", at_once("skip five minutes in") == [None] and at_once("skip five minutes") == [("pc", "ahead 300 seconds")], at_once("skip five minutes in"))
+
+class Tabs(Shop): tabs = [tab(20, "Lamps - Shop", True), tab(21, "A song - YouTube"), tab(22, "Pull requests - GitHub")]
+for text in ("Click like in the YouTube tab.", "go back in the GitHub tab", "refresh it in the other tab", "scroll down in the first tab", "search for cats in the YouTube tab"): check("nothing is done in the tab in front when he names another: " + text, at_once(text, Tabs) == [None], at_once(text, Tabs))
+for text, got in {"go back in the YouTube tab": ("page", "back"), "scroll down in that tab": ("scroll", "down"), "refresh the current tab": None}.items(): check("the one in front is this one: " + text, at_once(text) == [got], at_once(text))
+for text, got in {"Open Discord in my browser.": ("go", reflex.HOMES["discord"]), "open the Discord website": ("go", reflex.HOMES["discord"]), "open Calculator in Chrome": None, "open Discord": ("app", "discord"), "open Discord for me please": ("app", "discord")}.items(): check("in the browser is not the app: " + text, at_once(text) == [got], at_once(text))
+for text in ("turn it up at five", "turn the volume down at ten"): check("that can be a time: " + text, at_once(text) == [None], at_once(text))
+for text in ("keep scrolling in five minutes", "start scrolling at five", "keep scrolling when I say so", "start scrolling after this", "keep scrolling, never mind", "keep scrolling didn't work", "keep scrolling unless it's an ad", "start scrolling? No.", "keep scrolling until the comments"):
+    check("no page starts to move for this: " + text, not any(at_once(text)), at_once(text))
+for text in ("keep scrolling", "Can you continue scrolling, like continuously, until I say stop?", "keep scrolling until I say it's enough", "start scrolling slowly", "scroll slowly by itself", "keep scrolling to the bottom", "keep scrolling until you reach the end", "scroll slowly at a nice pace"):
+    check("and for this it does: " + text, at_once(text) == [("roll", "until you say stop")], at_once(text))
 # ---- stutters_and_restarts: "o-o-open the, uh, the YouTube tab" ----------------------------------------------------
 class Shelf(Page): body = [row(1, "Edit", "Search"), row(2, "Button", "Settings"), row(3, "Button", "Go"), row(4, "Button", "Like")]
 for text, same in {"o-o-open YouTube": "open YouTube", "Sc- scroll down": "scroll down", "p, p, pause it": "pause it", "R... r... refresh the page": "refresh the page", "scroll, uh, down a, um, bit": "scroll down a bit", "go to the, uh, the YouTube tab": "go to the YouTube tab",
@@ -300,7 +334,7 @@ for text, want in {"open a new tab": None, "go to the first tab": ("tab", strip[
     check("which tab: " + text, aimed(text, ["YouTube", "New"], strip) == want, aimed(text, ["YouTube", "New"], strip))
 two = ("Start page", "a - YouTube", "b - YouTube"); check("one of two is not closed by guessing, the one he is in is", aimed("close the YouTube tab", [], two) is None and aimed("close the YouTube tab", [], two[1:]) == ("close tab", two[1]))
 check("the page's own Code tab, not a tab with that word in its title", aimed("go to the code tab", ["Code"], ("Start page", "Claude Code docs")) == ("click", "Code"))
-t = time.perf_counter(); [f(x) for x in ("a" * 3000, "click " + "ab " * 1000, "th" * 1500) for f in (reflex.heard, reflex.written, reflex.plain)]; ms = 1000 * (time.perf_counter() - t); check("a very long name is no trouble", ms < 200, ms)
+t = time.perf_counter(); [f(x) for x in ("a" * 3000, "click " + "ab " * 1000, "th" * 1500) for f in (reflex.sound, reflex.written, reflex.plain)]; ms = 1000 * (time.perf_counter() - t); check("a very long name is no trouble", ms < 200, ms)
 
 # ---- what a yes was for ----------------------------------------------------------------------
 me = pilot.TerpPilot(None, None, lambda *a: False)
@@ -317,7 +351,7 @@ for before, now, alone, same in [("Theo", "Theo", False, True), ("Theo", "Priya"
 check("other words in the place of some are a swap, and what only came or was saved is not", effects.swapped("To: Priya\nNew mail", "To: Theo\nNew mail") and not effects.swapped("New mail", "Draft saved") and not effects.swapped("To: Priya", "To: Priya\n3 files"))
 
 
-def native(rows, title="Orders", labels=("Total 3",)): return Fake(rows={i: dict(enabled=True, selected=False, value=None, **r) for i, r in enumerate(rows)}, title=title, labels=list(labels))
+def native(rows, title="Orders", labels=("Total 3",)): return Fake(rows={i: dict(dict(enabled=True, selected=False, value=None), **r) for i, r in enumerate(rows)}, title=title, labels=list(labels))
 base = [dict(role="Edit", label="To"), dict(role="List", label="Orders"), dict(role="ListItem", label="Ada", parent_index=1), dict(role="Button", label="Delete")]
 more = lambda rows, **k: pilot.only_more(pilot.as_it_was(native(base)), pilot.as_it_was(native(rows, **k)))
 check("a normal window: a new line in the list is no reason to forget his yes", more(base[:3] + [dict(role="ListItem", label="Theo", parent_index=1)] + base[3:]))
@@ -325,4 +359,81 @@ check("a list that fills up is another list", not more(base[:3] + [dict(role="Li
 check("but a line that is gone, other words, another title, one that is selected or a filled box are", not any((more(base[:2] + base[3:]), more(base, labels=["Total 4"]), more(base, title="Mail"), more(base[:3] + [dict(role="Button", label="OK")] + base[3:]),
       pilot.only_more(pilot.as_it_was(native(base)), pilot.as_it_was(Fake(rows={**native(base).rows, 9: dict(role="ListItem", label="Theo", parent_index=1, selected=True, enabled=True, value=None)}, title="Orders", labels=["Total 3"]))),
       pilot.only_more(pilot.as_it_was(native(base)), pilot.as_it_was(Fake(rows={**native(base).rows, 0: dict(role="Edit", label="To", value="Bob", selected=False, enabled=True)}, title="Orders", labels=["Total 3"]))))))
+def table(*lines, extra=(), labels=("Total 3",)):
+    """Lines that all say the same, "Invoice", and are told apart by what stands in their cells. Each has a button of the same name."""
+    rows = [*extra, dict(role="List", label="Orders")]; top = len(rows) - 1
+    for who, much, on in lines:
+        n = len(rows); rows += [dict(role="DataItem", label="Invoice", selected=on, parent_index=top), dict(role="Button", label="Open", parent_index=n), dict(role="Edit", label="Name", value=who, parent_index=n), dict(role="Edit", label="Amount", value=much, parent_index=n)]
+    return native(rows + [dict(role="Button", label="Delete")], labels=labels)
+ana, bob, zoe = ("Ana", "10", True), ("Bob", "20", False), ("Zoe", "5", False); held = lambda now, was=table(ana, bob): pilot.only_more(pilot.as_it_was(was), pilot.as_it_was(now))
+off, on = lambda x: (*x[:2], False), lambda x: (*x[:2], True)
+check("nothing changed, or a line with nothing but its name came: his yes holds", held(table(ana, bob)) and more([*base[:2], dict(role="ListItem", label="Theo", parent_index=1), *base[2:]]))
+check("another line of the same name is selected: his yes was for the first", not held(table(off(ana), on(bob))))
+check("the same, and a clock went on or a line came", not held(table(off(ana), on(bob), labels=["Total 3", "10:41"])) and not held(native([dict(role="List", label="Mail"), *(dict(role="ListItem", label=x, selected=s, parent_index=0) for x, s in (("Theo", False), ("Ana", False), ("Theo", True)))]),
+      native([dict(role="List", label="Mail"), *(dict(role="ListItem", label=x, selected=s, parent_index=0) for x, s in (("Theo", True), ("Theo", False)))])))
+check("two amounts in a list changed places", not held(table(("Ana", "20", True), ("Bob", "10", False))))
+check("two words changed places", not held(table(ana, labels=["From", "Checking", "To", "Savings"]), table(ana, labels=["From", "Savings", "To", "Checking"])))
+check("a line that was there has one more cell", not more([*base[:3], dict(role="Text", label="Paid", parent_index=2), *base[3:]]))
+
+class Mails(pilot.Window):
+    """A window full of lines, more than the brain is told. The key is only noted."""
+    def __init__(self, count, on): super().__init__(self, 1, 1); self.did, self.on, self.count = [], on, count
+    def read(self):
+        self.rows = {i: dict(role="ListItem", label=f"Mail {i}", value="x" * 290, enabled=True, selected=i == self.on, parent_index=1000 + i // 50) for i in range(self.count)}
+        self.title, self.app, self.labels, self.options, self.snapshot, self.tree, self.old = "Mail", "mail.exe", [], {}, "s", "", False
+        self.text = "\n".join(r["label"] for r in self.rows.values()); return self
+    def call(self, tool, **a): self.did.append(tool); return dict(ok=True, ms=1, text="", data={})
+def deleted(count, on, then):
+    """He is asked about the line that is selected, and by the time of his yes another one is. Is the key pressed?"""
+    w = Mails(count, on).read(); L = pilot.TerpPilot(w, None, lambda what, about: setattr(w, "on", then) or True); L.steps, L.served, L.typed, L.prior, L.first, L.began, L.waited = [], 0, None, {}, None, 0, 0
+    try: L.act(dict(do="key", keys="delete", careful="Delete the mail"), w)
+    except pilot.Stop: pass
+    return bool(w.did)
+check("a key that he was asked about, and nothing else happened: it is pressed", deleted(9, 3, 3) and deleted(400, 300, 300))
+check("another line is selected by then: it is not", not deleted(9, 3, 4))
+check("nor when both stand so far down that the brain is not told of them", "Mail 300" not in Mails(400, 300).read().describe() and not deleted(400, 300, 301))
+
+class Scrolled(pilot.Window):
+    """A list of 150 with two buttons of one name beside it, scrolled by so much."""
+    def __init__(self): super().__init__(self, 1, 1); self.did, self.top, self.on, self.last = [], 0, 3, "x"
+    def read(self):
+        at = lambda x, y, w=300: dict(frame=dict(x=x, y=y, w=w, h=20), enabled=True)
+        rows = [dict(role="List", label="Mail", frame=dict(x=0, y=0, w=300, h=400)), dict(role="ScrollBar", label="Vertical", value=str(self.top), parent_index=0), *(dict(role="ListItem", label=f"Mail {i}", parent_index=0, selected=i == self.on, **at(0, 20 * i - self.top)) for i in range(149)),
+                dict(role="ListItem", label="Mail 149", value=self.last, parent_index=0, **at(0, 2980 - self.top)), dict(role="Button", label="Delete", **at(400, 0, 50)), dict(role="Button", label="Delete", **at(400, 50, 50))]
+        self.rows, self.title, self.app, self.labels, self.options, self.snapshot, self.tree, self.old = dict(enumerate(rows)), "Mail", "mail.exe", [], {}, "s", "", False
+        self.text = "\n".join(r["label"] for r in rows); return self
+    def call(self, tool, **a): self.did.append(tool); return dict(ok=True, ms=1, text="", data={})
+def meanwhile(step, **then):
+    """He is asked, and before his yes this happens. Is it done?"""
+    w = Scrolled().read(); L = pilot.TerpPilot(w, None, lambda *_: w.__dict__.update(then) or True); L.steps, L.served, L.typed, L.prior, L.first, L.began, L.waited = [], 0, None, {}, None, 0, 0
+    try: L.act(step, w)
+    except pilot.Stop: pass
+    return bool(w.did)
+for step in (dict(do="click", id=152), dict(do="key", keys="delete", careful="Delete the mail")):
+    check(f"he scrolls the list while he is asked, to look: his yes to the {step['do']} holds", meanwhile(step) and meanwhile(step, top=1000))
+    check("  but not if another line was selected as well, or one says something else", not meanwhile(step, top=1000, on=60) and not meanwhile(step, top=2700, last="y") and not meanwhile(step, last="y", top=400))
+
+# ---- a number the brain gave before the window was read again, and several controls have that name -----------------------------
+def aimed(was, now, id, name="Open"):
+    """Which number is pressed, or nothing."""
+    L = pilot.TerpPilot(None, None, lambda *a: False); w = Fake(rows=was.rows, at=dict(window_id=1), blind=False, old=False, tree="", url=""); L.names = byname.Names(w, 0); w.rows = now.rows
+    try: return L.still(dict(do="click", id=id), w, ("Button", name))["id"]
+    except pilot.Stop as e: return None
+three = table(ana, bob, zoe)                    # their buttons are 2, 6 and 10
+check("the window is as it was: the same number", aimed(three, table(ana, bob, zoe), 6) == 6)
+check("a line came above: the number moves along", aimed(table(ana, bob), three := table(zoe, ana, bob), 6) == 10 and aimed(table(ana, bob), three, 2) == 6, aimed(table(ana, bob), three, 6))
+check("a line above is gone", aimed(table(ana, bob, zoe), table(bob, zoe), 6) == 2)
+check("one went and one came, so there are as many as before", aimed(table(ana, bob, zoe), table(bob, zoe, ("Kim", "7", False)), 6) == 2)
+check("its own line is gone, and the next one stands in its place: not pressed", aimed(table(ana, bob, zoe), table(ana, zoe), 6) is None and aimed(table(ana, bob, zoe), table(ana, zoe, ("Kim", "7", False)), 6) is None)
+check("only the number beside it changed: still that one", aimed(table(ana, bob), table(ana, ("Bob", "21", False)), 6) == 6 and aimed(table(ana, bob), table(("Ana", "11", True), ("Bob", "20", False)), 6) == 6)
+kim = "Kim", "7", False
+check("its own line became another one, and all the others stayed: not pressed", aimed(table(ana, bob, zoe), table(ana, kim, zoe), 6) is None, aimed(table(ana, bob, zoe), table(ana, kim, zoe), 6))
+check("one line is left of several: only pressed if it is that one", aimed(table(ana, bob), table(ana), 6) is None and aimed(table(ana, bob), table(bob), 6) == 2 and aimed(table(ana, bob), table(bob), 2) is None, [aimed(table(ana, bob), table(x), n) for x, n in ((ana, 6), (bob, 6), (bob, 2))])
+check("the last line moved up, so its old number is none at all: still found", aimed(table(ana, bob, zoe), table(bob, zoe), 10) == 6)
+check("there was one line, and now there are two", aimed(table(bob), table(bob, kim), 2) == 2 and aimed(table(bob), table(kim, bob), 2) == 6 and aimed(table(bob), table(ana, kim), 2) is None, [aimed(table(bob), table(*x), 2) for x in ((bob, kim), (kim, bob), (ana, kim))])
+flat = lambda n, *more: native([*more, *[dict(role="Button", label="Open")] * n]); check("nothing tells them apart: the number holds as long as nothing came or went", aimed(flat(3), flat(3), 1) == 1 and aimed(flat(3), flat(2), 1) is None and aimed(flat(3), flat(3, dict(role="Button", label="New")), 1) is None)
+big = lambda n: table(*[(f"Name {i}", str(i), False) for i in range(n)]); one, two = big(100), big(101); t = time.perf_counter(); got = aimed(one, two, 6); ms = 1000 * (time.perf_counter() - t); check("a hundred of them take no time", got == 6 and ms < 200, (got, ms)); print(f"     {ms:.0f} ms to tell which of 100 it is")
+one, two = big(1200), big(1201); t = time.perf_counter(); got = aimed(one, two, 4798); ms = 1000 * (time.perf_counter() - t); check("nor do as many as a window can have", got == 4798 and ms < 500, (got, ms))
+round_ = native([dict(role="Group", label="A", parent_index=1), dict(role="Group", label="B", parent_index=0), dict(role="ListItem", label="C", parent_index=0)]); round_.sought, round_.cut = "", (0, 0, False); done = []
+threading.Thread(target=lambda: done.append((pilot.as_it_was(round_), pilot.knobs.crowd(round_))), daemon=True).start(); time.sleep(.3); check("two controls that say they stand in each other do not hold it up", done)
 print(f"{good}/{good + bad}", flush=True); sys.exit(bool(bad))

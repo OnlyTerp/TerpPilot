@@ -35,6 +35,7 @@ TITLE = re.compile(r"(?i)[ -]+(?:google (?:sheets|tabellen)|planilhas google|fog
 FILE = r"/(?:a/[\w.-]+/|u/\d+/)?(spreadsheets|document)/(?:u/\d+/)?d/(?!e/)[\w-]+(?=/(?:edit|view)\b)"
 SPAN = 30066, 30067                         # over how many rows and columns a cell goes
 PUT = re.compile(r"(?i)\W*(?:(?:(?:can|could) you|please|okay|ok|just)\W+)*(?:put|enter|type|write) (?P<v>-?[$€£]?-?\d(?:[\d.,]*\d)?%?) (?:in|into)(?: cell)? (?P<at>[a-z]{1,2} ?[1-9]\d{0,4})(?:,? please)?[.!?]?")
+WITH = r"-?[$\u20ac\u00a3]? ?(?:\d+|\d{1,3}(?:[.,]\d{3})+)%s\d{1,2}(?: ?[$\u20ac\u00a3%%])?"      # a number with a point in it, or with the comma that much of the world has there
 EMPTY = "\ufffc"                            # how the text of a page says that there is something without words, such as an empty cell
 SLOW = 8000                                 # cells that may be asked for one by one, half a millisecond each
 MOST = 2000                                 # cells that are typed into in one step
@@ -215,6 +216,7 @@ For a question about the text use page."""
 
     def __init__(self, host):
         self.lock = threading.RLock()
+        self.commas = set()                     # the files that write 8,5
         self.host, self.kept, self.last, self.loose = host, {}, "", None       # kept: what was read last in each window; loose: what was typed and not seen yet
         self.wrote = None, 0.0, {}              # the last cells that were filled in: in which sheet, when, what
         self.lags, self.of, self.ended = collections.deque(maxlen=8), None, 0.0          # how late the bar with the text was the last few times, in which sheet, and when the last tour through its cells ended
@@ -245,6 +247,18 @@ For a question about the text use page."""
         except (Stop, comtypes.COMError):
             pass
         raise Trouble(f"that {'sheet' if key[1] == 'spreadsheets' else 'document'} is not showing in the window you are in; go there first and look again")
+
+    def note(self, key, sheet):
+        """How are numbers written in this file? 8.5 is the eighth of May where they write 8,5. Only what its own cells show counts, and only when they agree. A sheet without such numbers says nothing about the file."""
+        texts = [x["text"] for x in sheet.cells.values()]
+        many = lambda mark: sum(bool(re.fullmatch(WITH % mark, x)) for x in texts)
+        if many(r"\."):
+            self.commas.discard(key[0])
+        elif many(",") > 1:
+            self.commas.add(key[0])
+
+    def local(self, key, value):
+        return value.replace(".", ",") if key and key[0] in self.commas and re.fullmatch(r"-?\d+\.\d+", value) else value
 
     # ---- the plain copy --------------------------------------------------------
     def aside(self, window, url, got, wait=12):
@@ -341,6 +355,7 @@ For a question about the text use page."""
                 if not grid or part and not grid.FindFirst(4, client().CreatePropertyCondition(page.AUTO, f"{part}R0")):       # it begins with the first sheet of the file
                     return None
                 found = Sheet(self, key, grid, side.doc)
+                self.note(key, found)
             now = time.perf_counter()
             if ready and not ready(found) and (end is None or now < end):
                 end, again = end or now + 8, again or now + 1
@@ -651,7 +666,7 @@ For a question about the text use page."""
             raise Trouble(f"that is more than the {MOST} cells I type into in one go")
         if any(r["hint"] == "docs-access-level-indicator" for r in window.body):
             raise Trouble("this sheet is only there to be read")
-        now = dict(was)
+        now, key = dict(was), self.fits(window)
 
         def one(on, at, slow):
             seen = self.shows(on, now[at])
@@ -663,7 +678,7 @@ For a question about the text use page."""
             try:
                 if not want[at]:
                     self.hit(window, on, "delete", on["cells"])
-                for n, line in enumerate(raw(want[at]).split("\n") if want[at] else ()):
+                for n, line in enumerate(raw(self.local(key, want[at])).split("\n") if want[at] else ()):
                     if n:
                         self.hit(window, on, "alt+enter", on["cells"])
                     self.type(window, on, line, on["cells"])
@@ -785,7 +800,8 @@ For a question about the text use page."""
             return f"The formula is in {named(cells[0])}. I could not read what comes out of it: {e}."
         bad = next((c for c in cells if re.fullmatch(r"#\S{2,}[!?]|#N/\w", t.text(*c))), None)
         if bad:
-            raise Trouble(f"the formula in {named(bad)} gives {t.text(*bad)}")
+            how = ". This sheet writes 8,5 for 8.5, so its formulas want ; between their parts, as in =IF(A1>8,5;1;2)" * bool((key := self.fits(window)) and key[0] in self.commas)
+            raise Trouble(f"the formula in {named(bad)} gives {t.text(*bad)}{how}")
         if not all(t.text(*c) for c in cells):
             return f"The formula is in {named(cells[0])}, but it shows no result yet."
         return ", ".join(f"{named(c)} is now {t.text(*c)}" for c in cells[:3]) + (f", and {len(cells) - 3} more formulas work" if len(cells) > 3 else "") + "."
