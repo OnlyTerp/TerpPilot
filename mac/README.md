@@ -86,8 +86,9 @@ You rarely need the window. A small bubble floats over whatever you are doing. D
 You need a Mac with Apple silicon and **macOS 26** or later. Use the disk image below for a normal installation. Xcode is only needed to [build it yourself](#build-it-yourself).
 
 1. Download the DMG from [TerpPilot for Mac 0.1.1](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.1.1), open it and drag TerpPilot to Applications.
-2. Open TerpPilot. macOS blocks it the first time, because the app is not notarized by Apple.
-3. Go to **System Settings → Privacy & Security**, scroll down to TerpPilot and click **Open Anyway**.
+2. Open TerpPilot from Applications. The 0.1.1 download is not notarized by Apple. If macOS blocks it, see [Problems and answers](docs/PROBLEMS.md#setting-it-up).
+
+You don't need a signing certificate to download the app. The signing option below applies only when you compile your own copy.
 
 The first start walks you through three things:
 
@@ -101,7 +102,7 @@ To try the selected [brain](#choose-the-brain), open a short sample document wit
 
 ### Build it yourself
 
-This needs **Xcode 26** or later.
+This needs **Xcode 26** or later. Quit TerpPilot first. `--install` replaces the copy in Applications, including one installed from a disk image. If you plan to rebuild often and already have a Developer ID Application identity, see [Signing local rebuilds](docs/MANUAL.md#signing-local-rebuilds) before installing.
 
 ```bash
 git clone https://github.com/OnlyTerp/TerpPilot.git
@@ -110,8 +111,7 @@ cd TerpPilot/mac
 open /Applications/TerpPilot.app
 ```
 
-**After you install a new version or build it again,** macOS sees a new app and drops the permissions. Quit Terp, open it, press **Allow** and switch it on in the list once more. Terp removes its old entry by itself. If it still shows
-**Allow**, remove TerpPilot from the list with the minus button and add it again. Signing with your own certificate avoids all this; see the [manual](docs/MANUAL.md#start).
+By default the script signs the app ad hoc. A changed build can make macOS ask for Accessibility access again. Check the running copy in **Settings → Check everything**.
 
 ## What you can say
 
@@ -236,7 +236,7 @@ One thing to know: a model of your own, in your own network and without a key, g
 
 - Everyday commands work in English, German, Spanish, French, Portuguese and Italian. With German selected, the main listening controls and common approval prompts use German too. Text from a window, including button labels, stays in its original language. Most settings and some responses are still in English.
 - Apps that draw everything themselves, such as many games, need pictures switched on and a brain that can see them.
-- The app is not notarized, so macOS blocks a downloaded copy until you click [Open Anyway](#install).
+- Gatekeeper may block the [0.1.1 download](#install) because it is not notarized.
 - Timers, alarms and plans work only while the Mac is awake and Terp is open.
 
 ## Work on it

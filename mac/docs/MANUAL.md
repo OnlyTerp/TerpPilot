@@ -14,7 +14,7 @@ This is a first version. Read [what was tested](#what-was-tested) before you rel
 
 ## Start
 
-You need macOS 26 or later, a Mac with Apple silicon, and Xcode 26 or later to build it.
+You need macOS 26 or later and a Mac with Apple silicon. For the [official download](../README.md#install), skip the build commands. You only need Xcode 26 or later to build from source. If you already sign your builds, use the [same signing identity](#signing-local-rebuilds) again.
 
 ```bash
 cd mac
@@ -46,9 +46,23 @@ macOS has renamed the first one twice. Terp shows the name that your Mac uses, a
 **From macOS 27.3 on** nothing asks you, and TerpPilot is not in the list by itself. Press the plus button, pick TerpPilot, then choose **Override System Protections** for every app, or **Choose Apps** for the ones you
 pick. With chosen apps Terp works in those only, and says so when you ask for something in another one.
 
-**If you build it again,** macOS sees a new app and drops the Accessibility permission. Quit Terp, open it again, press **Allow** and switch it on
-in the list once more; Terp removes its old entry by itself. This does not happen when you sign with your own certificate: `SIGN_ID="Developer ID Application: ..." ./build.sh`. The app is not notarized, so on another
-Mac Gatekeeper blocks it until you do that.
+### Signing local rebuilds
+
+Without `SIGN_ID`, `build.sh` uses an ad hoc signature. When the code changes, macOS can treat the next build as a different app and ask for Accessibility access again. Keeping the same app name and path alone may not preserve access.
+
+If you already have a **Developer ID Application** signing identity and its private key in your keychain, use the same identity on every build. In Terminal, run `security find-identity -v -p codesigning` to see available identities. Replace the example below with the exact name from your Mac. Quit TerpPilot and run these commands from the repository's `mac` directory.
+
+```bash
+SIGN_ID="Developer ID Application: Example Name (TEAMID)" ./build.sh --install
+codesign --verify --strict /Applications/TerpPilot.app
+codesign -dv --verbose=4 /Applications/TerpPilot.app
+```
+
+The script requests a timestamp, which needs network access. The assignment above applies to that invocation only. Repeat it when updating. Check that `Identifier` is `com.onlyterp.TerpPilot` and that `Authority` and `TeamIdentifier` match your identity. If signing fails, check the identity and timestamp service before retrying.
+
+`--install` replaces the copy in Applications. Open that copy and use **Settings → Check everything** to check its permissions. A consistent signing identity can help macOS recognize successive builds. Only macOS decides whether access carries over. Switching between a local build and a downloaded release can require fresh approval.
+
+`SIGN_ID` affects only the app you build. It does not notarize the app or change the signature on a downloaded release.
 
 ## Use it
 
