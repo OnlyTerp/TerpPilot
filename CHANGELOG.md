@@ -107,6 +107,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Put this there" also takes a drawing to your other screen, a lesson finds a box by the plain words beside it, and a broken line in the log of the last call no longer keeps the next one from opening.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.
+- Uninstalling, repairs and downloads: of two programs with one name it takes the one you chose, a repair that you stop does not begin, and a download that is still being written is not called done.
 - On a busy PC the second half of a sentence could be put aside and never come back.
 - "Hello? Are you still on it?" while it works is answered at once with how far it is. It was taken for a new request before, and waited in line.
 - A message in quotes stays one message, in all six languages: the end of "Message Sam «I'm ready, then open Spotify»" is no order. "Thanks" at the end of a message stays in it as well.

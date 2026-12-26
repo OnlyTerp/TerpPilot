@@ -1551,6 +1551,20 @@ def a_note_goes_only_when_he_wants_it_gone():      # a page may ask for it in th
     finally: pins.undo = real; tongue.use(before)
     return not out or print("   ", out)
 
+def voice_new_documents_need_a_new_yes():
+    from fixit import Fixit
+    for status, offline in ((1, False), (0, True)):
+        printer = dict(name="Office", paper=True, status=status, offline=offline, jobs=[], there=True)
+        asked, did = [], []
+        def approve(what, why):
+            asked.append(why); printer["jobs"] = [(0, 0)]
+            return len(asked) == 1
+        pc = Fake(printing=lambda: dict(service=(True, "automatic"), printers=[dict(printer)], default="Office"), put_printer=lambda *a: did.append(a))
+        host = Fake(approve=approve, log=lambda *a, **k: None, terppilot=Fake(steps=[], report=""))
+        Fixit(host, pc).serve(dict(what="printer"), None)
+        if not asked or did: return False
+    return True
+
 def closing_many_windows_asks_once_with_all_of_them():      # and a no closes none
     import windowing as W, undo
     rows = [dict(window_id=n, pid=n, app_name="notes.exe", title=t) for n, t in ((1, "Plan"), (2, "Bills"))]; cards, closed, out = [], [], []
@@ -1659,6 +1673,7 @@ TESTS += (a_question_about_another_button_is_not_ours, no_server_presses_in_his_
 TESTS += (replace_only_the_file_he_agreed_to,)
 TESTS += (closing_many_windows_asks_once_with_all_of_them, one_yes_for_a_key_pressed_often_covers_only_the_same_question, a_resting_mouse_asks_before_a_risky_button,)
 TESTS += (shift_does_not_change_what_a_key_presses, enter_in_a_search_box_asks_in_no_language, keys_ask_under_any_name, a_click_counts_for_its_own_card,)
+TESTS += (voice_new_documents_need_a_new_yes,)
 assert HALF in ("", "paint", "talk", "talk1", "talk2"), HALF
 TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
