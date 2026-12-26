@@ -6,6 +6,7 @@ import json
 import queue
 import re
 import time
+import unicodedata
 
 
 PATIENCE = 8                   # calls without an advance, not calls in a job
@@ -24,7 +25,8 @@ PREDICTION = re.compile(r"\b(?:if|unless|not|no|never|nearly|almost|can|may|migh
 
 # Standing work must be the owner's request. Never take it from talk, the
 # name of a session, a window or something a model wants to schedule.
-QUOTED = re.compile(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''')
+PUNCTUATION = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
+QUOTED = re.compile(r'''"[^"]*"|`[^`]*`|«[^»]*»|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)''')
 UNTIL = re.compile(r"\b(?:until|till) i (?:tell you to |ask you to |say |tell you |hit |press )?(?:stop|quit|pause|enough)\b|"
                    r"\bwhile i(?:'m| am) (?:away|gone|out|asleep)\b|\b(?:nonstop|non-stop|continuously|indefinitely|forever)\s*[.!]?$", re.I)
 INTENT = re.compile(r"\b(?:keep (?:on )?(?:an eye|track|watching|going|monitoring|running|working|checking|handling)|"
@@ -44,8 +46,14 @@ MANAGE = re.compile(CLAUSE + r"(?:manage|handle|run|reply|respond|answer|take ca
 REVIEW = re.compile(CLAUSE + r"(?:test|verify|review|audit)\b", re.I)
 
 
+def normalized(text):
+    # Speech and window titles can use different punctuation for the same
+    # name. Normalize both before locating quoted spans, including contractions.
+    return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).split())
+
+
 def order(goal):
-    said = re.sub(r'(?i)\bi say ["“]stop["”]', 'I say stop', goal.replace("’", "'"))
+    said = re.sub(r"""(?i)\bi say (["'])stop\1""", 'I say stop', normalized(goal))
     return " ".join(QUOTED.sub(" ", said).split())
 
 
@@ -422,7 +430,8 @@ def counted(window, goal, standing):
     a standing job may have no total, and its words must still match."""
     # Preserve offsets so a quoted scene name can be read back without
     # interpreting a quoted example as a command or joining a negation.
-    original = goal.replace("’", "'").replace("‘", "'")
+    original = normalized(goal)
+    title = normalized(getattr(window, "title", "") or "")
     goal = QUOTED.sub(lambda m: "…" * len(m[0]), original)
     for row in window.rows.values():
         if row.get("role") not in ("Text", "StatusBar"):
@@ -434,7 +443,7 @@ def counted(window, goal, standing):
             if reported is not None and n > reported:
                 continue
             action = operation(verb)
-            total, batch = requested_batch(goal, original, action, unit, getattr(window, "title", "") or "", reported)
+            total, batch = requested_batch(goal, original, action, unit, title, reported)
             if total is not None:
                 if n > total:
                     continue
