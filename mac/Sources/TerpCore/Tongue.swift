@@ -447,6 +447,9 @@ private enum Mandarin {
     private static let simple = Rule(#"[\p{Han}0-9]+"#)
     private static let app = Rule(#"(?:打开|启动) *([A-Za-z][A-Za-z0-9+.-]*(?: [A-Za-z0-9+.-]+){0,3})"#)
     private static let search = Rule(#"(?:在 *(Google|YouTube|GitHub|Reddit|Wikipedia) *)?(?:搜索一下|搜索|搜一下|搜一搜) *(.+)"#, .caseInsensitive)
+    private static let afterSearch = Rule(#"[，,；;] *(?:然后|接着|再) *"#)
+    private static let quotation = Rule(#"["“”‘’「」『』《》]"#)
+    private static let symbols = Rule(#"[+#@$%&/\\*=<>]"#)
     static let pick = Rule(#"(?:点击|选择)?(?:编号|数字|第)?([零一二三四五六七八九十百两0-9]+)(?:号|个)?"#)
     static let refusal = Rule(#"(?:^|[，,。!！ ])(?:不行|不要|不确认|不同意|先别|别|等一下|等等|算了|拒绝|(?:不|取消|停止)(?:$|[，,。！! ]))"#)
 
@@ -461,10 +464,27 @@ private enum Mandarin {
     static func pieces(_ text: String, command: (String) -> String?) -> [Lingo.Piece] {
         let original = [Lingo.Piece(text: text, known: false)]
         let raw = prefix.replace(called.replace(statement(text), ""), "")
-        if let m = search.full(raw), let query = m[2], !query.trimmed.isEmpty {
+        if let m = search.full(raw), var query = m[2], !query.trimmed.isEmpty {
             let site = m[1].map { " " + $0.lowercased() } ?? ""
-            return [Lingo.Piece(text: "search\(site) for \(query)", known: true)]
+            // A bare 然后 can be part of the title. Only a marked pause and
+            // a complete, separate command can end an unquoted query.
+            var next: [Lingo.Piece] = []
+            if !quotation.has(query), let boundary = afterSearch.find(query) {
+                let words = String(query[..<boundary.range.lowerBound]).trimmed
+                let tail = String(query[boundary.range.upperBound...])
+                if !words.isEmpty, let commands = actions(tail, command: command) {
+                    query = words
+                    next = commands
+                }
+            }
+            // Reflexes.hunting takes quoted text exactly. Otherwise punctuation
+            // significant to a search (for example the pluses in C++) is lost.
+            if symbols.has(query), !quotation.has(query) { query = "“" + query + "”" }
+            return [Lingo.Piece(text: "search\(site) for \(query)", known: true)] + next
         }
+        return actions(raw, command: command) ?? original
+    }
+    private static func actions(_ raw: String, command: (String) -> String?) -> [Lingo.Piece]? {
         var out: [Lingo.Piece] = []
         for part in join.split(gaps.replace(raw, "")) {
             let s = prefix.replace(part, "")
@@ -472,7 +492,7 @@ private enum Mandarin {
                 out.append(.init(text: "open " + name, known: true))
             } else if simple.full(s) != nil, let done = command(s) {
                 out.append(.init(text: done, known: true))
-            } else { return original }
+            } else { return nil }
         }
         return out
     }
@@ -487,14 +507,24 @@ private enum Mandarin {
         return forbidden.filter { $0.1.has(compact) }.map { ". Don't \($0.0) it" }.joined()
     }
 
-    private static let signs: [(Rule, String)] = [
+    // 换行 also names word wrap. Format only a standalone instruction, a
+    // paused one, or an explicit sequence such as 第一行换行第二行.
+    private static let layout: [(Rule, String)] = [
         (TongueTable.zh.paragraph, "\n\n"), (TongueTable.zh.line, "\n"),
+    ].map { words, mark in
+        let token = "(?:" + words.joined(separator: "|") + ")"
+        let separate = "(?:^|[ ，,]+)" + token + "(?:[ ，,]+|[。.!！？?]?$)"
+        let numbered = "(?<=[行段])" + token + "(?=第[零一二三四五六七八九十百0-9]+[行段])"
+        return (Rule(separate + "|" + numbered), mark)
+    }
+    private static let signs: [(Rule, String)] = [
         (["逗号"], "，"), (["句号"], "。"), (["感叹号", "叹号"], "！"), (["问号"], "？"),
         (["顿号"], "、"), (["冒号"], "："), (["分号"], "；"),
     ].map { (Rule("[ ，,]*(?<![的别不])(?<!不要)(?:" + $0.0.joined(separator: "|") + ")(?![符键是的怎么])[ ，,]*(?:[。.!！？?]$)?"), $0.1) }
     static func dictated(_ text: String) -> String {
         let t = text.trimmingCharacters(in: .whitespaces)
-        return signs.reduce(t) { $1.0.replace($0, $1.1) }
+        let lines = layout.reduce(t) { $1.0.replace($0, $1.1) }
+        return signs.reduce(lines) { $1.0.replace($0, $1.1) }
     }
 }
 

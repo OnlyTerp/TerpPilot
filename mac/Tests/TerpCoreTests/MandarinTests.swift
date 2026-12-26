@@ -46,8 +46,42 @@ import Testing
         }
     }
 
+    @Test func symbolicSearchUsesTheExactLocalQuery() async {
+        let spoken = "在 YouTube 搜索 C++ 入门"
+        guard case .search(nil, let query, let address)? = reflex(t.command(spoken)) else {
+            Issue.record("Expected a local YouTube search"); return
+        }
+        #expect(query == "C++ 入门")
+        let expected = "https://www.youtube.com/results?search_query=C%2B%2B+" + Reflexes.query("入门")
+        #expect(address == expected)
+        let d = Desk(Fake(form)), (p, b) = pilot(d, [])
+        p.tongue = t
+        let result = await p.run(spoken)
+        #expect(result?.status == .done && d.did == ["go " + expected] && b.asked.isEmpty)
+    }
+
+    @Test func onlyASeparateCommandEndsASearch() async {
+        let spoken = "在 YouTube 搜索猫咪，然后打开计算器"
+        #expect(t.parts(spoken) == ["search youtube for 猫咪", "open calculator"])
+        let d = Desk(Fake(form)), (p, b) = pilot(d, [])
+        p.tongue = t
+        let partial = await p.run(spoken, quick: true)
+        #expect(partial == nil && d.did.isEmpty)
+        let result = await p.run(spoken)
+        let search = "go https://www.youtube.com/results?search_query=" + Reflexes.query("猫咪")
+        #expect(result?.status == .done && d.did == [search, "open calculator"] && b.asked.isEmpty)
+
+        let literal = "在 YouTube 搜索“猫咪，然后打开计算器”"
+        #expect(t.parts(literal).count == 1)
+        guard case .search(_, let query, _)? = reflex(t.command(literal)) else {
+            Issue.record("Expected a single literal search"); return
+        }
+        #expect(query == "猫咪，然后打开计算器")
+        #expect(t.parts("搜索猫咪，然后不要打开计算器") == ["search for 猫咪，然后不要打开计算器"])
+        #expect(t.dictated(spoken) == spoken)
+    }
+
     @Test func keepSearchTermsAndNonCommandsIntact() {
-        #expect(t.command("在 YouTube 搜索 C++ 入门") == "search youtube for C++ 入门")
         #expect(t.parts("搜索先停止然后打开计算器") == ["search for 先停止然后打开计算器"])
         for words in ["不要打开计算器", "打开计算器吗？", "“打开计算器”", "如果打开计算器然后删除文件", "打开计算器然后不要继续", "提醒我明天打开计算器"] {
             #expect(t.command(words) == words && t.parts(words) == [words], "\(words)")
@@ -91,6 +125,11 @@ import Testing
         #expect(t.dictated("你好逗号世界感叹号。") == "你好，世界！")
         #expect(t.dictated("第一行换行第二行另起一段第三行") == "第一行\n第二行\n\n第三行")
         #expect(t.dictated("换行。") == "\n")
+        #expect(t.dictated("你好，换行，明天见") == "你好\n明天见")
+        #expect(t.dictated("另起一段") == "\n\n")
+        for text in ["请检查自动换行功能。", "开启软换行", "不要换行", "如何插入换行符？", "“换行”是个指令。", "调整新段落的样式。"] {
+            #expect(t.dictated(text) == text, "\(text)")
+        }
         #expect(t.dictated("这里的逗号是多余的，不要换行") == "这里的逗号是多余的，不要换行")
     }
 }
