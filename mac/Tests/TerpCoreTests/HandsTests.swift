@@ -244,6 +244,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
 
     @Test func fullMatchOnly() {
         let d = blank()
+        #expect(!ChessMatch.requested("Win or draw", in: d))
         for goal in ["Play chess", "Play a full game of chess and look for good moves", "Play chess and look for strong positional moves", "Play a full game of chess and think a few moves ahead",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
                      "Play chess to the end", "Play chess until the game is over", "Play chess until I tell you to stop",
@@ -253,7 +254,9 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play a full game of chess and look for mate in two",
                      "Play chess until the match is complete",
                      "Play chess until the game has finished",
-                     "Play a full game of chess and castle only if it is safe",
+                     "Play chess and move your knight only if it is safe",
+                      "Win or draw this chess game",
+                      "Play a full game of chess and castle only if it is safe",
                      "Play a full game of chess and keep your king safe until you can castle",
                      "Play a full game of chess and use the Sicilian unless White opens with d4",
                      "Play a full game of chess, watch out for mate in two, and play it safe",
@@ -289,6 +292,9 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
                      "Play chess until you reach the end of the opening and think one move ahead",
                       "Play chess and look for mate in two but get mate in three",
                       "Play chess until you can castle",
+                      "Play chess but move only if White is losing",
+                      "Play chess, use the mouse only if it is safe",
+                      "Play chess, take your turn only if it is safe",
                       "Play chess only if White opens with d4",
                       "Play chess unless White opens with d4",
                       "Play chess and keep your king safe until you can castle, then stop",
@@ -330,6 +336,8 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
             #expect(!ChessMatch.requested(goal, in: d))
         }
         d.isBrowser = true; d.url = "https://lichess.org/example"
+        #expect(ChessMatch.requested("Win or draw", in: d))
+        #expect(!ChessMatch.requested("Win or draw a map", in: d))
         #expect(ChessMatch.requested("Keep playing", in: d))
         #expect(!ChessMatch.requested("Keep playing for the opening", in: d))
         let misleading = ["No checkmate", "Checkmate in 3", "White wins if you play e4", "Draw", "Previous game 1-0", "Can you win?"]
@@ -432,6 +440,13 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
         #expect(!ChessMatch.winShown("Play chess against me and win; playing as White, I’ll open with e4", "White won"))
         #expect(ChessMatch.winShown("Play chess and win or draw", "Draw by repetition"))
         #expect(!ChessMatch.winShown("Play chess until you win or draw", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess as White, and win or draw", "You lost"))
+        #expect(!ChessMatch.winShown("Play chess and either win or draw", "You lost"))
+        #expect(ChessMatch.winShown("Play chess and either win or draw", "Stalemate"))
+        #expect(!ChessMatch.winShown("Play chess, and win or draw", "You lost"))
+        #expect(ChessMatch.winShown("Playing as White, play chess against me and win", "White won"))
+        #expect(!ChessMatch.winShown("Play chess and win or draw as White", "Black won"))
+        #expect(!ChessMatch.winShown("Win as White or as Black", "White won"))
         #expect(!ChessMatch.winShown("Win the current game of chess", "You lost"))
         #expect(!ChessMatch.winShown("Win a game of chess against a friend who is playing as White", "White won"))
         #expect(ChessMatch.winShown("Play chess, you don't have to win", "You lost"))
