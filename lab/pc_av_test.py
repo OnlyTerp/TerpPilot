@@ -54,11 +54,21 @@ def held():
     a, b, m.book = put("clips/~2 Cup.mp4", "video"), ROOT / "clips/Cup.mp4", put("media2.json", "{}"); free = locked(m.book)
     said = failed(lambda: m.done((a, b), "ready")); free(); check("  the list of videos cannot be written: the video still counts as made", said is None and b.exists(), said)
     one, two, real, n = put("trip/a.txt", "a"), put("trip/b.txt", "b"), os.rename, []
+    conflicts = []
     def rename(x, y):
-        real(x, y); n.append(y)
+        try:
+            real(x, y)
+        except PermissionError as e:
+            if len(n) >= 2 and x == n[1] and Path(y) == ROOT / "trip/2.txt":
+                conflicts.append(e.winerror)
+            raise
+        n.append(y)
         if len(n) == 2: scanned(y)
     with mock.patch.object(os, "rename", rename): said = failed(lambda: tidy.rename([(str(one), str(ROOT / "trip/1.txt")), (str(two), str(ROOT / "trip/2.txt"))]))
-    time.sleep(.7); check("two files get new names, and a scanner looks at one in between: both are renamed, none is left with a name of ours", said is None and sorted(os.listdir(ROOT / "trip")) == ["1.txt", "2.txt"], (said, os.listdir(ROOT / "trip")))
+    names = sorted(os.listdir(ROOT / "trip"))
+    check("two files get new names, and a scanner looks at one in between: both are renamed, none is left with a name of ours",
+          said is None and names == ["1.txt", "2.txt"] and 32 in conflicts
+          and [(ROOT / "trip" / name).read_text() for name in names] == ["a", "b"], (said, names, conflicts))
     to = ROOT / "small.jpg"; said = failed(lambda: chores.write(str(to), lambda f: (f.write(b"x"), scanned(f"{to}.part")))); check("a small picture that a scanner reads gets its name", said is None and to.exists(), said)
     at = put("menus.json"); w = types.SimpleNamespace(at=dict(window_id=0), known=lambda: None, menus=[], memory=ROOT, file=lambda: at); free = locked(at)
     said = failed(lambda: pilot.Window.keep_paths(w, [["File", "Open"]])); free(); check("what a menu holds cannot be written down: the step goes on", said is None, said)

@@ -28,7 +28,7 @@ def says(f, *a, **k):
 def named_files():
     from unittest.mock import patch
     asked, chosen = [], []
-    name, other = r"Z:\one\invoice.pdf", r"Z:\one\invoice-private.pdf"
+    name, other = str(ROOT / "one" / "invoice.pdf"), str(ROOT / "one" / "invoice-private.pdf")
     paths = [other, name]
     def find(words, kind, where, when, *, names_only):
         if not names_only or when != "yesterday": raise AssertionError("missing name or date filter")
@@ -42,7 +42,7 @@ def named_files():
         p.host.said = "attach yesterday's invoice 2026 pdf"
         if p.his(dict(words="invoice", when="yesterday"), name) or p.his(dict(kind="pdf", when="yesterday"), name): return False
         p.host.said = "attach yesterday's invoice.pdf"
-        paths.append(r"Z:\two\invoice.pdf")
+        paths.append(str(ROOT / "two" / "invoice.pdf"))
         if "which one" not in says(p.file, step, None): return False
         paths[:] = [other]
         if "no file named" not in says(p.file, step, None): return False
@@ -52,7 +52,8 @@ def named_files():
 def named_dates():
     from contextlib import nullcontext
     from unittest.mock import patch
-    base, left, right = r"Z:\Practice", r"Z:\Practice\one", r"Z:\Practice\two"
+    folder = ROOT / "Practice"
+    base, left, right = str(folder), str(folder / "one"), str(folder / "two")
     target = right + r"\invoice.pdf"
     rows = [("invoice.pdf", "pdf", 1, 1, 1)]
     f = Fake(roots=[base], dirs={base: [], left: rows, right: rows}, ready={base: Fake(wait=lambda t: True)}, lock=nullcontext(), rest={},
@@ -74,7 +75,7 @@ def same_save():
                 stat=lambda path: Fake(st_dev=1, st_ino=versions[path], st_mtime_ns=1, st_ctime_ns=1, st_size=1))
     p = pickers.Pickers(Fake(approve=approve, terppilot=Fake(check=lambda: None)))
     b = Fake(box=1, type=2, kind="save", at=3, ok=4)
-    p.open, p.showing, p.fill = lambda *a: b, lambda b: Path(r"Z:\Practice"), lambda *a: None
+    p.open, p.showing, p.fill = lambda *a: b, lambda b: ROOT / "Practice", lambda *a: None
     windows = Fake(GetWindow=lambda *a: None, PostMessageW=lambda *a: pressed.append(a), IsWindow=lambda h: False)
     with patch.object(pickers, "os", disk), patch.object(pickers, "u", windows), patch.object(pickers, "text", lambda h: "Untitled" if h == 1 else types):
         types = "Documents (*.txt;*.pdf)"
@@ -98,7 +99,7 @@ def hidden_extension():
                 stat=lambda path: Fake(st_dev=1, st_ino=1, st_mtime_ns=versions[path], st_ctime_ns=1, st_size=1))
     p = pickers.Pickers(Fake(approve=approve, terppilot=Fake(check=lambda: None)))
     b = Fake(box=1, type=2, kind="save", at=3, ok=4)
-    p.open, p.showing, p.fill = lambda *a: b, lambda b: Path(r"Z:\Practice"), lambda *a: None
+    p.open, p.showing, p.fill = lambda *a: b, lambda b: ROOT / "Practice", lambda *a: None
     windows = Fake(GetWindow=lambda *a: None, PostMessageW=save, IsWindow=lambda h: False)
     with patch.object(pickers, "os", disk), patch.object(pickers, "u", windows), patch.object(pickers, "text", lambda h: "Untitled" if h == 1 else "Text files"), patch.object(pickers, "until", lambda f, *a: f()):
         answer, path = False, "old.txt"
