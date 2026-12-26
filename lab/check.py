@@ -678,12 +678,15 @@ def tests(picked, tmp, once=False):
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
     with ThreadPoolExecutor(int(os.environ.get("CHECK_AT_ONCE") or min(4, os.cpu_count() or 2))) as pool:
         try:
-            # The add-on kit times a real cold load against 400 ms. Give it
-            # the runner to itself. Its strict failures still get no retry.
+            # The add-on kit times a real cold load against 400 ms. Paint
+            # times Stop plus a complete second drawing against two seconds.
+            # Measure each on its own. Both are strict and get no retry.
+            def timed(test):
+                return name(test) == "devaddons" or test == "voice/rules.py paint"
             for test in picked:
-                if name(test) == "devaddons":
+                if timed(test):
                     pool.submit(one, test).result()
-            jobs = [pool.submit(one, t) for t in picked if name(t) != "devaddons"]
+            jobs = [pool.submit(one, t) for t in picked if not timed(t)]
             while not all(j.done() for j in jobs): time.sleep(.05)         # Ctrl+C gets through here, and not while Windows waits for a thread
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
