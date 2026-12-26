@@ -381,13 +381,33 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """The watch's unfinished reads are separate from the interactive list."""
         return self.look(wait=wait, pending=pending)
 
+    @staticmethod
+    def session_rules():
+        names = privacy.names
+        names.all()                             # reload changes made outside the app too
+        return id(names), names.stamp
+
+    def session_cache(self):
+        """Older rows may name a project or a chat he has since made private."""
+        rules = self.session_rules()
+        if rules != getattr(self, "_listed_under", rules):
+            return ()
+        return [dict(a, rows=[r for r in a["rows"] if not self.veiled(r)]) for a in self.known]
+
     def look(self, wait=5.0, only=None, pending=None):
+        rules = self.session_rules()
         asked = list(only or self.hub.apps)
         free = [n for n in asked if not self.private(n)]        # an app he wants left alone is not even asked
+        if hasattr(self.hub, "visibility"):
+            self.hub.visibility(rules, set(asked) - set(free))
         if pending is not None:
             for n in set(pending) - set(free):
                 pending.pop(n)
         got = self.hub.list(limit=80, wait=wait, only=free, **({"pending": pending} if pending is not None else {})) if free else []
+        if self.session_rules() != rules:
+            if pending is not None:
+                pending.clear()
+            return [dict(app=n, ok=False, why="the private list changed", rows=[]) for n in asked]
         for a in got:
             if not a["ok"] or self.private(a["app"]):
                 a.update(ok=False, rows=[])
@@ -396,7 +416,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             a["rows"] = [r for r in a["rows"] if r.get("kind") not in self.HIDDEN and r.get("kind") not in twice and not self.veiled(r)]
         got += [dict(app=n, ok=False, why=privacy.CLOSED.format(self.private(n) or APPS.get(n, n)), rows=[]) for n in asked if n not in free]
         if not only and pending is None:
-            self.known, self.fresh = got, time.time()
+            self.known, self.fresh, self._listed_under = got, time.time(), rules
         return got
 
     def find(self, name, reach=False, newest=False, only=None, window=None, first=False):

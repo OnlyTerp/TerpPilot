@@ -35,9 +35,21 @@ class Hub:
         self._asking: dict = {}
         self._lock = Lock()
         self._late: WeakKeyDictionary = WeakKeyDictionary()
+        self._visibility = None
 
     def __getitem__(self, app: str) -> Adapter:
         return self.apps[app if app in self.apps else canonical_app(app)]
+
+    def visibility(self, revision, hidden):
+        """Never collect a delayed reply across a change of privacy rules."""
+        with self._lock:
+            if revision != self._visibility:
+                self._visibility = revision
+                self._late.clear()
+            elif hidden:
+                for ticket in list(self._late):
+                    if ticket.name in hidden:
+                        del self._late[ticket]
 
     def _request(self, name, limit, pending):
         """Keep one read per app. Only its watch can collect a late reply.
@@ -51,18 +63,25 @@ class Hub:
                 # A different call started this read. Wait for the adapter,
                 # never use that result to choose a new target.
                 return None, current
+            self._refresh(name)                 # before replacing even a reply that arrived after its caller left
             job = self._pool.submit(self.apps[name].list, limit)
             self._asking[name] = job
-            return _Ticket(name), job
+            ticket = _Ticket(name)
+            if pending is not None:
+                self._late[ticket] = job        # other reads can finish while this poll waits for the remaining apps
+            return ticket, job
 
-    def _newer(self, name, job):
-        # A successful fresh check (including of only one app) supersedes
-        # earlier replies. A timeout must not erase an unseen change.
-        with self._lock:
-            if self._asking.get(name) is job:
-                for ticket in self._late:
-                    if ticket.name == name:
-                        self._late[ticket] = job
+    def _refresh(self, name):
+        """Under the lock, retain the latest completed list or loss of access
+        for each watch. An unfinished read or a timeout cannot erase an alert."""
+        job = self._asking.get(name)
+        if job is None or not job.done() or job.cancelled():
+            return
+        error = job.exception()
+        if error is None or isinstance(error, ConnectError):
+            for ticket in self._late:
+                if ticket.name == name:
+                    self._late[ticket] = job
 
     def list(self, limit: int = 60, wait: float = 6.0, only: Optional[List[str]] = None,
              pending: Optional[dict] = None) -> List[dict]:
@@ -73,33 +92,41 @@ class Hub:
         for n, (ticket, job) in jobs.items():
             if pending is not None:
                 pending.pop(n, None)
+            if ticket is None:
+                # Wait for the adapter to be free, never past the common
+                # deadline. Do not queue an abandoned request behind it.
+                wait_for([job], timeout=max(0.0, end - time.monotonic()))
+                if not job.done() or time.monotonic() >= end:
+                    continue
+                ticket, job = jobs[n] = self._request(n, limit, pending)
+            if ticket is not None and not job.done():
+                wait_for([job], timeout=max(0.0, end - time.monotonic()))
+        if pending is not None:
+            # A single-app refresh may have resolved an alert while another
+            # app was slow. Collect all the watch's replies after the waits.
+            with self._lock:
+                for n, (ticket, job) in jobs.items():
+                    if ticket is not None:
+                        if ticket not in self._late:  # hidden while another app was slow
+                            jobs[n] = None, job
+                            continue
+                        self._refresh(n)
+                        jobs[n] = ticket, self._late[ticket]
+        for n, (ticket, job) in jobs.items():
             try:
                 if ticket is None:
-                    # Wait for the adapter to be free, never past the common
-                    # deadline. Do not queue an abandoned request behind it.
-                    wait_for([job], timeout=max(0.0, end - time.monotonic()))
-                    if not job.done() or time.monotonic() >= end:
-                        raise Late
-                    ticket, job = self._request(n, limit, pending)
-                    if ticket is None:
-                        raise Late
+                    raise Late
                 # Keep a ticket only if the reply is unfinished. An adapter
                 # can itself raise TimeoutError and needs a new read next time.
                 if not job.done():
-                    done, _ = wait_for([job], timeout=max(0.0, end - time.monotonic()))
-                    if not done:
-                        if pending is not None:
-                            with self._lock:
-                                self._late[ticket] = job
-                                pending[n] = ticket
-                        raise Late
+                    if pending is not None:
+                        pending[n] = ticket
+                    raise Late
                 rows = job.result()
-                self._newer(n, job)
                 out.append({"app": n, "ok": True, "why": "", "rows": rows})
             except Late:
                 out.append({"app": n, "ok": False, "why": "it did not answer in time", "rows": []})
             except ConnectError as e:
-                self._newer(n, job)     # a lost grant also supersedes its old reply
                 out.append({"app": n, "ok": False, "why": plain(e), "rows": []})
             except Exception as e:                  # an update of the app changed something under us
                 out.append({"app": n, "ok": False, "why": f"it answered in a way I do not know ({e.__class__.__name__})", "rows": []})

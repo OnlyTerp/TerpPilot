@@ -166,6 +166,77 @@ def watch_access():
             part.hub.close()
 
 
+def watch_requests():
+    """A second blocking question can arrive without any new visible message."""
+    for owner in ("root", "helper"):
+        root = thread("a", "Private title", 10, status="running")
+        lineage = dict(relationshipToParent="subagent", rootThreadId="a")
+        helper = thread("private-helper", "Private helper", 2, lineage=lineage)
+        other = thread("other", "Another helper", 1, lineage=lineage, pendingRuntimeRequest=dict(id="background", blocking=False))
+        threads = [root, helper, other]
+        a = T.T3Adapter(str(HOME))
+        a._shell = lambda: dict(threads=threads)
+        target = root if owner == "root" else helper
+        before = a.list()[0]
+        check(f"{owner}: a nonblocking request needs no attention", before["state"] == WORKING)
+        target["pendingRuntimeRequest"] = dict(id="private-A", blocking=True, text="Private question")
+        def snapshot():
+            app = dict(app="t3", ok=True, rows=a.list())
+            read = horizon.SessionRead()
+            read.observe([app])
+            return read.seen
+        watch = horizon.Watch.__new__(horizon.Watch)
+        watch.live, watch.last = {"t3"}, snapshot()
+        target["pendingRuntimeRequest"]["id"] = "private-B"
+        changed = snapshot()
+        check(f"{owner}: one fresh alert at the same visible time", watch.notice(changed) == "One session needs you."
+              and a.list()[0]["updated"] == before["updated"])
+        check(f"{owner}: only the root identity and an opaque marker reach the watch",
+              "private" not in repr(changed).lower() and "private-" not in json.dumps(a.list()))
+        watch.last = changed
+        other["pendingRuntimeRequest"]["id"] = "background-2"
+        target["pendingRuntimeRequest"]["text"] = "Reworded"
+        root.update(updatedAt=iso(0), lastVisitedAt=iso(0), visibleItemCount=19)
+        check(f"{owner}: ordinary updates are quiet", snapshot() == changed and not watch.notice(snapshot()))
+        other["pendingRuntimeRequest"]["blocking"] = True
+        watch.last = snapshot()
+        threads.reverse()
+        check(f"{owner}: two pending questions survive reordering", snapshot() == watch.last and not watch.notice(snapshot()))
+
+    for app in ("t3", "claude"):
+        def legacy(stamp):
+            return {app: horizon.session_rows(dict(rows=[dict(id="one", state=NEEDS_YOU, updated=stamp)]))}
+        watch.live, watch.last = {app}, legacy(1)
+        check(f"{app}: timestamp-only questions still work", not watch.notice(legacy(1)) and watch.notice(legacy(2)) == "One session needs you.")
+
+
+def watch_simultaneous():
+    import queue
+
+    for goal in ("Watch my sessions until I say stop", "Handle my sessions while I am away"):
+        root = thread("root", "Project", 1, status="running")
+        child = thread("child", "Helper", 1, lineage=dict(relationshipToParent="subagent", rootThreadId="root"))
+        adapter = T.T3Adapter(str(HOME))
+        adapter._shell = lambda: dict(threads=[root, child])
+        part = SimpleNamespace(fresh=0, look=lambda wait: [dict(app="t3", ok=True, rows=adapter.list())])
+        s = SimpleNamespace(epoch=1, pending=None, dictation=SimpleNamespace(on=False),
+                            host=SimpleNamespace(addons={"agents": part}), terppilot=SimpleNamespace(steps=[], written=str))
+        s.standing = horizon.Watch(1, goal, "sessions", s)
+        wakes = []
+        for a, b in (("A", None), ("A", "B"), (None, "B"), (None, "B"), (None, "C")):
+            root["pendingRuntimeRequest"] = dict(id=a) if a else None
+            child["pendingRuntimeRequest"] = dict(id=b) if b else None
+            def poll(timeout):
+                s.jobs.get = lambda timeout: None    # one poll per observation
+                raise queue.Empty
+            s.jobs = SimpleNamespace(get=poll, empty=lambda: True)
+            job = s.standing.next_job(s)
+            wakes.append(bool(job))
+            if job:
+                s.standing = horizon.Watch(1, goal, "sessions", s, job[-1])
+        check(f"{goal}: wake for A, B and C, not when A clears or B stays", wakes == [True, True, False, False, True], wakes)
+
+
 def connection():
     a = T.T3Adapter(str(HOME)); rows = {r["id"]: r for r in a.list()}
     check("a helper within a thread and one that is put away are not in the list", set(rows) == {"a1", "b2", "c3", "mcp:d4", "e5"}, list(rows))
@@ -494,5 +565,5 @@ def by_name():
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", 0), Server); PORT = server.server_address[1]; threading.Thread(target=server.serve_forever, daemon=True).start(); home(PORT)
-    watch_access(); connection(); places(); there(); stands(); sends(); meanwhile(); by_name()
+    watch_access(); watch_requests(); watch_simultaneous(); connection(); places(); there(); stands(); sends(); meanwhile(); by_name()
     print("t3: " + (f"{len(BAD)} bad: {BAD}" if BAD else "all good") + f", after {time.time() - START:.0f} s"); sys.stdout.flush(); os._exit(bool(BAD))
