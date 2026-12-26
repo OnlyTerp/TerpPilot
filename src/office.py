@@ -549,6 +549,7 @@ def grid(rows):
 
 class Excel:
     app = "Excel"
+    MIXED = 400                              # maximum cells read individually for one format
     LOOKS = {"bold": "Font.Bold", "italic": "Font.Italic", "underline": "Font.Underline", "color": "Font.Color", "size": "Font.Size", "fill": "Interior.Color",
              "align": "HorizontalAlignment", "wrap": "WrapText", "as": "NumberFormat"}
 
@@ -600,7 +601,8 @@ class Excel:
                 self.cells(lines(box)).Delete()
             else:
                 for at, value in old:
-                    self.set(at, what, value)
+                    if self.get(at, what) != value:       # leave unchanged formats, including defaults, alone
+                        self.set(at, what, value)
         return True
 
     def title(self):
@@ -686,8 +688,12 @@ class Excel:
 
     def get(self, at, k):
         r = self.cells(at)
-        if k == "fill" and r.Interior.ColorIndex == -4142:
-            return "none"
+        if k in ("fill", "color"):
+            paint = r.Interior if k == "fill" else r.Font
+            index = paint.ColorIndex
+            if index is None:                      # a mixed range can report black for Color
+                return None
+            return "none" if index == (-4142 if k == "fill" else -4105) else paint.Color
         for name in self.LOOKS[k].split("."):
             r = getattr(r, name)
         return r
@@ -705,7 +711,7 @@ class Excel:
         was, box = self.get(at, k), at if isinstance(at, tuple) else boxed(at)
         if was is not None:
             return [(at, was)]
-        if None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= 400:
+        if None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= self.MIXED:
             return [(a, self.get(a, k)) for a in ((r, x, r, x) for r in range(box[0], box[2] + 1) for x in range(box[1], box[3] + 1))]
         return None
 
@@ -726,7 +732,22 @@ class Excel:
                            dict(left=-4131, center=-4108, right=-4152)[v] if k == "align" else bgr(colour(v), "none"))
 
     def sort(self, box, col, down):
-        self.saved.append(("cells", self.title(), box, self.formulas(box)))
+        # Sort moves the formats too. Keep uniform columns cheap even in a long
+        # table, and refuse before changing anything if a snapshot is incomplete.
+        sheet, formats = self.title(), []
+        top, left, bottom, right = box
+        columns = [(top, x, bottom, x) for x in range(left, right + 1)] if right - left < self.MIXED else [box]
+        for k in self.LOOKS:
+            remaining = self.MIXED
+            for column in columns:
+                old = self.looked(column, k) if bottom - top < remaining else [(column, self.get(column, k))]
+                if not old or any(value is None for _, value in old):
+                    raise Trouble(f"I cannot keep all the formatting in {called(column)} for undo, so I left the table as it was")
+                if len(old) > 1:
+                    remaining -= len(old)
+                formats.append((k, sheet, column, old))
+        self.saved.append(("cells", sheet, box, self.formulas(box)))
+        self.saved.extend(formats)
         s = self.sheet.Sort
         s.SortFields.Clear()
         s.SortFields.Add(self.cells((box[0], col, box[2], col)), 0, 2 if down else 1)

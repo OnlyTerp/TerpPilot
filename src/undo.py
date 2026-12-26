@@ -1036,11 +1036,16 @@ def carry(b, a):
             shutil.move(b, a)
             return
         import system
+        original = system.copy_identity(b)
+        stamp = None
         try:
-            shutil.copy2(b, a)
-            system.left_behind(b)
-        except OSError:                 # a disk that is full, or a program that opened it just now: one of it stays, where it was
-            os.path.exists(b) and system.unmade(a)
+            stamp = system.poured(b, a, lambda: False)
+            system.finish_move(b, a, original, stamp, lambda: False)
+        except system.Trouble as trouble:
+            raise OSError(str(trouble)) from trouble
+        except OSError:
+            if os.path.exists(b) and stamp:
+                system.undo_partial({a: stamp})
             raise
 
 
