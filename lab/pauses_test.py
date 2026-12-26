@@ -36,6 +36,7 @@ class Call:
     def __init__(c, halves, kind="chatgpt", think=.9, steps=1, pace=.4, ears=True):
         c.halves, c.think, c.steps, c.pace, c.did, c.kind, c.log = halves, think, steps, pace, [], kind, []
         s = c.s = app.Session.__new__(app.Session)
+        s.odd, s.ringing = {}, False
         c.terppilot = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Brain(c), lambda *a: False)
         c.terppilot.act = lambda step, w, *_: (c.terppilot.check(), c.did.append((c.now(), step["id"], c.terppilot.goal)), c.terppilot.steps.append(dict(step, ms=1)))
         c.terppilot.reflex, c.terppilot.pointed = (lambda *a, **k: None), lambda g: ""

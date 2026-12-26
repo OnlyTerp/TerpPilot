@@ -6,10 +6,14 @@ import functools
 import io
 import itertools
 import os
+import re
 import sys
 import threading
 import time
+import winreg
 from ctypes import wintypes as w
+
+import stage
 
 u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
 PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -22,6 +26,7 @@ for f in (u.SetForegroundWindow, u.IsWindow, u.GetWindowThreadProcessId):
 u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
 u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 u.SetProcessDpiAwarenessContext(c.c_void_p(-4))
+k.CreateMutexW.restype, k.CreateMutexW.argtypes = w.HANDLE, [c.c_void_p, w.BOOL, w.LPCWSTR]
 CB_GETCOUNT, CB_GETLBTEXT, CB_GETLBTEXTLEN = 0x146, 0x148, 0x149
 
 
@@ -62,6 +67,11 @@ def send(hwnd, message, a=0, b=0):
     if not u.SendMessageTimeoutW(hwnd, message, a, b, 2, 60, c.byref(out)):
         return -1
     return c.c_int(out.value & 0xFFFFFFFF).value
+
+
+def ansi():
+    """How editors older than UTF-8 write on this PC, and Excel its plain CSV: in Polish, Russian or Japanese ways of writing where Windows is set to that. Where Windows is set to UTF-8 there is none, and the western one is the likeliest."""
+    return "cp1252" if k.GetACP() == 65001 else "mbcs"
 
 
 def covered(hwnd):
@@ -156,44 +166,88 @@ def table(hwnd):
 
 
 u.GetDpiForWindow.argtypes = [w.HWND]
+u.GetWindowDpiAwarenessContext.restype, u.GetAwarenessFromDpiAwarenessContext.argtypes = c.c_void_p, [c.c_void_p]
 u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [w.HWND, w.DWORD], w.HMONITOR
+u.MonitorFromPoint.argtypes, u.MonitorFromPoint.restype = [w.POINT, w.DWORD], w.HMONITOR
 
 
-def stretch(hwnd):
-    """How much Windows enlarges an app that ignores display scaling. 1.0 for apps that handle it themselves."""
+u.GetWindowDpiAwarenessContext.argtypes, u.GetWindowDpiAwarenessContext.restype = [w.HWND], c.c_void_p
+u.GetAwarenessFromDpiAwarenessContext.argtypes = [c.c_void_p]
+u.MapWindowPoints.argtypes = [w.HWND, w.HWND, c.c_void_p, w.UINT]
+
+
+def scaled(hwnd):
+    """How much larger than it was drawn Windows shows a window, less than 1 when it is made smaller. An app that ignores display scaling is drawn for 96, and one that
+    only looks at it once for the scaling the main screen had when he signed in: it is right there, and enlarged or shrunk on every other screen."""
     x, y = w.UINT(), w.UINT()
     c.windll.shcore.GetDpiForMonitor(w.HMONITOR(u.MonitorFromWindow(hwnd, 2)), 0, c.byref(x), c.byref(y))
     own = u.GetDpiForWindow(hwnd)               # nothing for a window that is gone
-    return max(1.0, x.value / own) if own == 96 else 1.0
+    if not own or not x.value or u.GetAwarenessFromDpiAwarenessContext(u.GetWindowDpiAwarenessContext(hwnd)) == 2:
+        return 1.0                              # 2: it follows every screen by itself, also in the moment when it lies on two and has not changed yet
+    return x.value / own
+
+
+def stretch(hwnd):
+    """How much Windows enlarges an app that does not follow the scaling of the screen it is on. 1.0 for apps that handle it themselves."""
+    return max(1.0, scaled(hwnd))
 
 
 def zoom(hwnd):
     """How much bigger than at 100% this window is on the screen, also one that Windows blows up because it cannot do that itself."""
-    return stretch(hwnd) * (u.GetDpiForWindow(hwnd) or 96) / 96
+    return scaled(hwnd) * (u.GetDpiForWindow(hwnd) or 96) / 96
+
+
+def corner_of(high, wide, k, empty):
+    """How high and wide the window is in a picture that has it small, in the top left corner, with only black to the right of it and below. Nothing when it fills the picture:
+    since 0.84 the driver enlarges it itself. A plain white or grey side is no proof, a window can look like that. empty: is this part (left, top, right, bottom) all black?"""
+    h, v = round(high / k), round(wide / k)
+    return (h, v) if wide >= v + 8 and high >= h + 8 and empty((v + 4, 0, wide, high)) and empty((0, h + 4, wide, high)) else None
+
+
+def missing(hwnd, k):
+    """What a small picture lacks at its left and top, in its own pixels. The driver cuts off the frame that nobody sees, and one pixel, as wide as they are on the screen,
+    but the picture has them k times narrower: so a part of the window goes as well, and all the rest would be taken for something further left."""
+    r, box = w.RECT(), w.RECT()
+    u.GetWindowRect(hwnd, c.byref(r))
+    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box))
+    if not (r.left <= box.left + 1 < box.right - 1 <= r.right and r.top <= box.top + 1 < box.bottom - 1 <= r.bottom):
+        return 0, 0                             # then it cuts nothing
+    return tuple(round(v * (k - 1) / k) for v in (box.left + 1 - r.left, box.top + 1 - r.top))
+
+
+def scale_at(box):
+    """How much bigger than at 100% Windows shows everything on the screen where this box is."""
+    x, y = w.UINT(), w.UINT()
+    c.windll.shcore.GetDpiForMonitor(w.HMONITOR(u.MonitorFromPoint(w.POINT(round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2)), 2)), 0, c.byref(x), c.byref(y))
+    return (x.value or 96) / 96
 
 
 def photo(hands, at, most=1500):
-    """The whole window for a brain that sees, base64, or nothing. An app that ignores display scaling is captured small, in the corner of an
+    """The whole window for a brain that sees, base64, or nothing. An app that ignores display scaling can be captured small, in the corner of an
     empty picture: that part is cut off, because the brain gives places as parts of the picture and would point far beside what it means."""
     k = stretch(at["window_id"])
     r = hands.call("get_window_state", **at, include_accessibility_tree=False, max_image_dimension=round(most * k))
     if not r["ok"] or not r.get("image") or k < 1.01:
         return r["ok"] and r.get("image") or None
     from PIL import Image
-    image, out = Image.open(io.BytesIO(base64.b64decode(r["image"]))).convert("RGB"), io.BytesIO()
-    wide, high = round(image.width / k), round(image.height / k)
-    if image.width < wide + 8 or not image.crop((wide + 4, 0, image.width, image.height)).getcolors(1):
-        return r["image"]                       # the rest is not empty, so it did fill all of it
-    image.crop((0, 0, wide, high)).save(out, "PNG")
+    image, out, box = Image.open(io.BytesIO(base64.b64decode(r["image"]))).convert("RGB"), io.BytesIO(), w.RECT()
+    if not (small := corner_of(image.height, image.width, k, lambda b: not image.crop(b).getbbox())):
+        return r["image"]
+    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(at["window_id"]), 9, c.byref(box), c.sizeof(box))
+    less = min(1.0, image.width / max(1, box.right - box.left - 2))         # the driver made it smaller to fit
+    x, y = (round(v * less) for v in missing(at["window_id"], k))
+    page = Image.new("RGB", small[::-1])
+    page.paste(image, (x, y))
+    page.save(out, "PNG")
     return base64.b64encode(out.getvalue()).decode()
 
 
 def inside(hwnd):
     """The inside of a window on the screen, without its title bar and frame: left, top, right, bottom."""
-    r, p = w.RECT(), w.POINT(0, 0)
+    r = w.RECT()
     u.GetClientRect(w.HWND(hwnd), c.byref(r))
-    u.ClientToScreen(w.HWND(hwnd), c.byref(p))
-    return p.x, p.y, p.x + r.right, p.y + r.bottom
+    u.MapWindowPoints(hwnd, None, c.byref(r), 2)            # both corners at once: in a window laid out from right to left, as in Arabic, the first one is the right edge
+    return r.left, r.top, r.right, r.bottom
 
 
 def untouched():
@@ -242,10 +296,30 @@ def program(command):
     return found[0] if found else None
 
 
+RULE = "a rule on this PC does not allow it. Only whoever manages the PC can change that"
+EXPLORER, SYSTEM = (r"Software\Microsoft\Windows\CurrentVersion\Policies" + x for x in (r"\Explorer", r"\System"))
+# These start all the same and then only show a box that says no, which has the title of the program and would pass for it
+SHUT = {"taskmgr.exe": (SYSTEM, "DisableTaskMgr"), "regedit.exe": (SYSTEM, "DisableRegistryTools"), "cmd.exe": (r"Software\Policies\Microsoft\Windows\System", "DisableCMD"), "control.exe": (EXPLORER, "NoControlPanel")}
+
+
+def policy(path, name):
+    """What a rule for this PC or for this user says there, for the PC first: [value, ...]."""
+    out = []
+    for root in winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER:
+        with contextlib.suppress(OSError), winreg.OpenKey(root, path) as key:
+            out.append(winreg.QueryValueEx(key, name)[0])
+    return out
+
+
+def shut(exe):
+    """Has whoever manages this PC switched this part of Windows off?"""
+    return exe in SHUT and any(isinstance(x, int) and x for x in policy(*SHUT[exe]))
+
+
 def launch(command):
     """Start an installed app from its Start menu entry, the way a click on it would."""
-    shell = c.windll.shell32
-    if command.lower().startswith(("https://", "http://")) and (os.environ.get("TERPPILOT_LAB") or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"):
+    shell = c.WinDLL("shell32", use_last_error=True)
+    if re.search(r"(?i)(?:^|\s)https?://", command) and (os.environ.get("TERPPILOT_LAB") or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"):
         raise OSError(f"a test wanted to open {command[:80]} in the browser of whoever uses this PC. Give its Desktop an opener of its own")
     if command.lower().startswith(("shell:", "https://", "http://")):
         exe, rest = command, None
@@ -260,10 +334,36 @@ def launch(command):
         exe = parts[0]
         after = command[len(exe) + 2:] if command.startswith('"') else command[len(exe):]
         rest = after.strip() or None
+    home = None
+    if exe and os.path.isabs(exe) and os.path.splitext(exe)[1]:         # a program that looks for its files beside it finds them, and one of Windows' own does not begin in our folder
+        home, windows = os.path.dirname(exe), os.environ.get("SystemRoot")
+        if windows and os.path.join(home, "").casefold().startswith(os.path.join(windows, "").casefold()):
+            home = os.path.expanduser("~")
+    if shut(re.split(r"[\\/]", exe)[-1].casefold()):
+        raise OSError(RULE)
     shell.ShellExecuteW.restype = c.c_ssize_t
-    code = shell.ShellExecuteW(None, "open", exe, rest, None, 1)
+    c.set_last_error(0)
+    code = shell.ShellExecuteW(None, "open", exe, rest, home, 1)
     if code <= 32:
+        why = c.get_last_error()
+        if why == 1223:
+            raise OSError("Windows asked for permission to start it and got no yes")
+        if why in stage.RULED:
+            raise OSError(RULE)
         raise OSError(f"Windows could not start it (code {code})")
+
+
+LATE = re.compile(r"(?i)\b(?:updater|splash ?screen|splash)\W*$")
+
+
+def passing(window_id, title=""):
+    """Is this only what an app shows while it is starting? "says so": by its title, as Discord Updater does. "looks so": small, and without a title bar and an edge to pull at."""
+    if LATE.search(title):
+        return "says so"
+    r = w.RECT()
+    u.GetWindowRect(w.HWND(window_id), c.byref(r))
+    small = 0 < (r.right - r.left) * (r.bottom - r.top) < .35 * u.GetSystemMetrics(0) * u.GetSystemMetrics(1)
+    return "looks so" if small and not u.GetWindowLongW(w.HWND(window_id), -16) & 0xC40000 else ""
 
 
 def kind(window_id):
@@ -295,6 +395,13 @@ def shape(window_id):
     return r.left, r.top, r.right, r.bottom, bool(u.IsIconic(w.HWND(window_id))), hidden.value
 
 
+def elsewhere(window_id):
+    """Does Windows itself keep this window out of sight? So it does with those on another virtual desktop."""
+    hidden = w.DWORD()
+    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window_id), 14, c.byref(hidden), 4)
+    return bool(hidden.value & 2)
+
+
 def free(window_id, box, tall=.6):
     """A spot in this part of a window over which no other window lies, because a page gives the turn of a wheel to what can be seen there: a video that floats
     over it, a note, the pill. If it is covered all over, or nothing is known, the usual one."""
@@ -320,15 +427,24 @@ def under_mouse(window_id):
 
 
 def locked():
-    """Is the lock screen up? What is on the desktop goes on behind it, but nobody sees it."""
+    """Is the lock screen up, or is somebody else using this PC while he stays signed in? What is on the desktop goes on behind it, but he does not see it."""
     t, p, n = c.WinDLL("wtsapi32"), c.c_void_p(), w.DWORD()
     t.WTSQuerySessionInformationW.argtypes, t.WTSFreeMemory.argtypes = [w.HANDLE, w.DWORD, c.c_int, c.c_void_p, c.c_void_p], [c.c_void_p]
     if not t.WTSQuerySessionInformationW(None, 0xFFFFFFFF, 25, c.byref(p), c.byref(n)):
         return None                             # Windows does not say. Most take that for no, and phonedesk.py for yes
     try:
-        return n.value >= 20 and c.cast(p, c.POINTER(c.c_int32))[4] == 0            # level, (nothing), session, state, flags: 0 locked, 1 not
+        got = c.cast(p, c.POINTER(c.c_int32))
+        return n.value >= 20 and (got[4] == 0 or got[3] == 4)           # level, (nothing), session, state: 4 without a screen and a keyboard, flags: 0 locked, 1 not
     finally:
         t.WTSFreeMemory(p)
+
+
+def dark():
+    """Why there may be no picture of anything right now, or nothing: then it is up to the one window."""
+    if locked():
+        return "the PC is locked, so Windows gives no picture. Unlock it, then ask again"
+    if u.GetSystemMetrics(0x1000):              # Windows draws nothing there while nobody looks
+        return "Windows gives no picture. Over Remote Desktop that happens while its window is minimized: open it, then ask again. Is it open? Then this does not let itself be captured"
 
 
 CALL = c.WINFUNCTYPE(c.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
@@ -396,12 +512,26 @@ def home(hwnd):
 
 
 def popups(hwnd):
-    """The windows that wait for an answer in front of this one, which cannot be used until then."""
+    """The windows that wait for an answer in front of this one, which cannot be used until then. Also "Replace it?" over its "Save as", and a message that belongs to no
+    window: .NET gives it none when its program was not in front, as after a press from here, and only switches off the other windows of its thread."""
     if u.IsWindowEnabled(hwnd):
         return []
-    found = []
-    u.EnumWindows(PROC(lambda h, _: (home(h) == hwnd and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and found.append(h)) or True), 0)
-    return found
+    found, lone, thread = [], [], u.GetWindowThreadProcessId(hwnd, None)
+
+    def visit(h, _):
+        if h != hwnd and u.IsWindowVisible(h) and u.IsWindowEnabled(h):
+            of = first = home(h)
+            for _ in range(9):
+                if not of or of == hwnd or u.IsWindowEnabled(of):       # what is in between waits as well
+                    break
+                of = home(of)
+            if of == hwnd:
+                found.append(h)
+            elif not first and thread and u.GetWindowThreadProcessId(h, None) == thread and u.GetWindowLongW(h, -16) & 0xC00000 == 0xC00000:      # with a title bar, so no tooltip
+                lone.append(h)
+        return True
+    u.EnumWindows(PROC(visit), 0)
+    return found or lone
 
 
 def parts(hwnd):

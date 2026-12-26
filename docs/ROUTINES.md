@@ -77,7 +77,9 @@ Your words are turned into one exact condition: a text appears or goes away, a n
 
 ## Timers and times
 
-- "Set a timer for ten minutes for the pasta." "How long is left?"
+- "Set a timer for ten minutes for the pasta." "How long is left?" With several running, you can name the one to cancel by the time you set: the 10 minute one.
+- "Five more minutes on the pasta." "Take two minutes off." "Pause the timer." "Carry on with the timer." When several run it names them and changes nothing until you say which, and "pause all timers" is for all of them. A paused timer does not ring, also after a restart, until you carry on with it. "Pause" alone is for the music or the video. Alarms and reminders at a time cannot be changed this way. Only in English so far. If Windows' own list does not show the change, it tells you. This was tried with a stand-in for that list.
+- In another time zone, an alarm for seven rings at seven there, once Windows has changed its clock. A timer for an hour still takes an hour.
 - "Remind me at six to take the pizza out." "Remind me every day at nine to take my pills."
 - "Wake me at half past six." "What alarms do I have?" "Cancel my 7 am alarm."
 - "Remind me every thirty minutes to stretch." "Remind me on March 3 at noon to call the bank."
@@ -87,7 +89,7 @@ They ring for up to ten minutes and stay on the bar until you say "okay", "snooz
 
 While you are in a call with other people, live, recording or presenting, timers and reminders ring without a sound, on the bar only. An alarm still sounds.
 
-Timers and reminders ring even when TerpPilot is closed: Windows shows them. One that comes back is on Windows' list for the next 14 times. For an alarm to wake the PC from sleep, leave TerpPilot open and allow wake timers in Windows' power settings. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open, unless you add "even when you are closed". That works for a time of day: after your yes, Windows starts TerpPilot two minutes before, if the PC is on and you are signed in. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
+Timers and reminders ring even when TerpPilot is closed: Windows shows them. A paused timer does not ring, also after a restart, until you say "carry on with the timer". Changing a timer changes Windows' list as well, and if that cannot be read back it tells you. "Pause" alone is always for the music or the video. These short commands are in English. (The tests use a stand-in for Windows' list.) One that comes back is on Windows' list for the next 14 times. For an alarm to wake the PC from sleep, leave TerpPilot open and allow wake timers in Windows' power settings. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open, unless you add "even when you are closed". That works for a time of day: after your yes, Windows starts TerpPilot two minutes before, if the PC is on and you are signed in. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
 
 ## Lists and notes
 

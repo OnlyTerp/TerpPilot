@@ -320,7 +320,11 @@ def send(tool, args, check=lambda: None):
             text(hwnd, args["text"], check)
         else:
             held, last = chords.read(args.get("key") or "+".join(args["keys"]))
-            strike(hwnd, *chords.number(held, last))
+            sign = dict(plus="+", minus="-").get(last, last)
+            if not held and len(sign) == 1 and not sign.isalpha() and chords.scan(hwnd, sign) & 0x700:         # + on most keyboards, a digit on a French one: as a bare key it would be another sign
+                text(hwnd, sign, check)
+            else:
+                strike(hwnd, *chords.number(held, last, hwnd))
             return
         chords.settled(hwnd)
 
@@ -378,6 +382,12 @@ def front(me, window, tool, args):
     return outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
 
 
+def unsent(r):
+    """Did it send nothing, because this window takes that only while it is in front? Then it can be done there. When the press had begun already ("unverifiable"), it may have arrived, and is never done again."""
+    d = r.get("data") or {}
+    return not r["ok"] and d.get("effect", "refused") == "refused" and ("Background delivery is not available" in r["text"] or d.get("code") == "background_unavailable")
+
+
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
     hwnd, what = window.at["window_id"], "mouse" if tool == "click" else "keys"
@@ -393,7 +403,7 @@ def deliver(me, window, tool, args):
     if how:
         return outcome(me.knob(watched, hwnd, what, how, lambda: send(tool, args, me.check)))
     r = me.hands.call(tool, **args)
-    if not r["ok"] and "Background delivery is not available" in r["text"] and not terminal.WINDOW.match(native.kind(hwnd)):         # nothing was sent: this window only takes that while it is in front, as its menus do
+    if unsent(r) and not terminal.WINDOW.match(native.kind(hwnd)):         # nothing was sent: this window only takes that while it is in front, as its menus do
         gaming.keys_free()
         return front(me, window, tool, args)
     return r

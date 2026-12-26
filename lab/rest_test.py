@@ -213,7 +213,9 @@ def test_words():
     r.other = time.time(); ok("after something the brain did, that is the brain's", line("you do the rest") is None); r.other = 0
     r.teach.watch = types.SimpleNamespace(rows=True); ok("while he shows it", [line(x) for x in ("done", "now you do the rest", "do the others like that", "your turn", "take it from here", "stop", "stop watching", "scroll down")] == ["go"] * 5 + [None] * 3); r.teach.watch = None
     r.open = types.SimpleNamespace(options=["Billing city", "Shipping city"], at=time.time(), what="City", text="?")
-    ok("the answer to a question", [(r.quick(x) or {}).get("n") for x in ("shipping city", "the first one", "from shipping", "the second", "city", "what time is it", "the")] == [1, 0, 1, 1, None, None, None]); r.open = None
+    ok("the answer to a question", [(r.quick(x) or {}).get("n") for x in ("shipping city", "the first one", "from shipping", "the second", "city", "what time is it", "the")] == [1, 0, 1, 1, None, None, None])
+    ok("by its number as well", [(r.quick(x) or {}).get("n") for x in ("number two", "the 2nd one", "option 1", "number three")] == [1, 1, 0, None])
+    r.open.options = ["Last name", "First name"]; ok("'the last one' where one is called Last name and another is the last: that is for the brain", [(r.quick(x) or {}).get("n") for x in ("the last one", "the first one", "last name", "the second one")] == [None, None, 0, 1]); r.open = None
     t0 = time.perf_counter(); [r.quick("play the next song on spotify") for _ in range(1000)]; ok("quick is quick", time.perf_counter() - t0 < .2, time.perf_counter() - t0)
     ok("a page cannot start it", "himself" in str(says(lambda: r.show({"act": "show"}))) and "not shown" in str(says(lambda: r.ready())) and not r.teach.watch)
     r.plan = types.SimpleNamespace(items=[], above=[], at=time.time()); ok("said again when all are done: nobody is watched again", line("you do the rest") == "go" and "All rows" in r.ready(himself=True)[1])

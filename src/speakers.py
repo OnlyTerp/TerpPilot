@@ -190,10 +190,11 @@ class Speakers:
     # ---- what the PC plays -------------------------------------------------
     def start(self, skip, wanted, tell=lambda why: None, tap=None, sources=None):
         """skip: the program whose sound is TerpPilot's own voice. wanted: is the microphone open?"""
+        self.skip = skip                        # another one after its windows crashed
         if tap or not LAB:
-            threading.Thread(target=self.keep, args=(skip, wanted, tell, tap, sources), daemon=True).start()
+            threading.Thread(target=self.keep, args=(wanted, tell, tap, sources), daemon=True).start()
 
-    def keep(self, skip, wanted, tell, tap, sources):
+    def keep(self, wanted, tell, tap, sources):
         from ears import voices                 # both take a while, so not when a call opens
         self.talks = voices()
         if not tap:
@@ -204,11 +205,12 @@ class Speakers:
                 continue
             ear = None
             try:
+                skip = self.skip
                 ear, who = tap(skip), sources and sources(skip)
                 if who:                         # the first list takes longest, so not when he already talks
                     who.handed_on(np.ones(1, np.float32), time.perf_counter())
                 self.on, self.failed = True, None
-                while wanted() and not self.shut.is_set():
+                while wanted() and skip == self.skip and not self.shut.is_set():
                     x, at = ear.take(), time.perf_counter()
                     self.played(x, at, bool(who) and who.handed_on(x, at))
             except Exception as e:              # no sound card right now, or a Windows too old for this
