@@ -316,6 +316,8 @@ class Turns(unittest.TestCase):
     def test_until_i_say_stop_is_not_dictation(self):
         for goal in ("Play a full game of chess and look for good moves", "Play a full game of chess and think a few moves ahead",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
+                     "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
+                     "Play a full game of chess, but move your queen only on move 10",
                      "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
                      "Play chess and don’t stop after the fifth move", "Play chess and don’t stop on move 3", "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
                      "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time",
@@ -338,6 +340,8 @@ class Turns(unittest.TestCase):
         for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
                       "Play chess for three moves or until I say stop", "Play chess for two minutes or until I say stop",
                       "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play chess for two full moves",
+                      "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
+                      "Play chess and move your queen only on move 10, then stop",
                       "Play chess and on your fifth move castle, then stop", "Play chess and on move 5 castle, then please pause",
                       "Play chess, but only on move 5. I’ll play the rest.", "Play chess only on move 5", "Play chess until move 3", "Play chess but stop right on the fifth move", "Play chess until we are on the fifth move",
                       "Play chess, don’t stop at move 5, but only at move 10", "Play chess and pause when you reach move 10", "Play chess and stop on your fifth move", "Play chess and pause on the 3rd move",

@@ -22,10 +22,15 @@ MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
 STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
 ENDPOINT = r"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?" + NUMBER + r"\b|" + MOVE_COUNT + r")"
 NUMBERED_END = re.compile(r"\b(?:until|through|up to|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
+# A handoff when the match is over still requires a verified result.
+AFTER_GAME = re.compile(r"\b(?:stop|pause|halt|quit|hand (?:it|control) back) (?:when|once|after|at|on) "
+                        r"(?:(?:(?:the |this |our )?(?:chess )?(?:match|game)|it)(?: ends| finishes|['’]s over| is over)?|checkmate|stalemate|(?:you|we|i) (?:win|lose|draw)(?: or (?:win|lose|draw))?)"
+                        r"(?=$|[,.!?]| (?:and|but)\b)", re.I)
+WHOLE_GAME = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$", re.I)
 # "On your fifth move develop a knight" gives advice within the game.
 ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
 HAND_BACK = re.compile(r"\b(?:and|then) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:take over|play (?:the )?rest)|hand (?:it|control) back)\b", re.I)
-TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade)(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only on " + ENDPOINT, re.I)
+TACTIC = re.compile(r"\b(?:castle|promote|capture|develop|sacrifice|exchange|trade|(?:pawn|knight|bishop|rook|queen|king)s?|[a-h][1-8])(?: (?!(?:and|then|but|stop|pause|until|only)\b)[\w-]+){0,4} only (?:on|at|before|after) " + ENDPOINT, re.I)
 CARRY_OUT = re.compile(r"\b(?:and|then) (?:play|make|do) (?:it|that|those|them)\b", re.I)
 NOT_A_LIMIT = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:just |only )?" + ENDPOINT, re.I)
 ONE = re.compile(r"\b" + MOVE_COUNT + r"|"
@@ -248,7 +253,7 @@ def chess(goal, window, talk):
         return False
     # “Don't stop after three moves” is not a three-move limit. Keep any
     # other bounds in that request, including a later explicit stopping point.
-    command = NOT_A_LIMIT.sub(" ", command)
+    command = AFTER_GAME.sub(" ", WHOLE_GAME.sub(" ", NOT_A_LIMIT.sub(" ", command)))
     # Remove analysis first ("look through three candidate moves"), then
     # honor stopping clauses even with words between the verb and move.
     # Only after that can "on your fifth move" be tactical advice.
