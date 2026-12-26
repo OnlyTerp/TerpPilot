@@ -119,6 +119,16 @@ class Turns(unittest.TestCase):
         self.assertTrue(earns(batches, "Rendered layer 150", "Rendered layer 151", "Scene A – Editor"))
         self.assertFalse(earns(batches, "Rendered layer 100", "Rendered layer 101", "Editor – Scene B"))
         self.assertTrue(earns(batches, "Rendered layer 99", "Rendered layer 100", "Scene B"))
+        for first, second in (("Draft", "Draft Copy"), ('"Draft"', '"Draft Copy"'), ("‘Draft’", "‘Draft Copy’"),
+                              ("“Draft”", "“Draft Copy”"), ("Draft", "`Draft Copy`")):
+            named = f"Render 100 layers in {first}, then render 500 layers in {second}."
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy – Editor"))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Editor – Draft"))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copycat"))
+        named = 'Render 100 layers in "A, then render 600 layers", then render 500 layers in "B and C".'
+        self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", "B and C"))
+        self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "A, then render 600 layers"))
+        self.assertFalse(earns(named, "Rendered layer 150 of 600", "Rendered layer 151 of 600"))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))

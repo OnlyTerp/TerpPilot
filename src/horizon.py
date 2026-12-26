@@ -379,7 +379,7 @@ def operation(verb):
     return r"\b(?:" + "|".join(forms) + r")\b"
 
 
-def requested_batch(goal, action, unit, title, reported):
+def requested_batch(goal, original, action, unit, title, reported):
     """The first matching job stays active until a correction or a different
     visible target. A source quantity is not itself a job."""
     modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
@@ -388,7 +388,12 @@ def requested_batch(goal, action, unit, title, reported):
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
         where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", after, re.I)
-        name = where[1].strip().casefold() if where else ""
+        name = ""
+        if where:
+            # Only restore the target. Quoted instructions stay inert.
+            start, end = where.span(1)
+            name = original[amount.end() + start:amount.end() + end]
+            name = QUOTED.sub(lambda m: m[0][1:-1], name).strip().casefold()
         if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
             # A restriction on hidden layers does not cancel a numbered job.
             jobs = [j for j in jobs if j[0] != count or name and name != j[1]]
@@ -400,17 +405,25 @@ def requested_batch(goal, action, unit, title, reported):
     if not jobs:
         return None, ""
     # A window name is more specific than a total, which two jobs may share.
-    named = [job for job in jobs if job[1] and re.search(r"(?<!\w)" + re.escape(job[1]) + r"(?!\w)", title, re.I)]
-    if len(named) == 1:
-        return named[0]
+    # "Draft" within "Draft Copy" identifies only the longer name. When
+    # two distinct names appear, use the reported total to break the tie.
+    matches = []
+    for job in jobs:
+        if job[1] and (hit := re.search(r"(?<!\w)" + re.escape(job[1]) + r"(?!\w)", title, re.I)):
+            matches.append((hit.start(), hit.end(), job))
+    if matches:
+        start, end, _ = max(matches, key=lambda m: m[1] - m[0])
+        jobs = [job for a, b, job in matches if (a, b) == (start, end) or a < start or b > end]
     return next((job for job in jobs if job[0] == reported), jobs[0])
 
 
 def counted(window, goal, standing):
     """An app reporting 'Processed row 34' for 'process 200 rows'. Only
     a standing job may have no total, and its words must still match."""
-    # Mask a quoted span rather than joining a negation to the next verb.
-    goal = QUOTED.sub(" … ", goal.replace("’", "'").replace("‘", "'"))
+    # Preserve offsets so a quoted scene name can be read back without
+    # interpreting a quoted example as a command or joining a negation.
+    original = goal.replace("’", "'").replace("‘", "'")
+    goal = QUOTED.sub(lambda m: "…" * len(m[0]), original)
     for row in window.rows.values():
         if row.get("role") not in ("Text", "StatusBar"):
             continue
@@ -421,7 +434,7 @@ def counted(window, goal, standing):
             if reported is not None and n > reported:
                 continue
             action = operation(verb)
-            total, batch = requested_batch(goal, action, unit, getattr(window, "title", "") or "", reported)
+            total, batch = requested_batch(goal, original, action, unit, getattr(window, "title", "") or "", reported)
             if total is not None:
                 if n > total:
                     continue
