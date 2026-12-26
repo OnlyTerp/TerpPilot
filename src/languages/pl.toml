@@ -35,7 +35,7 @@ sounds = ["o", "oj", "ojej", "och", "ach", "ej", "e", "eee", "y", "yy", "yyy", "
     "rany", "o rany", "kurczę", "kurde", "cholera", "kurwa", "ups", "sorry", "sorki", "przepraszam", "wybacz", "chwila", "chwileczkę", "moment", "momencik", "sekunda", "czekaj czekaj",
     "ja pierdolę", "ja pierdzielę", "o kurwa", "kurna", "o kurde", "o cholera", "matko boska", "jezus maria", "o jezus",
     "jezus", "psiakrew"]
-agrees = ["czemu nie", "dlaczego nie", "czemu by nie", "nie ma sprawy", "nie ma problemu", "żaden problem", "bez problemu", "nie widzę przeszkód"]
+agrees = ["czemu nie?", "dlaczego nie?", "czemu by nie?", "nie ma sprawy", "nie ma problemu", "żaden problem", "bez problemu", "nie widzę przeszkód"]
 instead = ["chodziło mi o", "chodzi mi o", "miałem na myśli", "miałam na myśli", "mam na myśli", "raczej ten", "raczej ta", "raczej to", "raczej do", "raczej tamten", "raczej tamta", "tamten", "tamta", "tamto",
     "tamtą", "tamtego", "tamtej", "ten drugi", "ta druga", "to drugie", "tę drugą", "tego drugiego", "tej drugiej", "ten pierwszy", "ta pierwsza", "to pierwsze", "tę pierwszą", "ten ostatni", "ta ostatnia",
     "to ostatnie", "ten następny", "ta następna", "ten poprzedni", "ta poprzednia", "ten na górze", "ten na dole", "ta na górze", "ta na dole", "ten z", "ta z", "to z", "ten od", "ta od", "ten czerwony",
