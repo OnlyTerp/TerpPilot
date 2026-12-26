@@ -293,6 +293,7 @@ private final class Mock: @unchecked Sendable {
         #expect(next?["reasoning_effort"] != nil && next?["chat_template_kwargs"] != nil)
     }
     @Test(arguments: [
+        (#"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'none'. Supported values are: 'low', 'medium', and 'high'."}}"#, "reasoning_effort"),
         (#"{"error":{"message":"This model does not support the parameter 'reasoning_effort'.","param":null}}"#, "reasoning_effort"),
         (#"{"error":{"code":"unsupported_parameter","param":"chat_template_kwargs.enable_thinking","message":"Unsupported parameter: chat_template_kwargs.enable_thinking"}}"#, "chat_template_kwargs"),
         (#"{"error":{"param":"enable_thinking","message":"This model does not support the parameter 'chat_template_kwargs.enable_thinking'."}}"#, "chat_template_kwargs"),
@@ -312,6 +313,17 @@ private final class Mock: @unchecked Sendable {
         let next = try JSONSerialization.jsonObject(with: b.request("again", nil).httpBody ?? Data()) as? [String: Any]
         #expect(next?[field] == nil && next?[other] != nil)
     }
+    @Test(arguments: [400, 401]) func rejectedValueMustStillBePresentAndNeverTeachesOnFailure(_ status: Int) async throws {
+        let detail = #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'none'."}}"#
+        let s = Mock { _ in (status, [detail], 0) }, b = brain(await s.start(), "a", key: "test-token")
+        do { _ = try await b.ask("q", picture: nil) { _ in }; Issue.record("Expected rejection") }
+        catch is Down {}
+        let expected = status == 400 ? [true, false] : [true]
+        #expect(s.asked.map { $0["reasoning_effort"] as? String == "none" } == expected)
+        #expect(s.asked.allSatisfy { $0["chat_template_kwargs"] != nil })
+        let next = try JSONSerialization.jsonObject(with: b.request("next", nil).httpBody ?? Data()) as? [String: Any]
+        #expect(next?["reasoning_effort"] as? String == "none" && next?["chat_template_kwargs"] != nil)
+    }
     @Test func literalValidationTargetsTheFieldEvenWhenTheMessageDoesNotNameIt() async throws {
         let detail = #"{"detail":[{"loc":["body","reasoning_effort"],"type":"literal_error","msg":"Input should be 'low', 'medium' or 'high'","input":"none"}]}"#
         let s = Mock { $0["reasoning_effort"] != nil ? (422, [detail], 0) : (200, ["ok"], 0) }
@@ -321,6 +333,13 @@ private final class Mock: @unchecked Sendable {
         #expect(s.asked.allSatisfy { $0["chat_template_kwargs"] != nil })
     }
     @Test(arguments: [
+        #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'low'. Supported values are: 'none' and 'high'."}}"#,
+        #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'NONE'."}}"#,
+        #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'none'. Supported values are: 'none' and 'high'."}}"#,
+        #"{"error":{"code":"invalid_value","param":"reasoning_effort","message":"Invalid value: 'none'. Invalid API key."}}"#,
+        #"{"error":{"code":"invalid_value","param":"model","message":"Invalid value: 'none'."}}"#,
+        #"{"error":{"code":"invalid_value","param":"enable_thinking","message":"Invalid value: 'none'."}}"#,
+        #"{"error":{"code":"invalid_value","type":"authentication_error","param":"reasoning_effort","message":"Invalid value: 'none'."}}"#,
         #"{"detail":[{"loc":["body","messages",0],"type":"literal_error","msg":"Invalid message","input":"Unknown field reasoning_effort"}]}"#,
         #"{"error":{"type":"authentication_error","message":"Invalid token"},"request":{"reasoning_effort":"none"}}"#,
         #"{"error":{"param":"model","message":"Unsupported parameter: reasoning_effort"}}"#,

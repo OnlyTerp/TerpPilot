@@ -200,6 +200,7 @@ public final class WebBrain: Brain, @unchecked Sendable {
     private static let rejected = Rule(#"^(?:unsupported|unknown|unrecognized|unexpected|invalid|extra)\s+(?:(?:request |keyword )?(?:field|argument|parameter|option|value|input)s?(?: supplied)?(?: for)?[: ]+)?['"“\x60]?([a-z_][a-z_0-9.]*[a-z_0-9])['"”\x60]?(?=\.?$|:(?:\s|$)| (?:is|was|does not support|not supported|for this model|with this model)\b)"#)
     private static let unsupportedField = Rule(#"^(?:(?:parameter|field|option) )?['"“\x60]?([a-z_][a-z_0-9.]*)['"”\x60]?:? (?:is |was |are )?(?:unsupported|unknown|invalid|not supported|does not support|not allowed|not permitted|unexpected)\b"#)
     private static let modelRejection = Rule(#"(?:(?:this|the) )?model(?: ['"\x60][a-z0-9_./:-]+['"\x60])? does not support (?:the )?(?:(?:parameter|field|argument|option)[: ]+)?['"“\x60]?([a-z_][a-z_0-9.]*[a-z_0-9])['"”\x60]?\.?"#)
+    private static let rejectedValue = Rule(#"(?:invalid|unsupported) value:\s*(['"])([a-z0-9_-]+)\1\.?(?:\s+supported values are:\s*(\1[a-z0-9_-]+\1(?:(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)\1[a-z0-9_-]+\1)*)\.?)?"#, .caseInsensitive)
 
     // Only this documented child maps to its parent. Never truncate arbitrary paths.
     private static func option(_ name: String) -> String? {
@@ -207,18 +208,18 @@ public final class WebBrain: Brain, @unchecked Sendable {
         return optionalFields.contains(name) ? name : nil
     }
 
-    private static func rejectedOptions(_ why: String) -> Set<String> {
+    private static func rejectedOptions(_ why: String, sent: [String: Any]) -> Set<String> {
         var message = why, parameter: String?
         if let root = try? JSONSerialization.jsonObject(with: Data(why.utf8)) as? [String: Any] {
             let error = root["error"] as? [String: Any] ?? root
-            let code = error["code"] as? String ?? (error["code"] as? NSNumber)?.stringValue ?? ""
-            let type = error["type"] as? String ?? ""
+            let code = (error["code"] as? String)?.lowercased() ?? (error["code"] as? NSNumber)?.stringValue ?? ""
+            let type = (error["type"] as? String)?.lowercased() ?? ""
             let parameterCodes = ["unsupported_parameter", "unsupported_value", "unknown_parameter", "invalid_value"]
             let validation = ["", "400", "422", "invalid_request_error", "invalid_request", "badrequesterror",
                               "bad_request", "bad_request_error", "validation_error", "invalid_parameter"]
             guard [code, type].allSatisfy({ validation.contains($0) || parameterCodes.contains($0) }) else { return [] }
             if let raw = error["param"], !(raw is NSNull) {
-                guard let name = raw as? String, let field = option(name) else { return [] }
+                guard let name = raw as? String, let field = option(name.lowercased()) else { return [] }
                 parameter = field
             }
             if let details = root["detail"] as? [Any] {
@@ -227,10 +228,10 @@ public final class WebBrain: Brain, @unchecked Sendable {
                 // msg. Never inspect input, which may contain the whole conversation.
                 var fields = Set<String>()
                 for error in errors {
-                    guard let loc = error["loc"] as? [String], loc.first == "body",
+                    guard let loc = (error["loc"] as? [String])?.map({ $0.lowercased() }), loc.first == "body",
                           loc.count == 2 || loc == ["body", "chat_template_kwargs", "enable_thinking"],
                           let field = option(loc.dropFirst().joined(separator: ".")),
-                          let type = error["type"] as? String,
+                          let type = (error["type"] as? String)?.lowercased(),
                           ["literal_error", "enum", "extra_forbidden", "value_error.const", "value_error.extra", "type_error.enum"].contains(type)
                     else { return [] }
                     fields.insert(field)
@@ -240,11 +241,19 @@ public final class WebBrain: Brain, @unchecked Sendable {
             let reason = error["message"] ?? root["detail"] ?? (root["error"] as? String)
             guard reason == nil || reason is String else { return [] }
             message = reason as? String ?? ""
+            // Some servers name only the rejected value in the message. Bind it
+            // to the explicit option and this attempt's exact, case-sensitive value.
+            if let match = rejectedValue.full(message), let quote = match[1], let value = match[2] {
+                guard let parameter, code == "invalid_value" || code == "unsupported_value",
+                      sent[parameter] as? String == value, match[3]?.contains(quote + value + quote) != true else { return [] }
+                return [parameter]
+            }
             if let parameter, parameterCodes.contains(code),
-               message.isEmpty || message == code.replacingOccurrences(of: "_", with: " ") {
+               message.isEmpty || message.lowercased() == code.replacingOccurrences(of: "_", with: " ") {
                 return [parameter]
             }
         }
+        message = message.lowercased()
         guard let name = modelRejection.full(message)?[1] ?? rejected.find(message)?[1] ?? unsupportedField.find(message)?[1],
               let field = option(name), parameter == nil || parameter == field else { return [] }
         return [field]
@@ -255,10 +264,10 @@ public final class WebBrain: Brain, @unchecked Sendable {
     private static func fallback(_ query: Query, _ status: Int, _ detail: String, first: Bool) throws -> Query? {
         guard status == 400 || status == 422, !query.options.isEmpty,
               let data = query.request.httpBody else { return nil }
-        let why = detail.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let remove = first && why.isEmpty ? query.options : rejectedOptions(why)
-        guard !remove.isEmpty, remove.isSubset(of: query.options) else { return nil }
+        let why = detail.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let remove = first && why.isEmpty ? query.options : rejectedOptions(why, sent: body)
+        guard !remove.isEmpty, remove.isSubset(of: query.options) else { return nil }
         for field in remove { body.removeValue(forKey: field) }
         var copy = query.request
         copy.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
