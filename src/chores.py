@@ -42,7 +42,12 @@ def by_windows(path):
                 v.got.append(p)
                 return p
             maker = new(c.WinDLL("ole32").CoCreateInstance, guid("cacaf262-9370-4615-a13b-9f5539da4c0a"), None, 1, guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70"))
-            first = v.get(v.get(maker, 3, c.c_wchar_p(str(path)), None, c.c_uint32(0x80000000), c.c_uint32(0)), 13, c.c_uint32(0))
+            decoder = v.get(maker, 3, c.c_wchar_p(str(path)), None, c.c_uint32(0x80000000), c.c_uint32(0))
+            frames = c.c_uint32()
+            v.call(decoder, 12, c.byref(frames))   # IWICBitmapDecoder.GetFrameCount, before GetFrame(0)
+            if frames.value != 1:
+                raise Trouble("Windows could not read this as a single picture. I won't leave out pages")
+            first = v.get(decoder, 13, c.c_uint32(0))
             plain = new(c.WinDLL("windowscodecs").WICConvertBitmapSource, guid("6fddc324-4e03-4bfe-b185-3d77768dc90d"), first)
             w, h = c.c_uint32(), c.c_uint32()
             v.call(plain, 3, c.byref(w), c.byref(h))

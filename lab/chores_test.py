@@ -194,6 +194,13 @@ try:
     check("the pictures are as they were", {k: v for k, v in tree().items() if k in was} == was); back(); check("undo", tree() == was)
     Image.new("1", (500, 700), 1).save(P / "two pages.tiff", save_all=True, append_images=[Image.new("L", (700, 500), 90)]); (P / "fake.png").write_bytes(b"x" * 99); r = do("turn these into one pdf", mark("two pages.tiff", "fake.png", "scan 1.jpg")); check("a scan with two pages gives both, and what cannot be read is named", "with 3 pages" in r and "fake.png" in r and Path(F.found[0]).name == "fake and 2 more.pdf", r)
     n = tree(); check("a scan stays whole: no copy with just its first page", all(refuses(lambda: do(words, mark("two pages.tiff")), "pages") for words in ("convert this to jpg", "convert this to png", "compress this to 20 kb")) and tree() == n)
+    # Force the Windows decoder on synthetic files. It returns just frame
+    # zero unless the decoder is asked how many pages there are first.
+    with patch.object(Image, "open", side_effect=Image.UnidentifiedImageError):
+        scan = P / "two pages.tiff"
+        check("Windows fallback cannot flatten a scan", all(refuses(f, "pages") for f in (
+            lambda: chores.another(scan, "jpg"), lambda: chores.smaller(scan), lambda: list(chores.opened(scan)))) and tree() == n)
+        check("Windows fallback can still read one page", next(chores.opened(P / "scan 1.jpg", single=True)).size == (300, 400))
     n = tree(); check("only a broken one: no file is left", refuses(lambda: do("turn this into a pdf", mark("fake.png")), "I could not read") and tree() == n); (P / "x.pdf").write_bytes(b"%PDF"); n = tree(); check("PDFs are not joined, and he hears that", refuses(lambda: do("combine these into one pdf", mark("x.pdf")), "not join PDF"))
     (P / "letter.docx").write_bytes(b"PK")
     try: do("turn this into a pdf", mark("letter.docx")); got = None

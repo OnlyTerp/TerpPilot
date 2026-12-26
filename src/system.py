@@ -851,19 +851,21 @@ class Files:
         with self.lock:
             return list(self.dirs.items()), bool(late or self.rest)
 
-    def find(self, words="", kind="", where=None, when=None, deep=False):
+    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False):
         """The best matches first, [(path, bytes, time)], how many there are, and the folders that were still being looked through.
-        By name first. When no name fits, or with deep, by what is in the files. self.how says which it was, when that is worth saying."""
+        By name first. When no name fits, or with deep, by what is in the files. A picker asking for names_only must not read unrelated documents."""
         kind = str(kind or "").casefold()
         kind = next((CALLED.get(x, x) for x in (kind, kind.removesuffix("s")) if x in CALLED or x in KINDS), kind)
         ends = KINDS.get(kind, {kind} if kind else set())
+        if names_only:
+            words = unicodedata.normalize("NFC", str(words or ""))
         want, self.how, self.stopped = tidy.wanted(words), "", False
         a, b = span(when) if when else (0, 1e12)
         shots = bool(when) and kind == "picture"        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
         strict, end_shots, later = shots and b - a > 8 * 86400 and "download" not in str(where).casefold(), time.perf_counter() + 2.5, {}
         roots = [str(p) for p in self.where(where)] if where else self.roots
         self.hurry.set()
-        known = [] if kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
+        known = [] if names_only or kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
         end = time.perf_counter() + 4 * (not known)
         behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
@@ -873,13 +875,29 @@ class Files:
         for r in [r for r in roots if r not in self.dirs]:                      # a folder outside the usual ones is looked through now, as far as a moment goes
             there += self.beyond(r)
         used, found, near, may = self.used.all(), {}, {}, []
+        targets = {}
+
+        def target(link):
+            if link not in targets:
+                targets[link] = self.used.leads(link)
+            return targets[link]
+
+        def matches(name):
+            flat = unicodedata.normalize("NFC", name).translate(GLUE)
+            return all(x in flat for x in want)
 
         def see(rows):
             for d, name, ext, n, made, changed in rows:
                 if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db":
                     continue
                 low = name.casefold()
+                if names_only and want and not matches(low):
+                    continue
                 opened = used.get(low, (0,))[0] if when else 0
+                if names_only and opened:
+                    # A shortcut to yesterday's report is not evidence about a namesake elsewhere.
+                    if not a <= opened <= b or Path(target(used[low][1]) or "") != Path(d, name):
+                        opened = 0
                 fits, t = a <= made <= b or a <= changed <= b or when and a <= opened <= b, max(made, changed, opened)
                 if shots and max(made, changed) >= a and ext in tidy.SHOTS and (day := self.taken(os.path.join(d, name), (n, changed), end_shots)):       # no file is older than its photo
                     if a <= day <= b:
@@ -890,7 +908,7 @@ class Files:
                         continue
                 if not fits:
                     continue
-                if want:                        # this runs for every file he has, so the slow part comes last
+                if want and not names_only:     # this runs for every file he has, so the slow part comes last
                     flat = low.translate(GLUE)
                     hits = [x in flat for x in want]
                     if not all(hits) and not all(h or x in d.casefold() for h, x in zip(hits, want)):
@@ -911,15 +929,15 @@ class Files:
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         if not where and (want or when):        # what he opened himself, wherever it lies
             mine = {os.path.basename(p).casefold() for p in [*found, *near]} | {m[3].casefold() for m in may}
-            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if name not in mine and a <= t <= b and
-                   (not ends or os.path.splitext(name)[1][1:] in ends) and (not want or any(x in name for x in want))][:12]
-            see((os.path.dirname(p), *r) for p in filter(None, map(self.used.leads, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
+            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if (name not in mine or names_only and want) and a <= t <= b and
+                   (not ends or os.path.splitext(name)[1][1:] in ends) and (not want or (matches(name) if names_only else any(x in name for x in want)))][:12]
+            see((os.path.dirname(p), *r) for p in filter(None, map(target, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
         named = bool(found) and not deep        # then a file that only mentions it is not one he asked for, and "all of them" must not mean it either
         for p, n, t in known:
             if not named or all(x in p.casefold().translate(GLUE) for x in want):
                 found.setdefault(p, (50, t, n))
         slow = [r for r in self.rest if any(under(x, r) or under(r, x) for x in roots)]
-        if want and not known and (deep or not found):
+        if want and not names_only and not known and (deep or not found):
             rows = [(os.path.join(d, name), size_, t) for t, size_, d, name in heapq.nlargest(3000, may)]
             inside, n = self.reader.look(rows, want, stopped=lambda: self.stopped)
             found.update({p: (inside[p], t, size_) for p, size_, t in rows if p in inside})
@@ -932,7 +950,7 @@ class Files:
             for r in slow:
                 self.walk(r, r, end)
             see((d, *r) for d in list(self.dirs) if d not in had and any(under(d, x) for x in roots) for r in self.dirs[d])
-        if not found and later:
+        if not found and later and not names_only:
             found, self.how = {p: (1, t, n) for p, (t, n) in later.items()}, "saved then, but the photos are from another time"
         if shots and time.perf_counter() > end_shots:
             self.how += "; " * bool(self.how) + "not every photo was asked for its day; ask again and I go on"
@@ -941,6 +959,10 @@ class Files:
         if not found and (any(r in self.rest for r in slow) or self.waited(0)):
             self.how = "there is more in there than I got to; ask again and I go on"
         best = sorted(found.items(), key=lambda x: x[1][:2], reverse=True)
+        if names_only:
+            behind.extend(r for r in slow if r in self.rest and r not in behind)
+            if more and not behind:
+                behind = roots
         return [(p, n, t) for p, (_, t, n) in best[:2000]], len(best), behind
 
     def taken(self, path, stamp, until):
