@@ -1650,6 +1650,98 @@ class ChessReminders(unittest.TestCase):
             self.assertIsNone(horizon.FollowUp(prefix + tail).separate, tail)
         self.assertFalse(horizon.chess("Play chess until noon, tell me the result at noon, and set an alarm for 3 pm", None, []))
 
+    def test_private_reminder_labels_never_reach_approval_or_storage(self):
+        private = ("to enter PIN 1234", "to use password sample0000", "to use verification code 123456")
+        for label in (*private, "to call Sam", "to pick up groceries"):
+            with self.subTest(label=label):
+                s, w = self.session(), Stage(True)
+                w.title = "Chess"
+                goal = "Play chess, tell me the result at noon, and remind me at 3 pm " + label
+                step = {"at": "15:00", "on": self.step["on"], "for": label}
+                row = app.when.row(step, self.now)
+                p, d = planner(w, lambda _: [dict(do="fail", say="No game available.")])
+                p.approve = Mock(return_value=True)
+                p.save_game_reminder = Mock(wraps=s.save_game_reminder)
+                got = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                if label in private:
+                    p.approve.assert_not_called()
+                    p.save_game_reminder.assert_not_called()
+                    self.assertNotIn(label.split()[-1], got["say"])
+                    self.assertIs(s.save_game_reminder(step, row), False)
+                    self.assertEqual(s.timers.list, [])
+                    self.assertFalse(s.timers.path.exists())
+                else:
+                    p.approve.assert_called_once()
+                    self.assertIn(label, p.approve.call_args.args[0])
+                    p.save_game_reminder.assert_called_once_with(step, row)
+                    self.assertEqual(json.loads(s.timers.path.read_bytes()), [row])
+
+    def test_after_the_game_does_not_authorize_an_early_alarm(self):
+        goal = "Play chess. After the game ends, tell me the result at noon and set an alarm for 3 pm."
+        w = Stage(True)
+        w.title = "Chess"
+        def plan(text):
+            if not w.did:
+                return [dict(do="timer", at="15:00", alarm=True), *play(w)]
+            return [dict(do="fail", say="The game is still in progress.")]
+        p, d = planner(w, plan)
+        p.services["timer"] = Mock(return_value="")
+        p.approve, p.save_game_reminder = Mock(return_value=True), Mock(return_value=True)
+        got = p.run(goal, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual(w.did, ["Square " + PLAY[0]], got)
+        p.services["timer"].assert_not_called()
+        p.approve.assert_not_called()
+        p.save_game_reminder.assert_not_called()
+        self.assertNotEqual(got["status"], "done")
+
+    def test_only_a_saved_alarm_is_reported_after_stop(self):
+        for approved in (True, False):
+            with self.subTest(approved=approved):
+                w = Stage(True)
+                w.title = "Chess"
+                def stop(text):
+                    p.halted = True
+                    return [dict(do="look")]
+                p, d = planner(w, stop)
+                p.approve, p.save_game_reminder = Mock(return_value=approved), Mock(return_value=True)
+                got = p.run("Play chess, tell me the result at noon, and set an alarm for 3 pm", w, pilot.LOCAL_TURNS, d)
+                p.approve.assert_called_once()
+                self.assertEqual(got["status"], "stopped", got)
+                self.assertEqual(bool(got.get("report")), approved)
+                self.assertEqual("15:00" in got["say"], approved)
+                if approved:
+                    step = dict(at="15:00", on=self.step["on"], alarm=True)
+                    p.save_game_reminder.assert_called_once_with(step, app.when.row(step, self.now))
+                else:
+                    p.save_game_reminder.assert_not_called()
+
+    def test_a_saved_alarm_survives_a_planner_error_or_late_correction(self):
+        for error in (True, False):
+            with self.subTest(error=error):
+                w = Stage(True)
+                w.title = "Chess"
+                w.click = lambda row: (w.did.append(row["label"]), w.mark("Stalemate"))
+                correction = [] if error else ["Play chess"]
+                def late():
+                    return correction.pop() if correction and p.brain.prompts else ""
+                def plan(text):
+                    if error:
+                        raise RuntimeError("planner unavailable")
+                    return [dict(do="done", expect=[dict(shows="Stalemate")])] if w.did else play(w)
+                p, d = planner(w, plan)
+                p.approve, p.save_game_reminder = Mock(return_value=True), Mock(return_value=True)
+                goal = "Play chess, tell me the result at noon, and set an alarm for 3 pm"
+                got = p.run(goal, w, pilot.LOCAL_TURNS, d, late=late)
+                step = dict(at="15:00", on=self.step["on"], alarm=True)
+                p.save_game_reminder.assert_called_once_with(step, app.when.row(step, self.now))
+                self.assertIn("15:00", got["say"])
+                self.assertFalse(got.get("untouched"), got)
+                if error:
+                    self.assertEqual((got["status"], len(p.brain.prompts)), ("error", 1))
+                else:
+                    self.assertFalse(correction)
+                    self.assertNotIn("12:00", got["say"])
+
     def test_expiry_during_alarm_approval_cannot_move_it_to_tomorrow(self):
         w = Stage(True)
         w.title = "Chess"

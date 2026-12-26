@@ -147,7 +147,8 @@ def split_reminder(goal):
     if (bool(m["alarm"]) == bool(what) or not _clock(m["clock"])
             or what and (len(what) > 120 or DEPENDENT.search(what))
             or not any(x.end() == len(prefix) and not x["analysis"] for x in TIMED_DETAIL.finditer(prefix))
-            or re.search(r"\b(?:if|unless|whether|never|not|don't|instead|alarm|reminder|remind)\b", prefix, re.I)):
+            or re.search(r"\b(?:if|unless|whether|never|not|don't|instead|alarm|reminder|remind|after|before|once|"
+                         r"when|whenever|until|then|while|only|provided|upon|as soon as)\b", prefix, re.I)):
         return text, None
     return prefix, m
 
@@ -156,7 +157,7 @@ class FollowUp:
     """What the owner asked for, before a planner has seen the board."""
     def __init__(self, goal):
         details = []
-        self.separate, self.task = None, ""
+        self.separate, self.task, self.private = None, "", False
         text, extra = split_reminder(goal)
         _play_terms(text, details)
         self.timed = bool(details)
@@ -179,6 +180,10 @@ class FollowUp:
             self.began = time.time()
             self.field = m["detail"].split()[-1].casefold()
             if extra:
+                import privacy
+                if extra["what"] and privacy.secret(extra["what"]):
+                    self.private = True
+                    return
                 self.task = extra["task"]
                 self.separate = self._independent(extra)
 
