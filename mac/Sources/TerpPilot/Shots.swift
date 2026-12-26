@@ -215,6 +215,43 @@ import TerpCore
                 let accepted = await old
                 check("an expired \(route) cannot approve between timer ticks", answered && !accepted && t.line == "Leaving it")
             }
+            // Feed a buffered answer through the real receipt and dispatch
+            // paths. No microphone, model or action behind the prompt.
+            t.pretend(.listening, open: true, "")
+            let oldSettings = try? JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
+            check("older settings keep spoken approvals", oldSettings?.buttonApprovals == false)
+            for route in ["default", "switch", "no", "stop", "click"] {
+                t.prefs.buttonApprovals = route != "default" && route != "switch"
+                async let pending = t.pretendAsk("Send: “Hi”")
+                await wait(1) { t.phase == .holding }
+                let prompt = t.questionID
+                t.demoHear("yes")
+                if route == "switch" {
+                    t.prefs.buttonApprovals = true
+                    check("the click requirement persists", t.store.load("settings", Preferences()).buttonApprovals)
+                    t.prefs.buttonApprovals = false
+                }
+                t.demoCommit()
+                if route != "default" {
+                    if t.phase == .holding { t.said("yes", spoken: true) }
+                    if t.phase == .holding { t.reply(true) }
+                    check("a yes without a click leaves the prompt open (\(route))", t.phase == .holding && t.sub == "Click Yes to approve")
+                    if route == "click" {
+                        await wait(0.75)
+                        t.click(true, asked: prior)
+                        check("a stale click still cannot approve", t.phase == .holding)
+                        t.click(true, asked: prompt)
+                    } else if t.phase == .holding {
+                        t.said(route == "stop" ? "stop" : "no", spoken: true)
+                        check("a spoken decline or Stop still closes the prompt (\(route))", t.phase != .holding)
+                    }
+                }
+                if t.phase == .holding { t.reply(false) }
+                let accepted = await pending
+                check("approval result for \(route)", accepted == (route == "default" || route == "click"))
+            }
+            t.prefs.buttonApprovals = false
+            t.pretend(.asleep, open: false, "")
             // Use the real Stop paths with inert watches and an isolated store.
             for route in ["voice", "escape", "approval"] {
                 let pending = Watch(picture: "Uploaded", "Files", goal: "open Calculator")

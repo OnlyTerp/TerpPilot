@@ -462,6 +462,190 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
     }
     private func at(_ a: Double, _ b: Double) -> CMTimeRange { CMTimeRange(start: CMTime(seconds: a, preferredTimescale: 1000), end: CMTime(seconds: b, preferredTimescale: 1000)) }
     private func to(_ t: Double) -> CMTime { CMTime(seconds: t, preferredTimescale: 1000) }
+    @Test func aCorrectionWaitingForTheMainActorOwnsTheSameAudio() async throws {
+        let e = Ears(), s = Fake([]); s.app = "Music"; s.bundle = "com.apple.Music"
+        let d = Desk(s), (p, b) = pilot(d, [])
+        var beginning = Words.Beginning()
+        e.got("I want you", at(0.3, 1), false)
+        let lead = try #require(e.latest)
+        e.got("I want you to go to Apple Music", at(0.3, 1), true)
+        let whole = try #require(e.latest)
+        #expect(lead.age == whole.age && lead.place == whole.place)
+        #expect(!e.accept(lead))
+        #expect(e.latest === whole)
+        try #require(e.accept(whole))
+        let joined = beginning.take(whole.text, listening: true)
+        let goal = try #require(joined)
+        let opened = await p.run(goal)
+        #expect(opened?.status == .done && d.did == ["open music"])
+
+        e.got("and shut it down", at(1.3, 2), false)
+        let quit = try #require(e.latest)
+        #expect(Pilot.quitsOpenedApp(quit.text))
+        e.got("and shut it down tomorrow", at(1.3, 2), true)
+        let correction = try #require(e.latest)
+        #expect(quit.age == correction.age && quit.place == correction.place)
+        if e.accept(quit) { _ = await p.run(quit.text) }
+        #expect(d.did == ["open music"] && b.asked.isEmpty)
+        #expect(e.latest === correction)
+        #expect(correction.text == "and shut it down tomorrow" && !Pilot.quitsOpenedApp(correction.text))
+        #expect(e.accept(correction))
+        #expect(!e.accept(correction))
+    }
+    @Test func aWakeJobEndingDoesNotFinishTheSpeakersSentence() async throws {
+        let e = Ears()
+        e.got("open", at(0.3, 0.7), false)
+        #expect(e.closeWakeIfIdle() == nil)
+        e.got("open male", at(0.3, 1), false)
+        let heard = try #require(e.latest)
+        e.got("open Mail", at(0.3, 1), true)
+        let queued = try #require(e.latest)
+        #expect(heard.age == queued.age && heard.place == queued.place)
+        #expect(e.finish(heard) == nil)
+        #expect(e.closeWakeIfIdle() == nil)
+        #expect(e.latest === queued && e.pendingSpeech && !e.needsAnswerHold)
+        #expect(queued.text == "open Mail")
+        #expect(e.accept(queued))
+        #expect(!e.accept(queued))
+        let closing = try #require(e.closeWakeIfIdle())
+        await closing.value
+        #expect(!e.pendingSpeech && e.needsAnswerHold)
+    }
+    @Test func aWakeReadingSurvivesASecondRequestWithoutReadingTheNewSelection() async throws {
+        let e = Ears(), s = Fake(form)
+        s.selection = "The first selection."
+        let d = Desk(s), (p, b) = pilot(d, [])
+        var replies = WakeReplies()
+        let reading = await p.run("read this to me", quick: true)
+        let text = try #require(reading?.voice)
+        e.got("open muse", at(0.3, 1), false)
+        let early = try #require(e.latest)
+        let held = replies.hold(text, by: .en, call: 1, listening: e.pendingSpeech)
+        #expect(held)
+        e.got("open Music", at(0.3, 1), true)
+        let premature = replies.take(call: 1, listening: e.pendingSpeech)
+        #expect(premature.isEmpty && !e.accept(early))
+        let current = try #require(e.latest)
+        try #require(e.accept(current))
+        s.selection = "Something else."; s.app = "Music"; s.bundle = "com.apple.Music"
+        let opened = await p.run(current.text)
+        #expect(opened?.status == .done && d.did == ["open music"] && b.asked.isEmpty)
+        let ready = replies.take(call: 1, listening: e.pendingSpeech)
+        #expect(ready.map { $0.text } == ["The first selection."])
+        let again = replies.take(call: 1, listening: false)
+        #expect(again.isEmpty && !e.accept(current))
+    }
+    @Test func correctingAWakeReadingDropsOnlyTheReplacedAnswer() throws {
+        var replies = WakeReplies()
+        _ = replies.hold("Previous answer", by: .en, call: 1, listening: true)
+        let previous = replies.last
+        _ = replies.hold("Old selection", by: .en, call: 1, listening: true)
+        let reading = try #require(replies.last)
+        replies.withdraw(nil)
+        replies.withdraw(previous)
+        #expect(replies.last == reading)
+        let replacement = try #require(Slips.merged("No, open Music instead", into: "read this to me"))
+        #expect(replacement.goal.lowercased().contains("music"))
+        replies.withdraw(reading)
+        _ = replies.hold("Opened Music", by: .en, call: 1, listening: false)
+        replies.withdraw(reading)
+        let said = replies.take(call: 1, listening: false)
+        #expect(said.map { $0.text } == ["Previous answer", "Opened Music"])
+        #expect(replies.last == nil)
+    }
+
+    @Test func deferredWakeSpeechStaysInOrderAndEndsWithItsCall() {
+        var replies = WakeReplies()
+        let immediate = replies.hold("now", by: .en, call: 1, listening: false)
+        #expect(!immediate && replies.isEmpty)
+        _ = replies.hold("eins", by: .de, call: 1, listening: true)
+        let behind = replies.hold("two", by: .en, call: 1, listening: false)
+        let ready = replies.take(call: 1, listening: false)
+        #expect(behind && ready.map { $0.text } == ["eins", "two"])
+        #expect(ready.map { $0.tongue } == [.de, .en])
+        _ = replies.hold("cancelled", by: .en, call: 1, listening: true)
+        replies.clear() // Stop, quiet mode or hang-up
+        let stopped = replies.take(call: 1, listening: false)
+        #expect(stopped.isEmpty)
+        _ = replies.hold("private", by: .en, call: 1, listening: true)
+        let next = replies.take(call: 2, listening: false)
+        #expect(next.isEmpty && replies.isEmpty)
+    }
+    @Test func withdrawnWordsAndResolvedAnswersCannotHoldAWakeCallOpen() async throws {
+        let e = Ears()
+        e.got("open", at(0.3, 1), false)
+        e.got(".", at(0.3, 1), false)
+        #expect(!e.pendingSpeech)
+        e.cut(question: true)
+        e.got("yes", at(1.3, 2), false)
+        let queued = try #require(e.latest)
+        e.answered() // A button won while the spoken answer was queued.
+        e.got("yes", at(1.3, 2.2), true)
+        #expect(!e.accept(queued) && !e.pendingSpeech)
+        let closing = try #require(e.closeWakeIfIdle())
+        await closing.value
+    }
+    @Test func continuousSoundNeverTurnsAnOldYesIntoApproval() {
+        let start = Date()
+        var pause = Levels.Pause()
+        for frame in 0...125 {
+            let elapsed = Double(frame) / 25, now = start.addingTimeInterval(elapsed)
+            pause.take(0.1, at: now)
+            let quiet = pause.quiet(at: now)
+            #expect(!Levels.settledAnswer(true, unchanged: elapsed, quiet: quiet))
+        }
+        let noisy = pause.quiet(at: start.addingTimeInterval(5))
+        #expect(Levels.answerTiming(true, unchanged: 5, quiet: noisy) == .useButtons)
+        #expect(Levels.answerTiming(false, unchanged: 0.4, quiet: noisy) == .submit)
+        let quiet = pause.quiet(at: start.addingTimeInterval(6))
+        #expect(Levels.answerTiming(true, unchanged: 6, quiet: quiet) == .useButtons)
+        #expect(Levels.answerTiming(true, unchanged: 1, quiet: quiet) == .submit)
+    }
+    @Test func anAffirmativePrefixCannotPassWhileThereIsMoreSpeech() {
+        #expect(!Levels.settledAnswer(true, unchanged: 1.4, quiet: 0.1))
+        #expect(!Levels.settledAnswer(true, unchanged: 0.6, quiet: 1.1))
+        #expect(Levels.settledAnswer(true, unchanged: 0.9, quiet: 0.7))
+        #expect(Levels.settledAnswer(false, unchanged: 0.4, quiet: 0))
+        #expect(!Levels.settledAnswer(nil, unchanged: 0.9, quiet: 0.7))
+    }
+    @Test func releaseTakesTheLastCorrectionOnceButCannotReviseAnApproval() throws {
+        let e = Ears()
+        e.got("meet at three", at(0.3, 1), false)
+        let earlier = try #require(e.latest)
+        e.got("meet at four", at(0.3, 1), false)
+        let beforeRelease = try #require(e.latest)
+        #expect(e.finish(earlier) == nil)       // still listening
+        e.finishCapture()
+        e.got("meet at five", at(0.3, 1.2), true)
+        #expect(e.finish(beforeRelease) == "meet at five")
+        #expect(e.finish(beforeRelease) == nil)
+        #expect(e.latest == nil)
+
+        e.cut(question: true)
+        e.got("no", at(1.5, 2), false)
+        let refusal = try #require(e.latest)
+        e.got("yes", at(1.5, 2), true)
+        #expect(e.finish(refusal) == nil)
+        #expect(e.finish(earlier) == nil)
+    }
+    @Test func aWithdrawnAnswerCannotBeReusedEvenIfTheWordsReturn() throws {
+        let e = Ears()
+        e.got("Yes", at(0.3, 1), false)
+        let first = try #require(e.latest)
+        e.got(".", at(0.3, 1), false)
+        let silence = try #require(e.latest)
+        #expect(silence.text.isEmpty && !e.accept(silence))
+        e.got("Yes", at(0.3, 1), true)
+        let again = try #require(e.latest)
+        #expect(first.text == again.text && first.age == again.age && first.place == again.place)
+        #expect(!e.accept(first))
+        #expect(e.latest === again)
+        e.cut(question: true)
+        e.got("Yes", at(1.3, 2), true)
+        let answer = try #require(e.latest)
+        #expect(!e.accept(again))
+        #expect(e.accept(answer))
+    }
     @Test func threeInOneBreath() {
         let e = Ears(); e.got("Next song", at(0.3, 1), false); #expect(e.cut(to(1)) == "")
         e.got("Next song, mute", at(0.3, 1.8), true); #expect(e.cut(to(1)) == "mute"); #expect(e.cut(to(1.8)) == "")

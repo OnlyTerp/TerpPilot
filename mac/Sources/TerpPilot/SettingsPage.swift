@@ -33,7 +33,8 @@ struct SettingsPage: View {
     private var spoken: String {
         let t = terp.prefs.language
         if deaf { return "macOS cannot turn spoken \(t.english) into text on this Mac. You can still type it." }
-        return t == .en ? "What you speak with Terp, and what it answers in." : "Say yes and no in \(t.english), and short commands too. Terp's own short lines and this window stay English."
+        if t == .en || terp.prefs.buttonApprovals { return "What you speak with Terp, and what it answers in." }
+        return "Say yes and no in \(t.english), and short commands too. Terp's own short lines and this window stay English."
     }
     @Bindable var terp: Assistant
     @State private var login = SMAppService.mainApp.status == .enabled
@@ -58,6 +59,9 @@ struct SettingsPage: View {
                 }
                 Line(title: "Start with a phrase", about: "Say “\(Wake.phrase), open YouTube”, without a key. The microphone is then open all the time, and the bar and the menu bar show it. It is closed while the screen is locked and while the Mac sleeps, and Terp does not listen while it speaks. Voices become text on this Mac only. What does not follow the phrase is forgotten within seconds, never saved and never sent. Anybody near your Mac can say it, and it takes some battery.") {
                     Toggle("Start with a phrase", isOn: Binding(get: { terp.prefs.wake }, set: { on in terp.prefs.wake = on; if on, !terp.permits.mic { terp.permits.askMic() } })).labelsHidden().toggleStyle(Switch())
+                }
+                Line(title: "Require a click to approve", about: "A video or someone nearby can say “yes” when the microphone is on. Turn this on to approve only with the Yes button or menu item. You can still say “no” or “stop”.") {
+                    Toggle("Require a click to approve", isOn: $terp.prefs.buttonApprovals).labelsHidden().toggleStyle(Switch())
                 }
                 Line(title: "Answer out loud", about: "The speaker button on the bar does the same.") { Toggle("Answer out loud", isOn: $terp.prefs.speaks).labelsHidden().toggleStyle(Switch()) }
                 if terp.prefs.speaks {
