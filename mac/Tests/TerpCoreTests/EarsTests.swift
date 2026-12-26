@@ -26,7 +26,7 @@ import Testing
         let ears = Ears()
         let input = try sound(0.08)
         ears.pretendCall()
-        let stream = ears.pretendAnalyzer(input.format, session: 1)
+        let stream = ears.pretendAnalyzer(try heard(), session: 1)
         defer { withExtendedLifetime(stream) {} }
         for _ in 0..<11 { ears.sift(input, session: 1, route: 0) }
         ears.got("Can you stop", range(0, 600), false, session: 1)
