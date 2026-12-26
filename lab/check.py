@@ -524,12 +524,30 @@ def where(name):
     return next((p for p in (TOP / "release/public" / name, SRC / name, TOP / name) if p.is_file()), TOP / name)
 
 
+def language_tests(tests):
+    """Every language gets a turn, even when one group is run on another machine."""
+    source = SRC / "languages.toml"
+    try: core = set(tomllib.loads(source.read_text("utf-8")))
+    except (OSError, ValueError) as e: return [(source, 0, f"cannot read the list of languages: {e}")]
+    languages = core | {p.stem for p in (SRC / "languages").glob("*.toml")}
+    bad = []
+    for suite in ("tongue", "ends", "longtalk", "wordsdeep", "quiz", "barmic"):
+        groups = [t.split()[1:] for t in tests if t.split()[0] == f"{suite}_test.py"]
+        expected = languages | ({"en", "rules"} if suite == "longtalk" else set())
+        # Without arguments, these three only take the languages in languages.toml. The others run everything.
+        default = core if suite in ("wordsdeep", "quiz", "barmic") else expected
+        codes = [c for group in groups for c in (group or default)]
+        wrong = sorted(c for c in expected | set(codes) if codes.count(c) != int(c in expected))
+        if wrong: bad.append((Path(__file__).resolve(), 0, f"{suite}_test.py: missing, repeated or unknown languages in the test groups: {', '.join(wrong)}"))
+    return bad
+
+
 def whole():
     """agree() with the project as it lies here."""
     sys.path.insert(0, str(SRC)); import parts
     text = lambda p: p.read_text("utf-8-sig")
     code = {p.name: text(p) for p in SRC.glob("*.py")}; tests = [text(p) for p in LAB.rglob("*.py") if p.name != "check.py"]
-    return [(where(f), n, what) for f, n, what in agree(lambda name: text(where(name)), code, tests, parts)]
+    return language_tests(TESTS) + [(where(f), n, what) for f, n, what in agree(lambda name: text(where(name)), code, tests, parts)]
 
 
 # ---- the tests ---------------------------------------------------------------------

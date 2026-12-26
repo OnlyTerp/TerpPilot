@@ -1,4 +1,4 @@
-"""Dictation in the other five languages: none of the English rules may touch it. What is expected here is what version 0.4 wrote. Only the space, the small letter and the marks where new text joins the old are newer.
+"""Dictation in the other five languages: none of the English rules may touch it. Keep the punctuation of a complete sentence before a spoken line break. A comma that separates the words from the break command belongs to the command.
 
     python lab/dictabroad_test.py
 """
@@ -19,13 +19,13 @@ def check(name, got, want=True):
 WRITTEN = dict(        # what was heard -> what is written, or nothing where it stays as it was heard
     de={"Um um die Ecke.": None, "Die die das sagen, haben recht.": None, "Um drei Uhr, nein, um vier.": None, "Das kostet 5 Euro, sorry, 6 Euro.": None, "Am Freitag, no, Samstag.": None, "Ich habe zwanzig Leute, well, dreißig.": None,
         "Wir treffen uns am 3. Mai um 15 Uhr.": None, "Punkt Komma Fragezeichen": None, "Der all caps Modus": None, "Hashtag eins at sign test": None, "quote das unquote ist englisch": None, "Das Meeting ist at at the office.": None,
-        "Neue Zeile das ist gut.": "Das ist gut.", "Das ist gut. Neuer Absatz. und weiter": "Das ist gut\n\nUnd weiter", "First item Milch, next item Eier": None, "Number one Milch, number two Eier": None, "Bullet point Milch": None, "Heading Einkauf": None,
+        "Neue Zeile das ist gut.": "Das ist gut.", "Das ist gut. Neuer Absatz. und weiter": "Das ist gut.\n\nUnd weiter", "Das ist gut, Neuer Absatz. und weiter": "Das ist gut\n\nUnd weiter", "First item Milch, next item Eier": None, "Number one Milch, number two Eier": None, "Bullet point Milch": None, "Heading Einkauf": None,
         "Das war gut. Scratch that. Weiter.": None, "twenty five dollars": None, "test at example dot com": None, "Ist das wahr? ja klar.": None, "P.S. Das war es.": None},
-    es={"El lunes, no, el martes.": None, "No, no, no quiero.": None, "A a la casa.": None, "Hola Ana, nueva línea ¿qué tal?": "Hola Ana\n¿qué tal?", "Espera... no sé.": None, "Vamos a las 3. nueva línea luego a casa": "Vamos a las 3\nLuego a casa",
+    es={"El lunes, no, el martes.": None, "No, no, no quiero.": None, "A a la casa.": None, "Hola Ana, nueva línea ¿qué tal?": "Hola Ana\n¿qué tal?", "Espera... no sé.": None, "Vamos a las 3. nueva línea luego a casa": "Vamos a las 3.\nLuego a casa", "Vamos a las 3, nueva línea luego a casa": "Vamos a las 3\nLuego a casa",
         "Dr. García viene. Mañana no.": None, "Son las 3, no, las 4.": None, "No. 5 es mejor.": None, "Bullet point leche": None, "coma punto": None},
-    fr={"Um, je ne sais pas.": None, "Lundi, non, mardi.": None, "Nous nous voyons à 9 h 30.": None, "Six personnes, no, seven.": None, "On on y va.": None, "Il est 5 h. nouvelle ligne bonjour": "Il est 5 h\nBonjour", "Slash dot com": None, "C'est... bon.": None},
-    pt={"Um um dia.": None, "Às 3, não, às 4.": None, "A a casa.": None, "Oi. nova linha tudo bem": "Oi\nTudo bem", "O Sr. Silva veio. Foi bom.": None, "Os os meninos, sorry, meninas.": None},
-    it={"I i ragazzi.": None, "Lunedì, no, martedì.": None, "Ciao. nuova riga tutto bene": "Ciao\nTutto bene", "Costa 5 euro, I mean 6 euro.": None, "Uh oh no no.": None, "A a casa mia.": None})
+    fr={"Um, je ne sais pas.": None, "Lundi, non, mardi.": None, "Nous nous voyons à 9 h 30.": None, "Six personnes, no, seven.": None, "On on y va.": None, "Il est 5 h. nouvelle ligne bonjour": "Il est 5 h.\nBonjour", "Il est 5 h, nouvelle ligne bonjour": "Il est 5 h\nBonjour", "Slash dot com": None, "C'est... bon.": None},
+    pt={"Um um dia.": None, "Às 3, não, às 4.": None, "A a casa.": None, "Oi. nova linha tudo bem": "Oi.\nTudo bem", "Oi, nova linha tudo bem": "Oi\nTudo bem", "O Sr. Silva veio. Foi bom.": None, "Os os meninos, sorry, meninas.": None},
+    it={"I i ragazzi.": None, "Lunedì, no, martedì.": None, "Ciao. nuova riga tutto bene": "Ciao.\nTutto bene", "Ciao, nuova riga tutto bene": "Ciao\nTutto bene", "Costa 5 euro, I mean 6 euro.": None, "Uh oh no no.": None, "A a casa mia.": None})
 FIRST = {"Neue Zeile das ist gut.": "\nDas ist gut."}          # at the very beginning the new line stays one, also when it is read again: 0.4 lost it then
 CUT = dict(de={"Das ist gut. Das nicht.": "Das ist gut.", "Ich war bei Dr. Meier.": "Ich war bei Dr.", "Warte... nein.": "Warte...", "Eins\nzwei": "Eins\n"}, fr={"C'est... bon.": "C'est..."}, it={"Uno. Due? Tre!": "Uno. Due?"})
 FIT = [("de", "Wir kommen am ", "3. Mai um 15 Uhr.", "3. Mai um 15 Uhr."), ("de", "Wir kommen am", "3. Mai um 15 Uhr.", " 3. Mai um 15 Uhr."), ("de", "", "1. Milch\n2. Eier.", "1. Milch\n2. Eier."), ("de", "", "3. Mai.", "3. Mai."),

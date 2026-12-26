@@ -530,6 +530,26 @@ def rewritten(text, left):
     return not plain(left).startswith(plain(text)) and bones(text) == bones(left) and not symbols(left) - symbols(text)
 
 
+def autocorrected(text, expected):
+    """Some editors fix a word on the space after it. Only accept the same
+    completed letters with an apostrophe, capital or neighbouring letters swapped.
+    Numbers, symbols and the unfinished word must still arrive exactly."""
+    a, b = plain(text).split(" "), plain(expected).split(" ")
+    if len(a) != len(b) or a[-1] != b[-1]:
+        return False
+    for got, sent in zip(a[:-1], b[:-1]):
+        if got == sent:
+            continue
+        got, sent = got.casefold().replace("'", ""), sent.casefold()
+        if not sent.isalpha() or len(got) != len(sent):
+            return False
+        if got != sent:
+            i = next(i for i, c in enumerate(sent) if c != got[i])
+            if len(sent) < 3 or got != sent[:i] + sent[i:i + 2][::-1] + sent[i + 2:]:
+                return False
+    return True
+
+
 def reading(part, most=-1, raw=None):
     """Firefox reports adjacent paragraphs as a single word through GetText."""
     import page
@@ -637,6 +657,7 @@ class Box:
         self.session, self.caret, self.sent, self.initial = session, None, None, None
         self.stand = None                       # all text in front of the cursor, as a number: where he is in the box, also after the page has drawn itself again
         self.last_letter, self.changed = None, False          # where the last letter went, and did the editor write some of it its own way
+        self.cutoff = None
         self.offset = self.cursor() if self.at_once else None
         self.original_prefix = self.begin_at() if self.page and self.el else self.before(40)
         self.reads = self.original_prefix is not None
@@ -1008,7 +1029,7 @@ class Box:
             want = self.original_prefix + visible(text if self.many else text.replace("\n", " "))
             if plain(self.preceding(pattern, cursor, max(1, len(want)))) == plain(want):
                 return cursor
-            if self.changed and self.last_letter and same_place(cursor, self.last_letter):
+            if self.changed and self.last_letter and same_place(cursor, self.last_letter) and place(self.upto(cursor, 0, pattern)) == self.stand:
                 return cursor                   # the editor made a dash of two. It was looked at when the last letter went there, and the cursor has not moved since
         except Exception:
             return None                         # the old range can go away while the page takes a change
@@ -1019,6 +1040,7 @@ class Box:
         if not cursor:
             raise NoBox(SLOW)
         self.caret, self.typed, self.sent, self.initial = cursor, self.sent, None, None
+        self.cutoff = None
         if self.stand is None:
             try:
                 self.stand = place(self.upto(cursor))
@@ -1092,7 +1114,7 @@ class Box:
             raise NoBox(STAYS)                  # a selection made during dictation is not an invitation to overwrite it
         if not self.here(self.session):
             raise NoBox(AWAY)
-        self.sent, before = text, self.stand
+        self.sent, before, self.last_letter = text, self.stand, None
         if text[same:]:
             self.put((outline.quiet(text) if self.sort == "forms" else text)[same:], (part, old) if back else None)
         else:
@@ -1320,6 +1342,11 @@ class Box:
         if left is None:
             left = prefix(now)
         begun, behind, last = left, side(now, 1), (None, 0)
+        # A space may finish a word from the previous piece of our own dictation.
+        # Never include the user's preceding word or an explicit replacement.
+        owned = "" if replacing else getattr(self, "typed", "")
+        word = re.search(r"[^\W\d_]+$", owned)
+        start = len(begun) - len(word[0]) if word and begun.endswith(word[0]) else len(begun)
 
         def first():
             check()
@@ -1355,7 +1382,13 @@ class Box:
             if text != last[0]:
                 last = text, time.perf_counter()
             if plain(text) != plain(left):      # does the editor write it its own way? Then the same words stand there, between what stood there before
-                if time.perf_counter() - last[1] < .06 or not text.startswith(begun) or not rewritten(text, left) or side(now, 1) not in (behind, ""):
+                if time.perf_counter() - last[1] < .06:
+                    return None
+                usual = text.startswith(begun) and rewritten(text, left)
+                # A correction of our own dictation can itself be a replacement.
+                # Never make this inference for a user's initial selection or a rewrite.
+                fixed = not usual and not self.initial and getattr(self, "sent", None) and text.startswith(begun[:start]) and autocorrected(text[start:], left[start:])
+                if not (usual or fixed) or side(now, 1) not in ((behind, "") if usual else (behind,)):
                     return None
                 self.changed = True
             if getattr(window, "fox", False) and not self.here(self.session):
@@ -1368,6 +1401,15 @@ class Box:
             # confirms it and checks the cursor for the next key, just before it goes.
             here = undo.until(arrived, 1.5, .001)
             if not here:
+                check()
+                now = caret()
+                if now and not replacing and not self.changed and self.sent and time.perf_counter() - last[1] >= .4:
+                    # A stable, clipped append can be reported without retrying a
+                    # single key. Both sides must still match at the end of dictation.
+                    got = prefix(now)
+                    n = len(owned) + len(got) - len(begun)
+                    if got and got == last[0] and got.startswith(begun) and len(owned) <= n < len(self.sent) and plain(got[len(begun):]) == plain(self.sent[len(owned):n]) and side(now, 1) == behind:
+                        self.cutoff = now, place(got), place(behind), n
                 raise NoBox(SLOW)
             check()
             return here
@@ -1389,6 +1431,22 @@ class Box:
             self.stand = place(left)
             old = ""
         return send
+
+    def clipped(self, said):
+        """Only report a missing suffix if the cursor and both sides still agree."""
+        if not self.cutoff or not self.sent or not self.here(self.session) or self.password():
+            return
+        cursor, left, right, n = self.cutoff
+        try:
+            pattern, now = self.selection()
+            if not same_place(cursor, now) or now.CompareEndpoints(0, now, 1):
+                return
+            if place(self.upto(now, 0, pattern)) != left or place(self.upto(now, 1, pattern)) != right:
+                return
+        except Exception:
+            return
+        self.whole = joins.same_start(self.sent[len(self.led):n], said)
+        return FULL if n else NOTHING_IN
 
     def put(self, text, target=None, left=None):
         if self.password():
@@ -1990,6 +2048,8 @@ class Dictation:
         late = self.on and not self.wrong and self.box and self.box.whole and self.box.here(self.s) and not self.box.shows()
         if late and (self.neat or over):            # these go on with what stands there
             late = self.short()
+        if self.wrong == SLOW and self.box:
+            self.wrong = self.box.clipped(self.text) or self.wrong
         changed = self.wrong and self.box and self.box.whole and not self.text.startswith(self.box.whole)
         lost = bool(self.on and self.text and (changed or not (self.box and self.box.whole) or self.wrong and self.rest()))
         kept = self.on and self.remember(lost)

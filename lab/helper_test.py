@@ -117,7 +117,10 @@ def jobs():
 
     said, neat = "I think we we should not pay the 40 dollars um today", "I think we should not pay the 40 dollars today."
     def tidy(h):
-        d = F(text=said, on=True, old="", box=F(reads=True, whole=said, here=lambda s: True, fit=str, show=lambda t: True), tell=lambda *a: None, s=F(host=h, log=lambda *a, **k: None)); return dictate.Dictation.tidy(d), d.text
+        d = dictate.Dictation(F(host=h, log=lambda *a, **k: None))
+        d.text, d.on, d.tell = said, True, lambda *a: None
+        d.box = F(reads=True, whole=said, here=lambda s: True, fit=str, show=lambda t: True)
+        return d.tidy(), d.text
     h = fresh(HOMELY, helper=neat); check("dictation is tidied by the helper", tidy(h) == ("Tidied up", neat) and who() == (1, 0, 0), who())
     h = fresh(HOMELY, helper=neat.replace("40", "45"), brain=neat); check("  one that changes a number is not used", tidy(h) == ("Tidied up", neat) and who() == (1, 1, 0), who())
     h = fresh(brain=neat); check("  without a helper as before", tidy(h) == ("Tidied up", neat) and who() == (0, 1, 0), who())

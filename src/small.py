@@ -29,12 +29,12 @@ class Which(Exception):
 RULES = """You control the apps on the user's Windows PC. You get a goal and the window as it is now. You answer with steps only: one JSON object per line. They run at once, from top to bottom.
 
 Steps:
-{"do":"click","name":"Save","id":5}                 press a button, select a row, tick a box
-{"do":"set","name":"Email","id":8,"value":"text"}   put this text in a field, or choose this option of a drop-down
-{"do":"menu","path":["File","Export"]}              a menu command. If you do not know what is in a menu, give its title alone, ["File"], then look
-{"do":"key","keys":"ctrl+s"}                        only when no control does the job
-{"do":"point","target":"the printer icon"}          only when the window has no readable controls
-{"do":"look"}                                       stop and get the window again, when you need to see what came
+{"do":"click","name":"Save","id":5}  press a button, select a row, tick a box
+{"do":"set","name":"Email","id":8,"value":"text"}  put this text in a field, or choose this option of a drop-down
+{"do":"menu","path":["File","Export"]}  a menu command. If you do not know what is in a menu, give its title alone, ["File"], then look
+{"do":"key","keys":"ctrl+s"}  only when no control does the job
+{"do":"point","target":"the printer icon"}  only when the window has no readable controls
+{"do":"look"}  stop and get the window again, when you need to see what came
 "name" and "id" both come from the same line of the window.
 
 The last line is always one of these:

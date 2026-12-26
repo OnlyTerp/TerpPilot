@@ -66,15 +66,19 @@ def does(command):
     tongue.use("en")
     try: return known(command) or any(None not in own.asked(EVERY, command, going) for going in ("", "ringing", "waiting", "obs"))
     finally: tongue.use(c)
-if ONLY := set(sys.argv[1:]):
-    for c in set(tongue.ALL) - {"es", "de", "fr", "pt", "it"} - ONLY: del tongue.ALL[c]
+ONLY = set(sys.argv[1:])
+if unknown := ONLY - tongue.ALL.keys(): sys.exit(f"Unknown languages: {sorted(unknown)}")
+# Split the examples, never the program's vocabulary: English stops and risky buttons use every language.
+GROUP = {c: d for c, d in tongue.ALL.items() if not ONLY or c not in tongue.FILES or c in ONLY}
+ok("the language files and their examples disagree: " + str(sorted(tongue.FILES ^ CLIPS.keys())), tongue.FILES == CLIPS.keys())
+ok("each language needs examples of a time and a list", THERE.keys() == tongue.ALL.keys())
 for w in tongue.WRONG: ok(w, False)
 # The stand-ins for the marks of Thai and Hindi differ between versions of Python, so a file holds the words as people write them
 for f in [*(Path(tongue.__file__).parent / "languages").glob("*.toml"), *(Path(__file__).parent / "languages").glob("*.toml")]:
     ok(f"{f.name}: letters that only the program uses", not set(tongue.SIGNS.values()) & set(f.read_text("utf-8")))
 if "es" not in tongue.ALL: sys.exit("\n".join(tongue.WRONG))
 whole = tongue.ALL["es"]
-for c, d in tongue.ALL.items():
+for c, d in GROUP.items():
     for k in ("do", "says", "cards", "about", "gaps"): ok(f"{c}.{k}: missing {set(whole[k]) - set(d.get(k, ()))}, unknown {set(d.get(k, ())) - set(whole[k])}", set(whole[k]) == set(d.get(k, ())))
     ok(f"{c}: numbers from 0 to 20 are needed", len(d["numbers"]["words"]) == 21)
     for english, line in [x for k in ("says", "cards", "about", "gaps") for x in d.get(k, {}).items()]: ok(f"{c}: {line!r} needs {english.count('{}')} times {{}}", line.count("{}") == english.count("{}"))
@@ -232,7 +236,8 @@ tongue.use("es")
 NOW = time.mktime((2026, 12, 24, 10, 0, 0, 0, 0, -1))
 def rings(c, said, now=NOW):
     tongue.use(c); return [(s["at"], s.get("on") or s.get("days"), s.get("for")) if (s := when.asked(reflex.plain(p), now)) else None for p in tongue.parts(said)]
-for c, (at, _) in THERE.items():
+for c in GROUP:
+    at, _ = THERE[c]
     said = next(p for p in tongue.ALL[c]["do"]["wake me {when}"] if "{when}" in p)
     alarm = next(iter(tongue.spread(said))).format(when=at)
     ok(f"{c}: tomorrow in the daytime", rings(c, alarm) == [("07:30", "2026-12-25", None)])
@@ -340,7 +345,7 @@ for c, (some, none) in dict(de=("Nein, das andere.|Nein, an Anna.|Nein, öffne n
 tongue.use("de"); ok("what stands behind it is his next request", words.called_off("Nein, stopp! Mach das Fenster zu", "job") == "Mach das Fenster zu")
 
 # its name in front of a stop or behind it, however he calls and however the ears write it. In English too the stop of the others counts
-for c in ("en", *tongue.ALL):
+for c in ("en", *GROUP):
     tongue.use(c)
     for x in tongue.ALL.get(c, tongue.ALL["de"])["stop"]:
         for call in ("Hey TerpPilot, ", "Hey TerpPilot ", "TerpPilot, ", "TerpPilot ", "Terp Pilot, ", "Terp-Pilot, ", "Hey Terp ", "Okay TerpPilot, ", "OK, TerpPilot! ", "Hallo TerpPilot, ", "Oye TerpPilot, ", "Dis TerpPilot, ", "Ei TerpPilot, ", "Ehi TerpPilot, "):
@@ -452,7 +457,7 @@ for c, labels in ORDINARY.items():
     for t in labels.split("|"): ok(f"{c}: {t!r} is held", not risk(t)); ok(f"{c}: a link {t!r} is held", not risk(t, "Hyperlink"))
 def head(label): return pilot.effects.card(label, dict(role="Button", label=label), [], label=label).get("head")
 # ---- the languages with a file of their own: what somebody who speaks one wrote down for it in lab/languages/ ----
-OWN_FILE = [c for c in tongue.ALL if c not in ("es", "de", "fr", "pt", "it")]
+OWN_FILE = [c for c in GROUP if c in tongue.FILES]
 NEEDS = dict(said=20, yes=4, unclear=6, no=5, stops=8, goes_on=5, other=4, only_no=4, held=25, ordinary=25, quiet=2, spoken=2)
 ENGLISH_SAYS = "yes|no|okay|ok|done|wait|now|here|this|that|and|the|it|me|him|her|so|more|all|on|in|up|down|left|right|next|back|good|great|thanks|hello|hi|play|send|open|close|search|time|day|help|one|two|ten|sure|fine|red|top|end|art|hat|men|war|die|gift|rest".split("|")
 for x in ENGLISH_SAYS: ok(f"the English {x!r} is a stop in {[c for c, d in tongue.ALL.items() if x in map(tongue.plain, d['stop'])]}", not tongue.stops(x))

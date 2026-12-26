@@ -94,9 +94,9 @@ def steady(heard):
     return True
 
 
-def said(*parts):
+def said(*parts, literal=""):
     """One pause after the other, each part settled before the next one comes."""
-    d = Fake(old="", own=(), ordinary=lambda w: False, dashed=False, waits="")
+    d = Fake(old=literal, literal_end=len(literal), own=(), ordinary=lambda w: False, dashed=False, waits="")
     for p in parts: d.old = dictate.Dictation.all(d, p)
     return d.old
 
@@ -110,6 +110,7 @@ for x in [*SLIPS, *MEANT]:                   # the same behind another sentence,
     if x[-1] in ".!?": check("behind a sentence: " + x, written(a), "It rains here. " + SLIPS.get(x, x)); check("before a sentence: " + x, written(b), SLIPS.get(x, x) + " It rains here.")
 
 BEFORE = "Dear Anna, thanks for the photos. "
+check("a quoted command stays literal while a later false start is fixed", said("I want to, I want to go.", literal="Scratch that."), "Scratch that. I want to go.")
 for parts, want in {
     ("Send it to the marketing team.", "No wait, to the sales team."): "Send it to the sales team.",
     ("Let's meet on Tuesday.", "Not Tuesday, Thursday."): "Let's meet on Thursday.",
