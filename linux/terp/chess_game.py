@@ -15,9 +15,9 @@ KEEP = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:" + MOVE + 
 PLAN = re.compile(r"\b(?:think|look|plan|compare|consider|evaluate)(?: (?!(?:play|make|do|stop|only|until|then|after|and|but)\b)[\w-]+){0,6}? moves?\b(?: (?:each|every) turn)?")
 ADVICE = re.compile(r"\b(?:castle|develop|promote|capture|move|trade|sacrifice|exchange) (?:[\w-]+ ){0,3}only on (?:" + MOVE + r")\b"
                     r"|\b(?:and |but |then |, )on (?:" + MOVE + r"),? (?=(?:castle|develop|promote|capture|move|trade|sacrifice|exchange|check)\b)")
-GIVE_BACK = r"(?:leave (?:the )?(?:rest|remainder|game|match|remaining moves?)(?: of (?:the |this )?(?:game|match))? (?:for|to) me|(?:hand|give|pass|turn) (?:it|the game|control)(?: back| over)? to me|(?:i(?:['’]ll| will)|let me) take it from here)"
+GIVE_BACK = r"(?:leave (?:the )?(?:rest|remainder|game|match|remaining moves?)(?: of (?:the |this )?(?:game|match))? (?:for|to) me|(?:hand|give|pass|turn) (?:it|the game|control)(?: back| over)? to me|give (?:it|control) back|(?:i(?:['’]ll| will)|let me) take it from here)"
 AFTER = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|hand control back)[.!]?$"
-                   r"|\b(?:stop|pause|halt|quit|hand (?:it|control) back|" + GIVE_BACK + r") (?:when|once|after|at|on) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=[.!?]?$|,? (?:and|but|then)\b(?! [^.!?;]*\b(?:or|sooner|earlier|instead|if|unless|before|except|otherwise|when|once)\b))")
+                   r"|\b(?:stop|pause|halt|quit|hand (?:it|control) back|" + GIVE_BACK + r") (?:when|once|after|at|on) (?:(?:the )?(?:match|game)(?: ends| is over|'s over)?|it(?: ends| is over|'s over)|checkmate|stalemate|we win or lose)(?=$|[.!?](?! (?:or|sooner|earlier|instead|if|unless|except|otherwise|but)\b)|,? (?:and|but|then)\b(?! [^.!?;]*\b(?:or|sooner|earlier|instead|if|unless|before|except|otherwise|when|once)\b))")
 OPENING_ADVICE = re.compile(r"\b((?:plan|strategy)|(?:use|using|try|choose|employ|prefer|go with|opt for)(?: (?!(?:and|then|but|just|only|chess|computer|against|finish|stop|pause|final|moves?|turns?)\b)[\w'’-]+){1,6}) for (?:the |your |my )?opening\b")
 # A mate-in-N challenge can omit the word "moves". Check it before
 # removing a request to continue until checkmate.
@@ -64,7 +64,7 @@ PART = re.compile(r"\b" + GIVE_BACK + r"\b|\b(?:(?:until|till|through|for|play|d
 
 RESTRICT_MOVES = re.compile(r"\b(?:(?:don['’]t|do not|never|not to) (?:make (?:a |any )?moves?|move|play|continue)|(?:avoid|stop) (?:making moves|playing|moving)) (?:unless|until|till|if|when|while|before)\b")
 WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or lose\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then) (?:either )?win\b(?! or lose\b)|\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b)", re.I)
-SIDE = re.compile(r"(?:^playing as (?=(?:white|black),? (?:please )?(?:play|finish|continue|win)\b)|\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as) )(white|black)\b", re.I)
+SIDE = re.compile(r"(?:^playing as (?=(?:white|black),? (?:please )?(?:play|finish|continue|win)\b)|\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win|resign|tie|draw(?: by (?:stalemate|repetition|agreement|insufficient material))?)(?: for me)?(?: playing)? as) )(white|black)\b", re.I)
 SPEAKER = re.compile(r"(?:\bi(?:['’]m| am| play)(?: playing)?(?: as)?|(?:^|[,;] )playing as) (white|black)\b", re.I)
 # Only an affirmative choice about this game can relax a requested win.
 # Limit the lead-in to the game, side and opponent. A description of
@@ -76,11 +76,13 @@ OUTCOME_LEAD = (
     r"(?:(?:for me|(?:playing )?as (?:white|black)) ){0,2}"
     r"(?:(?:against|versus|vs\.?) (?:(?!(?:to|and|then|for|until|as|if|or|don['’]t|not|never|who|that|trained|programmed|trying|wants?)\b)[\w'’-]+ ){1,5})?"
     r"(?:(?:for me|(?:playing )?as (?:white|black)) ){0,2}"
-    r"(?:and (?:then )?|then |until (?:we |you |i )?|to ))?(?:either )?"
+    r"(?:(?:and (?:then )?|then )(?:play to )?|until (?:we |you |i )?|to ))?(?:either )?"
 )
+RECAP = re.compile(r"[.!?] (?:then )?(?:explain|show me|describe) (?:the |your |our )?(?:best|winning|last|final) moves?[.!?]?$")
+RESULT_TAIL = r"(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?(?: (?:for me|(?:playing )?as (?:white|black))){0,2}(?:[.!?]|[.!?] (?:then )?(?:(?:tell|show) me (?:who (?:has )?won|(?:the )?(?:result|winner|score))|report (?:the )?(?:final )?(?:result|winner|score))[.!?]?)?$"
 WIN_GOAL = re.compile(OUTCOME_LEAD + r"win\b(?! or lose\b)", re.I)
-WIN_OR_DRAW = re.compile(OUTCOME_LEAD + r"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+))?|(?:draw|tie) or win)(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?[.!?]?$", re.I)
-RESIGN_ALLOWED = re.compile(OUTCOME_LEAD + r"win or resign(?: (?:a |this |the |my |our )?(?:(?:chess |lichess )?(?:game|match)|chess|lichess))?[.!]?$", re.I)
+WIN_OR_DRAW = re.compile(OUTCOME_LEAD + r"(?:win or (?:(?:accept|take|settle for) )?(?:a )?(?:draw|tie)(?: (?:only )?(?:by|through|via) ([\w -]+?))?|(?:draw|tie) or win)" + RESULT_TAIL, re.I)
+RESIGN_ALLOWED = re.compile(OUTCOME_LEAD + r"win or resign" + RESULT_TAIL, re.I)
 DRAW_ALLOWED = re.compile(r"(?:^|[.!?;] )(?:either )?(?:a )?(?:win or (?:a )?(?:draw|tie)|(?:draw|tie) or (?:a )?win) (?:is|are) (?:fine|okay|ok|acceptable)(?: (?:with|for) (?:me|us))?[.!]?$", re.I)
 DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$")
 OPPOSING = re.compile(r"\b(?:against|versus|vs\.?) (?:me|us)\b", re.I)
@@ -124,6 +126,7 @@ def win_shown(goal: str, result: str) -> bool:
 
 def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
+    line = RECAP.sub("", line)
     if not PLAY.search(line) or RESTRICT_MOVES.search(line):
         return False
     # "Move your knight only if safe" uses move as a verb. Preserve any
