@@ -545,8 +545,24 @@ def far(address):
 
 
 def belongs(key):
-    """The service that the name of a variable speaks of, or nothing. Azure has OpenAI in it, but is Microsoft's, at an address of his own."""
-    return "" if "AZURE" in key.upper() else next((n for n in (*SERVICES, "ANTHROPIC", "OPENAI") if n in key.upper() or key.upper() in ALSO.get(n, [])), "")
+    """Only a whole, known variable name can choose where a key is sent."""
+    name = key.upper()
+    return next((n for n in (*SERVICES, "ANTHROPIC", "OPENAI") if name in (f"{n}_API_KEY", f"{n}_API_TOKEN", *ALSO.get(n, ()))), "")
+
+
+def replacement(key, lived):
+    """May a change of key alone keep the service he already chose?"""
+    name = key.upper()
+    if provider := belongs(re.sub(r"_\d+$", "", name)):
+        return provider == lived                # a numbered key can keep its own service, never choose one
+    # An unrecognized API key or a marketplace key must not inherit a gateway by accident.
+    if "API_KEY" in name or "API_TOKEN" in name or "MARTLLM" in name:
+        return False
+    if not lived:
+        return True                             # his own gateway, his own names, e.g. COMPANY_MISTRAL_KEY
+    # Allow neutral rotation names like KEY_FROM_WORK. A new provider-like
+    # name such as OTHER_KEY needs an explicit destination.
+    return bool(re.fullmatch(r"(?:(?:MY|WORK|PERSONAL|NEW|BACKUP|HOME)_)?KEY(?:_FROM_(?:WORK|HOME))?(?:_\d+)?", name))
 
 
 def lives(address):
@@ -764,11 +780,7 @@ def carried(a, was, model=""):
     if a.maker not in ("", was["maker"]):
         return
     if a.key and a.key.upper() != was["key"].upper():
-        name, service = a.key.upper(), belongs(a.key)
-        plain = service and name in (f"{service}_API_KEY", f"{service}_API_TOKEN", *ALSO.get(service, ()))
-        match = re.fullmatch(r"([A-Z\d]+)_API_(?:KEY|TOKEN)", name)
-        says = service or (match[1] if match else "")
-        if a.address or (plain and not lived) or (lived and says and says != lived):
+        if a.address or not replacement(a.key, lived):
             return
     if a.address and urlsplit(far(a.address)).netloc != urlsplit(was.get("address", "")).netloc:
         return
@@ -786,6 +798,8 @@ def itself(a, brain):
 def api(a, was=None):
     """Which service, with which key. Returns the [brain] table. was: the one he has now."""
     key, address = a.key, a.address
+    if a.maker not in ("", "openai", "anthropic"):
+        stop("Choose openai or anthropic for -Maker. Use -Address for a gateway.")
     if address and short(address):
         word = address if re.fullmatch(r"[\w-]+", address) else "NAME"           # with an @ or a / in it there may be a password
         stop(f"What stands behind -Address is no whole address, so your key was not sent there. It looks like https://api.example.com/v1, and http://{word}/v1 for a PC of that name.")
@@ -794,16 +808,20 @@ def api(a, was=None):
             stop("Say which key is for that address, with -Key and the NAME of the environment variable that holds it.")
         key = f"{lives(address)}_API_KEY" if a.yes else named(address, "\n    Name of the environment variable that holds your key, never the key itself")
     elif not key:
-        key, address = ("ANTHROPIC_API_KEY", address) if a.yes else whose(was)
-    mine = bool(was) and not a.key and (key, address) == (was["key"], was.get("address", ""))            # he has just chosen what he has now
-    if a.yes and not address and a.maker != "anthropic" and not belongs(key):
+        key, address = ((a.maker or "anthropic").upper() + "_API_KEY", address) if a.yes else whose(was)
+    mine = was and address == was.get("address", "") and a.maker in ("", was["maker"]) and (
+        key.upper() == was["key"].upper() or a.key and not address and replacement(key, was["maker"].upper()))
+    provider = belongs(key)
+    if not mine and not address and provider and a.maker and (provider == "ANTHROPIC") != (a.maker == "anthropic"):
+        stop(f"{key} and -Maker name different services. Give the intended -Address or leave out -Maker.")
+    if a.yes and not mine and not address and not provider:
         stop(f"Say which service {key} is for, with -Address, such as https://api.openai.com/v1. Otherwise it could go to the wrong one.")
-    maker = a.maker or (was["maker"] if mine else "openai" if address or belongs(key) != "ANTHROPIC" else "anthropic")
+    maker = a.maker or (was["maker"] if mine else "openai" if address or provider != "ANTHROPIC" else "anthropic")
     out = dict(use="api", maker=maker, key=key)
-    address = address or (SERVICES.get(belongs(key), "") if maker == "openai" else "")
-    if not address and maker == "openai" and belongs(key) != "OPENAI" and not a.yes and not mine:
-        while (address := typed("    Address of the service [https://api.openai.com/v1]: ")) and short(address):
-            print("    An address, please. Enter alone takes the one in brackets")
+    address = address or (SERVICES.get(provider, "") if maker == "openai" and not mine else "")
+    if not address and not provider and not a.yes and not mine:
+        while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")) or short(address):
+            print("    Give the address of the service for this key. Ctrl+C stops, and nothing is changed")
         address = placed(address)
     if address:
         out["address"] = locked(address, a.yes)

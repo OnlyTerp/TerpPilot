@@ -208,6 +208,38 @@ def together():
     r, said, to = run("--key", "GROQ_API_KEY", "--model", "m1", "--yes", had='[brain]\nuse = "api"\nmaker = "anthropic"\nkey = "ANTHROPIC_API_KEY"\n'); check("  nor another one's key to Anthropic", to == {("api.groq.com", "GROQ_API_KEY")}, (r, to))
     proxy = "https://models.company.example/v1"
     custom = his.replace(groq, proxy)
+    for key in ("NOTOPENAI_API_KEY", "GROQISH_API_KEY", "MY_ANTHROPIC_OPENAI_KEY", "OPENROUTER_API_KEY_2", "GOOGLE_KEY_FROM_WORK", "OTHER_API_TOKEN", "UNRELATED_VARIABLE", "OTHER_KEY", "MARTLLM_KEY", "MARTLLM_API_KEY"):
+        os.environ[key] = "v-" + key
+        for old in ("", his):
+            r, said, to = run("--brain", "api", "--key", key, "--model", "m1", "--yes", had=old)
+            check(f"  {key} cannot pick a destination or inherit Groq", isinstance(r, SystemExit) and "-Address" in said and not sent
+                  and (parts.FILE.read_text("utf-8") == old if old else not parts.FILE.exists()), (r, said, to))
+        r, said, to = run("--brain", "api", "--key", key, "--model", "m1", "--address", proxy, "--yes", had=his)
+        check(f"  an explicit gateway for {key} wins", to == {("models.company.example", key)} and r["address"] == proxy, (r, said, to))
+        del os.environ[key]
+    for key in ("MARTLLM_API_KEY", "OTHER_API_TOKEN"):
+        os.environ[key] = "v-" + key
+        r, said, to = run("--key", key, "--model", "m1", "--yes", had=custom)
+        check(f"  {key} does not go to a previous gateway", isinstance(r, SystemExit) and "-Address" in said and not sent, (r, said, to))
+        del os.environ[key]
+    for key, maker in (("ANTHROPIC_API_KEY", "openai"), ("GROQ_API_KEY", "anthropic"), ("WORK_KEY", "anthropic"), ("OPENAI_API_KEY", "other")):
+        r, said, to = run("--brain", "api", "--key", key, "--maker", maker, "--model", "m1", "--yes")
+        check(f"  {maker} alone cannot redirect {key}", isinstance(r, SystemExit) and not sent and not parts.FILE.exists(), (r, said, to))
+    r, said, to = run("--brain", "api", "--maker", "openai", "--model", "m1", "--yes")
+    check("  OpenAI setup defaults to its own key", to == {("api.openai.com", "OPENAI_API_KEY")}, (r, said, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--model", "m1", answer=["", proxy])
+    check("  Enter alone cannot send a key with an unknown name to OpenAI", to == {("models.company.example", "WORK_KEY")}, (r, said, to))
+    os.environ["KEY_FROM_WORK"] = "v-KEY_FROM_WORK"
+    for old, host in ((his, "api.groq.com"), (custom, "models.company.example"), ('[brain]\nuse="api"\nmodel="m2"\neffort="high"\n', "api.anthropic.com"),
+                      ('[brain]\nuse="api"\nmaker="openai"\nmodel="m2"\neffort="high"\n', "api.openai.com")):
+        r, said, to = run("--key", "KEY_FROM_WORK", "--yes", had=old)
+        check(f"  a custom replacement keeps {host} and its settings", to == {(host, "KEY_FROM_WORK")} and r["model"] == "m2" and r["effort"] == "high", (r, said, to))
+    del os.environ["KEY_FROM_WORK"]
+    for key in ("GROQ_API_KEY_2", "GROQ_API_TOKEN"):
+        os.environ[key] = "v-" + key
+        r, said, to = run("--key", key, "--yes", had=his)
+        check(f"  {key} can keep its own service and model", to == {("api.groq.com", key)} and r["model"] == "m2", (r, said, to))
+        del os.environ[key]
     for key, host in (("GROQ_API_KEY", "api.groq.com"), ("GOOGLE_API_KEY", "generativelanguage.googleapis.com"),
                       ("OPENAI_API_KEY", "api.openai.com"), ("ANTHROPIC_API_KEY", "api.anthropic.com")):
         r, said, to = run("--key", key, "--model", "m1", "--yes", had=custom)
