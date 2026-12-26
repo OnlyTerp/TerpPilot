@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from .core import Rect, Row, Screen, flat
 
-PLAY = re.compile(r"^(?:(?:please|can you|would you|could you|i want you to) )*(?:play(?: out)?|finish|win|continue(?: playing)?|keep playing) "
+PLAY = re.compile(r"^(?:(?:please|can you|would you|could you|i want you to) )*(?:play(?: out)?|finish|win(?: or (?:draw|tie))?|continue(?: playing)?|keep playing) "
                   r"(?:(?:a|the|this|my|our|current|full|whole|entire|new|game|match|of|on) )*(?:chess|lichess)\b")
 MOVE = r"(?:move|turn) (?:number )?#?[\w-]+|(?:the |your |my )?(?:[\w-]+ ){1,3}moves?"
 KEEP = re.compile(r"\b(?:don't|do not|never) stop (?:after|on|at) (?:" + MOVE + r")\b")
@@ -39,7 +39,7 @@ OWNER_STOP = (
 # Only erase a condition attached to a specific tactical action.
 # The same words attached to "play" or "stop" must limit the task.
 TACTIC_CONDITION = re.compile(
-    r"\b((?:castle|trade|move|take|capture|exchange|use|choose|sacrifice|defend|protect|keep (?:the|my|your|our) (?:king|queen|rook|bishop|knight|pawns?))"
+    r"\b((?:castle|trade|capture|exchange|sacrifice|defend|protect|(?:keep|move|take|use|choose) (?:(?:the|a|my|your|our|their) )?(?:(?:white|black) )?(?:king|queen|rook|bishop|knight|pawns?|[a-h][1-8])\b|(?:use|choose|try|prefer|go with|opt for) (?:the )?(?:sicilian|london|french|spanish|italian|caro-kann|ruy lopez|(?:king|queen)['’]s (?:gambit|indian|pawn)|gambit)\b)"
     r"(?: (?!(?:and|or|but|then|play|finish|continue|stop|halt|quit|end|control|over|only|until|till|unless)\b)[\w'’-]+){0,5}?)"
     r" (?:only (?:if|while)|unless|until|till|as long as|provided that) "
     r"(?=(?:white|black|(?:your|the|my|their|our) (?:king|queen|rook|bishop|knight|pawns?|opponent)"
@@ -62,10 +62,15 @@ PART = re.compile(r"\b(?:(?:until|till|through|for|play|do|finish|just|only) (?:
 
 
 RESTRICT_MOVES = re.compile(r"\b(?:(?:don['’]t|do not|never|not to) (?:make (?:a |any )?moves?|move|play|continue)|(?:avoid|stop) (?:making moves|playing|moving)) (?:unless|until|till|if|when|while|before)\b")
-WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or (?:lose|resign)\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or ))", re.I)
-SIDE = re.compile(r"(?:\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as)|(?:^|[,;] )playing as) (white|black)\b", re.I)
-SPEAKER = re.compile(r"\bi(?:['’]m| am| play)(?: playing)?(?: as)? (white|black)\b", re.I)
-WIN_OR_DRAW = re.compile(r"\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b", re.I)
+WANTS_WIN = re.compile(r"(?:^(?:(?:please|(?:can|could|would|will) you|i want you to) )*win\b(?! or lose\b)|\b(?:until|till) (?:you |i |we )?(?:win|(?:have )?won)\b(?! or )|\b(?:and|then|play to) win\b(?! or lose\b)|\b(?:win or (?:draw|tie)|(?:draw|tie) or win)\b)", re.I)
+SIDE = re.compile(r"(?:^playing as (?=(?:white|black),? (?:please )?(?:play|finish|continue|win)\b)|\b(?:you(?:['’]re| are| play)(?: playing)?(?: as)?|(?:chess|lichess|game|match|play|win)(?: for me)?(?: playing)? as) )(white|black)\b", re.I)
+SPEAKER = re.compile(r"(?:\bi(?:['’]m| am| play)(?: playing)?(?: as)?|(?:^|[,;] )playing as) (white|black)\b", re.I)
+# Only an affirmative choice about this game can relax a requested win.
+WIN_OR_DRAW = re.compile(r"^(?:(?:please|now|can you|could you|would you|will you|i want you to) )*"
+                         r"(?:(?:play|finish|continue|keep playing) (?:(?!(?:no|not|never|don['’]t|win|draw|let)\b)[\w'’-]+ ){0,18}"
+                         r"(?:and |to |until (?:we |you |i )?))?(?:either )?(?:win or (?:draw|tie)|(?:draw|tie) or win)\b", re.I)
+DRAW_ALLOWED = re.compile(r"(?:^|[.!?;] )(?:either )?(?:a )?(?:win or (?:a )?(?:draw|tie)|(?:draw|tie) or (?:a )?win) (?:is|are) (?:fine|okay|ok|acceptable)(?: (?:with|for) (?:me|us))?[.!]?$", re.I)
+RESIGN_ALLOWED = re.compile(r"(?:^|\b(?:and|then|to) )(?:either )?win or resign[.!]?$", re.I)
 DRAW = re.compile(r"^(?:stalemate|game drawn|draw by .+|½[-–]½|1/2[-–]1/2)$")
 OPPOSING = re.compile(r"\b(?:against|versus|vs\.?) (?:me|us)\b", re.I)
 WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:lost|loses|resigned|resigns|timed out))\b")
@@ -74,16 +79,27 @@ WON = re.compile(r"^(?:you (?:have )?(?:won|win)|(?:your )?opponent (?:has )?(?:
 def win_shown(goal: str, result: str) -> bool:
     """A fresh result can prove the match ended without proving we won."""
     goal = flat(goal).casefold()
-    either = WIN_OR_DRAW.search(goal)
-    if WON.match(result) or (DRAW.fullmatch(result) if either else not WANTS_WIN.search(goal)):
+    either = DRAW_ALLOWED.search(goal) or WIN_OR_DRAW.search(flat(goal.replace(",", " ")))
+    may_resign = RESIGN_ALLOWED.search(goal)
+    if may_resign and result in ("you resigned", "you have resigned", "you resign"):
         return True
-    # Keep the assigned side separate from a person playing against us.
+    if WON.match(result):
+        return True
+    if either:
+        if DRAW.fullmatch(result):
+            return True
+    elif not may_resign and not WANTS_WIN.search(goal):
+        return True
+    # Discard a choice of sides without erasing a separate assignment.
+    goal = re.sub(r"\b(?:white|black) or (?:as )?(?:white|black)\b", " ", goal)
     sides = set(SIDE.findall(goal))
     if not OPPOSING.search(goal):
         sides.update(SPEAKER.findall(goal))
     if len(sides) != 1:
         return False
     side = sides.pop()
+    if may_resign and re.match(side + r" (?:has )?resign(?:ed|s)\b", result):
+        return True
     other = "white" if side == "black" else "black"
     return (result == ("1-0" if side == "white" else "0-1")
             or bool(re.match(side + r" (?:has )?(?:won|wins?)\b", result))
@@ -94,7 +110,9 @@ def requested(goal: str) -> bool:
     line = flat(goal).casefold().replace("’", "'")
     if not PLAY.search(line) or RESTRICT_MOVES.search(line):
         return False
-    line = TACTIC_CONDITION.sub(r"\1 ", line)
+    # "Move your knight only if safe" uses move as a verb. Preserve any
+    # separate count or handoff that follows it.
+    line = TACTIC_CONDITION.sub(lambda m: m[1].removeprefix("move ") + " ", line)
     if CONDITION.search(line):
         return False
     execute = EXECUTE.search(line)
@@ -147,7 +165,7 @@ def table_history(rows: list[Row]) -> list[tuple[int, Row]]:
             continue
         if previous < 0:
             # Two histories separated by another control are not one score.
-            compact = [j for j, v in enumerate(cells) if rows[j].kind == "text" and HISTORY.fullmatch(v)]
+            compact = [j for j in range(i) if rows[j].kind == "text" and HISTORY.fullmatch(cells[j])]
             if compact and compact[-1] != i - 1:
                 return []
         same = black and n == last and found and found[-1][0] == 2 * n - 1
@@ -182,7 +200,13 @@ class Board:
             return Spot(row, rect)
         # Button labels may contribute progress, never a result or the
         # position used to authenticate a win.
-        self.table = [(n, spot(r.id, r.frame)) for n, r in table_history(screen.rows)]
+        table = table_history(screen.rows)
+        self.table = [(n, spot(r.id, r.frame)) for n, r in table]
+        self.trailing = []
+        if table:
+            last = screen.rows.index(table[-1][1])
+            self.trailing = [spot(r.id, r.frame) for r in screen.rows[last + 1:] if r.kind == "text"
+                             and not r.secret and HISTORY.fullmatch(flat(r.label or r.value))]
         for r in screen.rows:
             if r.kind == "text" and not r.secret:
                 self.line(r.label or r.value, spot(r.id, r.frame))
@@ -312,8 +336,9 @@ class Match:
             return "wait", ""
         number = max((n for n, at in board.counters if local(at)), default=0)
         ply = max((n for n, at in board.history if local(at)), default=0)
-        if self.anchors:
+        if self.anchors and not any(local(at) for at in board.trailing):
             # Earlier full rows can stay visible above newer move buttons.
+            # A separate full score nearby below them makes ownership unclear.
             ply = max(ply, max((n for n, at in board.table if local(at)), default=0))
         advanced = self.opponent or self.number < number or self.ply < ply
         self.opponent = False
