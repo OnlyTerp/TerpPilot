@@ -115,7 +115,7 @@ def rules():
     s = Fake(host=Fake(brain=lambda kind: Fake(ask=lambda text: asked.append(text) or dict(final=good))), log=lambda *a, **k: None)
     d = Fake(s=s, own=[], on=False, tell=lambda *a: None, held=lambda: "")
     mark = rewrite.Marked.__new__(rewrite.Marked); mark.text, mark.held, mark.why, mark.same = MAIL, MAIL + " ", "", lambda: True
-    mark.box, mark.put, mark.keep, mark.shows = Fake(), wrote.append, lambda new: None, lambda new: True
+    mark.box, mark.put, mark.keep, mark.shows = Fake(password=lambda: False, page=None, hwnd=1, many=True), wrote.append, lambda new: None, lambda new: True
     def stop(value):
         d.on = False
         return value
