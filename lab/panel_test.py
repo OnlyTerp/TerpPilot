@@ -198,6 +198,19 @@ def opening():
         got = next((m for m in w.got if m["t"] == "try words"), {})
         check("the draft wins over the file and never doubles a name", got.get("text") == "Acme Inc. and Acme Inc. and Marlow will go." and got.get("n") == 1, got)
         check("both the conflicting spelling and the hidden file entry are flagged", "clowd" in got.get("note", "").lower() and "words.txt" in got["note"], got)
+        w = Page(); w.shut.set()
+        ask = dict(t="try words", words="acme = New", text="acme")
+        w.asks = [dict(ask, n=4), dict(ask, n=3, text="x" * 301), dict(ask, n=2, words=[]),
+                  dict(ask, n="not an ID"), dict(ask, n=True), dict(ask, n=2 ** 53)]
+        with patch.object(app.dictate, "words_file", return_value=[]):
+            await s.other(w, "panel")
+        replies = [m for m in w.got if m["t"] == "try words"]
+        check("invalid preview IDs are ignored and malformed or oversized previews do not interrupt the next one",
+              [m["n"] for m in replies] == [2, 3, 4] and all(not m["text"] and m["note"] for m in replies[:2]) and replies[-1]["text"] == "New", replies)
+        w = Page(); w.shut.set(); w.asks = [dict(ask, n=5)]
+        with patch.object(app.dictate, "try_words") as preview:
+            await s.other(w, "draw")
+        check("a drawing window cannot request or receive a spelling", not preview.called and not w.got)
         check("trying a sentence sends no request and saves nothing", not asked and s.settings == dict(words="Old") and not s.latest, asked)
     asyncio.run(spelling())
 
