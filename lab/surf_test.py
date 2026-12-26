@@ -49,7 +49,7 @@ def words_alone():
     check("not while his own words are in it", overlay.closer([B("subject", "Edit", value="Dear Ada"), B("Close")], box) == [])
     for old, now in (("No thanks", "No thanks"), ("No thanks", "Subscribe"), ("Reject all", "Accept all"), ("Close", "Buy now")):
         did = []; button = B(old, el=types.SimpleNamespace(CurrentName=now))
-        p = types.SimpleNamespace(body=[T(ask), button], lying=lambda box: "", point=lambda r: (45, 15), lands=lambda *args: True, tap=lambda x, y: did.append(now), steady=lambda: types.SimpleNamespace(rows={}))
+        p = types.SimpleNamespace(body=[T(ask), button], url="", lying=lambda box: "", point=lambda r: (45, 15), lands=lambda *args: True, tap=lambda x, y: did.append(now), steady=lambda: types.SimpleNamespace(rows={}))
         p.named = lambda r: surf.pages.Page.named(p, r)
         surf.pages.Page.clear_way(p, box)
         check(f"closing a popup: {old} now says {now}", did == ([old] if old == now else []), did)
@@ -87,13 +87,14 @@ def changing_notice():
     """A notice can keep the same button and put new words on it while it loads."""
     text = dict(id=1, role="Text", label="We use cookies")
     button = lambda label: dict(id=2, role="Button", label=label, web=True, enabled=True)
+    yes, ads = dict(button("Accept all"), id=3), dict(button("Marketing"), id=4, role="CheckBox", selected=False)
     host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, risk=lambda *args: None))
     p = types.SimpleNamespace(url="https://a.example/", read=lambda: None, named=lambda r: r["label"])
     for now in ("Reject all", "Accept all", "Buy now", ""):
         pressed = []; no = button("Reject all")
-        p.body, p.rows = [text, no], {2: no}
+        p.body, p.rows = [text, no, yes], {2: no, 3: yes}
         def steady():
-            p.body = [text, button(now)] if now and not pressed else []
+            p.body = [text, button(now), yes] if now and not pressed else []
             p.rows = {r["id"]: r for r in p.body}
             return p
         p.steady, p.click = steady, lambda r: pressed.append(r["label"])
@@ -102,10 +103,10 @@ def changing_notice():
         check(f"reject cookies when the button now says {now!r}", pressed == ([now] if now == "Reject all" else []), pressed)
     for on in (False, True):
         settings, save, pressed = button("Cookie settings"), button("Save choices"), []
-        p.body, p.rows = [text, settings, dict(button("Accept all"), id=3)], {2: settings}
+        p.body, p.rows = [text, settings, yes], {2: settings, 3: yes}
         def choose(row):
             pressed.append(row["label"])
-            p.body = [text, save] if row == settings else []
+            p.body = [text, ads, save] if row == settings else []
             p.rows = {r["id"]: r for r in p.body}
         p.click, p.steady = choose, lambda: p
         looks = iter([[], ["Marketing"] if on else []])
