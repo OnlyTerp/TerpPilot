@@ -282,7 +282,7 @@ def brain(ask: bool = False) -> list[dict]:
     elif use == "server":
         address = s.get("server_address") or ""
         have = models_at(address, s.get("server_key") or "")
-        out.append(row("Your model server", have is not None, "it answers" if have is not None else f"nothing answers at {address}", "Start it, or correct the address in TerpPilot's settings"))
+        out.append(row("Your model server", have is not None, "it answers" if have is not None else "nothing answers at the configured address", "Start it, or correct the address in TerpPilot's settings"))
         if have:
             want = s.get("server_model") or have[0]
             out.append(row("Your model", want in have or want + ":latest" in have, want, f"The server has: {', '.join(have[:12])}. Choose one in TerpPilot's settings"))
@@ -543,7 +543,8 @@ def choose(pairs: list[str]) -> int:
         model = w.get("model", "")
         if use == "local" and not model and have:
             model = next((m for m in have if not re.search(r"(?i)embed|rerank|whisper|bge", m)), have[0])
-        print(f"    {address}{', ' + model if model else ''}")
+        if model:
+            print(f"    Model: {model}")
         new = dict(brain="server", server_address=address, server_model=model, server_key=w.get("key", ""))
     elif use == "api":
         new = dict(brain="anthropic", anthropic_model=w.get("model", ""), anthropic_key=w.get("key") or "ANTHROPIC_API_KEY")

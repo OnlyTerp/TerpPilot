@@ -150,7 +150,16 @@ def test_not_with_sudo(pc):
     assert r.returncode == 1 and "without sudo" in r.stderr
 
 
-def test_explicit_none_differs_from_no_brain_option(pc):
+def test_fresh_setup_without_a_cli_saves_short_commands_only(pc):
+    auto = pc("dnf", "--dry-run", "--yes", "--voice", "none")
+    assert auto.returncode == 0 and "It would save: brain none, voice none" in auto.stdout
+    assert "--brain chatgpt" in auto.stdout and "pip install" not in auto.stdout
+
+
+def test_explicit_none_differs_from_no_brain_option(pc, tmp_path):
+    saved = tmp_path / "home with a space/.config/terppilot/settings.json"
+    saved.parent.mkdir(parents=True)
+    saved.write_text('{"brain":"server"}')
     auto = pc("dnf", "--dry-run", "--yes", "--voice", "none")
     off = pc("dnf", "--dry-run", "--yes", "--voice", "none", "--brain", "none")
     assert auto.returncode == off.returncode == 0
@@ -158,15 +167,39 @@ def test_explicit_none_differs_from_no_brain_option(pc):
     assert "It would save: brain none" in off.stdout
 
 
+@pytest.mark.parametrize("options", [
+    ["--model", "private-name"], ["--maker=openai"], ["--address=https://private.example/v1?token=hidden"], ["--key", "PRIVATE_KEY"],
+])
+def test_voice_only_setup_requires_a_brain_for_model_options(pc, tmp_path, options):
+    saved = tmp_path / "home with a space/.config/terppilot/settings.json"
+    saved.parent.mkdir(parents=True)
+    old = '{"brain":"none","ears":"off"}'
+    saved.write_text(old)
+    for mode in ([], ["--yes"], ["--dry-run"]):
+        r = pc("dnf", "--voice", "local", *options, *mode, before=lambda _, fake: fake("claude"))
+        assert r.returncode == 1 and "explicit --brain" in r.stderr
+        assert not any(x in r.all for x in ("private-name", "private.example", "token=hidden", "PRIVATE_KEY"))
+        assert not r.log and saved.read_text() == old
+
+
+def test_setup_preview_keeps_the_address_and_key_private(pc):
+    r = pc("dnf", "--dry-run", "--brain", "api", "--voice", "none", "--model", "m",
+           "--address", "https://private.example/v1?token=hidden", "--key", "PRIVATE_KEY")
+    assert r.returncode == 0 and "It would save: brain api" in r.stdout
+    assert not any(x in r.all for x in ("private.example", "token=hidden", "PRIVATE_KEY"))
+
+
 @pytest.mark.parametrize("saved, cli, args, answers, path, expected, ears", [
     ("server", "", [], "\nlocal\n", "home", "server", ""),
     ("server", "claude", ["--voice", "local"], "", "xdg", "server", ""),
     ("none", "codex", ["--yes"], "", "external", "none", ""),
     ("none", "claude", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    ("none", "claude", ["--yes", "--keep", "--voice", "local"], "", "home", "none", "off"),
     ("server", "", [], "5\nnone\n", "home", "none", "off"),
     ("none", "codex", ["--yes", "--brain", "chatgpt", "--voice", "none"], "", "xdg", "chatgpt", "off"),
     (None, "codex", ["--yes", "--voice", "none"], "", "home", "chatgpt", "off"),
-    (None, "", ["--yes", "--voice", "none"], "", "home", None, "off"),
+    (None, "", ["--yes", "--voice", "none"], "", "home", "none", "off"),
+    (None, "", [], "\nnone\n", "home", "none", "off"),
     (None, "claude", ["--yes", "--brain", "none", "--voice", "none"], "", "external", "none", "off"),
 ])
 def test_installer_brain_choice(pc, tmp_path, saved, cli, args, answers, path, expected, ears):
@@ -203,9 +236,7 @@ exit 0
         file.write_text(json.dumps(old))
     r = pc("pacman", "--no-system", *args, say=answers, desktop="XFCE", wayland=False, before=python, extra=env)
     assert r.returncode == 0, r.all
-    want = dict(old, ears=ears)
-    if expected is not None:
-        want["brain"] = expected
+    want = dict(old, ears=ears, brain=expected)
     assert json.loads(file.read_text()) == want, r.all
 
 

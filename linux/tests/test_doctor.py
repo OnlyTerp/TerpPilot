@@ -94,6 +94,14 @@ def test_the_report_keeps_what_helps(monkeypatch):
     assert "/home" not in d.report([d.row("x", False, "/home" "/someone/x is broken", "")])
 
 
+def test_setup_keeps_the_server_address_out_of_messages(monkeypatch, capsys):
+    monkeypatch.setattr(d, "models_at", lambda *_: None)
+    assert d.choose(["brain=local", "address=https://private.example/v1?token=hidden", "model=demo"]) == 0
+    out = capsys.readouterr()
+    text = out.out + out.err + str(d.brain())
+    assert "private.example" not in text and "hidden" not in text
+
+
 def test_server_brain(server):
     address, seen = server
     assert d.choose([f"address={address}", "brain=local", "model=", "voice=none", "key="]) == 0

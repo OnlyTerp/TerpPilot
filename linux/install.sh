@@ -9,6 +9,7 @@
 #
 #   --brain WHAT    claude, chatgpt, api, local or none (short commands only). On a rerun the default is to keep your choice.
 #   --voice WHAT    local (speech becomes text on this PC) or none (typing)
+#   --model NAME    choose --brain explicitly when specifying a model, address, key or maker
 #   --key NAME      the NAME of the environment variable that holds your key, never the key itself
 #   --maker WHAT    openai or anthropic: whose way of talking the address understands
 #   --yes           no questions: also installs the missing system packages, for which sudo may want your password
@@ -79,7 +80,9 @@ why() {                                         # what usually stands behind a f
 }
 
 need() { [[ $# -ge 2 && -n $2 ]] || stop "$1 needs a word after it. ./install.sh --help shows them all"; }
+brain_option=''
 while (($#)); do
+    case ${1%%=*} in --model|--address|--key|--maker) brain_option=${1%%=*} ;; esac
     case $1 in
         --brain|--voice|--model|--address|--key|--maker) need "$@"; printf -v "${1#--}" '%s' "$2"; shift ;;
         --brain=*|--voice=*|--model=*|--address=*|--key=*|--maker=*) x=${1%%=*}; printf -v "${x#--}" '%s' "${1#*=}" ;;
@@ -98,8 +101,9 @@ done
 in_list() { local x=$1 y; shift; for y in "$@"; do [[ $x == "$y" ]] && return 0; done; return 1; }
 in_list "$brain" '' claude chatgpt api local none || stop "--brain is claude, chatgpt, api, local or none, not $brain"
 in_list "$voice" '' local none || stop "--voice is local or none, not $voice. ChatGPT's live voice is only in the Windows version so far"
-in_list "$maker" '' openai anthropic || stop "--maker is openai or anthropic, not $maker"
+in_list "$maker" '' openai anthropic || stop '--maker is openai or anthropic'
 [[ -z $key || $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ && ! $key =~ ^(sk|pk|gsk|hf)_?[A-Za-z0-9_]{16,}$ ]] || stop '--key wants the name of an environment variable, such as OPENROUTER_API_KEY. Never put the key itself there'
+[[ -z $brain_option || -n $brain ]] || stop "$brain_option needs an explicit --brain choice. Use --brain local for Ollama, --brain api for a service with a key, or --brain chatgpt or claude for a plan."
 
 # ---- which Linux ----
 [[ $(uname -s) == Linux ]] || stop 'This is TerpPilot for Linux. For a Mac see mac/README.md, for Windows README.md.'
@@ -191,13 +195,16 @@ if ((!keep)); then
         else
             default=none; have codex && default=chatgpt; have claude && default=claude
         fi
-        if [[ $default == unchanged && -n $voice ]] || { [[ $default == none ]] && ((yes || dry)); }; then
+        if [[ $default == unchanged && -n $voice ]]; then
             note 'Leaving the brain setting unchanged. Use --brain none for short commands only.'
         else
             choose "$default" 'claude|your Claude plan, through Claude Code' 'chatgpt|your ChatGPT plan, through Codex' 'local|a model on this PC or in your network: Ollama, LM Studio, llama.cpp, vLLM' \
                 'api|a service with a key, paid per use' 'none|nothing: only short commands, such as "open Firefox" and "click Save"'
             [[ $answer == unchanged ]] || brain=$answer
         fi
+    fi
+    if [[ $brain == none ]]; then
+        note 'Short commands only. To use Codex later, choose ChatGPT under Settings, Brain, or run ./install.sh --brain chatgpt.'
     fi
     if [[ -z $voice ]]; then
         say 'How do you want to talk to it?'
@@ -381,7 +388,7 @@ esac
 if ((!keep)); then
     say 'Settings'
     more=(--set "brain=$brain" "voice=$voice" "model=$model" "address=$address" "key=$key" "maker=$maker")
-    if ((dry)); then note "It would save: brain ${brain:-unchanged}, voice $voice${model:+, model $model}${address:+, at $address}${key:+, key from the variable $key}"
+    if ((dry)); then note "It would save: brain ${brain:-unchanged}, voice $voice${model:+, model $model}${address:+, supplied address}${key:+, key from the environment}"
     else settings "${more[@]}" || stop 'Your settings were not changed. Do what stands above, then run this again: it goes on from here.'; fi
 fi
 if ((speech_ready)); then

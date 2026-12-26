@@ -50,9 +50,14 @@ cd TerpPilot/linux
 The dry run previews the package commands. Setup asks before installing packages or downloading speech models. It may ask for your password through `sudo`.
 Keep the checkout in place. The menu entry and `~/.local/bin/terppilot` use it.
 
-**Try typing first.** Choose `none` for voice to skip the microphone and speech downloads. Finish the welcome screens and type **open Files**.
-Short commands work without a model. For longer jobs, [choose a brain](#choose-the-brain). To add speech later, run `./install.sh --voice local`.
-On a rerun, pressing Enter at the brain prompt or using `--yes` keeps your saved choice. Use `--brain none` to turn planning off.
+**Try short commands by typing.** At setup choose `none` for both the brain and voice, or use `./install.sh --brain none --voice none`.
+This turns off planning and skips microphone setup and speech downloads. Finish the welcome screens and type **open Files**.
+To add speech later, run `./install.sh --voice local`. For longer jobs, [choose a brain](#choose-the-brain).
+
+On a fresh install, `--yes` chooses Claude Code if available, then Codex, and otherwise saves short commands only.
+On a rerun, pressing Enter at the brain prompt or using `--yes` keeps your saved choice. To use Codex later, select **ChatGPT** in **Settings → Brain**
+or run `./install.sh --brain chatgpt --voice none` to keep typing. Include `--brain` whenever you supply a model, address, key name or maker.
+
 Check the microphone and speech lines in `./terppilot doctor` before trying Talk. If a window's controls are missing after enabling accessibility, sign out and back in and reopen the app.
 
 ### Omarchy and Hyprland
