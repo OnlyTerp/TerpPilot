@@ -193,11 +193,12 @@ public enum Words {
     // A question can have a few words before the inverted subject, as
     // in “what on earth is that?” or “which of the files did you mean?”.
     private static let inverted = Rule(#"^\w+ (?:the (?:[\w'-]+ ){1,3}|on earth )(?:is|are|was|were|do|does|did|will|would|can|could|should|has|have|had) (?:i|we|you|he|she|it|they|this|that|these|those)\b"#)
-    // A transcriber can omit the pause after “When you have a moment”.
-    // Only common introductions license a new request without punctuation.
+    // “When you finish could you …” can lose its comma. “Can” and “will”
+    // can also be nouns (“the will you signed”), so require a clearer break.
     private static let whenRequest = Rule(
-        #"^when you(?:(?:'re| are) (?:ready|free|available|done|back)| (?:have|get|find) (?:a (?:moment|minute|chance|sec(?:ond)?)|(?:some )?time)| can)"# +
-        #" (?:please )?(?:can|could|will|would) you \w"#)
+        #"^when .+ (?:could|would) you \w|"# +
+        #"^when you(?:(?:'re| are) (?:ready|free|available|done|back)| (?:have|get|find) (?:a (?:moment|minute|chance|sec(?:ond)?)|(?:some )?time)| (?:finish|can|get back)|(?:’ve|'ve| have) finished)"# +
+        #" (?:please )?(?:can|will) you \w"#)
     private static let separatedRequest = Rule(#"^when\b[^,;.!?]+[,;]\s*(?:please )?(?:can|could|will|would) you \w"#, .caseInsensitive)
     private static let clipboardCommand = Rule(#"(?:copy|cut|paste)[.!?]?"#, .caseInsensitive)
     private static func startsOver(_ text: String, after first: String) -> Bool {
@@ -212,14 +213,15 @@ public enum Words {
         return verdict(text) != nil && !asksForDetails.has(words)
     }
     /// The recognizer can repeat the connector at the start of the next segment.
+    private static let connector = Rule(#"^\W*(?:and|to)\W+"#, .caseInsensitive)
     private static func once(_ begun: String, _ rest: String) -> String? {
         let trim = begun.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:…!?"))
         let first = joined(begun), cleanRest = joined(rest)
         for word in ["to", "and"] where first.hasSuffix(" " + word) {
             if cleanRest == word { return trim }
             if cleanRest.hasPrefix(word + " ") {
-                // A repeated “and” must not hide “could you…” or a refusal.
-                if startsOver(String(cleanRest.dropFirst(word.count + 1)), after: first) { return rest }
+                // Keep punctuation inside the new segment for separatedRequest.
+                if startsOver(connector.replace(rest, ""), after: first) { return rest }
                 return String(trim.dropLast(word.count)) + rest.flat
             }
         }
