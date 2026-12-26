@@ -51,10 +51,20 @@ def set_on(on: bool) -> None:
         raise Trouble(f"that could not be saved: {e.strerror or e}") from None
 
 
+def hypr_config(part: str) -> Path:
+    """Where to put one line by hand, including Omarchy's split Lua files."""
+    hypr = _at("XDG_CONFIG_HOME", ".config") / "hypr"
+    if (hypr / "hyprland.lua").is_file():
+        return hypr / part if (hypr / part).is_file() else hypr / "hyprland.lua"
+    return hypr / "hyprland.conf"
+
+
 def hint() -> str:
     """For desktops that start nothing from that folder."""
     if os.environ.get("SWAYSOCK"):
         return "Sway starts nothing by itself. Add this line to ~/.config/sway/config: exec terppilot --quiet"
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-        return "Hyprland starts nothing by itself. Add this line to ~/.config/hypr/hyprland.conf: exec-once = terppilot --quiet"
+        target = hypr_config("autostart.lua")
+        line = 'hl.on("hyprland.start", function() hl.exec_cmd("terppilot --quiet") end)' if target.suffix == ".lua" else "exec-once = terppilot --quiet"
+        return f"To start TerpPilot at login, add this line to {target}: {line}"
     return ""

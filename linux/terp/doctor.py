@@ -167,6 +167,9 @@ os._exit(0)"""
     said = run(sys.executable, "-I", "-c", look, wait=8)
     out = [row("Controls in windows can be read", said.isdigit(), f"{said} programs answer" if said.isdigit() else "accessibility does not answer", "Install at-spi2-core, then sign out and in again. " + AGAIN)]
     if said.isdigit():
+        blocked = [f"{k}={os.environ[k]}" for k in ("GTK_A11Y", "NO_AT_BRIDGE") if (k == "GTK_A11Y" and os.environ.get(k, "").lower() == "none") or (k == "NO_AT_BRIDGE" and os.environ.get(k, "") not in ("", "0"))]
+        if blocked:
+            out.append(row("Accessibility in the environment", False, ", ".join(blocked) + " turns it off for apps", "Remove that line from ~/.config/environment.d/ or ~/.config/uwsm/env.d/, then sign out and in again", needed=False))
         try:
             on = within(5, lambda: Bus().get("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Status", "IsEnabled"))
             out.append(row("The switch for accessibility", on, "" if on else "TerpPilot asks for it when it runs, but programs that are open already may not notice", "gsettings set org.gnome.desktop.interface toolkit-accessibility true", needed=False))

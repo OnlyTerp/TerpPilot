@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .core import Trouble
+from .login import hypr_config
 
 CHOICES = ("ctrl+alt+l", "ctrl+alt+space", "alt+super+space", "ctrl+alt+j", "ctrl+shift+f9")
 ORDER = ("ctrl", "alt", "altgr", "shift", "super")
@@ -100,6 +101,20 @@ def kind() -> str:
     return "i3" if os.environ.get("I3SOCK") else ""
 
 
+def _hypr_event(b: dict) -> str:
+    if b.get("dispatcher") == "event":
+        return str(b.get("arg", ""))
+    if b.get("dispatcher") == "HL.Dispatcher(event)":
+        return str(b.get("description", ""))
+    if b.get("dispatcher") == "__lua":
+        # 0.55/0.56 expose only the callback's registry index, even for hl.dsp.event.
+        ref, desc = b.get("arg"), b.get("description")
+        if isinstance(ref, str) and re.fullmatch(r"[1-9][0-9]*", ref) and not b.get("submap"):
+            if (desc == "terppilot-talk-down" and b.get("release") is False) or (desc == "terppilot-talk-up" and b.get("release") is True):
+                return desc
+    return ""
+
+
 def used(where: str | None = None) -> dict[str, str]:
     """{key: what it does} for every key the desktop has a use for, as far as that can be read quickly."""
     where = kind() if where is None else where
@@ -155,10 +170,10 @@ def used(where: str | None = None) -> dict[str, str]:
     elif where == "hyprland":
         try:
             for b in json.loads(_out(["hyprctl", "binds", "-j"]) or "[]"):
-                if str(b.get("arg", "")).startswith("terppilot-"):
+                if _hypr_event(b) in ("terppilot-talk-down", "terppilot-talk-up"):
                     continue                            # our own
                 m = int(b.get("modmask", 0))
-                put("+".join([n for bit, n in ((4, "ctrl"), (8, "alt"), (1, "shift"), (64, "super")) if m & bit] + [str(b.get("key", ""))]), f"{b.get('dispatcher', '')} {b.get('arg', '')}")
+                put("+".join([n for n, bit in HyprKeys.MASK.items() if m & bit] + [str(b.get("key", ""))]), f"{b.get('dispatcher', '')} {b.get('arg', '')}")
         except (ValueError, TypeError, AttributeError):
             pass
     return found
@@ -241,16 +256,27 @@ class HyprKeys:
     """The same for Hyprland, with its dispatcher `event`."""
     releases = True
     MODS = dict(ctrl="CTRL", alt="ALT", altgr="MOD5", shift="SHIFT", super="SUPER")
+    MASK = dict(ctrl=4, alt=8, altgr=128, shift=1, super=64)
 
     @staticmethod
     def here() -> bool:
         return bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and shutil.which("hyprctl") is not None
 
     def __init__(self, on: Callable[[str, bool], None]):
-        self.on, self.bound, self.sock = on, {}, None
+        self.on, self.bound, self.sock, self.lua = on, {}, None, None
+        self.early_lua = False
+
+    @staticmethod
+    def _early_lua() -> bool:
+        try:
+            version = json.loads(_out(["hyprctl", "version", "-j"])).get("version")
+        except (ValueError, TypeError, AttributeError):
+            return False
+        return bool(re.match(r"^v?0\.(55|56)\.", str(version)))
 
     def _listen(self) -> None:
         me = os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
+        self.early_lua = self._early_lua()
         for base in (Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "hypr", Path("/tmp/hypr")):
             s = socket.socket(socket.AF_UNIX)
             s.settimeout(2)
@@ -276,21 +302,93 @@ class HyprKeys:
     def _say(self, *words: str) -> bool:
         return _out(["hyprctl", *words]).strip() == "ok"
 
+    def _ours(self, name: str, combo: str) -> bool:
+        """Unbind affects every action on a key. Leave shared and reassigned shortcuts alone."""
+        *mods, key = re.split(r"\+(?=.)", combo)
+        mask = sum(self.MASK[m] for m in mods)
+        try:
+            binds = json.loads(_out(["hyprctl", "binds", "-j"]))
+            if not isinstance(binds, list):
+                raise ValueError
+            here = [b for b in binds if b.get("modmask") == mask and str(b.get("key")).lower() == _xkb(key).lower()]
+        except (ValueError, TypeError, AttributeError):
+            raise Trouble("Hyprland did not list its shortcuts") from None
+        if any(_hypr_event(b) not in (f"terppilot-{name}-down", f"terppilot-{name}-up") for b in here):
+            raise Trouble("another program uses that key already")
+        return bool(here)
+
+    def _remove(self, lua: bool, keys: str) -> bool:
+        return self._say("eval", f"hl.unbind({json.dumps(keys)})") if lua else self._say("keyword", "unbind", keys)
+
+    @staticmethod
+    def _early_pair(keys: str, down: str, up: str) -> str:
+        """Before 0.57, release tests today's modifiers, not those at press time.
+        Arm a non-consuming release only for this key's exact press, in one Lua scope."""
+        key, press, release = map(json.dumps, (keys, down, up))
+        return f"""local up
+local function on_release()
+    if not up.enabled then return end
+    up:set_enabled(false)
+    return hl.dispatch(hl.dsp.event({release}))
+end
+local function on_press()
+    up:set_enabled(true)
+    return hl.dispatch(hl.dsp.event({press}))
+end
+up = assert(hl.bind({key}, on_release, {{ release = true, transparent = true, non_consuming = true, ignore_mods = true, description = {release} }}))
+up:set_enabled(false)
+local down = assert(hl.bind({key}, on_press, {{ description = {press} }}))"""
+
+    def _remove_if_ours(self, name: str, combo: str, lua: bool, keys: str) -> None:
+        try:
+            if self._ours(name, combo):
+                self._remove(lua, keys)
+        except Trouble:
+            pass                          # the user changed it, or Hyprland is gone
+
     def bind(self, name: str, combo: str) -> str:
         if self.sock is None:
             self._listen()
         *mods, key = re.split(r"\+(?=.)", combo)
-        keys = " ".join(self.MODS[m] for m in mods) + ", " + _xkb(key)
-        if not (self._say("keyword", "bind", f"{keys}, event, terppilot-{name}-down") and self._say("keyword", "bindrt", f"{keys}, event, terppilot-{name}-up")):
+        old_keys = " ".join(self.MODS[m] for m in mods) + ", " + _xkb(key)
+        lua_keys = " + ".join([self.MODS[m] for m in mods] + [_xkb(key)])
+        down, up = f"terppilot-{name}-down", f"terppilot-{name}-up"
+        stale = self._ours(name, combo)
+        for way in (False, True) if self.lua is None else (self.lua,):
+            keys = lua_keys if way else old_keys
+            if stale and not self._remove(way, keys):
+                continue
+            if way and self.early_lua:
+                if not self._say("eval", self._early_pair(keys, down, up)):
+                    self._remove_if_ours(name, combo, way, keys)
+                    raise Trouble("Hyprland did not take that key")
+                self.lua = way
+                entry = (way, keys, combo)
+                break
+            if way:
+                press = ("eval", f"hl.bind({json.dumps(keys)}, hl.dsp.event({json.dumps(down)}), {{ description = {json.dumps(down)} }})")
+                release = ("eval", f"hl.bind({json.dumps(keys)}, hl.dsp.event({json.dumps(up)}), {{ release = true, transparent = true, description = {json.dumps(up)} }})")
+            else:
+                press = ("keyword", "bind", f"{keys}, event, {down}")
+                release = ("keyword", "bindrt", f"{keys}, event, {up}")
+            if self._say(*press):
+                if not self._say(*release):
+                    self._remove_if_ours(name, combo, way, keys)
+                    raise Trouble("Hyprland did not take the key release")
+                self.lua = way
+                entry = (way, keys, combo)
+                break
+        else:
             raise Trouble("Hyprland did not take that key")
-        if name in self.bound and self.bound[name] != keys:
+        if name in self.bound and self.bound[name][2] != combo:
             self.unbind(name)
-        self.bound[name] = keys
+        self.bound[name] = entry
         return combo
 
     def unbind(self, name: str) -> None:
-        if keys := self.bound.pop(name, None):
-            self._say("keyword", "unbind", keys)
+        if got := self.bound.pop(name, None):
+            way, keys, combo = got
+            self._remove_if_ours(name, combo, way, keys)
 
     def close(self) -> None:
         for n in list(self.bound):
@@ -492,6 +590,9 @@ def lines(where: str, combo: str = CHOICES[0], run: str = "") -> list[str]:
         start = "exec" if where == "sway" else "exec --no-startup-id"
         return [f"bindsym {k} {start} {run} talk"]
     if where == "hyprland":
+        if hypr_config("bindings.lua").suffix == ".lua":
+            k = " + ".join([HyprKeys.MODS[m] for m in mods] + [_xkb(key)])
+            return [f"hl.bind({json.dumps(k)}, hl.dsp.exec_cmd({json.dumps(f'{run} talk')}))"]
         return [f"bind = {' '.join(HyprKeys.MODS[m] for m in mods)}, {_xkb(key)}, exec, {run} talk"]
     if where == "niri":
         return [f"{pretty(combo)} {{ spawn {' '.join(json.dumps(w) for w in run.split())} \"talk\"; }}"]
@@ -505,7 +606,8 @@ def advice(where: str | None = None, combo: str = "") -> str:
     """How to bind a key by hand, in one or two sentences."""
     where, combo = kind() if where is None else where, combo or CHOICES[0]
     if got := lines(where, combo):
-        return f"Add this line to {FILES[where]}: {got[0]}"
+        target = hypr_config("bindings.lua") if where == "hyprland" else FILES[where]
+        return f"Add this line to {target}: {got[0]}"
     at = {"gnome": "Settings, Keyboard, View and Customize Shortcuts, Custom Shortcuts", "kde": "System Settings, Shortcuts, Add New, Command", "xfce": "Settings, Keyboard, Application Shortcuts",
           "cinnamon": "System Settings, Keyboard, Shortcuts, Custom Shortcuts", "mate": "Control Center, Keyboard Shortcuts, Add"}.get(where, "the keyboard settings of your desktop")
     return f"In {at}, add one for this command: {program()} talk"
