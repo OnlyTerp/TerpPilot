@@ -28,8 +28,8 @@ def rows(*what):
 def pressed(*what, popups=True):
     """What page.py's own clear_way presses on such a page, when all of it lies on top."""
     body, hit = rows(*what), []
-    p = types.SimpleNamespace(body=body, url="", doc=None, cleared="", point=lambda r: r["at"][:2], lands=lambda *a: True, tap=lambda x, y: hit.append(next(r["label"] for r in body if r["at"][:2] == (x, y))),
-                              steady=lambda: types.SimpleNamespace(rows={}), lying=lambda over: " ".join(r["label"] for r in body if r["role"] == "Text")[:120])
+    p = types.SimpleNamespace(body=body, url="", doc=None, cleared="", named=lambda r: r["label"], point=lambda r: r["at"][:2], lands=lambda *a: True, tap=lambda x, y: hit.append(next(r["label"] for r in body if r["at"][:2] == (x, y))),
+                              hits=[True], owns=lambda r, box: True, steady=lambda: types.SimpleNamespace(rows={}), lying=lambda over: " ".join(r["label"] for r in body if r["role"] == "Text")[:120])
     page.Page.clear_way(p, ALL, popups)
     return hit[0] if hit else None
 
@@ -114,6 +114,10 @@ for label in ("Accept only necessary and analytics", "Accepter tous les cookies,
 # ---- the word "no" of something else beside a notice
 got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]", "[Reject all]"); check("an invitation above the notice is not turned down", got == "Reject all", got)
 got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]"); check("nor when the notice has no no", got is None, got)
+got = pressed("By closing this banner, you agree to our use of cookies.", "[Accept all]", "[Close]")
+check("a close that gives consent is not a popup shortcut", got is None, got)
+got = pressed("We use cookies to improve your visit.", "[Accept all]", "[Close]")
+check("an ordinary cookie notice can still be closed", got == "Close", got)
 got = pressed(ask, "[Accept all]", "[Cookie settings]", "[Reject all]", "Sam invites you to lunch", "[Accept]", "[Decline]"); check("nor one below it", got == "Reject all", got)
 got = pressed("[Continuer sans accepter]", "Nous utilisons des cookies pour faire fonctionner ce site.", "[Paramétrer]", "[Accepter]"); check("a no that stands above the words", got == "Continuer sans accepter", got)
 # ---- what belongs to his own task

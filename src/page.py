@@ -1982,15 +1982,18 @@ class Page(Window):
         What needs his yes anywhere else, such as "Accept only necessary", is not pressed on the way here either."""
         if not over:
             over = box_of(self.doc) if self.doc else (0, 0, 0, 0)
-        no = (overlay.notice(self.body, self.url) or {}).get("no")
-        no = no if no and inside(no["at"], over) else None      # a notice somewhere else on the page is not what is in the way
-        for r in ([no] if no else []) + (overlay.closer(self.body, over, self.url) if popups else []):
+        notice = {k: r for k, r in (overlay.notice(self.body, self.url) or {}).items() if inside(r["at"], over)}
+        choices = [notice["no"]] if "no" in notice else []
+        if popups:
+            # A "Close" that the notice ruled out can itself mean consent.
+            choices += [r for r in overlay.closer(self.body, over, self.url) if not notice or r is notice.get("close")]
+        for r in choices:
             if FIRST.search(r["label"]) or STRONG.search(r["label"]) or overlay.AGREES.match(r["label"]):
                 continue
             try:
                 what = self.lying(over)         # first, because it takes a moment, and between looking and pressing there must be none
                 x, y = self.point(r)
-                if self.lands(r["at"], x, y) is not True:
+                if not notice_spot(self, r, x, y):
                     continue
                 self.tap(x, y)
                 end = time.perf_counter() + 1.5
@@ -2000,8 +2003,9 @@ class Page(Window):
                         time.sleep(.1)          # it often fades out
                         self.cleared = f"{what!r} lay over the page and was closed with {r['label'][:40]!r}"
                         return r["label"]
+                return None                    # never try a second dismissal on a changed page
             except (Stop, comtypes.COMError, OSError):
-                continue
+                return None
         return None
 
     def middle(self, y, el):
@@ -2308,7 +2312,18 @@ class Page(Window):
                 switch(False)
         return round(now())
 
-    def click(self, r):
+    def click(self, r, *, notice=False):
+        if notice:
+            # Bringing an offscreen switch into view can change the notice.
+            # Don't dismiss another popup or press a replacement button.
+            try:
+                x, y = self.reach(r, False)
+                matches = notice_spot(self, r, x, y)
+            except (comtypes.COMError, OSError):
+                matches = False
+            if not matches:
+                raise Stop("the cookie notice changed, so I left it alone")
+            return self.tap(x, y, r.get("win"))
         if not r["web"] and r["role"] == "TabItem":
             if not r.get("selected"):
                 import deck
@@ -4195,6 +4210,29 @@ def inside(a, b):
 
 def holds_spot(box, x, y):
     return box[0] <= x < box[2] and box[1] <= y < box[3]
+
+
+def notice_spot(page, row, x, y):
+    """A button covering the old button can have exactly the same rectangle."""
+    el = row.get("el")
+    box = box_of(el) if el is not None else row["at"]
+    if not holds_spot(box, x, y) or page.lands(box, x, y) is not True or not page.hits or not page.owns(row, box):
+        return False
+    if row["role"] not in PRESSES and page.other(row, page.hits):
+        return False
+    if el is not None:
+        if not el.CurrentIsEnabled or ROLES.get(el.CurrentControlType) != row["role"]:
+            return False
+        get = el.GetCurrentPropertyValue
+        if row["role"] == "Hyperlink" and clean(get(VALUE)) != row["value"]:
+            return False
+        if overlay.switch(row):
+            state = get(PICKED) if get(CANSELECT) else get(TOGGLE)
+            if state not in (0, 1) or bool(state) != row["selected"]:
+                return False
+    return page.named(row) == row["label"]
+
+
 def at_rest(el, wait=.6):
     """Where this is on the screen, as soon as it stays there. A tab that was opened just now slides into its place, and a press on it would miss."""
     end, was = time.perf_counter() + wait, None

@@ -15,6 +15,7 @@ import native
 import pc
 
 SKIP = {"next": "ytp-next-button", "previous": "ytp-prev-button"}
+AD_BUTTON = re.compile(r"\bytp-(?:skip-ad-button|ad-skip-button)\b")
 VIDEO = re.compile(r"youtube\.com/(?:watch|shorts/|live/)")
 FILM = re.compile(r"youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/)([\w-]+)")
 TITLE = listen.TUBE                                     # while a page is drawn anew its address can be missing
@@ -312,11 +313,21 @@ def ad(d):
         return None
     a = page.client()
     found = d.window.doc.FindAll(4, a.CreatePropertyCondition(page.KIND, 50000))
-    return next((e for e in (found.GetElement(i) for i in range(found.Length)) if re.search(r"\bytp-(?:skip-ad-button|ad-skip-button)", e.CurrentClassName or "")), True)
+    return next((e for e in (found.GetElement(i) for i in range(found.Length)) if AD_BUTTON.search(e.CurrentClassName or "")), True)
 
 
 def past(d, window, halted=bool):
     """Gets the advert out of the way: its Skip is pressed once there is one. Most have it after five seconds, and short ones are over by then. Gives whether there was an advert."""
+    def target(w, live=False):
+        hwnd = w.at["window_id"]
+        tabs, url = (page.tabs(hwnd), page.address(hwnd)) if live else (w.tabs, w.url)
+        return hwnd, next((t["id"] for t in tabs if t["selected"]), None), listen.video_id(url) or url
+    was = target(d.window)
+    def check(live=False):
+        if not d or target(d.window, live) != was:
+            raise pc.Trouble("I lost sight of the video while I waited for the ad")
+        if halted():
+            raise pc.Trouble("stopped")
     there = pressed = False
     end = time.perf_counter() + 8
     while skip_it := listen.steadily(lambda: ad(d)):
@@ -327,10 +338,23 @@ def past(d, window, halted=bool):
             raise pc.Trouble("an ad is playing, and YouTube does not let me skip it yet")
         if skip_it is True:
             pressed = False                     # its button is gone and there still is one: that is the next advert
-        elif not pressed and (pressed := listen.invoke(skip_it)):
-            end = time.perf_counter() + 8
+        elif not pressed:
+            try:
+                label = skip_it.CurrentName
+                invoke = skip_it.GetCurrentPattern(10000).QueryInterface(page.U.IUIAutomationInvokePattern).Invoke
+                check(live=True)
+                if not AD_BUTTON.search(skip_it.CurrentClassName or "") or not skip_it.CurrentIsEnabled or skip_it.CurrentName != label:
+                    raise pc.Trouble("the Skip button changed, so I did not press it")
+                if halted():
+                    raise pc.Trouble("stopped")
+                invoke()
+            except (comtypes.COMError, ValueError):
+                raise pc.Trouble("the Skip button did not answer") from None
+            pressed, end = True, time.perf_counter() + 8
         time.sleep(.15)
-        d = deck(window) or d
+        d = deck(window)
+        check()
+    check(live=True)                            # the tab can change during the very last look, too
     return there
 
 
