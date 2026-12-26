@@ -313,6 +313,10 @@ def safe(text):
     # KEYS needs at least eight non-space characters together (Basic), except
     # for credentials after ://. Ordinary short words need only the number checks.
     if "://" in text or re.search(r"\S{8}", text):
+        # A wrapped HTTP header can be split into two snippets. Normalize only
+        # its separators so the usual credential check runs before either cut.
+        if "\n" in text or "\t" in text or "  " in text or "\r" in text:
+            text = re.sub(r"(?i)\b(?:authorization:\s+basic|bearer)\s+(?=\S{8})", lambda m: " ".join(m[0].split()) + " ", text)
         text = privacy.KEYS.sub(privacy.GONE, text)
     return privacy.SOCIAL.sub(privacy.GONE, privacy.CARD.sub(lambda m: privacy.GONE if privacy.luhn(m[0]) else m[0], text))
 
@@ -321,6 +325,8 @@ def bits(rows):
     """Pieces of about 900 letters: [(place, text)]. None goes over two pages, so each has one place."""
     out, had, size, at = [], [], 0, ("", "")
 
+    # Joining lines inside split() can form a credential that wasn't visible
+    # before the cut. Check the assembled text as well as each long input.
     def close():
         if had:
             out.append((safe(at[0]), safe("\n".join(filter(None, [at[1], *had])))))

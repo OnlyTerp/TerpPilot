@@ -552,6 +552,8 @@ class Excel:
     MIXED = 400                              # maximum individual entries kept for one format
     RGB_CHECK = 1024                         # limit on checking an ambiguous range for one uniform colour
     Theme = collections.namedtuple("Theme", "slot tint")
+    Pattern = collections.namedtuple("Pattern", "base style ink")
+    PATTERNS = {1, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, -4121, -4124, -4125, -4126, -4128, -4162, -4166}
     LOOKS = {"bold": "Font.Bold", "italic": "Font.Italic", "underline": "Font.Underline", "color": "Font.Color", "size": "Font.Size", "fill": "Interior.Color",
              "align": "HorizontalAlignment", "wrap": "WrapText", "as": "NumberFormat"}
 
@@ -693,56 +695,106 @@ class Excel:
         if box and None not in box and (box[2] - box[0] + 1) * (box[3] - box[1] + 1) <= self.RGB_CHECK:
             return box
 
-    def get(self, at, k):
-        r = self.cells(at)
-        if k in ("fill", "color"):
-            paint = r.Interior if k == "fill" else r.Font
-            index = paint.ColorIndex
-            if index is None:                      # a mixed range can report black for Color
-                return None
-            if index == (-4142 if k == "fill" else -4105):
-                return "none"
-            check = False
-            try:
-                slot = paint.ThemeColor
-            except pythoncom.com_error as e:
-                # Excel error 1004 on ThemeColor for a plain RGB. A range can
-                # also mix RGB with theme colours that look exactly the same.
-                if e.hresult != -2146827284 and not (e.hresult == -2147352567 and e.excepinfo and e.excepinfo[5] == -2146827284):
-                    raise
-                if not isinstance(index, int) or index <= 0:
+    def outside_theme(self, rgb):
+        """A uniform untinted RGB cannot hide a theme link if no slot has that colour.
+        Read the current scheme again at undo. Zero can also mean mixed colours."""
+        if not rgb:
+            return False
+        try:
+            scheme = self.book.Theme.ThemeColorScheme
+            for slot in range(1, 13):
+                colour = scheme.Colors(slot).RGB
+                if type(colour) is not int or not 0 <= colour <= 0xffffff or colour == rgb:
+                    return False
+        except (AttributeError, TypeError, pythoncom.com_error) as e:
+            if busy(e):
+                raise
+            return False
+        return True
+
+    def read_colour(self, at, k, paint=None):
+        if paint is None:
+            r = self.cells(at)
+            paint = r.Font if k == "color" else r.Interior
+        prefix = "Pattern" if k == "pattern" else ""
+        index = getattr(paint, prefix + "ColorIndex")
+        if k != "fill" and index == -4105:
+            return "none" if k != "pattern" or paint.PatternTintAndShade == 0 else None
+        if not isinstance(index, int) or index <= 0:  # a mixed range can report black for Color
+            return None
+        check = False
+        try:
+            slot = getattr(paint, prefix + "ThemeColor")
+        except pythoncom.com_error as e:
+            # Excel error 1004 on ThemeColor for a plain RGB. A range can
+            # also mix RGB with theme colours that look exactly the same.
+            if e.hresult != -2146827284 and not (e.hresult == -2147352567 and e.excepinfo and e.excepinfo[5] == -2146827284):
+                raise
+            slot, check = 0, True
+        tint = getattr(paint, prefix + "TintAndShade")
+        if not isinstance(tint, (int, float)) or not -1 <= tint <= 1:
+            return None
+        if slot == 0:
+            rgb = getattr(paint, prefix + "Color")
+            if tint != 0 or type(rgb) is not int or not 0 <= rgb <= 0xffffff:
+                return None                      # the untinted RGB is unknown
+            if check:
+                box = self.rgb_box(at)
+                if not box:
+                    return rgb if self.outside_theme(rgb) else None
+                a, b, c, d = box
+                if (a, b) != (c, d) and any(self.read_colour((r, x, r, x), k) != rgb for r in range(a, c + 1) for x in range(b, d + 1)):
                     return None
-                slot, check = 0, True
-            tint = paint.TintAndShade
-            if not isinstance(tint, (int, float)) or not -1 <= tint <= 1:
+            return rgb
+        return self.Theme(slot, tint) if isinstance(slot, int) and 1 <= slot <= 12 else None
+
+    def get(self, at, k):
+        if k == "color":
+            return self.read_colour(at, k)
+        r = self.cells(at)
+        if k == "fill":
+            paint = r.Interior
+            style = paint.Pattern
+            if style == -4142 and paint.ColorIndex == -4142:
+                return "none"
+            if style not in self.PATTERNS:            # mixed, automatic, or a gradient with its own stops
                 return None
-            if slot == 0:
-                rgb = paint.Color
-                if tint != 0 or type(rgb) is not int or not 0 <= rgb <= 0xffffff:
-                    return None                      # the untinted RGB is unknown
-                if check:
-                    box = self.rgb_box(at)
-                    if not box:
-                        return None
-                    a, b, c, d = box
-                    if (a, b) != (c, d) and any(self.get((r, x, r, x), k) != rgb for r in range(a, c + 1) for x in range(b, d + 1)):
-                        return None
-                return rgb
-            return self.Theme(slot, tint) if isinstance(slot, int) and 1 <= slot <= 12 else None
+            ink = self.read_colour(at, "pattern", paint)
+            if ink is None:
+                return None
+            base = self.read_colour(at, "fill", paint)
+            if base is None or style == 1 and ink == "none":
+                return base
+            return self.Pattern(base, style, ink)
         for name in self.LOOKS[k].split("."):
             r = getattr(r, name)
         return r
+
+    def write_colour(self, paint, k, value):
+        prefix = "Pattern" if k == "pattern" else ""
+        if isinstance(value, self.Theme):
+            setattr(paint, prefix + "ThemeColor", value.slot)
+            setattr(paint, prefix + "TintAndShade", value.tint)
+        elif value == "none":
+            setattr(paint, prefix + "ColorIndex", -4142 if k == "fill" else -4105)
+        else:
+            setattr(paint, prefix + "Color", value)
 
     def set(self, at, k, value):
         r, (*way, last) = self.cells(at), self.LOOKS[k].split(".")
         for name in way:
             r = getattr(r, name)
-        if isinstance(value, self.Theme):
-            r.ThemeColor = value.slot              # setting Color would break the link to the workbook's theme
-            r.TintAndShade = value.tint
+        if k == "fill" and value != "none":
+            base, style, ink = value if isinstance(value, self.Pattern) else (value, 1, "none")
+            self.write_colour(r, k, base)
+            r.Pattern = style
+            self.write_colour(r, "pattern", ink)
+            if not isinstance(ink, self.Theme):
+                r.PatternTintAndShade = 0
             return
-        if value == "none":
-            last, value = "ColorIndex", -4142 if k == "fill" else -4105
+        if k in ("color", "fill"):
+            self.write_colour(r, k, value)
+            return
         setattr(r, last, value)
 
     def looked(self, at, k):
@@ -757,7 +809,7 @@ class Excel:
 
     def before_paint(self, at, k, value):
         old = self.looked(at, k)
-        if not old or value != "none" and not self.rgb_box(at):
+        if not old or value != "none" and not self.rgb_box(at) and not self.outside_theme(value):
             raise Trouble("I cannot keep the colours for undo, so I left the formatting as it was")
         return old
 
