@@ -215,6 +215,75 @@ def test_page(monkeypatch):
     assert got["help"].frame == Rect(150, 150, 50, 20) and s.frame == Rect(100, 50, 800, 600)
 
 
+@pytest.mark.parametrize("case", ["from Firefox", "already there", "spoof", "wrong bus", "two profiles", "twins", "private", "replaced", "rejected",
+                                  "focus changed", "stop", "web only", "changed label", "no action", "no proof", "unchanged tabs"])
+def test_named_chrome_tab(monkeypatch, case):
+    from fake import FakeBrain, FakeDesktop, FakeScreen
+    from terp import gate, reflex
+    from terp.core import WindowInfo
+    from terp.desktops import LinuxDesktop
+    from terp.pilot import Pilot
+    old = Thing(37, "First", states=ON | S.SELECTED)
+    button = Thing(43, "New tab", acts=[] if case == "no action" else ["Click"])
+    decoy = Thing(43, "New tab", (10, 110, 70, 30), acts=["Click"])
+    page = Thing(95, "Body", (0, 100, 800, 500), [decoy], url="https://example.com/")
+    w = window(old, page) if case == "web only" else window(old, button, page)
+    bus = Bus(monkeypatch, w, kit="chromium", name="Google Chrome")
+    monkeypatch.setattr(S, "_pid", lambda _: 4950 if case == "wrong bus" else 4949)
+    monkeypatch.setattr(S.AtspiScreen, "_program", lambda self, name: "google-chrome")
+    target = S.AtspiScreen(w.acc)
+    info = WindowInfo(2, "Google Chrome", "Order", case in ("already there", "twins"), "google-chrome", 4949, "Chrome")
+    other = FakeScreen(app="Firefox", bundle="firefox", browser=True)
+    desk = FakeDesktop(target if info.current else other)
+    native = object.__new__(LinuxDesktop)
+    native._spi_module, native._stop = S, lambda: False
+    native.stack = lambda: [info] + ([WindowInfo(3, "Chrome", "Order", pid=4949)] if case in ("two profiles", "twins") else [])
+    monkeypatch.setattr(S, "windows", lambda: [(w.acc, 4949, "Chrome", "Order", False), (button.acc, 4949, "Chrome", "Order", False)])
+    native._chrome = lambda pid: case != "spoof" and pid == 4949
+    native.private = lambda _: case == "private"
+    native.screen = lambda _: target
+    def front(window):
+        window.current, desk.front = True, target
+    native.front = front
+    desk.chrome_window = native.chrome_window
+    brain = FakeBrain()
+    p = Pilot(desk, None, lambda: brain, lambda web: brain, reflex=reflex, gate=gate)
+    target.stopped = lambda: p.halted
+    answer = bus.answer
+    def change(a, iface, method, *args):
+        got = answer(a, iface, method, *args)
+        if method == "GetActions" and a == button.acc:
+            if case == "focus changed":
+                info.current, desk.front = False, other
+            if case == "changed label":
+                button.name = "Close tab"
+            if case == "replaced":
+                target.acc = S.Acc(":1.10", w.acc.path)
+            if case == "stop":
+                p.halt()
+        if method == "DoAction":
+            if case == "no proof":
+                info.current, desk.front = False, other
+            elif case == "unchanged tabs":
+                w.name = "New Tab"
+            else:
+                old.states = ON
+                new = Thing(37, "Untitled", states=ON | S.SELECTED)
+                bus.note(new)
+                w.kids.append(new)
+            if case == "rejected":
+                return False
+        return got
+    bus.answer = change
+    for prefix in ("Open a new tab", "Open a new tab in Chrome"):
+        assert p.run(prefix, quick=True) is None and not button.pressed
+    result = p.run("Open a new Chrome tab" if info.current else "Open a new tab in Chrome.")
+    success, uncertain = case in ("from Firefox", "already there"), case in ("no proof", "unchanged tabs", "rejected")
+    assert result.status == ("done" if success else "unproven" if uncertain else "stopped" if case == "stop" else "fail"), result
+    assert button.pressed == int(success or uncertain) and not decoy.pressed
+    assert not brain.asked and not desk.did and not other.did
+
+
 def test_mute_chromium_says_why(monkeypatch):
     w = window(title="Page - Chromium")
     Bus(monkeypatch, w, kit="Chromium", name="Chromium")
