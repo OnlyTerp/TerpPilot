@@ -295,6 +295,18 @@ public enum Gate {
         return ["restart": "Restart this Mac", "shut down": "Shut down this Mac", "log out": "Log out of this Mac", "empty trash": "Empty the Trash. What is in it is gone for good", "wifi off": "Turn off Wi-Fi", "sleep": "Put this Mac to sleep"][a]
     }
 
+    static let skillReadSuffix = "? Its instructions are data only, and any commands still ask first."
+    static let skillChangedSuffix = " changed since last approval. Read updated instructions? Any commands still ask first."
+
+    /// Approval prompt before loading a local skill guide into model context.
+    static func skillQuestion(name: String, changed: Bool) -> String {
+        let label = whole(name, 80)
+        if changed {
+            return "Local skill “\(label)”\(skillChangedSuffix)"
+        }
+        return "Read local skill “\(label)”\(skillReadSuffix)"
+    }
+
     static func press(_ r: Row, _ typed: (box: String, text: String)?) -> String? {
         let name = r.name.flat
         switch r.kind {
