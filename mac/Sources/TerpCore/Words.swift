@@ -193,15 +193,19 @@ public enum Words {
     // A question can have a few words before the inverted subject, as
     // in “what on earth is that?” or “which of the files did you mean?”.
     private static let inverted = Rule(#"^\w+ (?:the (?:[\w'-]+ ){1,3}|on earth )(?:is|are|was|were|do|does|did|will|would|can|could|should|has|have|had) (?:i|we|you|he|she|it|they|this|that|these|those)\b"#)
-    // “When you have a moment, could you …” starts a request even if speech omitted the comma.
-    private static let whenRequest = Rule(#"^when (?:[\w'-]+ ){2,12}(?:can|could|will|would) you \w"#)
+    // A transcriber can omit the pause after “When you have a moment”.
+    // Only common introductions license a new request without punctuation.
+    private static let whenRequest = Rule(
+        #"^when you(?:(?:'re| are) (?:ready|free|available|done|back)| (?:have|get|find) (?:a (?:moment|minute|chance|sec(?:ond)?)|(?:some )?time)| can)"# +
+        #" (?:please )?(?:can|could|will|would) you \w"#)
+    private static let separatedRequest = Rule(#"^when\b[^,;.!?]+[,;]\s*(?:please )?(?:can|could|will|would) you \w"#, .caseInsensitive)
     private static let clipboardCommand = Rule(#"(?:copy|cut|paste)[.!?]?"#, .caseInsensitive)
     private static func startsOver(_ text: String, after first: String) -> Bool {
         let words = joined(text)
         if isStop(text) || isGoodbye(text) || restartsLeadIn.start(words) != nil || leadIn.full(text) != nil { return true }
         if asksFrom.start(words) != nil {
             // “Tell me who … and when their shift ends”, but “When does it end?” starts anew.
-            return inverted.has(words) || whenRequest.has(words)
+            return inverted.has(words) || whenRequest.has(words) || separatedRequest.has(text)
                 || !(first.hasSuffix(" and") && wantsWords(first) && questionSubject.has(words))
         }
         // A negative inside “tell me if I'm not free” is about the calendar.

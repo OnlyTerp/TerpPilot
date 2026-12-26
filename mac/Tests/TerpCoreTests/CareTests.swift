@@ -343,6 +343,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         for (first, rest, full) in [
             ("Tell me which report you need and", "when you need to have it", "Tell me which report you need and when you need to have it"),
             ("Tell me who is on call and", "when you can reach them", "Tell me who is on call and when you can reach them"),
+            ("Tell me what's in the order and", "when you think the watering can you ordered will arrive", "Tell me what's in the order and when you think the watering can you ordered will arrive"),
+            ("Tell me who is on call and", "when you think the will you signed takes effect", "Tell me who is on call and when you think the will you signed takes effect"),
             ("Tell me which reports arrived and", "when I should read them", "Tell me which reports arrived and when I should read them"),
             ("Open Calendar and", "tell me if I'm not free", "Open Calendar and tell me if I'm not free"),
             ("Open Calendar and…", "and tell me if I’m not free.", "Open Calendar and tell me if I’m not free."),
@@ -366,6 +368,7 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Tell me who is on call and", "When does their shift end"),
             ("Tell me who is on call and", "When you have a moment, could you open Notes?"),
             ("Tell me who is on call and", "When you have a moment could you open Notes"),
+            ("Tell me who is on call and", "When the page loads, could you open Notes?"),
             ("Tell me who is on call and", "and when you're ready would you open Notes?"),
             ("Tell me who is on call and", "and when does their shift end?")
         ] {
