@@ -102,6 +102,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Hello? Are you still on it?" while it works is answered at once with how far it is. It was taken for a new request before, and waited in line.
 - Asked for something that was so already, like a window that is on that monitor, it now tells you. Before, nothing moved and nothing was said.
 - "Pause the music", "next song" and "louder" work at once while something else is being done, instead of after it.
+- **An update no longer fails because its plan is being read** at the moment it is written, by a virus scanner for one. It waits up to two seconds for that.
 - "Mute" right after "unmute" is a new request. It was taken for the same one heard twice.
 - "Doom scroll for me" and "scroll through my feed" begin at once, without asking a model.
 - **Lists arrive whole in editors that make them by themselves.** Many show a dot for a dash and begin the next line with its sign on their own. Before, the signs stood there twice, or it said that the text had not arrived although it had.

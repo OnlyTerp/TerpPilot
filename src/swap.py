@@ -46,7 +46,13 @@ def write(path, text):
                 f.write(text)
                 f.flush()
                 os.fsync(f.fileno())
-            return os.replace(part, path)
+            for left in range(20, -1, -1):
+                try:
+                    return os.replace(part, path)
+                except PermissionError:             # a virus scanner or the program itself reads the old one just now
+                    if not left:
+                        raise
+                    time.sleep(.1)
         except OSError:
             if last:
                 raise
