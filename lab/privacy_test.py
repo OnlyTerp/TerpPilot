@@ -138,6 +138,11 @@ def rules():
     check("and nothing outside its own folder", (outside_ / "keep.txt").exists())
     s.file.close(); s.file = None
 
+    log = s.logs / "damaged.jsonl"
+    log.write_text('{"kind":"heard","text":"tea"}\n[]\n{}\n{"kind":"heard","text":4}\n{"kind":"said","text":"(private window)"}\n{"kind":"said","text":"Okay"}\n{"kind":', "utf-8")
+    check("a damaged log leaves only the words of the call for the next one", s.earlier() == [("user", "tea"), ("assistant", "Okay")])
+    log.unlink()
+
     # old logs
     old = s.logs / "old.jsonl"; old.write_text(line(now - 40 * 86400, "x"), "utf-8"); os.utime(old, (now - 40 * 86400,) * 2)
     young = s.logs / "young.jsonl"; young.write_text(line(now, "x"), "utf-8"); (s.data / "settings.json").write_text('{"keep": 0}'); privacy.tidy(s.data, p.days())
