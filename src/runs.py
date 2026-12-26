@@ -249,8 +249,9 @@ class Runs:
             run["out"] = [i for i in range(len(asks)) if i not in todo]        # "start over" leaves them out again
             for i in run["out"]:
                 course.mark(run, i, "skipped")
-        self.state["course"] = run
-        self.off(name, asks, todo, run)
+        with self.lock:
+            self.state["course"] = run
+            self.off(name, asks, todo, run)
 
     def off(self, name, asks, todo, run):
         self.running.add(name)
@@ -492,6 +493,9 @@ class Runs:
             if json.dumps(self.state["routines"]) != was:
                 raise Trouble("a routine was changed meanwhile, so I left it")
             run.pop("asked", None)              # that yes was for going on. The question he left open is asked again
+        if how == "forget":
+            self.forget_run(run)
+            return self.aloud(step, "I forgot that run")
         return self.pick_up(how, at)
 
     def same(self, r, s):
@@ -513,6 +517,19 @@ class Runs:
             return False
         return [ask for ask, _ in now] == s["steps"] and (not isinstance(had, list) or len(had) != len(now) or had == json.loads(json.dumps([cue for _, cue in now])))
 
+    def forget_run(self, run):
+        """A failed save must leave this run available for another try."""
+        with self.lock:
+            if self.running:
+                raise Trouble("it is still running")
+            if self.state["course"] is not run:
+                raise Trouble("another routine ran meanwhile, so I left it")
+            try:
+                self.swap("course", {})
+            except (OSError, Trouble) as e:
+                raise Trouble("I could not forget that run. I couldn't change habits.json. Try again") from e
+        self.followed()
+
     def pick_up(self, how, at=None):
         run = self.state["course"]
         if how == "pause":
@@ -523,11 +540,7 @@ class Runs:
         if self.running and how != "skip":
             raise Trouble("it is still running")
         if how == "forget":
-            self.state["course"] = {}
-            with self.lock:
-                self.jot()
-            self.followed()
-            return None
+            return self.forget_run(run)
         if self.running:
             raise Trouble("I can only leave out a step while the routine is paused. Say pause the routine first")
         s = course.look(run)
@@ -634,6 +647,8 @@ class Runs:
         except ValueError as e:
             raise trouble(e)
         shown = {k: v for k, v in self.state["routines"][name].items() if k != "steps"}
+        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Change {name}", "; ".join([*([edit["new"]] if edit["act"] in ("rename", "copy") else []), *new])):       # what runs later runs as his own word
+            raise Declined("he said no, so it stays as it is")
         if edit["act"] in ("rename", "copy"):
             self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None, also=self.callers(name, edit["new"]) if edit["act"] == "rename" else {})
             if edit["act"] == "rename" and self.state["course"].get("name") == name and name not in self.running:
@@ -651,6 +666,8 @@ class Runs:
         self.own = True
         if not self.certain(step):
             raise Trouble("he did not ask for this himself, so it was not done")
+        if getattr(self.host, "by_phone", False):              # what he teaches runs later as his own word
+            raise Trouble("a routine is taught at the PC, not from the phone")
         if "start" in step:
             return self.aloud(step, self.lesson.begin(step["start"]))
         text = self.lesson.do(step["edit"])

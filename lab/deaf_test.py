@@ -78,6 +78,13 @@ def plain():
         up[0] = False; r = go(); check("Windows keeps another window in front: no real key goes out", not r["ok"] and "press_key" not in sent and "nothing was sent" in r["text"], (r, sent)); up[0] = True
         sees[0] = True; r = go(); check("the window changed while he typed: nothing is sent", not r["ok"] and not sent, (r, sent)); sees[0] = "moving"; r = go(); check("  but a video in it is no change", r["ok"] and sent[-1:] == ["press_key"], (r, sent)); sees[0] = False
         there[0] = 7; go(); check("it is in front already: nothing to explain", not said, said); there[0] = 0
+        # a window that takes nothing from the background: what the driver says about it, in its own words
+        NO, answer, asks_way = "Background delivery is not available for target window class 'It' on this event kind (mouse_click): it broke off. Retry this action with delivery_mode:\"foreground\"", [None], deaf.way
+        me.hands.call = lambda tool, **a: (sent.append(tool), answer[0] if tool == "press_key" and "delivery_mode" not in a else dict(ok=True, text="", ms=0))[1]; deaf.way = lambda h, what: None
+        def tries(text, **data): sent.clear(); answer[0] = dict(ok=False, text=text, data=data, ms=0); return deaf.deliver(me, it, "press_key", dict(it.at, key="up")), sent.count("press_key")
+        check("nothing was sent from the background: it is done in front", (n := tries(NO, code="background_unavailable", effect="refused"))[1] == 2 and n[0]["ok"], n); check("  also said in other words", tries("not from there", code="background_unavailable", effect="refused")[1] == 2)
+        check("  also by a driver that gives no more than its words", tries(NO)[1] == 2); check("it had begun when it broke off, so it may have arrived: never a second time", (n := tries(NO, code="background_unavailable", effect="unverifiable"))[1] == 1 and not n[0]["ok"], n)
+        me.hands.call, deaf.way = call, asks_way
         def stop(): raise PermissionError
         asks[:] = [stop]
         try: go(); check("stop, when it has just come up: no key", False)

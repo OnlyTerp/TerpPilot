@@ -4,6 +4,7 @@ An original is never written to. Everything asked for in one breath is one run o
 Long work runs in processes of its own below normal priority. Those that look for his face or write down his words are this same file, started
 as `python media.py look|hear`, so the live part of the program never waits for them.
 """
+import contextlib
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -410,10 +412,17 @@ def hear(o):
         BatchedInferencePipeline = light.whisper().BatchedInferencePipeline
         cut = sound if o.get("words") else np.concatenate([piece(k) for k in keep])
         said, total, other = [], len(cut) / rate, o.get("tongue", "en") != "en" and bool(ears.many())
-        for s in BatchedInferencePipeline(ears.load(other=other)).transcribe(cut, language=None if other else "en", beam_size=2, batch_size=4, word_timestamps=True)[0]:
-            if s.no_speech_prob < .7 and not ears.unsaid(s.text, s.no_speech_prob):
-                said += [(w.start, w.end, w.word.strip()) for w in s.words if w.word.strip()]
-            tell(.2 + .8 * s.end / total)
+        for device in dict.fromkeys(("cpu" if o.get("device") == "cpu" else "auto", "cpu")):
+            try:
+                said = []
+                for s in BatchedInferencePipeline(ears.load(device=device, other=other)).transcribe(cut, language=None if other else "en", beam_size=2, batch_size=4, word_timestamps=True)[0]:
+                    if s.no_speech_prob < .7 and not ears.unsaid(s.text, s.no_speech_prob):
+                        said += [(w.start, w.end, w.word.strip()) for w in s.words if w.word.strip()]
+                    tell(.2 + .8 * s.end / total)
+                break
+            except RuntimeError:            # a small card, or one that a model at home or a game fills: four pieces at once need more room than the short test when it was loaded
+                if device == "cpu":
+                    raise
         if o.get("words"):                  # for clips: every word and when it is said, in the time of the recording
             out["words"] = [(round(x + a, 2), round(y + a, 2), t) for x, y, t in said]
         else:
@@ -503,9 +512,10 @@ class Job:
 
     def helper(self, what, o, step):
         """look or hear, and what came of it."""
-        import tongue                           # that process does not know which language he has chosen
+        import parts                            # that process does not know what he has chosen
+        import tongue
         with tempfile.TemporaryFile() as err:
-            p, out = self.start([sys.executable.replace("pythonw.exe", "python.exe"), str(Path(__file__).resolve()), what, json.dumps(dict(o, tongue=tongue.pick))], stderr=err), None
+            p, out = self.start([sys.executable.replace("pythonw.exe", "python.exe"), str(Path(__file__).resolve()), what, json.dumps(dict(o, tongue=tongue.pick, device=parts.now()["ears"]["device"]))], stderr=err), None
             for line in p.stdout:
                 if line.startswith(b"{"):
                     m = json.loads(line)
@@ -527,7 +537,13 @@ class Job:
             if p.wait():
                 self.check()
                 err.seek(0)
-                raise RuntimeError("ffmpeg: " + err.read().decode(errors="replace")[-400:])
+                said = err.read().decode(errors="replace")
+                import pc
+                if re.search(r"No such file or directory|Permission denied", said) and (why := pc.barred(PermissionError(13, ""), args[-1])):      # args[-1]: what it was to write
+                    raise trouble(why)
+                bad = RuntimeError("ffmpeg: " + said[-400:])
+                bad.said = said                 # all of it: what went wrong first stands at the top, and what fell over because of it below
+                raise bad
 
 
 def obs():
@@ -646,14 +662,15 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             if Path(text).exists():
                 return Path(text)
             raise trouble(f"{Path(text).name} is not there")
-        want = [w for w in re.findall(r"[^\W_]+", re.sub(r"\.[a-z0-9]{2,4}$", "", text.casefold())) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]       # letters of any alphabet: a name of which nothing was left would be his newest recording
+        bare = lambda x: unicodedata.normalize("NFC", x.casefold())         # a file from a Mac has é as two signs, an e and its accent
+        want = [w for w in re.findall(r"[^\W_]+", re.sub(r"\.[a-z0-9]{2,4}$", "", bare(text))) if w not in ("the", "my", "that", "a", "last", "latest", "newest", "new", "original", "video", "clip", "file")]
         mine = self.recordings()
         if want in ([], ["recording"]) and mine:
             return mine[0]
-        flat = lambda p: re.sub(r"[\W_]+", "", Path(p).name.casefold())
+        flat = lambda p: re.sub(r"[\W_]+", "", bare(Path(p).name))             # letters of every alphabet: else a Russian name is no name at all, and he gets the newest recording
         here = [Path(p) for p in [*self.found, *reversed(self.kept["made"]), *mine] if all(w in flat(p) for w in want) and Path(p).exists()]
         if here:                            # "demo" is demo.mp4 before it is demo - vertical.mp4
-            return min(here, key=lambda p: re.sub(r"[\W_]+", "", p.stem.casefold()) != "".join(want))
+            return min(here, key=lambda p: re.sub(r"[\W_]+", "", bare(p.stem)) != "".join(want))
         for kind in ("video", "audio", "") if self.system else ():
             if (hits := self.system.files.find(" ".join(want), kind)[0]) and not self.system.files.how:          # by its name; a guess is not cut
                 return Path(hits[0][0])
@@ -882,11 +899,18 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         return i
 
     def done(self, path, say):
+        import pc
+
+        def named():
+            with self.lock:                     # not for the whole wait: another video could not even be asked for meanwhile
+                to = free(path[1])              # somebody may have taken the name meanwhile
+                os.rename(path[0], to)
+                return to
+        path = path[0], pc.patient(named, 20)   # minutes of work, and a virus scanner reads such a file once it is written
         with self.lock:
-            path = path[0], free(path[1])       # somebody may have taken the name meanwhile
-            os.rename(*path)
             self.kept["made"].append(str(path[1]))
-            self.keep()
+            with contextlib.suppress(pc.Trouble):           # the video is there, also when the list of them cannot be written
+                self.keep()
         return say, [path[1]]
 
     def join(self, job, infos, out, tmp):
@@ -910,7 +934,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         try:
             job.ffmpeg(line("-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-spatial-aq", "1", "-temporal-aq", "1", *rate), seconds, step, tmp)
         except RuntimeError as err:             # no such graphics card, or it has too many videos to make already
-            if not re.search(r"nvenc|nvcuda|encode session|no capable devices", str(err), re.I):
+            said = getattr(err, "said", str(err))
+            if "No space left" in said or not re.search(r"nvenc|nvcuda|encode session|no capable devices", said, re.I):         # a full disk is told in the name of h264_nvenc too, and the processor would only fill it again
                 raise
             job.ffmpeg(line("-c:v", "libx264", "-preset", "veryfast", *(rate if rate[0] == "-b:v" else ["-crf", rate[1]])), seconds, step, tmp)
 
@@ -1337,6 +1362,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             to.mkdir()
 
         def work(job):
+            import pc
             mine, made, since, gone = [Path(after.files[0])] if after else files, [], time.time(), 0
             size = sum(f.stat().st_size for f in mine)
             if shutil.disk_usage(to or mine[0].parent).free < size + 1e9:
@@ -1351,7 +1377,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                     if path[0].stat().st_size != f.stat().st_size:
                         raise RuntimeError("the copy is not complete")
                     path = path[0], free(path[1])
-                    os.rename(*path)
+                    pc.patient(lambda: os.rename(*path), 20)
                     made.append(path[1])
                 finally:
                     path[0].unlink(missing_ok=True)
@@ -1400,6 +1426,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def swap(self, pairs, back=False):
         """Rename all or none. Through names nobody has, because clip 2 may have to become clip 1."""
+        import pc
         pairs = [(Path(a), Path(b)) for a, b in pairs if str(a) != str(b)]
         if not back:                        # written down first, so it can be put back whatever happens
             self.kept["renames"].append([[str(a), str(b)] for a, b in pairs])
@@ -1408,11 +1435,11 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         try:
             for step in (0, 1):
                 for row in between:
-                    os.rename(row[step], row[step + 1])         # raises when the name is taken, on Windows
+                    pc.patient(lambda: os.rename(row[step], row[step + 1]))         # raises when the name is taken, on Windows
                     done.append((row[step], row[step + 1]))
         except OSError as e:
             for a, b in reversed(done):
-                os.rename(b, a)
+                pc.patient(lambda: os.rename(b, a))
             if not back:
                 self.kept["renames"].pop()
                 self.keep()

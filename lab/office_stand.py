@@ -52,7 +52,7 @@ REF = re.compile(r"(?:('[^']+'|\w+)!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})
 
 
 class Sheet(Thing):
-    ProtectContents = False
+    ProtectContents, FilterMode, Visible = False, False, -1
     def __init__(self, book, name): self.book, self.Name, self.raw, self.looks, self.Sort = book, name, {}, {}, Sort(self)
     def Range(self, at):
         a = re.fullmatch(r"([A-Z]*)(\d*)(?::([A-Z]*)(\d*))?", at); x, y, x2, y2 = a.groups()

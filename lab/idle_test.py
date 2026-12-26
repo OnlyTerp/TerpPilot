@@ -8,7 +8,7 @@ import time
 from types import SimpleNamespace as Fake
 import soak_test as soak
 from soak_test import app, check, parts
-import desktop, native
+import desktop, native, pc
 
 
 def current():
@@ -16,6 +16,7 @@ def current():
     asked, there = [], {1: "One", 2: "Two"}
     row = lambda n: dict(window_id=n, pid=5, title=there[n], app_name="order.exe", is_on_screen=n not in small | hidden, minimized=n in small, bounds=dict(width=500), z_index=9 - n)
     d, small = desktop.Desktop(Fake(call=lambda tool, **k: (asked.append(tool), dict(ok=True, data=dict(windows=[row(n) for n in sorted(there)])))[1])), set(); hidden = set()
+    d.watching = False; time.sleep(.3)          # its own look at the window in front would change d.front in the middle of this
     was, native.shape, titles, native.titles = native.shape, lambda h: (h in small, h in hidden), native.titles, lambda: [(n, 5, there[n]) for n in sorted(there)]
     kind, desktop.page.modern = desktop.page.modern, lambda h: False
     def at(): n, w = len(asked), d.current(); return w and w.at["window_id"], len(asked) - n
@@ -41,6 +42,77 @@ def current():
         there.clear(); check("no window at all", at()[0] is None)
     finally:
         native.shape, native.titles, desktop.page.modern = was, titles, kind
+
+
+def which():
+    """The window a request is carried out in, when what is in front is no window he works in."""
+    WORD, SECOND, SMALL, LIST, TRAY, DESK, CHAT = 101, 102, 103, 104, 105, 106, 107        # the list belongs to the second one and has no title
+    names = {WORD: "Report", SECOND: "Letter", SMALL: "Small video", CHAT: "Chat"}
+    kinds, away, gone, tiny, homes, front = {TRAY: "Shell_TrayWnd", DESK: "Progman"}, set(), set(), set(), {LIST: SECOND}, [WORD, True]
+    over = [SMALL, WORD, SECOND]                # from the front to the back; the video stays on top of all
+    rows = lambda: [dict(window_id=n, pid=5, title=names[n], app_name="order.exe", is_on_screen=n not in tiny, minimized=n in tiny, bounds=dict(width=500), z_index=len(over) - i) for i, n in enumerate(over) if n not in gone]
+    user = Fake(IsWindowVisible=lambda h: getattr(h, "value", h) not in gone, IsIconic=lambda h: getattr(h, "value", h) in tiny, IsWindow=lambda h: getattr(h, "value", h) not in gone, GetWindowLongW=lambda h, _: 8 if h.value == SMALL else 0)
+    put = dict(u=user, kind=lambda h: kinds.get(h, "Work"), home=homes.get, shape=lambda h: (h in tiny, h in away), titles=lambda: [(x["window_id"], 5, x["title"]) for x in rows()], elsewhere=lambda h: h in away)
+    was, modern, own = {k: getattr(native, k, None) for k in put}, desktop.page.modern, desktop.owner
+    d = desktop.Desktop(Fake(call=lambda tool, **k: dict(ok=True, data=dict(windows=rows())))); d.watching = False; time.sleep(.3)
+    d.went, d.sent, went_is = Fake(look=lambda: tuple(front)), (None, 0.0), desktop.sent.BOOK.meet
+    def goes(h, hand=False, later=9):           # it is in front, and stays there for so many seconds
+        front[:] = h, hand; d.look(); d.since -= later; d.sent = d.sent[0], d.sent[1] - later; d.look(); w = d.current(); return w and w.at["window_id"]
+    try:
+        for k, v in put.items(): setattr(native, k, v)
+        desktop.page.modern, desktop.owner, desktop.sent.BOOK.meet = lambda h: False, lambda h: 5, lambda h: None
+        check("before he went anywhere: the window in front, and not the small video that stays on top of all", (setattr(d, "front", None), d.current().at["window_id"])[1] == WORD)
+        check("he works in the second window of the same program: that one", goes(SECOND, True) == SECOND)
+        check("the taskbar has the keyboard: still the window he worked in", (goes(TRAY), d.front) == (SECOND, SECOND), d.front)
+        check("so with a click on the bare desktop", (goes(DESK, True), d.front) == (SECOND, SECOND), d.front)
+        check("a list without a title, that belongs to his window: that window", goes(LIST) == SECOND)
+        goes(SECOND, True); away.add(SECOND); check("he went to another virtual desktop, where nothing has the keyboard: the window that is on this one", goes(DESK) == WORD, d.front)
+        away.clear(); goes(SECOND, True); away.add(SECOND); d.begun = d.said = time.monotonic() - 1; check("  and one that is there counts at once, also when he is talking", goes(WORD, later=0) == WORD)
+        away.update((WORD, SMALL)); check("nothing is on this desktop: none, and not one that he cannot see", goes(DESK) is None)
+        away.clear(); goes(SECOND, True); d.front = WORD; away.add(WORD); check("one that was just opened for him, and is not drawn yet: that one", d.current().at["window_id"] == WORD)
+        away.clear(); goes(SMALL, True); names.update({WORD: "Notes", SECOND: "Notes"}); away.add(WORD); d.front_of = d.at; check("two windows of one program, one of them on another desktop: 'open notes' shows the one that is here", d.open("Notes").at["window_id"] == SECOND)
+        away.clear(); goes(SECOND, True); gone.add(SECOND); check("his window closed before anything was pressed: the one behind it, not the small video", goes(TRAY) == WORD)
+        gone.clear(); goes(SECOND, True); tiny.add(SECOND); check("he made it small with the taskbar: the one that is there now", goes(TRAY) == WORD)
+        tiny.clear(); check("he does go to the small video himself: then it is that", goes(SMALL, True) == SMALL)
+        d.front = DESK
+        import system
+        s, real = Fake(host=Fake(desktop=d)), system.u
+        system.u = user
+        try: got = system.System.pick(s, {}, None)
+        except system.Trouble as e: got = str(e)
+        finally: system.u = real
+        check("only the bare desktop is in front: it is not taken for a window that can be moved", got == "there is no window in front", got)
+        gone.add(WORD); got, pc.u = None, user
+        try: got = pc.frame("restore", WORD)
+        except pc.Trouble as e: got = str(e)
+        finally: pc.u = real
+        check("a window that closed since he asked does not have its normal size already", got == "that window is closed", got)
+    finally:
+        for k, v in was.items(): setattr(native, k, v)
+        desktop.page.modern, desktop.owner, desktop.sent.BOOK.meet = modern, own, went_is
+
+
+def pending_probe():
+    import door
+    old = Fake(quick=lambda *_: "old")
+    new = Fake(quick=lambda *_: "new")
+    key = (id(old), "quick")
+    host = Fake(addons={"old": old, "new": new}, out={key: time.perf_counter()})
+    waits, nap = [], time.sleep
+    mine = threading.get_ident()
+    def traced(seconds):
+        if threading.get_ident() == mine:
+            waits.append(seconds)
+        nap(seconds)
+    try:
+        time.sleep = traced
+        got = door.each(host, "quick", "try this", None, wait=.15, enough=bool)
+    finally:
+        time.sleep = nap
+    check("a late quick match cannot hold up the next command", not waits and got == [("new", "new")] and key in host.out, (got, waits))
+    host.out.pop(key)
+    got = door.each(host, "quick", "try again", None, wait=.15, enough=bool)
+    check("the add-on is tried again once it has finished", got == [("old", "old")], got)
 
 
 def call():
@@ -81,8 +153,8 @@ def stops(s):
     def typed(): s.written("stop")
     def heard(): s.over = 0.0; t = time.perf_counter(); s.turn_here("stop", t - .5, t)
     def service(): s.over = 0.0; s.settled("stop", time.perf_counter())
-    def escape(): down[:] = [1, 1]; s.escape(); time.sleep(.06); s.escape()
-    s.watch_order = lambda tick: None           # the app looks at the key all the time, and here only we press it
+    def escape(): down[:] = [1, 1]; press(); time.sleep(.06); press()
+    press, s.escape, s.watch_order = s.escape, lambda: None, lambda tick: None           # the app looks at the key all the time, on a thread of its own, and here only we press it
     s.state = "live"
     native.u, system.power = Keys(was, down), Fake(cancel=lambda: off.append("called off"))
     try:
@@ -98,5 +170,5 @@ def stops(s):
         native.u, system.power, s.state = was, power, "off"
 
 
-current(); s = call(); stops(s)
+current(); which(); pending_probe(); s = call(); stops(s)
 print(f"{len(soak.failed)} failed" if soak.failed else "All good."); s.close(); sys.stdout.flush(); app.os._exit(bool(soak.failed))

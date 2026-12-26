@@ -51,7 +51,7 @@ SAYS = [(re.compile(HEAD + f"(?:{said})" + TAIL), act) for act, said in (
 
 N = r"(?:(?P<n>a|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}) (?:more )?(?:(?:blocks?|steps?) )?|(?:a (?:bit|little) |even |much |some )*(?:more )?)?"
 STEER = [(re.compile(HEAD + r"(?:no |wait |but )*" + said + TAIL), how) for said, how in (
-    (rf"(?:(?:make|build) (?:it|that) )?{N}(?P<how>higher|taller|lower|wider|broader|narrower|longer|shorter)", ""), (rf"(?!(?:left|right)(?: please| now)?$)(?:(?:move|put|build) (?:it|that) )?{N}(?:further )?(?:to (?:the|your) )?(?P<how>left|right)", ""), (rf"(?:(?:move|put) (?:it|that) )?{N}(?P<how>closer|nearer|further away|farther away|further back|back a bit)", ""),
+    (rf"(?!even \w+$)(?:(?:make|build) (?:it|that) )?{N}(?P<how>higher|taller|lower|wider|broader|narrower|longer|shorter)", ""), (rf"(?!(?:left|right)(?: please| now)?$)(?:(?:move|put|build) (?:it|that) )?{N}(?:further )?(?:to (?:the|your) )?(?P<how>left|right)", ""), (rf"(?:(?:move|put) (?:it|that) )?{N}(?P<how>closer|nearer|further away|farther away|further back|back a bit)", ""),
     (r"(?:not (?:there|here)|(?:that is|that's) the wrong place|(?:the )?wrong place|somewhere else)", "not there"), (r"(?:(?:put|build|move) (?:it|that) )?(?:right |over |rather )+there", "there"), (r"(?:(?:put|build|move) (?:it|that) )(?:right |over )?(?:here|there)", ""))]
 SAME = dict(taller="higher", broader="wider", nearer="closer")
 
@@ -172,6 +172,10 @@ class Addon:
         if self.asking and act == "how":
             return None                 # the question would be gone
         return dict(do="mate", act=act) if act and (act != "how" or self.there()) else None if act else self.steer(text)       # "how is it going" is asked for many reasons
+
+    def way_back(self, step):
+        """What only looks leaves "undo that" to what was done before it."""
+        return {} if step.get("act") in ("look", "how") else None
 
     def told(self, step):
         n = f"{state.num(step['n'])} " if step.get("n") else ""
