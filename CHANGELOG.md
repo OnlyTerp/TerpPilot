@@ -120,7 +120,7 @@ Setup works on PCs with an ARM chip and on a new Windows, opening the settings n
 One press of enter counts once, what is yours is no longer looked for on websites, and quiet for ten minutes is ten minutes.
 
 ### New
-
+- **MartLLM as a service with a name.** Put your key in `MARTLLM_API_KEY`: the settings then list MartLLM beside OpenRouter and the others, instead of a gateway URL typed by hand.
 - **"Be quiet for ten minutes" ends by itself.** Before, TerpPilot was quiet until you told it to talk again, however long you had said. The bar shows until when. It works in all six languages. Try this: "Be quiet for ten minutes."
 
 ### Fixed
