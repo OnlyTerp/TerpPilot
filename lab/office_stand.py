@@ -53,6 +53,7 @@ REF = re.compile(r"(?:('[^']+'|\w+)!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})
 
 class Sheet(Thing):
     ProtectContents, FilterMode, Visible = False, False, -1
+    ThemeError = None                         # in-memory controls for Excel's non-theme colour errors
     def __init__(self, book, name): self.book, self.Name, self.raw, self.looks, self.Sort = book, name, {}, {}, Sort(self)
     def Range(self, at):
         a = re.fullmatch(r"([A-Z]*)(\d*)(?::([A-Z]*)(\d*))?", at); x, y, x2, y2 = a.groups()
@@ -95,7 +96,10 @@ class Look(Thing):
     def __getattr__(self, k):
         defaults = dict(Bold=False, Italic=False, Underline=-4142, Color=0, Size=11.0, ColorIndex=-4105 if self.part == "Font" else -4142, ThemeColor=0, TintAndShade=0.)
         if k not in defaults: raise AttributeError(k)
-        return self.cells.one(self.part + k, defaults[k])
+        value = self.cells.one(self.part + k, defaults[k])
+        if k == "ThemeColor" and not value and self.cells.s.ThemeError:
+            raise pythoncom.com_error(*self.cells.s.ThemeError)
+        return value
     def __setattr__(self, k, v):
         if k == "_com_": self.__dict__[k] = v; return
         self.cells.all(self.part + k, v)
