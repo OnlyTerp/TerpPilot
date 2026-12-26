@@ -314,7 +314,10 @@ class Turns(unittest.TestCase):
         self.assertTrue(all("Notepad was already opened" in b.prompts[0] for b in made))
 
     def test_until_i_say_stop_is_not_dictation(self):
-        for goal in ("Play a full game of chess for me", "Play a game of chess for me and don’t stop after three moves",
+        for goal in ("Play a full game of chess and look for good moves", "Play a full game of chess and think a few moves ahead",
+                     "Play chess and look for tactics two moves ahead", "Play chess and look for three candidate moves each turn",
+                     "Play a full game of chess and compare two candidate moves each turn", "Play chess and evaluate the best three moves each time",
+                     "Play a full game of chess for me", "Play a game of chess for me and don’t stop after three moves",
                      "Play chess until I say stop", "Play a game of chess for me until I tell you to stop",
                      "Play chess until I say “stop”", 'Play chess until I say "stop"'):
             with self.subTest(goal=goal):
@@ -332,12 +335,127 @@ class Turns(unittest.TestCase):
         self.assertTrue(horizon.chess("Play chess and don't stop until I say stop", None, []))
         for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
                       "Play chess for three moves or until I say stop", "Play chess for two minutes or until I say stop",
-                      "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play a chess puzzle",
+                      "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play chess for two full moves",
+                      "Play chess until move 3", "Play chess, calculate one move and play it, then stop", "Play chess through move number twelve",
+                      "Play chess for just one move in advance", "Play chess and think two moves ahead but stop after five moves", "Play chess for a couple of moves", "Play a chess puzzle",
                       "Play chess, don't stop after three moves but stop after five moves",
                       "Play a full game of chess for two minutes", "Don't play a full game of chess",
                       "Say play chess until I say stop", 'Type "play chess until I say stop"', "Don't play chess",
                       "Play chess and say the moves", "Explain how to play chess", "Read ‘play chess’ aloud"):
             self.assertFalse(horizon.chess(other, None, []), other)
+
+    def test_a_fresh_move_cannot_verify_an_old_win_or_a_chat_message(self):
+        for state in ("old", "active", "other"):
+            w = Stage(True)
+            w.mark("White won" if state == "old" else "Your turn")
+            def click(row):
+                w.did.append(row["label"])
+                if state == "other":
+                    w.url = "https://practice.invalid/other"
+                w.mark("White won\nMove 3" + ("\nYour turn" if state == "active" else ""))
+            w.click = click
+            def plan(text):
+                if not w.did:
+                    return play(w)
+                return [dict(do="done", say="Victory", expect=[dict(shows="White won"), dict(shows="Move 3")])]
+            p, d = planner(w, plan)
+            result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+            self.assertIn(result["status"], ("stopped", "unverified", "unproven"), state)
+            self.assertEqual(len(w.did), 1)
+            if state == "other":
+                self.assertEqual(result["status"], "stopped")
+
+    def test_stop_during_the_last_read_beats_success(self):
+        w, final_reads = Stage(True), []
+        def click(row):
+            w.did.append(row["label"])
+            w.mark("White won")
+        w.click = click
+        def plan(text):
+            if not w.did:
+                return play(w)
+            def read():
+                final_reads.append(1)
+                p.halted = True
+                return w
+            w.read = read
+            return [dict(do="done", expect=[dict(shows="White won")])]
+        p, d = planner(w, plan)
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertTrue(final_reads)
+        self.assertEqual((result["status"], len(w.did)), ("stopped", 1))
+        self.assertNotIn("proof", result)
+
+    def test_only_the_board_can_renew_chess_indefinitely(self):
+        w = Stage(True)
+        w.mark("Your turn\nMove 3")
+        def noisy(row):
+            w.did.append(row["label"])
+            w.mark(f"Your turn\nMove 3\nOnline players {100 + len(w.did)}")
+        w.click = noisy
+        p, d = planner(w, lambda t: "click 1\nlook\n" if len(w.did) < 20 else "fail Stuck\n")
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertLessEqual(len(w.did), horizon.PATIENCE)
+        self.assertNotEqual(result["status"], "done")
+        progress, game = horizon.Progress(w), horizon.Match(w)
+        for n in range(4, horizon.MOST + 40):
+            w.mark(f"Move {n}. Your turn.")
+            self.assertTrue(progress.update(w, True, [], 0, game))
+            w.mark(f"Move {n - 1}. Your turn.")
+            self.assertFalse(progress.update(w, True, [], 0, game))
+            w.mark(f"Move {n}. Your turn.")
+            self.assertFalse(progress.update(w, True, [], 0, game))
+        w.mark("Move 200\nMove 201\nYour turn")
+        self.assertFalse(progress.update(w, True, [], 0, game))
+
+    def test_algebraic_moves_can_advance_while_the_turn_stays_ours(self):
+        w = Stage(True)
+        w.mark("Your turn")
+        progress, game = horizon.Progress(w), horizon.Match(w)
+        history = []
+        for move in ("1. e4 e5", "2. Nf3 Nc6", "3. Bb5 a6", "4. Ba4 Nf6", "5. O-O Be7"):
+            history.append(move)
+            for sep, advanced in [("\n", True), (" ", False)]:
+                w.mark("Your turn\n" + sep.join(history))
+                self.assertEqual(progress.update(w, True, [], 0, game), advanced)
+        self.assertEqual(horizon.ply("1. e4"), 1)
+        self.assertEqual(horizon.ply("12... Rxd7+"), 24)
+        self.assertEqual(horizon.ply("12. e8=Q#"), 23)
+        self.assertEqual(horizon.ply("18. players"), 0)
+
+    def test_only_actual_consistent_status_lines_can_finish(self):
+        w = Stage(True)
+        def verifies(label, claim):
+            w.mark(label)
+            return horizon.result(dict(proof=[dict(shows=claim)]), w)
+        for label, claim in [("White wins: 18", "White wins"), ("Checkmate patterns", "Checkmate"),
+                             ("White won\nBlack won", "White won"), ("1-0\n0-1", "1-0"),
+                             ("White won\n0-1", "White won"), ("Black won\nGame drawn", "Black won")]:
+            self.assertFalse(verifies(label, claim), label)
+        for label in ["Game over\nWhite won by checkmate", "White won by checkmate\n1–0", "White won by checkmate."]:
+            self.assertEqual(verifies(label, "White won"), "White won")
+
+    def test_an_advancing_board_can_surpass_the_ordinary_allowance(self):
+        w = Stage(True)
+        w.mark("Move 1. Your turn.")
+        def step(row):
+            w.did.append(row["label"])
+            n = len(w.did)
+            w.mark("White won by checkmate" if n == horizon.MOST + 10 else f"Move {1 + n // 2}. Your turn.")
+        w.click = step
+        p, d = planner(w, lambda t: [dict(do="done", expect=[dict(shows="White won")])] if len(w.did) >= horizon.MOST + 10
+                       else [dict(do="click", id=1), dict(do="look")])
+        p.brain.max_calls = horizon.MOST + 11
+        result = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((result["status"], len(w.did), result["calls"]), ("done", horizon.MOST + 10, horizon.MOST + 11))
+
+    def test_result_uses_the_same_punctuation_as_the_proof(self):
+        w = Stage(True)
+        for claim, line, outcome in [("It's a draw", "It’s a draw.", "It's a draw"), ("1-0", "1–0", "1-0")]:
+            w.mark(line)
+            self.assertEqual(horizon.result(dict(proof=[dict(shows=claim)]), w), outcome)
+            w.mark(line + "\nOpponent is thinking")
+            self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
 
     def test_move_is_not_the_game(self):
         w = Stage(True)
@@ -451,6 +569,8 @@ class Turns(unittest.TestCase):
         self.assertEqual(got, "Your turn.")
         self.assertTrue(30 < ticks.now < 33)
         w.mark("White won by checkmate")
+        self.assertFalse(horizon.result(proof, w))   # a turn is still active on this board
+        w.rows[1]["label"] = ""
         self.assertTrue(horizon.result(proof, w))
 
     def test_wait_on_an_actual_status(self):
