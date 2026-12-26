@@ -104,7 +104,7 @@ APPS = "discord", "obs studio", "spotify", "brave", "notepad", "notepad plus plu
 class Desk(desktop.Desktop):
     """The real one, as far as it says what a name can mean, with programs and windows that are only listed here."""
     def __init__(self, apps=APPS, windows=()):
-        self.apps, self.front, self.seen, self.up = dict.fromkeys(apps), 1, {}, [dict(window_id=n, app_name=a, title=t) for n, (a, t) in enumerate(windows, 10)]
+        self.apps, self.front, self.seen, self.up = {x: {} for x in apps}, 1, {}, [dict(window_id=n, app_name=a, title=t) for n, (a, t) in enumerate(windows, 10)]
     def windows(self): return self.up
     def titled(self, name): return None
     def elsewhere(self, pick, here=None): return None

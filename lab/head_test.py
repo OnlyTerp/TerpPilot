@@ -149,6 +149,7 @@ import outside
 
 def session(piece, alone=False, **more):
     s = object.__new__(app.Session); s.lane, s.jobs, s.shown = threading.RLock(), outside.Jobs(), []
+    s.withheld = app.dictate.Withheld()
     s.ears, s.alone, s.state, s.pending, s.epoch, s.piece, s.recent = Fake(talking=False, level=.08), alone, "live", None, 3, piece, [("user", "message the bot and say hi")]
     s.claim, s.trying, s.since, s.turn, s.taken, s.got, s.kept, s.owed, s.handed, s.phrase, s.raw = None, None, [], [], 0, [], "", 0.0, [], 0, ""
     s.traced = []; s.odd, s.full_at, s.log, s.push = {}, 1e12, lambda *a, **k: None, lambda **k: s.shown.append(k); vars(s).update(more)
@@ -312,7 +313,7 @@ def ended(words, over, read=lambda: None):
         if line: return line.pop()
         raise Over
     s = Fake(jobs=Fake(get=get, put=lambda j: None), epoch=1, state="live", active=None, alone=True, goes_on=False, pending=None, pondering=False, asked=(0, 0), wrote=0, goals=0, going=None, hush=False, last=None, recent=[], trying="", lane=threading.RLock(), only_shown=False, terppilot=l, desktop=Fake(describe=lambda w: "", current=lambda: window),
-             host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "")
+             host=Fake(addons={}, noted=lambda *a: None, shown=0), offers=lambda *a: {}, push=lambda **m: told.append((m["t"], m.get("text"))), log=lambda *a, **k: None, speak=lambda x: told.append(("spoken", x)), tell=lambda x: told.append(("told", x)), done_quietly=lambda *a: None, rests=lambda: None, refresh=lambda: None, went_on=lambda h: "", takes=lambda goal, early: None, halfway=lambda n: "Stopped.")
     s.all_said = lambda h, known, slow: h.wait(known, lambda: l.halted)
     def hang_up(): over(head); s.epoch = 2; l.halted = True
     t = threading.Timer(.3, hang_up); t.start()

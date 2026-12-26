@@ -104,7 +104,9 @@ for name, text, want in [
     ("an empty line and a list in a long text", 'set 5 "' + L + '\n\n- one\n- two\nLook at it: now"\nclick 3', [dict(do="set", id=5, value=L + "\n\n- one\n- two\nLook at it: now"), A]),
     ("add, that only comes behind a long text", json.dumps(dict(do="set", id=5, value=L, add=True)) + "\nclick 3", [dict(do="set", id=5, value=L, add=True), A]),
     ("add in front of a long text", 'add 5 "' + L + '"\nclick 3', [dict(do="set", id=5, value=L, add=True), A]),
-    ("a last line without its end", 'click 3\nclick 7', [A, B]), ("a last object without its bracket", 'click 3\n{"do":"click","id":7', [A, B]),
+    ("a last line without its end", 'click 3\nclick 7', [A, B]),
+    ("a last object without its bracket, after a complete value", 'click 3\n{"id":7,"do":"click"', [A, B]),
+    ("a number cut off at the end could have more digits", 'click 3\n{"do":"click","id":7', [A, dict(do='unreadable {"do":"click","id":7')]),
     ("steps under a name", '{"steps": ' + json.dumps([A, B]) + "}\nclick 3", [A, B, A]),
     ("a last line that is half a step", 'click 3\nset 5 "a', [A, dict(do='unreadable set 5 "a')]),
     ("a check of several parts over many lines", json.dumps(dict(do="done", expect=[dict(shows="a"), dict(id=5, value="b"), dict(gone="c")], say="Ok."), indent=2) + "\nclick 3", [dict(do="done", expect=[dict(shows="a"), dict(id=5, value="b"), dict(gone="c")], say="Ok."), A]),
@@ -125,6 +127,7 @@ for name, text, want in [
     ("long text, then the last quote is forgotten: the next step is still a step", 'type "' + L + 'end\nclick 3\nclick 7\n', [dict(do="type", text=L + "end"), A, B]),
     ("the same in JSON", '{"do":"set","id":5,"value":"' + L + 'end\n{"do":"click","id":3}\nclick 7\n', [dict(do="set", id=5, value=L + "end"), A, B]),
     ("the same with an object over many lines behind it", 'type "' + L + 'end\n' + json.dumps(B, indent=2) + "\nclick 3\n", [dict(do="type", text=L + "end"), B, A]),
+    ("a quoted object in the text stays text", 'type "' + L + 'end\n{\n  \\"do\\": \\"click\\",\n  \\"id\\": 7\n}"\nclick 3\n', [dict(do="type", text=L + "end\n" + json.dumps(B, indent=2)), A]),
     ("over in the middle of a long text", 'click 3\ntype "' + L + "end", [A, dict(do="type", text=L + "end")]),
     ("over behind half a sign", 'type "' + L + "\\u00e", [dict(do="type", text=L)])]:
     same(name, text, want, small=True)

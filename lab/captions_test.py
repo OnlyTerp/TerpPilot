@@ -108,6 +108,86 @@ def lines():
     check("but this is", not captions.EMPTY.fullmatch("Thank you for coming tonight"))
 
 
+def forgotten():
+    """Old and new speech have opposite signs. Forget in the middle of each kind of work."""
+    def across(where):
+        h = Host(); c, ring = h.c, h.listen.ring
+        c.on, c.of, c.hears = True, "en", "en"
+        if where == "translation":
+            c.of, c.hears, c.to, c.both = "es", "es", "en", True
+        if where == "language":
+            c.of = c.hears = None
+        ready, entered, resume = threading.Event(), threading.Event(), threading.Event()
+        def pause():
+            entered.set()
+            resume.wait(3)
+        def identify(x):
+            if x.max() > .1: pause()
+            return "en"
+        def reader(english):
+            def read(x, before):
+                old = x.max() > .1
+                if old and (where == "reading" or where == "translation" and english): pause()
+                return ("Old" if old or "Old" in before else "New") + (" English" if english else " speech")
+            return read
+        def speak(level, n):
+            return np.full(captions.FRAME * n, level, np.float32)
+        c.follow, c.reader, c.language = lambda: ready.set() or True, reader, identify
+        thread = threading.Thread(target=c.go, args=(lambda: c.on,), daemon=True)
+        thread.start()
+        try:
+            assert ready.wait(2)
+            if where == "unfinished":
+                ring.put(speak(.3, 8))
+                assert until(lambda: any(s.sound for s in list(c.streams.values())), 2)
+            else:
+                ring.put(np.r_[speak(.3, 32), speak(0, 18)])
+                assert until(lambda: "Old" in str(h.lines), 2) if where == "visible" else entered.wait(2)
+            ring.clear()
+            c.forget()
+            clear, mark = not h.lines, len(h.sent)
+            ring.put(np.r_[speak(-.3, 48), speak(0, 18)])
+            resume.set()
+            fresh = until(lambda: "New speech" in h.lines and (where != "translation" or "New English" in h.lines), 3)
+        finally:
+            resume.set()
+            c.close()
+            thread.join(2)
+        kept = [b.kept for b in c.boards.values()]
+        check("forget during " + where + ": only new words on screen and for the file",
+              clear and fresh and not thread.is_alive() and "Old" not in str((kept, h.sent[mark:])), kept)
+
+    voices, ears.voices = ears.voices, lambda: lambda x: float(abs(x).max() > .1)
+    try:
+        for where in ("unfinished", "visible", "reading", "language", "translation"):
+            across(where)
+    finally:
+        ears.voices = voices
+    h = Host(); c = h.c
+    with tempfile.TemporaryDirectory(dir=OUT) as d:
+        folder = Path(d)
+        downloads = captions.habits.Habits.downloads
+        captions.habits.Habits.downloads = staticmethod(lambda: folder)
+        try:
+            c.boards["spoken"] = b = captions.Board()
+            b.kept.append([0., "Old words"])
+            h.approve = lambda *a: c.forget() or True
+            check("forget while the question is open: a late yes cannot save those words",
+                  "gone" in (catch(c.save) or "") and not list(folder.iterdir()))
+            c.boards["spoken"] = b = captions.Board()
+            b.kept.append([0., "New words"])
+            def accept(*a):
+                b.kept[0][1] += " Later"
+                return True
+            h.approve = accept
+            c.save()
+            saved, = folder.glob("*.srt")
+            text = saved.read_text("utf-8")
+            check("a fresh yes saves just the lines when asked", "New words" in text and "Later" not in text)
+        finally:
+            captions.habits.Habits.downloads = staticmethod(downloads)
+
+
 def runs():
     """From his words to the screen, with a pretend model and sound that is put into the ring."""
     ears.voices = lambda: lambda frame: float(abs(frame).max() > .1)
@@ -248,5 +328,5 @@ def look():
 if __name__ == "__main__":
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
     if kind: dict(say=say, look=look)[kind]()
-    else: says(); lines(); runs(); app_()
+    else: says(); lines(); forgotten(); runs(); app_()
     over()

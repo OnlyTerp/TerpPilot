@@ -16,6 +16,7 @@ import threading
 import time
 from ctypes import wintypes as w
 
+import access
 import monitors
 import native
 import pc
@@ -438,7 +439,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                 groups.insert(0, dict(id="board", k="board", under=True, parts=[rest.plate(x0, y0, x1 - x0, y1 - y0)]))
                 out += self.put(groups, at, wait=wait and not marks)
         if marks:
-            pens = {at["id"]: scene.Scene(view, at["scale"])}
+            pens = {at["id"]: scene.Scene(view, at["scale"], large=access.large())}
             for n, s in enumerate(scene.ringed(marks), 1):             # one by one, so that each knows what it is on
                 groups, there, glued = self.mark(s, window, at, pens, missing, given=glue)
                 if kind(s) in scene.NODES | {"text", "path", "free"} and groups and scene.name_of(s) == "screen" and s.get("by") is None:       # beside what is drawn already, not over it
@@ -727,7 +728,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
 
         def on(at):
             glued.clear()
-            pen = pens.get(at["id"]) or pens.setdefault(at["id"], scene.Scene(self.frames(window, at), at["scale"], units))
+            pen = pens.get(at["id"]) or pens.setdefault(at["id"], scene.Scene(self.frames(window, at), at["scale"], units, large=access.large()))
             if window is not None and not u.IsIconic(w.HWND(window.at["window_id"])):       # he can have moved it since the last mark
                 pen.frames.update(self.frames(window, at))
             return pen.place([s], self.finder(window, at, glued, missing, known, given or {}), [*avoid, *self.avoid(window, at)])
@@ -917,7 +918,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         if (scene.clean(m["raw"]) or {}).get("on") is None:         # a line or an arrow with places of its own: only moved along
             groups = [dict(parts=[scene.moved(p, 1, rects[0][0] - was[0][0] + old["x"] - at["x"], rects[0][1] - was[0][1] + old["y"] - at["y"]) for p in m["parts"]])]
         else:
-            groups = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"]).place([dict(m["raw"], on="it")], lambda _: [(a - at["x"], b - at["y"], x - at["x"], y - at["y"]) for a, b, x, y in rects])
+            groups = scene.Scene(dict(screen=(0, 0, at["w"], at["h"])), at["scale"], large=access.large()).place([dict(m["raw"], on="it")], lambda _: [(a - at["x"], b - at["y"], x - at["x"], y - at["y"]) for a, b, x, y in rects])
         if groups:
             m.update(parts=groups[0]["parts"], dx=0, dy=0, show=True)
             self.shows(m)

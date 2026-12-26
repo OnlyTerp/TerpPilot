@@ -125,14 +125,14 @@ def minutes():
 
 def everything():
     s = filled(); a, habits = s.host.addons["agents"], s.host.addons["habits"]; yes[0] = False
-    r = tell(s, "delete everything you have on me"); check("asked, he says no: all of it stays", len(asked) == 1 and "Miso" in files() and len(a.kept) == 1 and len(s.timers.list) == 1, (r, asked)); yes[0] = True
-    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is", len(asked) == 1 and "1 timer" in asked[0][1] and "not finished" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
+    r = tell(s, "delete everything you have on me"); check("asked, he says no: all of it stays", len(asked) == 1 and "Miso" in files() and len(a.kept) == 1 and len(s.timers.list) == 1, (r, asked)); yes[0] = True; s.timers.swap(None, dict(at=time.time(), what="rice", left=900.0))
+    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is, a paused timer too", len(asked) == 1 and "2 timers" in asked[0][1] and "not finished" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
     check("Windows has none of it left", until(lambda: not BELLS["plan"] and not BELLS["timer"], 2), (now, BELLS)); check("nothing waits, rings or is planned", not (a.kept or a.open or a.answers or s.timers.list or habits.state["schedules"] or habits.state["routines"] or s.notes.all()), (a.kept, a.open))
     time.sleep(1.5); left = sorted(p.name for p in DATA.iterdir()); check("only his own words and the log of nothing are left", set(left) <= {"words.txt", "calls", "menus", "memory", "hints.json", "learned", "agents"} and (DATA / "words.txt").read_text("utf-8") == "Terpstra\n", left)
     check("nothing of it is in any file", not [w for w in ("Miso", "nuts", "pasta", "calendar", "work mode", "Lunch", "secret") if w in files()], files()[:600])
     last = [m for m in seen if m["t"] == "habit" and m.get("do") == "list"][-1]; check("the panels are empty too", not (last["routines"] or last["schedules"] or last["timers"]) and not any("Miso" in json.dumps(m) for m in [m for m in seen if m["t"] == "memory"][-1:]), (last, [m for m in seen if m["t"] == "memory"][-1:]))
     r = tell(s, "undo that"); check("undo that brings nothing back", not s.notes.all() and not (DATA / "agents_open.json").exists(), r)
-    s.close(); s = session(); check("a new start knows nothing", not (s.notes.all() or s.timers.list or s.host.addons["habits"].state["schedules"] or s.host.addons["agents"].kept)); return s
+    s.close(); s = session(); check("a new start knows nothing", not (s.notes.all() or s.timers.all or s.host.addons["habits"].state["schedules"] or s.host.addons["agents"].kept)); return s
 
 
 def notes():
@@ -155,7 +155,47 @@ def notes():
     r = tell(s, "delete everything you have on me"); check("and with everything it goes", not have() and "cash" not in files(), (r, have())); return s
 
 
-ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes)
+def interrupted():
+    import course
+    s = session()
+    h = s.host.addons["habits"]
+    marker = "the four practice words"
+    for phrase in ("forget the last ten minutes", "forget that run"):
+        run = course.new("morning", [marker, "read my notes"])
+        course.stop(run, 0, "paused")
+        with h.lock:
+            h.state["routines"]["morning"] = dict(steps=["read my notes"])
+            h.state["course"] = run
+            h.save()
+        with h.path.open("rb"):
+            r = tell(s, phrase)
+        check(f"{phrase}, with the file held: he hears why he must ask again", r[0] != "done" and "habits.json" in r[1] and h.state["course"] is run and marker in h.path.read_text("utf-8"), r)
+        r = tell(s, phrase)
+        kept = json.loads(h.path.read_text("utf-8"))
+        check("once it is free he can forget that run and keep the routine", r[0] == "done" and not h.state["course"] and not kept["course"] and "morning" in kept["routines"], (r, kept))
+    run["when"] = time.time() - 3600
+    with h.lock:
+        h.state["course"] = run
+        h.save()
+    r = tell(s, "forget the last ten minutes")
+    check("an earlier run stays", r[0] == "done" and h.state["course"] is run and marker in h.path.read_text("utf-8"), r)
+    return s
+
+
+def unfinished():
+    s = session()
+    pending, other = DATA / "habits.new", DATA / "my notes.new"
+    pending.write_text("an unfinished save", "utf-8")
+    other.write_text("mine", "utf-8")
+    with pending.open("rb"):
+        r = tell(s, "delete everything you have on me")
+    check("even an unfinished save that cannot be removed must be mentioned", r[0] != "done" and "habits.new" in r[1] and pending.exists() and len(asked) == 1, r)
+    r = tell(s, "delete everything you have on me")
+    check("after another yes it is gone and other files stay", r[0] == "done" and not pending.exists() and other.read_text("utf-8") == "mine" and len(asked) == 1, r)
+    return s
+
+
+ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes, interrupted=interrupted, unfinished=unfinished)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); s = None
