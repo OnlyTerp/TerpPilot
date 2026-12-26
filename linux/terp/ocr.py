@@ -319,7 +319,12 @@ class Reader:
         self.known: OrderedDict[bytes, list] = OrderedDict()
         self._last = None
         self.lock = threading.Lock()
-        self.partial = False                                    # the last picture was not read to its end in time
+        self._reading = threading.local()
+
+    @property
+    def partial(self) -> bool:
+        """Whether this caller's last picture ran out of time. Several windows can share one reader."""
+        return getattr(self._reading, "partial", False)
 
     def warm(self) -> None:
         """Better before anybody waits for it."""
@@ -359,7 +364,7 @@ class Reader:
         key = (self.lang, gray.shape, gray.dtype, hashlib.sha256(np.ascontiguousarray(gray)).digest())
         with self.lock:
             if self._last is not None and self._last[0] == key:
-                self.partial = False
+                self._reading.partial = False
                 return [list(line) for line in self._last[1]]
         boxes = lines_of(gray)
         if max(gray.shape) > 300:                               # large letters: in a third of the picture they are as others are
@@ -404,7 +409,7 @@ class Reader:
         got = list(self.pool.map(one, sorted(boxes, key=lambda b: b[0] - b[2])))        # the longest first, so that all threads end together
         result = sorted((g for g in got if g), key=lambda line: (line[0].y // 8, line[0].x))
         with self.lock:
-            self.partial = any(g is None for g in got)
+            self._reading.partial = any(g is None for g in got)
             if not self.partial:
                 self._last = key, [tuple(line) for line in result]
         return result
