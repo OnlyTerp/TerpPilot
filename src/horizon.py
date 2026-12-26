@@ -390,18 +390,21 @@ def counted(window, goal, standing):
             n = int(number.replace(",", ""))
             if of and n > int(of.replace(",", "")):
                 continue
-            # A comma is a word boundary, so do not pick up the last group on its own.
-            total = re.search(rf"(?<![\w.,+-])({QUANTITY})\s+{unit}s?\b", goal, re.I)
+            # Start at the operation: "from 300 layers, render 200 layers"
+            # has a source count as well as a limit on the work.
             action = operation(verb)
+            modifiers = r"(?:(?:all|of|the|these|those|my|next|last|first|remaining|another|exactly)\s+)*"
+            total = re.search(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I)
             if total:
                 if n > int(total[1].replace(",", "")):
                     continue
-                # "Open the file and render 200 layers" does not ask to open 200 layers.
-                if not re.search(action + r"\s+(?:(?:all|of|the|these|those|my|next|last|first|another|exactly)\s+)*$", goal[:total.start()], re.I):
+            elif not standing or re.search(rf"\d\s+{unit}s?\b", goal, re.I):
+                continue    # a malformed or unrelated total is not an unlimited job
+            elif not re.search(action, goal, re.I):
+                each = rf"\b(?:each|every)\s+(?:of\s+(?:the\s+)?)?(?:new\s+)?{unit}s?\b"
+                if not re.search(each, goal, re.I) or verb in ("selected", "opened", "viewed", "focused", "highlighted", "visited", "clicked", "scrolled", "navigated"):
                     continue
-            elif not standing or not (re.search(action, goal, re.I) or
-                                      re.search(rf"\b(?:each|every) (?:new )?{unit}\b", goal, re.I) and
-                                      verb not in ("selected", "opened", "viewed", "focused", "highlighted", "visited", "clicked", "scrolled", "navigated")):
+            if re.search(rf"\b(?:not|never|don['’]t)\s+{action}", goal, re.I):
                 continue
             yield (verb, unit), n
 
