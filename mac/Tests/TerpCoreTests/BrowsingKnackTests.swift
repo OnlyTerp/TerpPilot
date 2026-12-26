@@ -43,6 +43,54 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
     }
 }
 
+@Suite struct BrowserDestination {
+    @Test func terminalCannotTakeChromesCloseShortcut() async {
+        let s = Fake([Row(id: 1, kind: .tab, label: "Shell")])
+        s.app = "Terminal"; s.bundle = "com.apple.Terminal"; s.commands["cmd+w"] = "Shell/Close Tab"
+        let desk = Desk(s), (p, b) = pilot(desk, [#"{"do":"ask","say":"Which Chrome window?"}"#])
+        let goal = "close the tab in Chrome"
+        #expect(await p.run(goal, quick: true) == nil)
+        #expect(b.asked.isEmpty && s.did.isEmpty)
+        let result = await p.run(goal)
+        #expect(result?.status == .ask && b.asked.count == 1)
+        #expect(b.asked.first?.contains(goal) == true)
+        #expect(s.did.isEmpty && desk.did.isEmpty)
+        #expect(reflex("close this tab", s) == .step(["do": "pc", "act": "close tab"]))
+        #expect(reflex("open a new tab in Chrome", s) == .chromeTab)
+    }
+
+    @Test(arguments: ["close the tab in Chrome", "Please close this tab on Google Chrome, thanks.",
+                      "next tab from Chrome", "switch to the previous tab using Chrome", "close this window with Chrome",
+                      "reload in Chrome", "scroll down in Chrome", "reopen the closed tab in Chrome", "zoom in on Chrome",
+                      "close this tab in my browser", "open a new tab in Safari", "next tab in the Mail tab"])
+    func anotherWindow(_ text: String) {
+        let s = Fake([Row(id: 1, kind: .button, label: "Close")])
+        s.app = "Terminal"; s.bundle = "com.apple.Terminal"
+        #expect(reflex(text, s) == nil)
+        #expect(reflex(text, nil) == nil)
+    }
+
+    @Test func matchTheActiveBrowserAndWindow() {
+        let s = browser([]), d = Desk(s)
+        let close = Reflex.step(["do": "pc", "act": "close tab"])
+        #expect(reflex("close the tab in Safari", s) == close)
+        #expect(reflex("close the tab in the browser", s) == close)
+        #expect(reflex("close the tab in Chrome", s) == nil)
+        s.app = "Google Chrome"
+        #expect(reflex("close the tab in Chrome", s) == nil)
+        s.bundle = "com.google.Chrome"
+        #expect(reflex("close the tab in Google Chrome please", s) == close)
+        #expect(reflex("close the tab in Safari", s) == nil)
+        #expect(reflex("close the tab in Chrome in Safari", s) == nil)
+        #expect(reflex("next tab in the Mail tab", s) == nil)
+        #expect(reflex("No, open a new tab in Chrome", s) == nil)
+        let other = browser([])
+        other.bundle = s.bundle; other.key = s.key + 1
+        d.front = other
+        #expect(Reflexes.find("close the tab in Chrome", screen: s, desktop: d, rows: { [] }) == nil)
+    }
+}
+
 @Suite struct NewChromeTab {
     private func chrome() -> Fake {
         let s = Fake([Row(id: 1, kind: .tab, label: "Existing", selected: true)])
@@ -55,7 +103,10 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
     func fromAnotherApp(_ text: String) async {
         let other = Fake([]), target = chrome(), desk = Desk(other), (p, b) = pilot(desk, [])
         desk.others["chrome"] = target
+        // Allow one retry even when a loaded test runner suspends this task.
+        let pressed = ContinuousClock.now
         var reads = 0
+        p.chromeNow = { pressed.advanced(by: .seconds(reads)) }
         target.onRead = { s in
             if !s.did.isEmpty {
                 reads += 1
@@ -65,6 +116,21 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
         let result = await p.run(text)
         #expect(result?.status == .done && b.asked.isEmpty && reads == 2)
         #expect(desk.did == ["open Chrome"] && target.did == ["Chrome New Tab"] && other.did.isEmpty)
+    }
+
+    @Test func noSecondPressOrLateProofWhenChromeTimesOut() async {
+        let s = chrome(), d = Desk(s), (p, b) = pilot(d, [])
+        let pressed = ContinuousClock.now
+        var reads = 0
+        p.chromeNow = { pressed.advanced(by: .milliseconds(1600 * reads)) }
+        s.onRead = { s in
+            guard !s.did.isEmpty else { return }
+            reads += 1
+            if reads == 2 { s.rows[0].selected = false; s.rows.append(Row(id: 2, kind: .tab, label: "New", selected: true)) }
+        }
+        let result = await p.run("Open a new tab in Chrome")
+        #expect(result?.status == .unproven && b.asked.isEmpty && reads == 1)
+        #expect(s.did == ["Chrome New Tab"] && d.did.isEmpty)
     }
 
     @Test func waitForTheWholeRequestInChrome() async {

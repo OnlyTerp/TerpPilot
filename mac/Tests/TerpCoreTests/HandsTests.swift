@@ -98,6 +98,89 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     @Test func names() { #expect(Fingers.keys("ArrowLeft") == ["left"] && Fingers.keys("space") == ["space"] && Fingers.keys("Enter") == ["return"] && Fingers.keys("w a s d q e") == nil) }
 }
 
+@Suite struct PlannedTyping {
+    private func fields() -> Fake {
+        // The field names, contents and window are identical. Only the control IDs differ.
+        let s = Fake([Row(id: 1, kind: .field, label: "Note"), Row(id: 2, kind: .field, label: "Note"),
+                      Row(id: 3, kind: .button, label: "Preview"), Row(id: 4, kind: .text, label: "Before planning")])
+        s.at = 1
+        return s
+    }
+
+    private final class DuringPlan: Brain, @unchecked Sendable {
+        let name = "fixture", room = 48_000, sees = false
+        let script: Script, change: () -> Void
+        init(_ lines: [String], change: @escaping () -> Void) { script = Script(lines); self.change = change }
+        func ask(_ text: String, picture: Data?, onText: @escaping @Sendable (String) -> Void) async throws -> String {
+            if script.asked.isEmpty { change() }   // the prompt is fixed, no step has arrived yet
+            return try await script.ask(text, picture: picture, onText: onText)
+        }
+        func stop() {}
+        func fresh() {}
+    }
+
+    private let write = #"{"do":"type","text":"Orchid"}"#
+    private let clarify = #"{"do":"ask","say":"Which note?"}"#
+    private let goal = "Put Orchid where the cursor is"
+
+    @Test func changedOrUnknownFocusDropsTheWholeAnswerAndLooksAgain() async {
+        let changes: [(Int?, Int?)] = [(1, 2), (1, nil), (nil, 2), (nil, nil)]
+        for (before, after) in changes {
+            let s = fields()
+            s.at = before
+            let b = DuringPlan([write + "\n" + #"{"do":"click","id":3}"#, clarify]) {
+                s.at = after
+                s.onRead = { $0.rows[3].label = "Fresh observation" }
+            }
+            let p = Pilot(desktop: Desk(s), services: nil, planner: { b }, thinker: { _ in b })
+            let result = await p.run(goal)
+            #expect(s.did.isEmpty && s.at == after)
+            #expect(result?.status == .ask && b.script.asked.count == 2)
+            #expect(b.script.asked.first?.contains("Before planning") == true)
+            #expect(b.script.asked.last?.contains("Fresh observation") == true)
+        }
+    }
+
+    @Test func aNewLookCannotAuthorizeARetryInTheOtherField() async {
+        let s = fields()
+        let b = DuringPlan([write, write + "\n" + clarify]) { s.at = 2 }
+        let p = Pilot(desktop: Desk(s), services: nil, planner: { b }, thinker: { _ in b })
+        let result = await p.run(goal)
+        #expect(s.did.isEmpty && s.at == 2 && b.script.asked.count == 2)
+        #expect(result?.status == .ask)
+    }
+
+    @Test func aPageChangeRevokesEvenTheSameFieldNumber() async {
+        let s = fields()
+        s.isBrowser = true; s.url = "https://notes.example/first"
+        let b = DuringPlan([write, clarify]) { s.url = "https://notes.example/second" }
+        let p = Pilot(desktop: Desk(s), services: nil, planner: { b }, thinker: { _ in b })
+        let result = await p.run(goal)
+        #expect(s.did.isEmpty && b.script.asked.count == 2 && result?.status == .ask)
+    }
+
+    @Test func unchangedFieldWritesOnce() async {
+        let s = fields(), (p, b) = pilot(Desk(s), [write + "\n" + clarify])
+        _ = await p.run(goal)
+        #expect(s.did == ["type Orchid"] && s.at == 1 && b.asked.count == 1)
+    }
+
+    @Test(arguments: [false, true]) func approvalBelongsToOneField(_ moved: Bool) async {
+        let s = fields(), questions = Notes()
+        s.bundle = "com.apple.Terminal"
+        let (p, b) = pilot(Desk(s), [write + "\n" + clarify, clarify])
+        p.approve = { question in
+            questions.add(question)
+            if moved { s.at = 2 }
+            return true
+        }
+        _ = await p.run(goal)
+        #expect(questions.all.count == 1)
+        #expect(s.did == (moved ? [] : ["type Orchid"]))
+        #expect(b.asked.count == (moved ? 2 : 1))
+    }
+}
+
 @Suite struct ByPicture {
     @Test func looksPressesAndProves() async {
         let s = blank(); var on = false; s.onTouch = { _, _ in on = true }

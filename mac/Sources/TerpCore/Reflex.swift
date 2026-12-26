@@ -35,7 +35,9 @@ public enum Reflex: Equatable {
 
 public enum Reflexes {
     private static let start = Rule(#"^(?:(?:hey|hi|okay|ok|alright|all right|cool|perfect|nice|great|now|and|then|so|yo|please|terp ?pilot|terp|just|also|here|man|bro|dude|actually|uh|um|uhm|er|hmm|oh|well|thanks|thank you|gotcha|got it|sorry|my bad|no|yeah|yep|yes|can you|could you|would you|will you|i want you to|i need you to|i want to|let's|lets|go ahead and|try to|try and) )+"#)
-    private static let end = Rule(#"(?: (?:please|too|as well|for me|now|right now|real quick|quickly|thanks|thank you|bro|man|dude|terp ?pilot|terp|on (?:the|this|that) (?:page|screen|site|website)|(?:in|on) (?:the|my|that) (?:\w+ )?tab|(?:in|on|from|using|with) (?:google )?(?:chrome|safari)|(?:in|on|from|using) (?:the|my) browser|on here|right there|over there|there|up there))+$"#)
+    private static let target = #"(?:in|on) (?:the|my|that) (?:\w+ )?(tab)|(?:in|on|from|using|with) (?:google )?(chrome|safari)|(?:in|on|from|using) (?:the|my) (browser)"#
+    private static let destination = Rule(#" (?:\#(target))\b"#)
+    private static let end = Rule(#"(?: (?:please|too|as well|for me|now|right now|real quick|quickly|thanks|thank you|bro|man|dude|terp ?pilot|terp|on (?:the|this|that) (?:page|screen|site|website)|\#(target)|on here|right there|over there|there|up there))+$"#)
     private static let verb = #"(?:open|go|close|click|play|search|scroll|switch|turn|pause|show|move|drag|put|bring|refresh|reload)"#
     private static let again = Rule("^(" + verb + #")\b(?: (?!and\b|then\b|but\b)[\w']+){0,3}? (?=\1\b(?! (?:box|bar|field)\b))"#)      // "go to the, um, go to the YouTube tab": started over
     private static let misheard = Rule(#"\bvolume (?:but|too|two) (?=\w)"#)
@@ -50,16 +52,19 @@ public enum Reflexes {
     private static let suggestedTimer = Rule(#"(?:how|what) about ((?:set |start )?a timer for .+)"#)
 
     /// The command without the politeness around it, and without a false start.
-    public static func plain(_ text: String) -> String {
+    public static func plain(_ text: String) -> String { shortened(text).0 }
+
+    private static func shortened(_ text: String) -> (String, String) {
         var t = misheard.replace(Words.joined(text), "volume to ")
         t = start.replace(t + " ", "").trimmingCharacters(in: .whitespaces)
         let polite = thanks.replace(t, "")
-        if let short = suggested.full(polite)?[1] { return short }
-        if let timer = suggestedTimer.full(polite)?[1], clock(timer) != nil { return timer }
+        if let short = suggested.full(polite)?[1] { return (short, "") }
+        if let timer = suggestedTimer.full(polite)?[1], clock(timer) != nil { return (timer, "") }
         let told = things.replace(t, "")
         if told != t { t = start.replace(told + " ", "").trimmingCharacters(in: .whitespaces) }
         while let m = again.start(t) { t = String(t[m.range.upperBound...]) }
-        return end.replace(t, "").trimmingCharacters(in: .whitespaces)
+        guard let tail = end.find(t) else { return (t, "") }
+        return (String(t[..<tail.range.lowerBound]), tail[0] ?? "")
     }
 
     /// "Two things. One, go mute the radio": how it is counted is no part of it.
@@ -382,11 +387,28 @@ public enum Reflexes {
         chromeTab.full(text.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
     }
 
+    /// A trailing destination is part of the order. A name on a window or a matching menu shortcut cannot identify the app.
+    private static func here(_ tail: String, _ screen: Screen?, _ desktop: Desktop?) -> Bool {
+        let targets = destination.all(tail)
+        if targets.isEmpty { return true }
+        guard targets.count == 1, let s = screen, s.isBrowser, !s.isClosed else { return false }
+        switch targets[0].first {
+        case "chrome": guard s.bundle == "com.google.Chrome" else { return false }
+        case "safari": guard s.bundle == "com.apple.Safari" else { return false }
+        case "browser": break
+        default: return false                    // identifying a particular tab takes a plan
+        }
+        guard let now = desktop?.current(), now.isBrowser, !now.isClosed else { return false }
+        return now.bundle == s.bundle && now.key == s.key
+    }
+
     public static func find(_ text: String, screen: Screen?, desktop: Desktop?, rolling: Bool = false, rows look: () -> [Row]) -> Reflex? {
-        let said = plain(text), w = said.split(separator: " ").map(String.init)
+        let (said, tail) = shortened(text)
+        let w = said.split(separator: " ").map(String.init)
         if said.isEmpty { return nil }
         if wantsChromeTab(text) { return .chromeTab }
         if said.hasSuffix("new tab"), Words.clean(text).contains("chrome") { return nil }
+        guard here(tail, screen, desktop) else { return nil }
         if wantsSong(text) { return pc("play song") }
         if let url = spelled(text) { return .go(url, String(url.dropFirst(8).dropLast())) }
         if numbering.full(said) != nil { return screen == nil ? nil : .numbers }

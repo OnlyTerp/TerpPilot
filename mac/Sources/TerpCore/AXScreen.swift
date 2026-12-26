@@ -648,8 +648,23 @@ public final class AXScreen: Screen, @unchecked Sendable {
         copy.stopped = { !permit.wrappedValue || stop() }
         return copy
     }
+    // A planner may type in an approved editor that doesn't support
+    // dictation. Use the same isolated, per-chunk AX checks in either case.
+    private var plannedPage: String?
+    func type(_ text: String, into id: Int, on page: String) throws {
+        guard let field = AX.element(root, kAXFocusedUIElementAttribute),
+              lock.withLock({ numbers[field] }) == id, !Self.secret(field) else {
+            throw Trouble("the text box changed before I could type")
+        }
+        let copy = try writer(for: nil, permit: Locked(wrappedValue: true))
+        copy.writing?.field = field
+        copy.plannedPage = page
+        try copy.type(text)
+    }
+
     private func checkWriting() throws {
         guard let writing else { return }
+        if let plannedPage, plannedPage != currentPage { throw Trouble("the page changed while I was typing") }
         if let field = writing.field {
             if Gate.isEditor(self) {
                 guard Trust.covers(bundle), let box = editorBox(field, id: 0),
@@ -660,7 +675,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   let here = AX.element(root, kAXFocusedWindowAttribute), CFEqual(here, window),
                   let now = AX.element(root, kAXFocusedUIElementAttribute), CFEqual(now, field), !Self.secret(now) else {
-                throw Trouble("the text box changed while I was dictating")
+                throw Trouble("the text box changed while I was writing")
             }
             if let target = writing.target, !target.allowsRewrite {
                 try target.validateMutation(selection: range(now))
