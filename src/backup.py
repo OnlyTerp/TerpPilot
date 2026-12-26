@@ -465,12 +465,15 @@ class Backup:
 
     @staticmethod
     def destinations(every, text):
-        """A saved name first, including its article. A live drive is identified by its volume number."""
+        """A saved name first, including its article. A live drive is identified by its volume number.
+
+        The second result allows a drive request to span folders on that volume.
+        """
         name = text.strip().strip("\"'").casefold()
         if not name:
-            return []
+            return [], False
         if re.search(r"[\\/]", name):
-            return [p for p in every if Path(p["root"]) == Path(name)]
+            return [p for p in every if Path(p["root"]) == Path(name)], False
 
         def named(label):
             def matches(p):
@@ -478,22 +481,22 @@ class Backup:
                 return label in (Path(p["root"]).name.casefold(), where, re.sub(r" \([a-z]:\)$", "", where))
             return [p for p in every if matches(p)]
 
-        short = re.sub(r"^(?:the|my) ", "", name)
+        short = re.sub(r"^(?:the|my|an?) ", "", name)
         if m := re.fullmatch(r"(?:drive )?([a-z])(?: drive|:)?", short):
             letter, label = m[1].upper(), None
-        elif exact := named(name):
-            return exact
+        elif exact := named(name) or (short != name and named(short)):
+            return exact, False
         elif re.fullmatch(OUTSIDE, name):
             drives = outside()
             if len(drives) != 1:
-                return []
+                return [], False
             letter, label = drives[0]
         else:
-            return named(short) if short != name else []
+            return [], False
         volume = copies.volume(f"{letter}:\\")
         if not volume or not volume[0] or label is not None and volume[1] != label:
-            return []
-        return [p for p in every if (p.get("drive") or [0])[0] == volume[0] and p["root"][1:2] == ":"]
+            return [], False
+        return [p for p in every if (p.get("drive") or [0])[0] == volume[0] and p["root"][1:2] == ":"], True
 
     def pick(self, step):
         """The one he means, by its folders, its drive or its days."""
@@ -537,13 +540,13 @@ class Backup:
         # "Ready to Ship" can be a folder. Try the whole name and each possible split.
         # if two readings name different backups, neither gets the other's permission.
         splits = list(re.finditer(r"(?i)(?<!\S)to\s+", what)) if isinstance(what, str) and not getattr(step, "offered", None) else []
-        choices = self.destinations(every, str(step["to"])) if step.get("to") else every
+        choices, drive = self.destinations(every, str(step["to"])) if step.get("to") else (every, False)
         hit = [p for p in choices if matches(p, what, bool(step.get("to")), literal=bool(splits))]
         for split in splits:
             source, dest = what[:split.start()].strip(), what[split.end():]
-            there = self.destinations(every, dest)
+            there, _ = self.destinations(every, dest)
             hit.extend(p for p in choices if p not in hit and p in there and matches(p, source, True))
-        many = step.get("all") and not splits and (not step.get("to") or len({p["root"] for p in hit}) == 1)
+        many = step.get("all") and not splits and (not step.get("to") or drive or len({p["root"] for p in hit}) == 1)
         if not hit or len(hit) > 1 and not many:
             raise Trouble(f"which one? There is {'; '.join(self.line(p) for p in every)}")
         return hit

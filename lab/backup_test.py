@@ -310,6 +310,10 @@ def named_drives():
             add(2, "F", 202, "My Passport")
             check("two plans with that label need a choice", refuses(lambda: h.ask("Run the Documents backup to My Passport now"), "which", pilot.Unsure) and b.tasks.ran == ["1", "2"])
             check("its letter identifies the mounted volume with that label", b.pick(dict(what="documents", to="drive f")) == [b.plans["2"]])
+            add(1, "E", 101, "Backup Drive"); add(2, "F", 202, "Passport")
+            mounted.clear(); mounted["F"] = (202, "Passport")
+            h.ask("Run the Documents backup to my Backup Drive now")
+            check("the other drive is the only one plugged in, but its plan was not requested", b.tasks.ran == ["1", "2", "1"], b.tasks.ran)
             add(1, "E", 101, "Elements"); add(2, "F", 202, "Passport")
             for drives in ({}, {"E": (303, "Elements")}, {"E": (0, "Elements")}, {"E": (101, "Elements"), "F": (202, "Passport")}):
                 mounted.clear(); mounted.update(drives)
@@ -322,6 +326,19 @@ def named_drives():
             check("only the original external drive, even at another letter", b.pick(h.quick("Stop all backups to the external drive", None)) == [b.plans["1"]])
             h.ask(stop)
             check("only Elements was shown and stopped", "Elements (E:)" in h.cards[-1][0] and "Passport" not in h.cards[-1][0] and list(b.tasks.rows) == ["2"], h.cards)
+            add(3, "E", 101, "Elements"); add(4, "E", 101, "Elements")
+            b.plans["3"].update(root=r"E:\Docs", where=r"E:\Docs")
+            b.plans["4"].update(root=r"E:\Photos", where=r"E:\Photos", what="Pictures", **{"from": [[str(top / "Pictures"), "Pictures"]]})
+            mounted.clear(); mounted.update(E=(101, "Elements"), F=(202, "Passport"))
+            bulk = "Stop all backups to drive E"
+            check("one drive with several folders still needs 'all'", refuses(lambda: b.pick(dict(to="drive E")), "which"))
+            h.meanwhile = lambda: mounted.update(E=(303, "Elements"))
+            check("a different drive during the bulk confirmation keeps both schedules", refuses(lambda: h.ask(bulk), "which", pilot.Unsure) and len(b.tasks.rows) == 3)
+            h.meanwhile = None
+            mounted["E"] = (101, "Elements")
+            h.ask(bulk)
+            check("both folders on that drive alone appear on the card and leave the schedule",
+                  list(b.tasks.rows) == ["2"] and all(f in h.cards[-1][0] for f in (r"E:\Docs", r"E:\Photos")) and "Passport" not in h.cards[-1][0], h.cards[-1])
     finally:
         b.close()
 
