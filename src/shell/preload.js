@@ -6,6 +6,7 @@ const plain = b => b && { x: +b.x, y: +b.y, w: +b.w, h: +b.h }
 
 contextBridge.exposeInMainWorld('shell', {
   size: (w, h) => tell('size', { w: +w, h: +h }),               // only for a page without data-solid
+  grow: z => tell('grow', +z),                                  // how much bigger than usual the page draws itself, 1 to 2: its window gets the room
   solid: v => tell('solid', v === null ? null : !!v),           // force it: true, false, or null for the usual hit test
   avoid: box => tell('avoid', plain(box)),                      // physical pixels; nothing = go back
   typing: on => ipcRenderer.invoke('typing', !!on),             // true before a text box is used, false after it
@@ -14,6 +15,8 @@ contextBridge.exposeInMainWorld('shell', {
   front: () => tell('front'),                                   // over other windows that are always on top
   panel: page => tell('panel', String(page || '')),
   muted: on => tell('muted', !!on),                             // keeps the tray's tick right
+  settings: page => tell('settings', String(page)),             // a page of Windows' settings: 'microphone' (may programs use it) or 'sound'
+  mic: () => ipcRenderer.invoke('mic'),                         // 'denied' or 'restricted' when Windows keeps the microphone from this program
   quit: () => tell('quit'),
   on: f => { ipcRenderer.on('shell', (_, m) => f(m)) }          // {do:'mute'} from the tray, {do:'page', page}, {do:'full', on}: a full screen app is on its screen
 })

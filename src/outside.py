@@ -28,6 +28,7 @@ import pc
 import privacy
 import reflex
 import sent
+import spare
 import words
 from pilot import DESK, GOING, SYSTEM, TerpPilot, Stop, wording
 
@@ -567,7 +568,7 @@ class Outside:
     @staticmethod
     def secret(hwnd, app, title):
         """A password manager, or a private window of a browser."""
-        return bool(PRIVATE.search(f"{app} {title}")) or app.casefold() in {*reflex.BROWSERS, "firefox.exe"} and bool(hwnd) and sent.BOOK.shut(hwnd)
+        return bool(PRIVATE.search(f"{app} {title}")) or bool(hwnd) and (app.casefold() in reflex.BROWSERS or native.kind(hwnd).startswith(("Chrome_WidgetWin_", "MozillaWindowClass"))) and sent.BOOK.shut(hwnd)
 
     @staticmethod
     def shown(window):
@@ -740,7 +741,8 @@ class Outside:
                 if old:
                     old.kill()
                 may = {n: a for n, a in self.s.host.addons.items() if getattr(a, "OPEN", None)}
-                self.brain = brains.make("brain", SYSTEM + DESK + self.s.host.prompt(may, parts.now()["brain"]["use"] == "local") + GUEST)
+                setup = spare.setup("brain") or parts.now()
+                self.brain = brains.make("brain", SYSTEM + DESK + self.s.host.prompt(may, setup["brain"]["use"] == "local") + GUEST, setup=setup)
             g.brain, self.goals = self.brain, self.goals + 1
             r = g.run(job.text, w, 8, self.s.desktop)
             if not r.get("broke"):

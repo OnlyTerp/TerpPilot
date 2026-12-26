@@ -99,12 +99,21 @@ ON_PC = re.compile(r"^(?:change|turn|add|create|open|set|find|delete|remove|enab
                    r"download|record|edit|switch|hide|pin|unpin|print|sign|log|search|schedule|crop|copy|paste|update|reset|clear|post|send|reply|see|check|use) ")
 FAR = re.compile(r" (?:in|on|with|using) (?!this|here|the (?:app|page|site|window|screen)|my (?:pc|computer))(?:the )?\w+(?: \w+)?$")
 WHERE = re.compile(rf"^{SOFT}(?:where is|wheres|where are|point at|point to|show me where) (?:the |my )?(.+?)(?: (?:is|are))?(?: (?:button|link|tab|field|box|menu|option|setting))?$")
+KEYS = r"(?:with|using|by|without) (?:just |only )?(?:the |my |a )?(?:keyboard|mouse)(?: only| alone)?"
+BY_KEYS = re.compile(rf" (?P<how>{KEYS})$")                       # "show me how to turn on dark mode with the keyboard"
+FIRST_KEYS = re.compile(rf"^({SOFT}(?:show|teach|guide|walk) me) (?P<how>{KEYS}) (?=how |to |through )")
+NOW_KEYS = re.compile(rf"^{SOFT}(?:(?:show|teach|guide|tell) me )?(?:how (?:to |do i |i |can i )?do {IT} )?(?P<how>{KEYS})$")       # while a guide is open
 THING = re.compile(r" (?:button|link|tab|field|box|menu|option|setting)$")
 
 
 def flat(text):
     """A control's name without counts, brackets and punctuation."""
     return " ".join(re.sub(r"[^\w&+#]+", " ", re.sub(r"\([^)]*\)", " ", str(text or "").casefold())).split())
+
+
+def by_keys(m):
+    """"With the keyboard" or "without the mouse", and not the other way round."""
+    return bool(m) and m["how"].startswith("without") == ("mouse" in m["how"])
 
 
 def tabbed():
@@ -299,6 +308,7 @@ class Step:
         self.on, self.at, self.role = get("on"), get("at"), str(get("role") or "")
         self.act = get("act") if get("act") in ACTS else "click" if self.on is not None or self.at else "do"
         self.say, self.text, self.keys, self.way = line_of(get("say")), get("text"), get("keys"), get("way") or "down"
+        self.short = get("short")               # a shortcut the model knows, only for bykeys.py
         self.seen = [x for x in get("seen") or [] if isinstance(x, dict)]
         self.hint, self.why, self.warn, self.end = line_of(get("hint")), line_of(get("why")), get("warn"), get("end")
         self.name = self.row = self.pressed = self.last = None
@@ -312,6 +322,7 @@ class Step:
 
 class Lesson:
     """One guide, from "show me" to the end, on its own thread."""
+    rules = RULES                           # with the keyboard there are some more, see bykeys.py
     of = 0                                  # how many steps there are, if that is known: a lesson from a file, see lesson.py
 
     def __init__(self, host, goal, window, one=False, video=None):
@@ -686,7 +697,7 @@ class Lesson:
             skip = f"\nHe does not want these: {json.dumps(self.skipped, ensure_ascii=False)}" if self.skipped else ""
             brain = self.host.brain(mind.kind)
             brain = getattr(brain, "real", brain)
-            rules, mind.briefed = "" if brain and brain is mind.briefed else RULES + "\n\n", brain
+            rules, mind.briefed = "" if brain and brain is mind.briefed else self.rules + "\n\n", brain
             key, self.wanted = (self.turn, self.n, self.asks, mind.kind, s), self.n
             if mind is self.mind:
                 self.asked = key
@@ -1065,8 +1076,8 @@ class Lesson:
 
 class Guide:
     DO = {"guide"}
-    SHORT = '''guide: {"do":"guide","goal":"turn on dark mode, with his details"} "show me how to", "teach me", "how do I ... here". Do not do it for him. {"do":"guide","where":"the export button"} "where is ...?" Both without say.'''
-    PROMPT = '''{"do":"guide","goal":"turn on dark mode"}  the user wants to be SHOWN or TAUGHT how to do something himself: "show me how to", "teach me", "walk me through", "how do I ... here". It leads him through all of it. Put the whole goal in, with every detail he gave. Never do the steps yourself.
+    SHORT = '''guide: {"do":"guide","goal":"turn on dark mode, with his details"} "show me how to", "teach me", "how do I ... here". Do not do it for him. "keys":true if with the keyboard. {"do":"guide","where":"the export button"} "where is ...?" Both without say.'''
+    PROMPT = '''{"do":"guide","goal":"turn on dark mode"}  the user wants to be SHOWN or TAUGHT how to do something himself: "show me how to", "teach me", "walk me through", "how do I ... here". It leads him through all of it. Put the whole goal in, with every detail he gave. Never do the steps yourself. "with the keyboard", "without the mouse": add "keys":true. If "this" is not clear, ask what he wants to do.
 {"do":"guide","where":"the export button"}  "where is ...?" about a button, setting or thing in the window.
 If the goal belongs in another app or site, use open, tab or go first (without "say"), then guide. After guide, end with {"do":"done"} and no say: the guide does the talking.'''
 
@@ -1104,7 +1115,11 @@ If the goal belongs in another app or site, use open, tab or go first (without "
             raise pc.Trouble("no window is open to point in")
         self.stop()
         self.host.push(t="guide", do="start", n=0, say=goal, done=False)
-        self.lesson = Lesson(self.host, goal, window, "where" in step)
+        kind = Lesson
+        if step.get("keys") and "where" not in step:
+            import bykeys                       # it needs this file itself
+            kind = bykeys.ByKeys
+        self.lesson = kind(self.host, goal, window, "where" in step)
         return None
 
     def quick(self, text, window):
@@ -1115,7 +1130,14 @@ If the goal belongs in another app or site, use open, tab or go first (without "
             for act, x in SAID:
                 if x.match(text) and (g.past or not text.endswith("go back")):        # at the first step there is none to go back to, so that means the page
                     return dict(do="guide", act=act, **(dict(text=text) if act == "says" else {}))
+            if by_keys(NOW_KEYS.match(text)) and not (self.lesson.of or self.lesson.video or self.lesson.one):       # the same thing once more, by keys
+                return dict(do="guide", goal=self.lesson.goal, keys=True)
         if window is None:
+            return None
+        if by_keys(m := BY_KEYS.search(text) or FIRST_KEYS.match(text)):
+            said = text[:m.start()] if m.re is BY_KEYS else f"{m[1]} {text[m.end():]}"
+            if (m := SHOW.match(said)) and ON_PC.match(m[1] + " ") and not FAR.search(m[1]) and not re.fullmatch(rf"\S+ (?:{IT}|on|off)", m[1]):
+                return dict(do="guide", goal=m[1], keys=True)
             return None
         if (m := SHOW.match(text)) and ON_PC.match(m[1] + " ") and not FAR.search(m[1]):
             return dict(do="guide", goal=m[1])
@@ -1153,7 +1175,7 @@ If the goal belongs in another app or site, use open, tab or go first (without "
         if step.get("act"):
             return dict(next="Next step", skip="Skipped a step", back="One step back", again="Showing it again", why="Why this step", says="Looking", do="Doing this step", press="Did this step",
                         rest="Doing the rest", stop="Guide closed").get(step["act"], "Guide")
-        return f"Pointing at {step['where']}" if step.get("where") else f"Showing you how to {step.get('goal', '')}"
+        return f"Pointing at {step['where']}" if step.get("where") else f"Showing you how to {step.get('goal', '')}" + " with the keyboard" * bool(step.get("keys"))
 
     def stop(self):
         g, self.lesson = self.lesson, None

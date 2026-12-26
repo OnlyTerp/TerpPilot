@@ -1,0 +1,124 @@
+"""A whole local job in Chrome. Only the planner is scripted. The page
+records each press, including mistakes. No external site or account.
+
+    python lab/aside.py lab/horizon_page_test.py
+"""
+from here import ROOT, LAB, SCRATCH
+import http.server
+import json
+import os
+import sys
+import threading
+import time
+
+if not os.environ.get("TERPPILOT_LAB"):
+    sys.exit("Run in lab/aside.py")
+
+sys.path[:0] = [ROOT, LAB]
+from hands import Hands
+from horizon_script import GAME, PLAY, Script
+import lab_chrome as chrome
+import page, pilot
+
+
+# A turn-taking exercise. The fourth press starts an asynchronous reply.
+# The planner gets the same controls and status any user would see.
+HTML = """<!doctype html><title>Chess practice</title>
+<style>body,button{font:18px system-ui}button{padding:12px;margin:5px}</style>
+<h1>Chess practice</h1><p id="state"></p><main></main>
+<script>
+const line = %s, state = document.querySelector('#state');
+let hits, correct, busy;
+function show(){
+    state.textContent = busy ? 'Opponent is thinking' :
+        correct === line.length ? 'White won by checkmate' : 'Next square ' + line[correct];
+}
+function begin(){ hits = []; correct = 0; busy = false; show(); }
+for (const square of [...new Set(line)].sort()) {
+    const b = document.createElement('button');
+    b.textContent = 'Square ' + square;
+    document.querySelector('main').appendChild(b);
+    b.onclick = () => {
+        hits.push(square);
+        if (busy || square !== line[correct]) return;
+        if (++correct === 4) {
+            busy = true;
+            setTimeout(() => {busy = false; show()}, 2400);
+        }
+        show();
+    };
+}
+begin();
+</script>""" % json.dumps(PLAY)
+
+
+class Practice(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(HTML.encode())
+
+
+def exercise(hands, window, tab, stop):
+    tab.js("begin()")
+    end = time.monotonic() + 5
+    while "Next square " + PLAY[0] not in window.read().text:
+        if time.monotonic() >= end:
+            raise AssertionError(("board did not reset", window.text[:200]))
+        time.sleep(.05)
+
+    def plan(prompt):
+        if GAME not in prompt:
+            raise AssertionError("The goal was lost")
+        if "White won by checkmate" in window.text:
+            return [dict(do="done", expect=[dict(shows="White won by checkmate")])]
+        if "Opponent is thinking" in window.text:
+            return "look wait\n"
+        square = window.text.split("Next square ", 1)[1][:2]
+        number = next(i for i, row in window.rows.items() if row.get("label") == "Square " + square)
+        return [dict(do="click", id=number), dict(do="look")]
+
+    agent = pilot.TerpPilot(hands, Script(plan), lambda *a, **k: False)
+    if stop:
+        agent.gone = lambda: len(getattr(agent, "steps", ())) >= stop
+    result = agent.run(GAME, window, pilot.LOCAL_TURNS)
+    actual = tab.js("hits.slice()")
+    wanted = "stopped" if stop else "done"
+    if actual != PLAY[:stop] or result["status"] != wanted or result["calls"] <= 8:
+        raise AssertionError((wanted, actual, result["status"], result["calls"], result.get("say")))
+    print("PASS", wanted, actual, result["calls"], flush=True)
+
+
+def main():
+    hands = Hands("horizon")
+    try:
+        hands.call("set_agent_cursor_enabled", enabled=False)
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Practice) as web:
+            threading.Thread(target=web.serve_forever, daemon=True).start()
+            try:
+                url = f"http://127.0.0.1:{web.server_port}/"
+                browser, hwnd = chrome.start(hands, url)
+                if not hwnd:
+                    raise AssertionError("The test Chrome window was not found")
+                time.sleep(2)
+                window = page.Page(hands, browser.pid, hwnd)
+                window.app = "chrome.exe"
+                tab = chrome.Tab(next(p for p in chrome.pages() if p["url"] == url)["webSocketDebuggerUrl"])
+                try:
+                    exercise(hands, window, tab, None)
+                    exercise(hands, window, tab, 10)
+                finally:
+                    tab.close()
+            finally:
+                web.shutdown()
+    finally:
+        chrome.stop()
+        hands.close()
+
+
+if __name__ == "__main__":
+    main()
