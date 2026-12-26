@@ -758,14 +758,28 @@ class Turns(unittest.TestCase):
             self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
 
     def test_end_preferences_do_not_require_an_optional_result(self):
+        fallback = " and end with checkmate if you can, otherwise end with stalemate"
         for words, score, expected in (
             (" and end with checkmate", "White won on time", "fail"),
             (" and end with checkmate if possible", "White won on time", "done"),
             (", if possible, end with checkmate", "White won on time", "done"),
             (" until checkmate, then recap if possible", "White won on time", "fail"),
             (" and end in stalemate, if you can.", "Draw by repetition", "done"),
+            (fallback, "White won by checkmate", "done"),
+            (fallback, "Draw by stalemate", "done"),
+            (fallback, "White won on time", "fail"),
+            (fallback, "White won", "unverified"),
+            (" and end with checkmate or end in stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if possible or stalemate", "Draw by stalemate", "done"),
+            (". If possible, end in stalemate. If not, end with checkmate.", "Draw by stalemate", "done"),
+            (" and end with checkmate, failing that, stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if you can or, failing that, end with stalemate", "Draw by stalemate", "done"),
+            (" and end with checkmate if possible, but end with stalemate", "White won by checkmate", "fail"),
+            (" and end with checkmate if you can keep your queen", "White won on time", "fail"),
+            (" and end with checkmate if possible, otherwise recap the stalemate", "White won on time", "done"),
+            (" and end with checkmate if possible, otherwise stalemate tactics are fine", "White won on time", "done"),
         ):
-            with self.subTest(words=words):
+            with self.subTest(words=words, score=score):
                 w = Stage(True)
                 w.mark("Your turn")
                 def click(row):

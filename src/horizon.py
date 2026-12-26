@@ -834,12 +834,16 @@ class Match:
         return advanced
 
 
+END_ACTION = r"(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by)"
 END_CONDITION = re.compile(
-    r"\b(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by) (?:a )?(checkmate|stalemate)"
+    rf"\b{END_ACTION} (?:a )?(checkmate|stalemate)"
     r"(?: or (checkmate|stalemate))?\b", re.I)
 END_OPTION = r"(?:if (?:at all )?possible|if (?:you|we) can|if (?:you|we) get the chance)"
 BEFORE_END = re.compile(r"\b(?:" + END_OPTION + r"|preferably|ideally|try to|aim to),? $", re.I)
 AFTER_END = re.compile(r",? (?:" + END_OPTION + r")(?=[,.!?;:]|$| (?:and|then|but)\b)", re.I)
+END_FALLBACK = re.compile(
+    rf"(?:,? {END_OPTION})?[,.;:]? (?:or|(?:or,? )?(?:otherwise|if not|failing that)),? "
+    rf"(?:{END_ACTION} )?(?:a )?(checkmate|stalemate)(?=[,.!?;:]|$| (?:and|then|but|please)\b)", re.I)
 END_REASON = re.compile(
     r"\b(checkmate|stalemate|time(?:out)?|resignation|resign(?:ed|s)|forfeit|abandonment|"
     r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
@@ -848,12 +852,17 @@ END_REASON = re.compile(
 def ending_mismatch(goal, lines):
     """A result can prove the game ended without proving the requested ending."""
     text = order(goal)
-    # A preferred finish does not override a separate, unconditional request.
-    request = next((match for match in END_CONDITION.finditer(text)
-                    if not BEFORE_END.search(text, 0, match.start()) and not AFTER_END.match(text, match.end())), None)
-    if not request:
+    for request in END_CONDITION.finditer(text):
+        # "Checkmate if you can, otherwise stalemate" requires one of the two.
+        # Only join adjacent alternatives, never a separate instruction.
+        if not request[2] and (fallback := END_FALLBACK.match(text, request.end())):
+            wanted = [request[1].casefold(), fallback[1].casefold()]
+            break
+        if not BEFORE_END.search(text, 0, request.start()) and not AFTER_END.match(text, request.end()):
+            wanted = [word.casefold() for word in request.groups() if word]
+            break
+    else:
         return None
-    wanted = [word.casefold() for word in request.groups() if word]
     reasons = {word.casefold() for line in lines for word in END_REASON.findall(line)}
     if len(reasons) != 1:
         return "unverified", "I couldn't confirm that it ended by " + " or ".join(wanted) + "."
