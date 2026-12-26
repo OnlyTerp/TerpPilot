@@ -329,6 +329,51 @@ def edited_copy():
     return True
 check("an edit during approval with the same length and date protects the copy and its folder", edited_copy)
 
+def stopped_copies():
+    from unittest.mock import patch
+    source, dest = ROOT / "batch", ROOT / "batch copies"
+    source.mkdir(); dest.mkdir()
+    folder = source / "album"
+    (folder / "empty").mkdir(parents=True)
+    (folder / "photo.txt").write_bytes(b"one")
+    for name in ("edited", "unreadable", "finished", "later"):
+        (source / name).write_bytes(b"one")
+    me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, halted=False)
+    me.past.begin()
+    part = system.System.__new__(system.System)
+    part.host = types.SimpleNamespace(terppilot=me, approve=lambda *args: True)
+    part.files = types.SimpleNamespace(where=lambda _: [dest], places={"documents": [dest]}, dirty=set())
+    part.found = [str(source / x) for x in ("album", "edited", "unreadable", "finished", "later")]
+    part.every, part.fresh, part.kept, part.down = [], 0, dict(done=[]), 0
+    digest, pour = undo.file_digest, system.poured
+    def read(path, stopped):
+        if Path(path) == source / "unreadable":
+            raise OSError("no evidence")
+        return digest(path, stopped)
+    def interrupt(a, b, stopped):
+        result = pour(a, b, stopped)
+        if Path(a) == source / "finished":
+            me.halted = True
+            part.stop()
+            p = dest / "edited"
+            old = p.stat()
+            p.write_bytes(b"two")
+            os.utime(p, ns=(old.st_atime_ns, old.st_mtime_ns))
+        return result
+    with patch.object(system, "poured", interrupt), patch.object(undo, "file_digest", read):
+        try:
+            part.do_file(dict(n="all", how="copy", to="documents"), None)
+            return False
+        except pc.Trouble as e:
+            if "stopped" not in str(e) or (dest / "later").exists():
+                return False
+    me.halted = False
+    with patch.object(system, "bin_takes"), patch.object(system, "recycle") as recycle:
+        undo.take(me, dict(do="undo"))
+        recycle.assert_called_once_with(str(dest / "album"), str(dest / "finished"))
+    return (dest / "edited").read_bytes() == b"two" and (dest / "unreadable").exists()
+check("Stop keeps completed copies undoable without claiming edits or unreadable content", stopped_copies)
+
 def after_undo(*backs):             # one request for each of these, the newest last, and then he says undo that as often as there are words
     me = types.SimpleNamespace(past=undo.Past(), check=lambda: None, goal="undo that")
     for said_, back in backs: me.past.begin(); me.past.add("files", said_, back)
