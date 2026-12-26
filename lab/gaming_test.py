@@ -66,6 +66,8 @@ def rules():
     check("in a game one sentence, and the voice has the rest for later", gaming.brief(s, long) == "The boss is weak to fire." and "Bring five potions." in knew[0], knew)
     s.desktop.front = 2; check("elsewhere all of it", gaming.brief(s, long) == long and len(knew) == 1)
     s.desktop.front = 1; gaming.wants["brief"] = False; check("switched off: all of it", gaming.brief(s, long) == long); gaming.wants["brief"] = True
+    said = gaming.brief(s, "Take the north gate first. Bring five potions. But avoid the bridge. Then turn left.")
+    check("a warning is said at once and the voice keeps the whole sentence it skipped", said == "Take the north gate first. But avoid the bridge." and knew[-1].endswith('"Bring five potions. Then turn left."'), (said, knew[-1]))
     check("the voice is told when he begins and when he stops, and not in between", (bool(gaming.tone(2)), gaming.tone(1), "not playing" in gaming.tone(2), gaming.tone(2)) == (False, gaming.TONE, True, ""))
 
     # ---- its sound

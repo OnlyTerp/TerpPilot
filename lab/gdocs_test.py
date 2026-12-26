@@ -6,9 +6,11 @@
 """
 from here import LAB, ROOT, SCRATCH
 import http.server, json, os, sys, threading, time, urllib.request
+from contextlib import nullcontext
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import across, gdocs, page, pc, reader, undo
 from pilot import Halt
@@ -78,7 +80,38 @@ class Pages(http.server.BaseHTTPRequestHandler):
 ORDERS = [(f"TP-{40817 + i * 37}", f"${19.5 + i * 7.35:.2f}") for i in range(24)]
 
 
+def document_copies():
+    """The URL of the plain copy, and where the browser came back to, without opening a window."""
+    base = gdocs.HOST + "/document/d/test"
+    edit, copy = base + "/edit?tab=t.1", base + "/mobilebasic"
+    w = Fake(url=edit, tap=True, at=dict(window_id=1), glimpse=lambda: 1)
+    w.read = w.steady = lambda: w
+    g = gdocs.Gdocs(Fake(private=lambda: None))
+    seen = []
+
+    def aside(window, url, got, wait):
+        check("asked for the selected tab", url == copy + "?tab=t.1", url)
+        side = Fake(url=copy + "?tab=t.0", loading=lambda: True, doc="Title\nOther tab")
+        check("the previous address while loading is not read", got(side) is None)
+        side.url, side.loading, side.doc = returned, lambda: False, "Title\nSaved text"
+        first = got(side)
+        return first or got(side)
+
+    g.aside = aside
+    find = lambda: g.serve(dict(do="gdoc", find="Saved"), w)
+    with patch.object(gdocs.gecko, "raised", lambda *_: nullcontext()), patch.object(gdocs, "whole", lambda doc: seen.append(doc) or doc):
+        returned = copy + "?usp=sharing&tab=t.1#heading=abc"
+        check("the requested tab loads and can be reused", "1 match" in find() and g.whole(w, still=True).text == "Saved text")
+        for returned in (copy + "?tab=t.0", copy, copy + "?tab=t.1&tab=t.0", copy.replace("/test/", "/other/") + "?tab=t.1"):
+            seen.clear()
+            check(f"a different or uncertain copy is never read or kept: {returned}", refuses("document tab", find) and not seen and g.whole(w, still=True) is None, seen)
+        returned = copy + "?tab=t.1"
+        w.steady = lambda: setattr(w, "url", base + "/edit?tab=t.0")
+        check("a change in the original tab during the read invalidates the result", refuses("tab changed", find) and not g.kept)
+
+
 def plain_words():
+    document_copies()
     at = "https://docs.google.com/"
     for url, want in ((at + "spreadsheets/d/AB-c_1/edit?gid=12#gid=34", ("spreadsheets", "34")), (at + "spreadsheets/u/1/d/AB/edit", ("spreadsheets", "")), (at + "document/d/AB/edit?tab=t.0", ("document", "t.0")), (at + "document/u/0/d/AB/view", ("document", "")),
                       (at + "a/firm.example/spreadsheets/d/AB/edit#gid=0", ("spreadsheets", "0")), (at + "spreadsheets/d/e/2PACX/pubhtml", None), (at + "document/u/0/", None), (at + "presentation/d/AB/edit", None), ("https://docs.google.com.evil.example/document/d/AB/edit", None), ("", None)):
@@ -89,6 +122,41 @@ def plain_words():
     check("numbers that a sheet would change get the mark in front", [gdocs.raw(x) for x in ("0012", "+1 555 0100", "12345678901234567", "@ada", "0.5", "0", "12", "+50")] == ["'0012", "'+1 555 0100", "'12345678901234567", "'@ada", "0.5", "0", "12", "+50"])
     for said, want in (("Put 45 in C7", ("45", "C7")), ("Please enter $1,200.50 into cell AB12, please.", ("$1,200.50", "AB12")), ("Can you put -5.5% in b 3?", ("-5.5%", "b 3")), ("put rent in C7", None), ("put 45 in the box", None), ("type 5 in A1 and send it", None)):
         m = gdocs.PUT.fullmatch(said); check(f"{said} -> {want}", (m and (m["v"], m["at"])) == want, m)
+    g = gdocs.Gdocs(Fake()); wrote = {}
+    g.fits, g.walk, g.write = lambda w: True, lambda w, at: dict.fromkeys(at, "kept"), lambda w, want, *a: wrote.update(want) or want
+    check("two values down instead of across stay out of the next row", refuses("A2:B2", lambda: g.gsheet_put(Fake(at=dict(window_id=1)), dict(put=[[5], [9]], at="A2:B2"))) and not wrote, wrote)
+    calls = []
+    g = gdocs.Gdocs(Fake(private=lambda: calls.append("private"))); w = Fake(url=gdocs.HOST + "/document/d/test/edit", tap=True); w.read = lambda: w
+    g.whole = lambda *a: calls.append("fetch") or gdocs.Paper("Title\nOne two three.")
+    for action, value, part in (("read", 1, "One two"), ("count", "words", "3 words"), ("find", "two", "1 match")):
+        calls.clear()
+        step = dict(do="gdoc", **{action: value})
+        got = g.serve(step, w)
+        check(f"{action} marks private before reading and keeps the result out of the step log", calls == ["private", "fetch"] and part in got and g.told(step) == "Read it", (calls, got, g.told(step)))
+    g.whole = lambda *a: gdocs.Paper("Fee\nFees went up. Fee, fee!\n" + "More. " * 1000 + "Ada’s fee: $3.50.")
+    find = lambda s: g.serve(dict(do="gdoc", find=s), w)
+    got = find("fee"); check("only whole words, also twice on one line, without the title", "3 matches" in got and "Fee, fee!" in got and "$3.50" in got, got[:200])
+    got = find("Ada's fee: $3.50"); check("the very words, even past the first part of one paragraph", "1 match" in got and "$3.50" in got and len(got) < 500, got[:200])
+    check("not a pattern, not a blank and not an edit", "0 matches" in find("F.e") and refuses("words", lambda: find(" ")) and refuses("", lambda: g.serve(dict(do="gdoc", find="fee", add="rent"), w)))
+    got = find("More"); check("all the matches counted, only the first few shown", "1000 matches" in got and "first" in got and len(got) <= gdocs.PIECE)
+    g.whole = lambda *a: gdocs.Paper("Title\nFee: 1,200.50. Other fee: 1.200,50.")
+    check("neither end of a number is a whole match", all("0 matches" in find(x) for x in ("1,200", "1.200", "200.50", "50", "Fee: 1,200")))
+    check("punctuation around words and complete amounts still matches", "2 matches" in find("fee") and all("1 match" in find(x) for x in ("1,200.50", "1.200,50")))
+    g.whole = lambda *a: gdocs.Paper("Title\n明日は東京に行きます。料金Feeは1,200.50円。Fees")
+    check("Tokyo and a Latin word beside Japanese need no spaces", "1 match" in find("東京") and "1 match" in find("fee") and "0 matches" in find("ee"))
+    check("the complete price beside Japanese, not part of it", "1 match" in find("1,200.50") and "0 matches" in find("1,200"))
+    g.whole = lambda *a: gdocs.Paper("Title\n私は学生です。明日学校に行きます。")
+    count = lambda: g.serve(dict(do="gdoc", count="words"), w)
+    if sys.platform == "win32":
+        got = count()
+        check("Japanese words, not spaces or individual characters", "counted 9 words" in got, got)
+        check("mixed writing keeps hyphens, quotes and prices together", gdocs.word_count("One-word Ada’s 1,200.50円。東京") == 5)
+    with patch.object(gdocs.c, "CDLL", side_effect=OSError):
+        check("without the word dictionaries no count is guessed", refuses("word count", count))
+        check("counting spaced words still works", gdocs.word_count("One-word Ada’s 1,200.50 —") == 3)
+    g.whole = lambda *a: gdocs.Paper("Title\n" + "a" * gdocs.PIECE + "last word\nNext paragraph.")
+    read = lambda n: g.serve(dict(do="gdoc", read=n), w)
+    check("a long paragraph goes on in the next part", read(1) == "a" * gdocs.PIECE + "\n(part 1 of 2)" and read(2) == "last word\nNext paragraph.\n(part 2 of 2)")
     # the list in a sheet, and which open sheet he means
     def sheet(rows): s = object.__new__(gdocs.Sheet); s.cells = {(r, c): dict(text=x) for r, row in enumerate(rows, 1) for c, x in enumerate(row) if x}; s.wide, s.high = max(map(len, rows), default=0), len(rows) + 1; return s
     two = [["Stock"], [], ["Item", "Count"], ["Mugs", "4"], [], ["Jugs", ""], [], [], ["Name", "Phone"], ["Ada", "12"]]
@@ -122,7 +190,7 @@ class Room:
         self.brain, self.asked, self.yes = Script(), [], False
         self.L = L = TerpPilot(self.h, self.brain, lambda what, chosen="": (self.asked.append((what, chosen)), self.yes() if callable(self.yes) else self.yes)[1], lambda k, **f: k in ("repair", "note") and print("      ", k, str(f)[:300]))
         L.services = dict(pc=lambda s, w: None); self.host = H = Fake(terppilot=L, desktop=self.d, hands=self.h, approve=lambda what, chosen="": L.approve(what, chosen), system=Fake(selected=lambda w: ""), brain=lambda kind: Fake(real=None, warm=lambda: None), addons={})
-        H.gdocs, H.across = self.g, _ = gdocs.Gdocs(H), across.Across(H); H.reader = reader.Reader(H); H.reader.shut.set(); H.addons.update(gdocs=H.gdocs, across=H.across, reader=H.reader)
+        H.private = lambda: None; H.gdocs, H.across = self.g, _ = gdocs.Gdocs(H), across.Across(H); H.reader = reader.Reader(H); H.reader.shut.set(); H.addons.update(gdocs=H.gdocs, across=H.across, reader=H.reader)
         H.owner = lambda do: next((a for a in H.addons.values() if do in a.DO), None); H.quick = lambda t, w: H.gdocs.quick(t, w); L.host = H
     def tab(self, url): urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.lc.PORT}/json/new?{url}", method="PUT"), timeout=5).read(); time.sleep(.8)
     def go(self, path):
@@ -282,6 +350,14 @@ def documents(R):
     R.js("S.lines.push('his own line'); S.at = [0, 0]; 1"); R.js("document.querySelector('#keys').dispatchEvent(new Event('input')); 1"); time.sleep(1.6); out = R.undo(); check("he wrote something since: undo leaves the document alone", "changed since" in out[1] and lines() == ["Draft of today"] + LINES + ["his own line"], (out, lines()[-2:]))
     first = R.step(do="gdoc", read=1); check("read in parts", first.startswith("Draft of today\nMeeting notes") and "(part 1 of 2)" in first and "Zanzibar" in R.step(do="gdoc", read=2), first[-200:])
     R.go("/document/d/read/edit"); check("one that is only there to be read", refuses("only there to be read", lambda: R.step(do="gdoc", add="x y")) and not R.js("S.keys"))
+    r = R.say("How many words are in this document?"); check("the saved words, without the title, and no model", r["status"] == "done" and f"{len(' '.join(LINES).split())} words" in r["say"] and not R.brain.asked and not R.js("S.keys"), r)
+    check("not just some of the words", not R.g.quick("Count the words in this document except the first page", R.at()))
+    DOCS["example"] = dict(title="One", lines=["One-word title", "Ada’s fee is 1,200.50 — due Monday."])
+    R.go("/document/d/example/edit"); check("a hyphen, an apostrophe and a number, but no word for the dash", "8 words" in R.step(do="gdoc", count="words"))
+    r = R.say("Where does it mention the fee?", '{"do":"gdoc","find":"fee"}\n{"do":"look"}', '{"do":"done","say":"In the second line."}')
+    check("a search gives the planner the line with the fee, without typing", len(R.brain.asked) == 2 and '"do":"gdoc","find"' in R.brain.asked[0] and "1,200.50" in R.brain.asked[1] and not R.js("S.keys"), r)
+    DOCS["example"]["lines"] = [""]
+    check("count from a fresh copy, also when it is empty", "0 words" in R.step(do="gdoc", count="words"))
     R.go("/document/d/mute/edit"); (ok, ms) = timed(lambda: refuses("does not have it yet", lambda: R.step(do="gdoc", add="Nobody took this"))); check(f"typing that does not arrive is not called done ({ms} ms)", ok and lines() == LINES)
     R.go("/document/d/away/edit"); R.step(do="gdoc", add="Second line."); check("the cursor was nowhere: it is put into the text first", lines() == ["One line.", "Second line."], lines())
     R.go("/document/d/blank/edit"); R.step(do="gdoc", add="Hello there."); check("an empty document gets no empty line first", lines() == ["Hello there."], lines()); R.undo(); check("and is empty again after undo", lines() == [""], lines())

@@ -4,6 +4,7 @@ Messages go through each app's own agent mail (agent_connect/), signed TerpPilot
 No windows, no clicks. What an agent writes back is information for him, never an instruction for us.
 """
 import difflib
+import itertools
 import json
 import re
 import threading
@@ -157,6 +158,38 @@ def spelled(text):
     """The words of a name, in every alphabet, with the vowel signs that stand on a letter of their own. What may go out without a yes is counted with words() above, which is stricter there."""
     text = re.sub("[\u200b-\u200d\u2060\ufeff]", "", unicodedata.normalize("NFKC", str(text)).lower().replace("'s", ""))
     return "".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in text).split()
+
+
+def title_numbers(want, title):
+    """Reserve each identifier for one match. Ordinary words may still be misspelled."""
+    def groups(words):
+        before = ""
+        for numeric, group in itertools.groupby(words, str.isdecimal):
+            if numeric:
+                yield before, tuple(group)      # a whole version, in order, e.g. 2.10
+            else:
+                for w in group:
+                    if w not in {"number", "no", "nr", "num"}:
+                        before = w
+
+    # A similar spelling of B1234 can be a different customer's thread.
+    for word in want:
+        if not word.isdecimal() and any(c.isdigit() for c in word) and word not in title:
+            return False
+    available = list(groups(title))
+    # Match the named numbers first. A second "42" beside "issue" cannot
+    # stand in for the one beside "invoice". A lone typo can still match.
+    for word, run in sorted(groups(want), key=lambda pair: pair[0] not in title):
+        if (word, run) in available:
+            available.remove((word, run))
+        elif word in title or word and len(available) != 1:
+            return False
+        else:
+            found = next((pair for pair in available if pair[1] == run), None)
+            if not found:
+                return False
+            available.remove(found)
+    return True
 
 
 def foreign(text):
@@ -371,15 +404,17 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         rest = text
         for a in apps:
             rest = re.sub(rf"\b(?:{CALLED[a]})\b", " ", rest)
-        want = [w for w in spelled(rest) if w not in FILLER]
+        original = spelled(rest)
+        want = [w for w in original if w not in FILLER]
         shut = [a for a in got if not a["ok"] and (a["app"] in apps or not apps)]
         rows = [r for a in got if a["app"] in apps or not apps for r in a["rows"]]
         if "t3" in apps and len(apps) > 1:      # "the Claude thread in T3 Code": one of T3 Code in any case, where Claude works or that has it in its name
             whose, apps, rows = [a for a in apps if a != "t3"], ["t3"], [r for r in rows if r["app"] == "t3"]
-            full = [w for w in spelled(re.sub(rf"\b(?:{CALLED['t3']})\b", " ", text)) if w not in FILLER - {"claude", "codex"}]
-            titled = self.fit(full, rows) if want and self.fit(full, rows) else []
+            with_app = spelled(re.sub(rf"\b(?:{CALLED['t3']})\b", " ", text))
+            full = [w for w in with_app if w not in FILLER - {"claude", "codex"}]
+            titled = self.fit(full, rows, with_app) if want else []
             if titled:                          # "the Claude pricing thread" is called that, whoever works in it
-                want, rows = full, titled
+                want, rows, original = full, titled, with_app
             else:
                 rows = [r for r in rows if r.get("by") in whose or any(re.search(rf"\b(?:{CALLED[a]})\b", r["title"].lower()) for a in whose)]
             shut = [a for a in shut if a["app"] == "t3"]
@@ -391,7 +426,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             raise pc.Trouble(f"{APPS[apps[0]]}: {shut[0]['why']}" if shut else f"there is no chat in {APPS[apps[0]]}")
         place = " in " + " or ".join(APPS[a] for a in apps) if apps else ""
         if want:
-            fits = self.fit(want, rows)
+            fits = self.fit(want, rows, original)
             if not fits:
                 raise pc.Trouble(f"I could not find {' '.join(want)!r}{place}" + "".join(f"; {APPS[a['app']]}: {a['why']}" for a in shut))
         elif not apps:
@@ -455,6 +490,10 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """The thread that he names by where it is or how it stands, or nothing. named: the apps that he said with it. first: of several the newest will do."""
         said = " ".join(re.sub(rf"(?: (?:in|on|of|from))?(?: the| my)? (?:{'|'.join(CALLED.values())})\b", "", " " + text.replace("'", "")).split())
         this, other, that, stands = THIS.fullmatch(said), OTHER.fullmatch(said), THAT.fullmatch(said), STANDS.fullmatch(said)
+        # “The other running thread” is relative to the open thread, even if an idle one is called Running.
+        plain_title = stands and stands["how2"] and said[:stands.start("how2")].strip() in ("", "the", "my")
+        if plain_title and any(spelled(r["title"]) == [stands["how2"]] for a in got for r in a["rows"] if not named or r["app"] in ({"t3"} & set(named) or named)):
+            stands = None                       # "the Running thread": one is called that, whatever the others do
         if that:
             r = self.that_one("t3" in named)
             if r and (not named or r["app"] in named):
@@ -533,7 +572,12 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             rows = self.hub["t3"].list(limit=100_000) + ([] if t3 else [r for a in self.known if a["app"] != "t3" for r in a["rows"]])
         except ConnectError:
             return False
-        fits = lambda name: [r["id"] for r in self.fit(sorted(want), rows) if want <= set(spelled(r["title"]))] if (want := {w for w in spelled(name) if w not in FILLER}) - LOOSE and "|" not in name else []
+        def fits(name):
+            original = spelled(name)
+            want = [w for w in original if w not in FILLER]
+            if "|" in name or not set(want) - LOOSE:
+                return []
+            return [r["id"] for r in self.fit(want, rows, original) if set(want) <= set(spelled(r["title"]))]
 
         def his(name):
             name = " ".join(name.split())
@@ -590,12 +634,15 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         self.last[app] = conv, time.time()
 
     @staticmethod
-    def fit(want, rows):
-        """The rows whose title fits best: the very title, then all his words in it, then nearly his words."""
+    def fit(want, rows, original=None):
+        """The rows whose title fits best: the very title, then all his words in it, then nearly his words. A number is that number: "invoice 42" is not "Invoice 142"."""
+        numbered = any(c.isdigit() for word in want for c in word)
         best, out = 0, []
         for r in rows:
             title = spelled(r["title"])
             core = [w for w in title if w not in FILLER]
+            if numbered and not title_numbers(original or want, title):
+                continue
             near = lambda w: bool(difflib.get_close_matches(w, title, 1, .8)) or len(w) > 3 and any(t.startswith(w) for t in title)
             score = 4 if want in (title, core) else 3 if all(w in title for w in want) else 2 if all(near(w) for w in want) else 0
             if score > best:
@@ -997,7 +1044,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         if named:
             path = Path(str(named))
             fits = [p for p in all_ if p["folder"] and path == Path(p["folder"])] or [p for p in all_ if pack and p["folder"] and path.is_relative_to(Path(p["folder"]))] or \
-                self.fit([w for w in spelled(named) if w not in FILLER], all_)
+                self.fit([w for w in spelled(named) if w not in FILLER], all_, spelled(named))
         else:
             fits = full or maybe or near
         if len(fits) != 1:
@@ -1008,7 +1055,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """What he said about the new thread itself, before what it is to do: "start a new thread in the lamp shop project with Opus to ...".
         (the projects that he named there, those that he may have meant, the models, did he say anything there that is neither, did he say anything at all that is none of it and not in the message either)"""
         full, maybe, models, odd, left = [], [], [], False, False
-        which = lambda name: [p for p in self.fit(want, all_) if set(want) <= set(spelled(p["title"]))] if (want := [w for w in spelled(name) if w not in FILLER | SMALL]) else []
+        which = lambda name: [p for p in self.fit(want, all_, spelled(name)) if set(want) <= set(spelled(p["title"]))] if (want := [w for w in spelled(name) if w not in FILLER | SMALL]) else []
         for said in dict.fromkeys(x for x in (self.host.said, getattr(self.host, "order", None)) if x):
             said = " ".join(re.sub(rf",?(?: ?\b(?:in|on|of|from))? ?\b(?:{CALLED['t3']})\b", "", re.sub(r"['\u2019]s\b", "", said.lower()).replace("-", " ").replace("_", " ")).split())
             m = STARTS.search(said)
@@ -1823,7 +1870,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             to = "the other thread"
         elif not (OTHER.fullmatch(name) or STANDS.fullmatch(name)):
             want = [w for w in spelled(name) if w not in FILLER]
-            fits = self.fit(want, rows) if want else []         # "open settings in T3 Code" is no thread, unless one is called just that
+            fits = self.fit(want, rows, spelled(name)) if want else []         # "open settings in T3 Code" is no thread, unless one is called just that
             if not fits or not re.search(rf"\b{CHAT}\b", name) and (not named and len(want) < 2 or all(want != [w for w in spelled(r["title"]) if w not in FILLER] for r in fits)):
                 return None
         return dict(act="go", to=to if named else f"{to} in T3 Code")
@@ -1851,7 +1898,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             who = m["a"] or m["b"] or m["c"]
             name = re.sub(rf"(?: ?(?:in|on|of|from))? ?(?:the )?\b(?:{CALLED['t3']})\b", "", "that thread" if who == "it" else who).strip()
             known = [r for a in self.known if a["app"] == "t3" for r in a["rows"]]
-            if (r := self.lately()) and r["app"] == "t3" if THAT.fullmatch(name) else THIS.fullmatch(name) or OTHER.fullmatch(name) or self.fit([w for w in spelled(name) if w not in FILLER] or ["?"], known):
+            if (r := self.lately()) and r["app"] == "t3" if THAT.fullmatch(name) else THIS.fullmatch(name) or OTHER.fullmatch(name) or self.fit([w for w in spelled(name) if w not in FILLER] or ["?"], known, spelled(name)):
                 return dict(act="doing", app="t3", name=f"{name} in T3 Code")
         agents = re.sub(r"\bthread(s?)\b", r"agent\1", text) if at_t3 else text
         if STATUS.fullmatch(agents):

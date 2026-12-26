@@ -63,7 +63,7 @@ AND_THEN = re.compile(rf"(?:^|(?<= ))(?:and then|and|then) (?:also )?(?=(?:{when
 
 # He corrects himself. "No" and "sorry" can also be something that is written or played, so not every one of them counts: see slip()
 SLIP = re.compile(r"(?:^|(?<= ))(?:(?:oh|ah|and|but|well) (?!wait ))?(?:(?:no(?! longer\b)|nope|nah|sorry|wait|actually|oops|whoops|correction|my bad|my mistake|hold on|hang on|or rather|i mean|i meant|i mean to say|i meant to say|scratch that|strike that|make that|not that|excuse me|pardon)(?: |$))+")
-GONE = re.compile(r"\b(?:never ?mind|forget (?:it|that|about it)|cancel (?:it|that)|don't do (?:it|that)|(?<!do )(?<!is )(?<!are )(?<!does )(?<!if )not)\b|\b(?:don't|do not|dont)$")
+GONE = re.compile(r"\b(?:never ?mind|forget (?:it|that|about it)|cancel (?:it|that)|(?:don't|do not|dont) do (?:it|that)|(?<!do )(?<!is )(?<!are )(?<!does )(?<!if )not)\b|\b(?:don't|do not|dont)$")
 UMS = set("um umm uhm uh uhh erm hmm hm mhm".split())
 TWICE = set("the a in from of add remove delete move step swap replace rename insert".split())        # said twice by accident. "To to" is "two to", and "bye bye" is a song
 EDITS = set("add insert put include append remove delete drop take move shift swap switch exchange replace change rename copy duplicate edit update get".split())
