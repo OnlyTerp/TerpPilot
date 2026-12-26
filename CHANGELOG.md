@@ -37,6 +37,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
+- **ElevenLabs is told only names that stand on the screen now.** After you went to another tab, took a name out of Your words, or opened a private window while the line was still opening, the names from before could still go along with your next sentence.
 - **A message to an AI chat counts as sent when it stands there.** The chat says "Working..." while it answers, and TerpPilot waited until that was over, or for ten seconds. In the practice chat it says "Sent" after a little over one second now. "Sending..." and "Queued" are still waited for.
 - **"Go back" and "go forward" at once in apps that are no browser,** when the window has exactly one such button. The model had to look for it before. Explorer and the Windows settings can now use the buttons' internal names in other languages. In older Explorer, TerpPilot looks for the three Alt shortcuts together on the toolbar.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
@@ -86,6 +87,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - It only plays 2048 on a page that is a 2048.
 - It understands more of how people talk, in six languages: words taken back, several requests in one breath, half sentences, stutters, an accent, spoken addresses, "one point five hours". A television in the room holds it up for less long. No real voices were used to check this, only written sentences.
 - With ElevenLabs as the ears, the names you put under "Your words" in the settings are sent there as hints. Before, only names from the window in front were. What is in `words.txt` and your notes stays on your PC.
+- **Speech servers that want a key.** Write the name of a Windows variable beside the address, never the key itself: [how to](docs/LOCAL.md#4-give-it-a-better-voice-or-other-ears). A server on this PC also gets the names from the window in front, as the ears on this PC do, so "click Kubek" is spelled right. A server elsewhere gets them only if you say so.
 - More programs that let others onto your PC are only opened after your yes, among them Parsec, NoMachine and LogMeIn.
 - "Put this there" also takes a drawing to your other screen, a lesson finds a box by the plain words beside it, and a broken line in the log of the last call no longer keeps the next one from opening.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
