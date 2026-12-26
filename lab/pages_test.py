@@ -36,7 +36,7 @@ def boxes(b):
     """The settings ask five parts of the program how things are, and some answer only seconds later: he is typing by then."""
     g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
     g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};on({t:'settings',words:'',skip:'',inbox:true,phrase:'',language:'en',tongues:[['en','English',true]]})")
-    g.evaluate("C={brains:[],told:{ears:'ElevenLabs'},addons:[],speech:{ears:[],voice:[]},hears:[{id:'elevenlabs'},{id:'auto'}],voice:'local',ears:'elevenlabs',voices:[],tried:{},leaves:''};open.add('set voice');draw()")
+    g.evaluate("C={brains:[],told:{brain:'Home',thinker:'Home',voice:'On this PC',ears:'ElevenLabs'},addons:[],speech:{ears:[],voice:[]},hears:[{id:'elevenlabs'},{id:'auto'}],voice:'local',ears:'elevenlabs',voices:[],tried:{},leaves:''};open.add('set voice');draw()")
     voice = lambda: g.inner_text('[data-k="voice local"]')
     check("with Windows speaking and ElevenLabs listening, the voice row says where his sound goes", "ElevenLabs" in voice() and "No sound leaves" not in voice(), voice())
     g.evaluate("C.ears='auto';draw()"); check("only with his own ears as well does the sound stay here", "No sound leaves" in voice(), voice())
