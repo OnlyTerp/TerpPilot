@@ -133,12 +133,12 @@ def numbered(text):
     return out
 
 
-def _whole_run(want, digits, raw, joined):
+def _whole_run(want, digits, raw, code):
     if want == digits:
         return True
-    # "Order B13 2025" has a year after the code. Never drop a lone
-    # component from a multi-part number, even if it looks like a year.
-    if joined and want == digits[:1] and re.fullmatch(r"\d+\s+(?:19|20)\d{2}", raw):
+    # "Order B13 2025" and "Invoice 42 2025" can end with a filing year.
+    # Do not drop a dotted or hyphenated component or shorten a version.
+    if code and want == digits[:1] and re.fullmatch(r"\d+(?:\s+|,\s*|_)(?:19|20)\d{2}", raw):
         return True
     if want != digits[:-3] or not (date := _DATED.search(raw)):
         return False
@@ -171,7 +171,8 @@ def same_numbers(want, text):
         if near:
             # Punctuation may already be gone: "version 2 2" must not
             # select "Version 2.2.1". Other numbered words are separate runs.
-            if not any(_whole_run(run, r, raw, joined) for r, raw in near):
+            code = joined or word in ("invoice", "order", "receipt")
+            if not any(_whole_run(run, r, raw, code) for r, raw in near):
                 return False
         elif joined or word and len(have) != 1:
             return False                       # B13 is not C13. An unrelated issue number cannot stand in for the invoice.
