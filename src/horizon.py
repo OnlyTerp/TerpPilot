@@ -482,7 +482,7 @@ def chess(goal, window, talk):
     # Keep an explicit handoff even if the same sentence contains advice.
     limit = handoff if execute else STRATEGY.sub(" ", handoff)
     limits = TACTIC_CONDITION.sub(r"\1 ", command)
-    if RESTRICT_MOVES.search(command) or CONDITION.search(limits) or EARLY_END.search(limits):
+    if RESTRICT_MOVES.search(command) or CONDITION.search(limits) or _early_end(limits):
         return False
     if PHASE_LIMIT.search(handoff) or HAND_BACK.search(handoff) or PART.search(OPENING_STYLE.sub(" ", OPENING_ADVICE.sub(r"\1", limit))):
         return False
@@ -838,17 +838,21 @@ END_ACTION = r"(?:until|till|stop (?:at|on)|end (?:at|in|with)|win by)"
 END_OPTION = r"(?:if (?:at all )?possible|if (?:you|we) can|if (?:you|we) get the chance)"
 END_LINK = r"(?:or|(?:or,? )?(?:otherwise|if not|failing that))"
 END_PREFIX = rf"(?:{END_OPTION}|preferably|ideally|try to|aim to),? (?:please )?"
-END_TAIL = rf"(?:[,.!?;:]|$| (?:and|then|but|please|for me|{END_LINK})\b)"
-AFTER_END = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?(?={END_TAIL})", re.I)
+END_TAIL = r"(?:[,.!?;:]|$| (?:and|then|but|please|for me)\b)"
+# A comma before an unrecognized "or" still leaves a possible early stop.
+END_BOUNDARY = re.compile(rf"(?![.,;:!?] or\b){END_TAIL}", re.I)
+AFTER_END = re.compile(rf",? {END_OPTION}(?:,? (?:please|for me))?(?={END_TAIL}| {END_LINK}\b)", re.I)
 END_CHOICE = r"(?:a )?(?:checkmate|(?:draw by )?(?:stalemate|repetition|agreement|insufficient material))"
-END_ITEM = rf"(?:{END_ACTION} )?{END_CHOICE}"
-# Only an explicit alternative connects a list. A comma alone can start
-# another instruction, even a rejection of the next outcome.
-END_LIST = rf"{END_CHOICE}(?:(?:, {END_ITEM})*,? or {END_ITEM}(?={END_TAIL}| (?:will do|{END_OPTION})\b))?(?: will do)?"
-END_CONDITION = re.compile(rf"\b({END_PREFIX})?{END_ACTION} (?=(?:a )?(?:checkmate|stalemate|draw by )){END_LIST}\b", re.I)
+# A bare comma may introduce an exclusion. Accept through the last "or",
+# or the entire list when it closes with "whichever comes first".
+END_FIRST = r"whichever (?:comes |happens |is )?(?:first|earlier|sooner)"
+END_AFTER = rf"(?={END_TAIL}| (?:only|will do|{END_OPTION}|{END_FIRST}|{END_LINK})\b)"
+END_ITEM = re.compile(rf"(?:(?P<either>,? or )|, )(?:(?P<verb>{END_ACTION}) )?{END_CHOICE}{END_AFTER}", re.I)
+END_ORDER = re.compile(rf",? {END_FIRST}(?={END_TAIL})", re.I)
+END_CLOSE = re.compile(rf" (?:only|will do)(?={END_TAIL})", re.I)
+END_CONDITION = re.compile(rf"\b({END_PREFIX})?{END_ACTION} (?=(?:a )?(?:checkmate|stalemate|draw by )){END_CHOICE}\b", re.I)
 END_FALLBACK = re.compile(
-    rf"[,.;:]? {END_LINK},? (?:please )?({END_PREFIX})?(?:{END_ACTION} )?{END_LIST}"
-    rf"(?={END_TAIL}| {END_OPTION}\b)", re.I)
+    rf"[,.;:]? {END_LINK},? (?:please )?({END_PREFIX})?(?:{END_ACTION} )?{END_CHOICE}{END_AFTER}", re.I)
 # A condition in an explanation or a request to report the result cannot
 # introduce an additional requirement for how the game must end.
 END_MENTION = re.compile(
@@ -859,23 +863,51 @@ END_REASON = re.compile(
     r"repetition|agreement|insufficient material|(?:50|75|fifty|seventy[- ]five)[- ]moves?)\b", re.I)
 
 
+def _end_list(text, part):
+    """Return the confirmed list boundary and whether a new verb overrides
+    a leading preference. A trailing qualifier still governs the whole list."""
+    cursor = accepted = part.end()
+    repeated = new_verb = False
+    while item := END_ITEM.match(text, cursor):
+        cursor = item.end()
+        repeated |= bool(item["verb"])
+        if item["either"]:
+            accepted, new_verb = cursor, repeated
+    if cursor > part.end() and (order := END_ORDER.match(text, cursor)):
+        return order.end(), repeated
+    close = END_CLOSE.match(text, accepted)
+    return close.end() if close else accepted, new_verb
+
+
+def _early_end(text):
+    """An unknown 'until' still limits play, including a partial list."""
+    for limit in EARLY_END.finditer(text):
+        part = END_CONDITION.match(text, limit.start())
+        if not part:
+            return True
+        end, _ = _end_list(text, part)
+        option = AFTER_END.match(text, end)
+        if end == part.end() or not END_BOUNDARY.match(text, option.end() if option else end):
+            return True
+    return False
+
+
 def required_endings(text):
     """Follow connected alternatives through the last required finish.
     A later independent instruction starts with an empty set of choices."""
     cursor = 0
     while part := END_CONDITION.search(text, cursor):
-        if END_MENTION.search(text, cursor, part.start()):
-            cursor = part.end()
-            continue
+        mention = END_MENTION.search(text, cursor, part.start())
         choices, required = [], 0
         while part:
-            choices.extend(END_REASON.findall(part[0].casefold()))
-            option = AFTER_END.match(text, part.end())
-            if not (part[1] or option):
+            end, new_verb = _end_list(text, part)
+            choices.extend(END_REASON.findall(text[part.start():end].casefold()))
+            option = AFTER_END.match(text, end)
+            if not option and (not part[1] or new_verb):
                 required = len(choices)
-            cursor = option.end() if option else part.end()
+            cursor = option.end() if option else end
             part = END_FALLBACK.match(text, cursor)
-        if required:
+        if required and not mention:
             yield list(dict.fromkeys(choices[:required]))
 
 

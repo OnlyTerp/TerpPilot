@@ -757,6 +757,31 @@ class Turns(unittest.TestCase):
             w.mark(line + "\nOpponent is thinking")
             self.assertFalse(horizon.result(dict(proof=[dict(shows=claim)]), w))
 
+    def test_ending_lists_keep_required_alternatives_and_limits(self):
+        preferred = "Play chess and preferably end with checkmate"
+        for goal, result in (
+            (preferred + ", or end in stalemate", "Draw by stalemate"),
+            (preferred + " or end in stalemate", "White won by checkmate"),
+            (preferred + ", or end in stalemate, or end in a draw by repetition", "Draw by repetition"),
+            ("Play chess and end with checkmate or stalemate only", "Draw by stalemate"),
+            ("Play chess until checkmate or stalemate only", "Draw by stalemate"),
+            ("Play chess until checkmate, stalemate, a draw by repetition, whichever comes first", "Draw by repetition"),
+        ):
+            with self.subTest(goal=goal):
+                self.assertTrue(horizon.chess(goal, None, []))
+                self.assertIsNone(horizon.ending_mismatch(goal, [result]))
+                self.assertEqual(horizon.ending_mismatch(goal, ["White won on time"])[0], "fail")
+        for suffix in (" or stalemate", ", or preferably end in stalemate", ", or end in stalemate if possible"):
+            self.assertIsNone(horizon.ending_mismatch(preferred + suffix, ["White won on time"]))
+        optional = "Play chess until checkmate or stalemate if possible"
+        self.assertTrue(horizon.chess(optional, None, []))
+        self.assertIsNone(horizon.ending_mismatch(optional, ["White won on time"]))
+        for goal in ("Play chess until checkmate, stalemate, or after 3 turns, whichever comes first",
+                     "Play chess until checkmate or stalemate or I get home",
+                     "Play chess until checkmate or stalemate, or I get home",
+                     "Play chess until checkmate or stalemate only while I'm away"):
+            self.assertFalse(horizon.chess(goal, None, []), goal)
+
     def test_report_conditions_and_exclusions_are_not_choices(self):
         for tail in ["stalemate doesn’t count", "stalemate is not allowed", "stalemate would be a failure"]:
             result = horizon.ending_mismatch("Play chess and end with checkmate, " + tail, ["Draw by stalemate"])
