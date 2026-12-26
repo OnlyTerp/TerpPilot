@@ -87,10 +87,13 @@ def _locks(n: str) -> bool:
 
 def _hypr_label(binding: dict) -> str:
     """Omarchy labels its Lua callbacks. Arguments can be private commands or registry indices."""
-    dispatcher = str(binding.get("dispatcher") or "")
+    dispatcher = binding.get("dispatcher")
+    if not isinstance(dispatcher, str):
+        dispatcher = ""
     if _locks(f"{dispatcher} {binding.get('arg', '')}"):
         return "lock"
-    label = " ".join(str(binding.get("description") or "").split())
+    description = binding.get("description")
+    label = " ".join(description.split()) if isinstance(description, str) and description != binding.get("arg") else ""
     return label or ("" if dispatcher in ("exec", "__lua") else dispatcher)
 
 
@@ -121,6 +124,39 @@ def _hypr_event(b: dict) -> str:
     if b.get("dispatcher") == "HL.Dispatcher(event)":
         return str(b.get("description", ""))
     return ""
+
+
+def _hypr_used() -> tuple[dict[str, str], str]:
+    """Keep known shortcuts even when some bindings can't be read."""
+    try:
+        bindings = json.loads(_out(["hyprctl", "binds", "-j"]))
+    except (ValueError, TypeError):
+        bindings = None
+    if not isinstance(bindings, list):
+        return {}, "I couldn't check Hyprland's shortcuts. "
+
+    found: dict[str, str] = {}
+    incomplete = False
+    for b in bindings:
+        if not isinstance(b, dict):
+            incomplete = True
+            continue
+        if _hypr_event(b) in ("terppilot-talk-down", "terppilot-talk-up"):
+            continue
+        mask, key = b.get("modmask"), b.get("key")
+        if isinstance(mask, str) and re.fullmatch(r"[0-9]{1,3}", mask):
+            mask = int(mask)
+        if type(mask) is not int or mask < 0 or not isinstance(key, str) or not key.strip():
+            incomplete = True
+            continue
+        if mask & ~sum(HyprKeys.MASK.values()):
+            incomplete = True
+        combo = norm("+".join([n for n, bit in HyprKeys.MASK.items() if mask & bit] + [key]))
+        if combo:
+            found.setdefault(combo, what(_hypr_label(b)))
+        else:
+            incomplete = True
+    return found, "I couldn't check every Hyprland shortcut. " if incomplete else ""
 
 
 def used(where: str | None = None) -> dict[str, str]:
@@ -176,14 +212,7 @@ def used(where: str | None = None) -> dict[str, str]:
             pass
         found.update(config_keys(text))
     elif where == "hyprland":
-        try:
-            for b in json.loads(_out(["hyprctl", "binds", "-j"]) or "[]"):
-                if _hypr_event(b) in ("terppilot-talk-down", "terppilot-talk-up"):
-                    continue                            # our own
-                m = int(b.get("modmask", 0))
-                put("+".join([n for n, bit in HyprKeys.MASK.items() if m & bit] + [str(b.get("key", ""))]), _hypr_label(b))
-        except (ValueError, TypeError, AttributeError):
-            pass
+        return _hypr_used()[0]
     return found
 
 
@@ -579,13 +608,16 @@ FILES = dict(sway="~/.config/sway/config", i3="~/.config/i3/config", hyprland="~
 def advice(where: str | None = None, combo: str = "") -> str:
     """How to bind a key by hand, in one or two sentences."""
     where, combo = kind() if where is None else where, combo or CHOICES[0]
+    warning = ""
     if where == "hyprland":
-        busy = used(where)
-        combo = next((key for key in (combo, *CHOICES) if key not in busy), "")
+        busy, warning = _hypr_used()
+        combo = next((key for key in (norm(combo), *CHOICES) if key and key not in busy), "")
         if not combo:
-            return "All suggested shortcuts are in use. Choose a free key in TerpPilot settings or use the Talk button."
+            return warning + "All suggested shortcuts are in use. Choose a free key in TerpPilot settings or use the Talk button."
     if got := lines(where, combo):
         target = hypr_config("bindings.lua") if where == "hyprland" else FILES[where]
+        if warning:
+            return f"{warning}If {pretty(combo)} is free, add this line to {target}: {got[0]}"
         return f"Add this line to {target}: {got[0]}"
     at = {"gnome": "Settings, Keyboard, View and Customize Shortcuts, Custom Shortcuts", "kde": "System Settings, Shortcuts, Add New, Command", "xfce": "Settings, Keyboard, Application Shortcuts",
           "cinnamon": "System Settings, Keyboard, Shortcuts, Custom Shortcuts", "mate": "Control Center, Keyboard Shortcuts, Add"}.get(where, "the keyboard settings of your desktop")

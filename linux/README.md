@@ -151,8 +151,8 @@ For “music player” and other general names, it checks your desktop defaults 
 To open Remote Omarchy, say its full name.
 
 Omarchy’s dictation shortcuts stay in place. If you need a manual Talk toggle, run `terppilot bind` inside Hyprland.
-It skips shortcuts reported as taken and labels the Lua binding **TerpPilot Talk**. Check **Super+K** before adding it,
-especially if `hyprctl` is unavailable. Leave the manual binding out when the automatic shortcut works.
+It skips shortcuts reported as taken and labels the Lua binding **TerpPilot Talk**. It warns if `hyprctl` is unavailable
+or some shortcuts couldn’t be read. Check **Super+K** before adding it. Leave the manual binding out when the automatic shortcut works.
 
 **Known limits by app**
 

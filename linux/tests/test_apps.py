@@ -333,6 +333,61 @@ def test_omarchy_keeps_user_choices(omarchy, pc):
     assert omarchy.find("music TUI").id == "cliamp"
 
 
+@pytest.mark.parametrize("mime", ["x-scheme-handler/https", "x-scheme-handler/http", "text/html"])
+def test_omarchy_browser_preferences(omarchy, pc, monkeypatch, mime):
+    pc("omarchy-browser", "Name=Omarchy Browser", "Categories=WebBrowser;")
+    pc("firefox", "Name=Firefox", "Categories=WebBrowser;")
+    pc("chromium", "Name=Chromium", "Categories=WebBrowser;")
+    monkeypatch.setenv("BROWSER", "chromium")
+    conf = pc.home / ".config"
+    conf.mkdir()
+    (conf / "mimeapps.list").write_text(f"[Default Applications]\n{mime}=firefox.desktop;\n")
+    assert omarchy.find("browser").id == omarchy.browser().id == "firefox"
+    assert omarchy.find("Omarchy Browser").id == "omarchy-browser"
+
+
+def test_omarchy_browser_skips_hidden_and_html_editors(omarchy, pc):
+    pc("omarchy-browser", "Name=Omarchy Browser")
+    pc("hidden", "Name=Hidden Browser", "Categories=WebBrowser;", "NoDisplay=true")
+    pc("editor", "Name=Editor", "Categories=TextEditor;")
+    conf = pc.home / ".config"
+    conf.mkdir()
+    (conf / "mimeapps.list").write_text("[Default Applications]\nx-scheme-handler/https=hidden.desktop;\ntext/html=editor.desktop;\n")
+    assert omarchy.find("browser").id == "omarchy-browser"
+
+
+def test_omarchy_browser_program_needs_one_visible_browser(omarchy, pc, monkeypatch):
+    pc("omarchy-browser", "Name=Omarchy Browser")
+    pc("firefox", "Name=Firefox", "Categories=WebBrowser;")
+    pc("hidden", "Name=Hidden Browser", "Categories=WebBrowser;", "NoDisplay=true")
+    pc("copy1", "Name=One", "Categories=WebBrowser;", "Exec=shared %U", exec="shared")
+    pc("copy2", "Name=Two", "Categories=WebBrowser;", "Exec=shared --other %U", exec="shared")
+    for folder in (pc.share / "applications", pc.home / ".local/share/applications"):
+        os.utime(folder, (1, 1))
+    assert omarchy.find("browser").id == "omarchy-browser"
+    monkeypatch.setenv("BROWSER", "firefox")
+    assert omarchy.find("browser").id == "firefox"
+    for value in ("firefox --private-window %s", "firefox;other", "hidden", "shared", "amberol"):
+        monkeypatch.setenv("BROWSER", value)
+        assert omarchy.find("browser").id == "omarchy-browser"
+
+
+@pytest.mark.parametrize("categories, extra, expected", [
+    ("AudioVideo;Player;", "", "vlc"),
+    ("Player;", "MimeType=audio/mpeg;", "vlc"),
+    ("AudioVideo;Player;", "NoDisplay=true", "cliamp"),
+    ("Video;Player;", "", "cliamp"),
+    ("Audio;Recorder;", "", "cliamp"),
+])
+def test_omarchy_music_default_must_be_a_visible_audio_player(omarchy, pc, categories, extra, expected):
+    pc("vlc", "Name=VLC", f"Categories={categories}", extra)
+    conf = pc.home / ".config"
+    conf.mkdir()
+    (conf / "mimeapps.list").write_text("[Default Applications]\naudio/mpeg=vlc.desktop;\n")
+    assert omarchy.find("music player").id == expected
+    assert omarchy.find("music TUI").id == "cliamp"
+
+
 def test_omarchy_ignores_hidden_launchers(omarchy, pc):
     pc("btop", "Name=btop++", "NoDisplay=true", user=True)
     pc("cliamp", "Name=cliamp", "Hidden=true", user=True)

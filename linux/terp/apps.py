@@ -294,6 +294,12 @@ def _omarchy() -> bool:
     return bool(os.environ.get("OMARCHY_PATH")) and "hyprland" in desktops()
 
 
+def _browser_program() -> str:
+    """For a launcher, accept a program name or absolute path, never a command template."""
+    first = os.environ.get("BROWSER", "").partition(":")[0]
+    return os.path.basename(first) if re.fullmatch(r"(?:/(?:[\w.+-]+/)*)?[\w.+-]+", first) else ""
+
+
 # ---- addresses ----
 
 def address(url: str) -> str | None:
@@ -680,10 +686,17 @@ class Apps:
         r = ROLES[role] if isinstance(role, str) else role
         if r is ROLES["terminal"] and (a := self._terminal()):
             return a
-        if r.mime and (a := self.default(r.mime)):
+        omarchy = _omarchy()
+        if omarchy and r is ROLES["browser"]:
+            if a := self._preferred_browser(launcher=True):
+                return a
+        elif r.mime and (a := self.default(r.mime)) and not (omarchy and a.hidden):
+            # General media players such as VLC often omit the Music category.
+            if omarchy and r is ROLES["music"] and "Player" in a.categories and (r.mime in a.mimes or {"Audio", "AudioVideo"} & a.categories):
+                return a
             if r is ROLES["browser"] or not r.categories or set(r.categories) & a.categories or r.mime == "inode/directory" and "FileManager" in a.categories or a.id.lower() in (i.lower() for _, ids in r.home for i in ids):
                 return a
-        if _omarchy() and (target := _OMARCHY.get(r)) and (a := self.get(target)) and not a.hidden:
+        if omarchy and (target := _OMARCHY.get(r)) and (a := self.get(target)) and not a.hidden:
             return a
         for d in desktops():
             for i in dict(r.home).get(d, ()):
@@ -721,7 +734,7 @@ class Apps:
     def _defaults_stamp(self) -> tuple:
         """The user's own list. The others only change together with the folders."""
         home = os.environ.get("XDG_CONFIG_HOME") or f"{Path.home()}/.config"
-        out = [int(_omarchy())]
+        out: list = [_browser_program() if _omarchy() else None]
         for n in [f"{x}-{file}" for x in desktops() for file in ("mimeapps.list", "xdg-terminals.list")] + ["mimeapps.list", "xdg-terminals.list", "kdeglobals"]:
             try:
                 out.append(os.stat(f"{home}/{n}").st_mtime_ns)
@@ -743,14 +756,23 @@ class Apps:
                             return a
         return None
 
-    def browser(self) -> App | None:
-        """The user's browser. If none was chosen: the one that is open, or the only one. With several of them it says so."""
+    def _preferred_browser(self, *, launcher: bool) -> App | None:
         for m in ("x-scheme-handler/https", "x-scheme-handler/http", "text/html"):
-            if (a := self.default(m)) and (m != "text/html" or a.is_browser):
+            if (a := self.default(m)) and not (launcher and a.hidden) and (m != "text/html" or a.is_browser):
                 return a
+        if launcher:
+            program = _browser_program()
+            fits = [a for a in self._programs.get(program.lower(), ()) if not a.hidden and a.is_browser and a.program == program]
+            return fits[0] if len(fits) == 1 else None
         said = os.path.basename((os.environ.get("BROWSER") or "").split(":")[0].split(" ")[0])
         if said and (got := self._programs.get(said.lower())):
             return got[0]
+        return None
+
+    def browser(self) -> App | None:
+        """The user's browser. If none was chosen: the one that is open, or the only one. With several of them it says so."""
+        if a := self._preferred_browser(launcher=False):
+            return a
         fits = [a for a in self.all() if a.is_browser]
         return self._one(fits, _Up(self.running)) if fits else None
 

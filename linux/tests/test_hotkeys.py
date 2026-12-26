@@ -138,8 +138,45 @@ def test_hyprland_manual_shortcut(tmp_path, monkeypatch):
     monkeypatch.setattr(h, "program", lambda: "terppilot")
     hint = h.advice("hyprland")
     assert "bindings.lua" in hint and "CTRL + ALT + space" in hint and "TerpPilot Talk" in hint
-    monkeypatch.setattr(h, "used", lambda where: dict.fromkeys(h.CHOICES, "busy"))
-    assert "hl.bind" not in h.advice("hyprland")
+
+
+def test_hyprland_all_suggestions_taken(monkeypatch):
+    busy = [(12, "L"), (12, "space"), (72, "space"), (12, "J"), (5, "F9")]
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps([dict(modmask=m, key=k) for m, k in busy]))
+    hint = h.advice("hyprland")
+    assert "All suggested shortcuts are in use" in hint and "hl.bind" not in hint and "bind =" not in hint
+
+
+@pytest.mark.parametrize("bad", [None, {"modmask": "invalid", "key": "Q"}, {"modmask": 12, "key": "", "keycode": 46}])
+def test_hyprland_partial_inventory(monkeypatch, bad):
+    bindings = [
+        bad,
+        dict(modmask=12, key="L", dispatcher="exec", arg="hyprlock --private-data"),
+        dict(modmask="12", key="space", dispatcher="exec", arg="app --private-data", description={"arg": "private"}),
+        dict(modmask=64, key="Q", dispatcher="exec", arg="app --private-data", description="app --private-data"),
+    ]
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
+    monkeypatch.setattr(h, "hypr_config", lambda name: Path("bindings.lua"))
+    monkeypatch.setattr(h, "program", lambda: "terppilot")
+    got = h.used("hyprland")
+    assert got["ctrl+alt+l"] == "locks the screen" and "ctrl+alt+space" in got
+    assert "private" not in str(got)
+    hint = h.advice("hyprland", "Alt+Ctrl+L")
+    assert "couldn't check every Hyprland shortcut" in hint and "If Alt+Super+Space is free" in hint
+    assert 'hl.bind("ALT + SUPER + space"' in hint and "TerpPilot Talk" in hint and "private" not in hint
+
+
+@pytest.mark.parametrize("reply", ["", "private error", "null", "{}"])
+def test_hyprland_unavailable_inventory(monkeypatch, reply):
+    monkeypatch.setattr(h, "_out", lambda args: reply)
+    monkeypatch.setattr(h, "hypr_config", lambda name: Path("hyprland.conf"))
+    monkeypatch.setattr(h, "program", lambda: "terppilot")
+    hint = h.advice("hyprland")
+    assert "couldn't check Hyprland's shortcuts" in hint and "If Ctrl+Alt+L is free" in hint and "private" not in hint
+    line = "bind = CTRL ALT, l, exec, terppilot talk"
+    assert hint.endswith(line)
+    monkeypatch.setattr(h, "_out", lambda args: "[]")
+    assert h.advice("hyprland") == f"Add this line to hyprland.conf: {line}"
 
 
 def test_hyprland_launcher_path(tmp_path, monkeypatch):
