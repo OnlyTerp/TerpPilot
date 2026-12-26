@@ -186,19 +186,19 @@ public enum Words {
         return nil
     }
     private static let anew = Rule(#"^(?:(?:please|terp|no|okay|ok|hey|can you|could you) )*(?:open|launch|go|click|press|tap|hit|select|choose|pick|switch|type|write|(?:send|forward|reply|share|save|copy|email|message|text|call|invite|attach|upload|download)(?= )|search|look|find|show|tell|turn|set|put|add|delete|remove|move|drag|scroll|bring|close|quit|play|pause|stop|cancel|never ?mind|forget|what|who|where|when|why|how|yes|no|mute|read|undo|remind|remember)\b"#)
-    private static let restartsLeadIn = Rule(#"^(?:(?:please|terp ?pilot|terp|okay|ok|hey|actually|wait) )*(?:stop|cancel|never ?mind|forget|no|yes|(?:can|could|would|will|should) (?:you|we|i)|i(?:'d| would)? (?:want|need|like)|(?:how|what) about|what if|let's|let me)\b"#)
+    private static let restartsLeadIn = Rule(#"^(?:(?:please|terp ?pilot|terp|okay|ok|hey|actually|wait) )*(?:stop|cancel|never ?mind|forget|no|nope|nah|don'?t|do not|yes|(?:can|could|would|will|should) (?:you|we|i)|i(?:'d| would)? (?:want|need|like)|(?:how|what) about|what if|let's|let me)\b"#)
     private static func openEnding(_ text: String) -> Bool { unfinished(text) && stump(text) == "Go on?" }
     private static let asksForDetails = Rule(#"^(?:(?:please|also|then|just) )*(?:(?:tell|show) (?:me|us)|let (?:me|us) know|check|find out) (?:if|whether|when|where|what|which|who|why|how)\b"#)
     private static let questionSubject = Rule(#"^\w+ (?:i|we|you|he|she|it|they|my|our|your|his|her|its|their|the|this|that|these|those)\b"#)
     // A question can have a few words before the inverted subject, as
     // in “what on earth is that?” or “which of the files did you mean?”.
     private static let inverted = Rule(#"^\w+ (?:the (?:[\w'-]+ ){1,3}|on earth )(?:is|are|was|were|do|does|did|will|would|can|could|should|has|have|had) (?:i|we|you|he|she|it|they|this|that|these|those)\b"#)
-    // “When you finish could you …” can lose its comma. “Can” and “will”
-    // can also be nouns (“the will you signed”), so require a clearer break.
+    // Without a comma, require a completed introductory clause. A modal
+    // buried in the object of an indirect question can be part of a title.
     private static let whenRequest = Rule(
-        #"^when .+ (?:could|would) you \w|"# +
-        #"^when you(?:(?:'re| are) (?:ready|free|available|done|back)| (?:have|get|find) (?:a (?:moment|minute|chance|sec(?:ond)?)|(?:some )?time)| (?:finish|can|get back)|(?:’ve|'ve| have) finished)"# +
-        #" (?:please )?(?:can|will) you \w"#)
+        #"^when (?:you(?:(?:'re| are) (?:ready|free|available|done|back)| (?:have|get|find) (?:a (?:moment|minute|chance|sec(?:ond)?)|(?:some )?time)| (?:finish|can|get back)|(?:'ve| have) finished)"# +
+        #"|(?:the|your|my|this|that|our) (?:[\w'-]+ ){1,4}(?:starts|ends|loads|finishes|opens|closes|is (?:ready|done|over)))"# +
+        #" (?:please )?(?:can|could|would|will) you \w"#)
     private static let separatedRequest = Rule(#"^when\b[^,;.!?]+[,;]\s*(?:please )?(?:can|could|will|would) you \w"#, .caseInsensitive)
     private static let clipboardCommand = Rule(#"(?:copy|cut|paste)[.!?]?"#, .caseInsensitive)
     private static func startsOver(_ text: String, after first: String) -> Bool {

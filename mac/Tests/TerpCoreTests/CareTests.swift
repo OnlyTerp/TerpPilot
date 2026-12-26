@@ -350,6 +350,8 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             ("Open Calendar and", "tell me if I'm not free", "Open Calendar and tell me if I'm not free"),
             ("Open Calendar and…", "and tell me if I’m not free.", "Open Calendar and tell me if I’m not free."),
             ("Tell me who is on call and", "when their shift ends", "Tell me who is on call and when their shift ends"),
+            ("Tell me who produced the song and", "when they recorded Could You Be Loved", "Tell me who produced the song and when they recorded Could You Be Loved"),
+            ("Tell me who named the book and", "and when they published Would You Rather", "Tell me who named the book and when they published Would You Rather"),
             ("Tell me who is on call and,", "and when their shift ends.", "Tell me who is on call and when their shift ends.")
         ] {
             var pending = Words.Beginning()
@@ -363,6 +365,10 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
         for (first, next) in [
             ("Open Calendar and", "No, don’t open that."),
             ("Open Calendar and", "don’t open that."),
+            ("Open Calendar and", "And don’t open that, okay?"),
+            ("Send this to", "do not send this, okay?"),
+            ("Open Calendar and", "And please don't open that?"),
+            ("Open Calendar and", "and nope, can you undo that?"),
             ("Open Calendar and tell me who is on call and", "What the heck is that?"),
             ("Tell me who is on call and", "What the heck are you doing"),
             ("Tell me who is on call and", "When does their shift end?"),
