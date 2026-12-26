@@ -75,9 +75,15 @@ def library():
 def tongue() -> str:
     """The language to read: the user's own if it is installed, and English."""
     three = dict(de="deu", fr="fra", es="spa", it="ita", pt="por", nl="nld", pl="pol", sv="swe", da="dan", nb="nor", nn="nor", fi="fin", cs="ces", ru="rus", uk="ukr", tr="tur", el="ell", hu="hun", ro="ron", ja="jpn", ko="kor", ar="ara", he="heb", hi="hin", vi="vie", bg="bul", hr="hrv", sk="slk", sl="slv", ca="cat")
-    said = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or (locale.getlocale()[0] or "")).replace("-", "_")
-    want = {"zh_TW": "chi_tra", "zh_HK": "chi_tra"}.get(said[:5]) or ("chi_sim" if said[:2] == "zh" else three.get(said[:2]))
+    said = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or locale.getlocale()[0] or ""
+    language, *tags = said.lower().split(".")[0].split("@")[0].replace("-", "_").split("_")
     have = installed()
+    if language == "zh":
+        traditional = "hant" in tags or "hans" not in tags and any(t in ("tw", "hk", "mo") for t in tags)
+        order = ("chi_tra", "chi_sim") if traditional else ("chi_sim", "chi_tra")
+        want = next((name for name in order if name in have), None)
+    else:
+        want = three.get(language)
     if want in have:
         return want + "+eng" if want in ("rus", "ukr", "bul", "ell", "ara", "heb", "hin", "jpn", "kor", "chi_sim", "chi_tra") and "eng" in have else want       # those with other letters
     return "eng" if "eng" in have or not have else sorted(have)[0]
