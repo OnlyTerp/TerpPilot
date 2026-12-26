@@ -169,6 +169,35 @@ def rules():
         check(f"disk full at the first start: the old log stays ({name})", server_.settings["keep"] == before.days() == 0 and log.exists(), (server_.settings["keep"], before.days(), log.exists()))
 
     # names
+    from unittest.mock import patch
+    import inbox, likely, scribe
+    path = HOME / "held.txt"
+    for call in ("stat", "read_bytes"):
+        path.write_text("PracticeForms\n")
+        known, fresh = privacy.Names(path), privacy.Names(path); known.all()
+        with patch.object(Path, "read_bytes", side_effect=PermissionError) as read:
+            check("an unchanged file uses the known list", known.hides("PracticeForms") and not known.hides("Other") and not read.called)
+        with patch.object(privacy, "names", known):
+            box = inbox.Inbox.__new__(inbox.Inbox)
+            box.watches, box.chosen, box.guest = object(), lambda: dict(inbox=True), lambda: False
+            box.news = lambda *a: [dict(app="Mail", who="Kim")]
+            _, still = box.watching("Kim", 0)
+            names = likely.Around(Fake(front=7, shy=lambda h: False, inside=lambda h: ["Marlo", "Kubek"]))
+            names.far, names.open, names.at, names.shown = True, True, 7, ["Marlo", "Kubek"]
+            check("before the change the watcher and speech names are allowed", still() and "Marlo" in names.hints())
+            stamp = path.stat().st_mtime_ns
+            path.write_text("PracticeForms\nMail\nMarlo\n")
+            os.utime(path, ns=(stamp, stamp))       # even if the editor preserved the date
+            with patch.object(Path, call, side_effect=PermissionError):
+                check(f"private list held at {call}: the old and the new names are private", known.hides("PracticeForms") and known.hides("Other") and known.hides("Mail"))
+                check(f"private list held at {call} on startup: leave everything alone", fresh.all() and fresh.hides("Other") and fresh.hides(url="https://example.org"))
+                check("nothing queued is authorized by the stale list", not still() and names.hints() == list(scribe.OWN) and not names.prompt())
+            check("when the new list can be read, only the public label goes", not still() and names.hints() == list(scribe.OWN) + ["Kubek"])
+        check("read it again as soon as possible", fresh.hides("PracticeForms") and not fresh.hides("Other"))
+    path.unlink(); check("removing the file really removes the names", not known.hides("PracticeForms") and known.hides("Bitwarden"))
+    with patch.object(Path, "stat", side_effect=PermissionError):
+        check("no previous file is no list to fall back on", known.hides("Other"))
+    check("once the file is known to be absent again only the usual names are private", not known.hides("Other") and known.hides("Bitwarden"))
     n = privacy.names; n.add("Chase"); n.add("x.com"); n.add("gmail")
     check("a name covers the app and the site", n.hides("Chase.exe") and n.hides("chrome.exe", "Accounts", "https://secure.chase.com/a") and n.hides(title="Chase Online - Google Chrome") and n.hides(url="https://x.com/home")
           and n.hides(title="Home / X") and n.hides(url="https://mail.google.com/mail/u/0"))

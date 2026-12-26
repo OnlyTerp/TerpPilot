@@ -136,23 +136,41 @@ flat = lambda text: " ".join(re.sub(r"[^\w]+", " ", words.pluses(re.sub(r"(?i)\.
 class Names:
     """The list he makes, one name per line in data/private.txt. "not Bitwarden" opens a password manager again."""
 
+    UNREAD = ["everything"]
+
     def __init__(self, path=None):
         self.path, self.stamp, self.list, self.free, self.tests = path and Path(path), None, [], set(), []
+        self.lock = threading.RLock()
         self.sites, self.programs = {}, {}      # window -> its title and address when it was last read; (window, process) -> program
 
     def all(self):
+        with self.lock:
+            return self.load()
+
+    def load(self):
+        if not self.path:
+            return self.list
+        def version():
+            s = self.path.stat()
+            return s.st_mtime_ns, s.st_size, s.st_ino
+
         try:
-            stamp = self.path.stat().st_mtime_ns if self.path else None
-        except OSError:
-            stamp = None
-        if stamp != self.stamp:
             try:
-                lines = [x.strip() for x in self.written().splitlines()] if stamp else []
-            except OSError:                     # another program has it open: what was private stays private
+                stamp = version()
+            except FileNotFoundError:
+                stamp = "missing"
+            if stamp == self.stamp:
                 return self.list
-            self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
-            self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
-            self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
+            lines = [x.strip() for x in self.written().splitlines()] if stamp != "missing" else []
+            if stamp != "missing" and version() != stamp:
+                raise OSError("private list changed during the read")
+        except OSError:                         # an older list can miss a name he just added. File and history searches must match everything too
+            self.stamp = None
+            self.list, self.free, self.tests = self.UNREAD, set(), [("everything", "", re.compile(""), "", "everything")]
+            return self.list
+        self.list = [x for x in lines if x and not x.startswith("#") and not x.casefold().startswith("not ")]
+        self.free = {flat(x[4:]) for x in lines if x.casefold().startswith("not ")}
+        self.tests, self.stamp = [(n, *self.test(n)) for n in self.list], stamp
         return self.list
 
     def written(self):
@@ -174,17 +192,21 @@ class Names:
 
     def hides(self, app="", title="", url=""):
         """The name on his list that this is, or nothing."""
-        names, program = self.all(), flat(app)
-        if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in self.free:
+        with self.lock:
+            names, free, tests = self.all(), self.free, self.tests
+        if names is self.UNREAD:
+            return "everything"
+        if (m := MANAGERS.search(str(app or ""))) and flat(m[0]) not in free:
             return m[0]
-        if VAULTS.search(url or "") and not any(f.replace(" ", "") in url.casefold() for f in self.free):
+        if VAULTS.search(url or "") and not any(f.replace(" ", "") in url.casefold() for f in free):
             return "a password manager"
         if not names:
             return None
+        program = flat(app)
         shown = words.site(title)        # "Google" is a site here, and not every window of Google Chrome
         said, host = flat(shown), (urlsplit(url or "").hostname or "").casefold()
         ends = {flat(p) for p in re.split(r" [-|\u2013\u2014/] | \u2022 ", str(title or ""))} | ({flat(title).split()[-1]} if shown != str(title or "") else set())
-        for name, plain, words_, home, joined in self.tests:
+        for name, plain, words_, home, joined in tests:
             if plain and (words_.search(program) or joined == program.replace(" ", "") or plain in ends or len(joined) > 2 and words_.search(said) or
                           home and (host == home or host.endswith("." + home)) or joined in (host.replace("-", "").split(".")[:-1] or [host])):
                 return name
@@ -212,7 +234,10 @@ class Names:
         name = " ".join(str(name or "").split())[:60]
         if len(flat(name)) < 1 or flat(name) in ("it", "this", "that", "me", "him", "her", "them", "us", "you", "everything", "anything"):
             raise Trouble("say which app or site")
-        if not self.hides(name, name):
+        hidden = self.hides(name, name)
+        if self.list is self.UNREAD:
+            raise Trouble("I could not read the private list")
+        if not hidden:
             self.write(self.lines() + [name])
         return name
 
@@ -226,8 +251,14 @@ class Names:
         self.write(rest)
 
     def lines(self):
-        self.all()
-        return [x for x in self.written().splitlines() if x.strip()] if self.path.exists() else []
+        if self.all() is self.UNREAD:
+            raise Trouble("I could not read the private list")
+        try:
+            return [x for x in self.written().splitlines() if x.strip()]
+        except FileNotFoundError:
+            return []
+        except OSError:
+            raise Trouble("I could not read the private list")
 
     def write(self, lines):
         pc.keep(self.path, "".join(x + "\n" for x in lines))
