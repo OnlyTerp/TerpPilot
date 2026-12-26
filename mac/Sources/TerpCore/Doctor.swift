@@ -18,16 +18,38 @@ public enum Doctor {
     /// `key`: signed in with a key that costs per use, where a plan was meant.
     public enum Sign: Sendable { case notNeeded, yes, no, key, unknown }
 
+    /// A setting, never the level of a recording. Some devices expose neither control.
+    public struct Input: Sendable {
+        let way: SoundDevice.Way, muted: Bool?, gain: Float?
+        var source: String {
+            switch way {
+            case .builtIn: "built-in input"
+            case .bluetooth: "Bluetooth input"
+            case .usb: "USB input"
+            case .made: "virtual or aggregate input"
+            default: "default input"
+            }
+        }
+    }
+
     /// What was found on this Mac. It starts as a Mac where all is well.
     public struct Facts: Sendable {
         public var system = "26.0", major = 26, silicon = true
         public var place = "/Applications/TerpPilot.app", home = "/Users/me", readOnly = false
         public var signature = Signature.certificate
         public var hands = Permit.yes, mic = Permit.yes, microphone = true, picture = Permit.yes, pictures = false
+        public var input: Input?
         /// The apps that Terp steers by AppleScript, by name.
         public var automation: [(app: String, permit: Permit)] = []
         /// `speech`: this Mac can turn speech into text. `model`: its model is here already.
         public var speech = true, model = true
+        public var language = Tongue.en
+        var supportsLanguage = true
+        public mutating func recognition(_ language: Tongue, available: Bool, locale: Locale?, installed: [Locale]) {
+            self.language = language; speech = available
+            supportsLanguage = locale.map { language.fits($0.identifier) } ?? false
+            model = supportsLanguage && installed.contains { $0.identifier(.bcp47) == locale?.identifier(.bcp47) }
+        }
         public var brain = "", trouble: String?, untried = false, signed = Sign.notNeeded
         /// Nothing: not known from here.
         public var shortcut: Bool? = true
@@ -44,7 +66,7 @@ public enum Doctor {
                    Check("Apple silicon", f.silicon, fix: "TerpPilot needs a Mac with an M1 chip or newer"), place(f), signature(f.signature)]
         all.append(permit("Accessibility", f.hands, fix: "\(HandsPane.place()): switch TerpPilot on. Is it on already? Then that entry belongs to an older build: quit TerpPilot, open it again and press Allow in its Settings"))
         all.append(permit("Microphone allowed", f.mic, fix: "System Settings, Privacy & Security, Microphone: switch TerpPilot on. Until then you can type"))
-        all.append(Check("Microphone", f.microphone, fix: "macOS sees none. Plug one in, or a headset. Until then you can type", needed: false))
+        all.append(microphone(f))
         if f.pictures { all.append(permit("Pictures of windows", f.picture, fix: "System Settings, Privacy & Security, Screen & System Audio Recording: switch TerpPilot on, then quit it and open it again")) }
         for a in f.automation {
             let what = "Controlling \(a.app)"
@@ -56,14 +78,28 @@ public enum Doctor {
             }
         }
         if !f.speech { all.append(Check("Speech recognition", false, fix: "This Mac cannot turn speech into text by itself. You can still type")) }
-        else { all.append(Check("Speech recognition", f.model, seen: f.model ? "" : "its model is not here yet", fix: "Stay online and choose Talk in TerpPilot’s menu bar. macOS downloads the model automatically", needed: false)) }
+        else if !f.supportsLanguage { all.append(Check("Speech recognition", false, seen: "macOS cannot transcribe \(f.language.english) here", fix: "Choose another language in TerpPilot Settings under Talking, or type instead")) }
+        else { all.append(Check("Speech recognition", f.model, seen: f.model ? "\(f.language.english) model installed" : "\(f.language.english) model not installed yet", fix: "Stay online and choose Talk in TerpPilot’s menu bar. macOS downloads the model automatically", needed: false)) }
         all += brain(f)
         if let free = f.shortcut { all.append(Check("Shortcut", free, seen: f.shortcutName, fix: "Retry or choose a different shortcut in TerpPilot's Settings, under Talking")) }
         else { all.append(Check("Shortcut", false, seen: "\(f.shortcutName), not known from here whether it is free", fix: elsewhere, needed: false)) }
-        if f.speaks { all.append(Check("English voice", f.voice, fix: "System Settings, Accessibility, Spoken Content, System Voice: add an English one", needed: false)) }
+        if f.speaks { all.append(Check("\(f.language.english) voice", f.voice, fix: "In System Settings under Accessibility, Spoken Content, add a voice for \(f.language.english)", needed: false)) }
         if let b = f.free { all.append(Check("Disk space", b >= 2_000_000_000, seen: size(b), fix: "Empty the Trash or move something big away. System Settings, General, Storage shows what is big", needed: b < 300_000_000)) }
         all.append(Check("Its own folder", f.writable, fix: "Settings and history cannot be saved. In your Library, Application Support, select the folder TerpPilot, press ⌘I, and allow yourself to read and write"))
         return all
+    }
+
+    private static func microphone(_ f: Facts) -> Check {
+        let settings = "System Settings → Sound → Input"
+        guard f.microphone else { return Check("Microphone", false, seen: "no default input found", fix: "Connect a microphone or headset and choose it in \(settings). You can also type", needed: false) }
+        let source = f.input?.source ?? "default input"
+        if f.input?.muted == true {
+            return Check("Microphone", false, seen: "\(source) is muted", fix: "Unmute the microphone or choose another in \(settings)", needed: false)
+        }
+        if f.input?.gain == 0 {
+            return Check("Microphone", false, seen: "\(source) volume is zero", fix: "Raise Input volume in \(settings) or choose another microphone", needed: false)
+        }
+        return Check("Microphone", true, seen: "\(source) detected. Audio not tested. In \(settings), choose your microphone and watch Input level as you speak")
     }
 
     private static func permit(_ name: String, _ p: Permit, fix: String) -> Check {
@@ -120,6 +156,7 @@ public enum Doctor {
     }
     public static func verdict(_ all: [Check]) -> String {
         let n = all.filter(\.bad).count
+        if n == 0, all.contains(where: { $0.name == "Microphone" && !$0.ok }) { return "Check the microphone for voice input" }
         return n == 0 ? "All that it needs is here" : "Not right yet: \(n)"
     }
     public static func json(_ all: [Check]) -> String {
@@ -132,6 +169,7 @@ public enum Doctor {
         let bad = all.filter(\.bad), notes = all.filter { !$0.ok && !$0.needed }
         func one(_ c: Check) -> String { "\(c.name): \(c.fix.prefix(1).lowercased() + c.fix.dropFirst())." }
         if let first = bad.first { return bad.count == 1 ? "One thing is not right. " + one(first) : "\(bad.count) things are not right. The first is \(one(first)) Check everything in my Settings shows the rest." }
+        if let mic = notes.first(where: { $0.name == "Microphone" }) { return "For voice input, check the microphone. \(mic.fix)." }
         if let first = notes.first { return "Everything I need is here. " + (notes.count == 1 ? "One thing could be better. " : "\(notes.count) things could be better. ") + one(first) }
         return "I checked, and everything I need is here."
     }

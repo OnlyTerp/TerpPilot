@@ -26,6 +26,48 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
         let all = looked()
         #expect(all.allSatisfy { $0.ok && $0.fix.isEmpty }); #expect(Doctor.code(all) == 0); #expect(Doctor.spoken(all) == "I checked, and everything I need is here.")
     }
+    @Test func aDeviceIsNotAnAudioTest() throws {
+        let mic = "Microphone"
+        let muted = looked { $0.input = .init(way: .bluetooth, muted: true, gain: 0.7) }
+        let m = try #require(row(mic, muted))
+        #expect(!m.ok && m.seen.contains("Bluetooth") && m.fix.contains("Unmute"))
+        #expect(row("Microphone allowed", muted)?.ok == true)
+        #expect(row("Speech recognition", muted)?.ok == true)
+        #expect(Doctor.spoken(muted).contains("Unmute"))
+        #expect(Doctor.verdict(muted).contains("microphone"))
+        #expect(Doctor.code(muted) == 0)        // typing still works
+        let zero = looked { $0.input = .init(way: .usb, muted: nil, gain: 0) }
+        #expect(row(mic, zero)?.ok == false)
+        #expect(row(mic, zero)?.fix.contains("Input volume") == true)
+        let tiny = looked { $0.input = .init(way: .builtIn, muted: false, gain: 0.001) }
+        #expect(row(mic, tiny)?.ok == true)    // never round a positive setting down to zero
+        let unknown = looked { $0.input = .init(way: .made, muted: nil, gain: nil) }
+        let u = try #require(row(mic, unknown))
+        #expect(u.ok && u.seen.contains("virtual or aggregate") && u.seen.contains("Audio not tested"))
+        #expect(u.seen.contains("Input level"))
+        let denied = looked { $0.mic = .no }
+        #expect(row("Microphone allowed", denied)?.fix.contains("Privacy & Security") == true)
+        #expect(Doctor.spoken(denied).contains("Privacy & Security"))
+        #expect(row(mic, looked { $0.microphone = false })?.fix.contains("Connect") == true)
+    }
+    @Test func speechChecksTheSelectedLanguage() throws {
+        let english = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE")
+        let speech = "Speech recognition"
+        let missing = looked { $0.recognition(.de, available: true, locale: german, installed: [english]) }
+        let note = try #require(row(speech, missing))
+        #expect(!note.ok && !note.needed && note.seen.contains("German") && note.fix.contains("Talk"))
+        #expect(row("German voice", missing) != nil)
+        #expect(row("English voice", missing) == nil)
+        let ready = looked { $0.recognition(.de, available: true, locale: german, installed: [Locale(identifier: "de-DE")]) }
+        #expect(row(speech, ready)?.ok == true)
+        let unsupported = looked { $0.recognition(.de, available: true, locale: nil, installed: [english]) }
+        #expect(row(speech, unsupported)?.fix.contains("another language") == true)
+        let wrong = looked { $0.recognition(.de, available: true, locale: english, installed: [english]) }
+        #expect(row(speech, wrong)?.ok == false)
+        let unavailable = looked { $0.recognition(.de, available: false, locale: nil, installed: []) }
+        #expect(row(speech, unavailable)?.fix.contains("still type") == true)
+        #expect(row("Microphone", unavailable)?.ok == true)
+    }
     @Test func everyFaultHasAFix() {
         let all = looked { f in
             f.major = 15; f.silicon = false; f.place = "/Volumes/TerpPilot/TerpPilot.app"; f.readOnly = true; f.signature = .none; f.hands = .no; f.mic = .unasked; f.microphone = false; f.pictures = true; f.picture = .no
