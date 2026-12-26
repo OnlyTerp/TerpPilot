@@ -1355,7 +1355,9 @@ def no_server_presses_in_his_game():       # a Stream Deck that is connected can
 
 
 def only_he_goes_on_with_a_routine():      # what a page says can reach a model, and a model writes steps. Only what habits.py made of his own words carries its sign
-    import course, habits, outside, pc
+    import course, habits, notices, outside, pc
+    n = notices.Notices.__new__(notices.Notices); n.offered, n.told_at = ["one"], time.time()
+    if any(n.quick(x) for x in ("No, set it up", "Hey Terp, no, set it up", "Oh no, set up the first one")) or n.quick("Hey Terp, set it up")["act"] != "take": return False
     steps = ["open OBS", "write Sam that we are live", "open Twitch"]; h, asked_, did, yes = habits.Habits.__new__(habits.Habits), [], [], [False]
     h.state = dict(routines={"stream mode": dict(steps=list(steps))}, course=course.new("stream mode", steps)); h.running, h.sign, h.which, h.own, h.lately, h.lesson = set(), "a" * 16, None, False, ("", 0), Fake(begin=lambda name: did.append("lesson"), do=lambda edit: did.append("lesson"), state="")
     course.mark(h.state["course"], 0, "done"); course.stop(h.state["course"], 1, "failed", "it did not load"); h.host = Fake(said="go on with stream mode", addons={}, approve=lambda what, item="": asked_.append((what, item)) or yes[0])

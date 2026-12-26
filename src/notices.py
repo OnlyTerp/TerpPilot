@@ -337,8 +337,8 @@ class Notices:
             self.offered = []                   # after something else "the first one" is none of these
         if last and (undo.SAID.match(reflex.plain(goal)) or memory.NO.match(" ".join(words.clean(goal)))):
             with self.lock:                     # it was not what he wanted
-                if last in self.rows:
-                    self.rows.remove(last)
+                if self.rows and self.rows[-1] is last:         # two requests in the same minute can look alike
+                    self.rows.pop()
                     self.save()
             return
         plain = lambda s: s.get("do") in STEPS and (STEPS[s["do"]] is None or str(s.get("act")) in STEPS[s["do"]])
@@ -462,13 +462,15 @@ class Notices:
         if HERE.search(text):
             return None
         raw, text = " ".join(re.findall(r"[\w']+", text.lower().replace("\u2019", "'"))), reflex.plain(text)
-        no = raw.split()[:1] in (["no"], ["nope"], ["nah"])           # plain() drops it, and "no, set up the first one" must not set it up
+        no = {"no", "nope", "nah"}.intersection(raw.split())           # plain() drops it also after "Hey Terp", and a no must never set it up
         for act, rule in (("list", NOTICED), ("stop", STOP), ("clear", CLEAR), ("start", START)):
             if rule.fullmatch(text):
                 return Sure(do="notice", act=act)
         if self.offered and time.time() - self.told_at < FRESH:
+            if no and text.startswith("to ") and "no to " in raw:
+                text = "no " + text
             for act, rule in (("take", TAKE), ("no", LEAVE)):
-                if m := not (no and act == "take") and rule.fullmatch(raw if no else text):
+                if m := not (no and act == "take") and rule.fullmatch(text):
                     n = next((ORDER[x] for x in m.groups() if x), len(self.offered) == 1 and 1)         # "it" is only clear when there is one
                     if n and n <= len(self.offered):
                         return Sure(do="notice", act=act, id=self.offered[n - 1])

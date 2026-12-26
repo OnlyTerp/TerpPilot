@@ -72,6 +72,11 @@ def notes():
     r.yes = True; r.did("open the drafts", "Drafts"); s, _ = r.says("Forget everything you know about me"); check("yes empties it, with what it learned", not n.all() and not m.ways, (n.all(), m.ways)); r.back(); check("even that can be undone", n.all() == had, n.all())
     m.clicked(dict(t="memory", do="change", note=had[0], to="My sister is Ana")); check("changed in the panel", n.all()[0] == "My sister is Ana" and r.pushed[-1]["notes"][0] == "My sister is Ana", n.all())
     m.clicked(dict(t="memory", do="change", note="My sister is Ana", to="")); check("deleted in the panel", "Ana" not in str(n.all()) or had[0] not in n.all())
+    long = "My usual order is " + "two blue pens, " * 26; n.save([long + "a ruler", long + "a book", "I like tea"])
+    m.clicked(dict(do="change", note=long + "a ruler", to=long + "a map")); check("a long note changed in the panel, all the way to the end, and only that one", n.all() == [long + "a map", long + "a book", "I like tea"], n.all())
+    m.clicked(dict(do="change", note=long + "a map", to="")); check("forget just that line", n.all() == [long + "a book", "I like tea"], n.all())
+    n.save(["I like tea", "I like coffee"]); m.clicked(dict(do="change", note="I like coffee", to="I like tea")); check("a change to something he already told me leaves just one copy", n.all() == ["I like tea"], n.all())
+    n.save(["I like tea"]); r.known.clear(); m.clicked(dict(do="change", note="I like  tea", to="I like coffee")); check("he changed the spacing in the file meanwhile: leave it and do not say it changed", n.all() == ["I like tea"] and not r.known, (n.all(), r.known))
     n.save(["- a line he wrote himself"]); check("his own edits count", "a line he wrote himself" in n.all()[0])
     n.path.write_text("- My dog is Rex\n- I live in Bonn\n- " + "a long story " * 200 + "\n", "utf-8"); check("one_endless_line: a page pasted into the file as one line does not hide the other notes", n.fit() == ["My dog is Rex", "I live in Bonn"] and n.fit(room=20) == ["I live in Bonn"], n.fit())
     for raw in (b"\xef\xbb\xbf# Notes\r\n- My caf\xc3\xa9 is closed\r\n\r\nI own a boat\r\n", "- My café is closed\nI own a boat\n".encode("cp1252")): n.path.write_bytes(raw); check("from any editor, with or without the dash", n.all() == ["My café is closed", "I own a boat"], n.all())
@@ -83,6 +88,45 @@ def notes():
     try: r.l.host = None; r.l.serve(dict(do="forget", note=had[0], mark=len(m.changed) - 1), None)
     except pilot.Stop: pass
     r.l.host = r.host; check("a brain cannot name a change to take back", n.all() == had, n.all())
+
+
+def selection():
+    """A line is addressed by all its words. An old undo may not erase a later copy."""
+    r = Room("selection"); m, n = r.m, r.m.notes
+    a, b = "My dog is called Rex", "I like tea"
+    n.save([a, a, b])
+    for to in ("", "My dog is called Max"):
+        m.clicked(dict(do="change", note=a, to=to))
+        check("two identical lines: neither is changed", n.all() == [a, a, b] and not r.known, (n.all(), r.known))
+    n.save([a, a.upper(), b])
+    forget = lambda: r.says("Forget my dog", dict(do="forget", note=a.lower()))
+    check("voice: two spellings are ambiguous", refused(forget) and n.all() == [a, a.upper(), b], n.all())
+    m.clicked(dict(do="change", note=a.upper(), to=""))
+    check("the panel can name the exact spelling", n.all() == [a, b], n.all())
+    n.new[a] = 123.0
+    forget(); check("voice: one match even with other capitals", n.all() == [b], n.all())
+    r.back(); check("undo restores the note with its old date", n.all() == [b, a] and n.new[a] == 123.0, (n.all(), n.new))
+    n.new.pop(a)
+    forget(); r.back(); check("an undated note stays undated on undo", n.all() == [b, a] and a not in n.new, n.new)
+
+    for how in ("change", "forget all"):
+        n.save([b])
+        r.says("Remember that my dog is called Rex")
+        stamp = n.new[a]
+        m.clicked(dict(do=how, note=a, to="", what="notes", ids=[a]))
+        m.clicked(dict(do="add", to=a))
+        n.new[a] = stamp                        # a coarse clock can give both copies the same time
+        result = r.back()
+        check("undo leaves the copy he added after " + how, result and not result[0] and n.all() == [b, a], (result, n.all()))
+    n.save([b])
+    r.says("Remember that my dog is called Rex")
+    m.clicked(dict(do="change", note=b, to="I like coffee"))
+    result = r.back()
+    check("a change to another note does not prevent undo", result and result[0] and n.all() == ["I like coffee"], (result, n.all()))
+    n.save(["My birthday is May 3", "My birthday is on June 5", b])
+    before = n.all()
+    why = refused(lambda: r.says("Remember that my birthday is July 9", dict(do="remember", note="My birthday is July 9")))
+    check("two old birthdays: neither is chosen", why and n.all() == before, (why, n.all()))
 
 
 def one_goes():
@@ -98,6 +142,8 @@ def one_goes():
         r.yes = True; s, _ = r.says(t); check("  and yes erases it", n.all() == [x for x in had if x != had[w]] and r.m.told(s) == f"Forgot: {had[w]}", (n.all(), r.m.told(s))); r.back(); check("  and undo brings it back", sorted(n.all()) == sorted(had), n.all()); n.save(had)
     check("such a sentence may go on, so it waits for a longer pause", not r.host.shaped("Forget my dog"))
     r.yes = False; r.asked.clear(); r.l.spoken = "Don't forget my sister's name"; refused(lambda: r.m.serve(dict(do="remember", note="My sister's name is Ada"))); check("half a sentence is not kept in place of a planner's note: he sees that first", n.all() == had and "Ada" in str(r.asked), (n.all(), r.asked))
+    long = "My usual order is " + "two blue pens, " * 26; n.save([long + "a ruler", long + "a book"])
+    r.says("Forget the note about a ruler"); check("two long notes he wrote himself: only the one he named goes", n.all() == [long + "a book"], n.all())
 
 
 def as_he_talks():
@@ -111,6 +157,12 @@ def as_he_talks():
                        "Forget that my dog is called Max": None, "Don't forget my wife's birthday": None, "Forget all about my dog and open maps": None}.items():
         got = quick(said); check(f"forgotten by: {said}", got.get("notes", [got["note"]] if "note" in got else []) == ([] if want is None else [kept[i] for i in (want if isinstance(want, tuple) else (want,))]) and not got.get("all"), got)          # the words alone, or a card with the one note
     for a, b, same in (("My favourite colour is lime", "My favorite color is amber", 1), ("My email is a@example.com", "My e-mail is b@example.com", 1), ("My name is Rob", "My name's Robby", 1), ("Call me Rob", "Call me Robby", 1), ("Call me Rob", "Call me when the build is done", 0), ("Call me Rob", "Call me on my work number", 0),
+                       ("My birthday is May 3", "My birthday is on May 5", 1), ("My sister's birthday is on 3 May", "My sister's birthday is June 2", 1), ("My birthday is May 3", "My birthday is on the calendar", 0), ("My birthday is May 3", "My birthday is on Friday", 0),
+                       ("My birthday is on May 3", "My birthday is a holiday", 0), ("My birthday is a holiday", "My birthday is on May 3", 0), ("My birthday is on May 3", "My birthday is on May 5", 1), ("My birthday is on May 3", "My sister's birthday is on May 5", 0),
+                       ("My birthday is May 3", "My birthday is a holiday", 0), ("My birthday is a holiday", "My birthday is May 3", 0),
+                       ("His birthday is on May 3", "My birthday is on May 5", 0), ("Their birthday is May 3", "My birthday is May 5", 0), ("Our sister's birthday is May 3", "My sister's birthday is May 5", 0),
+                       ("My birthday is May 3", "My birthday is February 31", 0), ("My birthday is February 31", "My birthday is May 3", 0), ("My birthday is on February 29", "My birthday is May 3", 1),
+                       ("My birthday is May 3", "My birthday is on February 29 2023", 0), ("My birthday is on May 3", "My birthday is February 29 2024", 1),
                        ("My name is Rob", "My name is spelled with two Bs", 0), ("My dog's name is Rex", "My dog's name is on his collar", 0), ("My address is 1 Elm St", "My address is wrong on Amazon", 0), ("I work at Acme", "I work at Beta on Fridays", 0), ("I live in Leeds", "I live in Spain in the winter", 0), ("I live in Leeds", "I live in York now", 1)):
         n.save([a]); r.says(f"Remember that {b}", dict(do="remember", note=b)); check(f"{b!r} {'takes the place of' if same else 'leaves'} {a!r}", n.all() == ([b] if same else [a, b]), n.all())
     for a, b in {"I wake up at 7 am": "You wake up at 7 am.", "I am tall": "You are tall.", "I wasn't born here": "You weren't born here.", "Our house is blue": "Your house is blue.", "We live in the US": "You live in the US.", "Sam likes us": "Sam likes you."}.items(): check(f"said back: {a}", memory.turned(a) == b, memory.turned(a))
@@ -361,5 +413,5 @@ def on_a_page(real):
 
 
 if "page" in sys.argv or "claude" in sys.argv: on_a_page("claude" in sys.argv)
-else: [f() for f in (notes, one_goes, as_he_talks, every_way, only_his, small, ways, corrections, whole, broken_off)]
+else: [f() for f in (notes, selection, one_goes, as_he_talks, every_way, only_his, small, ways, corrections, whole, broken_off)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)
