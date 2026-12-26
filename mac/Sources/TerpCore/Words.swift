@@ -118,15 +118,15 @@ public enum Words {
     private static let objectInfinitiveAtEnd = Rule(#"\b(?:want|need|expect|ask|tell)(?: (?:you|me|him|her|us|them))?\s+to\W*$"#, .caseInsensitive)
     // A prohibition can be the request or a constraint on viewing. Never
     // promote the contents of a reminder, message or quotation to a command.
-    private static let viewAction = #"(?:please )?(?:open|view|preview|show(?: me)?) (?:(?:the|my|our|this|that) )?(?:draft|message|email|letter|note|document|report)"#
+    private static let viewAction = #"(?:please )?(?:open|view|preview|show(?: me)?) (?:(?:the|my|our|this|that) )?(?:(?:most recent|last|latest|newest|recent|previous|next|first|original|current|new|updated|revised|saved|unsent|unread|selected|open|final) ){0,2}(?:draft|message|email|letter|note|document|report)"#
     private static let joinGap = #"[\s,\p{Pd};:….]"#
     // Compare the same phrases as limitsViewing, allowing punctuation
     // supplied by speech recognition ("Please, open the draft and …").
     private static let spokenView = viewAction.replacingOccurrences(of: " ", with: joinGap + "+")
     private static let viewPrefix = #"(?:"# + spokenView + joinGap + #"+(?:(?:and|then|but)"# + joinGap + #"+)*)?"#
-    private static let polite = #"(?:please"# + joinGap + #"+)?"#
+    private static let optionalPlease = #"(?:please"# + joinGap + #"+)?"#
     private static let untilTold = Rule(
-        #"^"# + viewPrefix + polite + #"(?:don['’]?t|do not|never) "# +
+        #"^"# + viewPrefix + optionalPlease + #"(?:don['’]?t|do not|never) "# +
         #"(?:(?!(?:and|then|but|or)\b)[\w'’]+ )+until i (?:tell|ask) you to[ ,;:….!?]*$"#, .caseInsensitive)
     private static let whInfinitive = Rule(#"(?:(?:which|what|whose)(?:\s+\w+)?|(?:who|whom|where|when|why|how)(?:\s+not)?)\s+to\W*"#, .caseInsensitive)
     private static let refusesToEnd = Rule(#"\b(?:not|never|cannot|don['’]t|doesn['’]t|didn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|won['’]t|wouldn['’]t|can['’]t|couldn['’]t|shouldn['’]t|mustn['’]t|needn['’]t)\b[^.!?;:]*\b(?:want|wanted|need|needed|mean|meant|intend|intended|plan|planned|expect|expected|hope|hoped|like|liked|love|loved|have|has|had|going|supposed|able|ready|used|use|ought)\s+to\W*$"#, .caseInsensitive)
@@ -216,7 +216,7 @@ public enum Words {
     // “Open the draft and … don't send it” is one request. Only carry a
     // complete viewing request into a prohibition the action gate enforces.
     private static let viewing = Rule(viewAction + " and")
-    private static let limit = Rule(#"(?:and"# + joinGap + #"+)*"# + polite + #"(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?(?:[.,!…]|\.{3})?"#, .caseInsensitive)
+    private static let limit = Rule(#"(?:and"# + joinGap + #"+)*"# + optionalPlease + #"(?:don['’]?t|do not) (\w+) (?:it|this|that)(?: (?:yet|now|(?:until|before) ([\w'’ ]+)))?(?:[.,!…]|\.{3})?"#, .caseInsensitive)
     private static func limitsViewing(_ text: String, after first: String) -> Bool {
         guard viewing.full(first) != nil, let m = limit.full(text.flat), let verb = m[1],
               Gate.forbids(verb, text), !Gate.forbids(first, text) else { return false }
