@@ -138,6 +138,12 @@ class Turns(unittest.TestCase):
             named = f'Render 100 layers in "Draft Copy", then render 500 layers in "{name}"'
             self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", name))
             self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy"))
+        for label, title in (("Straße", "STRASSE"), ("Scene\nB", "Scene B"), ("Cafe\u0301", "Café")):
+            named = f"Render 100 layers in Draft, then render 500 layers in {label}"
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", title))
+            self.assertFalse(earns(named + f", then don't render 500 layers in {title}", "Rendered layer 150", "Rendered layer 151", title))
+        cancelled = """Render 500 layers in “Client’s Draft”, then don't render 500 layers in "Client's Draft"."""
+        self.assertFalse(earns(cancelled, "Rendered layer 150", "Rendered layer 151", "Client’s Draft"))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))

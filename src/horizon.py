@@ -383,6 +383,11 @@ def operation(verb):
     return r"\b(?:" + "|".join(forms) + r")\b"
 
 
+def batch_name(text):
+    """The same comparison for a named job, its cancellation and a window."""
+    return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).casefold().split())
+
+
 def requested_batch(goal, original, action, unit, title, reported):
     """The first matching job stays active until a correction or a different
     visible target. A source quantity is not itself a job."""
@@ -391,7 +396,7 @@ def requested_batch(goal, original, action, unit, title, reported):
     for amount in re.finditer(rf"{action}\s+{modifiers}({QUANTITY})\s+{unit}s?\b", goal, re.I):
         count = int(amount[1].replace(",", ""))
         before, after = goal[:amount.start()], goal[amount.end():]
-        where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", after, re.I)
+        where = re.match(r"\s+(?:in|on|for)\s+(.+?)(?=[,.;!?]|\s+(?:and|then|instead|if|unless|but|before|after)\b|$)", after, re.I | re.S)
         name = ""
         if where:
             # Only restore the target. Quoted instructions stay inert.
@@ -400,7 +405,7 @@ def requested_batch(goal, original, action, unit, title, reported):
             name = QUOTED.sub(lambda m: m[0][1:-1], name).strip()
         if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
             # A restriction on hidden layers does not cancel a numbered job.
-            jobs = [j for j in jobs if j[0] != count or name and name.casefold() != j[1].casefold()]
+            jobs = [j for j in jobs if j[0] != count or name and batch_name(name) != batch_name(j[1])]
             continue
         correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
         if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
@@ -412,14 +417,17 @@ def requested_batch(goal, original, action, unit, title, reported):
     # "Draft" within "Draft Copy" identifies only the longer name. When
     # two distinct names appear, use the reported total to break the tie.
     matches = []
+    heading = batch_name(title)
     for job in jobs:
-        if not job[1]:
+        name = job[1]
+        if not name:
             continue
-        pattern = r"\s+".join(map(re.escape, job[1].translate(PUNCTUATION).split()))
-        if hit := re.search(r"(?<!\w)" + pattern + r"(?!\w)", title.translate(PUNCTUATION), re.I):
-            # Prefer the original spelling over a looser match at the same place.
-            raw = title[hit.start():hit.end()]
-            precision = (raw == job[1], raw.casefold() == job[1].casefold(), hit[0].casefold() == job[1].translate(PUNCTUATION).casefold())
+        pattern = r"(?<!\w)" + re.escape(batch_name(name)) + r"(?!\w)"
+        if hit := re.search(pattern, heading):
+            # Raw offsets can change during case folding (for example Straße).
+            # Break ties on original spelling without slicing by folded offsets.
+            exact = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
+            precision = 2 if re.search(exact, title) else 1 if re.search(exact, title, re.I) else 0
             matches.append((hit.start(), hit.end(), precision, job))
     if matches:
         start, end, best, _ = max(matches, key=lambda m: (m[1] - m[0], m[2]))
