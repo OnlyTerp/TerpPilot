@@ -521,7 +521,8 @@ class Turns(unittest.TestCase):
             "repetition": (" until stalemate", "Draw by repetition", "fail"),
             "unknown draw": (" until stalemate", "Game drawn", "unverified"),
         }
-        accepted = ("play", "delayed", "route first", "lobby")
+        clocks = ("at 5+3", "at 5|3", "at a rapid time control", "at a ten minute time control")
+        accepted = ("play", "delayed", "route first", "lobby") + clocks
         pending = ("route first", "second route", "second origin")
         for case in accepted + tuple(endings) + ("second route", "second origin", "lobby redirect", "queued", "tab", "origin",
                                 "stale", "rematch", "repeat", "other game", "analysis"):
@@ -529,8 +530,8 @@ class Turns(unittest.TestCase):
                 w = Stage(True)
                 w.title = "Chess"
                 w.tabs = [dict(id=101, selected=True, label="Chess")]
-                lobby = case in ("lobby", "lobby redirect")
-                suffix = "" if lobby else " and take a turn whenever the opponent moves"
+                lobby = case in ("lobby", "lobby redirect") or case in clocks
+                suffix = " " + case if case in clocks else "" if lobby else " and take a turn whenever the opponent moves"
                 suffix, score, expected = endings.get(case, (suffix, "White won", "done"))
                 goal = "Play a new game of chess" + suffix
                 if lobby:
@@ -1131,6 +1132,9 @@ class Turns(unittest.TestCase):
         for task, missing in (("analyze the position at noon", "analysis"),
                               ("review the game after dinner", "analysis"),
                               ("report whether you win by checkmate or on time at my next break", "report"),
+                              ("do not report the result at noon", ""),
+                              ("don't tell me the result at noon", ""),
+                              ("never analyze the position at closing time", ""),
                               ("tell me the score within half an hour", "report"),
                               ("tell me the result", ""),
                               ("report the result", "")):
@@ -1153,6 +1157,29 @@ class Turns(unittest.TestCase):
         for speed in ("a rapid time control", "blitz time controls", "my usual pace", "a classical time control", "5+3", "a ten minute time control"):
             self.assertTrue(horizon.chess("Play chess at " + speed, None, []), speed)
             self.assertFalse(horizon.chess("Play chess at " + speed + ", but stop by noon", None, []), speed)
+
+    def test_real_deadlines_survive_clock_settings_and_reports(self):
+        for suffix in ("finish at closing time", "stop at my usual bedtime", "pause at the agreed time",
+                       "at 5+3, but stop at dinner", "at a rapid time control, but finish at closing time",
+                       "report the result at noon, but finish at closing time"):
+            self.assertFalse(horizon.chess("Play chess, " + suffix, None, []), suffix)
+        for suffix in ("at 5+3, then play again", "at 5+3 or start a rematch", "at 5+30pm"):
+            self.assertFalse(horizon.Match(Stage(True), "Play a new game of chess " + suffix).start, suffix)
+
+    def test_clocks_only_schedule_a_clear_request_for_a_result(self):
+        for rest in ("don't report the result at noon", "report the score within an hour",
+                     "report the result at my next break", "analyze the position at noon",
+                     "tell me the result at noon if you win", "if you win, tell me the result at noon",
+                     "report the result at noon and show me the score at midnight",
+                     "report the result at noon and when I return", "tell me who won at 13pm",
+                     "tell me who won at 0am", 'type "report the result at noon"'):
+            self.assertIsNone(horizon.FollowUp("Play chess, then " + rest).reminder("White won"), rest)
+        self.assertIsNone(horizon.FollowUp("Play chess, then report the score at noon").reminder("White won"))
+        self.assertIsNone(horizon.FollowUp("Play chess, then report who won at noon").reminder("Checkmate"))
+        self.assertIsNone(horizon.FollowUp("Play chess, then report the result at noon").reminder("Game over"))
+        for phrase, clock in (("at noon", "12:00"), ("at 3:45 pm", "15:45"), ("at midnight", "00:00")):
+            detail = horizon.FollowUp("Play chess, then tell me who won " + phrase)
+            self.assertEqual(detail.reminder("White won")[0]["at"], clock)
 
     def test_verified_result_outweighs_the_planner(self):
         for result, want in (("You lost", "fail"), ("Stalemate", "done")):
@@ -1467,6 +1494,128 @@ def session(w, plan):
     s.worker = threading.Thread(target=carry_out, daemon=True)
     s.worker.start()
     return s
+
+
+class ChessReminders(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime
+        self.now = datetime(2031, 3, 11, 11).timestamp()
+        clock = Fake(**vars(time))
+        clock.time = lambda: self.now
+        for module in (horizon, pilot, app, app.pc, app.when):
+            self.enterContext(patch.object(module, "time", clock))
+        self.step = {"at": "12:00", "on": "2031-03-11", "for": "Chess result: Stalemate"}
+        self.expected = app.when.row(self.step, self.now)
+
+    def test_only_the_approved_result_of_this_board_can_be_scheduled(self):
+        for case in ("yes", "no", "other game", "partial", "stop", "changed result", "too late", "write failed"):
+            with self.subTest(case=case), patch.object(self, "now", self.now):
+                w = Stage(True)
+                w.title = "Chess"
+                dispatched, asked, read, saved = [], [], [], []
+
+                def plan(text):
+                    if not w.did:
+                        return [{"do": "timer", "at": "12:00", "for": "Chess result: White won"}, *play(w)]
+                    return [dict(do="done", say="White won and I scheduled it!", expect=[dict(shows="Stalemate")])]
+
+                def click(row):
+                    w.did.append(row["label"])
+                    w.mark("Stalemate")
+
+                def reread():
+                    read.append(True)
+                    if case == "other game":
+                        w.url = "https://practice.invalid/another"
+                    if case == "changed result":
+                        w.mark("White won by checkmate")
+                    if case == "partial":
+                        w.partial = True
+                    if case == "stop":
+                        p.halted = True
+                    return w
+
+                def approve(what, chosen):
+                    asked.append((w.words, what.lower()))
+                    w.read = reread       # the cached view still shows the approved game
+                    if case == "too late":
+                        self.now = self.expected["at"]
+                    return case != "no"
+
+                def save(step, expected):
+                    saved.append((dict(step), dict(expected), bool(read)))
+                    return case != "write failed"
+
+                w.click = click
+                p, d = planner(w, plan)
+                p.services["timer"] = lambda step, page: dispatched.append(step)
+                p.approve, p.save_game_reminder = approve, save
+                got = p.run("Play chess, then tell me the result at noon", w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(dispatched, [])
+                self.assertEqual(w.did, ["Square " + PLAY[0]])
+                self.assertEqual(len(p.brain.prompts), 2)
+                self.assertEqual(len(asked), 1, got)
+                self.assertEqual(asked[0][0], "Stalemate")
+                for part in self.step.values():
+                    self.assertIn(part.lower(), asked[0][1])
+                self.assertNotIn("white won", asked[0][1])
+                self.assertEqual(saved, [(self.step, self.expected, True)] if case in ("yes", "write failed") else [])
+                said = got["say"].lower()
+                self.assertNotIn("white won", said)
+                if case == "yes":
+                    self.assertEqual(got["status"], "done", got)
+                    self.assertIn("reminder", said)
+                    self.assertNotRegex(said, r"stalemate|draw")
+                else:
+                    self.assertIn(got["status"], ("unproven", "stopped"), got)
+                    self.assertNotRegex(said, r"i (?:saved|scheduled|set)\b")
+
+    def session(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        s = app.Session.__new__(app.Session)
+        s.lane = threading.RLock()
+        s.terppilot = Fake(halted=False, gone=lambda: False, past=None)
+        folder = self.enterContext(TemporaryDirectory(dir=SCRATCH))
+        s.timers = app.pc.Timers(Path(folder) / "timers.json", self.fail, waits=True)
+        self.addCleanup(app.pc.k.CloseHandle, s.timers.poke)
+        self.addCleanup(s.timers.alarm.close)
+        self.addCleanup(s.timers.close)
+        return s
+
+    def test_saving_twice_leaves_one_active_persisted_result(self):
+        s = self.session()
+        for _ in range(2):
+            self.assertIs(s.save_game_reminder(self.step, self.expected), True)
+            self.assertEqual(s.timers.list, [self.expected])
+            self.assertEqual(json.loads(s.timers.path.read_bytes()), [self.expected])
+        self.assertFalse(s.timers.thread.is_alive())
+
+    def test_a_failed_write_leaves_the_previous_timers_alone(self):
+        s = self.session()
+        old = s.timers.set({"at": "11:30", "for": "Lunch"})
+        with patch.object(s.timers, "write", side_effect=app.pc.Trouble("disk full")) as write:
+            self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+            write.assert_called_once()
+        self.assertEqual(s.timers.list, [old])
+        self.assertEqual(json.loads(s.timers.path.read_bytes()), [old])
+
+    def test_neither_the_file_nor_the_active_list_alone_is_a_receipt(self):
+        s = self.session()
+        s.timers.changed = lambda: s.timers.list.clear()
+        self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+        self.assertEqual(json.loads(s.timers.path.read_bytes()), [self.expected])
+        s = self.session()
+        s.timers.list = [self.expected]
+        self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+
+    def test_a_changed_or_expired_appointment_is_not_replaced(self):
+        s = self.session()
+        self.assertIs(s.save_game_reminder(dict(self.step, at="12:30"), self.expected), False)
+        self.now = self.expected["at"]
+        self.assertIs(s.save_game_reminder(self.step, self.expected), False)
+        self.assertEqual(s.timers.list, [])
+        self.assertFalse(s.timers.path.exists())
 
 
 class SlowSessions(unittest.TestCase):
