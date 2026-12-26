@@ -109,6 +109,80 @@ private func trouble(_ job: () throws -> Void) -> String { do { try job(); retur
         }
     }
 
+    @Test func localizedChromeMenuIsPressedOnce() async {
+        let s = chrome(), d = Desk(s), (p, b) = pilot(d, [])
+        let path = ["Ablage", "Neuer Tab"]
+        s.menus = [path, ["Verlauf", "Neuer Tab"]]
+        s.commands = ["cmd+t": "Ablage/Neuer Tab"]
+        s.onRead = { s in
+            if !s.did.isEmpty {
+                s.rows[0].selected = false
+                s.rows.append(Row(id: 2, kind: .tab, label: "Neuer Tab", selected: true))
+            }
+        }
+        let result = await p.run("Open a new tab in Chrome")
+        #expect(result?.status == .done && b.asked.isEmpty && d.did.isEmpty)
+        #expect(s.chromePaths == [path] && s.did == ["Chrome New Tab"])
+    }
+
+    @Test(arguments: ["remapped", "unbound", "wrong modifiers", "duplicate", "submenu", "private window"])
+    func noLocalizedGuess(_ reason: String) async {
+        let s = chrome(), d = Desk(s), (p, b) = pilot(d, [])
+        let path = ["Ablage", "Neuer Tab"]
+        s.menus = [path]
+        s.commands = ["cmd+t": "Ablage/Neuer Tab"]
+        switch reason {
+        case "remapped": s.commands = ["cmd+t": "Verlauf/Neuer Tab"]
+        case "unbound": s.commands = [:]
+        case "wrong modifiers": s.commands = ["shift+cmd+t": "Ablage/Neuer Tab"]
+        case "duplicate": s.menus.append(path)
+        case "submenu": s.menus = [["Ablage", "Weitere", "Neuer Tab"]]
+        default: s.menus = [["Ablage", "Neues Inkognitofenster"]]; s.commands = ["cmd+t": "Ablage/Neues Inkognitofenster"]
+        }
+        let result = await p.run("Open a new tab in Chrome")
+        #expect(result?.status == .fail && b.asked.isEmpty && d.did.isEmpty && s.did.isEmpty)
+    }
+
+    @Test func localizedCommandMustStillHaveTheExactShortcut() {
+        let path = ["Ablage", "Neuer Tab"]
+        #expect(AXScreen.chromeTabShortcut(path, char: "T", modifiers: 0))
+        #expect(!AXScreen.chromeTabShortcut(path, char: "t", modifiers: nil))
+        #expect(!AXScreen.chromeTabShortcut(path, char: "n", modifiers: 0))
+        #expect(!AXScreen.chromeTabShortcut(path, char: nil, modifiers: nil))
+        for mods in [1, 2, 4, 8, 16] {
+            #expect(!AXScreen.chromeTabShortcut(path, char: "t", modifiers: mods))
+        }
+    }
+
+    @Test func onlyHomeCanReturnToTheSameChromeWindow() throws {
+        var front: Int32 = 11, selected = 42, activations = 0, presses = 0
+        func attempt(_ afterActivation: Int, _ afterLookup: Int32? = nil) throws {
+            try AXScreen.prepareChrome(10, window: 42, home: 11, front: { front }, selected: {
+                if let afterLookup { front = afterLookup }
+                return selected
+            }) {
+                activations += 1
+                front = 10; selected = afterActivation
+            }
+            try AXScreen.pressInChrome(10, window: 42, front: { front }, focused: { selected }) { presses += 1 }
+        }
+        front = 12
+        #expect(throws: Trouble.self) { try attempt(42) }
+        front = 11; selected = 43
+        #expect(throws: Trouble.self) { try attempt(42) }
+        selected = 42
+        #expect(throws: Trouble.self) { try attempt(42, 12) }
+        #expect(activations == 0 && presses == 0)
+        front = 11
+        #expect(throws: Trouble.self) { try attempt(43) }    // Chrome selected a different profile's window
+        #expect(activations == 1 && presses == 0)
+        front = 11; selected = 42
+        try attempt(42)
+        #expect(activations == 2 && presses == 1)
+        try attempt(42)                                     // already in front
+        #expect(activations == 2 && presses == 2)
+    }
+
     @Test func focusMustStayOnTheExactWindowUntilPress() throws {
         var presses = 0
         func attempt(_ app: Int32?, _ focus: Int?, _ after: Int32?) throws {

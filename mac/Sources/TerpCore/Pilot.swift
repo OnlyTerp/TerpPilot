@@ -609,14 +609,13 @@ public final class Pilot: @unchecked Sendable {
         try s.read()
         if s.partial { try s.readAll() }
         let before = Set(s.tabs.map(\.id))
-        let paths = s.menuCommands().filter { $0 == ["File", "New Tab"] }
-        guard !s.partial, !before.isEmpty, paths.count == 1, let path = paths.first,
+        guard !s.partial, !before.isEmpty, let path = AXScreen.chromeTabPath(s),
               Gate.risk(Step(["do": "menu", "path": path]), s, typed: nil) == nil else {
             throw Trouble("I could not verify Chrome's tab bar and New Tab command")
         }
         try check()
         guard front(), !s.isClosed else { throw Trouble("the Chrome window changed") }
-        try s.pressChromeNewTab()
+        try s.pressChromeNewTab(path)
         let end = Date().addingTimeInterval(1.6)
         repeat {
             try check()
