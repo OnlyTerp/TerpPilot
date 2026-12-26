@@ -71,7 +71,40 @@ H = Host(ROOT / "data"); H.data.mkdir(); S = H.addons["space"] = space.Space(H, 
 def ask(said): H.said_, H.terppilot.report = said, ""; step = H.quick(said, None); assert step and step["do"] == "space", (said, step); return S.serve(step, None), step
 def back(): d = H.terppilot.past.done[-1]; H.terppilot.past.drop(d); H.said_ = "undo that"; return d.back()
 
+def edited_twins():
+    from unittest.mock import patch
+    for n in (900, 200_000):
+        twins = space.Twins()
+        a, b = ROOT / f"copy-{n}.png", ROOT / f"keep-{n}.png"
+        for path in (a, b):
+            path.write_bytes(b"x" * n)
+            twins.mark(path, n > twins.ENDS)
+        times = {path: path.stat() for path in (a, b)}
+        if not twins.same(a, b):
+            return False
+        for changed in ((a,), (b,), (a, b)):
+            for path in changed:
+                with path.open("r+b") as f:
+                    f.seek(n // 2)
+                    f.write(b"y")
+                os.utime(path, ns=(times[path].st_atime_ns, times[path].st_mtime_ns))
+            if twins.same(a, b):
+                return False
+            for path in changed:
+                path.write_bytes(b"x" * n)
+                os.utime(path, ns=(times[path].st_atime_ns, times[path].st_mtime_ns))
+            if not twins.same(a, b):
+                return False
+        with patch.object(undo, "file_digest", side_effect=OSError("read failed")):
+            if twins.same(a, b):
+                return False
+        twins.halt = True
+        if twins.same(a, b):
+            return False
+    return True
+
 try:
+    check("even with the same size and dates, an edit to either copy or both keeps them out of the bin", edited_twins())
     # ---- his words -------------------------------------------------------------
     WORDS = {"My disk is full": dict(act="full"), "My C drive is almost full.": {"act": "full", "in": "c drive"}, "I'm running out of space": dict(act="full"), "what's eating my space?": dict(act="full"), "What is taking up all my disk space?": dict(act="full"),
              "what's taking up so much space in my downloads folder": {"act": "full", "in": "downloads"}, "what takes up the most space on my PC?": dict(act="full"), "what's eating my disk": dict(act="full"), "show me the biggest files in videos": {"act": "full", "in": "videos"}, "where did all my storage go?": dict(act="full"),

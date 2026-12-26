@@ -2138,30 +2138,40 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         into, some = [os.path.basename(os.path.dirname(b)) for _, b in moves], lambda n: f"{n} file{'s' * (n != 1)}"
         what = [f"move {some(len(moves))} into folders"] * bool(moves) + [f"put {len(out)} in the Recycle Bin"] * bool(out)
         plan = [tidy.counted(into)] * bool(moves) + [f"Recycle Bin {len(out)}, {listed(dict.fromkeys(x for _, x in out))}: " + listed(os.path.basename(p) for p, _ in out)] * bool(out)
-        before = {p: tidy.file_mark(p) for p, _ in out}
+        before = {p: tidy.file_mark(p) for p, _ in moves + out}
         if not self.host.approve(f"Tidy {folder.name}: {listed(what)}", "\n".join(plan)):
             raise Declined("the user said no, so nothing was moved")
+        def unchanged(a, b):
+            return before[a] is not None and not os.path.lexists(b) and before[a] == tidy.file_mark(a)
         end = time.perf_counter() + 3
         safe = [(p, why) for p, why in out if not self.halt and tidy.still_spare(p, why, before[p], end)]
         changed, out = len(out) - len(safe), safe
-        busy, made = 0, [str(folder / x) for x in dict.fromkeys(into) if not (folder / x).exists()]
+        # Leave stale moves out of the recovery plan, then check each again when its turn comes.
+        ready = [(a, b) for a, b in moves if not self.halt and unchanged(a, b)]
+        changed, moves = changed + len(moves) - len(ready), ready
+        busy, made = 0, [d for d in dict.fromkeys(os.path.dirname(b) for _, b in moves) if not os.path.exists(d)]
         with self.noting(step, f"tidied {folder.name}", made, [["move", a, b] for a, b in moves] + [["bin", p] for p, _ in out]) as did:
             for a, b in moves:
                 if self.halt:
                     break
                 try:
                     os.makedirs(os.path.dirname(b), exist_ok=True)
+                    if not unchanged(a, b):
+                        changed += 1
+                        continue
                     os.rename(a, b)             # the same disk, so only its address changes; Windows refuses when the name is taken by now
                     did.append(["move", a, b])
+                except FileExistsError:
+                    changed += 1
                 except OSError:
                     busy += 1
             busy += self.bin([p for p, _ in out], did, lambda: self.halt)
         self.files.dirty |= {str(folder), *(os.path.dirname(b) for _, b in moves)}
         if not did:
-            raise Trouble("nothing was moved: " + ("stopped" if self.halt else "the files are open, or changed since I looked" if changed else "the files are open in other programs"))
+            raise Trouble("nothing was moved: " + ("stopped" if self.halt else "the files or their destinations changed or could not be verified" if changed else "the files are open in other programs"))
         sorted_ = sum(x[0] == "move" for x in did)
         return ("Stopped: " if self.halt else "Done: ") + listed([f"{some(sorted_)} sorted"] * bool(sorted_) + [f"{some(len(did) - sorted_)} in the Recycle Bin"] * (len(did) > sorted_)) + \
-               (f". {some(busy).capitalize()} stayed, open in another program" if busy else "") + (f". {some(changed).capitalize()} stayed because I could not verify them again" if changed and not self.halt else "") + f". {kept}" * bool(kept) + ". Say undo to put everything back."
+               (f". {some(busy).capitalize()} stayed, open in another program" if busy else "") + (f". {some(changed).capitalize()} stayed because I could not verify the files or their destinations again" if changed and not self.halt else "") + f". {kept}" * bool(kept) + ". Say undo to put everything back."
 
     @staticmethod
     def bin(paths, did, stopped):
