@@ -15,7 +15,7 @@ from fake import FakeDesktop, FakeScreen, row  # noqa: E402
 from terp import guests  # noqa: E402
 from terp.__main__ import step as said_step  # noqa: E402
 from terp.app import Assistant  # noqa: E402
-from terp.core import Step, Trouble  # noqa: E402
+from terp.core import Outcome, Step, Trouble  # noqa: E402
 from terp.run import OFF, Desk  # noqa: E402
 from terp.services import LinuxServices  # noqa: E402
 from terp.wiring import Parts  # noqa: E402
@@ -148,6 +148,48 @@ def test_switching_it_off_locks_everybody_out(pc):
     assert pc.ask("look")["error"] == OFF
     pc.settings.set(agents=True)
     assert pc.ask("look")["ok"] and len(pc.questions) == 1                               # now it is asked
+
+
+def test_nonwait_active_goal_is_stopped_and_noted(pc, tmp_path):
+    pc.in_()
+    pc.yes = None
+    assert pc.ask("do", text="click delete order")["ok"]
+    assert until(lambda: pc.app.state()["phase"] == "holding")
+    pc.settings.set(agents=False)
+    assert until(lambda: not pc.app.state()["busy"] and not pc.desk.theirs)
+    at = next(tmp_path.rglob("agents.jsonl"))
+    assert until(lambda: at.read_text().count("\n") == 2)
+    trace = at.read_text()
+    assert [(x["asked"], x["status"]) for x in map(json.loads, trace.splitlines())][-1] == ("do", "stopped")
+    assert "delete order" not in trace.lower() and not pc.order.did
+
+
+def test_nonwait_queued_goal_is_cancelled_without_stopping_user(pc, monkeypatch):
+    pc.in_()
+    started, release = threading.Event(), threading.Event()
+    mine, notes = [], []
+    pilot = pc.app.parts.pilot
+
+    def run(goal, **kwargs):
+        assert goal == "my job"
+        started.set()
+        assert release.wait(5)
+        return Outcome("done", "Done")
+
+    monkeypatch.setattr(pilot, "run", run)
+    monkeypatch.setattr(guests, "note", lambda who, program, verb, o: notes.append((who, verb, o.status)))
+    pc.app.request("my job", done=mine.append)
+    try:
+        assert started.wait(3)
+        assert pc.ask("do", text="click save order")["ok"]
+        assert until(lambda: pc.app.state()["next"] == ["click save order"])
+        pc.settings.set(agents=False)
+        assert until(lambda: not pc.app.state()["next"] and notes)
+        assert notes == [("claude-code", "do", "stopped")] and not pc.desk.theirs
+        assert not pilot.halted
+    finally:
+        release.set()
+    assert until(lambda: mine) and mine[0].status == "done"
 
 
 # ---- look ----

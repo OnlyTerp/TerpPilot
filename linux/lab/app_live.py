@@ -97,9 +97,9 @@ def inside(pictures: Path) -> int:
         time.sleep(1)
         tried("a picture with the window", lambda: picture("window"))
         first = subprocess.Popen([*run, "do", "how many apples are there", "--json"], cwd=LINUX, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-        tried("a script has to be let in first", lambda: until(lambda: "Let it look" in status()["state"]["question"], 8))
+        from agents_live import by_hand, holding
+        tried("a script has to be let in first", lambda: holding("Let it look"))
         time.sleep(.7)
-        from agents_live import by_hand
         by_hand("yes")
         tried("and it is, once", lambda: first.wait(10) == 0)
         tried("a question", lambda: (o := outcome("how many apples are there"))["say"] == "There are three apples." and o)
@@ -111,13 +111,12 @@ def inside(pictures: Path) -> int:
         tried("undo", lambda: (o := outcome("undo that")) and (until(lambda: practice()["name"] == "" and practice()["country"] == "Germany", 2) and o or print("          ", o, practice())))
         # What needs a yes
         asking = subprocess.Popen([*run, "do", "click delete all", "--json"], cwd=LINUX, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL)
-        q = tried("deleting asks first", lambda: until(lambda: status()["state"]["phase"] == "holding" and status()["state"]["question"], 5))
+        tried("deleting asks first", lambda: holding(seconds=5))
         time.sleep(.6)
         tried("a picture of the question", lambda: picture("question"))
         tried("a script cannot say yes", lambda: terp("yes").returncode == 1 and status()["state"]["phase"] == "holding")
         tried("a yes as a request is none", lambda: "does not go this way" in terp("do", "yes").stderr and status()["state"]["phase"] == "holding")
-        if q:
-            tried("stop is a no", lambda: terp("stop").returncode == 0 and until(lambda: status()["state"]["phase"] == "asleep", 4))
+        tried("stop is a no", lambda: terp("stop").returncode == 0 and until(lambda: status()["state"]["phase"] == "asleep", 4))
         said = asking.communicate(timeout=20)[0]
         tried("nothing was deleted", lambda: "deleted" not in practice()["log"] and json.loads(said)["outcome"]["status"])
         # Stop while it works
