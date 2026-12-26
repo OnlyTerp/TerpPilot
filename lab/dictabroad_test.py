@@ -1,0 +1,59 @@
+"""Dictation in the other five languages: none of the English rules may touch it. Keep the punctuation of a complete sentence before a spoken line break. A comma that separates the words from the break command belongs to the command.
+
+    python lab/dictabroad_test.py
+"""
+from here import LAB, ROOT
+import sys
+from types import SimpleNamespace as Fake
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import dictate, outline, styles, tongue
+bad, n = [], 0
+
+
+def check(name, got, want=True):
+    global n
+    n += 1; ok = got == want
+    if not ok: bad.append(name); print("FAIL ", name, "\n        got ", repr(got), "\n        want", repr(want), flush=True)
+
+
+WRITTEN = dict(        # what was heard -> what is written, or nothing where it stays as it was heard
+    de={"Um um die Ecke.": None, "Die die das sagen, haben recht.": None, "Um drei Uhr, nein, um vier.": None, "Das kostet 5 Euro, sorry, 6 Euro.": None, "Am Freitag, no, Samstag.": None, "Ich habe zwanzig Leute, well, dreißig.": None,
+        "Wir treffen uns am 3. Mai um 15 Uhr.": None, "Punkt Komma Fragezeichen": None, "Der all caps Modus": None, "Hashtag eins at sign test": None, "quote das unquote ist englisch": None, "Das Meeting ist at at the office.": None,
+        "Neue Zeile das ist gut.": "Das ist gut.", "Das ist gut. Neuer Absatz. und weiter": "Das ist gut.\n\nUnd weiter", "Das ist gut, Neuer Absatz. und weiter": "Das ist gut\n\nUnd weiter", "First item Milch, next item Eier": None, "Number one Milch, number two Eier": None, "Bullet point Milch": None, "Heading Einkauf": None,
+        "Das war gut. Scratch that. Weiter.": None, "twenty five dollars": None, "test at example dot com": None, "Ist das wahr? ja klar.": None, "P.S. Das war es.": None},
+    es={"El lunes, no, el martes.": None, "No, no, no quiero.": None, "A a la casa.": None, "Hola Ana, nueva línea ¿qué tal?": "Hola Ana\n¿qué tal?", "Espera... no sé.": None, "Vamos a las 3. nueva línea luego a casa": "Vamos a las 3.\nLuego a casa", "Vamos a las 3, nueva línea luego a casa": "Vamos a las 3\nLuego a casa",
+        "Dr. García viene. Mañana no.": None, "Son las 3, no, las 4.": None, "No. 5 es mejor.": None, "Bullet point leche": None, "coma punto": None},
+    fr={"Um, je ne sais pas.": None, "Lundi, non, mardi.": None, "Nous nous voyons à 9 h 30.": None, "Six personnes, no, seven.": None, "On on y va.": None, "Il est 5 h. nouvelle ligne bonjour": "Il est 5 h.\nBonjour", "Il est 5 h, nouvelle ligne bonjour": "Il est 5 h\nBonjour", "Slash dot com": None, "C'est... bon.": None},
+    pt={"Um um dia.": None, "Às 3, não, às 4.": None, "A a casa.": None, "Oi. nova linha tudo bem": "Oi.\nTudo bem", "Oi, nova linha tudo bem": "Oi\nTudo bem", "O Sr. Silva veio. Foi bom.": None, "Os os meninos, sorry, meninas.": None},
+    it={"I i ragazzi.": None, "Lunedì, no, martedì.": None, "Ciao. nuova riga tutto bene": "Ciao.\nTutto bene", "Ciao, nuova riga tutto bene": "Ciao\nTutto bene", "Costa 5 euro, I mean 6 euro.": None, "Uh oh no no.": None, "A a casa mia.": None})
+FIRST = {"Neue Zeile das ist gut.": "\nDas ist gut."}          # at the very beginning the new line stays one, also when it is read again: 0.4 lost it then
+CUT = dict(de={"Das ist gut. Das nicht.": "Das ist gut.", "Ich war bei Dr. Meier.": "Ich war bei Dr.", "Warte... nein.": "Warte...", "Eins\nzwei": "Eins\n"}, fr={"C'est... bon.": "C'est..."}, it={"Uno. Due? Tre!": "Uno. Due?"})
+FIT = [("de", "Wir kommen am ", "3. Mai um 15 Uhr.", "3. Mai um 15 Uhr."), ("de", "Wir kommen am", "3. Mai um 15 Uhr.", " 3. Mai um 15 Uhr."), ("de", "", "1. Milch\n2. Eier.", "1. Milch\n2. Eier."), ("de", "", "3. Mai.", "3. Mai."),
+       ("de", "Das ist ", "Quatsch.", "Quatsch."), ("es", "Hola.", "¿Qué tal?", " ¿Qué tal?"), ("fr", "", "Bonjour Paul.", "Bonjour Paul."), ("it", "Sono le 3.", "Andiamo.", " Andiamo."), ("pt", "Eu moro na ", "Rua 12. É longe.", "Rua 12. É longe.")]
+
+
+def fit(had, text, many=True):
+    b = dictate.Box.__new__(dictate.Box)
+    b.window, b.brain, b.hwnd, b.row, b.reads, b.at_once, b.page, b.many = Fake(at=dict(window_id=1), app="pad", url="", title=""), None, None, {}, True, False, True, many
+    b.typed, b.whole, b.fresh, b.style, b.had, b.sort, b.before, b.beside = "", "", True, "plain", {}, "", lambda k: had[-k:], lambda k=200: (had, None)
+    return b.fit(text)
+
+
+was = tongue.code
+try:
+    for tongue.code, said in WRITTEN.items():
+        for heard, right in said.items():
+            right = right or heard; right = FIRST.get(heard, right); got = dictate.written(heard)
+            check(f"{tongue.code}: {heard}", got, right)
+            check(f"{tongue.code}, read again: {heard}", dictate.written(got), right)
+        d = dictate.Dictation(Fake(desktop=Fake(front=None))); every = [right or heard for heard, right in said.items() if heard not in FIRST] * 3            # one after the other, until the beginning is out of reach
+        for i, x in enumerate(every): d.old = d.all(x); check(f"{tongue.code}, {i + 1} sentences", d.old, " ".join(every[:i + 1]))
+    for tongue.code, said in CUT.items():
+        for text, right in said.items(): check(f"{tongue.code}, without the last: {text}", dictate.cut_last(text), right)
+    for tongue.code, had, text, right in FIT: check(f"{tongue.code}, in a box: {had}|{text}", fit(had, text), right)
+    tongue.code = "de"; check("a box of one line", fit("", "1. Milch 2. Eier", False), "1. Milch 2. Eier"); check("and the clipboard", outline.plain("1. Milch\n2. Eier."), "1. Milch\n2. Eier.")
+    check("a mail", styles.shape("Hallo Tom, danke für den Anruf. Mit freundlichen Grüßen, Anna.", "mail"), "Hallo Tom,\n\ndanke für den Anruf.\n\nMit freundlichen Grüßen\nAnna")
+finally: tongue.code = was
+check("no rule broke on the way", dictate.slips, set())
+print(f"{n - len(bad)} of {n}" + ("   FAILED" if bad else ""))
+sys.exit(bool(bad))

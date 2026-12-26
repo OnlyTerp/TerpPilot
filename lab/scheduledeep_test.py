@@ -108,7 +108,7 @@ BOX = tempfile.TemporaryDirectory(prefix="scheduledeep-"); BOXES = iter(range(99
 def plan(now, *rows, file=True):
     """The habits with these schedules at this moment, without their thread. ran: (request, for when, at what time)."""
     clock.now = now; h = habits.Habits.__new__(habits.Habits); h.host, h.path = Host(), Path(BOX.name) / str(next(BOXES)) / "habits.json"
-    h.state = dict(routines={}, watchers=[], schedules=[dict(x, id=n) for n, x in enumerate(rows, 1)], missed=[], late=[], course={}, next=len(rows) + 1)
+    h.state = dict(routines={}, course={}, watchers=[], schedules=[dict(x, id=n) for n, x in enumerate(rows, 1)], missed=[], late=[], next=len(rows) + 1)
     h.lock, h.clock, h.names, h.live, h.going, h.slow, h.timers, h.woken, h.starter = threading.RLock(), threading.Lock(), {}, {}, {}, set(), None, None, Starter()
     h.unread = False; h.since = h.seen = now; h.dark, h.zone, h.wake, h.rung, h.bell, h.touched, h.returned = (0, 0), late.zone(), None, None, None, False, {}
     h.ran, h.behind = [], []; h.show = lambda: None; h.hand_in = lambda ask, window, x, at: (h.ran.append((ask, at, clock.now)), h.going.clear())
@@ -179,10 +179,12 @@ def asked():
     many("what he asks for: its first time, its days, and the words for it", good(), 17)
 
     def bad():
-        for step in (dict(at="24:00"), dict(at="9"), dict(at="09:60"), dict(at="-1:00"), dict(at=""), dict(at="09:00:00"), dict(at="9 Uhr"), {}, dict(at="09:00", days="now and then"), dict(at="09:00", days=["x"]), dict(at="09:00", on="2027-02-29"), dict(at="09:00", on="2027-04-31"), dict(at="09:00", on="soon"),
+        for step in (dict(at="24:00"), dict(at="9"), dict(at="09:60"), dict(at="-1:00"), dict(at=""), dict(at="09:00:01"), dict(at="9 Uhr"), {}, dict(at="09:00", days="now and then"), dict(at="09:00", days=["x"]), dict(at="09:00", on="2027-02-29"), dict(at="09:00", on="2027-04-31"), dict(at="09:00", on="soon"),
                      dict(at="09:00", on="2027-13-01"), dict(at="09:00", on="2026-12-25"), dict(at="23:59", on="2026-12-24"), {"in": 0}, {"in": -5}, {"in": 86401}, dict(every=.5), dict(every=-1), dict(every=86401), dict(every="nan"), {"in": "nan"}, {"in": "inf"}):
             h = plan(now); why = refused(lambda: do(h, **step)); yield step, why and not h.state["schedules"], (why, h.state["schedules"])
     many("no such time, no such date, over already, too often or too far: said, and nothing is planned", bad(), 25)
+    h, x, note = one(now, at="09:00:00")
+    ok("zero seconds are the same minute, even when it is tomorrow", x["at"] == "09:00" and x["next"] == T(2026, 12, 26, 9) and note == "Scheduled tomorrow at 9:00 AM, while this app is open.", (x, note))
     h = plan(now); do(h, at="09:00", days="daily"); again = refused(lambda: do(h, at="9:00", days=["sun", "mon", "tue", "wed", "thu", "fri", "sat"])); do(h, at="09:01", days="daily"); do(h, at="09:00", days="weekdays")
     ok("the same one twice is refused, another minute or other days are not", again and len(h.state["schedules"]) == 3, (again, h.state)); ok("  each has a number of its own", len({x["id"] for x in h.state["schedules"]}) == 3)
     h = plan(now); h.host.said = "what a nice day"; ok("he did not ask for it: nothing is planned", refused(lambda: do(h, at="10:00")) and not h.state["schedules"])

@@ -20,7 +20,7 @@ import slips
 import tidy
 import undo
 from pilot import No
-from pc import Trouble
+from pc import Trouble, barred, patient
 from pdfink import Tight
 from pdfpage import SIGN, Closed, Form, flat
 from system import listed
@@ -397,15 +397,15 @@ class Pdfform:
                     f.write(raw)
                 try:
                     if ours:
-                        os.replace(temp, path)
+                        patient(lambda: os.replace(temp, path), .5)
                 except PermissionError:         # the program that shows it holds it open
                     ours = False
                 if not ours:
                     dest = tidy.free(os.path.join(folder, f"{copy.stem} (filled).pdf"))
-                    os.rename(temp, dest)       # it fails when somebody took the name in between, and never replaces anything
+                    patient(lambda: os.rename(temp, dest))       # it fails when somebody took the name in between, and never replaces anything
                 break
             except OSError as e:
-                why = e.strerror
+                why = barred(e, temp) or e.strerror
             finally:
                 if os.path.exists(temp):
                     os.remove(temp)

@@ -245,6 +245,8 @@ def test_routines():
     ok("a blank is filled", host.did == ["search Google for quantum computing", "open YouTube"], (q, host.did, host.logs[-1:]))
     ok("no blank given: the brain decides", h.quick("research mode") is None and "what for" in refused(lambda: ask(h, "research mode", act="run", name="research mode")))
     ok("cannot start itself", refused(lambda: ask(h, "create a routine loop mode that does start loop mode", act="routine", name="loop mode", steps=["start loop mode"])))
+    for name in "silent mode", "quiet mode", "be silent":        # his voice switch hears these first, so the routine would never start
+        why = refused(lambda: ask(h, f"when I say {name}, open Discord and set the volume to 10", act="routine", name=name, steps=["open Discord", "volume 10"])); ok(f"{name}: that name is taken, and he is told by what", why and "switches my voice" in str(why) and name not in h.names, why)
     for t in ("open Discord", "open Discord", "volume 30"): h.noted(t, dict(status="done"))
     h.noted("what time is it", dict(status="answer"))
     said = ask(h, "remember what I just did as chill mode", act="keep", name="chill mode"); ok("remember what I just did", h.steps("chill mode") == ["open Discord", "volume 30"], said)

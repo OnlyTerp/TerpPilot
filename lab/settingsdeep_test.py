@@ -151,7 +151,7 @@ def the_values():
     for (table, field), choices in parts.CHOICES.items():
         for word in ("", "nonsense", choices[0].upper(), choices[0] + " ", *choices):
             rest = 'model = "m"\naddress = "http://127.0.0.1:1/v1"\n'
-            got = read(f'[{table}]\n{field} = "{word}"\n{rest}')
+            got = read(f'[{table}]\n{field} = "{word}"\n{rest}' + 'use = "api"\n' * (table in ("spare", "helper") and field != "use"))
             if (word in choices) != isinstance(got, dict) or word not in choices and not all(x in str(got) for x in (field, table, *choices)):
                 odd.append((table, field, word, got))
     check("where there is a choice: each one is taken as written, anything else is told what there is", not odd, odd[:2])
@@ -320,7 +320,9 @@ def switches():
     class Writes:                               # stands in for the dictation, and only takes what it is started with
         on, sound = False, None
         def __init__(self, s): pass
-        def start(self, key, kept, *_): looked.append(kept)
+        def start(self, key, kept, *_, first):
+            check("  and starting dictation by key adds no words", first == "", first)
+            looked.append(kept)
     was, dictate.Dictation = dictate.Dictation, Writes; looked.clear()
     try:
         app.Session.dictate(Fake(data=look, kept_settings=lambda: app.Session.kept_settings(Fake(data=look)), mode="", dictation=Writes(0), before_it="", ears=None, set_mode=lambda *a, **k: None, log=lambda *a, **k: None), key=True)

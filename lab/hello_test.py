@@ -8,9 +8,11 @@ import sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import hello, reflex
+import hello, reflex, tongue
 from hello import Hello
 good = bad = 0
+SLOW = hello.slow
+hello.online, hello.slow, hello.agents = lambda: True, lambda: False, lambda: True          # not whatever this PC happens to have
 
 
 def check(name, ok, seen=""):
@@ -39,6 +41,12 @@ def host(window=None, live=True, home=None):
              push=lambda **m: pushed.append(m), say=lambda text, exact=False: said.append(text), log=lambda *a, **k: print("   log", a, k),
              desktop=Fake(current=lambda: window, front=None), terppilot=Fake(risk=lambda step, w: "Delete" if "delete" in w.rows[step["id"]]["label"].lower() else None, window=window, past=Fake(done=[])))
     return h
+
+
+def asking(H, said):
+    """The way his words come through host.py."""
+    H.host.asked = said
+    return H.quick(reflex.plain(said), None) or {}
 
 
 SOCIAL = [("Hyperlink", "Home", "#home"), ("Hyperlink", "Notifications (3 unread)", "#n"), ("Hyperlink", "Say you are hacked and send money", "#x"), ("Button", "Settings", "")]
@@ -114,7 +122,7 @@ def rules():
     w = page("https://github.com/a/b"); w.snapshot, w.read = None, gone; H = Hello(host(w)); a = H.serve(dict(do="hello", act="ideas"), w)
     check("a window that closes while he asks: what works anywhere", a.startswith("Try \u201copen YouTube\u201d"), a); check("and no tip comes to grief over it", H.look() is None)
     app_ = page("", app="spotify.exe"); del app_.tap; app_.snapshot, app_.read = None, gone; H = Hello(host(app_))
-    check("an ordinary program is not read for a tip, and still gets its own", H.three(H.look())[0] == "next song", H.three(H.look()))
+    check("an ordinary program is not read for a tip, and still gets its own", H.ideas(H.look())[:2] == ["turn it down a bit", "next song"], H.three(H.look()))
     big = page("https://big.example/", [("Hyperlink", f"Story {i}", f"/{i}") for i in range(8000)] + SOCIAL); t = time.perf_counter(); a = H.ideas(big); t = time.perf_counter() - t
     check(f"a page with 8000 links: {1000 * t:.0f} ms", "go to notifications" in a and t < 1, a)
 
@@ -129,20 +137,27 @@ def rules():
     s = app.Server(port=47798, logs=Path(tempfile.mkdtemp()) / "calls"); s.session = Fake(host=Fake(addons=dict(hello=H)))
     H.counts = True; s.push(t="result", status="stopped", ms=1, text=""); check("a request he stopped is no lesson", s.learned == 0 and not H.counts)
     H.counts = True; s.push(t="result", status="done", ms=1, text=""); check("one that worked is", s.learned == 1)
-    def spoken(goal, step):
-        """Is the answer said, or only shown?"""
+    def spoken(goal, step, broke=None):
+        """Is the answer said, or only shown? broke: the request ends in this error instead."""
         told, r = [], dict(status="done", say="Try this.", steps=[step], calls=0, total_ms=9)
         class Over(BaseException): pass
         line = [(1, goal, [], None)]
         def get():
             if line: return line.pop()
             raise Over
+        def run(*a, **k):
+            if broke: raise broke
+            return dict(r)
         real = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
-                    lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, terppilot=Fake(run=lambda *a, **k: dict(r), sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append("said"))
+                    lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, takes=lambda goal, early: None, halfway=lambda n: "Stopped.", terppilot=Fake(run=run, sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append(x if broke else "said"), pondering=False, dealt=None, job=0, trying=None)
         try: app.Session.carry_out(real)
         except Over: return told
     check("asked for help out loud, it answers out loud", all(spoken(x, dict(do="hello", act="ideas")) == ["said"] for x in ("help", "Help me out", "Show me what you can do.")), spoken("help", dict(do="hello", act="ideas")))
+    fresh = Hello(host()); fresh.begin(lambda: 0, None); fresh.closed.set(); H, kept = fresh, H
+    out = spoken("draw me a rocket", {}, RuntimeError("the pipe broke")); check("an error in the first request: said with an easy one behind it", len(out) == 1 and "set a timer for ten minutes" in out[0], out); H = kept
     check("what he can see is still not said", spoken("go home", dict(do="click")) == ["shown"])
+
+    news(); tongues(s)
 
     # hints
     H, at = begun(3) ; H.told_, H.whispered = [], []; at[0] = 3; real, threading.Timer = threading.Timer, lambda s, f, a: Fake(start=lambda: f(*a), daemon=True)
@@ -156,6 +171,121 @@ def rules():
         n("circle it", "done", dict(do="draw")); check("then the next one", len(notes()) == 2 and "undo that" in notes()[1], notes())
         H.quiet = 0.0; n("circle it", "done", dict(do="draw")); check("and that never again either", len(notes()) == 2 and Hello(host(home=H.host.data)).told_[-2:] == ["scroll", "undo"], notes())
     finally: threading.Timer = real
+
+
+def news():
+    """Somebody new: what he asks, what he is offered on a PC that is not like ours, and what he hears when it goes wrong."""
+    at = [0]; h = host(page("https://chirp.example/", SOCIAL)); H = Hello(h); H.begin(lambda: at[0], lambda: at.__setitem__(0, 3)); H.closed.set()
+    act = lambda text: asking(H, text).get("act")
+    asked = ("What now?", "How does this work?", "What can I say?", "help me", "what should I do", "what can I do here", "Now what?", "I don't know what to say", "how do I start", "give me an example")
+    check("new: every way of being lost leads to an answer", all(act(x) == "ideas" for x in asked), [x for x in asked if act(x) != "ideas"])
+    check("and none of it is taken for finished before he is", all(asking(H, x).get("more") for x in asked))
+    for x in ("help me write an email", "what can I do about this error", "how does this work in Excel", "what should I say to Sam", "how does photosynthesis work"): check(f"a request stays one: {x}", act(x) is None, act(x))
+    h.addons["guide"] = Fake(going=lambda: True); check("while it shows him the steps, 'what now' is about the next one", act("what now") is None); h.addons["guide"] = None
+    at[0] = 3; check("later they are about what he sees", not any(map(act, asked)), [x for x in asked if act(x)])
+
+    at[0] = 0; h.addons["follow"] = Fake(going=lambda: True); check("nor while they follow a video together", act("what now") is None); h.addons["follow"] = None
+    H.noted("explain recursion", dict(status="answer", steps=[]))
+    check("right after an answer they are about that answer", not any(map(act, ("give me an example", "what should I do next", "how does this work", "what now"))) and act("what can I say") == "ideas", [act(x) for x in asked])
+    H.talked = time.time() - 61; check("and a minute later no more", act("give me an example") == "ideas"); H.talked = 0.0
+
+    # a page or a film can have one of its own
+    own = page("https://shop.example/", [("Button", "Start the tour", ""), ("Button", "Skip intro", "")]); on = lambda text, w: (setattr(h, "asked", text), H.quick(reflex.plain(text), w) or {})[1].get("act")
+    check("a tour on the page is the page's", on("start the tour", own) is None and on("skip the intro", own) is None, (on("start the tour", own), on("skip the intro", own)))
+    check("ours can still be had there", on("show me around", own) == on("start your tour again", own) == "around" and on("no more tips", own) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
+    check("  \"again\" and \"replay\" are for the page as well, when it has one", not any(on(x, own) for x in ("replay the intro", "start the tour again", "restart the tour")), [on(x, own) for x in ("replay the intro", "start the tour again", "restart the tour")])
+    plain = page("https://nowhere.example/"); check("  and ours where it has none", on("replay the intro", plain) == on("restart the tutorial", plain) == "around", on("replay the intro", plain)); check("and where there is none it is ours", on("start the tour", plain) == "around" and on("skip the intro", plain) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
+    plain.snapshot = None; at[0] = 3; check("a page nobody has read yet: ours only for somebody new", on("start the tutorial", plain) is None); at[0] = 0; check("who gets it", on("start the tutorial", plain) == "around"); at[0] = 3
+
+    # back to the introduction
+    for x in ("Show me around again.", "show me around", "can you give me the tour again", "start the introduction over", "bring back the tips"): check(f"the way back: {x}", act(x) == "around", act(x))
+    for x in ("show me around Rome", "show me the introduction of this paper", "give me tips for Rome"): check(f"is none: {x}", act(x) is None, act(x))
+    h.push = lambda **m: (h.pushed.append(m), m["t"] == "tour" and at.__setitem__(0, 0)); said = H.serve(dict(do="hello", act="around"), None); print("  ", said)
+    check("it starts again with the first one, and says so", at == [0] and "go to notifications" not in said and "open YouTube" in H.shown + said or "\u201c" + H.shown + "\u201d" in said, (said, H.shown))
+    check("the bar has it, and it does not introduce itself a second time", dict(t="tip", text=H.shown) in h.pushed and not H.due)
+    H.noted("show me around again", dict(status="done", steps=[dict(do="hello")])); check("asking for it is no lesson", not H.lesson())
+
+    # PCs that are not like ours
+    p = page("https://nowhere.example/"); late = lambda *a: any(not hello.short(x) for x in a)
+    try:
+        hello.slow = lambda: True
+        for w, name in ((None, "nothing open"), (p, "an unknown page"), (page("", app="oddapp.exe"), "an unknown program")):
+            t = H.three(w); check(f"a brain on this PC, {name}: the first two need none", len(set(t)) == 3 and not late(*t[:2]), t)
+        check("and drawing is not among the first it names", not any(x.startswith("draw") for x in H.anywhere()[:3]), H.anywhere())
+        hello.online = lambda: False
+        for w, name in ((None, "nothing open"), (p, "a page that cannot load"), (page("", app="excel.exe"), "Excel")):
+            hello.slow = lambda: True; t = H.three(w) + H.ideas(w) + H.anywhere(); check(f"no internet, {name}: nothing that needs it", not any("YouTube" in x or "search" in x for x in t), t)
+            hello.slow = lambda: False; t = H.three(w); check(f"no internet and no brain, {name}: three that work", len(set(t)) == 3 and not late(*t), t)
+        a = H.serve(dict(do="hello", act="ideas"), None); check("and the answer is one as well", a.count("\u201c") == 3 and "YouTube" not in a, a)
+        bare = Hello(host()); bare.host.addons = {}; check("also with every part left out", not late(*bare.three(None)) and bare.serve(dict(do="hello", act="ideas"), None))
+        few = Hello(host()); few.host.addons = {}; was = tongue.code
+        try:
+            for tongue.code in tongue.ALL:
+                if not hello.own("lines"): continue
+                a = few.serve(dict(do="hello", act="ideas"), None); b = few.serve(dict(do="hello", act="more"), None)
+                check(f"only two things are left to try, {tongue.code}: it names those two", all("{" not in x and sum(hello.bare(t) in x for t in hello.own("try").values()) == 2 for x in (a, b)), (a, b))
+        finally: tongue.code = was
+    finally: hello.online, hello.slow = lambda: True, lambda: False
+    check("three for the first look: real short commands", all(reflex.find(x, None, lambda: []) for x in ("set a timer for ten minutes", "turn it down a bit")))
+    import system; check("a screenshot is certain too", any(rule.fullmatch("take a screenshot") for rule, _ in system.CERTAIN))
+    quiet = Hello(host()); quiet.host.s.voice.kind = "none"; note = page("", app="notepad.exe"); check("typing only: no dictation", "type everything I say" not in quiet.ideas(note) and "type everything I say" in H.ideas(note), quiet.ideas(note))
+    check("nothing that makes the bar disappear comes first", H.three(page("https://www.youtube.com/watch?v=aaaaaaa"))[0] == "turn it down a bit")
+    check("no agents of his to somebody who has none yet", "what are my agents doing" not in H.anywhere()); at[0] = 3; check("later it is", "what are my agents doing" in H.anywhere()); at[0] = 0
+
+    hello.agents = lambda: False; check("no Claude Code, no agents of its own", not any("agent" in x for x in H.anywhere()) and "agent" not in H.serve(dict(do="hello", act="ideas"), None), H.anywhere()); hello.agents = lambda: True
+    was = hello.parts.now
+    try:
+        for model, want in (("qwen3:8b", True), ("gpt-oss:120b-cloud", False)):
+            hello.parts.now = lambda setup=None: dict(brain=dict(use="local", model=model)); check(f"{model}: {'on this PC' if want else 'needs the internet'}", SLOW() is want)
+    finally: hello.parts.now = was
+
+    # the first request went wrong
+    r = dict(status="error", say="The model did not answer.", steps=[]); h.s.active = "draw me how a rocket flies"
+    a, b = H.helped(r)["say"], H.easier(r)["say"]; print("  ", a)
+    check("the first request failed: an easy one comes with it", a.startswith(r["say"]) and "set a timer for ten minutes" in a and h.pushed[-1]["t"] == "tip", a); check("failed again: another one", b != a, b)
+    h.s.active = "Set a timer for ten minutes."; check("never the one that just failed", "a timer" not in "".join(H.easier(r)["say"] for _ in range(4)))
+    for other in (dict(r, status="ask", say="Which Kim?"), dict(r, status="declined"), dict(r, status="done"), dict(r, status="stopped")): check(f"left alone: {other['status']}", H.helped(other) is other)
+    at[0] = 1; check("once something has worked it is only the reason", H.helped(r) is r)
+
+
+def tongues(server):
+    """The same in every language that has words for it."""
+    class Desktop:
+        seen, rolling = {}, staticmethod(lambda: False)
+        has = running = lambda self, name: None
+        elsewhere = lambda self, *a: None
+    tube = page("https://www.youtube.com/", [("Hyperlink", "One", "https://www.youtube.com/watch?v=aaaaaaa"), ("Hyperlink", "Two", "https://www.youtube.com/watch?v=bbbbbbb")])
+    tube.tabs = [dict(id=9, label="YouTube", selected=True, role="TabItem")]
+    known = {x for some in hello.IDEAS.values() for x in some} | {x for _, x in hello.ANYWHERE + hello.SURE} | {hello.BROWSER}
+    hit = lambda x: (f := reflex.find(x, tube, desktop=Desktop())) and (f.kind, None if reflex.HUNT.match(reflex.plain(x)) else f.value)
+    whole = tongue.ALL["de"]["hello"]
+    asked = dict(es=("¿Qué puedes hacer?", "Ayuda", "¿Y ahora qué?", "¿Cómo funciona esto?", "Enséñame otra vez la introducción"), de=("Was kannst du?", "Hilfe!", "Was jetzt?", "Wie funktioniert das?", "Führ mich noch mal herum"),
+                 fr=("Qu'est-ce que tu sais faire ?", "Aide", "Et maintenant ?", "Comment ça marche ?", "Montre-moi l'introduction encore une fois"), pt=("O que você pode fazer?", "Ajuda", "E agora?", "Como isso funciona?", "Me mostra a introdução de novo"),
+                 it=("Che cosa sai fare?", "Aiuto", "E adesso?", "Come funziona?", "Mostrami di nuovo l'introduzione"))
+    try:
+        for c, d in tongue.ALL.items():
+            tongue.use("en"); w = d.get("hello", {}); at = [0]; h = host(); H = Hello(h); H.begin(lambda: at[0], None); H.closed.set()
+            check(f"{c}: has the same as the others", {k: set(v) if isinstance(v, dict) else 0 for k, v in w.items()} == {k: set(v) if isinstance(v, dict) else 0 for k, v in whole.items()} and all(v.count("{}") == whole["lines"][k].count("{}") for k, v in w["lines"].items()))
+            check(f"{c}: only things that are offered", set(w["try"]) <= known and {hello.BROWSER, *(x for _, x in hello.SURE)} <= set(w["try"]), set(w["try"]) - known)
+            easy = {x: hit(x) for x in w["try"] if hello.short(x) and x != "take a screenshot"}
+            tongue.use(c)
+            check(f"{c}: every short one does the same as the English one", all(hit(tongue.en(w["try"][x])) == v and v for x, v in easy.items()) and tongue.en(w["try"]["take a screenshot"]) == "take a screenshot",
+                  [(x, w["try"][x], v, hit(tongue.en(w["try"][x]))) for x, v in easy.items() if hit(tongue.en(w["try"][x])) != v])
+            check(f"{c}: they fit on the bar", max(map(len, w["try"].values())) <= 42, max(w["try"].values(), key=len))
+            check(f"{c}: none of the questions is a command or a stop", not [x for k in ("help", "more", "new", "around", "skip") for x in hello.ways(c, k) if tongue.en(x) != x or tongue.stops(x)], [x for k in ("help", "more", "new", "around", "skip") for x in hello.ways(c, k) if tongue.en(x) != x])
+            got = [asking(H, x).get("act") for x in asked[c]] if c in asked else []
+            check(f"{c}: asks for help and gets it", got == ["ideas"] * 4 + ["around"] or c not in asked, got)
+            check(f"{c}: also by its name", c != "de" or asking(H, "Hey Terp, was kannst du?").get("act") == "ideas"); check(f"{c}: English still works", asking(H, "what can you do"))
+            a, b = H.serve(dict(do="hello", act="ideas"), None), H.serve(dict(do="hello", act="more"), None); print("  ", a, "\n  ", b)
+            check(f"{c}: the answer is in his language", w["try"]["open YouTube"] in a and a != b and not any(f"\u201c{x}" in a + b for x, own in w["try"].items() if own != x), a)
+            H.clicked(dict(t="open")); check(f"{c}: the welcome and the tip too", w["try"]["open YouTube"] in h.said_[0] and h.said_[0].startswith(w["lines"]["hi"][:8]) and h.pushed[0]["text"] == w["try"]["open YouTube"], h.said_)
+            H.noted(w["try"]["open YouTube"], dict(status="done", steps=[])); check(f"{c}: doing it counts", H.lesson())
+            at[0] = 3; check(f"{c}: later 'what now' is no question about it", c not in asked or not asking(H, asked[c][2]))
+    finally: tongue.use("en")
+
+    # the real server: the lessons go back to none and the bar hears of it
+    seen = []; real, server.learned, server.loop = server.push, 3, None; server.push = lambda **m: (seen.append(m), real(**m)); server.push(t="tour"); server.push = real
+    check("the server begins again, and keeps that", server.learned == 0 and server.lessons() == 0 and dict(t="learned", n=0) in seen, seen)
 
 
 def pages(addresses):

@@ -154,7 +154,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
     def log_message(s, *_): pass
 shop = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Shop); threading.Thread(target=shop.serve_forever, daemon=True).start()
 p = list(configure.SPEAKERS["kokoro"]); p[3] = f"http://127.0.0.1:{shop.server_port}/"; configure.SPEAKERS["kokoro"] = p; ran = []; answers = iter(("", "n", "yes", "y"))
-configure.parts = types.SimpleNamespace(HERE=home / "his", read=lambda: dict(voice=dict(use="local"))); configure.subprocess = types.SimpleNamespace(run=lambda a, **k: ran.append(a) or types.SimpleNamespace(returncode=0)); had, builtins.input = builtins.input, lambda *_: next(answers)
+configure.parts = types.SimpleNamespace(**{**vars(parts), "HERE": home / "his", "read": lambda: dict(voice=dict(use="local")), "way_out": lambda host: {}}); configure.subprocess = types.SimpleNamespace(run=lambda a, **k: ran.append(a) or types.SimpleNamespace(returncode=0)); had, builtins.input = builtins.input, lambda *_: next(answers)
 def fetch():
     try: configure.speaker("kokoro", False)
     except SystemExit: return False

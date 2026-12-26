@@ -165,12 +165,13 @@ class Any:
 host, h = begin("forget", stream_mode=["open OBS", "wait 10 minutes", "open Twitch"]); host.addons["habits"] = h
 say(h, "Let me teach you a routine called Podcast Setup"); say(h, "open Audacity"); h.begin("stream mode"); until(lambda: h.state["course"]["at"] == 1)
 forget, found = method("privacy.py", "Privacy", "wipe", "found", re=re, Path=Path, pc=pc, FILES=[x for x in privacy.FILES if x[0] == "habits.json"], Trouble=Trouble)
-timers = types.SimpleNamespace(ringing=[], list=[], put=lambda x: None); host.s = types.SimpleNamespace(timers=timers, notes=types.SimpleNamespace(all=list), terppilot=Any())
+timers = types.SimpleNamespace(ringing=[], all=[], put=lambda x: None); host.s = types.SimpleNamespace(timers=timers, notes=types.SimpleNamespace(all=list), terppilot=Any())
 me = types.SimpleNamespace(host=host, found=lambda: [], lately=lambda n: None, agents=lambda n: ("", 0), notes=lambda n: [], gone=lambda p: p.unlink(missing_ok=True) or True, elsewhere=lambda: "")
 bad = gives(lambda: forget(me, {}, None)); until(lambda: not h.running, 2)
 ok("forget everything: the run ends", bad is None and not h.running, (bad, h.running)); h.stop(); over(h)
 ok("nothing of it is left, in the file either", not h.state["course"] and "OBS" not in "".join(p.read_text("utf-8") for p in host.data.glob("*.json")))
 ok("and the lesson is gone too", not h.lesson.open() and not h.lesson.steps(), h.lesson.steps())
+ok("no saved request is left to report", not found(me), found(me))
 h.state["course"] = course.new("", ["message Sam", "open Twitch"]); h.save()
 ok("one long request is kept as well, so he is told that there is something", found(me), found(me)); h.close()
 
@@ -232,7 +233,7 @@ running, = method("app.py", "Session", "running", words=words, extras=extras, do
 ok("he says 'stop' while a routine waits: there is something to stop", running(app, "stop") and running(app, "stop it"))
 app.terppilot.roll.on = True; ok("also while a page scrolls by itself", running(app, "stop") and not running(app, "open Twitch")); app.terppilot.roll.on = False
 ok("but 'cancel that, open Twitch' and other words are not about it", not running(app, "open Twitch"))
-limits, end, finish = method("app.py", "Session", "limits", "end", "finish", time=time, extras=extras, door=door, COMPANY=7200, threading=threading, held=Any(), silent=Any(), ASLEEP="",
+limits, end, finish = method("app.py", "Session", "limits", "end", "finish", time=time, extras=extras, door=door, COMPANY=7200, threading=threading, held=Any(), glide=Any(), spare_voice=Any(), silent=Any(), ASLEEP="",
                              meter=types.SimpleNamespace(limit=lambda data, name: dict(silence=3, longest=0)[name], book=Any()))
 app = App(host=host, state="live", call=1, data=host.data, mode="", idle=0, wrote=time.perf_counter() - 400, moved=time.time() - 400, his=time.time() - 400, counted=time.monotonic(), warned=0, door=threading.RLock(),
           desktop=Any(eager=True), stop=lambda **k: h.stop(), his_part=lambda: "", active=None, pending=None, speaking=False)

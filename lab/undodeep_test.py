@@ -255,7 +255,9 @@ def agent_held():
     with open(b, "rb"): r = move(a, b)
     check("  the second of two is open: the first is moved, and undo brings it back", isinstance(r, Exception) and (to / a.name).exists() and not (to / b.name).exists() and w.undo()[0] and seen() == was, (r, differ(was, seen())))
     real = os.rename
-    def far(x, y, **k): raise OSError(errno.EXDEV, "another drive", str(x), 17)
+    def far(x, y, **k):
+        if str(x) != str(y): raise OSError(errno.EXDEV, "another drive", str(x), 17)           # onto itself it goes, as on Windows, unless it is open
+        return real(x, y)
     os.rename = far
     try:
         with open(a, "rb"): r = move(a)
