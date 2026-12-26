@@ -151,8 +151,16 @@ def plain():
               lambda: all("2500 | (not kept) | (not kept) | paid" in text for text in (papers.Papers.load("test.csv"), str(papers.bits(split)))))
     ids = list(papers.table("Orders", [(1, ["Order ID", "Shipment ID", "Status"]), (2, ["20261226", "73190268", "paid"])]))
     with patch.object(papers, "read", return_value=ids):
-        check("IDs in separately labelled columns survive an accidental joint checksum",
-              lambda: all("20261226 | 73190268 | paid" in text for text in (papers.Papers.load("ids.csv"), str(papers.bits(ids)))))
+        check("when two IDs are indistinguishable from a card, headings cannot exempt them",
+              lambda: all("(not kept) | (not kept) | paid" in text for text in (papers.Papers.load("ids.csv"), str(papers.bits(ids)))))
+    labels = ["Order ID", "Shipment ID", "Status"]
+    check("a mislabeled card stays hidden", lambda: spans(list(papers.table("Imported", [(1, labels), (2, ["41111111", "11111111", "paid"])]))))
+    for columns, values, expected in ((labels, ["20261226", "73190269", "paid"], "20261226 | 73190269 | paid"),
+                                      (["Card", "Fiscal Year", "Status"], ["4004 2000 0000 0004", "2024", "paid"], "(not kept) | 2024 | paid")):
+        separate = list(papers.table("Test", [(1, columns), (2, values)]))
+        with patch.object(papers, "read", return_value=separate):
+            check("ordinary IDs and the year beside a complete card keep their cells",
+                  lambda: all(expected in text for text in (papers.Papers.load("test.csv"), str(papers.bits(separate)))))
     check("a single label cannot make a split card public", lambda: spans(list(papers.table("Bank", [
         (1, ["Order ID", "Notes", "Status"]), (2, ["41111111", "11111111", "paid"])]))))
     check("a number can cross several rows", lambda: spans([("", "4111", ""), ("", "1111", ""), ("", "1111", ""), ("", "1111 paid", "")]))
@@ -172,6 +180,8 @@ def plain():
         check("a folded secret is not copied into the Markdown heading", lambda: hidden_in_both(list(papers.plain(str(note), "md")), fragment))
     check("the repeated table label also loses its number fragment", lambda: hidden_in_both(
         list(papers.table("Test", [(1, ["Heading", "Ref 41"]), (2, ["11111111111111 paid"])])), "41"))
+    note.write_text("# Bearer\n## Responsibilities\npaid", encoding="utf-8")
+    check("consecutive legal section headings stay searchable", lambda: "Responsibilities" in str(papers.bits(papers.plain(str(note), "md"))))
     note.write_text("# " + title + "\npaid", encoding="utf-8")
     headings = (papers.plain(str(note), "md"), papers.running(ET.fromstring(f"<body><h><t>{title}</t></h><p><t>paid</t></p></body>"), set()))
     for kind, rows in zip(("Markdown", "Word"), headings):
