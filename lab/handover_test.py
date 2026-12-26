@@ -74,6 +74,7 @@ def sites():
     """An address on the site he is on goes into the same tab. Every other one gets a tab of its own, or what he was writing would be gone."""
     import desktop
     class Desk(desktop.Desktop):
+        front = None
         def __init__(self): self.went = []; self.opener = self.new
         def new(self, url): self.went.append("new"); raise desktop.Stop("opened")
         def windows(self): return []

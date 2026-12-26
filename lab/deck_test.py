@@ -33,6 +33,7 @@ class Music:
     def __init__(self, playing=None): self.playing = playing
     def media(self, act):
         if self.playing is None: raise pc.Trouble(SILENT)
+        if act in ("play", "pause") and self.playing == (act == "play"): return dict(idle=True)
         log.append(("music", act))
         if act in ("play", "pause"): self.playing = act == "play"
     def now(self): return {} if self.playing is None else dict(title="Slow river", by="Mara", playing=self.playing)
@@ -66,11 +67,11 @@ def adverts():
         def perf_counter(s): return s.now
         def sleep(s, t): s.now += t
         def __getattr__(s, n): return getattr(was, n)
-    def run(looks, do):
-        """looks: how often each is seen"""
+    def run(looks, do, then=(None,)):
+        """looks: how often each is seen. then: what comes after a press"""
         log.clear(); scene(v); left = list(looks); deck.time = Clock()
         deck.ad = lambda d: left.pop(0) if len(left) > 1 else left[0] if left else None
-        def press(b): log.append("skip ad"); left[:] = [None]; return True
+        def press(b): log.append("skip ad"); left[:] = [None] if len(log) > 1 else then; return True
         listen.invoke = press
         try: do(); return ""
         except pc.Trouble as e: return str(e)
@@ -79,6 +80,8 @@ def adverts():
     try:
         check('"skip" with an advert that can be skipped: only that is pressed', not run(["skip"], lambda: skip(skips="any")) and log == ["skip ad"], log)
         check('"skip" three seconds too early: it waits, and the video stays', not run([True] * 20 + ["skip"], lambda: skip(skips="any")) and log == ["skip ad"], log)
+        check("a second advert after the first: its Skip is pressed as well", not run([True] * 20 + ["skip"], lambda: skip(skips="any"), [True] * 35 + ["skip"]) and log == ["skip ad"] * 2, log)
+        check("the button stays there for a moment after the press: not pressed again", not run(["skip"], lambda: skip(skips="any"), ["skip"] * 4 + [None]) and log == ["skip ad"], log)
         check("a short advert that ends by itself: nothing is pressed", not run([True] * 20 + [None], lambda: skip(skips="any")) and not log, log)
         check('"skip" without an advert is the next video', not run([None], lambda: skip(skips="any")) and log == [("video", "next")], log)
         check('"skip the ad" without one never skips the video', "no ad" in run([None], lambda: skip(skips="ad")) and not log, log)
@@ -116,6 +119,22 @@ def plain():
     new(); scene(); check("nothing plays anywhere: it says so", say("pause") == SILENT and say("play") == SILENT, log)
     new(); scene(Video("video", True, works=False)); check("its button does nothing and Windows is silent: it says so", say("pause") == SILENT, log)
     new(); scene(Video("video", True, works=False), music=True); check("its button does nothing: Windows does it", not say("pause") and log[-1] == ("music", "pause"), log)
+    new(); v = Video("video", True); scene(v, music=False); say("pause"); check('"pause" said twice, with music that stood before: nothing more is pressed', not say("pause") and not log, log)
+    check("and play is for the video, not for that music", not say("play") and log == [("video", "play")], log)
+    new(); far = Video("far", True); scene(None, [far], music=False); check("Windows knows only of music that stands, and a video plays elsewhere: that one stops", not say("pause") and log == [("far", "pause")], log)
+    new(); scene(Video("video", True, works=False), music=False); check("its button does nothing, and Windows knows only of music that stands: it says so", "plays on" in say("pause"), log)
+    new(); m = scene(Video("video", False), music=True)
+    def unseen(act): log.append(("music", act)); raise pc.Sent("I pressed next, and the song did not change")
+    pc.media = unseen; check("the player took next and nobody saw a new song: the video in front is not skipped as well", "did not change" in say("next") and log == [("music", "next")], log)
+    def hours(n): deck.since -= 3600 * n
+    new(); v = Video("video", False); scene(v, music=True); say("pause"); hours(5); check("the music was stopped hours ago: play is for the video in front", not say("play") and log == [("video", "play")], log)
+    new(); far, v = Video("far", True), Video("video", False); scene(v, [far]); say("pause"); hours(5); check("the same for a video in another window", not say("play") and log == [("video", "play")], log)
+    new(); far = Video("far", True); scene(None, [far], music=False); say("pause"); hours(5); check("no video in front: then Windows is asked first", not say("play") and log == [("music", "play")], log)
+    new(); far = Video("far", True); scene(None, [far]); say("pause"); hours(5); check("and with nothing else there, that old video still is what he can mean", not say("play") and log == [("far", "play")], log)
+    new(); v = Video("video", False); m = scene(v, music=True); say("pause"); m.playing = True; check("the music goes on already by his own hand: play is for the video in front", not say("play") and log == [("video", "play")], log)
+    new(); v = Video("video", False, works=False); scene(v, music=True); check("the button of the video does nothing, and music plays: play does not say that it worked", "did nothing" in say("play") and ("music", "play") not in log, log)
+    for title, yes in (("One - YouTube", 1), ("One - YouTube - Google Chrome", 1), ("One - YouTube and 3 more pages - Personal - Microsoft Edge", 1), ("One - YouTube und 1 weitere Seite - Microsoft Edge", 1), ("One - YouTube Music - Google Chrome", 0), ("How YouTube works - Blog", 0)):
+        check(f"{title}: {'a video' if yes else 'no video'}", bool(deck.TITLE.search(title)) == bool(yes))
     # what "undo that" asks first: is it still as it was left
     new(); v = Video("video", True); m = scene(v, music=True); say("pause"); check("undo looks at the video it stopped, not at the music", deck.playing(object()) is False)
     v.playing = True; check("he let it go on himself: undo sees that", deck.playing(object()) is True)
@@ -136,6 +155,77 @@ def begun():
             v = Starts(at); log.clear(); listen.Player = lambda w: type("Clock", (), dict(look=lambda s: at is not None and type("At", (), dict(at=at))()))(); t = deck.time.perf_counter(); settled(v); took = deck.time.perf_counter() - t
             check(f"stopped at {'an unknown moment' if at is None else f'{at} seconds'}: {'it is stopped again when it starts once more' if again else 'nobody waits'}", log == ([("video", "pause")] if again else []) and not v.playing and (took > 1 if again else took < .2), (log, took))
     finally: listen.Player = kept
+
+
+def pressed_once():
+    """A slow PC: the button says only after a while what it did. A second press would undo the first."""
+    import page
+    kept, clock = (listen.invoke, listen.time, page.client), listen.time
+    class Clock:
+        now = 0.0
+        def perf_counter(s): return s.now
+        def sleep(s, t): s.now += t
+        def __getattr__(s, n): return getattr(clock, n)
+    class Slow(listen.Player):
+        """late: how long it takes to say so. deaf: how many presses are lost. drawn: when the page makes a new button of it."""
+        def __init__(self, late, deaf=0, drawn=None): super().__init__(None); self.late, self.deaf, self.drawn, self.on, self.due, self.hits = late, deaf, drawn, True, [], 0
+        def look(self, fully=True):
+            while self.due and self.due[0] <= listen.time.now: self.due.pop(0); self.on = not self.on
+            self.button = "new" if self.drawn is not None and listen.time.now > self.drawn else "old"; self.playing = self.on; return self
+    def hit(b):
+        v.hits += 1
+        if v.deaf: v.deaf -= 1
+        else: v.due.append(listen.time.now + v.late)
+        return True
+    try:
+        listen.invoke = hit; page.client = lambda: type("Client", (), dict(CompareElements=lambda s, a, b: a == b))()
+        for name, v, hits in (("at once", Slow(.05), 1), ("after 1.4 seconds", Slow(1.4), 1), ("after 2 seconds", Slow(2), 1), ("the first press is lost", Slow(.1, 1), 2), ("the page made a new button of it, and the press is lost", Slow(.1, 1, .3), 2)):
+            listen.time = Clock(); done = v.press(False); took = listen.time.now; listen.time.now += 9; v.look()
+            check(f"stopped, and it says so {name}: pressed {hits} time{'s' * (hits > 1)}, and it stands", done and v.hits == hits and not v.playing and (v.drawn is None or took < 1.5), (done, v.hits, v.playing, took))
+    finally: listen.invoke, listen.time, page.client = kept
+
+
+def next_seen():
+    """The next video has come when the page has another title, or the address names another video. What is only a new number of messages is none."""
+    kept = listen.invoke, deck.native.title, deck.where, deck.time; clock = deck.time
+    class Clock:
+        now = 0.0
+        def perf_counter(s): return s.now
+        def sleep(s, t): s.now += t
+        def __getattr__(s, n): return getattr(clock, n)
+    d = type("Seen", (), dict(skips=dict(next="its button"), window=type("Window", (), dict(at=dict(window_id=7), url=""))()))(); hits = []
+    listen.invoke = lambda b: hits.append(b) or True
+    first = ["https://www.youtube.com/watch?v=one"]
+    def come(titles, urls=first):
+        hits.clear(); deck.time = t = Clock(); at = lambda rows: rows[min(int(t.now), len(rows) - 1)]
+        deck.native.title, deck.where = lambda h: at(titles), lambda d: at(urls)
+        try: return real[2](d, "next")
+        except pc.Trouble as e: return e
+    try:
+        check("the next video comes", come(["One - YouTube"] + ["Two - YouTube"]) is True and len(hits) == 1)
+        check("it takes six seconds to load: still seen", come(["One - YouTube"] * 6 + ["Two - YouTube"]) is True and len(hits) == 1)
+        check("its title is not there yet, its address is", come(["One - YouTube"], first + ["https://www.youtube.com/watch?v=two"]) is True)
+        check("only the number of messages in the title changes: that is no next video, and it is not pressed again", isinstance(come(["One - YouTube", "(1) One - YouTube", "(2) One - YouTube"]), pc.Sent) and len(hits) == 1)
+        check("the same video with another ending to its address is no next one", isinstance(come(["One - YouTube"], first + ["", "https://www.youtube.com/watch?v=one&t=3s"]), pc.Sent))
+    finally: listen.invoke, deck.native.title, deck.where, deck.time = kept
+
+
+def moved():
+    """"Ahead 30 seconds" finds the line under the video in any language, and a playlist stays when the address has to do it."""
+    import page
+    of = __import__("types").SimpleNamespace
+    value = of(CurrentValue=61.0); value.QueryInterface = lambda i: value
+    slider = lambda name, kind: of(CurrentName=name, CurrentClassName=kind, GetCurrentPattern=lambda n: value)
+    def page_with(*rows): return of(doc=of(FindAll=lambda n, c: of(Length=len(rows), GetElement=lambda i: rows[i])))
+    kept, page.client, listen.U = (page.client, listen.U), lambda: of(CreatePropertyCondition=lambda *a: None), of(IUIAutomationRangeValuePattern=None); L = listen.Listen.__new__(listen.Listen)
+    volume = slider("Lautst\u00e4rke", "ytp-volume-panel")
+    try:
+        for name, w, wanted in (("English", page_with(volume, line := slider("Seek slider", "ytp-progress-bar")), line), ("German", page_with(volume, line := slider("Schieberegler f\u00fcr die Wiedergabe", "ytp-progress-bar")), line), ("a page without one", page_with(volume), None)):
+            hit = L.bar(w); check(f"the line under the video: {name}", (hit[0] if hit else None) is wanted)
+        went = []; w = of(url="https://www.youtube.com/watch?v=abcDEF12_-9&list=PLx_1-2&index=4&t=5s", hover=lambda *a: None, visit=went.append)
+        L.bar, L.arrived = lambda w: None, lambda *a: True; L.seek(w, 90); check("by its address: the playlist stays", went == ["https://www.youtube.com/watch?v=abcDEF12_-9&list=PLx_1-2&index=4&t=90s"], went)
+        went.clear(); w.url = "https://www.youtube.com/watch?v=abcDEF12_-9"; L.seek(w, 90); check("and without one nothing is added", went == ["https://www.youtube.com/watch?v=abcDEF12_-9&t=90s"], went)
+    finally: page.client, listen.U = kept
 
 
 def gives_way():
@@ -238,7 +328,7 @@ def on_a_page():
         lc.stop(); hands.close(); server.shutdown(); time.sleep(1); shutil.rmtree(lc.HOME, ignore_errors=True)
 
 
-plain(); adverts(); begun(); gives_way()
+plain(); adverts(); begun(); pressed_once(); next_seen(); moved(); gives_way()
 if "plain" not in sys.argv and os.environ.get("TERPPILOT_LAB"): on_a_page()
 elif "plain" not in sys.argv: print("The rest needs: python lab/aside.py lab/deck_test.py")
 print(f"{sum(good)} of {len(good)}" + ("" if all(good) else ", NOT GOOD")); sys.stdout.flush(); os._exit(not all(good))

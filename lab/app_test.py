@@ -54,6 +54,8 @@ def ready(server):
             at, m = server.seen.get()
             if m.get("t") in ("note", "failed", "broken", "shell trouble", "shell crash", "saying"): print("  ", str(m)[:260])
             if m.get("t") in ("failed", "broken", "shell crash") or re.search("has a fault|could not start|does not answer", str(m.get("text"))): faults.append(m)
+        if faults:                              # which mistake it was stands only in the log
+            for f in (OUT / "data" / "calls").glob("*.jsonl"): print(*[x[:400] for x in f.read_text("utf-8", "replace").splitlines() if re.search(r"Error\(|Exception\(", x)][-6:], sep="\n")
         code = int(bool(faults)); print("FAIL" if faults else "PASS", "no part has a fault", faults or "")
     except Exception:
         import traceback; traceback.print_exc()

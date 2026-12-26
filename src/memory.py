@@ -21,7 +21,7 @@ import sent
 import tongue
 import undo
 import words
-from pilot import place, risky, wording
+from pilot import place, renumbered, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
 import tastes
 
@@ -322,7 +322,7 @@ class Memory:
             end = next((i for i, x in enumerate(parts) if i and (ASKED.search(x) or words.has_order(x) and i > 1)), len(parts))
             return " ".join(parts[:end]).rstrip(" .!")
         if tongue.code != "en":                 # there the planner's words are never quite his, "er ist" for "ich bin", so it is his own sentence that is kept
-            facts = {x: (len(words.about(x) & words.about(note)), bool(tongue.THAT.search(y))) for y in own if (x := tongue.told(y)) and not ASKING.match(x)}
+            facts = {x: (len(words.about(x) & words.about(note)), tongue.that(y)) for y in own if (x := tongue.told(y)) and not ASKING.match(x)}
             first, *rest = sorted(facts, key=facts.get, reverse=True) or [""]
             if first and (facts[first][0] > max((facts[x][0] for x in rest), default=0) or not rest and facts[first][1]):         # of two things he wants kept, the one this note is about. Else he sees it first
                 return first[:1].upper() + first[1:]
@@ -406,6 +406,11 @@ class Memory:
         k = key(goal)
         return any(x.endswith("\t" + k) or way.get("blanks") and fits(x.partition("\t")[2], goal, way["blanks"], k.split()) is not None for x, way in list(self.ways.items()))
 
+    def starts(self, goal):
+        """Is there a way for a request that begins with these words? It starts from where he is now, so nothing of it may be done before. The last word may only be half there."""
+        k = key(goal)
+        return any(x.partition("\t")[2].startswith(k) for x in list(self.ways))
+
     def way(self, goal, window):
         """The way to try in this window, or nothing."""
         k, here = key(goal), (place(window) if window else "", ANYWHERE)
@@ -434,7 +439,7 @@ class Memory:
         """That control as it is now, as (id, row): the only one of its name, and switched the way it was then. Otherwise nothing."""
         name = wording(dict(role=known["role"], label=known["name"]))
         exact = lambda r: (r["role"], one(r.get("label")).casefold()) == (known["role"], one(known["name"]).casefold())        # his own words stand on it or go into it, so its numbers count
-        hits = [(i, r) for i, r in window.rows.items() if (exact(r) if "blank" in known or known.get("do") == "set" else wording(r) == name)]
+        hits = [(i, r) for i, r in window.rows.items() if (exact(r) if "blank" in known or known.get("do") == "set" else wording(r) == name and not renumbered(known["name"], r.get("label")))]
         return hits[0] if len(hits) == 1 and hits[0][1].get("enabled") is not False and (known.get("do") == "set" or bool(hits[0][1].get("selected")) == known["on"]) else None
 
     @staticmethod
