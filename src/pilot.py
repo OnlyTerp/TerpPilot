@@ -1686,10 +1686,13 @@ class TerpPilot:
 
     def act(self, step, window, meant=None, anew=False, part=None, *, bound=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
-        def check():
+        def check(final=False):
             self.check()
-            if bound is not None and horizon.target(window) != bound:
-                raise Halt()
+            if bound is not None:
+                if horizon.target(window) != bound or final and not horizon.same_page(window, bound):
+                    raise Halt()
+                if final:
+                    self.check()                    # Stop may also arrive during the live address read
 
         do, self.led, self.kept, given = step["do"], False, None, step
         if do == "key":
@@ -1725,7 +1728,7 @@ class TerpPilot:
         if pastes(step, window) and runs(window, window.read().cursor() if do == "key" and hasattr(window, "tap") else window.rows.get(step.get("id"))):
             if self.guest or not hasattr(self.host, "system"):
                 raise Stop("in a terminal, write the text itself with type, so that he sees what would run")
-            check()
+            check(final=True)
             return self.serve(dict(do="sys", act="paste"), window)      # there he is shown what is on the clipboard, and that is what gets typed
         if do in ("click", "set") and not hasattr(window, "tap") and not (window.rows.get(step.get("id")) or {}).get("seen"):
             step = self.ready(step, window, meant, self.names.rows if meant and not anew and "called" not in step and self.names and self.names.at == window.at["window_id"] else None, fresh=bool(anew))
@@ -1924,7 +1927,7 @@ class TerpPilot:
         begun, stir, slid = time.perf_counter(), getattr(window, "stir", int), None
         stir()
         # The highlight, save notification or last refresh can outlive Stop.
-        check()
+        check(final=True)
         if painted:
             r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
         elif page and (not window.blind or has() and do != "scroll"):

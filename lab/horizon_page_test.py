@@ -101,6 +101,41 @@ def exercise(hands, window, tab, stop):
     print("PASS", wanted, actual, result["calls"], flush=True)
 
 
+def redirect(hands, window, tab):
+    """Same document and controls, but the address changes before input."""
+    def plan(prompt):
+        number = next(i for i, row in window.rows.items() if row.get("label") == "Square " + PLAY[0])
+        return [dict(do="click", id=number), dict(do="look")]
+
+    changed = False
+    def switch():
+        nonlocal changed
+        changed = True
+        tab.js('history.replaceState({}, "", "/second")')
+        end = time.monotonic() + 5
+        while True:
+            bar = page.field(window.at["window_id"])
+            if bar and "/second" in (bar.GetCurrentPropertyValue(page.VALUE) or ""):
+                return
+            if time.monotonic() >= end:
+                raise AssertionError("Chrome did not show the new address")
+            time.sleep(.05)
+
+    tab.js("begin()")
+    end = time.monotonic() + 5
+    while "Next square " + PLAY[0] not in window.read().text:
+        if time.monotonic() >= end:
+            raise AssertionError("The test board did not reset")
+        time.sleep(.05)
+    agent = pilot.TerpPilot(hands, Script(plan), lambda *a, **k: False)
+    window.stir = switch
+    result = agent.run(GAME, window, pilot.LOCAL_TURNS)
+    actual = tab.js("hits.slice()")
+    if not changed or actual or result["status"] != "stopped":
+        raise AssertionError(("route change", changed, actual, result["status"]))
+    print("PASS no input after route change", flush=True)
+
+
 def main():
     hands = Hands("horizon")
     try:
@@ -119,6 +154,7 @@ def main():
                 try:
                     exercise(hands, window, tab, None)
                     exercise(hands, window, tab, 10)
+                    redirect(hands, window, tab)
                 finally:
                     tab.close()
             finally:

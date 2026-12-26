@@ -21,12 +21,13 @@ MOVE_COUNT = (r"(?:(?:(?:" + NUMBER + r"[- ](?:and )?){1,5}"
 # Thinking three moves ahead is strategy. Playing one move in advance is a limit.
 STRATEGY = re.compile(r"\b(?:think(?:ing)?|look(?:ing)?|plan(?:ning)?|compar(?:e|ing)|consider(?:ing)?|evaluat(?:e|ing)|weigh(?:ing)?|examin(?:e|ing)|calculat(?:e|ing)|assess(?:ing)?|visualiz(?:e|ing)|check(?:ing)?|explor(?:e|ing)|anticipat(?:e|ing)) (?:(?!(?:make|play|do|take|stop|finish|only|until|then|after|and|but|limit|moves?)\b)[\w-]+ ){0,4}?" + MOVE_COUNT, re.I)
 ENDPOINT = r"(?:the |your |my )?(?:(?:move|turn) (?:number )?#?" + NUMBER + r"\b|" + MOVE_COUNT + r")"
-NUMBERED_END = re.compile(r"\b(?:until|through|up to|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
+NUMBERED_END = re.compile(r"\b(?:until|through|up to|(?:or|but) (?:at|on|before|after)|or(?= (?:move|turn) )|only (?:on|at|after|before)|stop|pause|quit|halt|end|finish (?:at|on|before|after))\b(?:[\s,]+[\w'-]+){0,7}? +" + ENDPOINT, re.I)
+PART = re.compile(r"\b(?:(?:until|till|through|(?<!plan )(?<!strategy )for|play|do|finish|just|only) (?:just |only )?(?:an? |the |this |my )?(?:opening|first (?:part|half|phase))\b(?: of| only|(?=[.!?,]|$)| is over)|(?:take over|finish the rest|play the rest)\b)|(?:^|[.,;!?]\s*)(?:please )?(?:stop|pause|halt|quit)\b", re.I)
 # A handoff when the match is over still requires a verified result.
 AFTER_GAME = re.compile(r"\b(?:stop|pause|halt|quit|hand (?:it|control) back) (?:when|once|after|at|on) "
-                        r"(?:(?:(?:the |this |our )?(?:chess )?(?:match|game)|it)(?: ends| finishes|['’]s over| is over)?|checkmate|stalemate|(?:you|we|i) (?:win|lose|draw)(?: or (?:win|lose|draw))?)"
+                        r"(?:(?:the |this |our )?(?:chess )?(?:match|game)(?: ends| finishes|['’]s over| is over)?|it(?: ends| finishes|['’]s over| is over)|checkmate|stalemate|(?:you|we|i) (?:win|lose|draw)(?: or (?:win|lose|draw))?)"
                         r"(?=$|[,.!?]| (?:and|but)\b)", re.I)
-WHOLE_GAME = re.compile(r"\b(?:chess|game|match|lichess)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$", re.I)
+WHOLE_GAME = re.compile(r"\b(?:play(?: out)?|finish|win|continue|keep playing|start) (?:(?:a|the|this|my|our|current|new|whole|full|entire|online|game|match|of|on) )*(?:(?:chess|lichess)(?: (?:game|match))?|game|match)(?: for me)?[,.]? (?:and |then |and then )(?:please )?(?:stop|pause|halt|quit|hand (?:it|control) back)(?: there)?[.!]?$", re.I)
 # "On your fifth move develop a knight" gives advice within the game.
 ON_MOVE = re.compile(r"\bon (?:the |my |your )?(?:" + NUMBER + r"[- ]){1,5}move\b", re.I)
 HAND_BACK = re.compile(r"\b(?:and|then) (?:please |just )?(?:stop|pause|halt|quit)\b|\b(?:i(?:['’]ll| will) (?:take over|play (?:the )?rest)|hand (?:it|control) back)\b", re.I)
@@ -154,6 +155,36 @@ def target(window):
     return window.at["window_id"], window.at.get("pid"), tab, getattr(window, "url", ""), getattr(window, "app", "")
 
 
+def shown_address(url, bar):
+    """Browsers can omit the scheme, www and the root slash, never a route."""
+    if not url or not bar:
+        return False
+    plain = url.split("://", 1)[-1]
+    forms = {url, plain, plain.removeprefix("www.")}
+    if plain.endswith("/") and plain.count("/") == 1:
+        forms.update(x[:-1] for x in tuple(forms))
+    return bar in forms
+
+
+def same_page(window, bound):
+    """Chrome can change the visible address before its document catches up."""
+    if not hasattr(window, "doc"):
+        return True
+    try:
+        from page import VALUE, address_of, client, field, showing
+        hwnd, url = window.at["window_id"], bound[3]
+        a = client()
+        live = showing(a.ElementFromHandle(hwnd), hwnd)
+        if not live or not window.doc or not a.CompareElements(live, window.doc) or address_of(live) != url:
+            return False
+        if url.startswith(("http://", "https://")):
+            bar = field(hwnd)
+            return bool(bar and shown_address(url, bar.GetCurrentPropertyValue(VALUE)))
+        return True
+    except Exception:
+        return False
+
+
 class Watch:
     """One in-memory standing request. It borrows the ordinary work thread
     only when there is something to do. Stop invalidates it by epoch."""
@@ -253,11 +284,13 @@ def chess(goal, window, talk):
         return False
     # “Don't stop after three moves” is not a three-move limit. Keep any
     # other bounds in that request, including a later explicit stopping point.
-    command = AFTER_GAME.sub(" ", WHOLE_GAME.sub(" ", NOT_A_LIMIT.sub(" ", command)))
+    command = NOT_A_LIMIT.sub(" ", command)
     # Remove analysis first ("look through three candidate moves"), then
     # honor stopping clauses even with words between the verb and move.
     # Only after that can "on your fifth move" be tactical advice.
-    if HAND_BACK.search(command):
+    # Never erase a shared verb from "stop at checkmate or after move ten".
+    handoff = AFTER_GAME.sub(" ", WHOLE_GAME.sub(" ", command))
+    if HAND_BACK.search(handoff) or PART.search(handoff):
         return False
     execute = CARRY_OUT.search(command)
     scope = command if execute else TACTIC.sub(" ", STRATEGY.sub(" ", command))

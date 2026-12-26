@@ -316,6 +316,7 @@ class Turns(unittest.TestCase):
     def test_until_i_say_stop_is_not_dictation(self):
         for goal in ("Play a full game of chess and look for good moves", "Play a full game of chess and think a few moves ahead",
                      "Play chess and think through move options", "Play chess and look through three candidate moves each turn",
+                     "Play chess with a plan for the opening", "Play chess and use the Italian opening", "Play chess and stop at checkmate",
                      "Play the full chess game and stop when it ends", "Play the full chess game, then hand control back",
                      "Play a full game of chess, but move your queen only on move 10",
                      "Play chess and castle only on move 5", "Play chess and develop the knight only on move 5", "Play a full game of chess and on your fifth move develop a knight",
@@ -340,6 +341,8 @@ class Turns(unittest.TestCase):
         for other in ("Play chess for one move until I say stop", "How should I play chess until I say stop?",
                       "Play chess for three moves or until I say stop", "Play chess for two minutes or until I say stop",
                       "Play chess for 3 moves", "Play chess for three moves", "Play chess for twenty five moves", "Play chess for two full moves",
+                      "Play chess and stop at checkmate, or after move 10", "Play the opening of this chess game, then stop",
+                      "Play chess, open with e4 and stop after it", "Play chess for just the opening",
                       "Play chess and stop before checkmate", "Play chess and stop when the opening is over",
                       "Play chess and move your queen only on move 10, then stop",
                       "Play chess and on your fifth move castle, then stop", "Play chess and on move 5 castle, then please pause",
@@ -770,6 +773,35 @@ class Turns(unittest.TestCase):
                 self.assertTrue(switched)
                 self.assertEqual((result["status"], w.did), ("stopped", []))
                 if returning: self.assertFalse(p.brain.prompts)
+
+    def test_live_document_and_address_both_have_to_match_before_input(self):
+        for signal in ("new route", "another tab", "missing", "error", "stop"):
+            with self.subTest(signal=signal):
+                w = Stage(game=True)
+                w.mark("Your turn")
+                w.url = "https://practice.invalid/first"
+                w.doc = object()
+                p, d = planner(w, lambda text: "click 1\nlook\n")
+                probes = []
+                def shown(_):
+                    probes.append(signal)
+                    if signal == "stop": p.halted = True
+                    if signal == "error": raise OSError("window closed")
+                    return "practice.invalid/second" if signal == "new route" else "practice.invalid/first"
+                bar = Fake(GetCurrentPropertyValue=shown)
+                api = Fake(ElementFromHandle=lambda h: h, CompareElements=lambda a, b: a is b)
+                doc = object() if signal == "another tab" else w.doc
+                page = Fake(client=lambda: api, showing=lambda a, b: doc, address_of=lambda d: w.url,
+                            VALUE=1, field=lambda h: None if signal == "missing" else bar)
+                with patch.dict(sys.modules, page=page):
+                    r = p.run(GAME, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((r["status"], w.did), ("stopped", []))
+                if signal in ("stop", "new route", "error"): self.assertTrue(probes)
+        root = "https://www.practice.invalid/"
+        for form in ("practice.invalid", "www.practice.invalid/", root):
+            self.assertTrue(horizon.shown_address(root, form))
+        for form in ("practice.invalid/game", "practice.invalid.example", "http://www.practice.invalid/", ""):
+            self.assertFalse(horizon.shown_address(root, form))
 
     def test_repeating_stream_after_a_click(self):
         w = Stage()
