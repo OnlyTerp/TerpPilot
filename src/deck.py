@@ -297,6 +297,9 @@ def ad(d):
 
 def past(d, window, halted=bool):
     """Gets the advert out of the way: its Skip is pressed once there is one. Most have it after five seconds, and short ones are over by then. Gives whether there was an advert."""
+    def target(w):
+        return next((t["id"] for t in w.tabs if t["selected"]), None), listen.video_id(w.url) or w.url
+    was = target(d.window)
     there = pressed = False
     end = time.perf_counter() + 8
     while skip_it := listen.steadily(lambda: ad(d)):
@@ -308,7 +311,9 @@ def past(d, window, halted=bool):
         if skip_it is not True and not pressed:
             pressed = listen.invoke(skip_it)
         time.sleep(.15)
-        d = deck(window) or d
+        d = deck(window)
+        if not d or target(d.window) != was:     # the same video can be open in two tabs
+            raise pc.Trouble("I lost sight of the video while I waited for the ad")
     return there
 
 
