@@ -988,8 +988,8 @@ import TerpCore
         store.save("history", history)
         overlay.rest()
         var speech: UUID?
-        if !instead, o.status != .stopped, o.aloud || o.voice != nil {
-            speech = speakResult(o.voice ?? o.say, by: o.usedModel ? tongue : .en)
+        if let result = o.resultSpeech(redirected: instead) {
+            speech = speakResult(result, by: o.usedModel && !instead ? tongue : .en)
         }
         let left = Turns.left(waiting, o.status, chain: chain, corrected: instead); waiting = left.waits; late += left.lost
         past = (goal, o, mending, Date(), speech)
