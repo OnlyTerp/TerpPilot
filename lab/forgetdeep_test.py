@@ -152,7 +152,7 @@ def words_of(data):
     return sorted(set(re.findall(OLD + r" (\w\d)", " ".join(x.decode("utf-8") for x in (data if isinstance(data, dict) else all_of(data)).values()))))
 
 
-MOVES = {"calls", "memory", "lists", "agents.jsonl", "agents.old.jsonl", "feedback.md", "memory.md", "weather.json", "system.json", "rows.log"}             # what goes by time. Everything else has to stay byte for byte
+MOVES = {"calls", "memory", "lists", "agents.jsonl", "agents.old.jsonl", "feedback.md", "memory.md", "weather.json", "system.json", "rows.log", "habits.new"}             # what goes by time. Everything else has to stay byte for byte
 def still(data):
     return {n: x for n, x in (data if isinstance(data, dict) else all_of(data)).items() if n.replace("\\", "/").split("/")[0] not in MOVES}
 
