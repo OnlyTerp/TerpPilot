@@ -238,6 +238,7 @@ enum Figures {
             return (f.id, one.0, one.1)
         }
         if let same = hits.first(where: { $0.id == id }) { return (same, false) }
-        return Set(hits.map(\.n)).count == 1 && hits.count == found.count ? (hits[0], false) : (nil, !found.isEmpty)
+        if Set(hits.map(\.n)).count == 1 && hits.count == found.count { return (hits[0], false) }
+        return (nil, !found.isEmpty)
     }
 }
