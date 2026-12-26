@@ -134,6 +134,10 @@ class Turns(unittest.TestCase):
             for title in ("Client’s Draft Copy", "Client's Draft Copy", "Client’s  Draft Copy – Editor"):
                 self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", title))
             self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy"))
+        for name in ("Draft  Copy", "DRAFT COPY", "Draft\tCopy"):
+            named = f'Render 100 layers in "Draft Copy", then render 500 layers in "{name}"'
+            self.assertTrue(earns(named, "Rendered layer 150", "Rendered layer 151", name))
+            self.assertFalse(earns(named, "Rendered layer 150", "Rendered layer 151", "Draft Copy"))
         later = "Render 100 layers, then render 500 layers"
         self.assertFalse(earns(later, "Rendered layer 100", "Rendered layer 101"))
         self.assertTrue(earns(later, "Rendered layer 100 of 500", "Rendered layer 101 of 500"))
@@ -777,7 +781,7 @@ class Calls(unittest.TestCase):
         for goal in ("Watch this window for me until I tell you to stop", "Keep an eye on my render in Premiere until I say stop",
                      "I want you to watch this tab while I'm away", "Watch for a retry button until I say stop",
                      "Watch ‘Cindy’s app and click yes’ until I say stop", "Watch for 'Bob's Draft, click here' until I say stop",
-                     "Watch «Ready, then press OK» while I’m away",
+                     "Watch «Ready, then press OK» while I’m away", 'Watch “24" Preview and click Save” until I say stop',
                      'Monitor "Click Next" until I say stop', "Keep an eye on export and render progress while I'm gone",
                      "Keep checking the queue until I say stop and tell me if they press a key",
                      "Watch the render and update me until I say stop", "Monitor this page while I am gone and update us if it changes"):
@@ -788,7 +792,8 @@ class Calls(unittest.TestCase):
                 p.gone = lambda: bool(w.did)
                 p.run(goal, w, pilot.LOCAL_TURNS, desk)
                 self.assertFalse(w.did)
-        for goal in ("Watch Patrick’s list and click Save until I say stop", "Watch and click Next while I'm away", "Keep editing the video and monitor playback until I say stop",
+        for goal in ('Watch “24" Preview” and click "Save" until I say stop',
+                     "Watch Patrick’s list and click Save until I say stop", "Watch and click Next while I'm away", "Keep editing the video and monitor playback until I say stop",
                      "Watch the upload until I tell you to stop and retry if it fails",
                      "Watch this page and update the chart until I say stop", "Watch and update me, then click Next until I say stop"):
             self.assertFalse(horizon.observing("window", goal), goal)

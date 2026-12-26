@@ -26,7 +26,7 @@ PREDICTION = re.compile(r"\b(?:if|unless|not|no|never|nearly|almost|can|may|migh
 # Standing work must be the owner's request. Never take it from talk, the
 # name of a session, a window or something a model wants to schedule.
 PUNCTUATION = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
-QUOTED = re.compile(r'''"[^"]*"|`[^`]*`|«[^»]*»|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)''')
+QUOTED = re.compile(r'''“[^”]*”|‘(?:[^’]|’(?=\w))*’|«[^»]*»|`[^`]*`|"[^"]*"|(?<!\w)'(?:[^']|'(?=\w))*'(?!\w)''')
 UNTIL = re.compile(r"\b(?:until|till) i (?:tell you to |ask you to |say |tell you |hit |press )?(?:stop|quit|pause|enough)\b|"
                    r"\bwhile i(?:'m| am) (?:away|gone|out|asleep)\b|\b(?:nonstop|non-stop|continuously|indefinitely|forever)\s*[.!]?$", re.I)
 INTENT = re.compile(r"\b(?:keep (?:on )?(?:an eye|track|watching|going|monitoring|running|working|checking|handling)|"
@@ -46,15 +46,11 @@ MANAGE = re.compile(CLAUSE + r"(?:manage|handle|run|reply|respond|answer|take ca
 REVIEW = re.compile(CLAUSE + r"(?:test|verify|review|audit)\b", re.I)
 
 
-def normalized(text):
-    # Speech and window titles can use different punctuation for the same
-    # name. Normalize both before locating quoted spans, including contractions.
-    return " ".join(unicodedata.normalize("NFC", text).translate(PUNCTUATION).split())
-
-
 def order(goal):
-    said = re.sub(r"""(?i)\bi say (["'])stop\1""", 'I say stop', normalized(goal))
-    return " ".join(QUOTED.sub(" ", said).split())
+    # Find paired delimiters before normalizing punctuation. An inch symbol
+    # in a title like “24" Preview” cannot open or close a different quote.
+    said = re.sub(r"""(?i)\bi say (?:"stop"|'stop'|“stop”|‘stop’|«stop»)""", 'I say stop', goal)
+    return " ".join(QUOTED.sub(" ", said).translate(PUNCTUATION).split())
 
 
 def watching(goal):
@@ -401,10 +397,10 @@ def requested_batch(goal, original, action, unit, title, reported):
             # Only restore the target. Quoted instructions stay inert.
             start, end = where.span(1)
             name = original[amount.end() + start:amount.end() + end]
-            name = QUOTED.sub(lambda m: m[0][1:-1], name).strip().casefold()
+            name = QUOTED.sub(lambda m: m[0][1:-1], name).strip()
         if re.search(r"\b(?:not|never|don't)\s+$", before, re.I):
             # A restriction on hidden layers does not cancel a numbered job.
-            jobs = [j for j in jobs if j[0] != count or name and name != j[1]]
+            jobs = [j for j in jobs if j[0] != count or name and name.casefold() != j[1].casefold()]
             continue
         correction = re.search(r"\b(?:actually|no|instead|rather|i meant|i mean|correction)[,:]?\s*$", before, re.I)
         if jobs and (correction or re.match(r"\s+instead\b", after, re.I)):
@@ -417,11 +413,17 @@ def requested_batch(goal, original, action, unit, title, reported):
     # two distinct names appear, use the reported total to break the tie.
     matches = []
     for job in jobs:
-        if job[1] and (hit := re.search(r"(?<!\w)" + re.escape(job[1]) + r"(?!\w)", title, re.I)):
-            matches.append((hit.start(), hit.end(), job))
+        if not job[1]:
+            continue
+        pattern = r"\s+".join(map(re.escape, job[1].translate(PUNCTUATION).split()))
+        if hit := re.search(r"(?<!\w)" + pattern + r"(?!\w)", title.translate(PUNCTUATION), re.I):
+            # Prefer the original spelling over a looser match at the same place.
+            raw = title[hit.start():hit.end()]
+            precision = (raw == job[1], raw.casefold() == job[1].casefold(), hit[0].casefold() == job[1].translate(PUNCTUATION).casefold())
+            matches.append((hit.start(), hit.end(), precision, job))
     if matches:
-        start, end, _ = max(matches, key=lambda m: m[1] - m[0])
-        jobs = [job for a, b, job in matches if (a, b) == (start, end) or a < start or b > end]
+        start, end, best, _ = max(matches, key=lambda m: (m[1] - m[0], m[2]))
+        jobs = [job for a, b, p, job in matches if (a, b, p) == (start, end, best) or a < start or b > end]
     return next((job for job in jobs if job[0] == reported), jobs[0])
 
 
@@ -430,9 +432,9 @@ def counted(window, goal, standing):
     a standing job may have no total, and its words must still match."""
     # Preserve offsets so a quoted scene name can be read back without
     # interpreting a quoted example as a command or joining a negation.
-    original = normalized(goal)
-    title = normalized(getattr(window, "title", "") or "")
-    goal = QUOTED.sub(lambda m: "…" * len(m[0]), original)
+    original = unicodedata.normalize("NFC", goal)
+    title = unicodedata.normalize("NFC", getattr(window, "title", "") or "")
+    goal = QUOTED.sub(lambda m: "…" * len(m[0]), original).translate(PUNCTUATION)
     for row in window.rows.values():
         if row.get("role") not in ("Text", "StatusBar"):
             continue
