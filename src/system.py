@@ -2053,7 +2053,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             made = [str(folder)]
             if how == "copy":
                 undo.folder(self.host, folder)
-        self.halt, new = False, []
+        self.halt, new = False, {}
         try:
             with self.noting(step, "moved", made) as did:
                 for i, p in enumerate(paths):
@@ -2064,7 +2064,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     except Trouble as e:
                         raise type(e)(f"{e}. {i} of {len(paths)} were done by then" + ("; \"put the files back\" undoes that" if did else "")) if i else e
         finally:
-            new and undo.made(self.host, new, "the copy" if len(new) == 1 else "the copies")
+            if new:
+                undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
 
     @contextlib.contextmanager
     def noting(self, step, what, made=(), plan=()):
@@ -2287,7 +2288,22 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def carry(self, a, b, move, did=None, new=None, stopped=None, home=False):
         """Move, rename or copy one thing. What is already there is never replaced without a yes, and then it goes to the Recycle Bin. stopped: has he called it off, for who has a stop of its own. home: it goes back to where it was."""
-        bring = lambda x, y: poured(x, y, stopped or (lambda: self.halt))
+        stopped = stopped or (lambda: self.halt)
+        evidence = {}
+
+        def bring(x, y):
+            if move or new is None:
+                return poured(x, y, stopped)
+            evidence[y] = undo.copied_file(x, y, poured, stopped) or ()
+            return y
+
+        def record_directory(path):
+            # copytree calls ignore just before making a directory. By the next call the last one exists.
+            if path is not None:
+                with contextlib.suppress(OSError):
+                    s = os.lstat(path)
+                    evidence[path] = s.st_dev, s.st_ino
+
         real, ours = lambda p: os.path.normcase(os.path.realpath(p)), False
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
         if same and not move:                   # it lies there already: the copy gets a name of its own beside it
@@ -2319,7 +2335,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     far = True
             if far or not move:
                 ours = not os.path.lexists(b)
-                shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
+                if folder and not move and new is not None:
+                    skip, previous = round_and_round(a, b), None
+                    def ignore(path, names):
+                        nonlocal previous
+                        if stopped():
+                            raise Trouble("stopped; the original is untouched")
+                        record_directory(previous)
+                        previous = os.path.normpath(os.path.join(b, os.path.relpath(path, a)))
+                        return skip(path, names)
+                    shutil.copytree(a, b, ignore=ignore, copy_function=bring)
+                    record_directory(previous)
+                elif folder:
+                    shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring)
+                else:
+                    bring(a, b)
         except (OSError, Trouble) as e:
             # only the half copy of a folder that was begun here goes away again, never what was there before. Of a single file Windows takes the half away itself: one that lies there now is somebody else's
             stays = ours and folder and not isinstance(e, FileExistsError) and not cleared(b)
@@ -2351,7 +2381,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if did is not None:
                 did.append(["move", a, b])
         elif new is not None:
-            new.append(b)
+            new[b] = evidence
         else:
             undo.made(self.host, b, "the copy")
         self.files.dirty |= {os.path.dirname(a), os.path.dirname(b)}

@@ -1145,7 +1145,26 @@ def file_digest(path, stopped):
             digest.update(piece)
 
 
-def made(host, path, what):
+def copied_file(source, destination, copy, stopped):
+    """Read while Stop can still prevent the copy. A successful Windows return only needs a stat."""
+    try:
+        before = os.stat(source)
+        digest = file_digest(source, stopped)
+    except OSError:
+        digest = None                           # no proof for Undo; Windows may still be able to copy it
+    copy(source, destination, stopped)
+    if digest is not None:
+        try:
+            after, made = os.stat(source), os.lstat(destination)
+            if (os.path.samestat(before, after) and before.st_mtime_ns == after.st_mtime_ns
+                    and before.st_size == after.st_size == made.st_size and made.st_ino
+                    and stat.S_ISREG(made.st_mode) and not getattr(made, "st_file_attributes", 0) & 0x401400):
+                return made.st_dev, made.st_ino, made.st_size, made.st_mtime_ns, digest
+        except OSError:
+            pass
+
+
+def made(host, path, what, *, was=None):
     """New files. Taking that back means deleting them, so that asks."""
     paths = [str(p) for p in (path if isinstance(path, (list, tuple)) else [path])]
     base = os.path.basename
@@ -1180,7 +1199,9 @@ def made(host, path, what):
         except OSError:                          # never claim an unreadable or incomplete tree
             return None
         return inside
-    was, name, it = {p: state(p) for p in paths}, base(paths[0]) if len(paths) == 1 else f"{len(paths)} files", "it" if len(paths) == 1 else "them"
+    if was is None:
+        was = {p: state(p) for p in paths}
+    name, it = (base(paths[0]), "it") if len(paths) == 1 else (f"{len(paths)} files", "them")
 
     def unchanged(candidates):
         mine = [p for p in candidates if was[p] is not None and state(p, was[p]) == was[p]]

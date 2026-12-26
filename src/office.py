@@ -27,6 +27,7 @@ import native
 import page                                 # noqa: F401  it sets up COM the same way for every part
 import reflex
 import undo
+import when
 from pc import Declined, Trouble
 
 import pythoncom                            # noqa: E402
@@ -93,10 +94,11 @@ def column_total(formula, first, last, col):
     return m and boxed(m[1].replace(" ", "")) == (first, col, last, col)
 
 
-def overlaps(formula, first, last, col, sheet):
-    """An aggregate inside this formula uses cells we would also add directly."""
+def overlaps(formula, area, sheet, sorting=None):
+    """An aggregate uses part of this range. For a sort, a sum across the row itself moves with it."""
     if not isinstance(formula, str) or not formula.startswith("="):
         return False
+    first, left, last, right = area
     depth = 0
     for m in TOTAL_PARTS.finditer(formula):
         if m["total"] or depth and m[0] == "(":
@@ -107,7 +109,22 @@ def overlaps(formula, first, last, col, sheet):
             if m["sheet"] and m["sheet"].strip("'").replace("''", "'").casefold() != sheet.casefold():
                 continue
             box = boxed("".join(m["cells"].split()))
-            if box and box[0] <= last and first <= box[2] and box[1] <= col <= box[3]:
+            if not box or box[0] == box[2] == sorting:
+                continue
+            if box[0] <= last and first <= box[2] and box[1] <= right and left <= box[3]:
+                return True
+    return False
+
+
+def year_heading(top, col):
+    """A year alone could be a price. Look for the month heading and two month names under it."""
+    if len(top) < 3 or not re.fullmatch(r"(?:19|20)\d\d", top[0][col].strip()):
+        return False
+    months = {word: name for name in when.MONTHS for word in (name, name[:3])}
+    for x, label in enumerate(top[0]):
+        if str(label).strip().casefold() == "month":
+            a, b = (months.get(str(row[x]).strip().rstrip(".").casefold()) for row in top[1:3])
+            if a and b and a != b:
                 return True
     return False
 
@@ -1160,6 +1177,8 @@ They are checked here, so end with done and no checks. Answer questions about th
                 for i, row in enumerate(top[:at + 1]):
                     v = row[col - box[1]]
                     if isinstance(v, str) and NUMBER_TEXT.fullmatch(v):
+                        if i == at == 0 and year_heading(top, col - box[1]):
+                            continue
                         raise Trouble(f"{letters(col)}{box[0] + i + 1} looks like a number but is text, so the formula would leave it out. Make it a number first")
         first, last, total = start if head is None else head + 1, box[2], None
         if last > first:
@@ -1182,7 +1201,7 @@ They are checked here, so end with done and no checks. Answer questions about th
         data, at = (first, col, last, col), (last + 1, col, last + 1, col)
         sheet = app.title()
         for r, (f,) in enumerate(app.formulas(data), first):
-            if overlaps(f, first, last, col, sheet):
+            if overlaps(f, data, sheet):
                 raise Trouble(f"there is a total in {letters(col)}{r + 1} that would count some of these cells twice")
         values = [v for v, in app.values(data)]
         text_row = next((r for r, v in enumerate(values, first + 1) if isinstance(v, str) and NUMBER_TEXT.fullmatch(v)), None)
@@ -1206,13 +1225,18 @@ They are checked here, so end with done and no checks. Answer questions about th
         guessed = self.guessed and not step.get("named")
         if last <= first:
             raise Trouble("there is nothing to sort there")
+        area, sheet = (first, box[1], last, box[3]), app.title()
+        for r, row in enumerate(app.formulas(area), first):
+            for x, f in enumerate(row, box[1]):
+                if overlaps(f, area, sheet, sorting=r):
+                    raise Trouble(f"{letters(x)}{r + 1} combines other rows in the table, so I cannot safely sort it")
         down, column = bool(step.get("down")), (first, col, last, col)
         now = [v for v, in app.values(column)]
         if sum(isinstance(v, str) and bool(re.fullmatch(r"\d{1,2}[./-]\d{1,2}[./-]\d{2,4}", v)) for v in now) > len(now) / 2:
             raise Trouble(f"the dates in {name} are only text, so they would be sorted by their first digit. Write them as real dates first")
 
         def go():
-            app.sort((first, box[1], last, box[3]), col, down)
+            app.sort(area, col, down)
             after = [v for v, in app.values(column)]
             order = [v for v in after if isinstance(v, (int, float))]
             if order != sorted(order, reverse=down) or len(after) - after.count("") != len(now) - now.count(""):
