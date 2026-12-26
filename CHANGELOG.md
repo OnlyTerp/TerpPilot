@@ -93,6 +93,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.
 - On a busy PC the second half of a sentence could be put aside and never come back.
 - "Hello? Are you still on it?" while it works is answered at once with how far it is. It was taken for a new request before, and waited in line.
+- A message in quotes stays one message, in all six languages: the end of "Message Sam «I'm ready, then open Spotify»" is no order. "Thanks" at the end of a message stays in it as well.
 - Asked for something that was so already, like a window that is on that monitor, it now tells you. Before, nothing moved and nothing was said.
 - "Pause the music", "next song" and "louder" work at once while something else is being done, instead of after it.
 - "Mute" right after "unmute" is a new request. It was taken for the same one heard twice.

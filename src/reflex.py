@@ -642,7 +642,9 @@ TITLES = re.compile(r"\b(?:show and tell|kiss and tell|plug and play|come and pl
 
 HELD = "thewordsinquotes"
 QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
-LITERAL = re.compile(QUOTED.pattern + r"|(?<!\w)(?:'(?=\w)(?:[^'\n]|(?<=\w)'(?=\w)){1,300}'(?!\w)|\u2018(?:[^\u2019\n]|(?<=\w)\u2019(?=\w)){1,300}\u2019(?!\w))")      # single ones as well, but not "don't"
+NESTED = r"[“„][^“”„]*“[^“”„]*”[^“”„]*[“”]"          # a quote inside the words of a message
+LITERAL = re.compile(NESTED + "|" + QUOTED.pattern + r"|\u201e[^\u201c\u201d]*[\u201c\u201d]|\u00ab[^\u00bb]*\u00bb|\u00bb[^\u00ab]*\u00ab"
+                     r"|(?<!\w)(?:'(?=\w)(?:[^'\n]|(?<=\w)'(?=\w)){1,300}'(?!\w)|\u2018(?:[^\u2019\n]|(?<=\w)\u2019(?=\w)){1,300}\u2019(?!\w))")      # single ones as well, but not "don't"
 # Said without a pause it would be chatter to has_order(), and what comes behind it would be all that is done
 ALSO_ASKS = re.compile(r"(?:email|e mail|call(?! (?:it|me|that|this)\b)|phone|print|download|buy|order|book|subscribe|install|cancel|share|invite|schedule|block|forward|attach|upload|bookmark|unfollow|like (?:this|that|the)|follow (?:him|her|them|this|that|the)|save (?!us\b|yourself\b)) ?(?!(?:is|was|are|were|has|had|came|went|from|says|said|will|just|didn't|isn't|got)\b)\w")
 

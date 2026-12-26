@@ -149,6 +149,8 @@ SAID = {"es": {"¿Puedes abrir YouTube, por favor?": ["open YouTube"], "Oye, sub
                "Não abra o YouTube": [], "Abre o": [], "Escreve para a Ana que vou chegar tarde": []},
         "it": {"Puoi aprire YouTube, per favore?": ["open YouTube"], "Alza un po' il volume": ["volume up"], "Cerca su YouTube musica rilassante": ["search youtube for musica rilassante"], "Metti il video a schermo intero": ["full screen"], "Imposta un timer di dieci minuti": ["set a timer for 10 minutes"],
                "Clicca sull'icona Profilo": ["click icona Profilo"], "Non aprire YouTube": [], "Apri il": [], "Cerca come si fa il pane": [], "Scrivi ad Anna che arrivo tardi": []}}
+SAID["de"].update({"Such nach „Piano. Öffne Spotify“": ["search for Piano. Öffne Spotify"], "Öffne Discord und schreib Sam „Hallo, dann öffne Spotify“": ["open Discord", "schreib Sam „Hallo, dann öffne Spotify“"]})
+SAID["fr"].update({"Cherche «piano puis ouvre Spotify»": ["search for piano puis ouvre Spotify"], "Ouvre «Discord» puis ouvre Spotify": ["open Discord", "open Spotify"]})
 for c, said in SAID.items():
     tongue.use(c)
     for text, want in said.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
