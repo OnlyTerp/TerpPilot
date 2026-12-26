@@ -3,7 +3,7 @@ program that only says which version it is, with the real start.py, swap.py and 
 
     python lab/renew_test.py [part ...]         parts: words download look news stage leaving switch cut trouble git session
 """
-import hashlib, http.server, io, json, os, queue, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
+import contextlib, hashlib, http.server, io, json, os, queue, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -339,6 +339,10 @@ def trouble():
     to = another(root, "held"); f = open(to / "src/two.py", "rb"); p = go(to); f.close(); until(lambda: ran(to)); check("another program holds a file by then: nothing is changed, and the old one starts again", p["state"] == "back" and p["why"] == "two.py is open in another program" and ran(to) == ["0.3.0"] and is_(to, "0.3.0"), (p["why"], ran(to)))
     to = midway(root, "held midway"); f = open(to / "README.md", "rb"); threading.Timer(3, f.close).start(); start(to)
     check("the power went, and then something holds a file for a moment: it waits for that and goes back", ran(to) == ["0.3.0"] and is_(to, "0.3.0"), (ran(to), whole(to, "0.3.0")))
+    read = OUT / "read.json"; swap.write(read, "old")
+    f = open(read); threading.Timer(.4, f.close).start(); r = says(swap.write, read, "new"); check("the plan is written while a virus scanner reads it for a moment", r is None and read.read_text() == "new", r)
+    with open(read), contextlib.suppress(PermissionError): swap.write(read, "newer"); check("  read for good: that is no success", False)
+    check("  and the old one is still whole", read.read_text() == "new")
     to = another(root, "full"); code = '''import builtins, errno, pathlib, sys
 sys.path.insert(0, sys.argv[1]); import swap
 home, real = pathlib.Path(sys.argv[1]), open
