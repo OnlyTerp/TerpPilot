@@ -94,6 +94,67 @@ func guideTestParent() throws -> URL {
         #expect(throws: Trouble.self) { _ = try index.read(name: "huge") }
     }
 
+    @Test func discoveryAndApprovalUseTheSameVisibleNames() throws {
+        let root = try workspace()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = "Local model"
+        let allowed = ["calendar--review", "calendar", "Cafe\u{301} 2"]
+        let invalid = ["bad\u{3164}name", "bad\u{202E}name", "bad\u{200B}name", ".hidden", "bad.", "bad  name", "a/b"]
+        for (i, name) in (allowed + invalid).enumerated() {
+            try write(root, "entry-\(i)", "---\nname: \(name)\n---\nPRIVATE_BODY")
+        }
+        let index = SkillIndex(directory: root)
+        #expect(index.count == allowed.count)
+        let names = index.search("calendar").map(\.name)
+        #expect(names == ["calendar", "calendar--review"])
+        let prompt = try #require(Gate.skillQuestion(names: names, destination: destination, contents: false))
+        #expect(prompt.contains("“calendar”, “calendar--review”") && !prompt.contains("PRIVATE_BODY"))
+        for name in allowed {
+            #expect(Gate.skillQuestion(names: [name], destination: destination, contents: true) != nil)
+        }
+        for name in invalid {
+            #expect(Gate.skillQuestion(names: ["calendar", name], destination: destination, contents: false) == nil)
+        }
+    }
+
+    @Test func exactShortNamesDoNotBroadenFuzzySearch() throws {
+        let root = try workspace()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write(root, "short", "---\nname: QA\n---\nCheck.")
+        try write(root, "long", "---\nname: QA tools\ndescription: QA\n---\nDifferent.")
+        try write(root, "stopword", "---\nname: The\n---\nCheck.")
+        let index = SkillIndex(directory: root)
+        #expect(index.search(" qa ").map(\.name) == ["QA"])
+        #expect(index.relevant(for: "QA").map(\.name) == ["QA"])
+        #expect(index.search("the").map(\.name) == ["The"])
+        #expect(index.search("Q").isEmpty && index.search("Q A").isEmpty && index.search("QA", limit: 0).isEmpty)
+        #expect(try index.read(name: "qa").name == "QA")
+    }
+
+    @Test func namesOnlyRequiresEverySnapshotButNoUsableBody() throws {
+        let root = try workspace()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let metadata = "---\ndescription: forecast PRIVATE_METADATA\n---\n"
+        try write(root, "empty", metadata)
+        try write(root, "normal", metadata + "PRIVATE_BODY")
+        let over = try write(root, "oversized", metadata + String(repeating: "x", count: SkillIndex.maxBodyBytes + 1))
+        let index: any SkillHost = SkillIndex(directory: root)
+        let names = index.search("forecast", limit: 3).map(\.name)
+        #expect(names == ["empty", "normal", "oversized"])
+        try index.verify(names: names)
+        let prompt = try #require(Gate.skillQuestion(names: names, destination: "Local model", contents: false))
+        #expect(!prompt.contains("PRIVATE_") && !prompt.contains(root.path))
+        #expect(throws: Trouble.self) { _ = try index.read(name: "empty") }
+        #expect(throws: Trouble.self) { _ = try index.read(name: "oversized") }
+        #expect(try index.read(name: "normal").body == "PRIVATE_BODY")
+        for invalid in [[], ["Normal"], ["normal", "unknown"], ["normal", "normal"]] {
+            #expect(throws: Trouble.self) { try index.verify(names: invalid) }
+        }
+        try Data((metadata + "changed").utf8).write(to: over)
+        #expect(throws: Trouble.self) { try index.verify(names: names) }
+        try index.verify(names: ["normal"])
+    }
+
     @Test func recheckBytesAndDirectoryLinksAtDisclosure() throws {
         let fm = FileManager.default, sandbox = try workspace()
         defer { try? fm.removeItem(at: sandbox) }
@@ -110,6 +171,7 @@ func guideTestParent() throws -> URL {
         try fm.moveItem(at: root, to: moved)
         try fm.createSymbolicLink(at: root, withDestinationURL: moved)
         #expect(throws: Trouble.self) { _ = try index.read(name: entry.name) }
+        #expect(throws: Trouble.self) { try index.verify(names: [entry.name]) }
     }
 
     @Test func cancellationDoesNotPublishOrReadAGuide() async throws {
@@ -121,6 +183,9 @@ func guideTestParent() throws -> URL {
         let cancelled = await Task.detached {
             withUnsafeCurrentTask { $0?.cancel() }
             guard SkillIndex(directory: root).count == 0, index.search("weather").isEmpty else { return false }
+            do { try index.verify(names: ["weather"]); return false }
+            catch is CancellationError {}
+            catch { return false }
             do { _ = try index.read(name: "weather"); return false }
             catch is CancellationError { return true }
             catch { return false }

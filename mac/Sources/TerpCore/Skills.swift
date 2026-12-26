@@ -41,6 +41,7 @@ public protocol SkillHost: AnyObject, Sendable {
     var count: Int { get }
     func relevant(for goal: String, limit: Int) -> [SkillEntry]
     func search(_ query: String, limit: Int) -> [SkillEntry]
+    func verify(names: [String]) throws
     func read(name: String) throws -> SkillDocument
 }
 
@@ -92,13 +93,16 @@ public final class SkillIndex: SkillHost {
         name.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
     }
 
+    // Validate the same spelling at discovery and approval. Filesystems may
+    // decompose an accented letter; preserve the original spelling for display.
+    private static let visibleName = Rule(#"\A[\p{L}\p{N}]+(?:(?:[ .]|[-_]+)[\p{L}\p{N}]+)*\z"#)
     private static func validName(_ name: String) -> Bool {
-        guard name.utf8.count <= 80, let first = name.first, first.isLetter || first.isNumber,
-              !name.hasSuffix(" ") else { return false }
-        return name.unicodeScalars.allSatisfy {
-            !$0.properties.isDefaultIgnorableCodePoint &&
-                (CharacterSet.alphanumerics.contains($0) || " -_.".unicodeScalars.contains($0))
-        }
+        name.utf8.count <= 80 && !name.unicodeScalars.contains { $0.properties.isDefaultIgnorableCodePoint }
+            && visibleName.has(name.precomposedStringWithCanonicalMapping)
+    }
+
+    static func validNames(_ names: [String]) -> Bool {
+        (1...3).contains(names.count) && names.allSatisfy(validName) && Set(names.map(lookupKey)).count == names.count
     }
 
     public func relevant(for goal: String, limit: Int = 6) -> [SkillEntry] {
@@ -116,18 +120,40 @@ public final class SkillIndex: SkillHost {
         match(query, limit: limit)
     }
 
-    public func read(name: String) throws -> SkillDocument {
-        try Task.checkCancellation()
+    private func entry(named name: String) -> SkillEntry? {
         let key = Self.lookupKey(name.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard let entry = entries.first(where: { Self.lookupKey($0.name) == key }) else {
+        return entries.first { Self.lookupKey($0.name) == key }
+    }
+
+    private func verified(_ name: String) throws -> (entry: SkillEntry, bytes: Data) {
+        try Task.checkCancellation()
+        guard let entry = entry(named: name) else {
             throw Trouble("I couldn't find a unique local guide with that name.")
         }
         let folder = entry.url.deletingLastPathComponent()
         let data = Self.bytes(in: folder.deletingLastPathComponent(), folder: folder.lastPathComponent)
         try Task.checkCancellation()
-        guard let data, Self.sha256Hex(data) == entry.hash, let text = String(data: data, encoding: .utf8) else {
+        guard let data, Self.sha256Hex(data) == entry.hash else {
             throw Trouble("The local guide changed or is unavailable. Refresh the guides and ask again.")
         }
+        return (entry, data)
+    }
+
+    /// All approved names must still match their original snapshots. A name
+    /// disclosure neither parses nor requires shareable instructions.
+    public func verify(names: [String]) throws {
+        try Task.checkCancellation()
+        guard Self.validNames(names) else { throw Trouble("Invalid local skill names.") }
+        for name in names {
+            let current = try verified(name).entry
+            guard current.name.utf8.elementsEqual(name.utf8) else { throw Trouble("The local guide name changed.") }
+        }
+        try Task.checkCancellation()
+    }
+
+    public func read(name: String) throws -> SkillDocument {
+        let (entry, data) = try verified(name)
+        guard let text = String(data: data, encoding: .utf8) else { throw Trouble("The local guide is unavailable.") }
         let body = Self.parseFrontmatter(text).body
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Trouble("The local guide has no usable instructions.")
@@ -308,21 +334,23 @@ public final class SkillIndex: SkillHost {
 
     private func match(_ query: String, limit: Int) -> [SkillEntry] {
         guard limit > 0, !Task.isCancelled else { return [] }
-        let baseTokens = Words.clean(query).filter { $0.count >= 3 && !Self.stopwords.contains($0) }
-        guard !baseTokens.isEmpty else { return [] }
+        let exact = entry(named: query)
+        let words = Words.clean(query)
+        let baseTokens = words.filter { $0.count >= 3 && !Self.stopwords.contains($0) }
+        guard !Task.isCancelled else { return [] }
+        guard !baseTokens.isEmpty else { return exact.map { [$0] } ?? [] }
         var expanded = Set(baseTokens)
         for tok in baseTokens {
             if let extra = Self.synonyms[tok] { expanded.formUnion(extra) }
         }
-        let rawTrimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let joinedQuery = Words.clean(query).joined(separator: " ")
+        let joinedQuery = words.joined(separator: " ")
 
         var scored: [(entry: SkillEntry, score: Int)] = []
         for entry in entries {
             if Task.isCancelled { return [] }
             var score = 0
             let cleanName = Words.clean(entry.name).joined(separator: " ")
-            if entry.name.caseInsensitiveCompare(rawTrimmed) == .orderedSame
+            if entry.name == exact?.name
                 || (!cleanName.isEmpty && (cleanName == joinedQuery || expanded.contains(cleanName))) {
                 score += 6
             }

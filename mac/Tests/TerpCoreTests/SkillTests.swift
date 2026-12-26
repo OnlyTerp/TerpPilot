@@ -175,19 +175,74 @@ private final class SkillMCPProbe: MCPHost, Sendable {
         }
     }
 
+    @Test func explicitSiteSearchDoesNotOfferTheLocalIndex() async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = SkillIndex(directory: dir)
+        for enabled in [false, true] {
+            for (goal, site) in [("Search skills on YouTube", "youtube"), ("Please search skills on GitHub", "github")] {
+                let desk = Desk(Fake(form)), approvals = SkillApprovals()
+                let (p, b) = pilot(desk, [search, fail])
+                if enabled { p.configureSkills(index, destination: destination) }
+                p.approve = { approvals.add($0); return false }
+                let out = await p.run(goal, direct: true)
+                let address = try #require(Reflexes.engines[site])
+                #expect(out?.status == .done && desk.did == ["go " + address + "skills"])
+                #expect(approvals.all.isEmpty && b.asked.isEmpty)
+            }
+        }
+        // A planner completing the second clause has no authority to search guides.
+        let desk = Desk(Fake(form)), approvals = SkillApprovals()
+        let (p, b) = pilot(desk, [search, fail])
+        p.configureSkills(index, destination: destination)
+        p.approve = { approvals.add($0); return false }
+        _ = await p.run("Search skills on YouTube and tell me what you see", direct: true)
+        #expect(desk.did == ["go https://www.youtube.com/results?search_query=skills"])
+        #expect(!b.asked.isEmpty && approvals.all.isEmpty)
+    }
+
     @Test func localSkillSearchCannotBecomeABrowserSearch() async throws {
-        let screen = Fake(form)
-        let (p, b) = pilot(Desk(screen), [#"{"do":"go","url":"https://example.com"}"#, fail])
+        let screen = Fake(form), desk = Desk(screen)
+        let (p, b) = pilot(desk, [#"{"do":"go","url":"https://example.com"}"#, fail])
         let partial = await p.run(searchGoal, quick: true, direct: true)
         #expect(partial == nil && b.asked.isEmpty && screen.did.isEmpty)
         let off = await p.run(searchGoal, direct: true)
         #expect(off?.status == .ask && b.asked.isEmpty && screen.did.isEmpty)
+        for local in ["Search local skills for calendar", "Search local skills for calendar on YouTube", "Search skills on my Mac"] {
+            let result = await p.run(local, direct: true)
+            #expect(result?.status == .ask && b.asked.isEmpty && desk.did.isEmpty)
+        }
         let dir = try guides()
         defer { try? FileManager.default.removeItem(at: dir) }
         p.configureSkills(SkillIndex(directory: dir), destination: destination)
         let out = await p.run(searchGoal, direct: true)
-        #expect(out?.status == .fail && screen.did.isEmpty)
+        #expect(out?.status == .fail && screen.did.isEmpty && desk.did.isEmpty)
         #expect(b.asked.count == 2 && !b.asked.contains { $0.contains("PRIVATE_") })
+    }
+
+    @Test(arguments: [false, true]) func nearbyPlannerSeesTheWholeWindowAfterOneDisclosure(_ changed: Bool) async throws {
+        let dir = try guides()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let look = #"{"do":"look"}"#
+        let b = Close([changed ? search : read, look, look, #"{"do":"answer","say":"Ready."}"#])
+        let screen = Fake(form + (10...90).map { Row(id: $0, kind: .button, label: "Additional control \($0)") })
+        screen.onRead = { s in
+            if changed && b.b.asked.count == 2 && s.row(91) == nil {
+                s.rows.append(Row(id: 91, kind: .button, label: "Just appeared"))
+            }
+        }
+        let p = Pilot(desktop: Desk(screen), services: nil, planner: { b }, thinker: { _ in b })
+        p.configureSkills(SkillIndex(directory: dir), destination: destination)
+        p.approve = { _ in true }
+        let out = await p.run(changed ? searchGoal : readGoal, direct: true)
+        #expect(out?.status == .answer)
+        try #require(b.b.asked.count == 4)
+        let privateText = changed ? "SkyLens" : "PRIVATE_CALENDAR_BODY"
+        #expect(b.b.asked.map { $0.contains(privateText) } == [false, true, false, false])
+        let after = b.b.asked[2]
+        #expect(after.contains("Controls:") && after.contains("Save draft") && after.contains("Additional control 90"))
+        #expect(after.contains("Just appeared") == changed)
+        #expect(b.b.asked[3].contains("(exactly as before)"))
     }
 
     @Test func everyDisclosureNeedsAClickAndAFreshTurn() async throws {

@@ -134,13 +134,14 @@ public final class Pilot: @unchecked Sendable {
         let document: SkillDocument?
 
         func data() throws -> String {
-            for name in names {
-                guard let current = try? session.index.read(name: name), current.name == name,
-                      document == nil || document == current else {
+            if let document {
+                guard names == [document.name], let current = try? session.index.read(name: document.name),
+                      document == current else {
                     throw Trouble("The local guide changed or is unavailable. Reload local skills first.")
                 }
+                return "Local skill \(document.name.json): \(document.body.json)"
             }
-            if let document { return "Local skill \(document.name.json): \(document.body.json)" }
+            try session.index.verify(names: names)
             return "Matching local skill names: " + names.map(\.json).joined(separator: ", ")
         }
     }
@@ -190,7 +191,23 @@ public final class Pilot: @unchecked Sendable {
     // "Search local skills for …" belongs to the on-device index. A
     // partial transcript must never hand it to the ordinary web shortcut.
     private static let guideSearch = Rule(#"^(?:(?:search|look in|find in|check) (?:(?:my|the) )?(?:local |installed )?skills?\b|(?:suche|such|durchsuche) (?:in )?(?:den |die |meinen )?(?:lokalen? |installierten? )?(?:skills|fähigkeiten|fahigkeiten)\b)"#)
-    private static func searchesGuides(_ goal: String) -> Bool { guideSearch.has(Reflexes.civil(goal)) }
+    // In "search skills on YouTube", skills is the query. Only an explicit
+    // destination understood by the browser shortcut can take this route.
+    private static let siteSearch = Rule(#"search (?:the )?skills?\b(?: .+)? on (\w+)|search (?:on )?(\w+) for skills?\b.*|(?:suche|such) (?:skills|fähigkeiten|fahigkeiten)\b(?: .+)? (?:auf|bei) (\w+)"#)
+    private enum SkillSearch { case local, site }
+    private static func skillSearch(_ goal: String, parts: [String]) -> SkillSearch? {
+        var site = false
+        // A following instruction isn't part of the destination. An explicit
+        // local search in any clause still keeps the entire request local.
+        for part in parts {
+            let words = Reflexes.civil(part)
+            if let engine = siteSearch.full(words)?.first, Reflexes.engines[engine] != nil { site = true }
+            else if guideSearch.has(words) { return .local }
+        }
+        // Translation can otherwise lose the original local qualifier.
+        if !site, parts.first != goal, guideSearch.has(Reflexes.civil(goal)) { return .local }
+        return site ? .site : nil
+    }
     private static let sideReply = Rule(#"(?:i(?:['’]m| am| play)(?: playing)?(?: as)? |play as )?(white|black)(?: please)?"#)
     private static let quitLast = Rule(#"(?:(?:and|then|now|please|can you|could you|would you|go ahead and) )*(?:shut (?:it|that app|this app) down|shut down (?:that|this) app|quit (?:it|that app|this app)|close (?:that app|this app))(?: (?:now|please|for me))*"#)
     static func quitsOpenedApp(_ text: String) -> Bool { quitLast.full(Words.joined(text)) != nil }
@@ -436,7 +453,7 @@ public final class Pilot: @unchecked Sendable {
         }
         let split = tongue.parts(goal), parts = split.isEmpty ? [goal] : split
         if quick && parts.count > 1 { return nil }
-        if Self.searchesGuides(goal) || parts.contains(where: Self.searchesGuides) {
+        if Self.skillSearch(goal, parts: parts) == .local {
             if quick { return nil }
             guard interactive, lock.withLock({ skills != nil }) else {
                 return finish(.ask, "Load local skills in Settings and ask me directly. I didn't search the web.")
@@ -2145,7 +2162,8 @@ public final class Pilot: @unchecked Sendable {
         defer { shownText = [:] }
         usedModel = true
         emit(.thinking)
-        let mayUseSkill = version != nil && previous == nil && fix == nil && !guest && after == nil && !tongue.isLater(goal)
+        let search = Self.skillSearch(goal, parts: tongue.parts(goal))
+        let mayUseSkill = search != .site && version != nil && previous == nil && fix == nil && !guest && after == nil && !tongue.isLater(goal)
             && !Set(Words.clean(goal)).isDisjoint(with: ["skill", "skills", "fähigkeit", "fähigkeiten", "fahigkeit", "fahigkeiten"])
         let requestedSession = mayUseSkill ? lock.withLock { skills } : nil
         var disclosure: GuideTransfer?
@@ -2162,7 +2180,7 @@ public final class Pilot: @unchecked Sendable {
         }
         // The job cannot inherit a newly started server between turns.
         let skillSession = brain is AppleBrain ? nil : requestedSession
-        let localSearch = Self.searchesGuides(goal) || tongue.parts(goal).contains(where: Self.searchesGuides)
+        let localSearch = search == .local
         if localSearch && skillSession == nil {
             return finish(.ask, "This model can’t search local skills. I didn’t search the web.")
         }
@@ -2415,7 +2433,9 @@ public final class Pilot: @unchecked Sendable {
             if !guest && !waits { progress.remember(ran, replies: came) }
             let restart = progress.shouldRefresh(turn + 1)
             if restart { brain.fresh(); try check() }
-            let shown = brain.near && !restart ? Self.changes(old, window) ?? window : window
+            // The defer clears this guide turn from the conversation. A diff
+            // would refer to controls the next turn no longer remembers.
+            let shown = brain.near && !restart && once == nil ? Self.changes(old, window) ?? window : window
             let continuation = restart ? "Continue the same request. \(progress.verified) edits were checked in their fields. Keep all restrictions. Do not repeat completed work.\(note)\(recent)\n" + progress.recap : ""
             let history = progress.verified == 0 ? ran.map(\.description) : ran.suffix(12).map { $0.description.cut(480) }
             let statusLine: String = asked.map { "Not finished: \($0).\n" } ?? trouble.map { "Problem: \($0.flat). The steps after it did not run.\n" } ?? ""
