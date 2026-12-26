@@ -94,7 +94,7 @@ def file_window(h):
         u.EnumChildWindows(h, native.PROC(one), 0)
     box = found.get(NAME) or (found.get(SAVE_NAME) or found.get(FOLDER) if frame else None)
     if box:
-        older = "save" if re.search("save|speicher|enregistr|guardar|salva|opslaan|zapisz", text(ok) + text(h), re.I) else "file"          # an older window for saving has the same boxes as one for opening
+        older = "save" if re.search("save|speicher|enregistr|guardar|salva|opslaan|zapisz|spara|lagre|gem som|kaydet|uložit|mentés|tallenna|сохран|зберег|保存|儲存|另存|저장", (text(ok) + " " + text(h)).replace("&", ""), re.I) else "file"          # an older window for saving has the same boxes as one for opening
         kind = "save" if box == found.get(SAVE_NAME) else "folder" if box == found.get(FOLDER) and TYPE not in found else older
         return SimpleNamespace(at=h, kind=kind, box=box, ok=ok, title=text(h), address=found.get("address"), type=found.get(TYPE))
 

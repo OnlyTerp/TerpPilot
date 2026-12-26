@@ -216,7 +216,7 @@ def save(path, data):
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         temp.write_bytes(data)
-        temp.replace(path)
+        pc.patient(lambda: temp.replace(path))
     except OSError:
         temp.unlink(missing_ok=True)
         raise pc.Trouble("I could not write Claude Code's settings file")

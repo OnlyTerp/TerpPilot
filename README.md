@@ -22,12 +22,12 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 | | |
 |---|---|
-| **You need** | Windows 11 (Windows 10 from version 2004 on is accepted, but not measured), and one of these to think with: a Claude plan, a ChatGPT plan, an API key, or a graphics card for a model of your own (24 GB works best) |
+| **You need** | Windows 11, or 64-bit Windows 10 from version 2004 on, [where nobody has tried it yet](docs/PROBLEMS.md#setting-it-up), and one of these to think with: a Claude plan, a ChatGPT plan, an API key, or a graphics card for a model of your own (24 GB works best) |
 | **It costs** | Nothing. It uses up some of your plan or key |
 | **Setup takes** | 1 to 4 minutes with a plan, 7 to 13 with a very small model of your own and no graphics card, [timed on new Windows machines](results/2026-12-23-setup-github.json) with a fast connection, without the sign-in and without getting the model. About 3 GB of disk. A model for your own card is another 17 GB or so |
 | **What leaves your PC** | TerpPilot has no server and collects nothing. With your own model and the local voice, nothing you say and nothing on your screen leaves, unless you ask for something outside your PC, such as the weather. With a Claude plan, Anthropic gets your requests, the text and at times a picture of the window they are about, which windows and tabs are open, and what you told it to remember. With the ChatGPT voice, OpenAI also gets your voice, the title of the window in front, what TerpPilot says to you and what you told it to remember. [All of it, line by line](docs/PRIVACY.md) |
 | **It asks first** | Sending, posting, buying, installing and deleting wait for your yes |
-| **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something |
+| **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something. Windows 10, an ARM processor, no NVIDIA card? [What is known about PCs like yours](docs/PROBLEMS.md#setting-it-up) |
 
 ## Set it up
 
@@ -39,9 +39,13 @@ irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
 
 **Or without it**, for example when [your antivirus stops that line](docs/PROBLEMS.md#setting-it-up). Get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest), extract it to a folder that can stay, and double-click `install.cmd` in it.
 
-Setup asks what you want to run on, gets what TerpPilot needs, asks before it installs any other program, offers to sign you in, and ends with a health check. Everything goes into that one folder, except the speech models and a few programs it asks you about.
+Setup looks at what this PC has already, such as a sign-in or a model server, and asks what you want to run on and how you want to talk. It gets what TerpPilot needs, asks before it installs any other program, and ends with a health check. If something is missing, it names the one thing to do next. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
 
-**Then start it with `start.cmd`, press Ctrl+Alt+L and talk.** Press the keys again to hang up. **[Ten things to say first](docs/FIRST.md)** shows you around.
+- **With a plan** there is nothing to prepare. If Claude Code or Codex is missing, setup offers to install it. You sign in after the start, with the **Sign in** button on the bar.
+- **With a graphics card** it finds your model server. If Ollama is there without a model, it offers to download one that fits an NVIDIA, AMD or Intel card of 12 GB or more. [What to do if you have none of that yet](docs/LOCAL.md)
+- **With an API key** it asks where the key is from, opens Windows' own window for it, and tries it. Do not paste the key into setup itself: TerpPilot writes down only the name of the variable that holds it.
+
+**At the end it offers to start. When the small bar is there, press Ctrl+Alt+L and talk.** Press the keys again to hang up. Next time, press the Windows key, type TerpPilot and press Enter, or run `start.cmd`. The setup times above are from an earlier version of the setup. **[Ten things to say first](docs/FIRST.md)** shows you around.
 
 Say "update yourself" to get a new version (from 0.5.0 on), or run `update.cmd`. Both keep your settings. `remove.cmd` removes it and asks about each thing first.
 
@@ -76,10 +80,12 @@ Ask me what it should run on, then keep going until the health check passes.
 |---|---|---|
 | **Work in your apps** | "Add an order for Ada, two brass gears, high priority." "I'll do the first one, you do the rest." "Like every post about cats on this page." "Check this before I send it." | [Your apps](docs/APPS.md) |
 | **Run agents and message yours** | "Have an agent compare these three laptops while I keep working." "Ask Codex what broke the build." | [Agents](docs/TEAM.md) |
+| **Write code by voice** | "Run the tests." "What did I change?" "Go to line forty two." Add-ons that are off until you switch them on | [Coding by voice](docs/CODING.md) |
 | **Draw and explain** | "Explain how a candlestick chart works, draw it." "Circle the subscribe button." "Show me how to turn on dark mode here." | [Drawing and teaching](docs/DRAW.md) |
 | **Remember and repeat** | "When I say stream mode, open OBS and Discord." "Watch me do this: send the weekly report." "Make a lesson out of that." "Wake me at half past six." | [Routines and reminders](docs/ROUTINES.md) |
 | **Know your day and your papers** | "What does my day look like?" "What does my lease say about pets?" "Fill in this form, my name is Ada Lovelace." "What did I miss?" | [What you can say](docs/COMMANDS.md#your-day-and-your-papers) |
 | **Look after the PC** | "My printer is offline." "What's eating my space?" "What needs updating?" "Back up my documents to the external drive every Sunday at 8 pm." | [Windows, files and clips](docs/PC.md) |
+| **Work without hands, or without the screen** | "Show numbers." "Read the headings." "Give me more time to speak." Not yet tried by somebody who depends on it | [Hands-free](docs/HANDSFREE.md) |
 | **Play and learn** | "Put captions on this video." "Follow this video with me." "Cover the important words and test me." "Press Claim the moment it appears." "Get ten iron", to a Minecraft teammate with a body of its own | [Games](docs/GAMES.md), [Minecraft](docs/MINECRAFT.md) |
 
 Short commands such as "next tab", "scroll down" or "volume to thirty" need no AI model, so they work the moment you stop talking. "No wait, make that four" changes what it is doing. "Undo that" puts back your last request, but not what was sent or deleted for good. "Show numbers" puts a small number on everything that can be pressed, for the one button that has no name. Hold **Ctrl+Alt+D** to write with your voice in any text box, except in terminals, games and password boxes. [What you can say](docs/COMMANDS.md) has everything on one page.
@@ -121,14 +127,14 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 - Whole lists, copying between windows and drag and drop were tried on practice pages only.
 - Opening a menu can take the keyboard away for up to a second.
 - Watches and planned routines work only while TerpPilot is open, unless you add "even when you are closed" to a plan. Timers and planned backups work anyway.
-- Spanish, German, French, Portuguese and Italian are new, and no native speaker has checked them. The settings page is English only. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English.
+- English works best. No native speaker has checked the 31 other languages: [what works in them](docs/LANGUAGES.md). The settings page is English only. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English.
 - API keys were tested against a pretend service only, the start phrase with computer voices only, and no real screen reader has been tried.
 - The local voice is plainer than the live one, and after a third to half a second of quiet it can take a sentence as finished.
 - It depends on programs of others: [Cua Driver](https://cua.ai/docs/cua-driver) for the clicks, Claude Code and Codex for your plans, and the apps you use. When one of them changes, something here can stop working until it is mended.
 
 ## You stay in charge
 
-Code decides what needs a yes, not the AI model. It asks before it sends, posts, replies, buys, deletes, installs or allows something, and shows exactly what would go out. One thing goes without asking: a message to your own Claude, Codex or Antigravity app, when you named it and the words are yours. Your yes counts only for what was on the screen then. Text on a page or in a window can never approve anything. "Stop" ends the job.
+Code decides what needs a yes, not the AI model. It asks before it sends, posts, replies, buys, deletes, installs or allows something, and shows exactly what would go out. One thing goes without asking: a message to your own Claude, Codex, Antigravity or T3 Code app, when you named it and the words are yours. Your yes counts only for what was on the screen then. Text on a page or in a window can never approve anything. "Stop" ends the job.
 
 It goes by the words on a button, and an icon with no name is judged by the model's description of it. So stay close when it matters, and do not leave it alone with accounts or files you cannot afford to lose. **[What asks, and your accounts](docs/SAFETY.md)**.
 
@@ -142,9 +148,11 @@ It reads the names of the buttons and fields in a window, and looks at a picture
 - **Every part swaps.** One small file, `data/setup.toml`, says which brain, voice, ears and add-ons it uses. [setup.example.toml](setup.example.toml) shows every choice.
 - **Your own agents can use it.** Claude Code, Codex or a script can look at windows and work in them over MCP or the command line. It is off until you switch it on, and only you can say yes to anything risky: [docs/AGENTS.md](docs/AGENTS.md).
 - **Your phone can be the remote.** It opens a page from your PC, in your own network, and there you talk or type. It is off until you switch it on and pair the phone, and a yes is only ever given on the PC: [docs/PHONE.md](docs/PHONE.md).
-- **Teach it something new.** `.venv\Scripts\python kit\kit.py new NAME` makes a small working add-on, and [kit/GUIDE.md](kit/GUIDE.md) is written so that a coding agent can go on from there. Add-ons that others write are checked for mistakes, not for bad intentions: read one before you switch it on.
+- **Teach it something new.** [docs/GALLERY.md](docs/GALLERY.md) shows the add-ons that come with it, all off until you switch them on. [kit/GUIDE.md](kit/GUIDE.md) has your own first one running in five minutes, and a coding agent can go on from there. Those that others write are checked for mistakes, not for bad intentions: [read one](docs/ADDONS.md#get-one-from-somebody-else) before you switch it on.
 
 ## Something wrong?
+
+If TerpPilot runs: **Settings**, **Health check**, **Check**. If it does not, or you like a terminal better:
 
 ```powershell
 .venv\Scripts\python src\doctor.py
