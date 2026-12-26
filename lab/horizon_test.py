@@ -546,6 +546,26 @@ class Turns(unittest.TestCase):
                       ("3.", dict(role="TabItem", label="d4")), ("5.", dict(role="Link", label="Nc3"))]:
             self.assertEqual(horizon.table_ply(window(*cells)), 0, cells)
 
+    def test_a_second_table_cannot_feed_a_frozen_game(self):
+        def board(turn, *other):
+            return rig.Page(dict(role="Text", label=turn),
+                            *(dict(role="Text", label=label) for label in ("1.", "e4", "e5", *other)))
+        w = board("Your turn")
+        game, progress = horizon.Match(w), horizon.Progress(w)
+        for n in range(2, 16):
+            w = board("Your turn", "Other game", str(n) + ".", "Nf3", "Nc6")
+            self.assertFalse(progress.update(w, True, [], 0, game))
+            self.assertFalse(game.verified)
+        # The pinned move panel may stop updating. A real handoff
+        # still renews ordinary patience, never the counter allowance.
+        for _ in range(6):
+            self.assertTrue(progress.update(board("Opponent is thinking"), True, [], 0, game))
+            self.assertFalse(game.verified)
+            self.assertFalse(progress.update(board("Your turn"), False, [], 0, game))
+        w = board("Your turn", "2.", "Nf3", "2...", "Nc6")
+        self.assertTrue(progress.update(w, True, [], 0, game))
+        self.assertTrue(game.verified)
+
     def test_only_actual_consistent_status_lines_can_finish(self):
         w = Stage(True)
         def verifies(label, claim):

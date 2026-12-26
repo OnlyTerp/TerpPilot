@@ -551,9 +551,13 @@ def table_ply(window):
         black = index[2] == "..."
         if moves not in (1, 2) or black and moves != 1:
             continue
-        # A bare digit beside a square is ambiguous. Require two
-        # consecutive rows when the notation omits the dot.
-        if index[2] or previous == i and number == last + 1:
+        # Two independent lists could be different games. Do not let a
+        # spectator table renew play on a frozen board.
+        follows = previous == i and (number == last + 1 or black and number == last and best == 2 * number - 1)
+        if previous >= 0 and not follows:
+            return 0
+        # A bare digit beside a square is ambiguous without a second row.
+        if index[2] or follows:
             best = max(best, 2 * number - (0 if black or moves == 2 else 1))
         previous, last = i + 1 + moves, number
     return best
@@ -596,15 +600,16 @@ class Match:
         self.played |= acted
         number, count, ours, theirs, cues = self.status(board_text(window))
         count = max(count, table_ply(window))
+        handoff = self.ours and not self.theirs and theirs and not ours
         if number or self.high or count or self.ply:
             self.verified = number > self.high or count > self.ply
             self.high, self.ply = max(self.high, number), max(self.ply, count)
         else:
-            self.verified = self.ours and not self.theirs and theirs and not ours
+            self.verified = handoff
         self.bound |= bool(number or count or ours or theirs or cues)
         # A new selected square can keep the current attempt alive, but
         # selections or a changing picture cannot renew a match indefinitely.
-        advanced = self.verified or changed and (not self.bound or bool(cues and cues != self.cues))
+        advanced = self.verified or handoff or changed and (not self.bound or bool(cues and cues != self.cues))
         self.ours, self.theirs, self.cues = ours, theirs, cues
         return advanced
 
