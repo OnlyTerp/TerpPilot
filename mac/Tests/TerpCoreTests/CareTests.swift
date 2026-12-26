@@ -301,6 +301,26 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(pending.take(rest, listening: true, at: at.addingTimeInterval(2)) == full)
         }
     }
+    @Test func repeatingTheConnectorCannotReviveACancelledRequest() {
+        for (first, next) in [
+            ("Open Notes and", "and could you scroll down"),
+            ("Open Notes and", "and what time is it?"),
+            ("Open Notes and", "and don't open that"),
+            ("Open Notes and", "and stop"),
+            ("I want you to", "to cancel"),
+            ("Compare the files to", "to what time is it?")
+        ] {
+            var pending = Words.Beginning()
+            let start = pending.take(first, listening: true)
+            let result = pending.take(next, listening: true)
+            #expect(start == nil && result == next && !pending.waiting(), "\(next)")
+            #expect(Words.whole(first, next) == next)
+        }
+        #expect(Tongue.en.isStop("And stop!"))
+        for text in ["to stop", "and stop by the store", "and don't stop", "type and stop"] {
+            #expect(!Tongue.en.isStop(text), "\(text)")
+        }
+    }
     @Test func aLongFragmentDoesNotOwnANewRequest() {
         let at = Date()
         for first in ["I want you to look at the files on my screen and", "I want you to look at the files on my screen to"] {
@@ -357,6 +377,21 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
             #expect(pending.take(text, listening: true) == text)
             #expect(pending.take("open Safari", listening: true) == "open Safari")
         }
+    }
+    @Test func aLabelOrAQuestionDoesNotStealTheNextCommand() {
+        for text in ["Click To", "Click AND", "Please tap on To", "Type the word and", "Write the word to",
+                     "Type and", "Open example.to", "Tell me who you spoke to", "Show me what this links to",
+                     "Tell me which folder the link points to", "Who Sam spoke to"] {
+            var pending = Words.Beginning()
+            let command = pending.take(text, listening: true)
+            #expect(command == text && !pending.waiting(), "\(text)")
+            let next = pending.take("open Notes", listening: true)
+            #expect(next == "open Notes", "\(text)")
+        }
+        let to = button("To")
+        #expect(reflex("Click To", Fake([to])) == .click(to))
+        #expect(Words.stump("Click Save and") == "Go on?")
+        #expect(Words.stump("I need you to click Save and") == "Go on?")
     }
     @Test func finishedSentencesEndingInToOrAndAreNotHeld() {
         for text in ["Who are you talking to", "Who are you talking to?", "Who did you give what to", "Which folder did you save it to", "What does this button go to", "What does this button go to?", "Tell me who you were talking to", "I don't want to", "I don't want to.", "We're not going to", "We're not going to.", "I wasn't going to", "I never meant to", "I never wanted to", "I wasn't able to", "I didn't use to", "The word is “and”.", "Search for “to”", "Search for “and”"] {
