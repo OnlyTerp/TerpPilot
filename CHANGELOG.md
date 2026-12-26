@@ -89,6 +89,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **A click that was meant for Stop no longer answers a question.** Yes stands where Stop was, so a click there counts only once the mouse has moved. "Be quiet" together with something else leaves an open question open as well.
 - Short sounds when a call is open and nobody says it aloud: it needs you, it is done, it did not work.
 - In TerpPilot's window, Remove and Forget ask once more, long lists start short, and History can show only what went wrong. All of it can be read with a screen reader, in a contrast theme and at twice the size.
+- **Changing or forgetting one note touches only that note,** also when two long ones begin alike. A corrected birthday takes the place of the old one, and a no behind a greeting is a no to a suggested routine too.
 - **A hunt through the whole program for mistakes.** More than a hundred and fifty were made to happen first and then repaired, each with a test of its own. The ones you would have noticed most:
 - Settings, routines, plans, timers, calendars, window layouts and sticky notes could be gone, or start again from the first day, when a virus scanner looked at their file just as the PC started. It tries again for a moment now, and never writes over a file that it could not read.
 - "Stop", a yes or no, and what you type work while a call is still coming up. What you had asked for before a call dropped is no longer let go when the next one is slow to start.
