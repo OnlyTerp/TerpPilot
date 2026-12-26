@@ -154,7 +154,8 @@ if os.name == "nt":
     n = len(ways); QU = Window("chrome.exe", "https://github.com/issues?q=one"); NEW.at, NEW.url = QU.at, "https://github.com/issues"; A.serve(says("open my github issues"), QU); check("another search on the same page can be taken back", len(ways) == n + 1, ways); went.pop()
     from unittest.mock import patch
     with patch("native.titles", return_value=[(1, 42, "x"), (2, 42, "y"), (3, 57, "z")]), patch("privacy.program", side_effect={42: "Thing.EXE", 57: "Notepad.exe"}.__getitem__):
-        got = A.programs(); check("open programs are counted once regardless of case or the number of windows", got == {"thing.exe", "notepad.exe"}, got)
+        t = time.perf_counter(); got = A.programs(); check("open programs are counted once regardless of case or the number of windows", got == {"thing.exe", "notepad.exe"}, got)
+        check("which programs are open is known at once", time.perf_counter() - t < .5, (got, time.perf_counter() - t))
     DE = "https://de.wikipedia.org/wiki/Alan_Turing"; W = Window("chrome.exe", DE); page.address = lambda hwnd: DE; WIKI = appbook.Appbook(H); WIKI.book = every; H.asked = "search wikipedia for lamps"; WIKI.serve(WIKI.quick("search wikipedia for lamps", W), W); got = went.pop(); check("the German Wikipedia in front is searched in its own tab", got[0].startswith("https://de.") and got[1] is W, got); page.address = lambda hwnd: ""
     n = len(ways); page.address = lambda hwnd: "https://docs.google.com/document/d/1"; A.serve(says("open my github issues"), GH); page.address = lambda hwnd: ""; check("the page is where the browser says, not where it was read", went.pop()[1] is None and len(ways) == n + 1, ways)
     A.serve(says("open my threads", SL), SL); check("the key goes through the pilot, which asks where it has to", acts == [dict(do="key", keys="ctrl+shift+t")], acts)
