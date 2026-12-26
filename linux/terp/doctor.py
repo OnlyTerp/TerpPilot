@@ -274,11 +274,14 @@ def brain(ask: bool = False) -> list[dict]:
         at = program(exe)
         out.append(row(app, at, "", f"{AGAIN}, or see {page}"))
         if at:
-            # Both only look at their own sign-in here and use nothing of the plan. An older one does not know the question: then the first request tells
-            said = run(at, "auth", "status", wait=15) if use == "claude" else "in" if signed_codex(at) else ""
-            unknown = use == "claude" and not said and not re.search(r"\bstatus\b", run(at, "auth", "--help", wait=15))
-            good = '"loggedIn": true' in said.replace('":true', '": true') if use == "claude" else bool(said)
-            out.append(row(f"Signed in to {'Claude' if use == 'claude' else 'ChatGPT'}", good or unknown, "it does not say, so the first request will tell" if unknown else "", "Run " + ("claude auth login" if use == "claude" else "codex login") + ", or press Sign in in TerpPilot's settings"))
+            from . import brains
+            state = brains.login_state(use, brains.login_status(use, at))
+            who = "Claude" if use == "claude" else "ChatGPT"
+            detail = {"key": "Signed in with a key. Requests may cost extra.",
+                      "unknown": "The program does not say whether this plan is signed in."}.get(state, "")
+            command = "claude auth login" if use == "claude" else "codex login"
+            fix = "Check the account and plan in " + app if state == "unknown" else "Run " + command + ", or press Sign in in TerpPilot's settings"
+            out.append(row(f"Signed in to {who}", state == "in", detail, fix, needed=state != "unknown"))
     elif use == "server":
         address = s.get("server_address") or ""
         have = models_at(address, s.get("server_key") or "")
@@ -303,13 +306,6 @@ def key_of(name: str) -> str:
         return within(6, lambda: key_get(name))
     except Exception:
         return ""
-
-
-def signed_codex(at: str) -> bool:
-    try:
-        return subprocess.run([at, "login", "status"], capture_output=True, timeout=15, stdin=subprocess.DEVNULL).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
 
 
 class Stay(urllib.request.HTTPRedirectHandler):

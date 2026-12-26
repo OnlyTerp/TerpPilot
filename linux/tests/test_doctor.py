@@ -176,6 +176,64 @@ def test_the_question_goes_to_the_chosen_brain(monkeypatch, brain, use):
     assert asked[0]["brain"]["use"] == use and (brain != "server" or asked[0]["brain"]["address"] == "http://127.0.0.1:9/v1")
 
 
+@pytest.mark.parametrize("cli, use, key", [("codex", "chatgpt", "OPENAI_API_KEY"), ("claude", "claude", "ANTHROPIC_API_KEY")])
+def test_doctor_checks_the_nvm_installation_with_its_own_node(monkeypatch, cli, use, key):
+    from terp import brains
+    folder = Path.home() / ".nvm/versions/node/v22.1.0/bin"
+    folder.mkdir(parents=True)
+    assert str(folder) in brains.program.folders()
+    # Neither a system node nor a real provider command may take part.
+    monkeypatch.setattr(brains.program, "folders", lambda: [str(folder)])
+    monkeypatch.setenv("PATH", str(Path.home() / "empty"))
+    monkeypatch.setenv(key, "should-not-be-used")
+    node, exe = folder / "node", folder / cli
+    node.write_text('#!/bin/sh\nexec /bin/sh "$@"\n')
+    exe.write_text("""#!/usr/bin/env node
+case "$*" in
+    "login status")
+        test -z "$OPENAI_API_KEY" || exit 10
+        case "$MODE" in
+            empty) exit 0 ;;
+            unknown) echo 'ChatGPT account could not be verified' >&2 ;;
+            out) echo 'Not logged in' >&2 ;;
+            key) echo 'Logged in using an API key' >&2 ;;
+            *) echo 'Logged in using ChatGPT' >&2 ;;
+        esac ;;
+    "auth status")
+        test -z "$ANTHROPIC_API_KEY" || exit 10
+        case "$MODE" in
+            out) echo '{"loggedIn":false}'; exit 1 ;;
+            key) echo '{"loggedIn":true,"authMethod":"api_key"}' ;;
+            legacy) exit 1 ;;
+            empty) exit 0 ;;
+            unknown) echo '{"loggedIn":true,"authMethod":"other"}' ;;
+            *) echo '{"loggedIn":true,"authMethod":"claude.ai"}' ;;
+        esac ;;
+    "auth --help") test "$MODE" = legacy && echo 'login logout' ;;
+    *) exit 11 ;;
+esac
+""")
+    node.chmod(0o700)
+    exe.chmod(0o700)
+    assert d.choose([f"brain={use}", "voice=none"]) == 0
+    for mode in ("in", "out", "key"):
+        monkeypatch.setenv("MODE", mode)
+        assert brains.state(use) == mode
+        installed, signed = d.brain()
+        assert installed["ok"] and signed["ok"] == (mode == "in")
+        assert ("cost extra" in signed["detail"]) if mode == "key" else not signed["detail"]
+    for mode in ("empty", "unknown"):
+        monkeypatch.setenv("MODE", mode)
+        assert brains.state(use) == "unknown"
+        signed = d.brain()[1]
+        assert not signed["ok"] and not signed["needed"] and "does not say" in signed["detail"]
+    if cli == "claude":
+        monkeypatch.setenv("MODE", "legacy")
+        assert "does not say" in d.brain()[1]["detail"]
+    node.unlink()
+    assert not d.brain()[1]["ok"]
+
+
 def test_choose_api():
     assert d.choose(["brain=api", "address=https://api.anthropic.com", "model=m", "key=MY_KEY", "maker="]) == 0
     s = d.settings()

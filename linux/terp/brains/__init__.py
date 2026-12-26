@@ -146,11 +146,19 @@ _WHO = dict(claude=("claude", ["auth", "status"], ["auth", "login"], claude.env)
 
 def state(who: str) -> str:
     """in, out, key (signed in with a key, so each use is billed), missing, or unknown when the program itself does not say."""
-    name, check, _, env = _WHO[who]
-    exe = program.find(name)
+    exe = program.find(_WHO[who][0])
     if not exe:
         return "missing"
-    got = program.once([exe, *check], env(exe), 15)
+    return login_state(who, login_status(who, exe))
+
+
+def login_status(who: str, exe: str) -> tuple[int, str] | None:
+    """Check the selected installation with its own Node and the same environment as a request."""
+    _, check, _, env = _WHO[who]
+    return program.once([exe, *check], env(exe), 15)
+
+
+def login_state(who: str, got: tuple[int, str] | None) -> str:
     if got is None:
         return "unknown"
     code, said = got
@@ -158,12 +166,22 @@ def state(who: str) -> str:
         try:
             o = json.loads(said[said.index("{"):said.rindex("}") + 1])
         except ValueError:
-            return "in" if code == 0 else "out"
-        if not o.get("loggedIn", code == 0):
+            return "unknown"
+        if o.get("loggedIn") is False:
             return "out"
-        return "key" if re.search(r"api.?key|console", str(o.get("authMethod") or ""), re.I) else "in"
-    said = said.lower()
-    return "out" if "not logged in" in said else "in" if "chatgpt" in said else "key" if "api key" in said else "unknown"
+        if code != 0 or o.get("loggedIn") is not True:
+            return "unknown"
+        method = str(o.get("authMethod") or "").casefold()
+        if re.search(r"api.?key|console", method):
+            return "key"
+        return "in" if method in ("claude.ai", "claude_ai") else "unknown"
+    if re.search(r"\b(?:not logged in|not signed in|logged out|signed out)\b", said, re.I):
+        return "out"
+    if code:
+        return "unknown"
+    if re.search(r"\b(?:logged|signed) in (?:with|using) (?:an? )?api.?key\b", said, re.I):
+        return "key"
+    return "in" if re.search(r"(?im)^\s*(?:logged|signed) in (?:with|using) chatgpt\b", said) else "unknown"
 
 
 def sign_in(who: str, seconds: float = 300) -> bool:
