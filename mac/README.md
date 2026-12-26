@@ -118,7 +118,8 @@ open /Applications/TerpPilot.app
 
 By default the script signs the app ad hoc. A changed build can make macOS ask for Accessibility access again. Check the running copy in **Settings → Check everything**.
 
-**Accessibility already on?** Use **Show app** on Home or in TerpPilot Settings to find the copy that is running. Quit TerpPilot and reopen that copy.
+**Accessibility already on?** If Home shows **Open Applications**, [install the downloaded app first](docs/PROBLEMS.md#permissions).
+Otherwise use **Show app** on Home or in TerpPilot Settings to find the running copy. Quit TerpPilot and reopen that copy.
 If it still cannot see your windows, follow the [steps to check the entry in System Settings](docs/PROBLEMS.md#permissions).
 
 ## What you can say

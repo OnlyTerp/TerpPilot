@@ -917,9 +917,9 @@ import TerpCore
             guard !Words.clean(t).isEmpty else {
                 return self.put(self.ui(early ? "Hold the key until Dictating appears, then speak and release." : "I heard nothing"))
             }
-            guard let source else { return self.put(self.ui("Click in a text box and try dictating again.")) }
             guard self.job == nil, !self.busy else { return self.put(self.ui("Another task started. I didn't write anything.")) }
             if again, Dictation.isUndo(t) { return self.begin("undo that", quick: false, accepted: accepted) }
+            guard let source else { return self.put(self.ui("Click in a text box and try dictating again.")) }
             if let text = source.text, Rewrite.isOrder(t, text) {
                 if Rewrite.isAway(t) { return self.put("Press Delete for that. It is still selected") }
                 return self.begin(t, quick: false, marked: text, markedTarget: source.target, accepted: accepted)
@@ -942,12 +942,12 @@ import TerpCore
     private func begin(_ goal: String, quick: Bool, of: Int? = nil, after: Watch? = nil, fix: Slips.Fix? = nil, more: Bool = false, marked: String? = nil, markedTarget: Dictation.Target? = nil, alone: Bool = false, accepted: ContinuousClock.Instant = .now) {
         dismissedWakeJob = false
         unasked = alone
+        if !quick { rewrote = .distantPast }
         let direct = !alone && of == nil && after == nil && fix == nil && marked == nil
         if marked == nil, !(direct && pilot.continuesPlan(goal)), let o = helpers.asked(goal) {
             pilot.forgetPlan()
             chain = of; return help(o, goal)
         }
-        rewrote = marked == nil && !quick ? .distantPast : marked == nil ? rewrote : Date()
         let more = more || of != nil && of == chain; chain = of; doing = goal; mending = fix
         voice.hush(); pilot.arm(); halting = false; trying = quick; streamed = ""
         let preview = quick ? receipt : nil, pen = writer?.task
@@ -973,6 +973,8 @@ import TerpCore
                 return
             }
             if quick { asked = goal }
+            // A failed rewrite must never turn the previous job into a spoken undo.
+            rewrote = marked != nil && !halting && o.status == .done && o.undo ? Date() : .distantPast
             finish(goal, o, app, quick && !shown && o.status != .stopped ? place : nil, accepted: accepted)
         }
     }
@@ -1407,6 +1409,9 @@ import TerpCore
         penUp(at: to)
     }
     func demoNext() { next() }
+    func demoRewritten(_ undo: @escaping () throws -> Void) {
+        pilot.dropPast(); pilot.keep(undo); rewrote = Date()
+    }
     var canStopForTest: Bool { canStop }
     func demoWriter(_ perform: @escaping @Sendable (Locked<Bool>) async -> Void) -> Task<Void, Never> {
         enqueueWrite(perform)

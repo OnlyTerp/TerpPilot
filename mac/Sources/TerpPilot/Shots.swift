@@ -156,6 +156,16 @@ import TerpCore
             check("a partial Stop followed by prose reaches the missing target check",
                   !t.open && t.line == t.ui("Click in a text box and try dictating again."))
 
+            let undone = Locked(wrappedValue: false)
+            t.demoRewritten { undone.wrappedValue = true }
+            await t.demoDictation(from: 14.1, to: 14.9, hearing: ["Undo that"])
+            await wait(4) { undone.wrappedValue && !t.busy }
+            check("a recent rewrite can be undone away from the text field", undone.wrappedValue && !t.busy)
+            await t.demoDictation(from: 14.95, to: 15.55, hearing: ["Undo that"])
+            await wait(3) { !t.open }
+            check("a second hold cannot undo an older job away from a field",
+                  !t.open && t.line == t.ui("Click in a text box and try dictating again."))
+
             // Real writer queue, inert destinations. Hold the first just before
             // its final permission check and put another behind it.
             for route in ["double Escape", "spoken Stop"] {

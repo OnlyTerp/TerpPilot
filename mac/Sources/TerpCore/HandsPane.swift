@@ -26,14 +26,39 @@ public enum HandsPane {
         guard bundled else { return "macOS checks the terminal that started TerpPilot in \(path(pane)). To give TerpPilot its own entry, build the app with ./build.sh and open it." }
         return pane == split ? "Add \(app) with + in \(path(pane))." : "Turn on \(app) in \(path(pane))."
     }
+    /// A translocated URL identifies the temporary mount, not the user's download.
+    /// Never try to reconstruct the original location from the bundle name.
+    enum Installation {
+        case translocated, readOnlyVolume
+        private static let mount = Rule(#"/AppTranslocation/[^/]+/d/"#)
+
+        init?(_ path: String, readOnly: Bool) {
+            guard path.hasSuffix(".app") else { return nil }
+            if Self.mount.has(path) { self = .translocated }
+            else if readOnly && path.hasPrefix("/Volumes/") { self = .readOnlyVolume }
+            else { return nil }
+        }
+        var seen: String {
+            self == .translocated ? "macOS is running a temporary copy" : "This copy is on a read-only volume"
+        }
+        var fix: String {
+            let source = self == .translocated ? "the original downloaded app" : "the app from that volume"
+            return "Quit TerpPilot. In Finder, copy \(source) into Applications. Open that copy before granting access"
+        }
+    }
+
     /// An enabled switch can belong to another copy. Only the system check tells us about this process.
     public struct Recovery {
         public let app: URL?
         public let hint: String?
         public let prompt: Bool
+        public let install: String?
+        public var label: String { install != nil ? "Open Applications" : prompt ? "Allow" : "Open Settings" }
 
-        public init(_ bundle: URL, named appName: String, reach: Trust.Reach, asked: Bool, pane: String = HandsPane.name) {
-            let bundled = bundle.pathExtension == "app"
+        public init(_ bundle: URL, named appName: String, reach: Trust.Reach, asked: Bool, pane: String = HandsPane.name, readOnly: Bool = false) {
+            let issue = Installation(bundle.path, readOnly: readOnly)
+            install = reach == .all ? nil : issue.map { "\($0.seen). \($0.fix)." }
+            let bundled = bundle.pathExtension == "app" && issue == nil
             app = bundled && reach != .all ? bundle : nil
             hint = bundled && reach == .none ? HandsPane.hint(appName, pane) : nil
             prompt = bundled && reach == .none && !asked && pane != HandsPane.split

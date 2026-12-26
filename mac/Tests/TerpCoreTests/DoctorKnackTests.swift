@@ -176,6 +176,16 @@ private func row(_ name: String, _ all: [Doctor.Check]) -> Doctor.Check? { all.f
         }
     }
     @Test func picturesOnlyIfWanted() { #expect(row("Pictures of windows", looked { $0.picture = .no }) == nil) }
+    @Test func accessibilityAndLocationAgreeForTemporaryCopies() throws {
+        for path in ["/var/folders/x/T/AppTranslocation/1234/d/Renamed.app", "/Volumes/Installer/Renamed.app"] {
+            let checks = looked { $0.place = path; $0.readOnly = true; $0.hands = .no }
+            let location = try #require(row("Where it is", checks))
+            let permission = try #require(row("Accessibility", checks))
+            #expect(!location.ok && !permission.ok && location.fix == permission.fix)
+            #expect(permission.fix.contains("Applications") && !permission.fix.contains("Show app"))
+            #expect(!Doctor.json(checks).contains("Renamed.app"))
+        }
+    }
     @Test func permissionAdviceDoesNotPublishThePath() throws {
         let place = "/Users/private/Other/TerpPilot.app"
         let app = looked { $0.hands = .no; $0.place = place }

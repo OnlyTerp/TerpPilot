@@ -60,7 +60,6 @@ public enum Doctor {
         public init() {}
     }
 
-    private static let translocated = Rule(#"/AppTranslocation/"#)
     static let elsewhere = "In TerpPilot open Settings and press Check everything: here macOS answers for the program that started this check"
 
     public static func checks(_ f: Facts) -> [Check] {
@@ -69,7 +68,8 @@ public enum Doctor {
         let hands = f.place.hasSuffix(".app")
             ? "Turn on the copy shown by Show app in TerpPilot Settings. Already on? Quit and reopen that copy. If still blocked, remove the old entry, add this copy and reopen it"
             : "macOS checks the terminal that started TerpPilot. To grant access to TerpPilot alone, build and open the app"
-        all.append(permit("Accessibility", f.hands, fix: "\(HandsPane.place()). \(hands)"))
+        let installation = HandsPane.Installation(f.place, readOnly: f.readOnly)
+        all.append(permit("Accessibility", f.hands, fix: installation?.fix ?? "\(HandsPane.place()). \(hands)"))
         all.append(permit("Microphone allowed", f.mic, fix: "System Settings, Privacy & Security, Microphone: switch TerpPilot on. Until then you can type"))
         all.append(microphone(f))
         if f.pictures { all.append(permit("Pictures of windows", f.picture, fix: "System Settings, Privacy & Security, Screen & System Audio Recording: switch TerpPilot on, then quit it and open it again")) }
@@ -139,9 +139,10 @@ public enum Doctor {
     }
     /// Only ever says what kind of place it is, not its path.
     private static func place(_ f: Facts) -> Check {
-        let n = "Where it is", move = "Quit TerpPilot, drag it into Applications in the Finder, and open it there. Permissions do not stick to a copy that lies here"
-        if translocated.has(f.place) { return Check(n, false, seen: "macOS runs it from a hidden copy, because it was opened where it was downloaded", fix: move) }
-        if f.place.hasPrefix("/Volumes/"), f.readOnly { return Check(n, false, seen: "on the disk image", fix: move) }
+        let n = "Where it is"
+        if let issue = HandsPane.Installation(f.place, readOnly: f.readOnly) {
+            return Check(n, false, seen: issue.seen, fix: issue.fix)
+        }
         if !f.place.hasSuffix(".app") { return Check(n, false, seen: "not an app, but a program from a build folder", fix: "For daily use, run ./build.sh --install in the folder mac", needed: false) }
         if f.place.hasPrefix("/Applications/") || f.place.hasPrefix(f.home + "/Applications/") { return Check(n, true, seen: "in Applications") }
         return Check(n, false, seen: f.place.hasPrefix("/Volumes/") ? "on another disk" : "outside of Applications", fix: "It works there, but its permissions hold better in Applications: quit it, drag it there in the Finder, and open it again", needed: false)

@@ -48,7 +48,8 @@ final class Fake: Screen {
     }
     func shortcut(_ p: [String]) -> String? { p == ["File", "Export…"] ? "⇧⌘E" : nil }
     func menu(_ p: [String]) throws { did.append("menu \(p.joined(separator: "/"))") }
-    func pressChromeNewTab() throws { did.append("Chrome New Tab") }
+    var chromePaths: [[String]] = []
+    func pressChromeNewTab(_ path: [String]) throws { chromePaths.append(path); did.append("Chrome New Tab") }
     func menuCommands() -> [[String]] { menus }
     func focused() -> Row? { row(at) }
     func window(_ a: String) throws { did.append("window \(a)"); if stuck { throw Trouble("this window stays where it is") }; place = CGRect(x: a.hasPrefix("left") ? 0 : 500, y: 0, width: 500, height: 600) }
