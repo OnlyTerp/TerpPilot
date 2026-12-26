@@ -106,6 +106,29 @@ public enum Words {
     // MARK: when is a sentence over
 
     private static let half = Rule(#"(?:\.\.+|…)\W*$|\b(?:and|or|but|so|because|then|to|the|a|an|some|of|with|for|like|um|uh)\W*$"#, .caseInsensitive)
+    /// A bare conjunction at the end is still waiting for the rest. Closed or quoted words are finished.
+    private static let unfinishedEnd = Rule(#"\b(?:and|to)(?:\s*[,;:]|\s*(?:\.\.+|…))?\s*$"#, .caseInsensitive)
+    private static let endsTo = Rule(#"\bto\W*$"#, .caseInsensitive)
+    private static let whWord = Rule(#"\b(?:what|who|whom|whose|where|which|when|why|how)\b"#, .caseInsensitive)
+    private static let infinitiveAtEnd = Rule(#"\b(?:want|need|have|has|had|going|supposed|ought|used|able|about|plan|plans|planned|planning|hope|hopes|hoping|try|tries|trying|like|love|hate|prefer|ready|expected|expect|expects|expecting|mean|meant|choose|chose|decide|decided|ask|asked|tell|told|know|learn|remember|forget|wish|wished|would|should|could|can|will|may|might|must|use|do)\s+to\W*$"#, .caseInsensitive)
+    private static let objectInfinitiveAtEnd = Rule(#"\b(?:want|need|expect|ask|tell)(?: (?:you|me|him|her|us|them))?\s+to\W*$"#, .caseInsensitive)
+    private static let whInfinitive = Rule(#"\b(?:what|who|whom|whose|where|which|when|why|how)\b((?:\s+\w+){0,8})\s+to\W*$"#, .caseInsensitive)
+    private static let finiteBeforeTo = Rule(#"\b(?:am|is|are|was|were|do|does|did|have|has|had|can|could|would|will|should|may|might|must)\b"#, .caseInsensitive)
+    private static let refusesToEnd = Rule(#"\b(?:not|never|cannot|don['’]t|doesn['’]t|didn['’]t|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|haven['’]t|hasn['’]t|hadn['’]t|won['’]t|wouldn['’]t|can['’]t|couldn['’]t|shouldn['’]t|mustn['’]t|needn['’]t)\b[^.!?;:]*\b(?:want|wanted|need|needed|mean|meant|intend|intended|plan|planned|expect|expected|hope|hoped|like|liked|love|loved|have|has|had|going|supposed|able|ready|used|use|ought)\s+to\W*$"#, .caseInsensitive)
+    private static let asksFrom = Rule(#"^\W*(?:what|who|whom|whose|where|which|when|why|how)\b"#, .caseInsensitive)
+    /// A dangling "to" can also be a finished question or a refused infinitive.
+    private static func unfinished(_ text: String) -> Bool {
+        guard unfinishedEnd.has(text) else { return false }
+        if endsTo.has(text) {
+            if refusesToEnd.has(text) { return false }
+            if infinitiveAtEnd.has(text) || objectInfinitiveAtEnd.has(text) { return true }
+            if whWord.has(text) {
+                if let gap = whInfinitive.find(text)?[1], !finiteBeforeTo.has(gap) { return true }
+                return false
+            }
+        }
+        return true
+    }
     private static let closing = Rule(#"\b(?:close|quit|exit|shut down) .+"#, .caseInsensitive)
     private static let wish = Rule(#"^\W*i(?:'d like| want| need| would like)\b"#, .caseInsensitive)
     private static let telling = Rule(#"^\W*(?:(?:so|well|okay|ok|and|hey|um|also|but)\W+)*(?:i|i'm|i've|i'll|we|we're|we've|my|our|there's|there|it|it's|he|she|they|this|that|the|actually|basically)\b"#, .caseInsensitive)
@@ -135,18 +158,30 @@ public enum Words {
         return nil
     }
 
-    /// Only the start of a request: "Open", "Click on", "Can you", "I want you to". Gives what to ask back. A scrap of a word, such as "Sc", is one too.
+    /// Only part of a request: "Open", "Click on", "Can you", "I want you to", or a longer phrase left hanging on "and"/"to". Gives what to ask back. A scrap of a word, such as "Sc", is one too.
     public static func stump(_ text: String) -> String? {
         let w = clean(text), t = w.joined(separator: " ")
         if let m = begun.full(t), let v = m[1] { return v.capital + " what?" }
         if leadIn.full(text) != nil || missing(t) != nil { return "Go on?" }
         if half.has(text), w.count < 3, w.allSatisfy({ ["and", "or", "but", "so", "because", "then", "to", "the", "a", "an", "some", "of", "with", "for", "like", "um", "uh"].contains($0) }) { return "Say that again?" }
+        if unfinished(text) { return "Go on?" }
         if hums.full(t) != nil { return "Say that again?" }
         if w.count == 1, t.count < 3, !tiny.contains(t), Int(t) == nil, t.allSatisfy({ $0.isASCII }) { return "I only caught “\(text.flat)”. Say it again?" }
         return nil
     }
     private static let anew = Rule(#"^(?:(?:please|terp|no|okay|ok|hey|can you|could you) )*(?:open|launch|go|click|press|tap|hit|select|choose|pick|switch|type|write|search|look|find|show|tell|turn|set|put|add|delete|remove|move|drag|scroll|bring|close|quit|play|pause|stop|cancel|never ?mind|forget|what|who|where|when|why|how|yes|no|mute|read|undo|remind|remember)\b"#)
     private static let restartsLeadIn = Rule(#"^(?:(?:please|terp ?pilot|terp|okay|ok|hey|actually|wait) )*(?:stop|cancel|never ?mind|forget|no|yes|(?:can|could|would|will|should) (?:you|we|i)|i(?:'d| would)? (?:want|need|like)|(?:how|what) about|what if|let's|let me)\b"#)
+    private static func openEnding(_ text: String) -> Bool { unfinished(text) && stump(text) == "Go on?" }
+    /// The recognizer can repeat the connector at the start of the next segment.
+    private static func once(_ begun: String, _ rest: String) -> String? {
+        let trim = begun.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:…!?"))
+        let first = joined(begun), cleanRest = joined(rest)
+        for word in ["to", "and"] where first.hasSuffix(" " + word) {
+            if cleanRest == word { return trim }
+            if cleanRest.hasPrefix(word + " ") { return String(trim.dropLast(word.count)) + rest.flat }
+        }
+        return nil
+    }
     /// "Open", a pause, "the browser": one request. "I want you to", a pause, "open Excel": one request too. What begins anew stands by itself.
     public static func whole(_ begun: String, _ rest: String) -> String {
         let trim = begun.trimmingCharacters(in: CharacterSet(charactersIn: " .,…!?"))
@@ -167,17 +202,23 @@ public enum Words {
         if leadIn.full(begun) != nil {
             // A recognizer can repeat some or all of the last segment when restarted.
             if cleanRest == first || cleanRest.hasPrefix(first + " ") { return rest }
-            if first.hasSuffix(" to"), cleanRest.hasPrefix("to ") {
-                return String(trim.dropLast(2)) + rest.flat
-            }
+            if let joined = once(begun, rest) { return joined }
             if cleanRest == "to", first.hasSuffix("want you") || first.hasSuffix("need you") { return trim + " to" }
             if missing(first + " " + cleanRest) != nil { return trim + " " + rest.flat }
-            guard stump(rest) == nil, !isStop(rest), verdict(rest) == nil, restartsLeadIn.start(cleanRest) == nil else { return rest }
+            guard stump(rest) == nil || (openEnding(rest) && leadIn.full(rest) == nil), !isStop(rest), verdict(rest) == nil,
+                  restartsLeadIn.start(cleanRest) == nil, asksFrom.start(cleanRest) == nil else { return rest }
             if first == "i want you" || first == "i need you", Rule(#"^(?:open|launch|go|scroll|play|set|start)\b"#).has(cleanRest) {
                 return trim + " to " + rest.flat
             }
             // "No, I" followed by a self-contained verb ("scroll down") is a fresh start, not "No, I scroll down".
             if Rule(#"^\W*no\b"#, .caseInsensitive).start(begun) != nil && anew.start(cleanRest) != nil { return rest }
+            return trim + " " + rest.flat
+        }
+        if openEnding(begun) {
+            if cleanRest == first || cleanRest.hasPrefix(first + " ") { return rest }
+            if let joined = once(begun, rest) { return joined }
+            guard !isStop(rest), verdict(rest) == nil, restartsLeadIn.start(cleanRest) == nil, asksFrom.start(cleanRest) == nil,
+                  leadIn.full(rest) == nil else { return rest }
             return trim + " " + rest.flat
         }
         guard Self.begun.full(first) != nil, anew.start(cleanRest) == nil, stump(rest) == nil else { return rest }
@@ -226,7 +267,7 @@ public enum Words {
             guard Words.stump(all) != nil else { return all }
             piece = (all, now, tongue)
             let command = Words.joined(all)
-            if listening, Words.leadIn.full(all) != nil || Words.begun.full(command) != nil || Words.missing(command) != nil { return nil }
+            if listening, Words.leadIn.full(all) != nil || Words.begun.full(command) != nil || Words.missing(command) != nil || Words.openEnding(all) { return nil }
             return all
         }
     }
