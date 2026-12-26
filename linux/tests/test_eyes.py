@@ -353,3 +353,67 @@ def test_no_password_is_typed_where_nobody_tells_what_a_box_is():
     p.read()
     p.type("hello")
     assert w.done == ["hello"]
+
+
+def test_rows_from_picture_preserves_duplicate_and_moved_ids():
+    class FakeReader:
+        def __init__(self, words):
+            self.words = words
+        def read(self, gray):
+            return self.words
+
+    im = Image.new("RGB", (400, 300), "white")
+    frame = Rect(0, 0, 400, 300)
+    s1 = Sight(im, frame, FakeReader([
+        [ocr.Word("Open", 20, 20, 40, 14)],
+        [ocr.Word("Open", 20, 80, 40, 14)],
+        [ocr.Word("Unique", 20, 140, 60, 14)],
+    ]))
+    first = rows_from_picture(s1)
+    assert len({r.id for r in first}) == 3
+    # First "Open" stays near (20, 20), second "Open" moves far away (must get new id since duplicate),
+    # "Unique" moves far away (must keep id since unique in both).
+    s2 = Sight(im, frame, FakeReader([
+        [ocr.Word("Open", 24, 22, 40, 14)],
+        [ocr.Word("Open", 260, 220, 40, 14)],
+        [ocr.Word("Unique", 260, 180, 60, 14)],
+    ]))
+    second = rows_from_picture(s2, first)
+    assert second[0].id == first[0].id
+    assert second[1].id != first[1].id and second[1].id != first[0].id
+    assert second[2].id == first[2].id
+
+
+def test_reader_read_frame_cache_avoids_rereading(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ocr, "library", lambda: object())
+    monkeypatch.setattr(ocr, "lines_of", lambda gray, high=46: (calls.append(gray.shape), [(10, 10, 60, 24)])[1])
+    monkeypatch.setattr(ocr, "ready", lambda gray, box, tall=32: (np.full((40, 80), 255, np.uint8), 10, 10, 1.0, 1))
+    r = ocr.Reader(lang="eng", threads=1)
+    monkeypatch.setattr(r, "_one", lambda page, mode=7: [("Hello", 95.0, 12, 4, 52, 20)])
+    gray = np.full((120, 200), 250, np.uint8)
+    first = r.read(gray)
+    second = r.read(gray)
+    assert first == second and len(first) == 1 and first[0][0].text == "Hello"
+    assert len(calls) == 1
+    first[0].clear()
+    first.clear()
+    assert r.read(gray)[0][0].text == "Hello"
+    gray[0, 0] -= 1
+    assert r.read(gray, seconds=-1) == [] and r.partial
+    assert r.read(gray) == second and not r.partial
+    assert len(calls) == 3
+    assert r.read(gray[:, ::-1]) == second
+    assert r.read(gray[:, ::-1].copy()) == second
+    assert len(calls) == 4
+
+
+def test_button_uses_nearest_edges_and_never_wraps():
+    from terp.eyes import _box
+    horizontal = np.zeros((70, 110), bool)
+    vertical = np.zeros_like(horizontal)
+    horizontal[[5, 10, 37, 40], :] = True
+    vertical[:, [3, 12, 78, 85]] = True
+    assert _box(horizontal, vertical, (20, 15, 70, 32)) == (12, 10, 78, 37)
+    assert _box(horizontal, vertical, (20, 1, 70, 32)) is None
+    assert _box(horizontal, vertical, (1, 15, 70, 32)) is None

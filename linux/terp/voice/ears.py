@@ -101,7 +101,7 @@ def sounds(word: str) -> str:
     for a, b in (("tch", "ch"), ("sch", "sh"), ("ph", "f"), ("ght", "t"), ("gh", "g"), ("ck", "k"), ("qu", "kw"), ("x", "ks"), ("wr", "r"), ("kn", "n"), ("ce", "se"), ("ci", "si"), ("cy", "sy"), ("ch", "C"), ("c", "k"), ("q", "k"), ("z", "s"), ("ee", "i"), ("ea", "i"), ("ie", "i"), ("oo", "u"), ("ou", "u"), ("y", "i"), ("v", "f"), ("dg", "j")):
         w = w.replace(a, b)
     w = re.sub(r"(.)\1+", r"\1", w)
-    return w[:1] + re.sub(r"[aeiou]+", "a", w[1:]).rstrip("a") + ("" if not w[1:] else "")
+    return w[:1] + re.sub(r"[aeiou]+", "a", w[1:]).rstrip("a")
 
 
 # Ordinary words that are never turned into a name, unless nothing but the spelling differs.
@@ -131,10 +131,15 @@ def mend(text: str, names: list[str]) -> str:
     if not names or not text:
         return text
     toks = [(m[0], m.start(), m.end()) for m in re.finditer(r"[^\W_]+(?:['’-][^\W_]+)*", text)]
-    keys = [(n, "".join(words(n)), sounds("".join(words(n))), len(n.split())) for n in names]
+    keys = []
+    for name in names:
+        letters = "".join(words(name))
+        keys.append((name, letters, sounds(letters), len(name.split())))
     out, at, i = [], 0, 0
     while i < len(toks):
         best = (0.0, "", 0)
+        led = BEFORE_NAME.search(" ".join(words(text[:toks[i][1]])))
+        threshold = .76 if led else .86
         for size in (3, 2, 1):
             if i + size > len(toks):
                 continue
@@ -143,17 +148,21 @@ def mend(text: str, names: list[str]) -> str:
                 continue
             heard = "".join(words(span))
             plain = all(w in PLAIN for t in toks[i:i + size] for w in words(t[0]))
-            led = bool(BEFORE_NAME.search(" ".join(words(text[:toks[i][1]]))))
+            pronounced = "" if plain else sounds(heard)
             for name, letters, key, n in keys:
                 if heard == letters:
                     score = 2.0 if span != name and not (plain and size == 1) else 0
-                elif plain or abs(n - size) > 1 or len(letters) < 4 or heard[:1] != letters[:1] and sounds(heard)[:1] != key[:1]:
+                elif plain or abs(n - size) > 1 or len(letters) < 4 or heard[:1] != letters[:1] and pronounced[:1] != key[:1]:
                     continue
                 else:
-                    score = .5 * difflib.SequenceMatcher(None, heard, letters).ratio() + .5 * difflib.SequenceMatcher(None, sounds(heard), key).ratio()
-                    score = score if score >= (.76 if led else .86) else 0
+                    score = .5 * difflib.SequenceMatcher(None, heard, letters).ratio() + .5 * difflib.SequenceMatcher(None, pronounced, key).ratio()
+                    score = score if score >= threshold else 0
                 if score > best[0]:
                     best = (score, name, size)
+                    if score == 2:                 # exact, longest span first, first name wins ties
+                        break
+            if best[0] == 2:
+                break
         if best[2]:
             out += [text[at:toks[i][1]], best[1]]
             i += best[2]
