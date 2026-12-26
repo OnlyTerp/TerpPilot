@@ -404,15 +404,26 @@ def batch_target(masked, original, action, known=(), cancelling=False):
         return QUOTED.sub(lambda m: m[0][1:-1], original[start:stop]).strip()
 
     breaks = list(re.finditer(r"\r\n?|\n", where[1]))
+    boundary = end
+    for br in breaks:
+        line = masked[start + br.end():].lstrip(" \t")
+        if (not line or line.startswith(("\r", "\n")) or re.match(action, line, re.I)
+                or any(command.match(line) for command in (LITERAL, ACTION, MANAGE, REVIEW, INTENT))
+                or re.match(r"(?:please|cancel|stop|actually|no|not|i mean|correction|instead|rather)\b", line, re.I)):
+            boundary = start + br.start()
+            break
     if known and breaks:
         # Resolve a name against all explicit spellings. A
         # following instruction may use any verb. Prefer Scene A over Scene
         # when both are active and the user wrote "Scene\nA\nExport …".
         longest = max(map(len, known))
         found = ""
-        # The first line alone is evidence only for a cancellation.
-        # On a new request "Scene" must not cut "Scene\nB" short.
-        for stop in [start + br.start() for br in (breaks if cancelling else breaks[1:])] + [end]:
+        # A new name can extend an earlier one over any number of lines.
+        # Only a cancellation can stop at an existing prefix before the
+        # next instruction. A known name may still include a verb.
+        for stop in [start + br.start() for br in breaks] + [end]:
+            if not cancelling and stop < boundary:
+                continue
             candidate = read(stop)
             key = batch_name(candidate)
             if len(key) > longest:
@@ -421,14 +432,7 @@ def batch_target(masked, original, action, known=(), cancelling=False):
                 found = candidate
         if found:
             return found
-    for br in breaks:
-        line = masked[start + br.end():].lstrip(" \t")
-        if (not line or line.startswith(("\r", "\n")) or re.match(action, line, re.I)
-                or any(command.match(line) for command in (LITERAL, ACTION, MANAGE, REVIEW, INTENT))
-                or re.match(r"(?:please|cancel|stop|actually|no|not|i mean|correction|instead|rather)\b", line, re.I)):
-            end = start + br.start()
-            break
-    return read(end)
+    return read(boundary)
 
 
 def requested_batch(goal, original, action, unit, title, reported):
