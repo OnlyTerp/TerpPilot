@@ -1,5 +1,5 @@
 """A small Wayland client in plain Python: the socket, the registry, calls, events and file descriptors, each with a time limit. On top of it what the
-wlroots desktops need: where the screens are, pictures of them, and the clipboard. No library, no wtype, no grim.
+wlroots desktops need: where the screens are, pictures of them, and the clipboard. No Wayland library, no wtype, no grim.
 
 Places. Wayland counts in logical pixels, TerpPilot in real ones. `Layout` turns one into the other: every screen is as large as its real pixels, and starts
 at its logical corner times the largest scale of all screens. With one scale everywhere that is exact; with several no screens overlap, there are only gaps.
@@ -630,39 +630,53 @@ class Shot(NamedTuple):
         if kind not in _PLACES:
             raise Trouble("the screen gives its picture in a way I don't know")
         size = 3 if kind in _THREE else 4
-        raw = mem[:stride * h]
-        if stride != w * size:
-            raw = b"".join(raw[y * stride:y * stride + w * size] for y in range(h))
-        out = bytearray(w * h * 3)
-        for n, bit in enumerate(_PLACES[kind]):
-            if bit % 8:                         # shifts all pixels at once, as one very long number
-                mask = int.from_bytes(b"\xff\0\0\0" * (w * h), "little")
-                out[n::3] = (int.from_bytes(raw, "little") >> bit & mask).to_bytes(len(raw), "little")[0::4]
-            else:
-                out[n::3] = raw[bit // 8::size]
-        s = Shot(w, h, out)
+        if min(w, h) <= 0 or stride < w * size or len(mem) < stride * h:
+            raise Trouble("the picture of the screen has an impossible size")
+        import numpy as np
+        bits = _PLACES[kind]
+        if bits[0] % 8:                         # packed ten-bit channels
+            pixels = np.ndarray((h, w), "<u4", mem, strides=(stride, size))
+        else:
+            pixels = np.ndarray((h, w, size), np.uint8, mem, strides=(stride, size, 1))
+        # Turn the view before copying any channels, even for padded rows.
         if upside:
-            s = s.turned(False, True, False)
-        # how each transform of wl_output is taken back: columns to rows first, then left to right, then top to bottom
-        across, lr, ud = {0: (0, 0, 0), 1: (1, 1, 0), 2: (0, 1, 1), 3: (1, 0, 1), 4: (0, 1, 0), 5: (1, 0, 0), 6: (0, 0, 1), 7: (1, 1, 1)}[transform & 7]
-        return s.turned(lr, ud, across) if transform & 7 else s
+            pixels = pixels[::-1]
+        turn = transform & 7
+        pixels = Shot._turn(pixels, turn in (1, 2, 4, 7), turn in (2, 3, 6, 7), turn & 1)
+        h, w = pixels.shape[:2]
+        out = bytearray(w * h * 3)
+        rgb = np.frombuffer(out, np.uint8).reshape(h, w, 3)
+        for channel, bit in enumerate(bits):
+            if bit % 8:
+                # The low byte after shifting is the channel. Discard the higher bits.
+                np.right_shift(pixels, bit, out=rgb[:, :, channel], casting="unsafe")
+            else:
+                rgb[:, :, channel] = pixels[:, :, bit // 8]
+        return Shot(w, h, out)
+
+    def _pixels(self):
+        import numpy as np
+        return np.frombuffer(self.rgb, np.uint8).reshape(self.h, self.w, 3)
+
+    @staticmethod
+    def _turn(pixels: Any, lr: Any, ud: Any, across: Any):
+        if across:
+            pixels = pixels.swapaxes(0, 1)
+        if lr:
+            pixels = pixels[:, ::-1]
+        if ud:
+            pixels = pixels[::-1]
+        return pixels
+
+    @staticmethod
+    def _packed(pixels: Any) -> Shot:
+        h, w = pixels.shape[:2]
+        result = Shot(w, h, bytearray(w * h * 3))
+        result._pixels()[:] = pixels
+        return result
 
     def turned(self, lr: Any, ud: Any, across: Any) -> "Shot":
-        w, h, d = self.w, self.h, self.rgb
-        if across:
-            new = bytearray(len(d))
-            for c in range(3):
-                plane = d[c::3]
-                new[c::3] = b"".join(plane[x::w] for x in range(w))
-            w, h, d = h, w, new
-        if lr:                                  # all pixels backwards is both ways at once
-            new = bytearray(len(d))
-            for c in range(3):
-                new[c::3] = d[c::3][::-1]
-            d, ud = new, not ud
-        if ud:
-            d = b"".join(d[y * w * 3:(y + 1) * w * 3] for y in range(h - 1, -1, -1))
-        return Shot(w, h, d)
+        return self._packed(self._turn(self._pixels(), lr, ud, across))
 
     def cut(self, x: int, y: int, w: int, h: int) -> "Shot":
         if (x, y, w, h) == (0, 0, self.w, self.h):
@@ -670,12 +684,10 @@ class Shot(NamedTuple):
         w, h = min(w, self.w - x), min(h, self.h - y)
         if w <= 0 or h <= 0:
             raise Trouble("that place is on no screen")
-        return Shot(w, h, b"".join(self.rgb[(r * self.w + x) * 3:(r * self.w + x + w) * 3] for r in range(y, y + h)))
+        return self._packed(self._pixels()[y:y + h, x:x + w])
 
     def paste(self, other: "Shot", x: int, y: int) -> None:
-        for r in range(other.h):
-            at = ((y + r) * self.w + x) * 3
-            self.rgb[at:at + other.w * 3] = other.rgb[r * other.w * 3:(r + 1) * other.w * 3]
+        self._pixels()[y:y + other.h, x:x + other.w] = other._pixels()
 
     def png(self) -> bytes:
         def chunk(name: bytes, data: bytes) -> bytes:
