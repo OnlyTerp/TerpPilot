@@ -128,6 +128,50 @@ private struct Paper {
     }
 }
 @Suite struct DictationSheets {
+    @Test func mandarinKeepsLocalPunctuationAndLatinWords() throws {
+        var p = Paper("今天")
+        p.sheet = Dictation.Sheet(language: .zh)
+        for phrase in ["天气", "很好", "逗号", "我用", "Visual Studio", "Code", "写 代码", "句号"] {
+            try p.say(try #require(Tongue.zh.dictated(phrase)))
+        }
+        #expect(p.text == "今天天气很好，我用 Visual Studio Code 写代码。")
+        try p.say("scratch that")
+        #expect(p.text == "今天天气很好，我用 Visual Studio Code 写代码")
+        try p.say("！")
+        try p.say("The API v2.1")
+        #expect(p.text.hasSuffix("写代码！The API v2.1"))
+    }
+
+    @Test func mandarinAtTheCursorAndAcrossLineBreaks() throws {
+        var p = Paper("他说：“")
+        p.sheet = Dictation.Sheet(language: .zh)
+        try p.say("你好")
+        try p.say("。”")
+        try p.say("然后")
+        try p.say("\n\n")
+        try p.say("回家")
+        #expect(p.text == "他说：“你好。”然后\n\n回家")
+        p.text = "另一个地方"
+        try p.say("继续")
+        #expect(p.text == "另一个地方继续")
+        try p.say("scratch that")
+        #expect(p.text == "另一个地方")
+    }
+
+    @Test func mandarinInSingleLineAndUnreadableFields() throws {
+        var p = Paper()
+        p.sheet = Dictation.Sheet(language: .zh)
+        p.tells = false
+        p.many = false
+        try p.say("你好")
+        try p.say("世界")
+        try p.say("，\nHello\nWorld")
+        #expect(p.text == "你好世界，Hello World")
+        var fr = Dictation.Sheet(language: .fr)
+        _ = try fr.hear("Bonjour", before: "")
+        #expect(try fr.hear("Marie", before: "Bonjour").put == " Marie")
+    }
+
     @Test func reachesBack() throws {
         var p = Paper(); try p.say("Let's meet on Tuesday."); #expect(p.text == "Let's meet on Tuesday."); try p.say("No, make that Friday."); #expect(p.text == "Let's meet on Friday.")
         try p.say("Bring the lamp."); #expect(p.text == "Let's meet on Friday. Bring the lamp."); try p.say("Scratch that."); #expect(p.text == "Let's meet on Friday."); try p.say("Comma."); #expect(p.text == "Let's meet on Friday,")

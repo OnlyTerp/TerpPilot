@@ -237,9 +237,13 @@ import TerpCore
         // The numbers belong to the window they were made for.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if let p = self?.pilot { p.forgetPlan(); Task.detached { p.lookAgain() } } } }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.permits.look(); self?.listenForEscape() } }
-        retryShortcut(); penName = penKey.usePen() ?? ""; pilot.sight = { [weak self] s in await Camera.of(s, keep: await MainActor.run { self?.prefs.pictures == true }, hidden: { self?.desktop.hidden() ?? [] }, closed: self?.services.closed) }
+        retryShortcut(); penName = penKey.usePen() ?? ""
+        pilot.sight = { [weak self] s in
+            let (keep, language) = await MainActor.run { (self?.prefs.pictures == true, self?.tongue ?? .en) }
+            return await Camera.of(s, keep: keep, language: language, hidden: { self?.desktop.hidden() ?? [] }, closed: self?.services.closed)
+        }
         openGate()
-        if CGPreflightScreenCaptureAccess() { Task.detached(priority: .utility) { Eyes.warm() } }
+        if CGPreflightScreenCaptureAccess() { Task.detached(priority: .utility) { [language = tongue] in Eyes.warm(language: language) } }
         // Escape twice ends everything, in whichever app the mouse is being moved. The Escape that Terp presses in a game does not count.
         let twice: (NSEvent) -> Void = { [weak self] e in
             guard e.keyCode == 53, !e.isARepeat, e.cgEvent?.getIntegerValueField(.eventSourceUserData) != Fingers.mark else { return }
@@ -718,7 +722,7 @@ import TerpCore
                 let same = old.map { $0.key == s.key && $0.box == box?.id && (!held || Date().timeIntervalSince($0.at) < 180) } ?? false
                 let said = tongue.dictated(t)          // nothing for "scratch that"
                 if said == nil, !same { throw Trouble("I can only take back what I wrote last, where I wrote it") }
-                var page = same ? old!.sheet : Dictation.Sheet(foreign: tongue != .en)
+                var page = same && old?.sheet.language == tongue ? old!.sheet : Dictation.Sheet(language: tongue)
                 let change = try page.hear(said ?? "scratch that", before: s.before(80), many: box?.kind != .field)
                 await MainActor.run { self.written[book] = nil }          // if it breaks off in the middle, nobody knows what stands there
                 if !change.back.isEmpty { try s.retract(change.back) }
