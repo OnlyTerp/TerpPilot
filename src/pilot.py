@@ -2869,7 +2869,9 @@ class TerpPilot:
                 status, say = "stopped", ""
                 extra.pop("proof", None)
             elif game and status == "done":
-                status, say = horizon.ending(game.result(extra, self.window), goal, talk)
+                score = game.result(extra, self.window)
+                evidence = horizon.decisions(horizon.board_text(self.window)) - game.earlier if score else ()
+                status, say = horizon.ending(score, goal, talk, evidence=evidence)
             if status == "stopped":
                 self.drop()
             self.open = status == "ask"
