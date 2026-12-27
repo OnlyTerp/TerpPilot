@@ -337,7 +337,7 @@ final class Shortcut {
         let clean = Self.marks.replace(Self.links.replace(text, t == .de ? "ein Link" : "a link"), "")
         guard !clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if local { discardRemote() }
-        if !local, speechConfig.ttsEnabled, !speechConfig.effectiveTTSAddress.isEmpty, Date() >= ttsCooldownUntil {
+        if !local, speechConfig.ttsEnabled, !speechConfig.effectiveTTSAddress.isEmpty, currentTime >= ttsCooldownUntil {
             remoteQueue.append(RemoteItem(clean: clean, voice: voice, tongue: t, speed: speed))
             playNext()
         } else {
@@ -408,7 +408,15 @@ final class Shortcut {
     #if DEBUG
     var localForTest: ((String) -> Void)?
     var playbackForTest: ((String, String, String, @escaping (Bool) -> Void) -> Task<Void, Never>)?
+    var nowForTest: (() -> Date)?
     #endif
+
+    private var currentTime: Date {
+        #if DEBUG
+        if let nowForTest { return nowForTest() }
+        #endif
+        return Date()
+    }
 
     private func playNext() {
         guard playing == nil, queued.isEmpty, !remoteQueue.isEmpty else { return }
@@ -418,7 +426,7 @@ final class Shortcut {
             self.playing = nil
             clip.cancel()
             if !success {
-                self.ttsCooldownUntil = Date().addingTimeInterval(SpeechServer.retryCooldown)
+                self.ttsCooldownUntil = self.currentTime.addingTimeInterval(SpeechServer.retryCooldown)
                 let fallback = [item] + self.remoteQueue
                 self.remoteQueue.removeAll()
                 for line in fallback {

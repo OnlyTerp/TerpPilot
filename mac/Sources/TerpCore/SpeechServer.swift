@@ -350,10 +350,35 @@ public enum SpeechServer {
             }
             return data
         }
-        guard data.count > 44, data.starts(with: "RIFF".utf8), data.dropFirst(8).starts(with: "WAVE".utf8) else {
-            throw Down("The speech server did not return WAV audio.")
+        guard hasWAVAudio(data) else {
+            throw Down("The speech server did not return complete WAV audio.")
         }
         return data
+    }
+
+    // AVAudioPlayer can play a truncated response as a successful shorter
+    // clip. Check both declared lengths before handing it the reply.
+    private static func hasWAVAudio(_ data: Data) -> Bool {
+        guard data.count > 44, data.starts(with: "RIFF".utf8), data.dropFirst(8).starts(with: "WAVE".utf8) else { return false }
+        // A streaming writer can use all ones until the final size is known.
+        func size(_ chunk: Data) -> Int? {
+            let length = chunk.dropFirst(4).prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
+            return length == Int(UInt32.max) ? nil : length
+        }
+        let length = size(data) ?? (data.count - 8)
+        guard length >= 4, length <= data.count - 8 else { return false }
+        var chunks = data.dropFirst(12).prefix(length - 4)
+        while chunks.count >= 8 {
+            let payload = chunks.dropFirst(8)
+            if chunks.starts(with: "data".utf8) {
+                let count = size(chunks) ?? payload.count
+                return count > 0 && count <= payload.count
+            }
+            // Metadata can precede the samples. Odd-sized chunks have a pad byte.
+            guard let count = size(chunks), count <= payload.count else { return false }
+            chunks = payload.dropFirst(count + count % 2)
+        }
+        return false
     }
 
     // A server can echo the input or its Authorization header in an error body.

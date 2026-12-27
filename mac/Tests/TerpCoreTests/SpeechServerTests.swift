@@ -865,6 +865,91 @@ import Testing
         } catch { #expect(SpeechServer.isCancellation(error)) }
     }
 
+    @Test(arguments: ["connectionLost", "cannotConnect", "serviceUnavailable", "headerOnlyWAV", "truncatedRIFF", "partialAudio", "partialDataChunk"])
+    func kokoroLocalTTSAndMidReplyDropFailCleanlyForMacFallback(_ failure: String) async throws {
+        let base = "http://127.0.0.1:8880/v1"
+        let voices = try await SpeechServer.discoverVoices(address: base) { req in
+            #expect(req.httpMethod == "GET")
+            #expect(req.url?.absoluteString == "\(base)/audio/voices")
+            #expect(req.value(forHTTPHeaderField: "Authorization") == nil)
+            let ok = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data(#"{"voices":["af_heart","bf_lily"]}"#.utf8), ok)
+        }
+        #expect(voices == ["af_heart", "bf_lily"])
+
+        let cfg = SpeechServerConfig(ttsEnabled: true, ttsAddress: base, ttsModel: "kokoro", ttsVoice: "bf_lily")
+        let validWAV = SpeechServer.encodeWAV(samples: Array(repeating: 0.1, count: 24_000), sampleRate: 24_000)
+        let calls = Locked(wrappedValue: 0)
+        let send: SpeechServer.Sender = { req in
+            calls.wrappedValue += 1
+            let n = calls.wrappedValue
+            #expect(req.httpMethod == "POST")
+            #expect(req.url?.absoluteString == "\(base)/audio/speech")
+            #expect(req.value(forHTTPHeaderField: "Authorization") == nil)
+            let body = try #require(JSONSerialization.jsonObject(with: req.httpBody ?? Data()) as? [String: Any])
+            #expect(body["model"] as? String == "kokoro")
+            #expect(body["voice"] as? String == "bf_lily")
+            #expect(body["response_format"] as? String == "wav")
+            #expect(body["speed"] as? Double == 1.25)
+            if n == 1 {
+                let ok = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (validWAV, ok)
+            }
+            switch failure {
+            case "connectionLost":
+                throw URLError(.networkConnectionLost)
+            case "cannotConnect":
+                throw URLError(.cannotConnectToHost)
+            case "serviceUnavailable":
+                let resp = HTTPURLResponse(url: req.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+                return (Data(#"{"error":"second-sentence-secret"}"#.utf8), resp)
+            case "headerOnlyWAV":
+                let resp = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (SpeechServer.encodeWAV(samples: []), resp)
+            case "partialAudio", "partialDataChunk":
+                // A full header and half a second of playable audio, but a second was promised.
+                var partial = Data(validWAV.prefix(44 + 24_000))
+                if failure == "partialDataChunk" {
+                    // Only the inner data size is known on this stream.
+                    partial.replaceSubrange(4..<8, with: [255, 255, 255, 255])
+                }
+                return (partial, HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            default:
+                let resp = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (Data("RIFF\u{00}\u{00}\u{00}\u{00}WAVE".utf8), resp)
+            }
+        }
+
+        // First sentence succeeds on Kokoro.
+        let first = try await SpeechServer.synthesize(text: "First sentence.", config: cfg, language: .en, speed: 1.25, send: send)
+        #expect(first == validWAV)
+
+        // Second sentence drops offline mid-reply: must throw a non-cancellation error so Voice falls back to Mac.
+        do {
+            _ = try await SpeechServer.synthesize(text: "second-sentence-secret", config: cfg, language: .en, speed: 1.25, send: send)
+            Issue.record("Expected mid-reply drop (\(failure)) to fail for Mac fallback")
+        } catch {
+            #expect(!SpeechServer.isCancellation(error))
+            #expect(!String(describing: error).contains("second-sentence-secret"))
+        }
+        #expect(calls.wrappedValue == 2)
+    }
+
+    @Test func streamedWAVWithPaddedMetadataCanPlay() async throws {
+        let config = SpeechServerConfig(ttsEnabled: true, ttsAddress: "http://127.0.0.1:8880/v1")
+        var audio = SpeechServer.encodeWAV(samples: [0.2, -0.2], sampleRate: 24_000)
+        // Streaming writers may leave both sizes unknown. Skip the odd-sized
+        // metadata chunk and its padding to find the audio.
+        audio.replaceSubrange(4..<8, with: [255, 255, 255, 255])
+        audio.replaceSubrange(40..<44, with: [255, 255, 255, 255])
+        audio.insert(contentsOf: Array("JUNK".utf8) + [1, 0, 0, 0, 42, 0], at: 36)
+        let wav = audio
+        let result = try await SpeechServer.synthesize(text: "Test", config: config) { req in
+            (wav, HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        #expect(result == wav)
+    }
+
     @Test func quietReleaseNeverUploadsAnUnrecognizedTail() async {
         let buf = ServerSpeechBuffer(speechThreshold: 0.05, silenceSeconds: 0.5, preRollSeconds: 0.05, minSpeechSeconds: 0.1, maxUtteranceSeconds: 5.0)
         let quiet = [Float](repeating: 0.001, count: 1600) // 100ms

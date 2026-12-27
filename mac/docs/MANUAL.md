@@ -268,6 +268,25 @@ Password fields are never read or typed in, and password managers are never read
 turn them on. With Screen Recording allowed but pictures off, Terp still reads the words drawn in a window that has no readable text, and only those words go to your brain. Keys are kept in the Keychain; history, notes, routines and timers are plain files in `~/Library/Application Support/TerpPilot` that
 only your user can read. TerpPilot has no server and collects nothing.
 
+### Spoken replies with Kokoro on your Mac
+
+Your Mac speaks replies by default. To try a different voice, start Docker and run [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) once in Terminal. This command publishes the server port on this Mac only.
+
+```bash
+docker run -d --name kokoro-tts -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+1. In **Settings**, turn on **Answer out loud**. Scroll down to **Spoken replies**.
+2. Set **Reply server address** to `http://127.0.0.1:8880/v1`. Leave **Reply server key** blank and set **Voice model** to `kokoro`.
+3. Turn on **Use this server for spoken replies**. This turns off ChatGPT live voice.
+4. Press **Find voices** and pick a voice from **Choose**, or type a voice ID such as `af_heart` or `bf_lily` in **Server voice**.
+
+**Check the voice.** Ask “What time is it in Tokyo?” and listen for the voice you chose. Run `docker logs --tail 20 kokoro-tts` and look for a successful `POST /v1/audio/speech` for that reply. The Mac voice preview, approval prompts and their results always use the Mac voice.
+
+**Try the fallback.** Run `docker stop kokoro-tts` and ask again. If the server fails between sentences, your Mac reads the failed sentence and the rest of the queue. Completed sentences stay finished. Run `docker start kokoro-tts` to bring the server back. Terp tries the server again on the first new reply at least 20 seconds after the failure.
+
+To switch back to the Mac voice, turn off **Use this server for spoken replies** and run `docker stop kokoro-tts`. If you run Kokoro on another computer, use HTTPS and choose a server you trust with the text of your replies, including words from your windows. Plain HTTP for spoken replies works only on loopback (`127.0.0.1`, `localhost` or `[::1]`).
+
 ## Never look at
 
 Say "never look at Chase", "don't look at this site" or "this window is private", or add a name in Settings. From then on Terp reads nothing there, takes no
