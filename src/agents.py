@@ -650,8 +650,14 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             for a in apps:
                 s = re.sub(rf"\b(?:{CALLED[a]})\b", a, s)
             return s.split()
-        said, rows, found = plain(name), [r for r in rows if not place or r["app"] == place], []
+        said, here, rows, found = plain(name), rows, [r for r in rows if not place or r["app"] == place], []
         besides = FILLER if place else FILLER | set(apps)
+        full, whole = plain(text), []           # "the Login page in T3 Code thread": a chat can be called all of that
+        for r in here if place else ():
+            title = plain(r["title"])
+            n = len(title)
+            if place in title and any(full[i:i + n] == title and not {*full[:i], *full[i + n:]} - besides for i in range(len(full) - n + 1)):
+                whole.append(r)
         for r in rows:
             title = plain(r["title"])
             n = len(title)
@@ -659,7 +665,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                 found.append((len(re.sub(r"^(?:the|an?|my) | (?:chat|thread|session|conversation)$", "", " ".join(title)).split()), r))      # "the login page thread" is "Login page" as well as "The login page thread": he is asked
         very = [r for n, r in found if n == max(found, key=lambda x: x[0])[0]]
         if very or not place or not set(said) & set(apps) or not set(said) - FILLER - set(apps):         # "T3 Update" beside "T3 Code Update": the one that is spelled that way
-            return [r for r in very if f" {' '.join(spelled(r['title']))} " in f" {' '.join(spelled(name))} "] or very
+            spoken = [r for r in very if f" {' '.join(spelled(r['title']))} " in f" {' '.join(spelled(name))} "] or very
+            return spoken + [r for r in whole if r not in spoken]       # it fits both ways: he is asked
         return [r["row"] for r in self.fit([w for w in map(self.unsigned, said) if w not in FILLER], [dict(title=" ".join(plain(r["title"])), row=r) for r in rows], said)]
 
     @staticmethod

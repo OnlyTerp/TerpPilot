@@ -1259,7 +1259,8 @@ def send_by_title():
                                ("Safety", "Thread Safety", "the Safety thread", "a1"), ("Safety", "Thread Safety", "the Thread Safety thread", "b2"), ("Safety", "Thread Safety", "the thread called Thread Safety", "b2"),
                                ("C++", "Menu", "the C thread", None), ("C", "Menu", "the C++ thread", None), ("C++", "C", "the C++ thread", "a1"), ("C++", "C", "the C thread", "b2"), ("C", "C#", "the C# thread", "b2"), ("F#", "Menu", "the F thread", None), ("C# speed tests", "Menu", "the C# speed thread", "a1"), ("C speed tests", "Menu", "the C# speed thread", None),
                                ("C++", "Menu", "C", None), ("F", "Menu", "F# in T3 Code", None), ("C++", "C#", "C# in T3 Code", "b2"), ("T3 Code Update", "Update", "T3 Code Update in T3 Code", "a1"),
-                               ("Login Screen", "Login Page", "the login thread", None), ("Login", "Login!", "the login thread", None), ("Login", "Login", "the login thread", None)):
+                               ("Login Screen", "Login Page", "the login thread", None), ("Login", "Login!", "the login thread", None), ("Login page in T3 Code", "Login page", "the Login page in T3 Code thread", "a1"), ("Login page in T3 Code", "Login page", "Login page in T3 Code", None),
+                               ("Login page in T3 Code", "Login page", "the Login page thread in T3 Code", "b2"), ("Login page in T3 Code", "Login page", "the Login page thread", "b2"), ("Login page in T3 Code", "Menu", "the Login page in T3 Code thread", "a1"), ("Login page in T3 Code", "Login page", "the Login page in T3 Code thread in T3 Code", "a1"), ("Login", "Login", "the login thread", None)):
         W.threads[0]["title"], W.threads[1]["title"] = one, two
         a, h, g, *_ = made(f"tell {to} to run the tests", yes=True); n = len(W.calls)
         said = says(lambda: a.serve(dict(act="send", to=to, text="Run the tests"), g))
