@@ -68,6 +68,7 @@ class Call:
     def __init__(self, steps=False):
         self.shop, self.pushed, self.logs, self.plays, self.sounds = Shop(), [], [], True, queue.Queue(); threading.Thread(target=self.window, daemon=True).start()
         s = self.s = app.Session.__new__(app.Session); s.data, s.alone, s.state, s.epoch, s.hush, s.goes_on = HOME, True, "live", 1, False, False
+        s.ringing = False
         HOME.mkdir(parents=True, exist_ok=True); (HOME / "settings.json").write_text(json.dumps(dict(steps=steps)), "utf-8")
         s.jobs, s.pending, s.answered, s.active, s.lane, s.asking, s.outcome, s.asked = queue.Queue(), None, 0.0, None, threading.RLock(), threading.Lock(), None, (0.0, 0.0)
         s.quiet, s.moved, s.file, s.last, s.tell_front, s.head, s.goals, s.odd = None, 0, None, None, lambda: None, None, 0, {}
@@ -110,6 +111,10 @@ FOUR = "The shop opens at nine. It closes at six. On Sunday it is closed. Parkin
 
 def phrases():
     c = Call(); q = lambda text: (c.s.host.quick(text, c.shop.w) or {}).get("act")
+    for text, day in (("What time is it?", False), ("What's today's date?", True)):
+        step = c.s.host.quick(text, c.shop.w)
+        check(text, step and step.get("act") == "clock" and bool(step.get("day")) == day
+              and c.n.serve(step, None).startswith("It is " if day else "It's "), step)
     for text in ("What did you just do?", "Hey Terp, what have you done?", "what did you change", "What was the last thing you did?"): check(f"what it did: {text}", q(text) == "did", q(text))
     for text in ("What is on the screen?", "what's on my screen right now", "Tell me what is on the screen, please", "describe this window"): check(f"what is there: {text}", q(text) == "screen", q(text))
     for text in ("where is the cursor", "What is focused?", "which box am I in"): check(f"the keyboard: {text}", q(text) == "focus", q(text))
@@ -265,9 +270,20 @@ def real():
         c.close(); D and D.close(); lc.stop(); web.shutdown(); hasattr(hands, "close") and hands.close()
 
 
+# The progress reporter runs on a worker thread. Its exceptions would
+# otherwise leave a passing exit code even if it never spoke again.
+previous_hook, failed = threading.excepthook, threading.Event()
+def thread_failed(error):
+    if error.exc_type is not SystemExit:
+        failed.set()
+    previous_hook(error)
+threading.excepthook = thread_failed
 try:
     for f in ((real,) if sys.argv[1:] == ["real"] else [globals()[n] for n in sys.argv[1:]] or (phrases, cut, private, did, steps, questions)):
         try: f()
         except Exception: import traceback; check(f.__name__ + ": no surprises", False, traceback.format_exc())
-finally: shutil.rmtree(HOME, True)
+finally:
+    threading.excepthook = previous_hook
+    shutil.rmtree(HOME, True)
+if failed.is_set(): check("the narration threads finished without errors", False)
 print(f"{good} passed, {bad} failed", flush=True); os._exit(bool(bad))
