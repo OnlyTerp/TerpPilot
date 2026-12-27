@@ -1038,4 +1038,19 @@ import Testing
         #expect(adaptive.append(music05) == nil)
         #expect(adaptive.append(music05) == nil)
     }
+
+    @Test func sustainedSpeechDoesNotRaiseAdaptiveNoiseFloor() {
+        let buffer = ServerSpeechBuffer()
+        // 5 seconds of steady RMS 0.06 in ~21 ms frames (1024 samples @ 48 kHz -> 341 @ 16 kHz).
+        let frame = [Float](repeating: 0.06, count: 341)
+        for _ in 0..<235 {
+            #expect(buffer.append(frame) == nil)
+            #expect(buffer.hasSpeech)
+        }
+        let trailingSilence = [Float](repeating: 0.0, count: 6_400) // 0.4 s > 0.38 s default silenceSeconds
+        let flushed = buffer.append(trailingSilence)
+        #expect(flushed != nil)
+        #expect((flushed?.count ?? 0) >= 80_000)
+        #expect(!buffer.hasSpeech)
+    }
 }
