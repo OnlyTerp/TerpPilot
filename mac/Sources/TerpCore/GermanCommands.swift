@@ -97,7 +97,7 @@ enum GermanCommands {
     private static func germanNum(_ word: String) -> Int? {
         let clean = plainWords(word)
         if let v = Int(clean) { return v }
-        let extra = ["ein": 1, "eine": 1, "einen": 1, "dreissig": 30]
+        let extra = ["ein": 1, "eine": 1, "einen": 1, "einem": 1, "einer": 1, "dreissig": 30]
         if let v = extra[clean] { return v }
         for (k, v) in TongueTable.de.numbers where plainWords(k) == clean { return v }
         return nil
@@ -320,7 +320,7 @@ enum GermanCommands {
         "fahrenheit": "fahrenheit", "grad fahrenheit": "degrees fahrenheit", "f": "f", "kelvin": "kelvin",
     ]
     private static let unitPattern = Rule(#"^([-−]?\s*(?:\d+(?:[.,]\d+)?|\p{L}+))\s*(grad celsius|grad fahrenheit|\p{L}+)\s+(?:in|zu|auf)\s+(grad celsius|grad fahrenheit|\p{L}+)$"#)
-    private static let howManyUnit = Rule(#"^wie viele (\p{L}+) (?:sind|hat|passen in|stecken in) (?:ein|eine|einen|\d+(?:[.,]\d+)?|\p{L}+) (\p{L}+)$"#)
+    private static let howManyUnit = Rule(#"^wie viele (\p{L}+) (?:sind(?: in)?|hat|passen in|stecken in) (ein|eine|einen|einem|einer|\d+(?:[.,]\d+)?|\p{L}+) (\p{L}+)$"#)
 
     private static func translateUnits(_ expr: String) -> String? {
         let norm = expr.replacingOccurrences(of: "°c", with: " grad celsius")
@@ -331,8 +331,9 @@ enum GermanCommands {
         if let m = unitPattern.full(norm), let rawNum = m[1], let u1 = m[2].flatMap({ deUnits[$0] }), let u2 = m[3].flatMap({ deUnits[$0] }) {
             if let numStr = normalizeCalcNumber(rawNum) { return "convert \(numStr) \(u1) to \(u2)" }
         }
-        if let m = howManyUnit.full(norm), let uTo = m[1].flatMap({ deUnits[$0] }), let uFrom = m[2].flatMap({ deUnits[$0] }) {
-            return "how many \(uTo) in 1 \(uFrom)"
+        if let m = howManyUnit.full(norm), let uTo = m[1].flatMap({ deUnits[$0] }), let rawNum = m[2], let uFrom = m[3].flatMap({ deUnits[$0] }),
+           let numStr = normalizeCalcNumber(rawNum) {
+            return "how many \(uTo) in \(numStr) \(uFrom)"
         }
         return nil
     }
@@ -576,7 +577,7 @@ enum GermanCommands {
 
     // MARK: - CalendarKnack
 
-    private static let cHint = Rule(#"\b(?:kalender|termin|termine|meeting|meetings|tag|frei)\b"#)
+    private static let cHint = Rule(#"\b(?:kalender|termin|termine|meeting|meetings|verabredung|tag|frei)\b|^was steht\b"#)
     private static let cDay = Rule(#"^wie sieht mein tag(?: heute)? aus$|^was steht heute an$"#)
     private static let cNext = Rule(#"^(?:was|wann) ist mein(?:e)? nachste[rs]? (?:termin|meeting|verabredung)$|^was kommt als nachstes im kalender$"#)
     private static let cRead = Rule(#"^(?:was steht|welche termine(?: und meetings)? (?:habe|hab) ich|hab ich termine) (heute|morgen|diese woche|nachste woche|(?:am )?wochenende)(?: im kalender)?$"#)
