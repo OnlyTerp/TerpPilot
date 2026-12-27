@@ -32,7 +32,7 @@ class Host:
     def know(self, x): self.known.append(x)
     def log(self, kind, **d): self.logged.append(dict(d, kind=kind))
     def shell(self, do, **d): self.pushed.append(dict(d, shell=do))
-    def approve(self, what, item=""): self.asked.append(what); return self.yes
+    def approve(self, what, item="", many=()): self.asked.append("\n".join([what, *many])); return self.yes
 
 
 class App(Adapter):
