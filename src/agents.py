@@ -637,7 +637,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """The chats that are called just what he said, before anything is taken out of it: "the T3 Code Update thread" is "T3 Code Update" and not "Update", and "the Thread Safety thread" is not "Safety".
         Where he says the place as well, as in "the T3 Code Update thread in T3 Code", the app's name in front of it belongs to the title, so all of those words in one will do too.
         An app that he names beside the title is the one where it is, or who works on it there: "the Claude Update thread in the T3 Code app" is never a chat in Claude."""
-        name, place = next(((m[1], a) for a in apps if (m := re.fullmatch(rf"(.+?) (?:in|on|of|from|inside) (?:the |my )?(?:{CALLED[a]})(?: (?:desktop|app|window))*", text))), (text, None))
+        at = r"(?:in|on|of|from|inside) (?:the |my )?(?:{})(?: (?:desktop|app|window))*"
+        name, place = next(((m[1], a) for a in apps for said in (rf"(.+?) {at}", rf"{at} ((?:the|my) .+)") if (m := re.fullmatch(said.format(CALLED[a]), text))), (text, None))
 
         def plain(s):                           # "T three Code" is T3 Code
             s = " ".join(spelled(s))
@@ -650,7 +651,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             title = plain(r["title"])
             n = len(title)
             if set(title) - FILLER - set(apps) and any(said[i:i + n] == title and not {*said[:i], *said[i + n:]} - (besides - set(apps) | {r["app"], r.get("by")} & besides) for i in range(len(said) - n + 1)):
-                found.append((n, r))
+                found.append((len(re.sub(r"^(?:the|an?|my) | (?:chat|thread|session|conversation)$", "", " ".join(title)).split()), r))      # "the login page thread" is "Login page" as well as "The login page thread": he is asked
         very = [r for n, r in found if n == max(found, key=lambda x: x[0])[0]]
         if very or not place or not set(said) & set(apps) or not set(said) - FILLER - set(apps):         # "T3 Update" beside "T3 Code Update": the one that is spelled that way
             return [r for r in very if f" {' '.join(spelled(r['title']))} " in f" {' '.join(spelled(name))} "] or very
@@ -747,8 +748,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         if want and not digest and not hosted and not pull and not several and "tern" not in apps:
             called = self.in_title(text, apps, rows)
             whole = lambda rs: [r for r in rs if any(re.search(rf"\b(?:{CALLED[a]})\b", r["title"].lower()) for a in apps)]
-            if reach and not whole(called):     # "the T3 Code Update thread" can also be a chat in Claude
-                other = whole(self.in_title(text, apps, [r for a in got if a["app"] not in apps for r in a["rows"]]))
+            other = whole(self.in_title(text, apps, [r for a in got if a["app"] not in apps for r in a["rows"] if not reach or r["status"] != "closed"]))        # "the T3 Code Update thread" can also be a chat in Claude
             if called:
                 rows, apps = called, [a for a in apps if any(r["app"] == a for r in called)]
         if "t3" in apps and len(apps) > 1 and not called:      # "the Claude thread in T3 Code": one of T3 Code in any case, where Claude works or that has it in its name
