@@ -617,7 +617,9 @@ def half(text):
 
 THEN_ON = r"\b(?:and then|and|then)\b,?\s+(?:(?:after that|afterwards|finally|quickly|if you (?:can|could))\b,?\s+)*"
 SOFTLY = r"(?:(?:(?:can|could|would|will) you|i (?:want|need) you to|please|also|just|now|let's|go ahead and|maybe|uh|um|uhm|er)\b,?\s+)*"
-THEN = re.compile(rf"[\s,.;]*{THEN_ON}(?={SOFTLY}"
+# A long run of dots and spaces only needs looking through once.
+BREAK = r"(?:(?<![\s,.;])[\s,.;]+)?"
+THEN = re.compile(rf"{BREAK}{THEN_ON}(?={SOFTLY}"
                   r"(tell|open|go|click|play|search|scroll|refresh|reload|pause|read|write|close|show|find|type|press|turn|what|give|like|check|look|summarize|explain|mute|skip|(?:pick|choose|select)(?= (?:a|an|the|one|any|some|something|whatever|me|out)\b)|"
                   r"(?:hit|press) (?:play|pause|enter)\b|unmute|unpause|resume|rewind|fast forward|drag|move|switch|let me know|see|describe|full ?screen|maximize|minimize|put|make|set|start|post|send|reply|delete|buy|follow)\b)", re.I)
 # A note runs to the end of what he says, and "call mom and tell Sam about Friday" can be one thing for a list. Neither is taken apart into requests.
@@ -630,7 +632,7 @@ SUMMED = re.compile(rf"(?:read|go (?:over|through)|look (?:over|through|at)|chec
 AFTER_SEARCH = r"(?:tell|open(?! (?:late|now|all|on|till|until|\d+)\b)|click|play|read|scroll|what(?! (?:they|you|he|she|we|i|it|to|people)\b)|summarize|explain|give|(?:pick|choose|select)(?= (?:a|an|the|one|any|some|something|whatever|me|out)\b))\b"
 ITS_OWN = (r"(?:(?:open|click|play|read|tell|give|pick|choose|select|close|pause|mute|unmute|show|find|check|send|press|type|save|print|copy|download|email|refresh|reload|skip)(?: on)? (?:it|that|this|these|those|them|the|me|us|one|my)\b|"
            r"what(?:'s| is| are) the\b|summari[sz]e (?:it|that|this|them|the)\b|go (?:to|back)\b|switch (?:to|back)\b|look (?:at|up|for)\b|scroll (?:up|down|to)\b|turn (?:it|the (?:volume|sound|music)|up|down)\b|(?:add|put) (?:it|that|them) (?:to|on|in|into)\b|let me know\b)")
-AFTER_HUNT = re.compile(rf"[\s,.;]*(?:{THEN_ON}(?={SOFTLY}(?:{AFTER_SEARCH}|{ITS_OWN}|search (?:for|up|on)\b|google\b))|\b(?:and )?then\b,?\s+(?={SOFTLY}(?:close|pause|play|open|mute|go|start|stop|make|set|put)\b)|,\s+(?={SOFTLY}{ITS_OWN}))", re.I)
+AFTER_HUNT = re.compile(rf"{BREAK}(?:{THEN_ON}(?={SOFTLY}(?:{AFTER_SEARCH}|{ITS_OWN}|search (?:for|up|on)\b|google\b))|\b(?:and )?then\b,?\s+(?={SOFTLY}(?:close|pause|play|open|mute|go|start|stop|make|set|put)\b)|,\s+(?={SOFTLY}{ITS_OWN}))", re.I)
 # "Show and tell", "point and click": a name, not two requests. "Stop and go back" is none.
 PAIR = re.compile(r"\b(?:show and tell|wait and see|plug and play|point and click|press and play|pause and play (?:icons?|buttons?|symbols?)|stop and (?:go|start|look|read|think)|start and stop|open and close|give and take|look and see|kiss and make up|pick and (?:choose|select)|"
                   r"set and start|cut and make)\b(?! (?:it|that|this|them|the|me|my|a|an|to|back)\b)", re.I)
@@ -693,7 +695,10 @@ def parts(text):
         return [p for s in said for p in parts(s)]          # "Open Discord. Click general." is two as well
     if len(said) > 1 and any(FIRST.search(p) for p in said[1:]):
         return [text]
-    out, at, pos, hunting, whole = [], 0, 0, bool(HUNT.match(plain(text))), [m.span() for rule in (LITERAL, TITLES, PAIR) for m in rule.finditer(text)]
+    # Without a search verb, do not normalize the entire remaining request at every "and".
+    # Non-ASCII text still goes through plain() for case folding and normalization.
+    can_hunt = not text.isascii() or bool(re.search(r"search|look|google", text, re.I))
+    out, at, pos, hunting, whole = [], 0, 0, can_hunt and bool(HUNT.match(plain(text))), [m.span() for rule in (LITERAL, TITLES, PAIR) for m in rule.finditer(text)]
     while m := (AFTER_HUNT if hunting else THEN).search(text, pos):
         pos = m.end()
         one = plain(text[at:m.start()])
@@ -706,7 +711,7 @@ def parts(text):
         if one not in LEAD_IN:
             out.append(text[at:m.start()])
         at = pos
-        hunting = bool(HUNT.match(plain(text[at:])))
+        hunting = can_hunt and bool(HUNT.match(plain(text[at:])))
     if out:                                     # he takes something back behind it, or it is all for later: none of it is done before somebody has understood the whole
         rest = LITERAL.sub(" ", text if HUNT.match(plain(out[0])) else text[len(out[0]):])
         if TAKEN.search(rest) or ALL_LATER.search(LITERAL.sub(" ", text[at:])):

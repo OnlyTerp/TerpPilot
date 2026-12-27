@@ -114,6 +114,11 @@ def passed_on():
 
 def quick():
     """Long and odd words must not take long: this is asked while he speaks."""
+    pause = "!" * 1000 + " " * 1000
+    stop = "stop everybody" + pause + "Open Discord"
+    ok("a stop before a long pause keeps the next command", words.stops_all(stop) and words.called_off(stop) == "Open Discord")
+    ok("a quiet request before a long pause", words.besides("Be quiet" + pause + "Open Discord") == "Open Discord")
+    ok("a hesitation in a complaint", words.is_complaint("That was" + " , " * 500 + "um, wrong"))
     for t in ("no " * 60 + "stop the music", "thank you " * 40 + "x", "it's fine " * 40 + "x", "listen " * 40 + "x", "stop and be quiet " * 20 + "x", "be quiet and stop " * 20 + "x", "hold on the title is " * 20, "you're in the " * 15 + "wrong", "oh my god " * 30 + "x", "s s s s s s " * 20 + "x", "hold on " * 40 + "x", "stop you " * 30, "fucking " * 40 + "x", "that's enough " * 20 + "x", "what the fuck " * 20 + "y", "damn it " * 20 + "y"):
         at = time.perf_counter(); words.is_stop(t); off(t); words.mode(t); words.besides(t); took = time.perf_counter() - at; ok(f"{t[:30]!r}... takes {took:.2f} s", took < .5)
 

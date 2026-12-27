@@ -585,7 +585,7 @@ def hushed(text):
         asks = rest.endswith("?") and ASKED.search(rest)            # "After the meeting, please?" is no question of its own
         return not asks and LEFTOVER.fullmatch(short := " ".join(clean(rest))) and not (short.startswith(("at ", "in ", "on ", "after ", "before ")) and has_order(rest))
     said = tongue.en(text)
-    ends = [m.start() for m in re.finditer(r"[.!?\u2026]+[\"')\u201d]*\s+(?=[\"'(\u201c]*(\w))", said) if m[1].isupper()]
+    ends = [m.start() for m in re.finditer(r"(?<![.!?\u2026])[.!?\u2026]+[\"')\u201d]*\s+(?=[\"'(\u201c]*(\w))", said) if m[1].isupper()]
     return next((x for x in (said, *(said[:n] for n in reversed(ends) if not pieces(n))) if HUSH.match(" ".join(clean(x)))), "")
 
 
@@ -618,12 +618,17 @@ MEANS = re.compile(BEGINS + r"(?:(?:(?:hold on|hang on|give me)(?: (?:a|one|for 
                    r"(?P<else>i (?:want|need|meant|mean) (?:the|that|this|to(?! (?:take|answer|let|grab|run|pee|feed|sign|help|(?:get|open) (?:this|that|the (?:door|phone))|go (?:pee|to the (?:bathroom|toilet|restroom|loo|door|kitchen))))\b)\b|i meant\b|i (?:also|still) (?:need|want)\b|let me rephrase\b|(?:this|that|it) (?:isn't|is not)\b|there's a (?:typo|mistake)\b|(?:the|this|that|my) (?:\w+ ){1,3}wrong$|the (?:other|wrong|second|first|third|last|next)\b|(?:that's|this is|it's) (?:the wrong|not|wrong)\b|i have a question\b|i (?:just )?want(?:ed)? to ask\b))?")
 
 
+# Try a run of separators only at its start. Retrying every suffix of a long
+# pause when no word follows it can hold up the very check for Stop.
+SENTENCE_END = r"(?<![.!?,;:\u2026\u2014])[.!?,;:\u2026\u2014]+\s+"
+
+
 def besides(text):
     """What he wants done in the same breath as "be quiet" or "you can talk again": "be quiet and open YouTube". Nothing if that is no order."""
     said = tongue.en(text)
     if mode(text) not in ("hush", "loud"):
         return ""
-    for m in re.finditer(r"[.!?,;:\u2026\u2014]+\s+|\s+(?:and|then)\s+", said, re.I):
+    for m in re.finditer(rf"{SENTENCE_END}|(?<!\s)\s+(?:and|then)\s+", said, re.I):
         rest = re.sub(r"(?i)^(?:(?:and|then|so|just|please)\b[\s,]*)+", "", said[m.end():])
         if (HUSH.match(front := " ".join(clean(said[:m.start()]))) or LOUD.match(front)) and (has_order(rest) or is_stop(rest)) and mode(rest) is None:
             return rest                         # "shut up and stop" is a stop as well
@@ -1015,7 +1020,7 @@ COMPLAINT = re.compile(r"\b(?:(?:that|this|it)(?:'s| is| was) (?:(?!not\b|my\b)\
 # The same with less care, for what stands in front of a stop: "my mistake, never mind" and "the video didn't work, stop" have to end it, whoever was to blame.
 BLAMES = re.compile(r"\bmistake\b|\bdidn't work\b|\bshouldn't have\b|\byou (?:should|could) (?:have|ve|of)\b|\b(?:that's|that was|this is|it's) (?:\w+ ){0,2}(?:annoying|wrong|not what i)\b", re.I)
 CLAUSE = re.compile(r"[.!?,;:\u2013\u2014\u2026]+|\s-+\s")
-HESITATES = re.compile(r"(?i)(?:^|[\s,]+)(?:uh+|um+|uhm|er+m?)\b[,.\s\u2026]*")
+HESITATES = re.compile(r"(?i)(?:^|(?<![\s,])[\s,]+)(?:uh+|um+|uhm|er+m?)\b[,.\s\u2026]*")
 # "Tell me if", "explain why", "do you think": what stands behind it is asked, or is part of what he wants done.
 TOLD_OF = re.compile(r"\b(?:if|whether|why|how|when|what|where|who|says?|saying)$|^(?:e?mail|dm)\b")
 JOINS = re.compile(r"\b(?:and|but|so|now|then|because) (?!(?:and|but|so|now|then|because) )")
@@ -1613,7 +1618,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         return ""
     joint = r"and|then" if tongue.code == "en" else tongue.known(tongue.code).join.pattern
     looked = 0
-    for m in re.finditer(rf"[.!?,;:\u2026\u2014]+\s+|\s+(?:{joint})\s+|$", text, re.I):
+    for m in re.finditer(rf"{SENTENCE_END}|(?<!\s)\s+(?:{joint})\s+|$", text, re.I):
         joined = m[0].strip().isalpha()
         new, looked = joined or clean(text[looked:m.start()]), looked if joined else m.end()
         if not new:

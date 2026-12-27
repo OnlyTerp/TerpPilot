@@ -117,6 +117,8 @@ WAITS = {"Add an order for Ada Lovelace, two brass gears": .45, "can you open th
 bad += [(t, f"waits {words.settles(t)} s instead of {s}") for t, s in WAITS.items() if words.settles(t) != s]
 bad += [(t, r and r.value, "should be a timer for", w) for t, w in TIMERS.items() for r in [reflex.find(t, Page(), desktop=Desktop())] if not r or r.kind != "timer" or (r.value["seconds"], r.value.get("for")) != w]
 bad += [(t, "should not be a plain timer") for t in NO_TIMER for r in [reflex.find(t, Page(), desktop=Desktop())] if r and r.kind == "timer"]
+SPLITS["Turn it up and turn it down and search for salt and pepper"] = ["Turn it up", "turn it down", "search for salt and pepper"]
+SPLITS["Search for cats, tell me how many"] = ["Search for cats", "tell me how many"]
 bad += [(t, reflex.parts(reflex.gist(t)), "should be", w, "requests") for t, w in REQUESTS.items() if len(reflex.parts(reflex.gist(t))) != w]
 bad += [(t, reflex.parts(reflex.gist(t)), "should be", w) for t, w in SPLITS.items() if reflex.parts(reflex.gist(t)) != w] + [(t, words.more_to_do(t), "should be what is left:", w) for t, w in LEFT.items() if words.more_to_do(t) != w]
 bad += [(t, "should end the call") for t in GOODBYE if not words.is_goodbye(t)] + [(t, "should not end the call") for t in NO_GOODBYE if words.is_goodbye(t)]

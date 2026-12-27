@@ -13,6 +13,7 @@ import small
 import words
 
 ROWS = ("ListItem", "DataItem", "TreeItem")
+FIRST_CELL_WORD = re.compile(r"[^\w,;(|]*(\w+)")        # never cross a cell boundary to find a name
 KEEPS = re.compile(r"(?i)\W*(?:cancel|close|dismiss|back|abbrechen)\b")           # these save nothing
 SAVES = re.compile(r"(?i)(?:(?:ctrl|strg)\+)?(?:enter|return|s)")
 # One of these, and the option he names need not be the one he means: "the day after Tuesday", "Monday does not suit her", "the same as Friday".
@@ -251,9 +252,13 @@ class Heed:
         if not self.row or hasattr(window, "tap") or small.stems(flat(self.row)) & self.all or AROUND.search(self.said) or ABOUT.search(self.said) or small.PICKS.search(self.said):
             return ""
         gone, hits, there = {self.cell(x) for x in self.rows}, set(), set(self.said.split()) | set(re.findall(r"\w+", self.goal.casefold()))
-        for c in {self.cell(r.get("label")) for r in window.rows.values() if r["role"] in ROWS} - gone:
-            if not (first := re.match(r"\W*(\w+)", c)) or first[1].casefold() not in there:       # a list can have thousands
+        for row in window.rows.values():
+            if row["role"] not in ROWS or not (first := FIRST_CELL_WORD.match(row.get("label") or "")) or first[1].casefold() not in there:
+                continue                        # a list can have thousands of names: split only the candidates
+            c = self.cell(row["label"])
+            if c in gone:
                 continue
+            gone.add(c)
             whole = within(flat(c), self.said) and not set(flat(c).split()) <= VAGUE | words.SMALL
             if whole or re.match(r"[A-Z]\w+( [A-Z]\w+)+$", c) and re.search(rf"\b{c.split()[0]}\b", self.goal):       # "Tom" is Tom Becker
                 hits.add(c)

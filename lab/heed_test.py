@@ -102,6 +102,10 @@ w = Form(people={i: (f"Person{i} Berg, Pottery, 1 seat", "Pottery", "1", "Friday
 for _ in range(5):
     h = heed.Heed(); h.before(dict(do="click", id=3), w, ("ListItem", w.rows[3]["label"]), f, MON); h.after(); begun = time.perf_counter(); h.before(dict(do="click", id=w.id(SAVE)), w, ("Button", SAVE), f, MON); spent.append(1000 * (time.perf_counter() - begun))
 check("a list of 1,500 rows as well, when the wrong one is selected", sorted(spent)[2] < 6, spent)
+w.rows[1499]["label"] = " , Tom Becker, Pottery"
+check("a name in another column does not identify a row", not h.wrong_row(w))
+w.rows[1499]["label"] = w.rows[1498]["label"] = "Tom Becker | Pottery"
+check("one matching name near the end, even if repeated", '"Tom Becker"' in h.wrong_row(w))
 
 
 # ---- the whole planner in the practice windows, with a brain that writes given steps ------
