@@ -11,26 +11,27 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 4f9e040f6c0dbbdc134ee3e1c4f8daf263f20d2e
           persist-credentials: false
-      - name: Build and verify the merged app
+      - name: Build and verify the onboarding preview
         working-directory: mac
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "4f9e040f6c0dbbdc134ee3e1c4f8daf263f20d2e"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          swift test --filter 'liveCallUsesAnIsolatedProgram|onlyFinalUserSpeechCanBecomeACommand|grokUsesOnlyItsOwnSpeechEndpoint'
+          swift run TerpPilot --try "$RUNNER_TEMP/terppilot-practice"
           ./build.sh --dmg
           cd build
-          mv TerpPilot.dmg TerpPilot-Mac-Onboarding-4f9e040f.dmg
-          hdiutil verify TerpPilot-Mac-Onboarding-4f9e040f.dmg
+          mv TerpPilot.dmg TerpPilot-Mac-Onboarding-Preview.dmg
+          hdiutil verify TerpPilot-Mac-Onboarding-Preview.dmg
           mount="$(mktemp -d)"
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount" TerpPilot-Mac-Onboarding-4f9e040f.dmg
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" TerpPilot-Mac-Onboarding-Preview.dmg
           trap 'hdiutil detach "$mount"' EXIT
           codesign --verify --strict --verbose "$mount/TerpPilot.app"
           cmp TerpPilot.app/Contents/MacOS/TerpPilot "$mount/TerpPilot.app/Contents/MacOS/TerpPilot"
-          shasum -a 256 TerpPilot-Mac-Onboarding-4f9e040f.dmg | tee TerpPilot-Mac-Onboarding-4f9e040f.dmg.sha256
+          shasum -a 256 TerpPilot-Mac-Onboarding-Preview.dmg | tee TerpPilot-Mac-Onboarding-Preview.dmg.sha256
       - uses: actions/upload-artifact@v5
         with:
           name: mac-preview-319
-          path: mac/build/TerpPilot-Mac-Onboarding-4f9e040f.dmg*
+          path: mac/build/TerpPilot-Mac-Onboarding-Preview.dmg*
           if-no-files-found: error
           retention-days: 7

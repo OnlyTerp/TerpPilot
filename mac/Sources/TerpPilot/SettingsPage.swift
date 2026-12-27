@@ -56,6 +56,12 @@ struct SettingsPage: View {
     @State private var deaf = false                 // this Mac cannot hear the chosen language
     var body: some View {
         Page(title: "Settings") {
+            Button("Run setup again") {
+                guard terp.canRestartSetup else { return }
+                terp.prefs.ready = false
+            }.buttonStyle(Pill()).disabled(!terp.canRestartSetup)
+                .help("End any active call or task first. Your history and saved accounts stay in place.")
+        } content: {
             Heading(text: "Brain").padding(.top, -26)
             BrainPicker(terp: terp)
             Heading(text: "Talking")

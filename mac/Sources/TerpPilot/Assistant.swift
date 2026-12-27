@@ -1945,7 +1945,8 @@ struct MCPSession {
     // MARK: local tools
 
     var mcpConfigURL: URL { store.folder.appendingPathComponent("mcp.json") }
-    var canStartMCP: Bool { prefs.brain.supportsLocalTools && prefs.ready && idle && !open && !pilot.rolling && writer?.sheet != sheet }
+    var canRestartSetup: Bool { prefs.ready && idle && !open && !pilot.rolling && writer?.sheet != sheet }
+    var canStartMCP: Bool { prefs.brain.supportsLocalTools && canRestartSetup }
 
     private func cancelMCPStart() {
         guard let dialog = mcpDialog else { return }
