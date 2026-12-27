@@ -483,6 +483,18 @@ def time_of_day(t):
     return t.strftime("%I:%M %p").lstrip("0") if tongue.code == "en" else f"{t.hour:02}:{t.minute:02}"
 
 
+CLOCK_QUESTION = re.compile(r"what time is it|(?:what's|what is) the time|(?P<day>what day is (?:it|today)|(?:what's|what is) (?:the date|today's date|the date today|today)|what date is it)(?: today)?")
+
+
+def clock_reply(day=False):
+    """Use the same local clock for a standalone question and a quick aside."""
+    now = time.time()
+    if day:
+        stamp = time.localtime(now)
+        return time.strftime("It is %A, %B ", stamp) + f"{stamp.tm_mday}."
+    return f"It's {clock(now, now=now)}."
+
+
 def clock(at, day=True, now=None):
     """"6:10 PM", with the day if that is not today."""
     t, today = dt.datetime.fromtimestamp(at), dt.datetime.fromtimestamp(time.time() if now is None else now).date()

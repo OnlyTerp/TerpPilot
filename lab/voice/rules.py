@@ -1604,9 +1604,43 @@ def a_final_hint_belongs_only_to_the_task_that_heard_it():
     return ok
 
 
+def clock_question_leaves_the_game_in_place():
+    for text, prefix in (("Quick question, what time is it?", "It's "),
+                         ("What's the time?", "It's "),
+                         ("By the way, what's today's date?", "It is "),
+                         ("What day is it?", "It is ")):
+        for route in ("handoff", "final first", "offline"):
+            s = steer_game()
+            task, head, replies = s.terppilot.live_task, s.going, []
+            s.host.say = replies.append
+            if route == "offline":
+                s.alone, s.onset = True, time.perf_counter()
+                s.deliver_turn(text, s.onset, s.epoch, s.speech_cut, None)
+            else:
+                part(s, text)
+                if replies or not s.jobs.empty() or s.terppilot.halted: return False
+                if route == "final first": hear(s, text)
+                hand(s, text)
+                if route == "handoff": s.on_voice("heard", dict(text=text, final=True))
+                hand(s, text)
+            if not waits(lambda: replies, 1) or len(replies) != 1 or not replies[0].startswith(prefix): return False
+            if task.switched or s.terppilot.halted or not s.jobs.empty() or s.going is not head or head.added: return False
+
+    for change in (dict(pending=dict(what="Create")), dict(mode="dictate"), dict(epoch=2),
+                   dict(job=(1, "", [], Fake(phone=True)))):
+        s = steer_game()
+        vars(s).update(change)
+        if s.steer("What time is it?", time.perf_counter(), confirmed=True): return False
+    for text in ("What time is it in London?", "What time is it and open Maps?", "After this, what time is it?"):
+        s = steer_game()
+        part(s, text); hand(s, text)
+        if [j[1] for j in s.jobs.queue] != [text]: return False
+    return True
+
+
 def live_switches_and_side_commands():
     for command in ("Hey, I need you to pull up Calculator.", "Switch gears, summarize the quarterly report.",
-                    "One second, open Calculator.", "Quick question, what time is it?",
+                    "One second, open Calculator.", "Switch gears, what time is it in Tokyo?",
                     "Could you set an alarm for seven?", "Remind me to walk the dog in ten minutes."):
         s = steer_game()
         part(s, command); hand(s, command); hear(s, command)
@@ -2483,6 +2517,7 @@ TESTS += (live_feedback_is_not_a_job, live_feedback_without_a_local_preview, off
 TESTS += (steering_replay_keeps_only_the_new_command, a_final_hint_belongs_only_to_the_task_that_heard_it)
 TESTS += (switch_during_a_slow_answer, live_switches_and_side_commands)
 TESTS += (pace_and_a_constraint_in_one_breath,)
+TESTS += (clock_question_leaves_the_game_in_place,)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 TESTS = TESTS[int(HALF[-1]) - 1::2] if HALF[-1:].isdigit() else TESTS         # talk1 and talk2: every other one of them, because all of them together take longer than one test may
 if __name__ == "__main__":

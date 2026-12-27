@@ -2131,7 +2131,8 @@ class Session:
             if (not task or task.epoch != self.epoch or task.switched or not self.active
                     or self.terppilot.halted or self.pending or self.mode or self.dictation.on
                     or self.state != "live" or began < self.answered or self.quoting(began)
-                    or self.far() or self.terppilot.gone() or self.in_video(text)):
+                    or self.far() or self.terppilot.gone() or self.in_video(text)
+                    or getattr(self.terppilot, "guest", None) or self.from_phone()):
                 return False
             line = " ".join(words.clean(text))
             active = " ".join(words.clean(self.active))
@@ -2149,6 +2150,22 @@ class Session:
                     or re.match(r"^(?:then|next|after|when|once|queue|also|and|later|add to|as soon as)\b", line)
                     or re.search(r"\b(?:after (?:this|that|you|the)|when you|once you|in the queue|later)\b", line)):
                 return False
+            # Answer a complete local clock question without taking the hands.
+            # A partial transcript may still grow into a different time zone.
+            if tongue.code == "en":
+                question = re.sub(r"^(?:(?:quick question|by the way|hey|please|real quick|can you tell me) )+", "", line)
+                if match := when.CLOCK_QUESTION.fullmatch(question.removesuffix(" please")):
+                    def reply():
+                        # Voice output may block on its reader. Never hold the
+                        # lane during it, and discard late work after Stop.
+                        with self.lane:
+                            if (getattr(self.terppilot, "live_task", None) is not task or task.switched
+                                    or self.epoch != task.epoch or self.terppilot.halted or self.pending
+                                    or self.state != "live" or self.mode or self.dictation.on):
+                                return
+                        self.host.say(when.clock_reply(match["day"]))
+                    threading.Thread(target=reply, daemon=True).start()
+                    return True
             # A fresh command takes the hands. Never turn a correction like
             # "no, use the blue one" into an unrelated job with new authority.
             new = re.sub(r"^(?:(?:actually|instead|now|please|hey|just|ok|okay|can you|could you|would you|will you|i (?:need|want) you to|i'd like you to|go ahead and|switch gears|new task|real quick|one second|quick question) )+", "", line)
