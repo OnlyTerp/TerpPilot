@@ -35,22 +35,48 @@ public struct SpeechVocabulary: Codable, Equatable, Sendable {
         for pair in corrections { _ = try? addCorrection(wrong: pair.wrong, right: pair.right) }
     }
 
+    private struct LossyArray<Element: Decodable>: Decodable {
+        let elements: [Element]
+
+        private struct Ignored: Decodable {}
+
+        init(from decoder: Decoder) throws {
+            var container = try decoder.unkeyedContainer()
+            var decoded: [Element] = []
+            while !container.isAtEnd {
+                if let item = try? container.decode(Element.self) {
+                    decoded.append(item)
+                } else {
+                    _ = try? container.decode(Ignored.self)
+                }
+            }
+            self.elements = decoded
+        }
+    }
+
     public init(from d: Decoder) throws {
         self.init()
         let c = try d.container(keyedBy: CodingKeys.self)
-        let decodedWords = (try? c.decode([String].self, forKey: .words)) ?? []
-        let decodedCorrections = (try? c.decode([Correction].self, forKey: .corrections)) ?? []
+        let decodedWords = (try? c.decode(LossyArray<String>.self, forKey: .words).elements) ?? []
+        let decodedCorrections = (try? c.decode(LossyArray<Correction>.self, forKey: .corrections).elements) ?? []
         self = SpeechVocabulary(words: decodedWords, corrections: decodedCorrections)
     }
 
-    /// Trims whitespace, collapses internal spacing, strips surrounding quotes, and drops control characters.
+    /// Trims horizontal whitespace, collapses spacing, strips surrounding quotes, and drops control, newline, default-ignorable, or AppKit PUA scalars.
     public static func clean(_ raw: String) -> String {
-        let condensed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-        guard !condensed.isEmpty, condensed.rangeOfCharacter(from: .controlCharacters) == nil else { return "" }
+        let spaceTrimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " "))
+        guard !spaceTrimmed.isEmpty else { return "" }
+        for scalar in spaceTrimmed.unicodeScalars {
+            if CharacterSet.controlCharacters.contains(scalar)
+                || CharacterSet.newlines.contains(scalar)
+                || scalar.properties.isDefaultIgnorableCodePoint
+                || (0xE000...0xF8FF).contains(scalar.value) {
+                return ""
+            }
+        }
+        let condensed = spaceTrimmed.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let quoteChars = CharacterSet(charactersIn: "\"'„“”‚‘’«»")
-        let unquoted = condensed.trimmingCharacters(in: quoteChars).trimmingCharacters(in: .whitespacesAndNewlines)
+        let unquoted = condensed.trimmingCharacters(in: quoteChars).trimmingCharacters(in: CharacterSet(charactersIn: " "))
         guard !unquoted.isEmpty, unquoted.count <= maxWordLength else { return "" }
         return unquoted
     }
@@ -144,7 +170,7 @@ public struct SpeechVocabulary: Codable, Equatable, Sendable {
                 return ["\(saved.wrong) → \(saved.right)"]
             }
         }
-        let parts = trimmed.split { $0 == "," || $0 == ";" || $0 == "\n" }.map(String.init)
+        let parts = trimmed.split { $0 == "," || $0 == ";" || $0.isNewline }.map(String.init)
         guard !parts.isEmpty else { throw Down("Enter a valid word.") }
         var added: [String] = []
         for part in parts where !part.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -154,18 +180,29 @@ public struct SpeechVocabulary: Codable, Equatable, Sendable {
         return added
     }
 
-    /// Applies saved corrections using Unicode word boundaries and longest-match ordering.
+    /// Applies saved corrections in a single pass using Unicode word boundaries and longest-match ordering, without crossing line breaks.
     public func apply(_ text: String) -> String {
         guard !corrections.isEmpty, !text.isEmpty else { return text }
-        var out = text
-        for rule in corrections.sorted(by: { $0.wrong.count > $1.wrong.count }) {
-            let escaped = NSRegularExpression.escapedPattern(for: rule.wrong)
-            let pattern = #"(?<!\p{L})(?<!\p{N})"# + escaped + #"(?!\p{L})(?!\p{N})"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
-            let template = NSRegularExpression.escapedTemplate(for: rule.right)
-            out = regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: template)
+        let sorted = corrections.sorted {
+            if $0.wrong.count != $1.wrong.count { return $0.wrong.count > $1.wrong.count }
+            return $0.wrong.lowercased() < $1.wrong.lowercased()
         }
-        return out
+        let alts = sorted.map { rule -> String in
+            let parts = rule.wrong.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: String($0)) }
+            return "(" + parts.joined(separator: #"\h+"#) + ")"
+        }
+        let pattern = #"(?<!\p{L})(?<!\p{N})(?:"# + alts.joined(separator: "|") + #")(?!\p{L})(?!\p{N})"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return text }
+        let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard !matches.isEmpty else { return text }
+        let mutable = NSMutableString(string: text)
+        for match in matches.reversed() {
+            for idx in 1...sorted.count where match.range(at: idx).location != NSNotFound {
+                mutable.replaceCharacters(in: match.range, with: sorted[idx - 1].right)
+                break
+            }
+        }
+        return mutable as String
     }
 
     private static let editorNouns: Set<String> = [

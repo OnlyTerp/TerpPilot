@@ -113,4 +113,38 @@ import Testing
         #expect(SpeechVocabulary.command("Was bedeutet das?", tongue: .de) == nil)
         #expect(SpeechVocabulary.command("Ersetze diesen Text durch eine Zusammenfassung", tongue: .de) == nil)
     }
+
+    @Test func appliesSinglePassWithoutCascadingAndPreservesExplicitNewlines() throws {
+        var vocab = SpeechVocabulary()
+        try vocab.addCorrection(wrong: "Alpha", right: "Beta")
+        try vocab.addCorrection(wrong: "Beta", right: "Gamma")
+        try vocab.addCorrection(wrong: "Terp Pilot", right: "TerpPilot")
+
+        #expect(vocab.apply("Alpha Beta") == "Beta Gamma")
+        #expect(vocab.apply("Terp\nPilot") == "Terp\nPilot")
+        #expect(vocab.apply("Terp   Pilot") == "TerpPilot")
+    }
+
+    @Test func rejectsDisallowedScalarsAndRecoversValidRowsFromJSON() throws {
+        for bad in ["Terp\nPilot", "Terp\u{0007}Pilot", "Terp\tPilot", "Terp\u{200B}Pilot", "Terp\u{F700}Pilot"] {
+            #expect(SpeechVocabulary.clean(bad) == "")
+            #expect(throws: Down.self) {
+                var v = SpeechVocabulary()
+                _ = try v.addWord(bad)
+            }
+        }
+
+        let json = """
+        {
+          "words": ["Gültig", 42, "Zweit"],
+          "corrections": [
+            {"wrong": "Längenfeld", "right": "Burglengenfeld"},
+            {"wrong": "broken"}
+          ]
+        }
+        """
+        let decoded = try JSONDecoder().decode(SpeechVocabulary.self, from: Data(json.utf8))
+        #expect(decoded.corrections == [SpeechVocabulary.Correction(wrong: "Längenfeld", right: "Burglengenfeld")])
+        #expect(decoded.words.contains("Gültig") && decoded.words.contains("Zweit") && decoded.words.contains("Burglengenfeld"))
+    }
 }
