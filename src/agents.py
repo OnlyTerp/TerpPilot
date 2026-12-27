@@ -204,10 +204,15 @@ def words(text):
 PLAIN = re.compile(r"^(?:(?:the|my|pr|p r|pull|request|number|no) )+")         # in front of the number of a pull request
 
 
-def spelled(text):
-    """The words of a name, in every alphabet, with the vowel signs that stand on a letter of their own. What may go out without a yes is counted with words() above, which is stricter there."""
+SIGNED = re.compile(r"(?<=[^\W\d_])(?:\+\+|[+#])(?!\w)")        # C++, C#, F#, but not #11 and not A+B
+
+
+def spelled(text, signs=False):
+    """The words of a name, in every alphabet, with the vowel signs that stand on a letter of their own. What may go out without a yes is counted with words() above, which is stricter there.
+    signs: "C++" and "C#" stay as they are, instead of both becoming "c"."""
     text = re.sub("[\u200b-\u200d\u2060\ufeff]", "", unicodedata.normalize("NFKC", str(text)).lower().replace("'s", ""))
-    return "".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in text).split()
+    kept = {i for m in SIGNED.finditer(text) for i in range(*m.span())} if signs else ()
+    return "".join(c if i in kept or unicodedata.category(c)[0] in "LMN" else " " for i, c in enumerate(text)).split()
 
 
 def title_numbers(want, title):
@@ -641,7 +646,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         name, place = next(((m[1], a) for a in apps for said in (rf"(.+?) {at}", rf"{at} ((?:the|my) .+)") if (m := re.fullmatch(said.format(CALLED[a]), text))), (text, None))
 
         def plain(s):                           # "T three Code" is T3 Code
-            s = " ".join(spelled(s))
+            s = " ".join(spelled(s, True))
             for a in apps:
                 s = re.sub(rf"\b(?:{CALLED[a]})\b", a, s)
             return s.split()
@@ -655,7 +660,21 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         very = [r for n, r in found if n == max(found, key=lambda x: x[0])[0]]
         if very or not place or not set(said) & set(apps) or not set(said) - FILLER - set(apps):         # "T3 Update" beside "T3 Code Update": the one that is spelled that way
             return [r for r in very if f" {' '.join(spelled(r['title']))} " in f" {' '.join(spelled(name))} "] or very
-        return [r["row"] for r in self.fit([w for w in said if w not in FILLER], [dict(title=" ".join(plain(r["title"])), row=r) for r in rows], said)]
+        return [r["row"] for r in self.fit([w for w in map(self.unsigned, said) if w not in FILLER], [dict(title=" ".join(plain(r["title"])), row=r) for r in rows], said)]
+
+    @staticmethod
+    def unsigned(word):
+        return re.sub(r"[+#]", "", word) or word
+
+    def signs(self, text, rows, place):
+        """C, C++ and C# are names of their own. None of them stands for another, even where that is the only chat."""
+        said, names = [w for w in text.split() if w not in FILLER], [spelled(r["title"], True) for r in rows]
+        signed = {w for w in said if re.search(r"[^\W\d_][+#]", w)}
+        if signed and not any(signed <= set(n) for n in names):
+            raise pc.Trouble(f"I could not find {' '.join(said)!r}{place}")
+        near = next((r for r, n in zip(rows, names) if n != said and [self.unsigned(w) for w in n] == said), None)
+        if near:
+            raise pc.Trouble(f"Do you mean {clear(near['title'], 50)} in {APPS[near['app']]}? That is another name, so I did nothing yet")
 
     def find(self, name, reach=False, newest=False, only=None, window=None, first=False, digest=False, *, complete=False):
         """The one conversation he means. Two that fit equally well is a question, never a guess.
@@ -746,11 +765,16 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                 want = []
         called = other = []
         if want and not digest and not hosted and not pull and not several and "tern" not in apps:
-            called = self.in_title(text, apps, rows)
+            whole_name = " ".join(spelled(name, True))
+            called = self.in_title(whole_name, apps, rows)
             whole = lambda rs: [r for r in rs if any(re.search(rf"\b(?:{CALLED[a]})\b", r["title"].lower()) for a in apps)]
-            other = whole(self.in_title(text, apps, [r for a in got if a["app"] not in apps for r in a["rows"] if not reach or r["status"] != "closed"]))        # "the T3 Code Update thread" can also be a chat in Claude
+            other = whole(self.in_title(whole_name, apps, [r for a in got if a["app"] not in apps for r in a["rows"] if not reach or r["status"] != "closed"]))        # "the T3 Code Update thread" can also be a chat in Claude
+            if not called and other and not shut and not any(a.get("partial") for a in got if a["app"] in apps) and not self.fit(want, rows, original):
+                called, other = other, []       # "the Claude pricing thread" is called that in T3 Code, and Claude has nothing like it
             if called:
-                rows, apps = called, [a for a in apps if any(r["app"] == a for r in called)]
+                rows, apps = called, [a for a in apps if any(r["app"] == a for r in called)] or list(dict.fromkeys(r["app"] for r in called))
+            elif not other:
+                self.signs(re.sub("|".join(rf"\b(?:{CALLED[a]})\b" for a in apps) or r"\b\B", " ", whole_name), rows, " in " + " or ".join(APPS[a] for a in apps) if apps else "")
         if "t3" in apps and len(apps) > 1 and not called:      # "the Claude thread in T3 Code": one of T3 Code in any case, where Claude works or that has it in its name
             whose, apps, rows = [a for a in apps if a != "t3"], ["t3"], [r for r in rows if r["app"] == "t3"]
             with_app = spelled(re.sub(rf"\b(?:{CALLED['t3']})\b", " ", text))

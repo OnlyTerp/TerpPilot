@@ -1251,8 +1251,26 @@ def by_name():
     check("and it is one word for each word", agents.spelled("\u0917\u0940\u0924\u093e \u0926\u0947\u0935\u0940") == ["\u0917\u0940\u0924\u093e", "\u0926\u0947\u0935\u0940"], agents.spelled("\u0917\u0940\u0924\u093e \u0926\u0947\u0935\u0940"))
 
 
+def send_by_title():
+    """Which chat gets the message, even if the question about sending it was answered yes."""
+    titles = W.threads[0]["title"], W.threads[1]["title"]
+    for one, two, to, want in (("T3 Code Update", "Update", "the T3 Code Update thread", "a1"), ("T3 Code Update", "Update", "the T3 Code Update thread in T3 Code", "a1"), ("T3 Code Update", "Update", "the Update thread in T3 Code", "b2"),
+                               ("Login page", "Menu", "the T3 login page thread", "a1"), ("Login page", "Menu", "the thread about the login page", "a1"), ("Login page", "Menu", "the thread login page in T3 Code", "a1"), ("T3 Code Update", "Menu", "the Update thread in T3 Code", "a1"), ("Thread Safety", "Menu", "the Safety thread", "a1"), ("Claude pricing", "Pricing", "the Claude pricing thread", "a1"), ("Codex pricing", "Pricing", "the Codex pricing thread in T3 Code", "a1"),
+                               ("Safety", "Thread Safety", "the Safety thread", "a1"), ("Safety", "Thread Safety", "the Thread Safety thread", "b2"), ("Safety", "Thread Safety", "the thread called Thread Safety", "b2"),
+                               ("C++", "Menu", "the C thread", None), ("C", "Menu", "the C++ thread", None), ("C++", "C", "the C++ thread", "a1"), ("C++", "C", "the C thread", "b2"), ("C", "C#", "the C# thread", "b2"), ("F#", "Menu", "the F thread", None), ("C# speed tests", "Menu", "the C# speed thread", "a1"), ("C speed tests", "Menu", "the C# speed thread", None),
+                               ("C++", "Menu", "C", None), ("F", "Menu", "F# in T3 Code", None), ("C++", "C#", "C# in T3 Code", "b2"), ("T3 Code Update", "Update", "T3 Code Update in T3 Code", "a1"),
+                               ("Login Screen", "Login Page", "the login thread", None), ("Login", "Login!", "the login thread", None), ("Login", "Login", "the login thread", None)):
+        W.threads[0]["title"], W.threads[1]["title"] = one, two
+        a, h, g, *_ = made(f"tell {to} to run the tests", yes=True); n = len(W.calls)
+        said = says(lambda: a.serve(dict(act="send", to=to, text="Run the tests"), g))
+        sent = [cmd[2] for cmd, _ in W.calls[n:] if cmd[:2] == ["thread", "send"]]
+        check(f"{to} among {one} and {two}", sent == ([want] if want else []) and not any(ad.sent for app, ad in a.hub.apps.items() if app != "t3"), (sent, said))
+    W.threads[0]["title"], W.threads[1]["title"] = titles
+
+
 def whole_titles():
     """A password in a title is not said, and all the same another chat of that name is noticed."""
+    send_by_title()
     a, h, g, *_ = made(at="c3"); apps = a.hub.apps; codex = apps["codex"]; codex.rows[0] = ("x1", "Password is broken in the price table", *codex.rows[0][2:]); a.look(); h.said = h.order = "tell the price thread to run the tests"
     row = next(r for x in a.known if x["app"] == "t3" for r in x["rows"] if r["id"] == "c3"); two = a.addressed(row, "Run the tests.", g); codex.rows[0] = ("x1", "Something else", *codex.rows[0][2:]); a.look(); check("two of that name in two apps: he sees first which one it is for", not two and a.addressed(row, "Run the tests.", g), (two, row))
 
