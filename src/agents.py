@@ -635,8 +635,9 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
 
     def in_title(self, text, apps, rows):
         """The chats that are called just what he said, before anything is taken out of it: "the T3 Code Update thread" is "T3 Code Update" and not "Update", and "the Thread Safety thread" is not "Safety".
-        Where he says the place as well, as in "the T3 Code Update thread in T3 Code", the app's name in front of it belongs to the title, so all of those words in one will do too."""
-        name, place = next(((m[1], a) for a in apps if (m := re.fullmatch(rf"(.+?) (?:in|on|of|from) (?:the |my )?(?:{CALLED[a]})", text))), (text, None))
+        Where he says the place as well, as in "the T3 Code Update thread in T3 Code", the app's name in front of it belongs to the title, so all of those words in one will do too.
+        An app that he names beside the title is the one where it is, or who works on it there: "the Claude Update thread in the T3 Code app" is never a chat in Claude."""
+        name, place = next(((m[1], a) for a in apps if (m := re.fullmatch(rf"(.+?) (?:in|on|of|from|inside) (?:the |my )?(?:{CALLED[a]})(?: (?:desktop|app|window))*", text))), (text, None))
 
         def plain(s):                           # "T three Code" is T3 Code
             s = " ".join(spelled(s))
@@ -648,7 +649,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         for r in rows:
             title = plain(r["title"])
             n = len(title)
-            if set(title) - FILLER - set(apps) and any(said[i:i + n] == title and not {*said[:i], *said[i + n:]} - besides for i in range(len(said) - n + 1)):
+            if set(title) - FILLER - set(apps) and any(said[i:i + n] == title and not {*said[:i], *said[i + n:]} - (besides - set(apps) | {r["app"], r.get("by")} & besides) for i in range(len(said) - n + 1)):
                 found.append((n, r))
         very = [r for n, r in found if n == max(found, key=lambda x: x[0])[0]]
         if very or not place or not set(said) & set(apps) or not set(said) - FILLER - set(apps):         # "T3 Update" beside "T3 Code Update": the one that is spelled that way
