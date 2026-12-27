@@ -1009,7 +1009,7 @@ private struct CallChoice: View {
     var checked: (Bool) -> Void = { _ in }
     @State private var request: DoctorMac.AccountCheck?
     @State private var status: Doctor.Sign?
-    @State private var probe: CodexCall?
+    @State private var probe: LiveMicrophone?
     @State private var outcome: String?
     private var grok: Bool { terp.prefs.speechServer.ttsAddress == SpeechServer.grok }
     private var selection: String {
@@ -1082,14 +1082,14 @@ private struct CallChoice: View {
     private func testVoice() {
         guard probe == nil, terp.prefs.liveVoice, status == .yes else { return }
         checked(false)
-        let call = CodexCall()
+        let call = LiveMicrophone()
         probe = call; outcome = nil
         Task { @MainActor in
             defer { if probe === call { probe = nil } }
             do {
                 try await call.verify()
                 guard probe === call, terp.prefs.liveVoice else { return }
-                outcome = "ChatGPT accepted the live connection. No audio was sent."
+                outcome = "ChatGPT accepted the live connection. The microphone stayed off."
                 checked(true)
             } catch {
                 guard probe === call else { return }

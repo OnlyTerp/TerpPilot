@@ -12,7 +12,20 @@ import Testing
     #expect(parse("transcript/done", ["threadId":"b","role":"user","text":"stop"]) == nil)
     #expect(parse("transcript/done", ["threadId":"a","role":"assistant","text":"stop"]) == nil)
     #expect(parse("itemAdded", user) == nil)
-    #expect(parse("outputAudio/delta", ["threadId":"a","audio":["data":"AA==","sampleRate":24000,"numChannels":1]]) == .ended)
+    #expect(parse("sdp", ["threadId":"a","sdp":"bad"]) == .ended)
+    #expect(parse("sdp", ["threadId":"a","sdp":"v=0"]) == .answer("v=0"))
+}
+
+@Test func liveVoiceRejectsAvailableToolsAndIncompleteLists() {
+    let disabled: [String: Any] = ["tools": [String: Any](), "resources": [Any](), "resourceTemplates": [Any]()]
+    #expect(CodexCall.isolated(["data":[disabled]]))
+    #expect(!CodexCall.isolated(["data":[disabled], "nextCursor":"more"]))
+    #expect(!CodexCall.isolated(["data":[["name":"unknown"]]]))
+    for field in ["tools","resources","resourceTemplates"] {
+        var row = disabled
+        row[field] = ["active"]
+        #expect(!CodexCall.isolated(["data":[row]]))
+    }
 }
 
 @Test @MainActor func liveCallUsesAnIsolatedProgram() async throws {
@@ -30,36 +43,26 @@ import Testing
     read -r live
     echo '{"method":"thread/realtime/started","params":{"threadId":"a","version":"v3"}}'
     echo '{"id":5,"result":{}}'
-    read -r audio
-    case "$audio" in *appendAudio*) ;; *) exit 1;; esac
+    case "$live" in *webrtc*) ;; *) exit 1;; esac
+    echo '{"method":"thread/realtime/sdp","params":{"threadId":"a","sdp":"v=0"}}'
     echo '{"method":"thread/realtime/transcript/done","params":{"threadId":"a","role":"user","text":"hello"}}'
     read -r reply
     case "$reply" in *appendSpeech*) ;; *) exit 1;; esac
-    echo '{"method":"thread/realtime/outputAudio/delta","params":{"threadId":"a","audio":{"data":"AAA=","numChannels":1,"sampleRate":24000}}}'
     """#
     func fixture(_ input: String) -> CodexCall {
         CodexCall { try Program(URL(fileURLWithPath: "/bin/sh"), ["-c", input]) }
-    }
-    let head = script.components(separatedBy: "read -r audio")[0]
-    try await fixture(head).verify()
-    await #expect(throws: Down.self) {
-        try await fixture(head.replacingOccurrences(of: "chatgpt", with: "apiKey")).verify()
-    }
-    await #expect(throws: Down.self) {
-        try await fixture(head.replacingOccurrences(of: "v3", with: "v2")).verify()
     }
     let call = fixture(script)
     var events = [CodexCall.Event]()
     let timer = Task { try await Task.sleep(for: .seconds(5)); call.close() }
     defer { timer.cancel(); call.close() }
     do {
-        try await call.run { event in
+        try await call.run(offer: "v=0") { event in
             events.append(event)
-            if event == .ready { call.feed(Data([0,0])) }
             if event == .words("hello") { call.say("hi") }
         }
     } catch is Down { /* The fixture closes its pipe after the response. */ }
-    #expect(events == [.ready, .words("hello"), .audio(Data([0,0]))])
+    #expect(events == [.answer("v=0"), .words("hello")])
 }
 
 @Test func grokUsesOnlyItsOwnSpeechEndpoint() async throws {

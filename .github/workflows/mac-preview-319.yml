@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          swift test --filter 'liveCallUsesAnIsolatedProgram|onlyFinalUserSpeechCanBecomeACommand|grokUsesOnlyItsOwnSpeechEndpoint'
+          swift test --filter 'liveVoiceRejectsAvailableToolsAndIncompleteLists|liveCallUsesAnIsolatedProgram|onlyFinalUserSpeechCanBecomeACommand|grokUsesOnlyItsOwnSpeechEndpoint'
           swift run TerpPilot --try "$RUNNER_TEMP/terppilot-practice"
           ./build.sh --dmg
           cd build
