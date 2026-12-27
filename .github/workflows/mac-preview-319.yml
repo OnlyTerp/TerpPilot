@@ -1,0 +1,36 @@
+name: Mac onboarding preview 319
+on:
+  push:
+    branches: ['codex/mac-preview-319-4f9e040f']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 4f9e040f6c0dbbdc134ee3e1c4f8daf263f20d2e
+          persist-credentials: false
+      - name: Build and verify the merged app
+        working-directory: mac
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "4f9e040f6c0dbbdc134ee3e1c4f8daf263f20d2e"
+          ./build.sh --dmg
+          cd build
+          mv TerpPilot.dmg TerpPilot-Mac-Onboarding-4f9e040f.dmg
+          hdiutil verify TerpPilot-Mac-Onboarding-4f9e040f.dmg
+          mount="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" TerpPilot-Mac-Onboarding-4f9e040f.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          codesign --verify --strict --verbose "$mount/TerpPilot.app"
+          cmp TerpPilot.app/Contents/MacOS/TerpPilot "$mount/TerpPilot.app/Contents/MacOS/TerpPilot"
+          shasum -a 256 TerpPilot-Mac-Onboarding-4f9e040f.dmg | tee TerpPilot-Mac-Onboarding-4f9e040f.dmg.sha256
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mac-preview-319
+          path: mac/build/TerpPilot-Mac-Onboarding-4f9e040f.dmg*
+          if-no-files-found: error
+          retention-days: 7
