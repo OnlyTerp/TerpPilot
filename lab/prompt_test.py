@@ -96,6 +96,9 @@ def goes():
     a, h, g = made(ASK); up = threading.Event(); h.mind.first = lambda: up.wait(9); a.serve(FIX, g); got = a.serve(FIX, g); up.set(); quiet(a); check("said twice: one message and one question", "at that message already" in got and len(sent()) == len(h.cards) == 1, (got, h.cards))
     a, h, g = made(ASK, "Fix the form.\n\n  Keep   these\u202e words.\nTell me.\nAnd then stop."); a.serve(FIX, g); quiet(a); check("what goes out is what the card shows, space by space", h.cards[0][1] == ["Fix the form.", "Keep these words.", "Tell me.", "And then stop."] and "\n".join(h.cards[0][1]) in sent()[0][1], (h.cards, sent()))
     a, h, g = made(ASK); a.serve(dict(FIX, text=f"fix it with {KEY}"), g); quiet(a); check("a key in his words goes to nobody", KEY not in f"{h.mind.got} {h.cards} {sent()} {a.draft}")
+    for n in (2, 3):
+        lines = GOOD.split("\n")[:n]; a, h, g = made(ASK_CODEX, "\n".join(lines), plain=True); a.serve(CODEX); quiet(a); check(f"{n} lines are {n} lines on the card as well", h.cards == [("Send this to " + h.cards[0][0].split(" to ", 1)[1], lines)] and a.hub["codex"].sent[0][1] == "\n".join(lines), (h.cards, a.hub["codex"].sent))
+        h.cards.clear(); a.approve("\n".join(lines), "Tidy", "hermes", thread=dict(place="lamp-shop")); a.approve("\n".join(lines), "a new Hermes chat", "hermes", workspace="C:/x"); a.approve("\n".join(lines), "Tidy", "t3", workspace="C:/x"); check("  and for Hermes", len(h.cards) == 3 and all(c[1][-n:] == lines for c in h.cards), h.cards)
     a, h, g = made(ASK_CODEX, plain=True); a.hub["codex"].down = agents.NotOpen("codex: Codex is not open"); a.look(); a.serve(CODEX); quiet(a)
     check("its app is closed: it is written, shown and kept until that is open", len(h.cards) == 1 and [k["text"] for k in a.kept] == [GOOD] and "not open" in h.spoken[-1], (h.cards, a.kept, h.spoken)); check("and his next word does not send it again", not left(a))
     a, h, g = made("write the codex one in tern a proper prompt to fix it"); check("in Tern only his own words count: he hears that", "only pass on your own words" in says(lambda: a.serve(dict(FIX, to=["Codex in Tern"]), g)) and not h.mind.got)
@@ -115,6 +118,17 @@ def changes():
         a, h, g = made(f"write {said} a proper prompt to fix it", GOOD, SECOND, yes=False, at="a1" if to == "this thread" else "b2"); g.url = ""; want = a.find(to, window=g)["id"]
         h.mind.meanwhile = lambda: setattr(g, "at", "c3"); a.serve(dict(FIX, to=[to]), g); quiet(a); h.mind.meanwhile = None; first = a.names if hasattr(a, "names") else a.draft["names"]; then(a, h, g, change="shorter")
         check(f'"{said}" is the one that he meant when he said it, also for "shorter"', places() == [want] and len(h.cards) == 2 and h.cards[0][0] == h.cards[1][0], (want, sent(), first, h.cards, h.spoken))
+    page, other = W.threads[0], t3.thread("other", "Login page", 1, project="p2")          # the same title, somewhere else
+    for what, now in (("another chat has its name by then", lambda: W.threads.__setitem__(0, other)), ("it is in another project by then", lambda: page.update(projectId="p2"))):
+        for step in ({}, dict(change="shorter"), dict(to=["the login page thread"]), dict(to=["the login page thread in T3 Code"])):
+            a, h, g = made(ASK, GOOD, SECOND, yes=False); a.serve(FIX, g); quiet(a); now(); got = then(a, h, g, **step); check(f"{what}, {step or 'send it after all'}: he hears it, and nothing goes there", "not there any more" in got and not sent() and len(h.cards) == 1, (got, h.cards, sent()))
+            got = then(a, h, g); check("  and once more: he is asked which one", "which agent" in got and not sent(), (got, sent())); then(a, h, g, to=["the login page thread"]); check("  he names it: there it goes, and he sees it first", len(sent()) == 1 and len(h.cards) == 2, (sent(), h.cards)); W.threads[0] = page; page["projectId"] = "p1"
+        for when in ("while it is written", "while he is asked"):
+            a, h, g = made(ASK, GOOD)
+            if "asked" in when: h.yes = lambda: now() or True
+            else: h.mind.meanwhile = now
+            a.serve(FIX, g); quiet(a); check(f"{what}, {when}: it does not go there", not sent() and h.spoken, (sent(), h.cards, h.spoken)); W.threads[0] = page; page["projectId"] = "p1"
+    W.threads.append(other); a, h, g = made(ASK, GOOD, yes=False); W.threads.remove(other); a.serve(FIX, g); quiet(a); W.threads.append(other); a.look(); then(a, h, g, to=["the latest login page thread"]); check("both are there and he names the other one: it goes there at once", places() == ["other"], (sent(), h.spoken)); W.threads.remove(other)
     a, h, g = made(ASK); h.yes = lambda: setattr(h, "engaged", True); a.serve(FIX, g); quiet(a); check('"no, shorter" is being done already: nobody talks into it', not h.spoken and not sent(), h.spoken)
     a, h, g = made(ASK, GOOD, SECOND); h.yes = lambda: len(h.cards) > 1 or bool(a.serve(dict(AGAIN, change="shorter"), g)); a.serve(FIX, g); quiet(a); check("a yes on the card that a newer one took the place of sends nothing", len(h.cards) == 2 and places() == ["a1"] and SECOND in sent()[0][1], (h.cards, sent()))
     a, h, g = made(ASK, GOOD, SECOND, yes=False); a.serve(FIX, g); quiet(a); up = threading.Event(); h.mind.first = lambda: up.wait(9); h.yes = True; a.serve(dict(AGAIN, change="friendlier"), g); a.serve(dict(AGAIN, change="and leave the tests alone"), g); up.set(); quiet(a); asked = h.mind.got[-1]

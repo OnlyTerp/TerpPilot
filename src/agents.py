@@ -57,6 +57,7 @@ TERN = re.compile(rf"\b(?:{CALLED['tern']})\b", re.I)
 TERN_AGENTS = ("claude", "codex", "agy", "omp")
 KEEP = 12 * 3600        # a message for a chat that is closed goes out when it opens, and an answer is waited for, this long
 LATER = "I keep the message and hand it over when it opens, so do not send it again"
+MOVED = "the chat that it was written for is not there any more, or in another project. Say which one, and it goes there"
 FRESH = 600             # an answer this old may be asked for again without looking into the chat; a kept message older than this needs a new yes
 OWED = 2 * 3600         # an agent that only said it is on it is waited for this long
 FILLER = set("the a an my in on at to of for from with and one ones bot bots agent agents session sessions chat chats thread threads conversation "
@@ -1847,9 +1848,14 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         return (bool(set(spelled(target)) - FILLER - {"tern", "stencil"}) and target.lower() == str(names[0]).strip().lower()
                 and Agents.tern_message(body, text))
 
-    def send_to_chats(self, act, names, text, quoted, window, dispatch_turn, cancelled):
+    @staticmethod
+    def lives(conv):
+        """Which chat it is, and where. Its title is not enough: another one can have it by now."""
+        return tuple(conv.get(k) for k in ("app", "id", "by", "_project", "place", "extra"))
+
+    def send_to_chats(self, act, names, text, quoted, window, dispatch_turn, cancelled, meant={}):
         """Ordinary sends belong to the current request. Briefings have their own lifetime.
-        Both still need a current destination, approval and the same agent generation."""
+        Both still need a current destination, approval and the same agent generation. meant: the chats behind those names when it was written."""
         if self.turn != dispatch_turn or cancelled():
             raise ChangedThread()
         text = "\n\n".join(x for x in (text, quoted) if x)
@@ -1859,6 +1865,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         for n in names:
             try:
                 c = dict(self.find(n, reach=True, window=window))   # an adapter can reuse its row during approval
+                if n in meant and self.lives(c) != self.lives(meant[n]):
+                    raise pc.Trouble(MOVED)
                 key = c["app"], c["id"]
                 previous = found.get(key, {}).get("_pull_target")
                 if previous and "_pull_target" in c and previous.identity != c["_pull_target"].identity:
@@ -1936,7 +1944,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             try:
                 if cancelled() or self.turn != dispatch_turn:
                     raise ChangedThread()
-                self.keep(e.app, n, None, text, act != "send", ask=asked[n])     # his yes was for the app; which chat it will be shows only when it opens
+                self.keep(e.app, n, meant.get(n), text, act != "send", ask=asked[n])     # his yes was for the app; which chat it will be shows only when it opens
             except pc.Trouble as why:
                 bad.append(f"{e}. {why}")       # still collect the other receipts so a retry can't send twice
             else:
@@ -2144,6 +2152,10 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                         n = title if self.key(which(title)) == self.key(c) else n
                     except pc.Trouble:
                         pass
+                was = old and (there and old["first"].get(n) or next((w for w in old["first"].values() if (w["app"], w["title"]) == (c["app"], c["title"])), None))
+                if was and self.lives(was) != self.lives(c) and (there or self.lives(was) not in [self.lives(r) for a in self.look(only=[was["app"]], exhaustive=True) for r in a["rows"]]):
+                    old.update(first={}, names=[], said=[])         # the card would look just the same, so he has to name it now
+                    raise pc.Trouble(MOVED)
                 names.append(n)
                 first[n] = c
         key, mine = (text, change, *names), object()
@@ -2175,12 +2187,9 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                     if new:
                         done = self.new({**step, "text": got, "pack": True}, window, cancelled=gone)
                     else:
-                        for n, c in first.items():
-                            if self.veiled(c):
-                                raise ChangedThread()
-                            if self.key(which(n)) != self.key(c):
-                                raise pc.Trouble("that is another chat by now. Say its name, and it goes there")
-                        done = self.send_to_chats(step["act"], names, "", got, window, turn, gone)
+                        if any(map(self.veiled, first.values())):
+                            raise ChangedThread()
+                        done = self.send_to_chats(step["act"], names, "", got, window, turn, gone, first)
                 self.settled(draft)
                 self.host.say(f"{done}.")
             except pc.Declined:
@@ -2362,23 +2371,23 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
 
     def approve(self, text, title, app, *, expiry=None, workspace=None, thread=None):
         options = {"expiry": expiry} if expiry is not None else {}
+        rows = [x for x in text.splitlines() if x.strip()]          # what is one line on the card is one line in the message
         if thread:
             where = title
             if app == "t3" and thread.get("place"):
                 where = f"{title} in {thread['place']}" if tongue.code == "en" else f"{title} ({thread['place']})"
-            lines = [part for part in (where, thread.get("extra"), text) if part]
+            lines = [part for part in (where, thread.get("extra"), *rows) if part]
             return self.host.approve("Send to Hermes in T3 Code" if app == "t3" else "Send to Hermes Agent",
                                      many=lines, literal_lines=True, **options)
         if app == "t3" and workspace:
-            return self.host.approve("Start a Hermes thread in T3 Code", many=[title, str(workspace), text], literal_lines=True, **options)
+            return self.host.approve("Start a Hermes thread in T3 Code", many=[title, str(workspace), *rows], literal_lines=True, **options)
         if app == "hermes" and workspace:
             return self.host.approve("Start a chat in Hermes Agent", many=[
-                str(workspace), tongue.about("Hermes can use its own tools in this folder."), text], literal_lines=True, **options)
+                str(workspace), tongue.about("Hermes can use its own tools in this folder."), *rows], literal_lines=True, **options)
         if app not in ("omp", "tern"):            # each launch approval includes its full project folder
             title = title[:60].replace('"', "'")
         place = title if re.search(rf"(?:^|\bin )(?:{CALLED[app]})$", title.lower()) else f"{title} in {APPS[app]}"     # "Codex", "the billing one in Codex"
-        rows = [x for x in text.splitlines() if x.strip()]
-        if len(rows) > 3 and len(text) < 30_000:            # a briefing keeps its lines on the card
+        if len(rows) > 1 and len(text) < 30_000:
             return self.host.approve(f"Send this to {place}", many=rows, **options)
         return self.host.approve(f'Send "{text}" to {place}', title, **options)
 
