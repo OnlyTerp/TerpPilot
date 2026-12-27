@@ -34,7 +34,6 @@ ON = re.compile(rf"{BARE}|keep talking|go on with (?:that|it|what you were sayin
                 r"what were you (?:saying|going to say|about to say)|(?:so )?you were saying|where were we|what was the last part")
 DID = re.compile(r"what (?:did you|have you) (?:just )?(?:do|done|change|changed)(?: just now| there| last)?|what was the last thing (?:that )?you did|what just happened")
 BEFORE = re.compile(r"(?:and )?(?:what (?:did you do|was) )?before that")
-CLOCK = re.compile(r"what time is it|(?:what's|what is) the time|(?P<day>what day is (?:it|today)|(?:what's|what is) (?:the date|today's date|the date today|today)|what date is it)(?: today)?")
 SCREEN = re.compile(r"(?:tell me |read me )?what(?:'s| is) (?:open )?on (?:the|my|this) screen|describe (?:the|my|this) (?:screen|window)|(?:what|which) window (?:is this|am i in)")
 FOCUS = re.compile(r"where(?:'s| is) (?:the|my) (?:focus|cursor|caret|keyboard)|what(?:'s| is) (?:focused|in focus)|what has (?:the )?(?:focus|keyboard)|(?:what|which) (?:box|field|control) am i in|where am i typing")
 LOUD, STEP = r"(?: (?:out loud|aloud))*", r"(?: (?:step|thing|move)s?(?: (?:that )?you (?:do|take|make))?)"
@@ -100,7 +99,7 @@ class Narrate:
         if tongue.code == "en":                 # the answers to these are put together here, in English. In another language the brain gives them
             if SCREEN.fullmatch(said) or FOCUS.fullmatch(said):
                 return act("focus" if FOCUS.fullmatch(said) else "screen") if self.reads(window) else None
-            if m := CLOCK.fullmatch(said):
+            if m := when.CLOCK_QUESTION.fullmatch(said):
                 return act("clock", **(dict(day=True) if m["day"] else {}))
             if step := receipts.quick(said):
                 return act("asked", **step)
@@ -147,7 +146,7 @@ class Narrate:
                 raise RuntimeError("the setting could not be written")
             return "Okay, I say every step." if step["on"] else "Okay, I only tell you what came of it."
         if act == "clock":
-            return time.strftime("It is %A, %B ") + f"{time.localtime().tm_mday}." if step.get("day") else f"It's {when.clock(time.time())}."
+            return when.clock_reply(step.get("day"))
         if act == "asked":                      # the logs have it once. What he hears of it is not written down a second time
             text = receipts.told(s.logs, step.get("answers"), step.get("span"))
             self.host.private()
