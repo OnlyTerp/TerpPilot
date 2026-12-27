@@ -218,29 +218,35 @@ class LiveTask:
 
     # A recognizer can join two directions or drop the punctuation between
     # them. Consume only whole, compatible directions, never a command prefix.
+    # The same lead-in must not turn a direction into a new "play" command.
+    LEAD = (r"actually|now|please|hey|just|ok|okay|can you|could you|would you|will you|"
+            r"i (?:need|want) you to|i'd like you to|go ahead and|real quick|one second|quick question")
     _direction = re.compile(
-        r"(?:(?:hey|please|can you|could you|would you|you can|a little(?: bit)?|a bit|much|way|just|bro) )*"
+        rf"(?:(?:{LEAD}|you can|a little(?: bit)?|a bit|much|way|bro|keep (?:playing|going|working)(?: but| and)?) )*"
         r"(?:(?P<fair>without cheating|no cheating|don'?t cheat|(?:play )?fair and square|play fair(?:ly)?|no engine(?: help)?|no hints|don'?t use an engine)"
         r"|(?P<fast>(?:(?:do (?:that|it)|go|move|work|play|be) )?(?:(?:a bit|a little(?: bit)?|much|way) )?(?:faster|quicker|more quickly)|speed (?:it |things )?up|hurry(?: up)?|pick up the pace)"
         r"|(?P<slow>slower|go slower|slow down|slow it down|take your time|play slower))"
         r"(?: (?:please|bro|man|dude|buddy|thanks|now))*(?= |$)")
 
-    def adjust(self, text):
-        # “Keep playing, but go faster” doesn't start a new game.
-        text = re.sub(r"^keep (?:playing|going|working) (?:but |and )?(?:just )?", "", text)
+    def directions(self, text):
         first = self._direction.match(text)
         if not first:
-            return ""
+            return set()
         directions = {first.lastgroup}
         if first.end() < len(text):
             rest = re.sub(r"^(?:and|but) ", "", text[first.end() + 1:])
             second = self._direction.fullmatch(rest)
             if not second:
-                return ""
+                return set()
             directions.add(second.lastgroup)
             if len(directions) != 2 or "fair" not in directions:
-                return ""
+                return set()
+        return directions
 
+    def adjust(self, text):
+        directions = self.directions(text)
+        if not directions:
+            return ""
         rule, pace = self.hints
         if "fair" in directions:
             rule = "Play fairly. No engines, hints, move suggestions or outside assistance. Use only the visible board."
@@ -2139,6 +2145,10 @@ class Session:
             # Some services repeat the entire task before the follow-up.
             # Strip it only to recognize a direction, never to authorize an action.
             tail = line.removeprefix(active + " ") if active else line
+            if words.trails(text):
+                # A backend can hand off an unfinished direction. Don't make
+                # it a new job or claim the listener's still-changing preview.
+                return confirmed and bool(task.directions(tail))
             before = task.hints
             if note := task.adjust(tail):
                 if task.hints != before:
@@ -2146,7 +2156,7 @@ class Session:
                     self.push(t="saying", text=note, quiet=True)
                 return True
             if (not (confirmed or final) or not line or words.is_stop(text) or words.only_answer(text)
-                    or words.lead_only(text) or words.trails(text) or words.quotes(self.active)
+                    or words.lead_only(text) or words.quotes(self.active)
                     or re.match(r"^(?:then|next|after|when|once|queue|also|and|later|add to|as soon as)\b", line)
                     or re.search(r"\b(?:after (?:this|that|you|the)|when you|once you|in the queue|later)\b", line)):
                 return False
@@ -2170,7 +2180,7 @@ class Session:
                 return False
             # A fresh command takes the hands. Never turn a correction like
             # "no, use the blue one" into an unrelated job with new authority.
-            new = re.sub(r"^(?:(?:actually|instead|now|please|hey|just|ok|okay|can you|could you|would you|will you|i (?:need|want) you to|i'd like you to|go ahead and|switch gears|new task|real quick|one second|quick question) )+", "", line)
+            new = re.sub(rf"^(?:(?:{LiveTask.LEAD}|instead|switch gears|new task) )+", "", line)
             change = re.match(r"^(?:open|launch|switch (?:over )?to|go to|bring up|pull up|show me|look up|search for|google|find me|start|play|pause|resume|set (?:a|an) (?:timer|alarm|reminder)|remind me|scroll|turn (?:up|down)|mute|unmute|take a screenshot|what time is it)\b", new)
             # Quoted or incomplete reminders can mention cancelling the
             # current job. Only a complete timer is independently actionable.
@@ -3190,7 +3200,7 @@ class Session:
         if words.is_goodbye(text):
             return self.played(text) or self.goodbye(text)
         p = self.pending
-        if not p and not preview and not stale() and not self.alone:
+        if not p and not preview and not stale() and not self.alone and getattr(self.terppilot, "live_task", None):
             # A realtime backend can finish a transcript without ever emitting
             # a tool handoff. It can adjust the task or answer a complete
             # local clock question, but it cannot authorize a new action.
