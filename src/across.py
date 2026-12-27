@@ -17,6 +17,7 @@ import native
 import page
 import reflex
 import undo
+import when
 import words
 from desktop import BROWSERS
 from page import U, clean, client
@@ -72,6 +73,9 @@ def note_apps(goal):
              re.match(r"(?:['’]s)? (?:\w+ ){0,2}notes?\b", text[m.end():m.end() + 80])]
     if not names or not (NOTES.search(text) or set(names).intersection(NAMED.findall(text))):
         return ()
+    timed = reflex.pointed(goal, reflex.plain(goal))
+    if (when.asked(timed) or reflex.clock(timed)) and len(reflex.sentences(goal)) == 1:
+        return ()       # "remind me to check my OneNote notes" names the reminder, not a window to read now
     return tuple(dict.fromkeys(name.replace(" plus plus", "++") + ".exe" for name in names))
 
 

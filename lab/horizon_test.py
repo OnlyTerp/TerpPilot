@@ -90,6 +90,25 @@ class NoteSources(unittest.TestCase):
                 self.assertFalse(w.did or p.chess_question)
                 d.at.assert_not_called()
 
+    def test_reminder_label_does_not_read_notes(self):
+        for text in ("Remind me tomorrow at nine to check my notes in OneNote", "Remind me in ten minutes to check my Obsidian notes"):
+            for kind in ("missing", "active"):
+                w, p, d, reads = self.rig(kind)
+                p.host.quick = lambda *a: None
+                p.services["timer"] = Mock(return_value="Okay")
+                got = p.run(text, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual(got["status"], "done", got)
+                p.services["timer"].assert_called_once()
+                self.assertTrue(text.endswith(p.services["timer"].call_args.args[0]["for"]))
+                self.assertFalse(reads or p.brain.prompts)
+
+    def test_note_request_after_a_reminder_still_needs_its_source(self):
+        import across
+        w, p, d, _ = self.rig("missing")
+        got = p.run("Remind me in ten minutes to call Mum. Read my Obsidian notes.", w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((got["status"], got["say"]), ("ask", across.NOTE_QUESTION))
+        self.assertFalse(p.brain.prompts)
+
     def test_short_note_prefix_waits_for_the_named_app(self):
         import across
         for prefix in ("Use my notes", self.request):
