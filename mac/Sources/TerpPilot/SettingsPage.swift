@@ -109,6 +109,7 @@ struct SettingsPage: View {
             }
             Heading(text: "Hearing")
             SpeechServerSettings(terp: terp)
+            SpeechVocabularySettings(terp: terp)
             Heading(text: "Spoken replies")
             Block {
                 VStack(alignment: .leading, spacing: 10) {
@@ -586,6 +587,70 @@ private struct ReplyServerSettings: View {
             } catch {
                 guard enabled, !Task.isCancelled else { return }
                 note = "Could not list voices. Check the reply server address and key, or enter a voice name manually."
+            }
+        }
+    }
+}
+
+/// On-device custom words and transcript corrections for Apple's speech recognizer.
+struct SpeechVocabularySettings: View {
+    @Bindable var terp: Assistant
+    @State private var entry = ""
+    @State private var wrong: String?
+
+    private var german: Bool { terp.prefs.language == .de }
+
+    private func add() {
+        guard !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        wrong = terp.addSpeechVocabulary(entry)
+        if wrong == nil { entry = "" }
+    }
+
+    var body: some View {
+        Block {
+            Line(
+                title: german ? "Eigene Wörter und Korrekturen" : "Custom words and corrections",
+                about: german
+                    ? "Bleibt lokal auf diesem Mac und hilft Apples Spracherkennung bei Orts- und Eigennamen."
+                    : "Stays on this Mac and helps Apple speech recognition hear place names and proper nouns."
+            ) {}
+            ForEach(terp.prefs.speechVocabulary.corrections) { rule in
+                Line(title: "\(rule.wrong) → \(rule.right)", about: german ? "Automatische Korrektur" : "Automatic replacement") {
+                    Button(german ? "Entfernen" : "Remove") { terp.removeSpeechCorrection(rule) }
+                        .buttonStyle(Pill(tall: 30))
+                        .accessibilityLabel((german ? "Korrektur entfernen: " : "Remove replacement: ") + "\(rule.wrong) to \(rule.right)")
+                }
+            }
+            ForEach(terp.prefs.speechVocabulary.words, id: \.self) { word in
+                Line(title: word) {
+                    Button(german ? "Entfernen" : "Remove") { terp.removeSpeechWord(word) }
+                        .buttonStyle(Pill(tall: 30))
+                        .accessibilityLabel((german ? "Wort entfernen: " : "Remove word: ") + word)
+                }
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Box(
+                        text: $entry,
+                        hint: german ? "Wort oder Falsch -> Richtig" : "Word or wrong -> right"
+                    )
+                    .accessibilityLabel(german ? "Eigenes Wort oder Korrektur" : "Custom word or replacement")
+                    .onSubmit(add)
+                    Button(german ? "Hinzufügen" : "Add", action: add)
+                        .buttonStyle(Pill())
+                        .disabled(entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Text(
+                    wrong ?? (
+                        german
+                            ? "Namen mit Komma trennen oder „Falsch -> Richtig“ eingeben. Geht auch per Sprache: „Lerne das Wort …“ oder „Ersetze … durch …“."
+                            : "Separate words with commas, or enter “wrong -> right”. You can also say “Remember the word …” or “Replace … with …”."
+                    )
+                )
+                .font(.system(size: 13))
+                .foregroundStyle(wrong == nil ? Look.dim : Look.red)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

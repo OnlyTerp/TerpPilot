@@ -330,6 +330,7 @@ struct MCPSession {
                 self.put(note)
             }
         }
+        ears.vocabulary = prefs.speechVocabulary
         applySpeechServer()
         voice.changed = { [weak self] on in self?.sounding(on) }
         voice.queuedText = { [weak self] words in
@@ -437,6 +438,7 @@ struct MCPSession {
         if prefs.penShortcut != old.penShortcut { retryDictation() }
         if prefs.language != old.language || prefs.speechServer != old.speechServer { warmSpeech() }
         if prefs.speechServer != old.speechServer { applySpeechServer() }
+        if prefs.speechVocabulary != old.speechVocabulary { ears.vocabulary = prefs.speechVocabulary }
         overlay.pointer = prefs.pointer; overlay.recorded = prefs.recorded; DiagramWindow.shared.recorded = prefs.recorded
         brains.use(prefs)
         if prefs.outside != old.outside { openGate() }
@@ -1226,6 +1228,10 @@ struct MCPSession {
             discardCount(); beginning.clear(); pilot.forgetOpenedApp()
             prefs.voiceSpeed = speed
             return tell("Okay, voice speed is now \(String(format: "%.2f", speed))x.")
+        }
+        if let vocabCmd = SpeechVocabulary.command(t, tongue: tongue) {
+            discardCount(); beginning.clear(); pilot.forgetOpenedApp()
+            return tell(handleVocabulary(vocabCmd))
         }
         if guest != nil, job != nil { endGuest() }          // the user comes first
         if Slips.isDropped(t) { discardCount(); beginning.clear(); if !busy, job == nil { put("Okay") }; return }          // "open Notes, no, never mind"
@@ -2042,6 +2048,38 @@ struct MCPSession {
     func look(at s: Shut) { services.remove(shut: s) }
     /// Gives what is wrong with it, if anything is.
     func neverLook(at name: String) -> String? { do { try services.shut(name); return nil } catch { return "\(error)".capital + "." } }
+    func addSpeechVocabulary(_ raw: String) -> String? {
+        do { _ = try prefs.speechVocabulary.addEntry(raw); return nil }
+        catch { return "\(error)" }
+    }
+    func removeSpeechWord(_ word: String) { prefs.speechVocabulary.words.removeAll { $0.lowercased() == word.lowercased() } }
+    func removeSpeechCorrection(_ item: SpeechVocabulary.Correction) {
+        prefs.speechVocabulary.corrections.removeAll { $0.wrong.lowercased() == item.wrong.lowercased() }
+    }
+    private func handleVocabulary(_ cmd: SpeechVocabulary.Command) -> String {
+        let de = tongue == .de
+        do {
+            switch cmd {
+            case .learnWord(let raw):
+                let word = try prefs.speechVocabulary.addWord(raw)
+                return de ? "Alles klar, ich merke mir „\(word)“." : "Okay, I'll remember “\(word)”."
+            case .learnCorrection(let wrong, let right):
+                let pair = try prefs.speechVocabulary.addCorrection(wrong: wrong, right: right)
+                return de ? "Alles klar, ich korrigiere künftig „\(pair.wrong)“ zu „\(pair.right)“." : "Okay, I'll replace “\(pair.wrong)” with “\(pair.right)”."
+            case .forget(let raw):
+                if prefs.speechVocabulary.removeWord(raw) {
+                    return de ? "Alles klar, „\(raw)“ habe ich entfernt." : "Okay, removed “\(raw)”."
+                }
+                return de ? "„\(raw)“ war nicht in deinen eigenen Wörtern gespeichert." : "“\(raw)” wasn't in your custom words."
+            case .list:
+                let items = prefs.speechVocabulary.words + prefs.speechVocabulary.corrections.map { "\($0.wrong) zu \($0.right)" }
+                if items.isEmpty { return de ? "Du hast noch keine eigenen Wörter gespeichert." : "You haven't saved any custom words yet." }
+                return (de ? "Gespeicherte Begriffe: " : "Saved custom words: ") + items.joined(separator: ", ")
+            }
+        } catch {
+            return "\(error)"
+        }
+    }
     func remove(_ r: Routine) { services.remove(routine: r.id) }
     func remove(_ a: Alarm) { services.remove(alarm: a.id) }
     func remove(_ p: Planned) {
