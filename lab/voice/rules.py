@@ -1609,13 +1609,19 @@ def clock_question_leaves_the_game_in_place():
                          ("What's the time?", "It's "),
                          ("By the way, what's today's date?", "It is "),
                          ("What day is it?", "It is ")):
-        for route in ("handoff", "final first", "offline"):
+        for route in ("handoff", "final first", "offline", "final only", "cumulative"):
             s = steer_game()
             task, head, replies = s.terppilot.live_task, s.going, []
             s.host.say = replies.append
             if route == "offline":
                 s.alone, s.onset = True, time.perf_counter()
                 s.deliver_turn(text, s.onset, s.epoch, s.speech_cut, None)
+            elif route == "final only":
+                hear(s, text)
+            elif route == "cumulative":
+                s.handed = words.clean(s.active)
+                hear(s, s.active + " " + text)
+                hand(s, s.active + " " + text)
             else:
                 part(s, text)
                 if replies or not s.jobs.empty() or s.terppilot.halted: return False
@@ -1626,6 +1632,9 @@ def clock_question_leaves_the_game_in_place():
             if not waits(lambda: replies, 1) or len(replies) != 1 or not replies[0].startswith(prefix): return False
             if task.switched or s.terppilot.halted or not s.jobs.empty() or s.going is not head or head.added: return False
 
+    s = steer_game()
+    hear(s, "Open Calculator.")
+    if s.terppilot.halted or not s.jobs.empty(): return False
     for change in (dict(pending=dict(what="Create")), dict(mode="dictate"), dict(epoch=2),
                    dict(job=(1, "", [], Fake(phone=True)))):
         s = steer_game()

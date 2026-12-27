@@ -2123,7 +2123,7 @@ class Session:
             self.going = before
         self.jobs.put((self.epoch, text, talk, upto))
 
-    def steer(self, text, began, *, confirmed=False):
+    def steer(self, text, began, *, confirmed=False, final=False):
         """Handle live feedback without making a second job. Only a confirmed,
         independent command can replace work. A queued request stays queued."""
         with self.lane:
@@ -2145,7 +2145,7 @@ class Session:
                     self.log("steer", text=text)
                     self.push(t="saying", text=note, quiet=True)
                 return True
-            if (not confirmed or not line or words.is_stop(text) or words.only_answer(text)
+            if (not (confirmed or final) or not line or words.is_stop(text) or words.only_answer(text)
                     or words.lead_only(text) or words.trails(text) or words.quotes(self.active)
                     or re.match(r"^(?:then|next|after|when|once|queue|also|and|later|add to|as soon as)\b", line)
                     or re.search(r"\b(?:after (?:this|that|you|the)|when you|once you|in the queue|later)\b", line)):
@@ -2153,7 +2153,7 @@ class Session:
             # Answer a complete local clock question without taking the hands.
             # A partial transcript may still grow into a different time zone.
             if tongue.code == "en":
-                question = re.sub(r"^(?:(?:quick question|by the way|hey|please|real quick|can you tell me) )+", "", line)
+                question = re.sub(r"^(?:(?:quick question|by the way|hey|please|real quick|can you tell me) )+", "", tail)
                 if match := when.CLOCK_QUESTION.fullmatch(question.removesuffix(" please")):
                     def reply():
                         # Voice output may block on its reader. Never hold the
@@ -2166,6 +2166,8 @@ class Session:
                         self.host.say(when.clock_reply(match["day"]))
                     threading.Thread(target=reply, daemon=True).start()
                     return True
+            if not confirmed:
+                return False
             # A fresh command takes the hands. Never turn a correction like
             # "no, use the blue one" into an unrelated job with new authority.
             new = re.sub(r"^(?:(?:actually|instead|now|please|hey|just|ok|okay|can you|could you|would you|will you|i (?:need|want) you to|i'd like you to|go ahead and|switch gears|new task|real quick|one second|quick question) )+", "", line)
@@ -3190,13 +3192,15 @@ class Session:
         p = self.pending
         if not p and not preview and not stale() and not self.alone:
             # A realtime backend can finish a transcript without ever emitting
-            # a tool handoff. Only in-place hints can run from that event.
+            # a tool handoff. It can adjust the task or answer a complete
+            # local clock question, but it cannot authorize a new action.
             with self.lane:
-                if not stale() and self.steer(text, began):
+                said = words.clean(text)
+                whole = bool(said and self.turn[self.taken:] == said)
+                if not stale() and self.steer(text, began, final=whole and not self.since):
                     # A final can precede the service handoff by an entire
                     # task. Consume this span now, like a local voice claim.
-                    said = words.clean(text)
-                    if said and self.turn[self.taken:] == said:
+                    if whole:
                         self.handed, self.taken = said, len(self.turn)
         if not p or stale():
             return
