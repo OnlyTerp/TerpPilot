@@ -142,6 +142,13 @@ import Testing
         #expect(quickDE("Was ist 10 geteilt durch 3?") == "Das ist ungefähr 3,33.")
         #expect(quickDE("Was ist 5 geteilt durch 0?") == "Man kann nicht durch null teilen.")
 
+        #expect(Tongue.de.command("Wie viele Meter sind 5 Kilometer") == "how many meters in 5 kilometers")
+        #expect(Tongue.de.command("Wie viele Meter sind 0,5 Kilometer") == "how many meters in 0.5 kilometers")
+        #expect(Tongue.de.command("Wie viele Meter sind ein Kilometer") == "how many meters in 1 kilometers")
+        #expect(Tongue.de.command("Wie viele Zentimeter sind zwei Meter") == "how many centimeters in 2 meters")
+        #expect(Tongue.de.command("Wie viele Meter sind in einem Kilometer") == "how many meters in 1 kilometers")
+        #expect(Tongue.de.command("Wie viele Minuten sind in einer Stunde") == "how many minutes in 1 hour")
+        #expect(quickDE("Wie viele Minuten sind in einer Stunde?") == "1 Stunde sind 60 Minuten.")
         #expect(quickDE("Was sind 5 Meilen in Kilometern?") == "5 Meilen sind ungefähr 8,05 Kilometer.")
         #expect(quickDE("100 Grad Celsius in Fahrenheit") == "100 Grad Celsius sind 212 Grad Fahrenheit.")
         #expect(quickDE("Wie schreibt man Übernehmen?") == "Übernehmen buchstabiert man Ü, B, E, R, N, E, H, M, E, N.")
@@ -269,9 +276,14 @@ import Testing
         #expect(battRes.contains("Der Akku ist bei 82 Prozent") && battRes.contains("3 Stunden und 20 Minuten"))
 
         // Calendar: German inquiry requires no spurious question
+        #expect(Tongue.de.command("Was steht heute an?") == "how does my day look")
+        #expect(Tongue.de.command("Was ist meine nächste Verabredung?") == "what is my next meeting")
+        #expect(Tongue.de.command("Was steht in der Datei?") == "Was steht in der Datei?")
         let calCmd = Tongue.de.command("Was steht heute im Kalender?")
         let calStep = try #require(Knacks.asked(calCmd))
         #expect(CalendarKnack().question(Step(calStep), spoken: "Was steht heute im Kalender?") == nil)
+        let todayCalStep = try #require(Knacks.asked(Tongue.de.command("Was steht heute an?")))
+        #expect(CalendarKnack().question(Step(todayCalStep), spoken: "Was steht heute an?") == nil)
 
         // Agenda & Music translations reach knacks
         #expect(Knacks.asked(Tongue.de.command("Welche Wecker habe ich?"))?["do"] == "alarm")

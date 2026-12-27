@@ -97,7 +97,7 @@ enum GermanCommands {
     private static func germanNum(_ word: String) -> Int? {
         let clean = plainWords(word)
         if let v = Int(clean) { return v }
-        let extra = ["ein": 1, "eine": 1, "einen": 1, "dreissig": 30]
+        let extra = ["ein": 1, "eine": 1, "einen": 1, "einem": 1, "einer": 1, "dreissig": 30]
         if let v = extra[clean] { return v }
         for (k, v) in TongueTable.de.numbers where plainWords(k) == clean { return v }
         return nil
@@ -320,7 +320,7 @@ enum GermanCommands {
         "fahrenheit": "fahrenheit", "grad fahrenheit": "degrees fahrenheit", "f": "f", "kelvin": "kelvin",
     ]
     private static let unitPattern = Rule(#"^([-−]?\s*(?:\d+(?:[.,]\d+)?|\p{L}+))\s*(grad celsius|grad fahrenheit|\p{L}+)\s+(?:in|zu|auf)\s+(grad celsius|grad fahrenheit|\p{L}+)$"#)
-    private static let howManyUnit = Rule(#"^wie viele (\p{L}+) (?:sind|hat|passen in|stecken in) (\d+(?:[.,]\d+)?|\p{L}+) (\p{L}+)$"#)
+    private static let howManyUnit = Rule(#"^wie viele (\p{L}+) (?:sind(?: in)?|hat|passen in|stecken in) (\d+(?:[.,]\d+)?|\p{L}+) (\p{L}+)$"#)
 
     private static func translateUnits(_ expr: String) -> String? {
         let norm = expr.replacingOccurrences(of: "°c", with: " grad celsius")
