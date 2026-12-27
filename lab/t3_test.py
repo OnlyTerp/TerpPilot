@@ -1257,6 +1257,38 @@ def whole_titles():
     row = next(r for x in a.known if x["app"] == "t3" for r in x["rows"] if r["id"] == "c3"); two = a.addressed(row, "Run the tests.", g); codex.rows[0] = ("x1", "Something else", *codex.rows[0][2:]); a.look(); check("two of that name in two apps: he sees first which one it is for", not two and a.addressed(row, "Run the tests.", g), (two, row))
 
 
+def full_names():
+    """What he says is compared with the titles before the app's name and words like "thread" are taken out of it."""
+    def called(*titles):
+        a, h, g, *_ = made(at="d4"); a.hub.apps["claude"].rows[:] = [("k1", "Video edit", IDLE, 5, "")]
+        for t, title in zip(W.threads, titles): t["title"] = title
+        a.look(); return a, h, g
+    def finds(a, g, name, title, **more):
+        got = says(lambda: found.append(a.find(name, window=g, **dict(reach=True) | more)["title"])) if not found.clear() else ""
+        check(f"{name}: {title}", (found or [got])[0] == title, (found, got))
+    found, was = [], [t["title"] for t in W.threads]
+    try:
+        a, h, g = called("Update", "T3 Code Update", "Price list")
+        for name, title in (("the T3 Code Update thread in T3 Code", "T3 Code Update"), ("T3 Code Update", "T3 Code Update"), ("the T3 Code Update thread", "T3 Code Update"), ("the T three code update thread in T3", "T3 Code Update"),
+                            ("the latest T3 Code Update thread", "T3 Code Update"), ("the T3 Code updates thread in T3 Code", "T3 Code Update"), ("the Update thread in T3 Code", "Update"), ("the update one", "Update"), ("update in T3 Code", "Update"),
+                            ("the T3 Code price list thread", "Price list"), ("the price list thread in T3 Code", "Price list")): finds(a, g, name, title); finds(a, g, name, title, reach=False)
+        n = len(W.calls); h.yes = False; h.said = "tell the T3 Code Update thread to run the tests"; h.asked.clear(); says(lambda: a.serve(dict(act="send", to="the T3 Code Update thread in T3 Code", text="Run the tests"), g))
+        check("he sees that very one before it goes out", len(h.asked) == 1 and "T3 Code Update" in str(h.asked) and not [c for c in W.calls[n:] if c[0][:2] == ["thread", "send"]], h.asked)
+        h.yes = True; says(lambda: a.serve(dict(act="send", to="the T3 Code Update thread in T3 Code", text="Run the tests"), g)); check("and there it goes", [c for c in W.calls if c[0][:2] == ["thread", "send"]][-1][0][2] == W.threads[1]["id"], W.calls[-1])
+        check("is it done yet: of that one too", (s := quick(a, "is the t3 code update thread done yet", g)) and a.find(s["name"], only=["t3"], window=g)["title"] == "T3 Code Update", s)
+        a, h, g = called("Update", "Plan for the T3 Code update", "Price list"); finds(a, g, "the T3 Code update thread in T3 Code", "Plan for the T3 Code update"); finds(a, g, "the update thread in T3 Code", "Update")
+        a, h, g = called("Update", "Login page", "Price list"); finds(a, g, "the T3 Code Update thread in T3 Code", "Update"); finds(a, g, "the T3 Code Update thread", "Update")
+        a.hub.apps["claude"].rows[:] = [("k1", "T3 Code Update", IDLE, 5, "")]; a.look(); got = says(lambda: a.find("the T3 Code Update thread", reach=True, window=g)); check("a chat in Claude is called just that: he is asked", "Update in T3 Code, or T3 Code Update in Claude?" in got, got)
+        finds(a, g, "the T3 Code Update chat in Claude", "T3 Code Update"); finds(a, g, "the Update thread in T3 Code", "Update"); finds(a, g, "the T3 Code Update thread in T3 Code", "Update")
+        a, h, g = called("T3 Update", "T3 Code Update", "Price list"); finds(a, g, "the T3 Code Update thread", "T3 Code Update"); finds(a, g, "the T3 Update thread", "T3 Update")
+        a, h, g = called("Safety", "Thread Safety", "Project plan", "Plan"); finds(a, g, "the Thread Safety thread in T3 Code", "Thread Safety"); finds(a, g, "the thread safety one", "Thread Safety"); finds(a, g, "the Safety thread in T3 Code", "Safety"); finds(a, g, "the project plan thread", "Project plan"); finds(a, g, "the plan thread", "Plan")
+        a, h, g = called("Update", "Update", "Price list"); got = says(lambda: a.find("the update thread in T3 Code", reach=True, window=g)); check("two of the very same name: he is asked", "Which one in T3 Code: Update" in got, got)
+        a, h, g = called("Claude pricing", "Pricing", "Price list"); finds(a, g, "the Claude pricing thread in T3 Code", "Claude pricing"); finds(a, g, "the pricing thread in T3 Code", "Pricing")
+        a.hub.apps["claude"].rows[:] = [("k1", "Pricing", IDLE, 5, ""), ("k2", "Claude pricing", IDLE, 6, "")]; a.look(); finds(a, g, "the Claude pricing chat in Claude", "Claude pricing"); finds(a, g, "the pricing chat in Claude", "Pricing")
+    finally:
+        for t, title in zip(W.threads, was): t["title"] = title
+
+
 def last_hour():
     """"Read the last hour and give me a summary": of the thread that is open, and what he missed is everywhere."""
     a, h, g, *_ = made(at="c3"); mind = []; h.live = True; hides = privacy.names.hides
@@ -1289,5 +1321,5 @@ if __name__ == "__main__":
     receipt_turns()
     question_receipts()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Server); PORT = server.server_address[1]; threading.Thread(target=server.serve_forever, daemon=True).start(); home(PORT)
-    thread_coverage(); claude_registry(); codex_pages(); watch_access(); watch_requests(); watch_simultaneous(); provider_and_receipts(); custom_providers(); launch_preflight(); bound_references(); connection(); places(); there(); stands(); sends(); meanwhile(); by_name(); last_hour(); whole_titles()
+    thread_coverage(); claude_registry(); codex_pages(); watch_access(); watch_requests(); watch_simultaneous(); provider_and_receipts(); custom_providers(); launch_preflight(); bound_references(); connection(); places(); there(); stands(); sends(); meanwhile(); by_name(); last_hour(); whole_titles(); full_names()
     print("t3: " + (f"{len(BAD)} bad: {BAD}" if BAD else "all good") + f", after {time.time() - START:.0f} s"); sys.stdout.flush(); os._exit(bool(BAD))

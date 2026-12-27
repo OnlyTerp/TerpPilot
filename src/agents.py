@@ -633,6 +633,28 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         needed = Counter(want)
         return self.fit(want, [r for r in rows if needed <= Counter(spelled(r["title"]))], original)
 
+    def in_title(self, text, apps, rows):
+        """The chats that are called just what he said, before anything is taken out of it: "the T3 Code Update thread" is "T3 Code Update" and not "Update", and "the Thread Safety thread" is not "Safety".
+        Where he says the place as well, as in "the T3 Code Update thread in T3 Code", the app's name in front of it belongs to the title, so all of those words in one will do too."""
+        name, place = next(((m[1], a) for a in apps if (m := re.fullmatch(rf"(.+?) (?:in|on|of|from) (?:the |my )?(?:{CALLED[a]})", text))), (text, None))
+
+        def plain(s):                           # "T three Code" is T3 Code
+            s = " ".join(spelled(s))
+            for a in apps:
+                s = re.sub(rf"\b(?:{CALLED[a]})\b", a, s)
+            return s.split()
+        said, rows, found = plain(name), [r for r in rows if not place or r["app"] == place], []
+        besides = FILLER if place else FILLER | set(apps)
+        for r in rows:
+            title = plain(r["title"])
+            n = len(title)
+            if set(title) - FILLER - set(apps) and any(said[i:i + n] == title and not {*said[:i], *said[i + n:]} - besides for i in range(len(said) - n + 1)):
+                found.append((n, r))
+        very = [r for n, r in found if n == max(found, key=lambda x: x[0])[0]]
+        if very or not place or not set(said) & set(apps) or not set(said) - FILLER - set(apps):         # "T3 Update" beside "T3 Code Update": the one that is spelled that way
+            return [r for r in very if f" {' '.join(spelled(r['title']))} " in f" {' '.join(spelled(name))} "] or very
+        return [r["row"] for r in self.fit([w for w in said if w not in FILLER], [dict(title=" ".join(plain(r["title"])), row=r) for r in rows], said)]
+
     def find(self, name, reach=False, newest=False, only=None, window=None, first=False, digest=False, *, complete=False):
         """The one conversation he means. Two that fit equally well is a question, never a guess.
         newest: only to read there, so with nothing but the app's name the one used last will do. only: the apps to look in. window: the one in front of him, when that is known.
@@ -720,7 +742,15 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
                 if not rows:
                     raise pc.Trouble("None of those agents in Tern is in that state")
                 want = []
-        if "t3" in apps and len(apps) > 1:      # "the Claude thread in T3 Code": one of T3 Code in any case, where Claude works or that has it in its name
+        called = other = []
+        if want and not digest and not hosted and not pull and not several and "tern" not in apps:
+            called = self.in_title(text, apps, rows)
+            whole = lambda rs: [r for r in rs if any(re.search(rf"\b(?:{CALLED[a]})\b", r["title"].lower()) for a in apps)]
+            if reach and not whole(called):     # "the T3 Code Update thread" can also be a chat in Claude
+                other = whole(self.in_title(text, apps, [r for a in got if a["app"] not in apps for r in a["rows"]]))
+            if called:
+                rows, apps = called, [a for a in apps if any(r["app"] == a for r in called)]
+        if "t3" in apps and len(apps) > 1 and not called:      # "the Claude thread in T3 Code": one of T3 Code in any case, where Claude works or that has it in its name
             whose, apps, rows = [a for a in apps if a != "t3"], ["t3"], [r for r in rows if r["app"] == "t3"]
             with_app = spelled(re.sub(rf"\b(?:{CALLED['t3']})\b", " ", text))
             full = [w for w in with_app if w not in FILLER - {"claude", "codex"}]
@@ -756,7 +786,9 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         more = [w for w in spelled(pulls.besides(of_it, True)) if w not in FILLER]
         exact = [r for r in rows if several and None not in several and pulls.titled(r["title"]) == several and (not more or self.fit(more, [dict(title=pulls.besides(r["title"]))]))]        # just those in its name, and all that he said besides
         just = [r for r in exact if set(more) <= set(spelled(pulls.besides(r["title"])))]       # word for word
-        if apps and isinstance(pull, int):      # "the PR 42 thread in Claude", never one that is about PR 142
+        if called:
+            fits = called
+        elif apps and isinstance(pull, int):    # "the PR 42 thread in Claude", never one that is about PR 142
             fits = self.with_pull(pull, rows) or [r for r in rows if pulls.called(r["title"], pull)] or [r for r in rows if pulls.titled(r["title"]) == {pull}]
             if not fits:
                 raise pc.Trouble(f"I could not find pull request {pull}{place}" + "".join(f"; {APPS[a['app']]}: {a['why']}" for a in shut))
@@ -781,6 +813,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             if now:                             # as it is now: it may have been closed or opened since
                 return now
             fits = rows
+        if fits and other:
+            raise self.unclear([fits[0], other[0]])
         if reach:                               # a closed Claude session cannot be written to, so an open one is what he means
             fits = [r for r in fits if r["status"] != "closed"] or fits
         fits.sort(key=lambda r: -when(r.get("updated")))
@@ -4074,7 +4108,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             name = re.sub(rf"(?: ?(?:in|on|of|from))? ?(?:the )?\b(?:{CALLED['t3']})\b", "", "that thread" if who == "it" else who).strip()
             known = [r for a in self.known if a["app"] == "t3" for r in a["rows"]]
             if (r := self.lately()) and r["app"] == "t3" if THAT.fullmatch(name) else THIS.fullmatch(name) or OTHER.fullmatch(name) or self.fit([w for w in spelled(name) if w not in FILLER] or ["?"], known, spelled(name)):
-                return dict(act="doing", app="t3", name=f"{name} in T3 Code")
+                return dict(act="doing", app="t3", name=who if name != who and who != "it" else f"{name} in T3 Code")
         agents = re.sub(r"\bthread(s?)\b", r"agent\1", text) if at_t3 else text
         if STATUS.fullmatch(agents):
             return dict(act="status")
