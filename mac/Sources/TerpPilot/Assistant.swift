@@ -617,7 +617,7 @@ struct MCPSession {
                     self.said(text, spoken: true)
                 case .ended:
                     self.hangUp()
-                    self.tell("ChatGPT voice disconnected. Check your plan and update Codex, or choose Mac voice in Settings.", bad: true, aloud: false)
+                    self.tell("ChatGPT voice disconnected. Check your plan and update ChatGPT, or choose Mac voice in Settings.", bad: true, aloud: false)
                 }
             }
         }

@@ -2,6 +2,19 @@ import Foundation
 import Testing
 @testable import TerpCore
 
+@Test func desktopHelperDiscoveryRequiresAnExecutable() throws {
+    let file = FileManager.default
+    let root = file.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let helper = root.appendingPathComponent("ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
+    try file.createDirectory(at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? file.removeItem(at: root) }
+    try Data().write(to: helper)
+    try file.setAttributes([.posixPermissions: 0o600], ofItemAtPath: helper.path)
+    #expect(Program.desktopCodex(in: [root]) == nil)
+    try file.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+    #expect(Program.desktopCodex(in: [root]) == helper)
+}
+
 @Test func onlyFinalUserSpeechCanBecomeACommand() {
     func parse(_ method: String, _ fields: [String: Any]) -> CodexCall.Event? {
         CodexCall.decode(["method": "thread/realtime/" + method, "params": fields], thread: "a")
