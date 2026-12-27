@@ -562,12 +562,8 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
                 ? max(speechThreshold, noiseFloor * noiseMultiplier)
                 : speechThreshold
             let voiced = rms >= threshold
-            if adaptiveNoiseFloor {
-                if !voiced {
-                    noiseFloor = noiseFloor == 0 ? rms : min(0.15, noiseFloor * 0.88 + rms * 0.12)
-                } else if inSpeech {
-                    noiseFloor = min(0.15, noiseFloor * 0.996 + rms * 0.004)
-                }
+            if adaptiveNoiseFloor && !inSpeech && !voiced {
+                noiseFloor = noiseFloor == 0 ? rms : min(0.15, noiseFloor * 0.88 + rms * 0.12)
             }
             if !inSpeech {
                 if voiced {
