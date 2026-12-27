@@ -257,9 +257,12 @@ public protocol Desktop: AnyObject {
     func window(of app: String) throws -> Screen
     /// A whole display, the first or another one.
     func whole(_ number: Int) throws -> Screen
+    /// Whether this screen is still visible on a desktop the user is viewing.
+    func isShowing(_ screen: Screen) -> Bool
 }
 public extension Desktop {
     func named(_ name: String) -> (name: String, bundle: String)? { nil }
+    func isShowing(_ screen: Screen) -> Bool { screen.display || current()?.key == screen.key }
     func openChrome() throws -> Screen { throw Trouble("I cannot open Google Chrome here") }
     func peek(_ number: Int) throws -> Screen { throw Trouble("I can only read the window in front here") }
     func quitOpened(_ target: Screen) throws {

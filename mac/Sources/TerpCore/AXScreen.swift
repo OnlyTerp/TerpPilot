@@ -113,6 +113,9 @@ public final class AXScreen: Screen, @unchecked Sendable {
     /// Asked before anything is pressed or typed.
     public var stopped: () -> Bool = { false }
     private func check() throws { if stopped() { throw Halt() }; if vault { throw Trouble("I stay out of password managers") }; if isClosed { throw Closed.no } }
+    private func showing() throws {
+        guard pid == getpid() || MacDesktop.isOnScreenWindow(self) else { throw Trouble("that window is not on a desktop you are viewing") }
+    }
     private let closed: Closed
     @Locked private var covered: (at: Date, by: Shut?) = (.distantPast, nil)
     /// Looked up afresh: another page may be in this window by now than when it was read.
@@ -596,7 +599,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     // MARK: hands
 
     public func press(_ r: Row) throws {
-        try check()
+        try check(); try showing()
         let e = try element(r), can = AX.actions(e)
         try check()
         if r.kind.holdsText { AX.set(e, kAXFocusedAttribute, kCFBooleanTrue); return }
@@ -665,7 +668,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     }
 
     public func set(_ r: Row, _ value: String, add: Bool) throws {
-        try check()
+        try check(); try showing()
         let e = try element(r)
         if Self.secret(e) { throw Trouble("that is a password field, and I never type in those") }
         switch r.kind {
@@ -781,13 +784,13 @@ public final class AXScreen: Screen, @unchecked Sendable {
     // MARK: keys. They go to this app only, so they work while it is behind another window.
 
     public func focus(_ r: Row) throws {
-        try check(); try mine()
+        try check(); try showing(); try mine()
         guard AX.set(try element(r), kAXFocusedAttribute, kCFBooleanTrue) == .success else { throw Trouble("\(r.name.json) does not take the cursor") }
     }
 
     public func key(_ combo: String) throws {
         guard let c = Chord(combo), let code = Keys.code(c.key) else { throw Trouble("there is no key called \(combo.json)") }
-        try check(); try mine()
+        try check(); try showing(); try mine()
         if Keys.ansi[c.key] != nil, c.mods.isDisjoint(with: [.cmd, .ctrl]) || c.key == "v" { try neverSecret() } else if c.key == "space" || c.erases { try neverSecret() }
         try checkWriting()
         for down in [true, false] {
@@ -901,7 +904,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
         return (single ? oneLine(typed) : typed).components(separatedBy: "\n")
     }
     public func type(_ text: String) throws {
-        try check(); try mine(); try neverSecret()
+        try check(); try showing(); try mine(); try neverSecret()
         let single = text.contains(where: \.isNewline) && inPage && ["AXTextField", "AXComboBox"].contains(AX.element(root, kAXFocusedUIElementAttribute).flatMap { AX.string($0, kAXRoleAttribute) } ?? "")
         let tabs = text.contains("\t") && !inPage && AX.element(root, kAXFocusedUIElementAttribute).flatMap { AX.string($0, kAXRoleAttribute) } == kAXTextAreaRole
         let lines = try Self.typingLines(text, dictation: writing?.target, single: single, tabs: tabs)
@@ -1044,7 +1047,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
 
     /// Never says it scrolled when nothing moved: browsers silently drop a turn of the wheel that is sent to them.
     public func scroll(_ to: String) throws {
-        try check()
+        try check(); try showing()
         let creep = to.hasPrefix("creep"), up = to.hasSuffix("up") || to == "top", far = to == "top" || to == "bottom"
         func now() -> (AXUIElement?, Page?) { lock.withLock { (scroller, page) } }          // somebody else may be reading this window
         var (pane, leaf) = now()
@@ -1241,7 +1244,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     }
 
     public func pressChromeNewTab(_ path: [String]) throws {
-        try check()
+        try check(); try showing()
         guard bundle == "com.google.Chrome", Self.newTabMenus.contains(path) else {
             throw Trouble("I could not verify Chrome's New Tab command")
         }
@@ -1279,6 +1282,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     }
 
     public func menu(_ path: [String]) throws {
+        try check(); try showing()
         guard path.count > 1, let bar = AX.element(root, kAXMenuBarAttribute) else { throw Trouble("give the full path of the menu command") }
         var level = Array(AX.elements(bar, kAXChildrenAttribute).dropFirst()), at: AXUIElement?
         for name in path {
@@ -1301,6 +1305,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
 
     public var place: CGRect? { AX.frame(window) }
     public func move(to r: CGRect) throws {
+        try check(); try showing()
         var got = CGRect.zero
         // A browser that was asked for its page (AXEnhancedUserInterface) glides there, so what it says at first is somewhere on the way.
         for _ in 0..<2 {
@@ -1313,6 +1318,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
     }
     private var before: CGRect?
     public func window(_ act: String) throws {
+        try check(); try showing()
         // The part of each screen that is not menu bar or Dock, counted from the top left.
         let all = onMain { () -> [(whole: CGRect, free: CGRect)] in
             let top = NSScreen.screens.first?.frame.height ?? 0, flip = { (f: CGRect) in CGRect(x: f.minX, y: top - f.maxY, width: f.width, height: f.height) }
@@ -1347,7 +1353,7 @@ public final class AXScreen: Screen, @unchecked Sendable {
         default: throw Trouble("I can't do \(act.json) with a window")
         }
     }
-    public func touch(_ t: Touch) throws { try check(); try mine(); try Front.touch(t, pid, app, closed, check) }
+    public func touch(_ t: Touch) throws { try check(); try showing(); try mine(); try Front.touch(t, pid, app, closed, check) }
     public func called(_ at: CGPoint) -> String? {
         // First what lies on top there now, which may be a sheet over the rows.
         (pid == getpid() ? nil : Front.name(at)) ?? rows.filter { ($0.kind.pressable || $0.kind.holdsText) && $0.frame.contains(at) }.min { $0.frame.size.area < $1.frame.size.area }?.name

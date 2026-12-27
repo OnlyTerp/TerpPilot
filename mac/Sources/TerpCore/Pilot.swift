@@ -287,6 +287,11 @@ public final class Pilot: @unchecked Sendable {
     /// A job is about to begin. From here on, "stop" counts for that job, also before it has really started.
     public func arm() { lock.withLock { _halted = false } }
     private func check() throws { if halted || Self.followTarget?.watch.cancelled == true { throw Halt() } }
+    private func onDesktop(_ s: Screen) -> Bool { desktop.isShowing(s) }
+    private func ensureShowing(_ s: Screen? = nil) throws {
+        guard let s = s ?? screen else { return }
+        guard onDesktop(s) else { throw Trouble("another window is in front now, so I did not act") }
+    }
 
     /// Waits for an answer, but not after a "stop", and not for ever.
     private func patient<T>(_ most: Double, _ f: @escaping () async throws -> T) async throws -> T {
@@ -785,8 +790,8 @@ public final class Pilot: @unchecked Sendable {
     private func openApp(_ name: String) throws -> OpenedApp? {
         try checkFollowTarget()
         let s = try desktop.open(name)
-        try check()
         screen = s
+        try check()
         guard !s.bundle.isEmpty, s.bundle != "com.apple.finder",
               Words.joined(s.app) == Words.joined(name) || Words.joined(s.app) == MacDesktop.plain(name) || (name == "music" && s.bundle == "com.apple.Music") else { return nil }
         return OpenedApp(key: s.key, bundle: s.bundle, name: s.app, at: Date())
@@ -795,6 +800,7 @@ public final class Pilot: @unchecked Sendable {
     private func openVerified(_ name: String, on desk: WatchDesktop) throws -> String {
         try check()
         let opened = try desk.openExact(name), target = opened.window
+        screen = target
         try check()
         // Preview.app may appear as “Aperçu”. Verify the launched process and its window.
         guard !opened.bundle.isEmpty, opened.pid > 0, target.key > 0, !target.isClosed,
@@ -804,7 +810,6 @@ public final class Pilot: @unchecked Sendable {
             throw Trouble("I couldn't verify the window I opened")
         }
         try check()
-        screen = target
         openedHere = nil
         let line = "Opened \(target.app)"
         steps.append(line); emit(.step(line, ok: true, ms: Int(1000 * Date().timeIntervalSince(started))))
@@ -890,6 +895,7 @@ public final class Pilot: @unchecked Sendable {
                 stopRolling()
                 try checkFollowTarget()
                 try check()
+                try ensureShowing()
                 try screen?.scroll(to); note("Scrolled \(to)")
             case .chromeTab:
                 try await newChromeTab()
@@ -921,6 +927,7 @@ public final class Pilot: @unchecked Sendable {
                 screen = try desktop.go(url, from: screen); note("Went to \(name)")
             case .search(let box, let what, let address):
                 if let box, let s = screen, !Gate.isShell(s, box) {
+                    try ensureShowing(s)
                     try s.set(box, what, add: false)
                     guard s.focused()?.id == box.id else { throw Trouble("the search box did not take the cursor") }       // or return would press something else
                     try s.key("return")
@@ -933,6 +940,7 @@ public final class Pilot: @unchecked Sendable {
                 try desktop.quit(name); note("Quit \(name.capital)")
             case .erase:
                 guard let (s, id, was, mine) = draft, s.key == screen?.key else { return nil }
+                try ensureShowing(s)
                 try s.read()
                 guard var r = s.row(id), r.kind.holdsText, s.whole(r) == mine else { return nil }        // somebody wrote on since then
                 r.value = mine                    // AX needs the whole expected value, even for a long document
@@ -943,6 +951,7 @@ public final class Pilot: @unchecked Sendable {
             case .pace(let faster):
                 lock.withLock { _slow = !faster }; note(faster ? "Faster" : "Slower")
             case .mark(let r):
+                try ensureShowing()
                 marked = true; emit(.mark(r.frame, r.name.cut(40))); note("Here is \(r.name.cut(40))")
             case .unmark:
                 guard marked else { return nil }
@@ -1003,9 +1012,9 @@ public final class Pilot: @unchecked Sendable {
             guard let now = desktop.current() else { return false }
             return now.bundle == bundle && now.key == s.key && !now.isClosed
         }
+        screen = s
         try check()
         guard s.bundle == bundle, s.isBrowser, !s.isClosed, front() else { throw Trouble("I could not confirm the Chrome window in front") }
-        screen = s
         let original = try sourceTabs(s, retryAll: true), before = Set(original.map(\.id))
         guard !before.isEmpty, before.count == original.count, let path = AXScreen.chromeTabPath(s),
               Gate.risk(Step(["do": "menu", "path": path]), s, typed: nil) == nil else {
@@ -1040,6 +1049,7 @@ public final class Pilot: @unchecked Sendable {
     /// Moves the YouTube video in front. Gives what was done, or nothing when its controls are not there.
     private func film(_ f: Film) async throws -> String? {
         guard let s = screen else { return nil }
+        try ensureShowing(s)
         try s.read()
         let there = try await pastAd(s)
         if there, f == .ad || f == .next { return "Skipped the ad" }
@@ -1054,6 +1064,7 @@ public final class Pilot: @unchecked Sendable {
         func press(_ keys: [String]) async throws {
             for k in keys {
                 try check()
+                try ensureShowing(s)
                 guard s.focused()?.id == bar.id else { throw Trouble("the video did not keep the cursor, so I stopped") }
                 try s.key(k); try? await Task.sleep(for: .milliseconds(15))
             }
@@ -1094,6 +1105,7 @@ public final class Pilot: @unchecked Sendable {
         let end = Date().addingTimeInterval(patience)
         while true {
             try check()
+            try ensureShowing(s)
             let button = Film.skipButton(s.rows)
             if button == nil, !Film.hasAd(s.rows) { return was }
             was = true
@@ -1258,13 +1270,16 @@ public final class Pilot: @unchecked Sendable {
     private var sought: (what: String, up: Bool, past: Set<Int>, screen: Screen)?
     private func seek(_ what: String, _ up: Bool, past: Set<Int>) async throws -> Outcome {
         guard let s = screen else { throw Trouble("there is no window in front") }
+        guard onDesktop(s) else { throw Trouble("the window is no longer in front, so I stopped looking") }
         let want = Words.joined(what), end = Date().addingTimeInterval(40)
         var last = "", same = 0, pages = 0, seen = past, short = false
         emit(.unmark); emit(.step("Looking for “\(what.cut(40))”", ok: true, ms: 0))
         while Date() < end, pages < 60 {
-            try check(); try s.read(); try check(); short = short || s.partial
+            try check(); guard onDesktop(s) else { throw Trouble("the window is no longer in front, so I stopped looking") }
+            try s.read(); try check(); short = short || s.partial
             if let r = s.rows.first(where: { r in !seen.contains(r.id) && r.kind != .field && r.kind != .popup && (Reflexes.says(r, want) || r.kind == .area && r.value.count > 11_000 && Words.joined(s.whole(r)).contains(want)) }) {
                 seen.insert(r.id); sought = (what, up, seen, s); marked = true
+                guard onDesktop(s) else { throw Trouble("the window is no longer in front, so I stopped looking") }
                 emit(.mark(r.frame, r.name.cut(40))); steps.append("Found “\(what.cut(40))”"); emit(.step("Found “\(what.cut(40))”", ok: true, ms: 0))
                 return finish(.done, r.kind == .area ? "It is in this text" : "", aloud: false)
             }
@@ -1317,6 +1332,7 @@ public final class Pilot: @unchecked Sendable {
             var at = CGRect.null, there = false, drawn = Date.distantPast
             let end = Date().addingTimeInterval(25)
             while !Task.isCancelled, Date() < end {
+                guard self?.onDesktop(s) == true else { break }
                 if let p = s.spot(path) {
                     if there && !p.last { break }           // the menu was closed again: chosen, or seen
                     there = p.last
@@ -1338,7 +1354,8 @@ public final class Pilot: @unchecked Sendable {
             while let self, !Task.isCancelled, bad < 20 {
                 let (on, way, slow) = self.lock.withLock { (self._rolling, self._way, self._slow) }
                 if !on { return }
-                do { try s?.scroll(way == "up" ? "creep up" : "creep down"); bad = 0 } catch { bad += 1 }       // the window may have been closed
+                guard let s, self.onDesktop(s) else { self.stopRolling(); return }
+                do { try s.scroll(way == "up" ? "creep up" : "creep down"); bad = 0 } catch { bad += 1 }       // the window may have been closed
                 try? await Task.sleep(for: .milliseconds(slow ? 90 : 40))
             }
             if !Task.isCancelled { self?.stopRolling() }
@@ -1438,6 +1455,8 @@ public final class Pilot: @unchecked Sendable {
                      stillValid: () -> Bool = { true }, stillHere: () throws -> Void = {}, willPress: (Screen, Row) -> Void = { _, _ in }) async throws {
         try check()
         guard let s = screen else { throw Trouble("there is no window in front; open an app first") }
+        func stillFront() throws { guard onDesktop(s) else { throw Trouble("another window is in front now, so I did not act") } }
+        try stillFront()
         if let need = ["set": "value", "type": "text", "replace": "text", "key": "keys", "menu": "path"][step.act], need == "path" ? step.strings(need).isEmpty : step.string(need) == nil { throw Trouble("\(step.act) needs \(need.json)") }          // null is no empty text
         func checkCursor() throws {
             guard let typing, typing.window == desktop.current()?.key, TypingPlace(s) == typing else {
@@ -1491,6 +1510,7 @@ public final class Pilot: @unchecked Sendable {
         }
         try check()
         guard stillValid() else { throw Trouble("the form changed before I could finish") }
+        try stillFront()
         let t = Date(), name = row?.name, was = Press(step, row, s)
         if let row, step.act != "mark" { emit(.touch(row.frame, amber: false)) }
         if ["click", "key", "menu"].contains(step.act) || prior.isEmpty { prior = Dictionary(s.rows.map { ($0.id, $0.looks) }, uniquingKeysWith: { a, _ in a }) }
@@ -1620,7 +1640,7 @@ public final class Pilot: @unchecked Sendable {
         try await notice(step, nil, s)
         let t = Date(), tally = Bulk.Tally(), click: (Row) -> Step = { Step(["do": "click", "id": $0.id]) }
         let hands = Bulk.Hands(
-            check: { [self] in try check() },
+            check: { [self] in try check(); try ensureShowing(s) },
             risk: { [self] r in Gate.risk(click(r), s, typed: written(s), spoken: words, known: known, picked: picked) },
             ruled: { [self] r in Gate.ruledOut(click(r), s, goal: ruling) },
             ask: { [self] what, at in try await ask(what, at: at) },
@@ -1751,6 +1771,7 @@ public final class Pilot: @unchecked Sendable {
             ran.append(step); served += 1; return
         }
         guard let s = screen else { throw Trouble("there is no window in front; open an app first") }
+        guard onDesktop(s) else { throw Trouble("another window is in front now, so I did not act") }
         // Keys go to the app in front, and the whole screen does not say which one that is, so nothing could judge them.
         if s is Display, step.act == "hold" { throw Trouble("no keys while you look at the whole screen. End with look first, then use key or hold in the window in front") }
         if !playing { try s.read() }
@@ -1768,6 +1789,7 @@ public final class Pilot: @unchecked Sendable {
         let page = why != nil && s.isBrowser ? s.currentPage : nil
         func sameTarget() throws {
             try stillHere()
+            guard onDesktop(s) else { throw Trouble("another window is in front now, so the yes was dropped") }
             if let page, page.isEmpty || page != s.currentPage { throw Halt() }
             try check()
         }
@@ -1792,6 +1814,7 @@ public final class Pilot: @unchecked Sendable {
             }
         }
         try check()
+        guard onDesktop(s) else { throw Trouble("another window is in front now, so I did not act") }
         let from = Date()
         if let p = t.places.last { emit(.touch(CGRect(x: p.x - 13, y: p.y - 13, width: 26, height: 26), amber: false)) }
         before = g; draft = nil; moved = true; picked = true
@@ -2429,9 +2452,10 @@ public final class Pilot: @unchecked Sendable {
             }
             guard !all.isEmpty else { throw Trouble(no.map { "“\($0.cut(50))” can't be taken back" } ?? "there is nothing of mine to undo") }
             var bad: [Error] = []
-            for back in all { try check(); do { try back() } catch let h as Halt { throw h } catch { bad.append(error) } }
+            for back in all { try check(); try ensureShowing(); do { try back() } catch let h as Halt { throw h } catch { bad.append(error) } }
             if let first = bad.first { if bad.count == all.count { throw first }; throw Unsure("I took back only a part of it: \(first)") }
         } else {
+            if step.act == "pc" || checkingTab != nil || step.act == "undo" { try ensureShowing() }
             if step.act == "watch" {
                 guard let s = screen else { throw Trouble("there is no window in front") }
                 let w = try Watch(s, Watch.until(step), goal: after?.goal, handoff: after?.handoff)

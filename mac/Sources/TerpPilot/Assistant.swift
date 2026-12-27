@@ -384,6 +384,13 @@ struct MCPSession {
                 if let p = self?.pilot { p.forgetPlan(); Task.detached { p.lookAgain() } }
             }
         }
+        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.overlay.clear()
+                self.pilot.forgetPlan(); self.pilot.dropChoice()
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.permits.look(); self?.listenForEscape() } }
         retryShortcut(); retryDictation()
         pilot.sight = { [weak self] s in
@@ -1754,6 +1761,12 @@ struct MCPSession {
     }
 
     private func on(_ e: Pilot.Event) {
+        if halting {
+            switch e {
+            case .touch, .mark, .numbers, .grid: return
+            default: break
+            }
+        }
         switch e {
         case .began: if trial?.began == nil { trial?.began = Date() }
         case .thinking: if phase == .working { sub = guest.map { "Thinking, for \($0)" } ?? "Thinking" }

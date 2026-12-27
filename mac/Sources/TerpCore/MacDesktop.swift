@@ -92,11 +92,43 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
         return NSWorkspace.shared.runningApplications.compactMap(Self.others).filter { hidden || !$0.isHidden }
     }
 
+    /// Files, print, and font panels may be hosted by a system process rather than their app.
+    private static let panelHosts: Set<String> = [
+        "com.apple.appkit.xpc.openAndSavePanelService",
+        "com.apple.printingprivate.framework.PrintingPrivate",
+        "com.apple.xpc.TypographyPanelService",
+    ]
+    private static func hostsPanels(_ pid: pid_t) -> Bool {
+        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier.map(panelHosts.contains) ?? false
+    }
+
+    /// The window server lists only windows on the active desktop here; minimized windows and other Spaces are absent.
+    static func isOnScreen(_ frame: CGRect?, pid: pid_t, among windows: [Front.Shown], hostedBy panels: Set<pid_t> = []) -> Bool {
+        guard let frame, frame.width > 1, frame.height > 1 else { return false }
+        return windows.contains { w in
+            (w.pid == pid || panels.contains(w.pid)) && (0..<20).contains(w.layer) &&
+            abs(w.at.minX - frame.minX) < 3 && abs(w.at.minY - frame.minY) < 3 &&
+            abs(w.at.width - frame.width) < 3 && abs(w.at.height - frame.height) < 3
+        }
+    }
+
     /// Snapshot the window number at key-down without waiting for Accessibility.
     /// A PID alone cannot distinguish two documents in the same app.
     public func frontNumber(_ pid: pid_t) -> Int? {
         guard only == nil || only == pid, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
         return Front.list().first { $0.pid == pid && $0.layer == 0 && !$0.at.isEmpty }?.number
+    }
+
+    public func isShowing(_ screen: Screen) -> Bool {
+        if screen.display { return true }
+        if let s = screen as? AXScreen { return Self.isOnScreenWindow(s) }
+        if let s = screen as? Bare { return s.place != nil }
+        return current()?.key == screen.key
+    }
+
+    static func isOnScreenWindow(_ screen: AXScreen) -> Bool {
+        let onScreen = Front.list(), panels = Set(onScreen.lazy.map(\.pid).filter(Self.hostsPanels))
+        return Self.isOnScreen(screen.place, pid: screen.pid, among: onScreen, hostedBy: panels)
     }
 
     /// Count clicks or keystrokes that occurred while macOS was resolving
@@ -148,7 +180,13 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
         guard let pid = only ?? Self.others(NSWorkspace.shared.frontmostApplication)?.processIdentifier ?? pid else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.8)
-        let w = [kAXFocusedWindowAttribute, kAXMainWindowAttribute].lazy.compactMap { AX.element(app, $0) }.first(where: Self.isWindow) ?? up(pid)
+        let onScreen = Front.list()
+        let panels = Set(onScreen.lazy.map(\.pid).filter(Self.hostsPanels))
+        let w = [kAXFocusedWindowAttribute, kAXMainWindowAttribute].lazy.compactMap { AX.element(app, $0) }.first {
+            Self.isWindow($0) && Self.isOnScreen(AX.frame($0), pid: pid, among: onScreen, hostedBy: panels)
+        } ?? listed(pid).first {
+            AX.get($0, kAXMinimizedAttribute) as? Bool != true && Self.isOnScreen(AX.frame($0), pid: pid, among: onScreen, hostedBy: panels)
+        }
         if let w { return screen(pid, w) }
         // A game may show a window and tell accessibility nothing about it.
         guard let a = NSRunningApplication(processIdentifier: pid) else { return nil }
