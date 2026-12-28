@@ -646,22 +646,24 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         if body and (parts := list(re.finditer(rf"(?<!\w){body}(?!\w)", said, re.I))):
             said = said[:parts[-1].start()] + "|" + said[parts[-1].end():]
         apps = {a: rf"(?<!\w)(?:{how})(?!\w)" for a, how in CALLED.items() if a != "tern"}        # what goes to Tern is compared with his words already
-        an_app, out, gone = f"(?:{'|'.join(apps.values())})", [], set()
+        an_app, out, left = f"(?:{'|'.join(apps.values())})", [], said
         alone = [next((a for a, how in apps.items() if re.fullmatch(how, " ".join(w for w in spelled(n) if w not in FILLER))), "") for n in names]
         for n, app in zip(names, alone):
-            core, where = spelled(n, True), self.without(" ".join(spelled(n)))
-            while core and core[0] in ("the", "a", "an", "my"):
-                core = core[1:]
-            while core and core[-1] in FILLER:
-                core = core[:-1]
-            if core and not app and not any(rule.fullmatch(where) for rule in (THIS, OTHER, THAT, STANDS)):
-                found = list(re.finditer(rf"(?P<front>(?:{an_app} )*)(?<!\w){r'[^\w|,;]+'.join(map(re.escape, core))}(?![\w+#])(?: {THREAD})?(?: (?:in|on|of|from|inside) (?:the |my )?{an_app}(?: (?:app|desktop|window))*)?", said, re.I))
-                beside = {a for a, how in apps.items() if len(found) == 1 and re.search(how, found[0][0], re.I)}
-                if beside & set(alone) or beside and found[0]["front"]:
-                    n, left = found[0][0], said[:found[0].start()] + "|" + said[found[0].end():]
-                    gone |= {a for a in beside if not re.search(apps[a], left, re.I)}
+            words = spelled(n, True)
+            front = next((i for i, w in enumerate(words) if w not in ("the", "a", "an", "my")), len(words))
+            back = next((i for i in range(len(words), front, -1) if words[i - 1] not in FILLER), front)
+            rest = self.without(" ".join(words)).split()                # "Update in T3 Code", where he said "the T3 Code Update thread"
+            has = {a for a, how in apps.items() if re.search(how, " ".join(words))}
+            if front < back and not app and not any(rule.fullmatch(self.without(" ".join(spelled(n)))) for rule in (THIS, OTHER, THAT, STANDS)):
+                for core in filter(None, (words, words[front:], words[:back], words[front:back], rest if has else ())):           # "New one" and "My app" can be names as they are
+                    found = list(re.finditer(rf"(?P<front>(?:{an_app} )*)(?<!\w){r'[^\w|,;]+'.join(map(re.escape, core))}(?![\w+#])(?: {CHAT})?(?: (?:in|on|of|from|inside) (?:the |my )?{an_app}(?: (?:app|desktop|window))*)?", said, re.I))
+                    beside = {a for a, how in apps.items() if len(found) == 1 and re.search(how, found[0][0], re.I)}
+                    if beside & {*alone, *has} or beside and found[0]["front"]:
+                        n = found[0][0]
+                        left = left[:found[0].start()] + "|" * len(n) + left[found[0].end():]
+                        break
             out.append(n)
-        return [n for n, app in zip(out, alone) if app not in gone]
+        return [n for n, app in zip(out, alone) if not app or left == said or re.search(apps[app], left, re.I)]
 
     def in_title(self, text, apps, rows):
         """The chats that are called just what he said, before anything is taken out of it: "the T3 Code Update thread" is "T3 Code Update" and not "Update", and "the Thread Safety thread" is not "Safety".
