@@ -131,7 +131,9 @@ def whole_way():
     x = go("What do you know about my dog?"); check("asked: his notes, and no model", x and x["status"] == "done" and x["calls"] == 0 and x["say"] == "Your dog is called Rex. Your dog is afraid of thunder." and not r.asked, x)
     x = go("Forget everything about my dog"); check("forgotten after one card, not two", x and "2 notes" in x["say"] and len(r.asked) == 1 and r.m.notes.all() == ["I own a boat"], (x, r.asked))
     x = go("Undo that"); check("and back with undo that", len(r.m.notes.all()) == 3 and not r.asked, (x, r.m.notes.all()))
-    x = go("Reset what you learned from me"); check("what it learned: one card as well", x and len(r.asked) == 1 and not r.m.ways and len(r.m.notes.all()) == 3, (x, r.asked)); go("Undo that"); check("and that comes back too", len(r.m.ways) == 2 and len(r.m.meant) == 1, r.m.ways); r.m.close()
+    x = go("Reset what you learned from me"); check("what it learned: one card as well", x and len(r.asked) == 1 and not r.m.ways and len(r.m.notes.all()) == 3, (x, r.asked)); go("Undo that"); check("and that comes back too", len(r.m.ways) == 2 and len(r.m.meant) == 1, r.m.ways)
+    for said in ("Clear what you've learned but keep my notes.", "Wipe what you learned from me", "Please forget all my corrections", "Unlearn everything you learned"): x = go(said); check(f"one card, not two: {said}", x and len(r.asked) == 1 and r.asked[0][0] == "Forget what I learned from you", (x, r.asked)); go("Undo that")
+    r.yes = False; x = go("Reset what you learned from me"); check("a no to that one card keeps all of it", x and len(r.asked) == 1 and len(r.m.ways) == 2 and len(r.m.meant) == 1, (x, r.asked)); r.yes = True; r.m.close()
 
 
 def round_two():

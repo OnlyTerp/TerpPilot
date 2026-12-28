@@ -1832,6 +1832,8 @@ class TerpPilot:
         if do == "timer":
             return None if TIME.search(self.spoken) and len(new) <= max(1, count / 3) and not envelope.outside(note, self.spoken) and not slipped else f'Set {"an alarm" if step.get("alarm") else "a timer"} for "{whole(" ".join(filter(None, (str(step.get("at") or ""), note))))}"'
         if do == "forget":
+            if step.get("look") in ("topic", "learned"):        # recalls.py asks by itself before any of it goes, with all of it on the card, and only after an order of his own
+                return None
             return None if words.drop_order(now, self.spoken, note) else f'Forget "{whole(note)}"'
         if len(new) < count:
             return None
