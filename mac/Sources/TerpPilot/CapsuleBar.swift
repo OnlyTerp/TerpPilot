@@ -226,7 +226,8 @@ struct Clock: View {
         self.terp = terp
         super.init(contentRect: CGRect(origin: .zero, size: Self.stage), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         level = .statusBar; isOpaque = false; backgroundColor = .clear; hasShadow = false; isReleasedWhenClosed = false; hidesOnDeactivate = false; becomesKeyOnlyIfNeeded = false
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // Let the nonactivating bar join another app’s full-screen Space without changing the main app’s Dock policy.
+        collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         ignoresMouseEvents = true
         let host = NSHostingView(rootView: CapsuleBar(terp: terp) { [weak self] rect in
             guard let self, self.pill != rect else { return }
