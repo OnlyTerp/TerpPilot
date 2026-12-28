@@ -638,6 +638,31 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         needed = Counter(want)
         return self.fit(want, [r for r in rows if needed <= Counter(spelled(r["title"]))], original)
 
+    def together(self, names, text=""):
+        """The names as he said them. A model takes "the T3 Code Update thread" apart, into "T3 Code" and "Update", or leaves the app out. An app that stands right beside the other name in what he said belongs to it,
+        and is nobody that he wants to reach as well, unless he names it once more. text: the message, whose words are no address."""
+        said = " ".join((getattr(self.host, "order", None) or agentlog.wish(self.host)).split())
+        body = r"\W+".join(map(re.escape, spelled(text, True)[:200]))
+        if body and (parts := list(re.finditer(rf"(?<!\w){body}(?!\w)", said, re.I))):
+            said = said[:parts[-1].start()] + "|" + said[parts[-1].end():]
+        apps = {a: rf"(?<!\w)(?:{how})(?!\w)" for a, how in CALLED.items() if a != "tern"}        # what goes to Tern is compared with his words already
+        an_app, out, gone = f"(?:{'|'.join(apps.values())})", [], set()
+        alone = [next((a for a, how in apps.items() if re.fullmatch(how, " ".join(w for w in spelled(n) if w not in FILLER))), "") for n in names]
+        for n, app in zip(names, alone):
+            core, where = spelled(n, True), self.without(" ".join(spelled(n)))
+            while core and core[0] in ("the", "a", "an", "my"):
+                core = core[1:]
+            while core and core[-1] in FILLER:
+                core = core[:-1]
+            if core and not app and not any(rule.fullmatch(where) for rule in (THIS, OTHER, THAT, STANDS)):
+                found = list(re.finditer(rf"(?P<front>(?:{an_app} )*)(?<!\w){r'[^\w|,;]+'.join(map(re.escape, core))}(?![\w+#])(?: {THREAD})?(?: (?:in|on|of|from|inside) (?:the |my )?{an_app}(?: (?:app|desktop|window))*)?", said, re.I))
+                beside = {a for a, how in apps.items() if len(found) == 1 and re.search(how, found[0][0], re.I)}
+                if beside & set(alone) or beside and found[0]["front"]:
+                    n, left = found[0][0], said[:found[0].start()] + "|" + said[found[0].end():]
+                    gone |= {a for a in beside if not re.search(apps[a], left, re.I)}
+            out.append(n)
+        return [n for n, app in zip(out, alone) if app not in gone]
+
     def in_title(self, text, apps, rows):
         """The chats that are called just what he said, before anything is taken out of it: "the T3 Code Update thread" is "T3 Code Update" and not "Update", and "the Thread Safety thread" is not "Safety".
         Where he says the place as well, as in "the T3 Code Update thread in T3 Code", the app's name in front of it belongs to the title, so all of those words in one will do too.
@@ -1815,6 +1840,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         names = [n for n in (to if isinstance(to, list) else [to]) if n]
         if not names:
             raise pc.Trouble("which agent do you mean?")
+        names = self.together(names, step.get("text") or "")
         if act == "changed":
             return self.changed(self.find(names[0], newest=True), step.get("folder") or "")
         if act == "read":
