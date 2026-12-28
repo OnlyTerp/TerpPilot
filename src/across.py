@@ -41,6 +41,8 @@ PLAIN = set("this that these those with from into onto then them they have what 
 NOTE_APP = re.compile(r"\b(?:obsidian|onenote|notion|evernote|notepad(?:\+\+| plus plus)?)(?![\w+])")
 NOTES = re.compile(r"\b(?:notes?|notepad)\b")
 NOTE_AT = re.compile(r"\b(?:use|using|from|in|into|to|on|with|against|compare|check|and|versus|vs) (?:the |my |our |that |this )?$")
+# A reminder, also when its time is still open: "tomorrow at nine" just after midnight. But "remind me what my OneNote notes say" wants them read.
+REMINDED = re.compile(r"\b(?:remind me|a reminder)(?: (?:please|also|again))?(?: (?:at|in|on|for|by|before|after|every|each|this|next|later|today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b(?:(?! (?:what|which|who\w*|where|when|how|why|if|whether|to)\b).)*)? to (?!whom?\b)")
 # "Don't look at or use my notes" binds both verbs to the same object.
 # A change of subject ("don't send it and use my notes") ends that scope.
 _NOTE_VERB = (r"(?:use|using|read(?:ing)?|check(?:ing)?|consult(?:ing)?|include|including|look(?:ing)?|"
@@ -163,9 +165,10 @@ def note_apps(goal):
              re.match(r"(?:['’]s)? (?:\w+ ){0,2}notes?\b", text[m.end():m.end() + 80])]
     if not names or not (NOTES.search(text) or set(names).intersection(NAMED.findall(text))):
         return ()
-    timed = reflex.pointed(goal, reflex.plain(goal))
-    if (when.asked(timed) or reflex.clock(timed)) and len(reflex.sentences(goal)) == 1:
-        return ()       # "remind me to check my OneNote notes" names the reminder, not a window to read now
+    if len(reflex.sentences(goal)) == 1:       # "remind me to check my OneNote notes" names the reminder, not a window to read now
+        timed, to = reflex.pointed(goal, reflex.plain(goal)), REMINDED.search(text)
+        if when.asked(timed) or reflex.clock(timed) or to and all(text.find(name) >= to.end() for name in names):
+            return ()
     apps = dict.fromkeys(name.replace(" plus plus", "++") + ".exe" for name in names)
     omitted = omitted_notes(text)
     if "" in omitted or omitted and len(apps) > 2:

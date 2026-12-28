@@ -1,5 +1,6 @@
 """A local request can cross many turns. No real app, speaker, model, network or account."""
 from here import LAB, ROOT, SCRATCH
+import datetime
 import json
 import queue
 import sys
@@ -231,17 +232,41 @@ class NoteSources(unittest.TestCase):
                 self.assertFalse(w.did or p.chess_question)
                 d.at.assert_not_called()
 
+    @staticmethod
+    def hour(h):
+        """The clock that reminders are read against. The test must say the same at any time of day."""
+        return patch("when.time", Fake(time=lambda: datetime.datetime(2026, 12, 21, h, 30).timestamp()))
+
     def test_reminder_label_does_not_read_notes(self):
         for text in ("Remind me tomorrow at nine to check my notes in OneNote", "Remind me in ten minutes to check my Obsidian notes"):
             for kind in ("missing", "active"):
                 w, p, d, reads = self.rig(kind)
                 p.host.quick = lambda *a: None
                 p.services["timer"] = Mock(return_value="Okay")
-                got = p.run(text, w, pilot.LOCAL_TURNS, d)
+                with self.hour(12):
+                    got = p.run(text, w, pilot.LOCAL_TURNS, d)
                 self.assertEqual(got["status"], "done", got)
                 p.services["timer"].assert_called_once()
                 self.assertTrue(text.endswith(p.services["timer"].call_args.args[0]["for"]))
                 self.assertFalse(reads or p.brain.prompts)
+
+    def test_reminder_whose_time_is_open_does_not_ask_for_a_note(self):
+        import across
+        # Just after midnight "tomorrow" may be today, so the planner has to ask. It used to be asked which note to read.
+        w, p, d, _ = self.rig("missing")
+        p.host.quick = lambda *a: None
+        with self.hour(2):
+            got = p.run("Remind me tomorrow at nine to check my notes in OneNote", w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((got["status"], got["say"]), ("ask", "What else?"))
+        for h in (2, 12):
+            with self.hour(h):
+                for text in ("Remind me to check my OneNote notes", "Please remind me tomorrow at nine to read my notes in Obsidian", "Set a reminder for tomorrow at three to use my Obsidian notes",
+                             "Can you remind me on Friday to add milk to my OneNote notes?", "Remind me later today to compare my Obsidian notes with the plan"):
+                    self.assertEqual(across.note_apps(text), (), (h, text))
+                for text in ("Remind me what to buy, use my OneNote notes", "Remind me what my OneNote notes say, read them", "Remind me in short what to do from my Obsidian notes, read them",
+                             "Read my OneNote notes and remind me to call whoever is in there", "Use my Obsidian notes to answer this", "Remind me to call Mum. Read my OneNote notes.",
+                             "Remind me how to use my Obsidian notes, read them", "Remind me, from my OneNote notes, who to call. Look up the name."):
+                    self.assertTrue(across.note_apps(text), (h, text))
 
     def test_note_request_after_a_reminder_still_needs_its_source(self):
         import across
