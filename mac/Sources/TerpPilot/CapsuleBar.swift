@@ -182,7 +182,7 @@ struct Clock: View {
 /// The window that holds the bar. It never takes the keyboard away from what you are doing, except while you type into it.
 @MainActor final class CapsulePanel: NSPanel {
     private let terp: Assistant
-    private var pill = CGRect.zero, watch: [Any] = []
+    private var pill = CGRect.zero, watch: [Any] = [], spaceWatch: [Any] = []
     private static let stage = CGSize(width: 520, height: 460)
     /// Around the bar inside the stage, for its shadow.
     static let rim = CGSize(width: 50, height: 26)
@@ -192,7 +192,8 @@ struct Clock: View {
     init(_ terp: Assistant) {
         self.terp = terp
         super.init(contentRect: CGRect(origin: .zero, size: Self.stage), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        level = .statusBar; isOpaque = false; backgroundColor = .clear; hasShadow = false; isReleasedWhenClosed = false; hidesOnDeactivate = false; becomesKeyOnlyIfNeeded = false
+        // Float above full-screen menu-bar chrome (layer 26), matching Overlay.
+        level = NSWindow.Level(NSWindow.Level.popUpMenu.rawValue + 1); isOpaque = false; backgroundColor = .clear; hasShadow = false; isReleasedWhenClosed = false; hidesOnDeactivate = false; becomesKeyOnlyIfNeeded = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         ignoresMouseEvents = true
         let host = NSHostingView(rootView: CapsuleBar(terp: terp) { [weak self] rect in
@@ -203,7 +204,23 @@ struct Clock: View {
         contentView = host
         // Another display, or one less: the bar must not stay where no screen is.
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.place() } }
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            spaceWatch.append(ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resurfaceIfWanted() }
+            })
+        }
         observe()
+    }
+    deinit {
+        let ws = NSWorkspace.shared.notificationCenter
+        spaceWatch.forEach(ws.removeObserver)
+    }
+    private func resurfaceIfWanted() {
+        guard wanted else { return }
+        place()
+        orderFrontRegardless()
+        feel()
     }
     /// The stage is larger than the bar, so it only takes the mouse where the bar is. Only looked at while the bar is there.
     private func follow(_ on: Bool) {
@@ -299,6 +316,8 @@ struct Clock: View {
             if !isVisible {
                 place()
                 alphaValue = 0; orderFrontRegardless()
+            } else {
+                orderFrontRegardless()
             }
             if alphaValue < 1 || !isVisible { NSAnimationContext.runAnimationGroup { $0.duration = 0.18; animator().alphaValue = 1 } }
             if terp.typing { makeKeyAndOrderFront(nil); feel() } else { if isKeyWindow { makeFirstResponder(nil); orderOut(nil); orderFrontRegardless() }; feel() }

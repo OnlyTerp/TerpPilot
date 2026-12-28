@@ -65,6 +65,16 @@ struct TerpPilotApp: App {
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ n: Notification) { terp?.quit(); terp?.shutGate(); MacServices.endCommands() }          // nothing that Terp started stays behind
+    /// Drop to `.accessory` while another app is active so macOS allows the floating bar
+    /// (`.fullScreenAuxiliary`) to appear over full-screen Spaces even while the main window stays open.
+    func applicationDidResignActive(_ n: Notification) {
+        if window != nil { NSApp.setActivationPolicy(.accessory) }
+    }
+    func windowDidBecomeKey(_ n: Notification) {
+        if (n.object as? NSWindow) === window, NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
+    }
     func open(_ page: String) {
         nav.at = Nav.Place(rawValue: page) ?? .home
         if window == nil {
@@ -72,7 +82,7 @@ struct TerpPilotApp: App {
             w.delegate = self; w.setFrameAutosaveName("main"); window = w
         }
         NSApp.setActivationPolicy(.regular)
-        window?.makeKeyAndOrderFront(nil); NSApp.activate()
+        window?.makeKeyAndOrderFront(nil); window?.orderFrontRegardless(); NSApp.activate()
     }
     func windowWillClose(_ n: Notification) { terp?.cancelSetup(); window?.contentView = nil; window = nil; NSApp.setActivationPolicy(.accessory) }       // it lives on in the menu bar, and nothing in the closed window goes on moving
 
