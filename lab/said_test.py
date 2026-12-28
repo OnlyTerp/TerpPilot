@@ -90,7 +90,7 @@ def quotes(paths):
         head = ""
         for n, line in enumerate(whole.splitlines(), 1):
             head = line if line.startswith("#") else head
-            if p.name == "CHANGELOG.md" and re.match(r"### (?:Fixed|Known gaps|Thanks)", head): continue          # tells what went wrong, in the words it went wrong with
+            if p.name == "CHANGELOG.md" and re.match(r"### (?:Fixed|.+ fixes$|Known gaps|Thanks)", head): continue          # tells what went wrong, in the words it went wrong with
             if "CODING.md" in line: continue        # these too are for those add-ons
             if p.name == "GALLERY.md" and re.fullmatch(CODERS, head): continue          # and so are these
             for m in re.finditer(r'["\u201c]([^"\u201c\u201d]+)["\u201d]', line):
