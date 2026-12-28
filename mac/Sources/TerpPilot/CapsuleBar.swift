@@ -51,7 +51,8 @@ struct CapsuleBar: View {
     }
 
     private var pill: some View {
-        VStack(spacing: 0) {
+        let radius: CGFloat = tiny ? 22 : 28
+        return VStack(spacing: 0) {
             if near && !asking && !top { tools.padding(.top, 9).transition(still ? .opacity : .opacity.combined(with: .move(edge: .bottom))) }
             row
             if asking { question.transition(.opacity) }
@@ -59,9 +60,10 @@ struct CapsuleBar: View {
         }
         .frame(maxWidth: tiny ? 60 : 420)
         .fixedSize(horizontal: !asking && !terp.typing, vertical: true)
-        .background(Look.solid.opacity(0.8), in: .rect(cornerRadius: tiny ? 22 : 28))
-        .modifier(Pane(radius: tiny ? 22 : 28))
-        .overlay(RoundedRectangle(cornerRadius: tiny ? 22 : 28).strokeBorder(asking ? Look.amber : Look.hair, lineWidth: asking ? 1.5 : 1))
+        .clipShape(.rect(cornerRadius: radius))
+        .background(Look.solid.opacity(0.8), in: .rect(cornerRadius: radius))
+        .modifier(Pane(radius: radius))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(asking ? Look.amber : Look.hair, lineWidth: asking ? 1.5 : 1))
         .shadow(color: .black.opacity(0.35), radius: 18, y: 9)
         .animation(Look.ease, value: tiny).animation(Look.ease, value: asking).animation(Look.ease, value: terp.typing).animation(Look.ease, value: terp.phase).animation(Look.ease, value: words)
         .accessibilityElement(children: .contain).accessibilityLabel("TerpPilot")
@@ -70,8 +72,10 @@ struct CapsuleBar: View {
     }
 
     private var row: some View {
-        HStack(spacing: 12) {
+        let multiline = !tiny && !box && (words.count > 44 || words.contains("\n") || !terp.sub.isEmpty || terp.failed)
+        return HStack(alignment: multiline ? .top : .center, spacing: 12) {
             Mark(mood: terp.mood, levels: terp.levels, speaking: terp.speaking)
+                .padding(.top, multiline ? 2 : 0)
             if !tiny {
                 if box {
                     VStack(alignment: .leading, spacing: 1) {
@@ -81,14 +85,23 @@ struct CapsuleBar: View {
                         if let hint = terp.draftHint { Text(hint).font(.system(size: 13)).foregroundStyle(Look.dim).lineLimit(2) }
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(words).font(.system(size: 15, weight: terp.yours || terp.busy ? .medium : .regular)).lineLimit(near ? 6 : terp.sub.isEmpty ? 2 : 1).truncationMode(terp.yours || !terp.streamed.isEmpty ? .head : .tail)
-                            .foregroundStyle(terp.line.isEmpty ? Look.dim : Look.ink).fixedSize(horizontal: false, vertical: true)
-                        if !terp.sub.isEmpty { Text(terp.sub).font(.system(size: 13)).foregroundStyle(Look.dim).lineLimit(near ? 3 : 1) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(words).font(.system(size: 15, weight: terp.yours || terp.busy ? .medium : .regular))
+                            .lineLimit(terp.failed ? 3 : (near ? 3 : terp.sub.isEmpty ? 2 : 1))
+                            .truncationMode(terp.yours || !terp.streamed.isEmpty ? .head : .tail)
+                            .foregroundStyle(terp.line.isEmpty ? Look.dim : Look.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !terp.sub.isEmpty {
+                            Text(terp.sub).font(.system(size: 13)).foregroundStyle(Look.dim)
+                                .lineLimit(near ? 2 : 1)
+                                .truncationMode(.tail)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .clipped()
                     .accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)
                     Spacer(minLength: 0)
-                    if terp.phase == .working { Clock(since: terp.since) } else if !terp.took.isEmpty && !asking { Text(terp.took).modifier(Small()) }
+                    if terp.phase == .working { Clock(since: terp.since).padding(.top, multiline ? 4 : 0) } else if !terp.took.isEmpty && !asking { Text(terp.took).modifier(Small()).padding(.top, multiline ? 4 : 0) }
                 }
                 if terp.undoable && !terp.busy && !terp.typing { Button("Undo") { terp.undo() }.buttonStyle(Pill()).transition(.opacity) }
                 if terp.phase == .working || terp.speaking && !asking || terp.overlay.readout != nil && !terp.typing && !asking { Button("Stop") { terp.stop() }.buttonStyle(Pill()) }
@@ -96,6 +109,7 @@ struct CapsuleBar: View {
                 else if !terp.open && !asking && !calm && terp.phase != .opening { Button("Talk") { terp.call() }.buttonStyle(Pill(kind: .main)) }
             }
         }
+        .padding(.vertical, tiny ? 9 : 11)
         .padding(.leading, 16).padding(.trailing, tiny ? 16 : terp.phase == .working || terp.speaking || terp.typing || terp.undoable || !terp.open && !calm ? 10 : 20)
         .frame(minHeight: tiny ? 44 : 56)
     }
