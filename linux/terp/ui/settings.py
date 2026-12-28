@@ -179,7 +179,7 @@ class Field:
 
 class Window:
     def __init__(self, host):
-        self.host, self.page, self.turn, self.field, self.step, self.places = host, "", 0, None, 0, {}
+        self.host, self.page, self.turn, self.field, self.step, self.places, self.thin = host, "", 0, None, 0, {}, False
         G = look.Gtk
         w = self.win = G.Window(title="TerpPilot")
         classes(w, "terp", "page")
@@ -194,7 +194,9 @@ class Window:
         self.side = classes(vbox(space=2), "side")
         self.side.set_size_request(u(190), -1)
         self.mark = look.Mark(22)
-        self.side.pack_start(edge(hbox(self.mark.w, label("TerpPilot", "brand"), space=9), 6, 16, 8), False, False, 0)
+        brand = label("TerpPilot", "brand")
+        self.names = [brand]                        # what goes when there is little room, and leaves the pictures
+        self.side.pack_start(edge(hbox(self.mark.w, brand, space=9), 6, 16, 8), False, False, 0)
         for p in PAGES:
             if p is None:
                 self.side.pack_start(edge(classes(G.Box(), "split"), 8, 8, 0, 0), False, False, 0)
@@ -203,6 +205,7 @@ class Window:
             b = G.Button()
             b.pic = icon(pic, 16)
             t = label(title)
+            self.names.append(t)
             b.add(hbox(b.pic, t, space=10))
             classes(b, "place")
             b.connect("clicked", lambda _w, i=id_: self.open(i))
@@ -212,20 +215,30 @@ class Window:
         self.hint = vbox(space=7)
         self.side.pack_end(edge(self.hint, 0, 6, 8), False, False, 0)
         self.scroll = G.ScrolledWindow(hscrollbar_policy=G.PolicyType.EXTERNAL, overlay_scrolling=False)
-        self.scroll.set_min_content_width(u(500))
+        self.scroll.set_min_content_width(u(270))   # no more than that: a tiling desktop cuts off what does not fit
         self.scroll.set_min_content_height(u(360))
-        self.scroll.connect("size-allocate", lambda *_: look.GLib.idle_add(self._middle))
+        self.scroll.connect("size-allocate", lambda *_: look.GLib.idle_add(self._fit))
         self.all = G.Box()
         self.all.pack_start(self.side, False, False, 0)
         self.all.pack_start(self.scroll, True, True, 0)
         w.add(self.all)
         self.all.show_all()
 
-    def _middle(self):
-        """The page stays readable in a wide window."""
-        port = self.scroll.get_child()
-        if port and self.page != "welcome":
-            side = max(u(40), (self.scroll.get_allocated_width() - u(680)) // 2)
+    def _fit(self):
+        """The page stays readable in a wide window, and whole in a narrow one."""
+        thin = 1 < self.all.get_allocated_width() < u(690)
+        if thin != self.thin:
+            self.thin = thin
+            for w in (*self.names, self.hint):
+                w.set_visible(not thin)
+            self.side.set_size_request(-1 if thin else u(190), -1)
+            for id_, title, _ in filter(None, PAGES):
+                self.places[id_].set_tooltip_text(title if thin else None)
+        port, wide = self.scroll.get_child(), self.scroll.get_allocated_width()
+        if port and self.page == "welcome":
+            port.get_child().set_size_request(max(u(200), min(u(560), wide - u(60))), -1)
+        elif port:
+            side = max(u(16 if thin else 40), (wide - u(680)) // 2)
             if port.get_child().get_margin_start() != side:
                 port.get_child().set_margin_start(side)
                 port.get_child().set_margin_end(side)
@@ -284,6 +297,7 @@ class Window:
         self.hint.get_children()[0].set_halign(look.Gtk.Align.START)
         self.hint.pack_start(label("Tap to talk, or hold it while you speak.", "about", wrap=True, chars=20), False, False, 0)
         self.hint.show_all()
+        self.hint.set_visible(not self.thin)
         self.side.set_visible(self.page != "welcome")
         at = self.scroll.get_vadjustment().get_value() if again else 0
         old = self.scroll.get_child()
@@ -301,7 +315,7 @@ class Window:
             self.talk_box.grab_focus()
         elif not again:
             self.places[self.page].grab_focus()
-        self._middle()
+        self._fit()
         self.scroll.get_vadjustment().set_value(0)
         if at:
             look.GLib.timeout_add(30, lambda: self.scroll.get_vadjustment().set_value(at))
@@ -311,9 +325,7 @@ class Window:
         b = vbox()
         t = named(label(title, "title"), title, role=look.role("HEADING"))
         b.pack_start(edge(hbox(t, *right, grow=t), 0, 22), False, False, 0)
-        edge(b, 14, 40, 40, 40)
-        b.set_size_request(min(u(600), 1000), -1)
-        return b
+        return edge(b, 14, 40, 40, 40)
 
     def _later(self, what: str, into, make) -> None:
         """Looks something up, and puts what comes of it into this box, if the page is still there."""
@@ -1106,5 +1118,4 @@ class Window:
         gap = G.Box()
         foot = hbox(button("Back", lambda: move(-1), "tall"), gap, self.next, grow=gap) if s else hbox(self.next, halign=G.Align.CENTER)
         b = vbox(*parts, edge(foot, 10), space=22, valign=G.Align.CENTER, halign=G.Align.CENTER)
-        b.set_size_request(u(560), -1)
         return edge(b, 4, 30, 30, 30)

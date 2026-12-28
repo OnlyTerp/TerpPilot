@@ -232,6 +232,33 @@ def test_from_many_threads_and_all_pages(tmp_path):
     """, tmp_path)
 
 
+def test_nothing_is_cut_off_in_half_a_screen(tmp_path):
+    """Hyprland and sway give a window the width that is left, whatever it asks for. More than that is outside."""
+    run("""
+        DATA.update(history=[dict(at=time.time(), goal="open the calculator", say="Done.", status="done", ms=5, used_model=False, steps=["a"])],
+                    routines=[dict(name="x", goals=["a", "b"])], notes=["n"], private=["Slack"], health=[dict(name="Mic", ok=False, needed=True, about="", fix="Plug one in")], brains=[dict(id="claude", signed=False)])
+        def look_(wide, page):
+            box = []
+            def go():
+                w = ui._window
+                names = [b.get_child().get_children()[1].get_visible() for b in w.places.values()]
+                tips = [b.get_tooltip_text() for b in w.places.values()]
+                box.append((w.win.get_size()[0], w.scroll.get_child().get_child().get_preferred_width()[0], w.scroll.get_allocated_width(), names, tips, w.hint.get_visible()))
+            ui._soon(go); later()
+            return box[0]
+        ui.open_settings("home"); later(.1)
+        for wide in (900, 620, 480, 900):
+            ui._soon(lambda: ui._window.win.resize(wide, 660)); later(.2)
+            for p in "home brain voice screen private history routines memory health about welcome".split():
+                ui.open_settings(p); later(.15)
+                got, needs, has, names, tips, hint = look_(wide, p)
+                assert got == wide and needs <= has, (wide, p, got, needs, has)
+                if p != "welcome":
+                    thin = wide < 690
+                    assert set(names) == {not thin} and hint is not thin and all(tips) is thin, (wide, p, names, tips, hint)
+    """, tmp_path)
+
+
 def test_sound_check_button(tmp_path):
     run("""
         from terp.ui import look
