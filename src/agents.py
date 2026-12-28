@@ -646,7 +646,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         if body and (parts := list(re.finditer(rf"(?<!\w){body}(?!\w)", said, re.I))):
             said = said[:parts[-1].start()] + "|" + said[parts[-1].end():]
         apps = {a: rf"(?<!\w)(?:{how})(?!\w)" for a, how in CALLED.items() if a != "tern"}        # what goes to Tern is compared with his words already
-        an_app, out, left = f"(?:{'|'.join(apps.values())})", [], said
+        an_app, gap, out, left = f"(?:{'|'.join(apps.values())})", r"[^\w|,;]+", [], said
         alone = [next((a for a, how in apps.items() if re.fullmatch(how, " ".join(w for w in spelled(n) if w not in FILLER))), "") for n in names]
         for n, app in zip(names, alone):
             words = spelled(n, True)
@@ -656,7 +656,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             has = {a for a, how in apps.items() if re.search(how, " ".join(words))}
             if front < back and not app and not any(rule.fullmatch(self.without(" ".join(spelled(n)))) for rule in (THIS, OTHER, THAT, STANDS)):
                 for core in filter(None, (words, words[front:], words[:back], words[front:back], rest if has else ())):           # "New one" and "My app" can be names as they are
-                    found = list(re.finditer(rf"(?P<front>(?:{an_app} )*)(?<!\w){r'[^\w|,;]+'.join(map(re.escape, core))}(?![\w+#])(?: {CHAT})?(?: (?:in|on|of|from|inside) (?:the |my )?{an_app}(?: (?:app|desktop|window))*)?", said, re.I))
+                    found = list(re.finditer(rf"(?P<front>(?:{an_app} )*)(?<!\w){gap.join(map(re.escape, core))}(?![\w+#])(?: {CHAT})?(?: (?:in|on|of|from|inside) (?:the |my )?{an_app}(?: (?:app|desktop|window))*)?", said, re.I))
                     beside = {a for a, how in apps.items() if len(found) == 1 and re.search(how, found[0][0], re.I)}
                     if beside & {*alone, *has} or beside and found[0]["front"]:
                         n = found[0][0]
