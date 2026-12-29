@@ -68,6 +68,9 @@ class FakeACP:
                     update(self.chunk("1"))
                     update(self.chunk("unframed", "user_message_chunk"))
                     update(self.chunk("answer"))
+                if self.mode == "replay-question":
+                    update(self.chunk(PROMPT, "user_message_chunk"))
+                    update(self.chunk("Which file should I change?"))
             acp_id = FOREIGN if self.mode == "wrong-origin" else self.session
             return {"_meta": {"hermes": {"sessionProvenance": {"acpSessionId": acp_id}}}}
         t.assertEqual(method, "session/prompt")
@@ -77,6 +80,13 @@ class FakeACP:
         self.deliver = update
         if self.mode == "lost":
             raise ConnectError("connection lost")
+        if self.mode == "recorded401":
+            # Accept052, real Hermes 1.1.2, guest3 2026-12-29 08:33:
+            # provider HTTP 401 -> ACP error -> this public transport error.
+            raise ConnectError("Hermes could not complete the request. Check the session in Hermes.")
+        if self.mode == "question":
+            update(self.chunk("Which file should I change?"))
+            return {"stopReason": "end_turn"}
         update(self.chunk(THOUGHT, "agent_thought_chunk"))
         if self.mode == "quiet":
             self.started.set()
@@ -272,6 +282,46 @@ class Sessions(unittest.TestCase):
         self.assertTrue(self.app.busy(row))
         self.assertTrue(self.app.cancel(row))
         self.assertEqual(current.notifications, [("session/cancel", {"sessionId": row["id"]})])
+
+    def test_terminal_failure_is_not_a_question_and_next_request_can_run(self):
+        from agents import Agents
+        for self.mode in ("recorded401", "partial", "lost"):
+            with self.subTest(mode=self.mode):
+                row = self.app.new(PROMPT, cwd=self.work)
+                self.assertFalse(Agents.pending_input(row), row)
+                with self.assertRaises(ConnectError):
+                    self.app.answer(row, row["receipt"])
+                before = len(self.prompts)
+                self.mode = "ok"
+                receipt = self.app.send(row, "new independent request")
+                self.assertEqual(len(self.prompts), before + 1)
+                self.assertTrue(self.app.answer(row, receipt)["done"])
+
+    def test_successful_question_stays_pending_without_answering_it(self):
+        from agents import Agents
+        self.mode = "question"
+        row = self.app.new(PROMPT, cwd=self.work)
+        self.assertTrue(Agents.pending_input(row), row)
+        with self.assertRaisesRegex(ConnectError, "waiting"):
+            self.app.send(row, "new independent request", require_ready=True)
+        self.assertEqual(len(self.prompts), 1)
+
+    def test_restart_recovers_question_before_direct_dispatch(self):
+        from agents import Agents
+        row = self.app.new(PROMPT, cwd=self.work)
+        self.app.close()
+        app = self.adapter()
+        self.mode = "replay-question"
+        restored = app.prepare_direct(app.list()[0])
+        self.assertTrue(Agents.pending_input(restored))
+        self.assertEqual(app.read(restored)[-1]["text"], "Which file should I change?")
+        self.assertEqual(len(self.prompts), 1)
+        with self.assertRaisesRegex(ConnectError, "waiting"):
+            app.send(restored, "new independent request", require_ready=True)
+        self.assertEqual(len(self.prompts), 1)
+        other = app.new("new independent request", cwd=self.work)
+        self.assertNotEqual(row["id"], other["id"])
+        self.assertEqual(len(self.prompts), 2)
 
     def test_partial_or_lost_is_never_success_or_retried(self):
         for self.mode in ("partial", "lost"):
