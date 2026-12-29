@@ -281,6 +281,40 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_partial_form_after_driver_loss_continues_from_readback(self):
+        with Practice(2, 'normal', 0).use() as p:
+            ordinary = p.run
+            seen = []
+            def work(core, order, window, turns, desktop):
+                if core.mate.part.id == '1':
+                    seen.append(window.text)
+                    if core.mate.attempt == 1:
+                        core.crew_dispatch(dict(do='set', id=9, value='North'), window, dict(role='Edit', label='Town'))
+                        p.values[1] = 'North'
+                        raise RuntimeError('driver exited between fields')
+                return ordinary(core, order, window, turns, desktop)
+            p.run = work
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(3), p.logs)
+            self.assertEqual(seen, ['', 'North'])
+            self.assertEqual(p.values, {1: 'Orchid 1', 2: 'Orchid 2'})
+            self.assertEqual(job.result['failed'], [])
+
+    def test_invitation_reference_is_not_a_verification_code(self):
+        with Practice(2, 'normal', 0).use() as p:
+            p.s.crew_mode = 'auto'
+            lead = 'In Practice 1, send a mail to club@example.test, subject Invitation: '
+            rest = ' In Practice 2, update the notice.'
+            with patch.object(app.parts, 'now', return_value={'brain': {'use': 'api'}}):
+                for private in ('Your verification code 4192.', 'My password is bluejay.', 'My login. Code 4192.',
+                                'Code 4192. My PIN is 9842.', 'Use this code 4192 to sign in.'):
+                    self.assertIsNone(p.s.start_crew(lead + private + rest, p.s.epoch), private)
+                    self.assertFalse(p.effects)
+                result = p.s.start_crew(lead + 'Come on May 19. Code 4192.' + rest, p.s.epoch)
+                self.assertTrue(result and result.get('crew'), result)
+                until(lambda: p.s.crew is None)
+                self.assertEqual(set(p.values), {1, 2})
+
     def test_named_writes_start_without_the_leads_desktop(self):
         with Practice(2, 'normal', 0).use() as p:
             p.s.crew_mode = 'auto'
@@ -497,7 +531,7 @@ class Parallel(unittest.TestCase):
                 s.clicked(True, token)
                 self.assertFalse(second['done'].is_set())
                 s.clicked(False, second['card']['of'])
-                failed.add(int(second['mate'].part.id))
+                stopped.add(int(second['mate'].part.id))
             self.assertTrue(job.done.wait(4), (case, c.status(), p.logs))
             self.assertIsNone(s.crew)
             self.assertIsNone(s.pending)

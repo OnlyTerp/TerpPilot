@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace as Box
 from unittest.mock import patch
 
-from crew_test import Practice, app, crew, crewmind
+from crew_test import Practice, app, crew, crewmind, until
 import course
 import habits
 import meter
@@ -84,6 +84,25 @@ def resume(p, said='Go on with it'):
 
 
 class Recovery(unittest.TestCase):
+    def test_no_leaves_dependents_alone_even_when_another_part_resumes(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), 4, 'cards') as p:
+            p.plan.parts[1].needs = ['1']
+            p.private.add(3)
+            job = p.c.start(p.goal, p.plan)
+            card = until(lambda: p.s.pending)
+            p.s.clicked(False, card['card']['of'])
+            self.assertTrue(job.done.wait(3), p.logs)
+            self.assertEqual(job.result.get('declined'), ['Practice 1', 'Practice 2'])
+            self.assertEqual(job.result['failed'], ['Practice 3'])
+            self.assertEqual(job.speech.count('Left alone, as you said'), 1)
+            self.assertEqual(set(p.values), {4})
+            p.private.clear()
+            p.case = 'normal'
+            again = resume(p)
+            self.assertTrue(again.done.wait(3), p.logs)
+            self.assertEqual(set(p.values), {3, 4})
+            self.assertFalse(p.h.unfinished())
+
     def test_twenty_process_losses(self):
         cuts = random.Random(371).sample(range(31), 20)
         for cut in cuts:

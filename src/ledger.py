@@ -364,6 +364,7 @@ class CrewRecord:
                 plan = job.plan
                 provisional = job.provisional
                 claims = {k: r["claim"] for k, r in job.claims.items() if job.rows[k].state == "done"}
+                declined = set(job.declined)
                 trail = {k: self.trail.get(k, []) + [{a: v for a, v in row.items() if a != "hwnd"} for row in rows]
                          for k, rows in job.ledger.items()
                          if rows or k in self.trail}
@@ -387,6 +388,9 @@ class CrewRecord:
                         detail = privacy.scrub(part.words or part.order)
                     steps.append(f"{title}: {short(detail, 160)}")
                     state.append("done")
+                elif part.id in declined:
+                    steps.append(title)
+                    state.append("skipped")
                 else:
                     steps.append(title)
                     left.append(title)

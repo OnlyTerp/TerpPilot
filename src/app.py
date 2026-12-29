@@ -4859,6 +4859,8 @@ class Session:
             if pending := p.pop("guest_hold", None):
                 pending(bool(yes))
             mate = p.get("mate")
+            if mate and not yes and how in ("click", "typed", "voice") and not p.get("overtaken"):
+                mate.declined = True
             with sent.BOOK.for_mate(mate.request, p["core"], mate.desktop) if p.get("core") else contextlib.nullcontext():
                 self.log("answer", yes=bool(yes), how=how, asked=p.get("n"), ms=round(1000 * (self.answered - p["shown"])))
             p["done"].set()
@@ -5464,9 +5466,11 @@ class Session:
         """Only a complete request from him here. No phone, guest, routine, partial speech or wake callback."""
         if (self.crew or self.crew_mode not in ("auto", "ask") or self.dictation.on
                 or epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
-                or self.gone or native.locked() is not False or privacy.secret(goal) or sent.BOOK.here()):
+                or self.gone or native.locked() is not False or sent.BOOK.here()):
             return
-        from crew import Crew
+        from crew import Crew, private_request
+        if private_request(goal):
+            return  # leave the request with the ordinary Pilot, not a second conversation
         crew = Crew(self)
         if entered is not None:
             crew.entered = entered

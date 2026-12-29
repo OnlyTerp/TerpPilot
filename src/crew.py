@@ -77,6 +77,7 @@ class Mate:
     member: object = None
     readings: list = field(default_factory=list)
     resting: bool = False
+    declined: bool = False
 
     def interrupted(self):
         return self.member is not None and self.member.interrupted
@@ -216,6 +217,21 @@ class View(desktop.Desktop):
 
     def describe(self, window=None):
         return 'Open windows: only the assigned window [1].'
+
+
+def private_request(goal):
+    """A log mask is not by itself proof of a credential in dictated event copy."""
+    if not privacy.secret(goal):
+        return False
+    if (privacy.sure(goal) != goal or privacy.BOX.search(goal)
+            or re.search(r'\b(?:auth\w*|access|log[ -]?in|sign[ -]?in|security|verify|verification|'
+                         r'one[ -]?time|pass\w*|reset|account|recovery|secret|private|unlock|2fa|mfa)\b', goal, re.I)):
+        return True
+    # Only an unqualified reference in the body of the invitation itself.
+    # Test the entire remainder again: one public code cannot excuse a second value.
+    text = re.sub(r'(\bsubject\s+[^:;]{0,60}\binvitation\b[^:;]{0,40}:\s+[^;]{0,240}?[.!?]\s+)'
+                  r'code \d{4,8}(?=[.!?](?:[\'"”]|\\n|\s|$))', r'\1reference', goal, count=1, flags=re.I)
+    return privacy.secret(text)
 
 
 def owner_words(goal, clause):
@@ -372,7 +388,7 @@ class Job:
         self.incomplete = False
         self.first, self.joined = None, 0
         self.model = self.checking = self.waited = self.front = 0
-        self.unproven, self.actions = {}, {}
+        self.unproven, self.actions, self.declined = {}, {}, {}
         self.retiring, self.launch = [], []
         self.done, self.off, self.wake = threading.Event(), threading.Event(), threading.Event()
         self.look = crewlook.Look(crew.s.push, private=self.private, ours=lambda: crew.s.crew_windows)
@@ -391,11 +407,19 @@ class Job:
         self.record = ledger.CrewRecord(self, crew.previous or crew.planning)
         self.checkpointing = set()
         self.earlier = crew.previous['checked'] if crew.previous else {}
+        if crew.previous:
+            for part, state in zip(plan.parts, crew.previous['state']):
+                if state == 'skipped':
+                    self.decline(part.id)
         for key, value in self.earlier.items():
             self.rows[key].state, self.rows[key].says = 'done', 'Checked earlier'
             self.claims[key] = dict(claim=value)
         self.owner.past.begin()
         self.number = self.owner.past.job
+
+    def decline(self, key):
+        self.declined[key] = dict(evidence=dict(declined=True))
+        self.rows[key].state, self.rows[key].says = 'stopped', 'Left alone, as you said'
 
     def private(self, hwnd):
         # Only while the same hand owns this exact window. Look checks again after capture.
@@ -574,7 +598,9 @@ class Job:
                 # a computed table or a copied result still requires verified data.
                 needs = ['done' if k in self.unproven and crewmind.order_only(by_id[k], part)
                          else self.rows[k].state for k in part.needs]
-                if any(state in FINAL and state != 'done' for state in needs):
+                if any(k in self.declined for k in part.needs):
+                    self.decline(part.id)
+                elif any(state in FINAL and state != 'done' for state in needs):
                     row.state, row.says = 'blocked', 'Missing earlier result'
                 elif (all(state == 'done' for state in needs) and not self.checkpointing.intersection(part.needs)
                       and len(self.running) < self.width and not self.holds and not self.gone()):
@@ -606,7 +632,7 @@ class Job:
                 self.wake.wait(.05)
             if not self.gone():
                 start = time.monotonic()
-                self.speech, self.result = crewmind.join(self.plan, self.claims | self.unproven, earlier=self.earlier)
+                self.speech, self.result = crewmind.join(self.plan, self.claims | self.unproven | self.declined, earlier=self.earlier)
                 self.joined = time.monotonic() - start
                 if self.incomplete:
                     self.result['failed'].append('Finish the plan')
@@ -704,7 +730,8 @@ class Crew:
                 names = [w for w in windows if w['title'] and w['title'].casefold() in goal.casefold()]
                 for slot in range(min(width, count or max(2, len(names), len(self.pages)))):
                     with self.lock:
-                        if planner.off.is_set():
+                        if (planner.off.is_set() or self.cancelled() or self.s.dictation.on or self.s.gone
+                                or epoch != self.s.epoch or self.s.terppilot.gone()):
                             return
                         name = NAMES[slot]
                         mate = self.warm[slot] = Mate(name, name.lower(), None, None, slot=slot)
@@ -1060,7 +1087,7 @@ class Crew:
         core.mate, core.look, core.guest, core.been = mate, job.look, Boundary(), []
         core.owner_words = owner_words(job.goal, part.words)
         core.host = host.Host.for_mate(self.s.host, core, view)
-        core.gone = view.quit = lambda: (mate.off.is_set() or mate.core is not core or mate.interrupted()
+        core.gone = view.quit = lambda: (mate.off.is_set() or mate.declined or mate.core is not core or mate.interrupted()
                                         or job.gone() or native.locked() is not False)
         core.window = window
         with self.lock:
@@ -1160,6 +1187,15 @@ class Crew:
                     if key in job.interrupted and (original != before or before != window.text):
                         raise pilot.Stop('You changed this window. I left your work alone.')
                 instruction = order
+                if recovery and not any(e.get('maybe') for e in job.ledger[key]):
+                    # The lost hand may already have completed a plain typing job.
+                    # Otherwise start a new conversation with the live form, not its old actions.
+                    observed = dict(where=part.where, readback=before, read_back=True,
+                                    changed=original != before, readings=mate.readings)
+                    if crewmind.judge(part, None, observed) != 'ok':
+                        recovery = False
+                        instruction = ('The driver stopped before submitting. Inspect what is already there. '
+                                       'Complete only the missing fields and steps. Never append the same text again.\n' + order)
                 if not recovery:
                     core.check()
                     core.brain = mate.brain = mate.brain or self.planner(mate)
@@ -1343,7 +1379,10 @@ class Crew:
                         if row.state not in FINAL and (job.gone() or native.locked() is not False):
                             self.stop()
                         if row.state not in FINAL:
-                            if retry and mate.attempt == 1:
+                            if mate.declined:
+                                job.decline(key)
+                                job.checkpointing.add(key)
+                            elif retry and mate.attempt == 1:
                                 job.start(mate.part, 2)
                             elif claim and claim.get('unproven'):
                                 job.unproven[key] = claim
@@ -1356,7 +1395,7 @@ class Crew:
                             else:
                                 row.state, row.says = 'failed', 'Could not verify'
                 try:
-                    if claim:
+                    if claim or mate.declined:
                         job.record.write()
                 except (OSError, pc.Trouble) as error:
                     self.s.log('fault', error=type(error).__name__, crew=job.id)
@@ -1400,7 +1439,7 @@ class Crew:
                 return
             job.look.over(job.elapsed(), None, job.speech, result=job.table())
             status = ('unverified' if job.result['failed'] else 'unproven' if job.unproven
-                      else 'done' if len(job.claims) == len(job.rows) else 'unverified')
+                      else 'declined' if job.declined else 'done' if len(job.claims) == len(job.rows) else 'unverified')
             timing = job.timing()
             s.log('result', crew=job.id, status=status, say=job.speech, ms=job.elapsed(), timing=timing)
             if not s.active and not s.pending:
