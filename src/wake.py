@@ -17,7 +17,9 @@ import addressed
 import ears
 import likely
 import native
+import recall
 import tongue
+import turns
 import words
 from ears import FRAME, RATE
 
@@ -45,6 +47,13 @@ HEYISH = re.compile(r"(?i)\W*(?:hey|hay|hi|heh|h|a|at|and|hate|hail|hair|pay|8|1
 PLAIN = -4              # beyond any doubt
 NAMED = -14             # enough where the name itself is written down, only not the "Hey"
 UNLIKE = 2              # so much more it takes where the words that were written do not even sound like the address
+
+# In a call the model has the whole sentence, and the same question is asked of that. For small.en: how well the address has to fit, and by how much better than his own phrase or a friend's name.
+# In between he is asked: "For OMP?"
+CERTAIN, PERHAPS = (-9, 7, -13), (-11, 0, -14)
+ALIKE_WRITTEN = .65     # how far the written words may be from an address, by the letters, to be worth a look: that is every fourth sentence, and nineteen of twenty addresses
+NEAR = 200              # so much of the sound, four seconds, is looked at. All of it would take seven times as long
+SHORTEST = 1.35         # seconds that a request takes with the name in front of it. What the model finds behind a shorter one it makes up
 
 HISS = np.random.default_rng(1).normal(0, .001, 30 * RATE).astype(np.float32)
 
@@ -153,12 +162,16 @@ class Phrase:
         got = self.model.model.generate(taken, [self.start], beam_size=1, max_length=len(self.start) + max(14, 4 * len(self.phrase.split()) + 6))[0]
         return taken, self.tokens.decode(got.sequences_ids[0]).strip()
 
-    def fits(self, taken, said, wide):
-        """The app whose address fits the sound best, that address, and how well beside the words the model wrote."""
+    def compared(self, taken, said, wide):
+        """How well each address fits the sound beside the words the model wrote, those of the apps first; and how well by itself."""
         said, every = [" ".join(said.split()[:k]) for k in range(1, min(6, len(said.split())) + 1)], [*self.heads, *self.others]
         beside = [min(((float(sounds.near(likely.sound(x))[0]), n) for n, x in enumerate(said)), default=(1, -1)) for _, _, sounds in every]
         weight = self.weighs(taken, [head for _, head, _ in every] + said, wide)
-        leads = [weight[i] - (weight[len(every) + n] if said else 0.0) - UNLIKE * (far >= .6) for i, (far, n) in enumerate(beside)]
+        return [weight[i] - (weight[len(every) + n] if said else 0.0) - UNLIKE * (far >= .6) for i, (far, n) in enumerate(beside)], weight[:len(every)]
+
+    def fits(self, taken, said, wide):
+        """The app whose address fits the sound best, that address, and how well."""
+        leads, _ = self.compared(taken, said, wide)
         best = max(range(len(self.heads)), key=leads.__getitem__, default=-1)
         return (self.heads[best][0] if leads[best] > max(leads[len(self.heads)], max(leads[len(self.heads) + 1:]) - 1.5) else "", self.heads[best][1], leads[best]) if self.heads else ("", "", -99.0)         # or it is his own phrase, or a friend
 
@@ -175,6 +188,16 @@ class Phrase:
             return app
         self.again = self.lead > (MAYBE - 5 if HEYISH.match(said) else MAYBE)
         return ""
+
+    def called(self, taken, said):
+        """In a call: the app whose name the sentence begins with, though the model wrote something else, and is that certain? taken: what the model took in when it wrote it."""
+        leads, alone = self.compared(np.ascontiguousarray(np.array(taken)[:, :NEAR]) if self.slow else taken, said, 3000)
+        best = max(range(len(self.heads)), key=leads.__getitem__)
+        fits = leads[best], leads[best] - max(leads[len(self.heads):]), alone[best]
+        self.address, self.head, _ = self.heads[best]
+        self.lead = min(-.01, leads[best])
+        enough = [all(x > y for x, y in zip(fits, limits)) for limits in (CERTAIN, PERHAPS)]
+        return self.address if enough[1] else "", enough[0]
 
     def request(self, sound, first):
         """All of it, read behind the address that fitted the start, for when the model writes something else in its place. Nothing if that does not fit after all. first: its first seconds."""
@@ -208,6 +231,43 @@ class Phrase:
         else:
             got = [self.model.model.align(taken, start, [x], [long])[0] for x in text]
         return [float(np.log(np.maximum(x.text_token_probs, 1e-9)).sum()) for x in got]
+
+
+class Called:
+    """In a call: "Hail on paycheck, to build" was "Hey OMP, check the build". One of these belongs to one pair of ears, and only their thread asks it."""
+
+    def __init__(self, session):
+        self.s, self.judge = session, None
+        self.names = [likely.Sounds([head]) for heads in addressed.HEADS.values() for head in heads]
+
+    def like(self, wrote):
+        """Do the written words begin a little like an address? That costs next to nothing, and most sentences do not."""
+        some = [likely.sound(" ".join(wrote.split()[:k])) for k in range(1, min(6, len(wrote.split())) + 1)]
+        return bool(HEYISH.match(wrote)) or any(one.near(x)[0] <= ALIKE_WRITTEN for one in self.names for x in some)
+
+    def __call__(self, model, sound, text):
+        """The words, with the address in its usual spelling if there is one for certain. And if there may be one, what they would be then."""
+        kept = getattr(model, "kept", None)
+        taken, wrote = getattr(kept, "sound", None), getattr(kept, "wrote", None)
+        if taken is None or not wrote or addressed.wake_target(text) or addressed.mine(self.s, text) or turns.settled(text) or not self.like(wrote):
+            return text, ""
+        own = getattr(self.s.wake, "own_phrase", "") or Wake.own_phrase
+        if not self.judge or self.judge.model is not model or self.judge.phrase != own:
+            self.judge = Phrase(model, own)
+        app, certain = self.judge.called(taken, wrote)
+        if app and (written := addressed.wake_target(addressed.loosely(wrote))) and written != app:         # the name itself was understood
+            app, certain = written, False
+        if not app or not certain and not re.match(r"(?i)\W*he\b", wrote) and not HEYISH.match(wrote) and addressed.mentions(text):         # "Hermes was a Greek god": that he said it is known
+            return text, ""
+        head = self.judge.head = addressed.HEADS[app][0]
+        body = addressed.parts(self.judge.request(sound, sound[:5 * RATE // 2]))[1]
+        if len(sound) / RATE < SHORTEST + ears.READ * FRAME / RATE:
+            if words.clean(body) == words.clean(wrote) or not set(words.clean(body)[-1:]) & set(words.clean(wrote)):
+                body = ""                       # only the name
+        elif not body:                          # his words behind it do not read well: he is asked, and they are not lost
+            body, certain = behind(wrote, head), False
+        full = addressed.plain(f"{head}, {body}" if body else head)
+        return (full, "") if certain else (text, full)
 
 
 class Wake:
@@ -601,7 +661,10 @@ class Wake:
     def hand(self, text):
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
         s, at, began = self.s, self.at, self.began
-        text = addressed.joined(s, addressed.plain(text), not s.pending)
+        text = addressed.plain(text)
+        if at > self.hung_up and not s.played(text, began, at) and recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
+            return True
+        text = addressed.joined(s, text, not s.pending)
         if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
             return False
         checked = self.mode == "said" or addressed.candidate(s, text)

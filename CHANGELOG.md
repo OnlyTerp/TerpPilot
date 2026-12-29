@@ -37,11 +37,14 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Setup asks once whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC and what leaves it, and Enter is no.
 - To switch it on later, search Settings for "wake", "hey Hermes" or "hands-free". After your first call that worked, the bar tells you about it once, with a button to the switch.
 - You can take a breath after "Hey", after the name or in the middle of the request, and far more voices wake it. Say only the name, and it asks what the app should do.
+- In the middle of a call, the name of an agent is also found by its sound when the speech model writes down something else for it. If it only may have been one, you are asked "For OMP?" before anything happens. That is for the voice on your PC, in English.
+- With the voice on your PC, a second voice in the room could make TerpPilot deaf for the rest of a call. That is over.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
 - With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
 - Pause in the middle, and the rest still goes to the same agent. Try this: "Hey Hermes, write a summary", take a breath, "of the meeting notes from Tuesday." If you go on within a second and a half it arrives as one message, later as an addition in the same chat, also on a PC without a graphics card. After three seconds it asks "For Hermes?" when it cannot tell.
 - With the voice on your PC, soft last words and a last word after a short breath are heard more often, while stop, yes and no are as quick as before. Try this: "Send the invoice to Karen", and let the end drop.
 - Let go of the call key right on your last word, and that word is no longer lost. With the voice on your PC, what you say while the speech model loads waits for it.
+- Take back what you asked of Hermes, OMP or T3 Code, or give it to another of them, until it has left. If one has it already, you are told. Try this: "Hey OMP, draft a test plan. No, I meant Hermes."
 - If it is unclear which agent or chat you mean, answer the spoken question with its name or number. Desktop access can stay off.
 - A correction finds the request it belongs to, also after you asked for something else, in English, German, Spanish, French, Portuguese and Italian, and from your phone. If it is not clear which one you mean, nothing goes out and you are asked once.
 - Anything but a clear yes closes a question about sending, posting or paying. A question of your own, such as "What time is it?", leaves it open.
@@ -51,7 +54,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Finished answers survive a restart of TerpPilot, and if your last chat is gone, a follow-up is not sent to another one. Try this: "Tell Codex to also add tests", then "What did Codex say?"
 - Install Hermes, OMP or T3 Code while TerpPilot runs, and it finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
 - A failed Hermes turn no longer blocks every later request as though it asked a question. If a chat really needs your reply, TerpPilot reads its question and tells you how to start a separate chat by voice.
-- If Hermes is busy, you can ask it to take your next request when it is free. If a crash leaves a chat unusable and Hermes confirms it did not take the new request, TerpPilot starts a new chat for that request without repeating the old one.
+- If Hermes is busy, you can ask it to take your next request when it is free. The end of a sentence you have just begun follows by itself, without a question. If a crash leaves a chat unusable and Hermes confirms it did not take the new request, TerpPilot starts a new chat for that request without repeating the old one.
 - The Agents page shows which of the three are not on this PC, with a button to get them, and the words that call the others.
 - When the connection to your model drops for a moment while it looks after agents, it recovers without an unrelated error.
 - "Sent", "Checking" and the other delivery labels on the bar follow the language you chose.
@@ -104,7 +107,8 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 **Mac** (version 0.2.1 of the Mac app, which comes out on its own)
 
 - Stop a long job, restart TerpPilot and say "continue" in the same, unchanged window. The request and the attempted steps are still there, and only checked progress earns it more turns.
-- Longer requests wait up to two seconds for the last words, so a short pause or a soft last word cuts them short less often. Short commands are as quick as before. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
+- Longer requests wait up to two seconds for the last words, so a short pause or a soft last word cuts them short less often. They start about half a second later for that. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
+- A spoken "yes" counts more reliably when you said something else in the same call before it. Try this: ask for a message, listen to the question, and say "Yes."
 - Test Model works with your own server over Tailscale without a key, at an address like `http://machine.tailnet.ts.net:port/v1`. Other remote HTTP addresses, and sending keys without HTTPS, stay blocked.
 
 **Linux**
@@ -135,7 +139,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - In an ordinary Windows program, dragging something that is a control of its own, such as a card on some boards, can put it in the wrong place although TerpPilot says it is done. Look at it, or say "use my mouse".
 - Drawing in the Paint of Windows Server did not work in the background. Paint on Windows 11 was not tried.
 - On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
-- The new Mac version has passed its automatic tests, but nobody has talked to it on a real Mac yet.
+- The new Mac version was tried on one real Mac with voices from files. Nobody has talked to it through a microphone yet.
 - Most words on the bar and in Settings are still in English.
 
 ### Thanks

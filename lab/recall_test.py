@@ -1,0 +1,374 @@
+"""What he takes back never leaves for Hermes, OMP or T3 Code, and "no, I meant Hermes" moves it.
+
+    python lab/recall_test.py             all of it
+    python lab/recall_test.py meaning     which words take a request back
+    python lab/recall_test.py session     the real Session and Agents, with a program that is reached slowly or at once
+    python lab/recall_test.py senders     the last look in the real senders for the three programs
+    python lab/recall_test.py race [A B]  the same with every step slowed down at random, 320 times, or only the runs from A to B
+
+Made up: the three programs, the sound, the microphone and the clock of his words. Nothing on this PC is opened or sent.
+"""
+import random, sys, tempfile, threading, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace as Fake
+
+import rightperson_test as R
+import agents, native, tongue
+from agent_direct_test import Hub, Local, SCRATCH
+from agent_connect.core import ConnectError
+try:
+    from agent_connect import leaving
+except ImportError:                 # the code before this fix: it only asks whether the request was stopped
+    leaving = Fake(listen=lambda c: None, last_look=lambda c: c())
+
+check = R.check
+native.locked = lambda: False
+agents.parts.stays = lambda *a, **k: True
+SCRATCH.mkdir(exist_ok=True, parents=True)
+
+
+class Program(Local):
+    """Reached after some seconds, like Hermes, or at once."""
+    wait, stopped = 0.0, 0
+
+    def out(self, make, text, cancelled):
+        end = time.perf_counter() + self.wait
+        while time.perf_counter() < end:
+            if cancelled():
+                raise ConnectError("Stopped, so nothing was sent.")
+            time.sleep(.01)
+        leaving.listen(cancelled)
+        if leaving.last_look(cancelled):
+            raise ConnectError("Stopped, so nothing was sent.")
+        return make()
+
+    def new(self, text, *, cancelled, **opts):
+        return self.out(lambda: super(Program, self).new(text, cancelled=lambda: False, **opts), text, cancelled)
+
+    def send(self, conv, text, *, cancelled, **opts):
+        return self.out(lambda: super(Program, self).send(conv, text, cancelled=lambda: False), text, cancelled)
+
+
+class Talk:
+    def __init__(self, wait=0.0):
+        c = self.c = R.Call(("a", "b"), "local", .05)
+        s = self.s = c.s
+        s.ears.hears_now = lambda: (s.ears.talking, time.perf_counter())
+        self.sink, self.said = [], []
+        s.voice.say = lambda t, **k: self.said.append(t)
+        host = s.host
+        host.data = Path(tempfile.mkdtemp(dir=SCRATCH))
+        host.log = host.push = host.say = host.know = host.shell = lambda *a, **k: None
+        apps = {a: Program(a, self.sink, host.data) for a in ("hermes", "omp", "t3")}
+        for a in apps.values():
+            a.wait = wait
+        self.apps, self.a = apps, agents.Agents(host, Hub(apps))
+        self.a.book = lambda *a, **k: Fake(shut=True, end=lambda **kw: None)
+        self.a.follow, self.a.seen = lambda *a, **k: None, lambda *a, **k: "landed"
+        host.addons = {"agents": self.a}
+
+    def hear(self, text):
+        now = time.perf_counter()
+        self.s.heard_from = now
+        self.s.turn_here(text, now - .4, now)
+
+    def wait(self, most=12, still=1.6):
+        """Until nothing has gone on for a while."""
+        s, end, calm = self.s, time.perf_counter() + most, time.perf_counter()
+        while time.perf_counter() < end and time.perf_counter() - calm < still:
+            if s.active or not s.jobs.empty() or s.piece[0] or s.going:
+                calm = time.perf_counter()
+            time.sleep(.02)
+        return self
+
+    def until(self, what, most=8):
+        end = time.perf_counter() + most
+        while not what() and time.perf_counter() < end:
+            time.sleep(.005)
+
+    def apps_got(self):
+        return [x[0] for x in self.sink]
+
+    def seen(self):
+        return dict(sent=self.sink, brain=self.c.brain.goals, said=self.said)
+
+
+def talk(first, *then, wait=0.0, gap=.3, left=False, idle=False):
+    t = Talk(wait)
+    t.hear(first)
+    idle or t.until(lambda: t.sink if left else t.s.active)
+    for x in then:
+        time.sleep(gap)
+        t.hear(x)
+    return t.wait()
+
+
+def meaning():
+    import recall
+    for text in ("No, wait.", "No.", "Wait.", "Hold on.", "No, wait, hold on.", "Don't send it.", "Not yet.", "Actually no.", "Don't send it yet.", "Nein, warte.", "Warte mal.", "Doch nicht.", "Moment.", "Schick es nicht.",
+                 "No, espera.", "Espera.", "No lo env\u00edes.", "Non, attends.", "Attends.", "Ne l'envoie pas.", "N\u00e3o, espera.", "N\u00e3o envia.", "No, aspetta.", "Aspetta.", "Non inviarlo."):
+        check(recall.meant(text) == "back", f"{text!r} takes it back", recall.meant(text))
+    tongue.code = "en"
+    for text, app in [("No, I meant Hermes.", "hermes"), ("No, Hermes.", "hermes"), ("I meant OMP.", "omp"), ("To T3 Code instead.", "t3"), ("Not OMP, Hermes.", "hermes"), ("Actually, make that Hermes.", "hermes"), ("Ask Hermes instead.", "hermes"),
+                      ("No, tell Hermes to do it.", "hermes")]:
+        check(recall.meant(text) == app, f"{text!r} moves it", recall.meant(text))
+    for code, texts in dict(de=("Nein, ich meinte Hermes.", "Nein, Hermes.", "Lieber an Hermes."), es=("No, quise decir Hermes.", "No, a Hermes."), fr=("Non, je voulais dire Hermes.", "Non, \u00e0 Hermes."),
+                            pt=("N\u00e3o, quis dizer Hermes.", "N\u00e3o, Hermes."), it=("No, intendevo Hermes.", "No, volevo dire Hermes.")).items():
+        tongue.code = code
+        for text in texts:
+            check(recall.meant(text) == "hermes", f"{text!r} moves it", recall.meant(text))
+    tongue.code = "en"
+    check(recall.meant("No, check the build instead.") == "else", "another task")
+    for text, what in [("No, not Hermes, T3 Code.", "t3"), ("No, not Hermes T3 Code.", "t3"), ("Not Hermes. T3 Code.", "t3"), ("Nein, nicht Hermes, sondern OMP.", "omp"), ("No, not Hermes.", "who"), ("No wait, ask OMT instead.", "who")]:
+        check(recall.meant(text) == what, f"{text!r}: {what}", recall.meant(text))
+    for code, texts in dict(en=("T3 Code, not Hermes.", "No, T3 Code, not Hermes.", "To T3 Code, not to Hermes.", "I said T3 Code.", "No, I said T3 Code.", "I said T3 Code, not Hermes.", "I want T3 Code, not Hermes.", "That was for T3 Code.", "Send it to T3 Code, not Hermes.",
+                                "T3 Code instead of Hermes.", "Wrong one, T3 Code.", "Not to Hermes, to T3 Code.", "Actually T3 Code."), de=("Nein, nicht Hermes, T3 Code.", "T3 Code, nicht Hermes.", "Ich sagte T3 Code.", "Ich habe T3 Code gesagt."), es=("No, Hermes no, T3 Code.", "He dicho T3 Code."),
+                            fr=("Non, pas Hermes, T3 Code.", "J'ai dit T3 Code."), it=("No, non Hermes, T3 Code.", "Ho detto T3 Code."), pt=("T3 Code, n\u00e3o Hermes.", "Eu disse T3 Code.")).items():
+        tongue.code = code
+        for text in texts:
+            check(recall.meant(text) == "t3", f"{text!r} means T3 Code", recall.meant(text))
+    tongue.code = "en"
+    for text in ("I said that Hermes is slow.", "Compare Hermes, not OMP.", "I said hello to Hermes.", "Is T3 Code open?", "T3 Code.", "Open T3 Code, not Chrome.", "Close Hermes, not T3 Code.", "Hermes is not OMP."):
+        check(not recall.meant(text), f"{text!r} moves nothing", recall.meant(text))
+    for text, what in [("Hey Hermes, check the build. No wait, ask OMP instead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMP instead. dead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMT instead.", "who"), ("Hey Hermes, no wait, hail and felist the open bugs.", "else")]:
+        check((recall.within(text) or "   ")[2] == what, f"{text!r}: {what}", recall.within(text))
+    check(recall.called_again("Hey Hermes, no wait, hey OMP, list the open bugs.") == "hey OMP, list the open bugs.", "the last name he called counts")
+    check(recall.meant("Anselt that.", True) == "back" and not recall.meant("Anselt that."), "a misheard \"cancel that\" counts only while it is here")
+    for text in ("Actually, also run the linter.", "Wait for my okay before you push.", "Don't touch the tests.", "And then tell me.", "Also check the settings page.", "Make it shorter.", "No rush.", "No problem.", "Send that.", "Yes.", "Open Chrome.",
+                 "Ask Hermes to check the build.", "Tell OMP to wait for the tests.", "What is Hermes doing?", "And make sure no test waits.", "Check that.", "Handle that."):
+        check(not recall.meant(text, True), f"{text!r} is no such thing", recall.meant(text, True))
+    for text in ("Hey Hermes, draft a test plan.", "Hey OMP, don't send it to staging.", "Hey Hermes, write a letter. No jokes.", "Hey OMP, compare it with Claude. No, Hermes.", "Hey Hermes, wait for the build, then deploy.", "Hey OMP, tell me: yes or no.", "Hey Hermes, review the login page. No wait, the settings page.", "Hey Hermes, no, wait for the build first.", "Hey Hermes, run the tests. No wait time is needed.", "Hey OMP, ask Hermes for the file.", "Hey Hermes, fix the login. Use OMP instead of curl."):
+        check(recall.within(text) is None, f"{text!r} is one ordinary request", recall.within(text))
+
+
+def session():
+    tongue.code = "de"              # English counts in every language
+    def one(name, ok, first, *then, **k):
+        t = talk(first, *then, **k)
+        check(ok(t) and not t.c.brain.goals, name, t.seen())
+    cases = []
+    for wait in (3.0, .9):
+        for app, word in (("hermes", "Hermes"), ("omp", "OMP"), ("t3", "T3 Code")):
+            for back in (["No, wait."], ["No.", "Wait."], ["Nein, warte."], ["Don't send it."]):
+                cases.append((f"{word}, reached in {wait} s: {' '.join(back)}", lambda t, word=word: not t.sink and t.said == [f"I have not sent it to {word}."], f"Hey {word}, draft a test plan.", *back, dict(wait=wait)))
+            cases.append((f"{word}, reached in {wait} s: Stop.", lambda t: not t.sink, f"Hey {word}, draft a test plan.", "Stop.", dict(wait=wait)))
+        for moved in (["No, I meant Hermes."], ["No.", "I'm in Hermes."], ["No, tell Hermes to do it."], ["Nein, ich meinte Hermes."]):
+            cases.append((f"moved in {wait} s: {' '.join(moved)}", lambda t: t.sink == [("hermes", "new", "draft a test plan.")], "Hey OMP, draft a test plan.", *moved, dict(wait=wait)))
+    cases += [("said in one breath: to Hermes", lambda t: t.sink == [("hermes", "new", "draft a test plan.")], "Hey OMP, draft a test plan. No, I meant Hermes.", {}),
+              ("said in one breath: not at all", lambda t: not t.sink and "not sent" in " ".join(t.said), "Hey OMP, draft a test plan. No, wait.", {}),
+              ("in one breath: ask OMP instead", lambda t: t.sink == [("omp", "new", "check the build.")], "Hey Hermes, check the build. No wait, ask OMP instead.", {}),
+              ("in one breath, and called anew", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, no wait, hey OMP, list the open bugs.", {}),
+              ("the name was misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "check the build.")] and any("Who should get it" in x for x in t.said), "Hey Hermes, check the build. No wait, ask OMT instead.", "OMP.", dict(gap=4)),
+              ("ruled out, and another named", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No, not Hermes T3 Code.", dict(wait=3)),
+              ("ruled out in two phrases", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "Not Hermes.", "T3 Code.", dict(wait=3)),
+              ("I said another one", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "I said T3 Code.", dict(wait=3)),
+              ("nothing sent yet: the other one is asked what to do, and gets it", lambda t: t.sink == [("t3", "a", "check the build.")] and "What should T3 Code do?" in t.said, "Hey Hermes.", "No, not Hermes, T3 Code.", "check the build.", dict(gap=4, idle=True)),
+              ("Hermes has it: T3 Code is offered", lambda t: t.apps_got() == ["hermes"] and t.said[-1] == "Hermes already has it. Should T3 Code get it as well?", "Hey Hermes, draft a test plan.", "T3 Code, not Hermes.", dict(left=True, gap=1)),
+              ("Hermes has it, in two phrases", lambda t: t.apps_got() == ["hermes", "t3"], "Hey Hermes, draft a test plan.", "No, not Hermes.", "T3 Code.", dict(left=True, gap=1.5)),
+              ("not understood, so nothing to take back", lambda t: not t.sink and t.said[-1] == "I have not sent it.", "Hey Hermes, fix the login. Use OMP instead of curl.", "No, wait.", dict(gap=5, idle=True)),
+              ("called another one behind it", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, draft a test plan.", "No wait, hey OMP, list the open bugs.", dict(wait=3)),
+              ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
+              ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),
+              ("OMP has it, and no", lambda t: t.apps_got() == ["omp"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "No.", dict(gap=1.2, left=True)),
+              ("too late for OMP", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Press Escape there to stop it.", "Hey OMP, draft a test plan.", "No, wait.", dict(left=True)),
+              ("another task", lambda t: not t.sink and "What should Hermes do?" in t.said[-1], "Hey Hermes, draft a test plan.", "No, check the build instead.", dict(wait=2))]
+    for word, app in (("Hermes", "hermes"), ("OMP", "omp"), ("T3 Code", "t3")):
+        cases.append((f"an ordinary request to {word} goes out", lambda t, app=app: t.apps_got() == [app], f"Hey {word}, draft a test plan.", {}))
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(lambda c: one(c[0], *c[1:-1], **c[-1]), cases))
+
+    t = Talk(.3)                    # he begins to speak before it leaves, and is heard after
+    t.hear("Hey OMP, draft a test plan.")
+    t.until(lambda: t.s.active)
+    t.s.ears.talking = True
+    time.sleep(1.4)
+    early = list(t.sink)
+    t.hear("No, I meant Hermes.")
+    t.s.ears.talking = False
+    t.wait()
+    check(not early and t.apps_got() == ["hermes"], "while he is talking it waits for his words", (early, t.seen()))
+    t = Talk(1.5)                   # two requests: only the newer one
+    t.hear("Hey OMP, check the build.")
+    t.until(lambda: t.s.active and t.s.going and t.s.going.begun)
+    t.hear("Hey Hermes, draft a test plan.")
+    t.until(lambda: not t.s.piece[0] and not t.s.jobs.empty(), 4)
+    t.hear("No, wait.")
+    t.wait()
+    check(t.apps_got() == ["omp"], "of two requests only the newer one is taken back", t.seen())
+    for back in (True, False, "and more", "cancel"):      # Hermes is busy: he takes it back while it waits
+        t = Talk()
+        ad, free = t.apps["hermes"], threading.Event()
+        ad.chats = [ad.row(turn="one")]
+
+        def after_turn(row, gone, ad=ad, free=free):
+            while not free.wait(.02):
+                if gone():
+                    raise ConnectError("Stopped, so nothing was sent.")
+            return ad.row()
+        ad.after_turn = after_turn
+        t.s.host.approve = lambda *a, **k: False
+        t.a._unlocked_for_reply = lambda: True
+        t.hear("Hey Hermes, check the build.")
+        t.a.last["hermes"] = ad.chats[0], time.time()
+        t.until(lambda: t.s.recalls.flight and t.s.recalls.flight.over)
+        if back == "and more":      # he goes on, and that goes along with what is waiting
+            t.hear("and list the risks.")
+            t.until(lambda: "That goes along with it." in t.said)
+        if back:
+            if back == "cancel":
+                t.s.recalls.flight.over -= 70
+            t.hear("Cancel that." if back == "cancel" else "No, wait.")
+        ad.chats = [ad.row()]
+        free.set()
+        t.wait()
+        if back:
+            check(t.s.recalls.flight.sent and (back != "and more" or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
+        else:
+            check(t.apps_got() == ["hermes"], "and it goes out when he does not take it back", t.seen())
+    t = Talk()                      # what he adds goes along when it is moved
+    t.hear("Hey OMP, draft a test plan.")
+    t.until(lambda: t.s.active)
+    t.hear("and list the risks.")
+    time.sleep(.4)
+    t.hear("No, I meant Hermes.")
+    t.wait()
+    check(t.apps_got() == ["hermes"] and "list the risks" in t.sink[0][2], "what he added goes along to the other app", t.seen())
+    t = Talk()                      # it is with OMP: these mean what they always did
+    t.hear("Hey OMP, draft a test plan.")
+    t.until(lambda: t.s.recalls.flight and t.s.recalls.flight.over)
+    t.s.recalls.flight.left = False         # a program that never said whether it left
+    for text in ("Undo that.", "Skip.", "Hold on a second.", "No, the other one."):
+        check(not t.s.recalls.take(text, time.perf_counter()), f"{text!r} keeps its meaning when no message is on its way")
+    took = []
+    for _ in range(3):
+        t, start = Talk(), time.perf_counter()
+        t.s.jobs.put((t.s.epoch, "Hey OMP, draft a test plan.", [], "local-final"))
+        t.until(lambda: t.sink)
+        took.append(round(1000 * (time.perf_counter() - start)))
+    check(max(took) < 1000, f"an ordinary request leaves at once: {took} ms", took)
+
+
+def senders():
+    import recall
+    from agent_connect import mailbox
+    from agent_connect.adapters import t3
+    from agent_connect.acp import ACP
+    def flying(app="hermes"):
+        f = recall.Flight(Fake(hears_now=lambda: (False, 0)), app, "x")
+        c = lambda: False
+        c.flight = f
+        return f, c
+    for late in (False, True):
+        f, c = flying("omp")
+        folder = tempfile.mkdtemp(dir=SCRATCH)
+        if late:                    # it lies there and OMP has not fetched it yet
+            threading.Timer(.2, f.take, ("back",)).start()
+        else:
+            f.take("back")
+        try:
+            got = mailbox.hand_over(folder, "x", dict(text="hello"), "omp", cancelled=c)
+        except ConnectError as e:
+            got = str(e)
+        check(got == mailbox.STOPPED and f.withdrawn and not f.left and not list(Path(folder).glob("*.msg")), f"OMP's mailbox, taken back {'before OMP fetched it' if late else 'before'}", (got, vars(f)))
+
+    read = Path(tempfile.mkdtemp(dir=SCRATCH)) / "read"
+    command = [sys.executable, "-c", f"import sys,time; time.sleep(.05); d=sys.stdin.buffer.read(); open({str(read)!r},'wb').write(d); print('{{}}')"]
+    ad = Fake(_home=str(SCRATCH), _spent=t3.T3._spent if hasattr(t3, "T3") else None, _family=None)
+    kind = next(x for x in vars(t3).values() if isinstance(x, type) and "_handed" in vars(x))
+    ad = kind.__new__(kind)
+    ad._home = str(SCRATCH)
+    import os
+    f, c = flying("t3")
+    ad._handed(command, b"hello", dict(os.environ), 20, c)
+    check(f.left and read.read_bytes() == b"hello", "T3's command gets the text when nothing is taken back")
+    read.unlink()
+    f, c = flying("t3")
+    threading.Timer(.1, f.take, ("back",)).start()
+    try:
+        got = ad._handed(command, b"hello", dict(os.environ), 20, c)
+    except ConnectError as e:
+        got = str(e)
+    time.sleep(.5)
+    check(not f.left and not read.exists() and "nothing was sent" in str(got), "T3's command is ended without the text when he took it back while it started", (got, read.exists()))
+
+    script = read.parent / "t3.py"              # all of the way, with a real command that is started like T3's own
+    script.write_text(f"import json, sys; d = sys.stdin.buffer.read(); open({str(read)!r}, 'ab').write(d); print(json.dumps(dict(ok=1)))", "utf-8")
+    cmd = read.parent / "t3.cmd"
+    cmd.write_text(f'@"{sys.executable}" "{script}" %*\r\n', "utf-8")
+    ad._check_access, ad.available, ad._command = lambda: None, lambda: True, lambda: str(cmd)
+    for back in (False, True):
+        read.unlink(missing_ok=True)
+        f, c = flying("t3")
+        if back:
+            threading.Timer(.15, f.take, ("back",)).start()
+        try:
+            got = ad._t3("thread", "send", "abc", "-", text="hello", cancelled=c)
+        except ConnectError as e:
+            got = str(e)
+        time.sleep(.5)
+        check(got == {"ok": 1} and read.read_bytes() == b"hello" and f.left if not back else not read.exists() and not f.left, f"T3's whole way, {'taken back while its command started: nothing' if back else 'written once'}", (got, read.exists()))
+
+    f, c = flying()
+    f.take("back")
+    check(leaving.held(c, "turn"), "Hermes: held")
+    wire = ACP.__new__(ACP)
+    wire._condition, wire._closed, wire._call, wire._number, out = threading.Condition(), False, None, 0, []
+    wire._send = lambda **k: out.append(k)
+    try:
+        wire.rpc("session/prompt", {}, timeout=1, cancelled=lambda: leaving.held(c, "turn"))
+    except ConnectError as e:
+        got = str(e)
+    check(not out and got == "Stopped before sending to Hermes.", "Hermes' line: nothing is written after he took it back", (out, got))
+
+
+def race(first=0, last=320):
+    """At every step a delay, each time another. Never both, never one that he had taken back before it left, and he is always told."""
+    tongue.code = "de"
+    def one(seed):
+        dice = random.Random(seed)
+        move = seed % 2
+        t = Talk(dice.choice((0, 0, .1, .3, .6, 1)))
+        s, a = t.s, t.a
+        for of, names in ((s, ("called_off", "later", "turn_over", "deliver_turn", "took", "push")), (a, ("direct_request", "direct_run", "look", "still_open", "deliver", "new"))):
+            for name in names:
+                if hasattr(of, name) and dice.random() < .5:
+                    def slow(f=getattr(of, name), w=dice.random() * .12):
+                        def g(*x, **k):
+                            time.sleep(w)
+                            return f(*x, **k)
+                        return g
+                    setattr(of, name, slow())
+        first, back = dice.choice(("Hermes", "OMP", "T3 Code")), dice.choice(("No, wait.", "No. Wait.", "Don't send it.", "Nein, warte."))
+        if move:
+            first, back = dice.choice(("OMP", "T3 Code")), dice.choice(("No, I meant Hermes.", "No, Hermes.", "Nein, ich meinte Hermes."))
+        t.hear(f"Hey {first}, draft a test plan.")
+        t.until(lambda: s.active or t.sink)
+        time.sleep(dice.random() * 3.5)
+        t.hear(back)
+        had = len(t.sink)           # what had left when his words were done with
+        t.wait(15)
+        said, got = " ".join(t.said), t.apps_got()
+        if move:
+            ok = got == ["hermes"] or had and len(got) == 1 and "Should Hermes get it as well?" in said
+        else:
+            ok = len(got) == had and ("have not sent it" in said if not had else "already has it" in said or "may already have it" in said)
+        return ok and not t.c.brain.goals, seed, first, back, had, t.seen()
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(one, range(first, last)))
+    bad = [x[1:] for x in got if not x[0]]
+    late = sum(bool(x[4]) for x in got)
+    n = last - first
+    check(not bad, f"{n} slowed runs, {n - late} taken back in time and {late} too late", (len(bad), bad[:6]))
+
+
+if __name__ == "__main__":
+    asked = sys.argv[1:]
+    n = [int(x) for x in asked if x.isdigit()]
+    for part in (meaning, session, senders, race):
+        if part.__name__ in asked or not set(asked) - {str(x) for x in n}:
+            part(*n) if part is race else part()
+    print(f"{sum(R.good)}/{len(R.good)}")
+    import os
+    sys.stdout.flush()
+    os._exit(0 if all(R.good) else 1)

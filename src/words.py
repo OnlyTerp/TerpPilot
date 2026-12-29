@@ -113,9 +113,17 @@ def native_address(raw, *, heard=False):
     return _NATIVE_ADDRESS.fullmatch(raw.strip())
 
 
+# Never repair product names (or punctuation) inside a directly addressed task.
+AGENT_NAME = r"(?:hermes|o[ .-]*m[ .-]*p|(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code)"
+AGENT_GAP = r"[\s,.!?:;\u2026-]"
+AGENT_HEAD = re.compile(rf"(?i)^{AGENT_GAP}*hey{AGENT_GAP}+(?:(?P<verb>use|ask|tell){AGENT_GAP}+)?(?P<app>{AGENT_NAME})(?![\w-])")
+
+
 def names(text):
     # Both ears and the session repair names. On every pass, leave the project
     # and prompt untouched, including things like "Cloud Code" and t3-code/src.
+    if AGENT_HEAD.match(text):
+        return text
     if m := native_address(text, heard=True):
         cut = m.start("project" if m["project"] else "msg") - 1
         return _names(m.string[:cut]) + m.string[cut:]

@@ -9,7 +9,7 @@ from pathlib import Path
 import sys, json, tempfile, threading
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-import addressed, mends, once, words, tongue
+import addressed, mends, once, recall, words, tongue
 
 def noop(*a, **kw):
     pass
@@ -113,7 +113,7 @@ app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functo
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
            helps=helps, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
            door=door, dictate=dictate, held=held, glide=glide, extras=extras, outside=outside,
-           begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, agent_readback=lambda r: False)
+           begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, recall=recall, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
 

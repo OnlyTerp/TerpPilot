@@ -292,7 +292,7 @@ class Stops(unittest.TestCase):
 
     def test_real_agent_notice_names_external_work(self):
         from agents import Agents
-        for app, name, control in (("omp", "OMP", "Escape"), ("t3", "T3 Code", "Stop"), ("hermes", "Hermes", "Stop")):
+        for app, name, control in (("omp", "OMP", "Escape"), ("t3", "T3 Code", "Stop"), ("hermes", "Hermes", "Hey Hermes, stop")):
             with self.subTest(app=app):
                 a = Agents.__new__(Agents)
                 a.lock = threading.RLock()
