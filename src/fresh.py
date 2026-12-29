@@ -132,12 +132,13 @@ class Fresh:
         if self.sleeping(self.at["window_id"]):
             with native.lit():                  # covered Chrome can report the old button even on a new reading, until it draws again
                 time.sleep(.2)
-        return time.perf_counter(), changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
+        self.seen_from = time.perf_counter()
+        return self.seen_from, changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
 
     def keep(self, begun):
         """This reading, begun at that moment, is the one to go by. One made from the picture is not kept, nor one that something was done to meanwhile."""
         known = self.keeps.of(self.at["window_id"])
-        known.last = None if self.blind or self.canvas or known.stirred > begun[0] else (*begun, time.perf_counter(), {k: getattr(self, k) for k in self.kept} | dict(rows=dict(self.rows)))
+        known.last = None if self.blind or self.canvas or known.stirred > begun[0] else (*begun, time.perf_counter(), {k: getattr(self, k) for k in self.kept} | dict(rows=dict(self.rows), seen_from=begun[0]))
 
     def recent(self, old=4):
         """The same as read(), but a window that announced no change since it was last read is not read again.

@@ -41,6 +41,7 @@ import handover
 import heed
 import held
 import horizon
+import inorder
 import tk
 import tkmenu
 import knobs
@@ -73,6 +74,7 @@ import webstate
 import when
 import words
 from fresh import Fresh, owner
+import stepfresh
 from knobs import in_view
 from roll import Roll
 from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
@@ -464,9 +466,10 @@ PACKED = json.JSONEncoder(ensure_ascii=False, separators=(",", ":")).encode     
 
 class Window(Fresh):
     """What the driver sees in one window, as rows the brain can address."""
-    kept, most = "title rows tree options labels text snapshot blind canvas app term cut read_out read_at".split(), 250       # most: so many controls are always given, further on only what is in view
+    kept, most = "title rows tree options labels text snapshot blind canvas app term cut read_out read_at stood".split(), 250       # most: so many controls are always given, further on only what is in view
 
     ticks = ()                          # which entries of the menu that was opened last are on, see knobs.menu
+    stood = ()                          # where its words stand, see stepfresh.texts
     title = ""                          # until it is read. A private window or a game never is
     canvas = None                       # the part of a page that paints itself
     cut = 0, 0, False                   # what of it is not even in rows: lines of lists, other controls, and whether there was more than the driver gives
@@ -534,7 +537,7 @@ class Window(Fresh):
         for e in self.rows.values():            # of a box that can be ticked the driver tells on or off, and nothing when it is half ticked
             if e["role"] == "CheckBox" and "selected" not in e and "toggle" in (e.get("actions") or ()):
                 e["selected"] = None
-        self.labels = re.findall(r'^\s*- Text "(.*?)"(?: \[|$)', d.get("tree_markdown", ""), re.M)
+        self.labels, self.stood = re.findall(r'^\s*- Text "(.*?)"(?: \[|$)', d.get("tree_markdown", ""), re.M), stepfresh.texts(self)
         self.text = "\n".join([str(e.get("label") or "") + "\n" + str(e.get("value") or "")
                                for e in self.rows.values()] + self.labels)
         if self.term:                           # Windows Terminal: its tabs and buttons, and the text
@@ -903,7 +906,12 @@ def takes_lines(window):
             if up["role"] == "Document":
                 inside.setdefault(id(up), set()).add(r["role"])
             up, far = window.rows.get(up.get("parent_index")), far + 1
-    return any(r["role"] == "Document" for r in window.rows.values()) and not any({"Edit", "Button"} <= x for x in inside.values())
+    if any(r["role"] == "Document" for r in window.rows.values()):
+        return not any({"Edit", "Button"} <= x for x in inside.values())
+    if hasattr(window, "tap") or any(r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") and effects.sends(words.plain(r.get("label"))) for r in window.rows.values()):
+        return False
+    import carry                                # it needs page, which needs this
+    return carry.is_paper((getattr(window, "at", None) or {}).get("window_id"))
 
 
 def pastes(step, window):
@@ -2623,7 +2631,7 @@ class TerpPilot:
         if not meant or window.blind:
             return step
         # Something was pressed since, or the window changed while the brain was thinking. The second only for a number that the brain saw: one from a later look could not be traced through one more
-        if step["do"] == "click" and getattr(window, "old", False) or step["do"] in ("click", "set") and not fresh and "called" not in step and then and step["id"] in then and getattr(window, "turned", bool)():
+        if step["do"] == "click" and getattr(window, "old", False) or step["do"] in ("click", "set") and not fresh and "called" not in step and then and step["id"] in then and getattr(window, "turned", bool)() and not stepfresh.stays(window, step, then[step["id"]]):
             (window.look if getattr(window, "painted", None) else window.read)()
         now, meant = {i: (r["role"], r.get("label")) for i, r in window.rows.items()}, tuple(meant)
         same = [i for i, n in now.items() if n == meant]
@@ -2804,6 +2812,19 @@ class TerpPilot:
     def _act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
             before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
+        self.check()
+        self.person_working(window)
+        if getattr(self, "handwritten", None):
+            self.keep_his_text(step, window)
+        target = window.rows.get(step.get("id")) or {}
+        consequential = bool(step.get("careful") or step["do"] in ("point", "menu")
+                             or step["do"] == "key" and RISKY_KEYS.search(str(step.get("keys", "")))
+                             or step["do"] == "click" and acts(target.get("label") or ""))
+        gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential) if isinstance(window, Fresh) else None
+        if anew and gate and (first := getattr(self, "gate", None)) and not gate.follows(first):       # no card can tell him that "Delete" is on the line of somebody else now
+            raise Stop("the window changed while waiting for approval, so the approval was dropped")
+        self.gate = gate
+
         def check(final=False):
             self.check()
             if final:
@@ -2824,9 +2845,6 @@ class TerpPilot:
 
         doing, out, outer = (), None, self.leaving
         do, self.led, self.kept, given = step["do"], False, None, step
-        self.person_working(window)
-        if getattr(self, "handwritten", None):
-            self.keep_his_text(step, window)
         if do == "key":
             bare = "".join(str(step["keys"]).split())
             step = dict(step, keys=bare if len(bare) == 1 and runs(window) else key_name(step["keys"], hasattr(window, "tap")))            # in vim and less G is not g
@@ -2864,6 +2882,8 @@ class TerpPilot:
             return self.serve(dict(do="sys", act="paste"), window)      # there he is shown what is on the clipboard, and that is what gets typed
         if do in ("click", "set") and not hasattr(window, "tap") and not (window.rows.get(step.get("id")) or {}).get("seen"):
             step = self.ready(step, window, meant, self.names.rows if meant and not anew and "called" not in step and self.names and self.names.at == window.at["window_id"] else None, fresh=bool(anew))
+            if gate and step["id"] != gate.step.get("id"):      # the numbers moved: this is the one that was meant
+                gate.begin(window, dict(gate.step, id=step["id"]))
         flow = step.get(dict(set="value", type="text").get(do))         # a long text that is still being written
         if isinstance(flow, Flow):
             if not self.pours(step, window):
@@ -3002,6 +3022,12 @@ class TerpPilot:
             seen = shown()
             if native_row and (then != window.rows or tree != getattr(window, "tree", "")):
                 step = dict(step, id=self.moved(then, window, step["id"], tree))
+            if gate:
+                gate.full = True
+                try:
+                    gate.early(step.get("id"))
+                except stepfresh.Stale as e:
+                    raise Stop(str(e)) from e
             chosen = [e.get("label") for e in window.rows.values() if e.get("selected") and e["role"] in ("ListItem", "DataItem", "TreeItem")]
             if page and do == "click" and effects.effect(row.get("label")) == "delete":
                 chosen = door.ask(self.host, "mailweb", "marked", window, wait=6, broke=[*chosen, "whatever else is ticked: I cannot read that just now"], right=lambda x: isinstance(x, list)) or chosen          # also the ticked mails that do not show
@@ -3188,7 +3214,7 @@ class TerpPilot:
         elif colour_point is None:
             try:
                 check(final=True)
-            except DirectionChanged:
+            except (DirectionChanged, Barred):
                 done(None)
                 raise
         else:
@@ -3200,6 +3226,25 @@ class TerpPilot:
             except Exception:
                 done(None)                      # no tap was attempted, drop the provisional Undo
                 raise
+        if gate:
+            try:
+                check(final=True)
+            except (DirectionChanged, Barred):
+                done(None)
+                raise
+            gate.activity = getattr(self, "activity", None)
+            gate.full = gate.full or bool(what) or bool(keeps)
+            try:
+                id = gate.verify(step.get("id"))
+            except stepfresh.Stale as e:
+                done(None)
+                raise Stop(str(e)) from e
+            if row and not painted and id is not None:      # pressed as it was read just now, and not with a number from before
+                step, row = dict(step, id=id), window.rows[id]
+            self.check()
+        if watch and painted and not bare_point and not watch.same_target(window, row):
+            done(None)
+            raise Stop("the painted target changed before the press; look again")
         try:
             out = self.let_out(doing, name, save, stood)
         except Barred:
@@ -3218,6 +3263,7 @@ class TerpPilot:
         elif painted:
             r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
         elif colour_point is not None or page and (not window.blind or has() and do != "scroll"):
+            window.firm = bool(gate and gate.full)
             if colour_point is not None:
                 r = self.on_page(step, window, row, spot=(x, y))
             else:
@@ -3659,6 +3705,18 @@ class TerpPilot:
         """A long text goes in while it is written, so nobody is asked about it before."""
         if self.account(text, self.window.text if self.window else ""):
             raise Stop("the address of the user's own account is in that text. Write the text without it, or write the address alone with a short step, so that they are asked")
+
+    def in_order(self, step, goal):
+        """The step with its rows in the order that he asked for, before anybody looks at it or is asked about it. A text that is still being written has to be whole for that."""
+        if step.get("do") in ("set", "type") and not step.get("add") and inorder.wanted(goal):
+            for k in ("value", "text"):
+                if isinstance(step.get(k), Flow):
+                    step = dict(step, **{k: step[k].whole(self.check)})
+                if isinstance(step.get(k), str):
+                    step = dict(step, **{k: inorder.put_right(step[k], goal)})
+        elif step.get("do") == "done" and isinstance(step.get("expect"), list) and inorder.wanted(goal):
+            step = dict(step, expect=[dict(x, value=inorder.put_right(x["value"], goal)) if isinstance(x, dict) and isinstance(x.get("value"), str) else x for x in step["expect"]])
+        return step
 
     def pours(self, step, window):
         """May this text be typed while it is still being written? Not where typing alone can do something, and not for another program."""
@@ -5172,7 +5230,7 @@ class TerpPilot:
                     self.emit("repair", why="the page changed while the brain was answering, so it is asked again")
                     continue
                 try:
-                    step = proper(item)
+                    step = self.in_order(proper(item), goal)
                     self.sent_off, agreed = False, self.approval_count
                     if recovery:
                         if recovery.again(step, self):

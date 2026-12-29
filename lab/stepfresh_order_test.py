@@ -1,0 +1,84 @@
+"""Combined physical-input/freshness order through the real planner and act path. No native windows or hooks."""
+from pathlib import Path
+import sys
+import time
+import unittest
+from unittest.mock import patch
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
+import ledger_test as rig
+import pilot
+import stepfresh
+from fresh import Fresh
+
+class Form(rig.Form, Fresh):
+    canvas = None
+    def __init__(self):
+        super().__init__(fields={"Name": ""})
+        self.trace = []
+        self.seen_from = time.perf_counter()
+    def read(self):
+        self.trace.append("read")
+        self.seen_from = time.perf_counter()
+        return self
+    def recent(self, *args): return self.read()
+
+class Order(rig.Lab):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(stepfresh.native, "button_scope", lambda hwnd: (7, 1)))
+        self.enterContext(patch.object(stepfresh.Step, "live", lambda *a: None))            # these two ask a real page
+        self.enterContext(patch.object(stepfresh.Step, "group", staticmethod(lambda *a: [])))
+        self.enterContext(patch.object(pilot.activity, "QUIET", .001))
+    def watch(self, p):
+        watch = pilot.activity.Watch()
+        watch.ready = True
+        self.enterContext(patch.object(p, "activity", watch, create=True))
+        return watch
+    def test_input_pause_precedes_freshness_and_unchanged_target_runs_once(self):
+        w, first = Form(), [True]
+        def plan(text, p):
+            if first:
+                first.pop(); w.trace.clear(); watch.record(w.at["window_id"])
+            return [dict(do="done", say="Sent.", expect=[dict(shows="Sent 1")])] if w.sent else [dict(do="click", id=2), dict(do="look")]
+        p = self.start(w, plan)
+        watch = self.watch(p)
+        original = p.emit
+        def emit(kind, **values):
+            if kind == "note" and "wait while you" in values.get("text", ""):
+                w.trace.append("pause")
+            return original(kind, **values)
+        self.enterContext(patch.object(p, "emit", emit))
+        result = self.say(p, "Submit this form", w)
+        self.assertEqual(w.trace[0], "pause")
+        self.assertEqual(len(w.sent), 1)
+        self.assertEqual(result["status"], "done")
+    def test_target_change_at_highlight_never_dispatches(self):
+        w = Form()
+        first = [True]
+        p = self.start(w, lambda text, p: [dict(do="click", id=2), dict(do="look")] if first and first.pop() else [dict(do="answer", say="Left it alone.")])
+        self.watch(p)
+        original = p.touch
+        def change(*args, **kwargs):
+            original(*args, **kwargs)
+            if not kwargs.get("hold"):       # after approval, at the final target highlight
+                w.rows[2]["label"] = "Delete"
+        self.enterContext(patch.object(p, "touch", change))
+        self.say(p, "Submit this form", w)
+        self.assertEqual(w.rows[2]["label"], "Delete")
+        self.assertEqual(w.sent, [])
+    def test_final_user_edit_is_kept_with_both_gates_enabled(self):
+        w = Form()
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="robot text"), dict(do="look")])
+        watch = self.watch(p)
+        original = p.touch
+        def change(*args, **kwargs):
+            original(*args, **kwargs)
+            w.rows[1]["value"] = "my own text"
+            watch.record(w.at["window_id"])
+        self.enterContext(patch.object(p, "touch", change))
+        self.say(p, "Fill Name with robot text", w)
+        self.assertEqual(w.rows[1]["value"], "my own text")
+        self.assertEqual(w.sets, [])
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
