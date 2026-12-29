@@ -2,7 +2,7 @@
 
     python lab/setup_questions_test.py
 """
-import builtins, os, sys, tempfile, threading, time, types
+import builtins, json, os, sys, tempfile, threading, time, types
 from pathlib import Path
 from unittest.mock import call, patch
 os.environ["TERPPILOT_LAB"] = "setup-questions"  # never discover keys in the signed-in Windows profile
@@ -110,7 +110,7 @@ def go(*args, found=None, answer=(), output=None):
     return s["brain"]["use"], s["voice"]["use"], len(answer), looked
 
 
-def fresh(): parts.FILE.unlink(missing_ok=True)
+def fresh(): parts.FILE.unlink(missing_ok=True); configure.settings_file().unlink(missing_ok=True)
 
 
 registry = {}
@@ -128,7 +128,7 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
 
     for plan in ("both", "chatgpt", "claude"):
         fresh()
-        picker.return_value = (*welcome.profile(plan), {})
+        picker.return_value = (*welcome.profile(plan), {}, "")
         go("--welcome", found=pc("in", "in"))
         loaded = parts.read()
         actual = (loaded["brain"]["use"], loaded["brain"]["model"], loaded["thinker"]["model"], loaded["voice"]["use"])
@@ -140,13 +140,13 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
         check("default subscription thinker follows planning " + plan,
               "thinker" not in configure.before() and moved["thinker"] == moved["brain"], configure.before())
     fresh()
-    picker.return_value = ("claude", parts.MODELS["claude"][0], parts.MODELS["claude"][0], "none", {})
+    picker.return_value = ("claude", parts.MODELS["claude"][0], parts.MODELS["claude"][0], "none", {}, "")
     go("--welcome", found=pc("in", "in"))
     custom_hard = parts.read()
     check("an explicit non-default subscription thinker is kept with plan_only",
           custom_hard["thinker"]["model"] == parts.MODELS["claude"][0] and custom_hard["thinker"].get("plan_only") is True, custom_hard["thinker"])
     fresh()
-    picker.return_value = (*welcome.profile("both"), {})
+    picker.return_value = (*welcome.profile("both"), {}, "")
     go("--welcome", found=pc("missing", "in"))
     loaded = parts.read()
     check("deferred Claude installation keeps the subscription requirement for both models",
@@ -188,7 +188,7 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
                            ("ANTHROPIC_AUTH_TOKEN", "test-only-secret"), ("CLAUDE_CODE_USE_VERTEX", "1")):
         for where in (registry, os.environ):
             with patch.dict(where, {setting: value}):
-                check("a missing CLI cannot hide a Claude override " + setting, refused((*welcome.profile("claude"), {})))
+                check("a missing CLI cannot hide a Claude override " + setting, refused((*welcome.profile("claude"), {}, "")))
                 check("Claude routing does not block ChatGPT", not welcome.problem("chatgpt", "none", {}))
     # A real CLI install imports the chosen key into its own process.
     # Don't carry that simulated process into the next clean picker launch.
@@ -196,7 +196,7 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
         for provider in welcome.APIS:
             fresh()
             checks = {name: welcome.credential(name)[1] for name in (provider + "_API_KEY", "XAI_API_KEY")}
-            picker.return_value = (provider, "test-chat", "", "grok", checks)
+            picker.return_value = (provider, "test-chat", "", "grok", checks, "")
             summary = []
             go("--welcome", found=pc(), output=summary)
             loaded = parts.read()
@@ -222,7 +222,7 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
         check("a key name cannot identify a custom endpoint", not configure.display_name(dict(shared["brain"], key="GROQ_API_KEY", address="https://api.groq.com.example.test/v1")))
 
         fresh()
-        picker.return_value = ("ANTHROPIC", "picked", "", "none", {"ANTHROPIC_API_KEY": welcome.credential("ANTHROPIC_API_KEY")[1]})
+        picker.return_value = ("ANTHROPIC", "picked", "", "none", {"ANTHROPIC_API_KEY": welcome.credential("ANTHROPIC_API_KEY")[1]}, "")
         go("--welcome", found=pc())
         original = configure.before()
         with patch.object(configure, "tried", return_value=(["next"], "")) as sent:
@@ -243,7 +243,7 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
 
         fresh()
         sonnet = parts.MODELS["anthropic"][0]
-        picker.return_value = ("ANTHROPIC", sonnet, "", "none", {"ANTHROPIC_API_KEY": welcome.credential("ANTHROPIC_API_KEY")[1]})
+        picker.return_value = ("ANTHROPIC", sonnet, "", "none", {"ANTHROPIC_API_KEY": welcome.credential("ANTHROPIC_API_KEY")[1]}, "")
         go("--welcome", found=pc())
         out = []
         go("--brain", "local", found=pc(), answer=[""], output=out)
@@ -289,7 +289,7 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
         wizard.discover("OPENAI")
         check("discovery filters echoes using the exact submitted key", wizard.offered == ["test-chat"] and
               fetch.call_args.args == ("https://api.openai.com/v1/models", "test-only-secret", "openai"))
-        choice = (wizard.brain, wizard.steps, wizard.hard, wizard.voice, wizard.checks)
+        choice = (wizard.brain, wizard.steps, wizard.hard, wizard.voice, wizard.checks, "")
         del registry[key]
         check("a removed Windows key cannot fall back to the process copy", refused(choice))
         registry[key] = "replacement"
@@ -299,11 +299,11 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
         wizard.discover("OPENAI")
         check("fresh discovery accepts the replacement", not welcome.problem("OPENAI", "local", wizard.checks))
         with patch.object(configure, "itself", side_effect=lambda *args: registry.clear()):
-            check("removal after the dialog closes still prevents saving", refused((*choice[:4], wizard.checks)))
+            check("removal after the dialog closes still prevents saving", refused((*choice[:4], wizard.checks, "")))
     with patch.dict(registry, {"XAI_API_KEY": "voice-original"}):
         voice = {"XAI_API_KEY": welcome.credential("XAI_API_KEY")[1]}
         registry["XAI_API_KEY"] = "voice-replacement"
-        check("voice approval cannot move to another key", refused((*welcome.profile("chatgpt")[:3], "grok", voice)))
+        check("voice approval cannot move to another key", refused((*welcome.profile("chatgpt")[:3], "grok", voice, "")))
     check("an API model can still use a ChatGPT plan", welcome.needed("DEEPSEEK", "chatgpt") == ["chatgpt"])
     check("the combined preset", welcome.profile("both") == ("claude", *parts.MODELS["claude"], "chatgpt"))
     fresh()
@@ -325,14 +325,14 @@ check("one ChatGPT sign-in", welcome.needed("chatgpt", "chatgpt") == ["chatgpt"]
 
 
 for name, found, want in (("both plans", pc("in", "in"), ("claude", "chatgpt")), ("only Claude", pc("in"), ("claude", "local")), ("only ChatGPT", pc(chatgpt="in"), ("chatgpt", "chatgpt")), ("only a model at home", pc(card=24, servers=three), ("local", "local")), ("nothing found out", {}, ("claude", "chatgpt"))):
-    fresh(); got = go(found=found, answer=["", ""])
-    check(f"Enter twice, {name}", got[:3] == (*want, 0), got)
+    fresh(); got = go(found=found, answer=["", "", ""])
+    check(f"Enter each time, {name}", got[:3] == (*want, 0) and json.loads(configure.settings_file().read_text("utf-8")) == dict(wake=False, startup=False), got)
 fresh(); got = go("--yes", found=pc(chatgpt="in"))
 check("--yes never looks, and is the same on every PC", got == ("claude", "chatgpt", 0, []), got)
 fresh(); got = go("--yes", "--brain", "local", found={})
 check("  with a model at home: the voice at home", got == ("local", "local", 0, []), got)
-fresh(); got = go("--brain", "claude", found=pc("in"), answer=[""])
-check("the brain is said: one question, one look", got == ("claude", "local", 0, [False]), got)
+fresh(); got = go("--brain", "claude", found=pc("in"), answer=["", ""])
+check("the brain is said: the voice and the start phrase are asked, one look", got == ("claude", "local", 0, [False]), got)
 parts.FILE.write_text('[brain]\nuse = "chatgpt"\n\n[voice]\nuse = "none"\n', "utf-8")
 got = go(found=pc("in"), answer=["2", "", ""])
 check("choose again, and Enter: what he had stays", got[:3] == ("chatgpt", "none", 0), got)
@@ -390,7 +390,7 @@ def main(*args, had="", found=None, answer=(), serves=lambda: []):
     configure.others = configure.cards = lambda: []; configure.program = lambda n: ""
     got = says(configure.main, *answer); return got[0], got[1], got[2], parts.tomllib.loads(parts.FILE.read_text("utf-8")) if parts.FILE.is_file() else {}
 got = main(answer=["local", "local", "back", "claude", "none"]); check("he picks a model of his own, has none, and goes back", got[1] == 0 and got[3].get("brain") == dict(use="claude") and got[3]["voice"]["use"] == "none", got)
-got = main(answer=["local", "local", "y", "nein", "my-pc", "", "here", "", "back", "chatgpt", ""]); check("  a yes there is no address, and from a wrong address he gets back to this PC", got[1] == 0 and "http://y" not in got[2] and "nein" not in got[2] and got[2].count("No model answers at http://my-pc") == 2 and got[2].count("No program for models") == 5 and got[3]["brain"]["use"] == "chatgpt", got)
+got = main(answer=["local", "local", "y", "nein", "my-pc", "", "here", "", "back", "chatgpt", "", ""]); check("  a yes there is no address, and from a wrong address he gets back to this PC", got[1] == 0 and "http://y" not in got[2] and "nein" not in got[2] and got[2].count("No model answers at http://my-pc") == 2 and got[2].count("No program for models") == 5 and got[3]["brain"]["use"] == "chatgpt", got)
 got = main("--brain", "local", "--voice", "none", answer=["back"]); check("  where the brain was named, back is not offered", got[0] == "OUT" and "Type back" not in got[2], got)
 got = main(answer=["local", "local", "https://openrouter.ai/api/v1", "2", "back", "claude", "none"], serves=lambda: []); check("  a service with a key is no model of his own, and a number is no address", got[1] == 0 and "wants a key" in got[2] and "No model answers" not in got[2] and got[3]["brain"]["use"] == "claude", got)
 got = main("--brain", "local", "--address", "openrouter.ai", "--yes"); check("    with --yes it stops there", got[0] == "STOP" and "-Brain api" in got[2] and not got[3], got)
@@ -399,6 +399,34 @@ old = '[brain]\nuse = "claude"\n'
 for args, what in ((("--address", "http://pc:8080"), "-Address"), (("--key", "GROQ_API_KEY"), "-Key"), (("--brain", "chatgpt", "--address", "x", "--key", "GROQ_API_KEY"), "-Address and -Key"), (("--brain", "local", "--key", "GROQ_API_KEY"), "-Key"), (("--yes", "--address", "http://pc:8080"), "-Address")):
     got = main(*args, had=old); check(f"{' '.join(args)}: what the brain cannot use is said, and nothing is written", got[0] == "STOP" and f"{what} ha" in got[2] and "-Brain api" in got[2] and ("-Brain local" in got[2]) == (what == "-Address") and parts.FILE.read_text("utf-8") == old, got)
 got = main("--address", "http://pc:8080", answer=["claude", "none"]); check("  one who chose the brain from the list goes on, and hears it too", got[3].get("brain") == dict(use="claude") and "-Address has no use with your Claude plan, so that is left out" in got[2], got)
+
+# ---- beginning a call without a key: asked once, off unless he says yes, and he hears first what the microphone does ----
+import addressed
+kept = lambda: json.loads(configure.settings_file().read_text("utf-8")) if configure.settings_file().is_file() else None
+def keyless(*answer, args=(), settings=None, had=""):
+    fresh(); settings is not None and configure.settings_file().write_text(settings, "utf-8")
+    was = globals()["fresh"]
+    globals()["fresh"] = lambda: parts.FILE.unlink(missing_ok=True)          # main() clears the table first, and what he had chosen has to stay on it
+    try: return main(*args, answer=answer, had=had)
+    finally: globals()["fresh"] = was
+for name, answer, want in (("Enter", "", (False, False)), ("a one", "1", (False, False)), ("yes, while it runs", "2", (True, False)), ("yes, and with Windows", "3", (True, True)), ("the word for it", "windows", (True, True))):
+    got = keyless("claude", "local", answer); check(f"without a key, {name}", got[1] == 0 and (kept()["wake"], kept()["startup"]) == want, (got, kept()))
+    check("  and the end says which it is", "Without a key: " + ("No." if want == (False, False) else "Yes") in got[2], got[2][-300:])
+got = keyless("claude", "local", "y", "2"); check("  a bare y is asked again: there are two kinds of yes", got[1] == 0 and kept() == dict(wake=True, startup=False), (got, kept()))
+got = keyless("claude", "local", ""); at = got[2].index("microphone then stays open"); check("he reads what it does before he answers, with every phrase that works", at < got[2].index("Listen for that between calls") and all(f"\u201c{x}\u201d" in got[2] for x in ("Hey Terp", *addressed.WAKES))
+      and all(x in got[2] for x in ("on this PC between calls", "except while the PC is locked", "neither kept nor sent", "the words go to Anthropic")), got[2])
+got = keyless("claude", "chatgpt", ""); check("  with the live voice: that OpenAI hears the call", "OpenAI hears you until the call ends" in got[2] and "words go to" not in got[2], got[2])
+check("  with a model at home nothing leaves", "stays on this PC." in configure.open_microphone("local", "") and "go to" not in configure.open_microphone("local", ""))
+got = keyless("claude", "none"); check("typing only: no question, nothing kept", got[1] == 0 and kept() is None and "between calls" not in got[2], got)
+got = keyless(args=("--yes",)); check("--yes neither asks nor switches it on", kept() is None and "between calls" not in got[2] and got[3]["voice"]["use"] == "chatgpt", got)
+got = keyless(args=("--brain", "claude", "--voice", "local")); check("all named on the line: no question", kept() is None and "between calls" not in got[2], got)
+for said in '{"wake": false, "phrase": "Hello Pilot"}', '{"wake": true}': got = keyless("claude", "local", settings=said); check(f"decided already, {said}: not asked again, nothing changed", got[1] == 0 and configure.settings_file().read_text("utf-8") == said and "between calls" not in got[2], got)
+got = keyless("claude", "local", "2", settings='{"steps": true, "keep": 30}'); check("what else he had chosen stays", kept() == dict(steps=True, keep=30, wake=True, startup=False), kept())
+for said in "{", "[1]", "": got = keyless("claude", "local", settings=said); check(f"settings that cannot be read ({said!r}) are left as they are", configure.settings_file().read_text("utf-8") == said and got[3]["voice"]["use"] == "local", got)
+wizard = welcome.Welcome.__new__(welcome.Welcome); shown = []; wizard.review, wizard.voice, wizard.listens = lambda: shown.append("review"), "none", "phrase"
+wizard.without_key(); check("the picker: typing only goes past it, and takes back a yes from before", shown == ["review"] and wizard.listens == "")
+with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome, "choose", return_value=(*welcome.profile("chatgpt"), {}, "windows")):
+    got = keyless(args=("--welcome",)); check("the picker's answer is kept, and not asked once more", got[1] == 0 and kept() == dict(wake=True, startup=True) and "between calls, so that" not in got[2], (got, kept()))
 
 # A previous effort belongs to that model on that server. Exercise the real local() with only the probes replaced.
 here = "http://127.0.0.1:1234/v1"

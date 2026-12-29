@@ -107,7 +107,7 @@ Ask me what it should run on, then keep going until the health check passes.
 
 Short commands such as "next tab", "scroll down" or "volume to thirty" need no AI model, so they work the moment you stop talking. "No wait, make that four" changes what it is doing. "Undo that" puts back your last request, but not what was sent or deleted for good. "Show numbers" puts a small number on everything that can be pressed, for the one button that has no name. Hold **Ctrl+Alt+D** to write with your voice in any text box, except in terminals, games and password boxes. [What you can say](docs/COMMANDS.md) has most of it on one page.
 
-**To call it without a key,** switch on "Start with a phrase" in Settings and say "Hey Terp, open YouTube". The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen. Until the phrase, the sound stays on your PC. After it, a call starts as with the key, so with the ChatGPT voice OpenAI hears you from then on.
+**To call it without a key,** say yes when setup asks, or switch on "Start with a phrase" in Settings, and say "Hey Terp, open YouTube". The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen. Until the phrase, the sound stays on your PC. After it, a call starts as with the key, so with the ChatGPT voice OpenAI hears you from then on.
 
 <p align="center"><img src="docs/media/capsule.png" alt="The bar three times: working, with a Stop button; asking before it sends, with the whole message; and done, with the result" width="860"></p>
 <p align="center"><sub>Unless it draws something for you, this bar is all you see of it.</sub></p>

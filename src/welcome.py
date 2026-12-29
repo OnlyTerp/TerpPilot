@@ -3,6 +3,7 @@ import os
 import queue
 import threading
 
+import addressed
 import parts
 
 
@@ -79,6 +80,7 @@ class Welcome:
         import tkinter as tk
         self.tk, self.root, self.found, self.accounts = tk, root, found, accounts
         self.answer = None
+        self.listens = ""
         self.checks = {}
         self.busy = False
         self.signing = {}
@@ -132,12 +134,12 @@ class Welcome:
         for i, h in enumerate([4, 8, 13, 7, 3]):
             mark.create_line(px(2+5*i), px(15-h), px(2+5*i), px(15+h), fill=LIME, width=px(3), capstyle="round")
         self.label(head, "TerpPilot", 17, bold=True).pack(side="left")
-        meter = tk.Canvas(head, width=px(94), height=px(24), bg=BG, highlightthickness=0)
+        meter = tk.Canvas(head, width=px(124), height=px(24), bg=BG, highlightthickness=0)
         meter.pack(side="right")
-        for n in range(3):
+        for n in range(4):
             meter.create_line(px(8+30*n), px(12), px(30+30*n), px(12),
                               fill=LIME if n < step else "#373c34", width=px(4), capstyle="round")
-        self.label(head, f"Step {step} of 3", 13, DIM).pack(side="right", padx=px(6))
+        self.label(head, f"Step {step} of 4", 13, DIM).pack(side="right", padx=px(6))
         self.label(body, title, 33, bold=True).pack(anchor="w", pady=(px(24), px(6)))
         self.label(body, hint, 16, DIM, wraplength=px(645)).pack(anchor="w")
         self.foot = tk.Frame(body, bg=BG)
@@ -145,22 +147,26 @@ class Welcome:
         self.rows = tk.Frame(body, bg=BG)
         self.rows.pack(fill="both", expand=True, pady=px(18))
 
+    def card(self, title, hint, action):
+        b = self.button(self.rows, title, action)
+        b.configure(anchor="nw", font=self.font(18, True), pady=self.px(12), height=2)
+        b.pack(fill="x", pady=self.px(5))
+        sub = self.label(b, hint, 14, DIM)
+        sub.place(x=self.px(21), rely=.56)
+        arrow = self.label(b, "›", 27, LIME)
+        arrow.place(relx=.94, rely=.5, anchor="center")
+        for child in (sub, arrow):
+            child.bind("<ButtonRelease-1>", lambda _: b.invoke())
+            child.configure(cursor="hand2")
+        return b
+
     def plans(self):
         self.page(1, "What do you already use?", "Pick your subscriptions. You can fine-tune the models in the next step.")
         for plan, title, hint in [
             ("both", "ChatGPT + Claude", "Talk with ChatGPT. Sonnet handles tasks and Opus takes hard questions."),
             ("chatgpt", "ChatGPT", "Use one plan for live voice and reasoning."),
             ("claude", "Claude", "Use Claude for reasoning and keep speech on this PC.")]:
-            b = self.button(self.rows, title, lambda p=plan: self.select(p))
-            b.configure(anchor="nw", font=self.font(18, True), pady=self.px(12), height=2)
-            b.pack(fill="x", pady=self.px(5))
-            sub = self.label(b, hint, 14, DIM)
-            sub.place(x=self.px(21), rely=.56)
-            arrow = self.label(b, "›", 27, LIME)
-            arrow.place(relx=.94, rely=.5, anchor="center")
-            for child in (sub, arrow):
-                child.bind("<ButtonRelease-1>", lambda _, button=b: button.invoke())
-                child.configure(cursor="hand2")
+            self.card(title, hint, lambda p=plan: self.select(p))
         self.button(self.foot, "Local or advanced setup", self.manual, flat=True).pack(side="left")
         self.button(self.foot, "Use an API key", self.providers).pack(side="right")
 
@@ -266,15 +272,31 @@ class Welcome:
                    + (NAMES | APIS)[brain] + " can receive requests and window content.", 14, DIM,
                    wraplength=self.px(620)).pack(anchor="w", pady=self.px(16))
         self.button(self.foot, "Back", (lambda: self.providers(brain)) if brain in APIS else self.plans, flat=True).pack(side="left")
-        self.button(self.foot, "Review accounts", self.review, True).pack(side="right")
+        self.button(self.foot, "Next", self.without_key, True).pack(side="right")
+
+    def without_key(self):
+        """Nothing is chosen for him: one of the three has to be pressed, and the keyboard stands on the no."""
+        from configure import open_microphone, preset
+        if self.voice == "none":
+            self.listens = ""
+            return self.review()
+        self.page(3, "Start without a key?", open_microphone(self.voice, parts.goes(preset(self.brain) if self.brain in APIS else dict(use=self.brain))))
+        def pick(answer):
+            self.listens = answer
+            self.review()
+        no = self.card("No, I will press a key", "The microphone is open only during a call. Settings can change that later.", lambda: pick(""))
+        self.card("Yes, listen between calls", f"Say {addressed.named('Hey Terp')} while TerpPilot runs.", lambda: pick("phrase"))
+        self.card("Yes, and start with Windows", "The same, and TerpPilot opens when you sign in to Windows.", lambda: pick("windows"))
+        no.focus_set()
+        self.button(self.foot, "Back", self.models, flat=True).pack(side="left")
 
     def review(self, note=""):
         names = needed(self.brain, self.voice)
         conflict = override(self.brain)
         if names:
-            self.page(3, "Connect your accounts", "Sign in through each provider. TerpPilot never asks for your password.")
+            self.page(4, "Connect your accounts", "Sign in through each provider. TerpPilot never asks for your password.")
         else:
-            self.page(3, "Review your setup", "API usage may incur charges. Your setup file stores variable names only.")
+            self.page(4, "Review your setup", "API usage may incur charges. Your setup file stores variable names only.")
         if self.brain in APIS:
             for label, value in (("Reasoning", APIS[self.brain]), ("Model", self.steps), ("Voice", VOICES[self.voice])):
                 row = self.tk.Frame(self.rows, bg=PANEL)
@@ -310,7 +332,7 @@ class Welcome:
                    14, DIM, wraplength=self.px(630)).pack(anchor="w", pady=self.px(14))
         if self.busy:
             return
-        self.button(self.foot, "Back", self.models, flat=True).pack(side="left")
+        self.button(self.foot, "Back", self.models if self.voice == "none" else self.without_key, flat=True).pack(side="left")
         if ready(names, self.found) and not why:
             self.button(self.foot, "Continue installation", self.finish, True).pack(side="right")
         else:
@@ -332,7 +354,7 @@ class Welcome:
                     self.root.after(500, returned)
                 else:
                     self.signing.pop(name, None)
-                    if self.page_number == 3:
+                    if self.page_number == 4:
                         self.check()
             self.root.after(500, returned)
             return self.review("Finish sign-in in your browser. We'll check again when you return.")
@@ -359,7 +381,7 @@ class Welcome:
         if not self.busy and ready(needed(self.brain, self.voice), self.found):
             if why := problem(self.brain, self.voice, self.checks):
                 return self.review(why)
-            self.answer = self.brain, self.steps, self.hard, self.voice, self.checks
+            self.answer = self.brain, self.steps, self.hard, self.voice, self.checks, self.listens
             self.root.destroy()
 
 

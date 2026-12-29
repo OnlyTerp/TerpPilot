@@ -678,7 +678,8 @@ while ($true) {
     exit 1
 }
 $voice = "$(& $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); import parts; print(parts.read()[sys.argv[2]][sys.argv[3]])' (Join-Path $Root 'src') voice use)"
-$first = "$(if ($ok -eq 2) { 'click Sign in on it, then ' })press $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open YouTube"
+$listens = $voice -ne 'none' -and $(try { [IO.File]::ReadAllText((Join-Path $Root 'data\settings.json')) | ConvertFrom-Json } catch {}).wake -eq $true         # you chose that it waits for its name between calls
+$first = "$(if ($ok -eq 2) { 'click Sign in on it, then ' })$(if ($listens) { 'say `"Hey Terp, open YouTube`". Or ' })press $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open YouTube"
 Write-Host "  Ready$(if ($ok -eq 2) { ', except for signing in' })." -ForegroundColor Green
 $goes = $false
 if ($env:TERPPILOT_STARTS) {         # update.cmd and start.cmd start it themselves after this, so nobody is asked twice

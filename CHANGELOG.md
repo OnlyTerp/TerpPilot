@@ -26,6 +26,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Search Settings for "wake", "hey Hermes" or "hands-free": you find **Start with a phrase**. It names every phrase that works, and so does the bar when you switch it on. It is off until you do.
 - After the first call in which something worked, the bar tells you once that you can start the next one without a key, with a button to that switch.
 - Try this: switch on **Start with Windows** in Settings, under Keys. TerpPilot then opens when you sign in, for you alone and without an administrator. It is off until you choose it, and `remove.cmd` takes it away.
+- Setup asks one new question: whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC, and what leaves it. Enter is no.
 
 ### Known gaps
 

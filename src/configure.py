@@ -31,6 +31,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import addressed
 import parts
 import pc
 
@@ -393,6 +394,51 @@ def talking(found, brain, now=""):
     needs = f". {SIGNED[codex].format('Codex')}" if codex in SIGNED and (codex == "in" or brain != "chatgpt") else ". Codex uses an API key now, so you sign in once" if codex == "key" and brain != "chatgpt" else ""
     alone = brain == "local" or brain != "chatgpt" and codex in ("missing", "key")
     return ordered([(1, "chatgpt", "Live voice, on your ChatGPT plan. Sounds best" + needs), (0 if alone else 2, "local", "On this PC only: Whisper hears you, Windows' own voice answers. Nothing to sign in to"), (3, "none", "Typing only")], now)
+
+
+# ---- beginning a call without a key ----
+WITHOUT = [("", "No. The microphone is open only during a call"), ("phrase", "Yes, while TerpPilot runs"), ("windows", "Yes, and start TerpPilot when I sign in to Windows")]
+
+
+def settings_file():
+    """What the program keeps for its settings page. It fills in whatever is missing in there."""
+    return Path(os.environ["TERPPILOT_DATA"]) / "settings.json" if os.environ.get("TERPPILOT_DATA") else parts.FILE.with_name("settings.json")
+
+
+def unasked():
+    """Has nobody decided yet whether it may listen between calls? What cannot be read counts as decided: it is not ours to write over then."""
+    try:
+        kept = json.loads(settings_file().read_text("utf-8-sig"))
+        return isinstance(kept, dict) and "wake" not in kept
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def open_microphone(voice, to):
+    """What he agrees to with a yes: what the microphone does, and what leaves this PC and when. to: where what he asks goes, nothing if that is this PC."""
+    after = ("OpenAI hears you until the call ends" if voice == "chatgpt" else f"this PC writes down what you say, and the words go to {to}" if to else "what you say stays on this PC")
+    return ("The microphone then stays open on this PC between calls, except while the PC is locked. Before the phrase, a few seconds of sound stay in memory here and are neither kept nor sent. "
+            f"After it a call starts, as with the key: {after}.")
+
+
+def without_key(voice, to):
+    """The one question about it. Enter is a no."""
+    print(f"\n    You can start by saying {addressed.named('Hey Terp')}. {open_microphone(voice, to)}")
+    return choose("Listen for that between calls, so that you need no key?", WITHOUT, False)
+
+
+def remember(answer):
+    """For the program, which reads it when it starts. install.ps1 sees to starting with Windows once everything is there: see atlogin.py."""
+    at = settings_file()
+    try:
+        kept = json.loads(at.read_text("utf-8-sig")) if at.exists() else {}
+        pc.keep(at, json.dumps(dict(kept, wake=bool(answer), startup=answer == "windows"), indent=1))
+    except (OSError, ValueError, TypeError, pc.Trouble) as e:
+        print(f"    That could not be kept: {e}. You can switch it on in Settings, under Keys")
+        return False
+    return True
 
 
 def stop(text):
@@ -1517,7 +1563,7 @@ def setup(a):
     if (asked or talk) and not a.yes:
         print("\n    Looking at what is on this PC already. That takes a few seconds", flush=True)
         found = look(asked, welcome=True) if first else look(asked)
-    chosen = picked = replies = verify = None
+    chosen = picked = replies = verify = listens = None
     if first:
         import welcome
         choice = welcome.choose(found)
@@ -1525,7 +1571,7 @@ def setup(a):
             stop("Setup cancelled. Nothing was saved.")
         if choice != "manual":
             a = argparse.Namespace(**vars(a))
-            a.brain, a.model, hard, a.voice, checks = choice
+            a.brain, a.model, hard, a.voice, checks, listens = choice
             verify = lambda: welcome.problem(choice[0], choice[3], checks)
             if why := verify():
                 stop(why)
@@ -1605,6 +1651,8 @@ def setup(a):
                     model.pop("plan_only")
     if not same:
         thinker = unseen(table, thinker, selected=not getattr(a, "kept_model", False))
+    if listens is None and talk and not a.yes and voice != "none" and hears.get("use") != "elevenlabs" and unasked():
+        listens = without_key(voice, parts.goes(dict(table)))
     if verify and (why := verify()):
         stop(why)
     if setup_snapshot() != original:
@@ -1614,8 +1662,10 @@ def setup(a):
         print("    " + vision_note("brain"))
     if reset and previous and previous != thinker:
         print("    The thinker now uses the new brain's provider. The old settings are in data/setup.before.toml")
+    if listens is not None:
+        listens = listens if remember(listens) else ""
     told = routes()
-    print(f"\n    Brain: {told['brain']}\n    Hard questions: {told['thinker']}\n    Voice: {told['voice']}\n    Kept in data/setup.toml")
+    print(f"\n    Brain: {told['brain']}\n    Hard questions: {told['thinker']}\n    Voice: {told['voice']}" + (f"\n    Without a key: {dict(WITHOUT)[listens]}" if listens is not None else "") + "\n    Kept in data/setup.toml")
 
 
 if __name__ == "__main__":
