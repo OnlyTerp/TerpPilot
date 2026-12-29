@@ -2167,7 +2167,15 @@ class TerpPilot:
             return step
         self.named = window_id, len(self.steps) + 1
         name = step[k].whole(self.check) if isinstance(step.get(k), Flow) else step.get(k)
-        return dict(step, **{k: carry.new_name(window_id, name, step["do"] == "set")}) if isinstance(name, str) else step
+        if not isinstance(name, str):
+            return step
+        text, hidden = carry.new_name(window_id, name, step["do"] == "set")
+        if hidden and text == naming[0]:        # it was asked for again and again, because the list never shows the ending
+            self.told.append(f"This file is called {json.dumps(text + hidden, ensure_ascii=False)} already. Windows hides the ending {hidden} here, so the list shows {json.dumps(text, ensure_ascii=False)}. There is nothing left to rename")
+            return dict(do="look")
+        if text != name:
+            self.told.append(f"Windows hides the ending {hidden} here. So the file will be called {json.dumps(text + hidden, ensure_ascii=False)}, and the list will show {json.dumps(text, ensure_ascii=False)}" if hidden else f"The ending stood in the box already, so only {json.dumps(text, ensure_ascii=False)} was typed")
+        return dict(step, **{k: text})
 
     def renames(self, old, new, window):
         """Enter in the box where File Explorer takes a new name. That sends nothing, and it can be undone. Asked is only when the file becomes one that runs, or when the name was read somewhere and he did not say it."""

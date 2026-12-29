@@ -576,9 +576,9 @@ def renaming(window_id):
 
 def new_name(window_id, text, whole):
     """The name to type into the box where File Explorer takes another one, without an ending that stands there already. Windows hides the endings, or keeps the one behind the marked part of the name:
-    "letter.txt" became "letter.txt.txt". whole: it takes the place of all that stands in the box, not only of the marked part."""
+    "letter.txt" became "letter.txt.txt". whole: it takes the place of all that stands in the box, not only of the marked part. Gives that name, and the ending that Windows hides here."""
     if not (names := renaming(window_id)):
-        return text
+        return text, ""
     old, box = names
     behind, i, got = "", Input(c.sizeof(Input)), c.c_size_t()
     if not whole and u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) and i.focus:
@@ -586,8 +586,9 @@ def new_name(window_id, text, whole):
             behind = box[got.value >> 16 & 0xffff:]
     real = [os.path.basename(p) for h, _, paths in folders() if h == window_id for p in paths]
     real = [x for x in real if x.casefold() == old.casefold() or x.casefold().startswith(old.casefold() + ".") and "." not in x[len(old) + 1:] and os.path.splitext(x)[1]]
-    ending = behind + (real[0][len(old):] if len(real) == 1 else "")
-    return text[:-len(ending)] if ending.startswith(".") and text.casefold().endswith(ending.casefold()) and len(text) > len(ending) else text
+    hidden = real[0][len(old):] if len(real) == 1 else ""
+    ending = behind + hidden
+    return text[:-len(ending)] if ending.startswith(".") and text.casefold().endswith(ending.casefold()) and len(text) > len(ending) else text, hidden
 
 
 def folders(quick=False):
