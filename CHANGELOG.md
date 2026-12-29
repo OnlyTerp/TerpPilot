@@ -35,6 +35,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Finished answers survive a restart of TerpPilot, and if your last chat is gone, a follow-up is not sent to another one. Try this: "Tell Codex to also add tests", then "What did Codex say?"
 - Install Hermes, OMP or T3 Code while TerpPilot runs, and it finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
 - A failed Hermes turn no longer blocks every later request as though it asked a question. If a chat really needs your reply, TerpPilot reads its question and tells you how to start a separate chat by voice.
+- If Hermes is busy, you can ask it to take your next request when it is free. If a crash leaves a chat unusable and Hermes confirms it did not take the new request, TerpPilot starts a new chat for that request without repeating the old one.
 - The Agents page shows which of the three are not on this PC, with a button to get them, and the words that call the others.
 - When the connection to your model drops for a moment while it looks after agents, it recovers without an unrelated error.
 - "Sent", "Checking" and the other delivery labels on the bar follow the language you chose.
