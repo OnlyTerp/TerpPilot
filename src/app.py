@@ -428,6 +428,8 @@ class Session:
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
+    unclear = -99.0         # when he was last told that a request may have come out of this PC
+    address_maybe = None    # the request that is being said now may be for an app: with that address, and as the beginning of it was written
     address_open = address_sent = address_doubt = None      # an app that he named without a request, and until when; the last request to one, see addressed.Sent; words that may be for it, and he was asked
     transcript_revision = 0                 # every replacement, even another copy of the same words
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
@@ -1982,6 +1984,10 @@ class Session:
             return True
         if not wake.clear_source(self.speakers, began, ended):
             self.push(t="note", text="I couldn't tell whether you or this PC said that, so nothing was sent. You can type it")
+            self.log("unclear", ready=wake.monitor_ready(self.speakers, began), on=self.speakers.on, theirs=(theirs := self.speakers.theirs(began, ended)), failed=bool(self.speakers.failed))
+            if self.alone and not theirs and time.monotonic() - self.unclear > 20:       # he may not look at the bar
+                self.unclear = time.monotonic()
+                self.speak("I couldn't tell whether that was you. Please say it again.")
             return True
         return False
 
@@ -2604,16 +2610,26 @@ class Session:
             self.piece = ("", 0.0)
             self.voice.hush()
             return self.no_head()
-        if perhaps:                             # before anything else is made of it: an order for the wrong one is worse than a question
-            if self.far():
-                return self.log("far", text=kept)
+        if perhaps and self.far():
+            return self.log("far", text=kept)
+        opening = addressed.salutation(self.piece[0])
+        if perhaps and self.piece[0] and not opening:       # it stands behind something else: that goes its way
             self.voice.hush()
-            self.no_head()
-            self.push(t="heard", text=text, final=True)
             self.log("heard", text=text, perhaps=perhaps)
-            self.speak(addressed.unsure(self, text, perhaps))
+            self.speak(addressed.unsure(self, text, perhaps, ended))
             return True
+        if not self.piece[0]:
+            self.address_maybe = (perhaps, text) if perhaps else None      # he is asked once he has said all of it
+            text = perhaps or text
+        elif perhaps and addressed.wake_target(perhaps) == addressed.wake_target(opening) and addressed.parts(perhaps)[1]:
+            text = addressed.parts(perhaps)[1]  # he said the name twice
         if self.alone and not self.piece[0] and not self.mode and not self.pending:
+            if addressed.goes_on(self, text, began, ended):         # he had not finished when he was asked
+                self.voice.hush()
+                self.push(t="heard", text=text, final=True)
+                self.log("heard", text=text)
+                self.speak(addressed.asked(self))
+                return True
             text = addressed.told(self, text)
             rest = addressed.follows(self, text, began)
             if rest == "":                      # it goes to that app with the beginning, which has not left yet
@@ -2906,6 +2922,12 @@ class Session:
         entered: int
 
     def deliver_turn(self, text, ended, epoch, cut, head):
+        maybe, self.address_maybe = self.address_maybe, None
+        if self.alone and maybe and addressed.parts(text)[0] == addressed.parts(maybe[0])[0]:
+            head and head.over(None)            # an order for the wrong one is worse than a question
+            self.push(t="heard", text=text, final=True)
+            self.log("heard", text=maybe[1], perhaps=text)
+            return self.speak(addressed.unsure(self, addressed.written(*maybe, text), text, ended))
         if self.alone and (opening := addressed.salutation(text)):
             head and head.over(None)
             return self.speak(addressed.opened(self, opening))
@@ -4278,7 +4300,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
-            self.wake_result = self.last = self.address_open = self.address_sent = self.address_doubt = None
+            self.wake_result = self.last = self.address_maybe = self.address_open = self.address_sent = self.address_doubt = None
             if p := self.pending:
                 # On reconnect even the first syllable must be from the new reading of the question.
                 p.update(put=None, begun=None, heard=None, anew=kept, stopped=not kept)

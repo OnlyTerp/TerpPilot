@@ -57,19 +57,27 @@ def session():
     s.log = lambda kind, **k: s.logged.append((kind, k))
     s.later = lambda *a: None
     s.speak = lambda text, *a, **k: s.said.append(text)
-    s.speakers = Fake(required=False, failed=None, theirs=lambda *a: False, surely=lambda *a: False)
+    s.speakers = Fake(required=False, failed=None, on=True, theirs=lambda *a: False, surely=lambda *a: False)
     s.ears = Fake(talking=False, level=.05, peak=.05, sure=None)
     s.wake = Fake(own_phrase="Hey Terp", spoken=False)
     return s
 
 
-def says(s, written, scores=(-20, -5, -25), again="", loud=60):
+def says(s, written, scores=(-20, -5, -25), again="", loud=60, on=False, ago=6):
+    """on: he goes on after this. Else he is quiet for long enough."""
+    got = speaks(s, written, scores, again, loud, ago)
+    if not on and s.piece[0] and (addressed.parts(s.piece[0])[0] and s.address_maybe):
+        s.turn_over(*s.piece, s.epoch)
+    return got
+
+
+def speaks(s, written, scores, again, loud, ago):
     """He says something: from the microphone to the session, and what it was passed on as."""
     Judge.scores, Judge.again, Judge.asked = scores, again, 0
     with patch.object(wake, "Phrase", Judge), patch.object(ears, "voices", lambda: lambda frame: float(np.abs(frame).max() > .01)):
         with patch.object(ears.threading, "Thread", lambda **k: Fake(start=lambda: None)):
             e = s.new_ears(dict(now(), voice=dict(use="local")))
-        start, model = time.perf_counter() - 6, Model(written)
+        start, model = time.perf_counter() - ago, Model(written)
         frames = [np.zeros(ears.FRAME, np.float32)] * 20 + [np.full(ears.FRAME, .05, np.float32) * np.where(np.arange(ears.FRAME) % 2, 1, -1).astype(np.float32)] * loud + [np.zeros(ears.FRAME, np.float32)] * 20
         e.names, e.model, was = None, model, s.ears
         e.want = dict(e.want, use="auto")
@@ -103,6 +111,11 @@ check("a no gives the words as they were written", brain(s) == "Hail a cab to th
 s = session(); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build."); says(s, "Open YouTube.")
 check("anything else is a request of its own", brain(s) == "Open YouTube.", brain(s))
 
+s = session(); says(s, "Eh, homies.", UNSURE, "Hey Hermes", 20, on=True, ago=9); quiet_so_far = not s.said; says(s, "a list of everything that is still open", ago=7.4)
+check("only the name, and he goes on: he is asked once he has said all of it", quiet_so_far and s.said == ["For OMP?"], (quiet_so_far, s.said))
+says(s, "in the shop.", ago=4.6); check("what he says over the question belongs to it, and he is asked again", s.said == ["For OMP?"] * 2 and s.address_doubt and not brain(s), (s.said, brain(s)))
+kept = s.address_doubt; says(s, "Yes.", ago=2); check("and a yes sends all of it", brain(s) == "Hey OMP, a list of everything that is still open in the shop.", brain(s))
+s.address_doubt = kept; s.piece = ("", 0.0); says(s, "No.", ago=2); check("a no gives all of it to this PC", brain(s) == "Eh, homies. a list of everything that is still open in the shop.", brain(s))
 s = session(); addressed.sent(s, "Hey Hermes, draft a test plan", time.perf_counter() - 7); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build.")
 check("it is not taken for the rest of what Hermes got just before", s.said == ["For OMP?"] and s.address_sent.body == "draft a test plan", (s.said, s.address_sent and s.address_sent.body))
 
@@ -125,8 +138,11 @@ for mode in ("dictate", "hold", "count"):
     check(f"nothing is looked at in mode {mode}", not Judge.asked, Judge.asked)
 s = session(); s.pending = dict(question="Send it?", said="", done=threading.Event()); says(s, "Hail on paycheck. to build.", CERTAIN, "Hey OMP, check the build.")
 check("nor while a question is open", not Judge.asked, Judge.asked)
-s = session(); s.speakers = Fake(required=False, failed=None, theirs=lambda *a: True, surely=lambda *a: True); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build.")
+s = session(); s.speakers = Fake(required=False, failed=None, on=True, theirs=lambda *a: True, surely=lambda *a: True); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build.")
 check("what this PC played itself asks nothing", not s.said and not brain(s), (s.said, brain(s)))
+
+s = session(); s.speakers = Fake(required=False, failed=None, on=True, theirs=lambda *a: None, surely=lambda *a: False); s.local_address = lambda text: True; got = says(s, "Hey OMP, check the build.")
+check("nobody can tell whether this PC played it: nothing goes out, and he hears so", not brain(s) and len(s.said) == 1 and any(k == "unclear" for k, _ in s.logged), (s.said, brain(s)))
 
 s = session(); got = says(s, "Hey homies.", CERTAIN, "Hey Hermes, you", loud=20)
 check("only the name: nothing is made up behind it", got[0][0] == "Hey OMP", got)

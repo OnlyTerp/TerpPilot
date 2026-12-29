@@ -23,7 +23,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Setup asks once whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC and what leaves it, and Enter is no.
 - To switch it on later, search Settings for "wake", "hey Hermes" or "hands-free". After your first call that worked, the bar tells you about it once, with a button to the switch.
 - You can take a breath after "Hey", after the name or in the middle of the request, and far more voices wake it. Say only the name, and it asks what the app should do.
-- In the middle of a call, the name of an agent is also found by its sound when the speech model writes down something else for it. If it only may have been one, you are asked "For OMP?" before anything happens. That is for the voice on your PC, in English.
+- In the middle of a call, the name of an agent is also found by its sound when the speech model writes down something else for it. If it only may have been one, you are asked "For OMP?" once you have finished, before anything happens. That is for the voice on your PC, in English.
 - With the voice on your PC, a second voice in the room could make TerpPilot deaf for the rest of a call. That is over.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
 - Right after a request to an agent you can still speak to your PC. Try this: "Hey Hermes, draft a test plan." Take a breath, then: "Pause the music." or "Set a timer for ten minutes." If your request was about music or time itself, the words go to the agent.
