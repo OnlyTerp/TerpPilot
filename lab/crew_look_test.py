@@ -77,6 +77,20 @@ other.panel, other.mates["c"] = True, crewlook.Mate()
 other.mates["c"].row = row("c", "coral", hwnd=8)
 other.shoot("c", other.mates["c"])
 ok("nor one that became private while its picture was taken", TAKEN[-1:] == [8] and other.mates["c"].shot == "", TAKEN)
+for what, change in (("it works in another window now", dict(hwnd=7)), ("it is through", dict(state="done")), ("he took the window himself and it waits", dict(state="waiting"))):
+    pushed = []
+    other = crewlook.Look(lambda **m: pushed.append(m), private=lambda hwnd: False, take=lambda hwnd: (other.rows([row("c", "coral", **{"hwnd": 8, **change})]) if other.late else None) or f"picture {hwnd}")
+    other.run, other.panel, other.late = (lambda: None), True, False
+    other.rows([row("c", "coral", hwnd=8)])
+    other.shoot("c", other.mates["c"])
+    other.rows([row("c", "coral", **{"hwnd": 8, **change})])
+    other.send()
+    ok(f"{what}: the picture that was not sent yet is not sent any more", pushed[-1]["rows"][0].get("thumb", "") == "", pushed[-1])
+    other.rows([row("c", "coral", hwnd=8)])
+    other.late = True
+    other.shoot("c", other.mates["c"])
+    other.send()
+    ok(f"{what} while the picture is taken: thrown away", pushed[-1]["rows"][0].get("thumb", "") == "", pushed[-1])
 look.look(False)
 time.sleep(.3)
 TAKEN.clear()
