@@ -13,7 +13,7 @@ class Health:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.active, self.since, self.last, self.nonzero, self.warned = False, 0., 0., 0., ""
+        self.active, self.since, self.last, self.nonzero, self.warned = False, 0., 0., float("-inf"), ""
 
     def feed(self, data, now):
         if not data:
