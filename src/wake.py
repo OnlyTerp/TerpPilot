@@ -41,6 +41,9 @@ FITS = -6.8             # how much less likely than the first words the phrase m
 # wrote for the same moment, as a logarithm. In six hours of meetings, reading, videos and noise nothing came above -12, and nothing above -14 for T3 Code. What sounds alike gets far more, see ALIKE
 SURE = dict(hermes=-8, omp=-9, t3=-11.5)
 CLOSE = 4               # so near to it a second, better look is taken, and the middle of both counts
+SURER = 1.5             # and so much above that for one to three words alone: "Hey, oh my, please be careful" is written "Hey OMP, please be careful", at -7.8 and below
+NAMELY = dict(hermes=42, omp=47, t3=65)      # frames of voice, with the start of the breath, that the name alone takes at most. Slow speakers, 300 names
+FASTEST = 25            # letters in a second. What the model makes up out of a breath is a single long "Bzzzz"
 ALIKE = "Hey Herman", "Hey, oh, empty"       # what fits such a sound better than the name of an app is not one
 MAYBE = -15             # a bit more sound may tell. So far down as -20 where the first word looks like a "Hey" that was cut off
 HEYISH = re.compile(r"(?i)\W*(?:hey|hay|hi|heh|h|a|at|and|hate|hail|hair|pay|8|18|80|83)\b")
@@ -619,7 +622,9 @@ class Wake:
     def heard(self):
         """What he has said so far, all of it read in one go. The address that called keeps its place, also where the model writes it down as something else now."""
         sound, calling = np.concatenate(self.kept), self.mode == "said" and self.first and self.address and not self.parts
-        if calling and not self.loud and self.judge.alone:
+        voiced = sum(not x for x in self.still)
+        goes_on = calling and (self.loud > 7 or voiced > NAMELY[self.address])        # a short request is often over before it wakes, and loud counts from there
+        if calling and not self.loud and self.judge.alone and not goes_on:
             return addressed.HEADS[self.address][0]             # nothing came behind it yet
         text = "" if calling and 0 > self.judge.lead > PLAIN else ears.read(self.s.ears.model, sound, self.s.names)        # the name was written down as something else before, and will be again
         if not calling:
@@ -629,17 +634,24 @@ class Wake:
         named = addressed.wake_target(text)
         if named and named != self.address:
             text = ""                           # two different names in the same words: he is asked
-        elif not named or self.loud > 7 and addressed.salutation(text):
+        elif not named or goes_on and addressed.salutation(text):
             again = self.judge.request(sound, self.tight(0)[:5 * RATE // 2])
-            few = not self.loud and len(words.clean(addressed.parts(again)[1])) < 4         # nothing came behind the address, so that is made up
-            text = (addressed.parts(again)[0] if few else again) or (text if named else "")
+            head, body = addressed.parts(again)
+            text = (again if self.loud or self.said_so(body, voiced) else head) or (text if named else "")
         return addressed.plain(text) if text else addressed.HEADS[self.address][0]
+
+    def said_so(self, body, voiced):
+        """Did he say these words behind the name, or did the model make them up out of a breath, or the name out of other words? A stop always counts."""
+        letters = len(re.sub(r"\W", "", body))
+        return (len(words.clean(body)) > 3 or words.is_stop(body)
+                or 2 < letters <= FASTEST * voiced * FRAME / RATE and "*" not in body and self.judge.lead > SURE[self.address] + SURER)
 
     def half(self, text):
         """Is there more to come: only the address yet, or a sentence that breaks off? Then he gets the time that he gets everywhere else."""
         head, body = addressed.parts(text)
         calm = self.quiet * FRAME / RATE - words.extra()
-        return calm < addressed.OPENING_WAIT if not body else calm < words.patience(body) and (words.trails(body) or words.unfinished(body))
+        one = len(words.clean(body)) == 1 and not self.loud and not words.is_stop(body)        # "Check." may be all that has come of it so far
+        return calm < addressed.OPENING_WAIT if not body or one else calm < words.patience(body) and (words.trails(body) or words.unfinished(body))
 
     def goes_on(self, frame):
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
