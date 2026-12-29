@@ -762,9 +762,24 @@ def _fresh(r, evidence):
     return type(saved) in (float, int) and type(r['when']) in (float, int) and r['when'] > saved
 
 
-def _observed(row, claim):
-    return (claim.get('where', row['where']) == row['where'] and claim.get('when', row['when']) == row['when']
-            and _string(claim.get('seen'), 4096) and claim['seen'] in row['text'])
+def _excerpt(text, quote):
+    # Require a real gap for every whitespace run. No skipped tokens, edits
+    # or joining across readings; retain the original text, never a rewrite.
+    if quote in text:
+        return quote
+    match = re.search(r'\s+'.join(map(re.escape, quote.split())), text)
+    if match and match.end() - match.start() <= 4096:
+        return match[0]
+
+
+def _observed(row, claim, fold=False):
+    quote = claim.get('seen')
+    if (claim.get('where', row['where']) != row['where'] or claim.get('when', row['when']) != row['when']
+            or not _string(quote, 4096)):
+        return
+    if fold:
+        return _excerpt(row['text'], quote)
+    return quote if quote in row['text'] else None
 
 
 def report(part, say, evidence):
@@ -798,8 +813,8 @@ def report(part, say, evidence):
     if part.gives == 'count':
         return raw
     for r in _readings(evidence):
-        if _observed(r, raw):
-            return dict(raw, where=r['where'], when=r['when'])
+        if seen := _observed(r, raw, fold=True):
+            return dict(raw, seen=seen, where=r['where'], when=r['when'])
 
 
 def _cells(row):
@@ -922,6 +937,9 @@ def _logged(part, claim, evidence, brain):
                 return 'redo(sum differs)'
             continue
         if not _visible(v, row['text']):
+            if isinstance(v, str) and re.search(r'\s', v) and (literal := _excerpt(claim['seen'], v)):
+                if _visible(literal, row['text']):
+                    continue
             if re.search(r'[\d$€£¥%]|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', str(v), re.I):
                 return 'redo(number, date or unit differs)'
             semantic = True
