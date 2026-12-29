@@ -40,7 +40,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Setup asks once whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC and what leaves it, and Enter is no.
 - To switch it on later, search Settings for "wake", "hey Hermes" or "hands-free". After your first call that worked, the bar tells you about it once, with a button to the switch.
 - You can take a breath after "Hey", after the name or in the middle of the request, and far more voices wake it. Say only the name, and it asks what the app should do.
-- In the middle of a call, the name of an agent is also found by its sound when the speech model writes down something else for it. If it only may have been one, you are asked "For OMP?" before anything happens. That is for the voice on your PC, in English.
+- In the middle of a call, the name of an agent is also found by its sound when the speech model writes down something else for it. If it only may have been one, you are asked "For OMP?" once you have finished, before anything happens. That is for the voice on your PC, in English.
 - With the voice on your PC, a second voice in the room could make TerpPilot deaf for the rest of a call. That is over.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
 - With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
@@ -81,6 +81,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 
 **Safety**
 
+- When the buttons in a program change while your model is thinking, it looks again before it presses, so "Save" is not pressed where "Delete" stands by now. Try this: "Press Save."
 - Shutting down, restarting, signing out, paying and security changes now need a click or a key. A spoken yes is not enough.
 - Saving a password or a payment method, confirming your age and medical requests such as a prescription refill wait for your yes, in English, German and Spanish. Going on past a browser's safety warning and finishing a password change stay yours to do.
 - A public like or follow asks first, unless you clearly asked for that one action and only one thing on the screen fits.

@@ -4,6 +4,7 @@
     python lab/recall_test.py meaning     which words take a request back
     python lab/recall_test.py session     the real Session and Agents, with a program that is reached slowly or at once
     python lab/recall_test.py senders     the last look in the real senders for the three programs
+    python lab/recall_test.py pieces [K N] a correction in one to three pieces, in six languages; or every N-th of them, from K
     python lab/recall_test.py race [A B]  the same with every step slowed down at random, 320 times, or only the runs from A to B
 
 Made up: the three programs, the sound, the microphone and the clock of his words. Nothing on this PC is opened or sent.
@@ -129,6 +130,10 @@ def meaning():
         for text in texts:
             check(recall.meant(text) == "t3", f"{text!r} means T3 Code", recall.meant(text))
     tongue.code = "en"
+    for text in ("No, I meant on P.", "No, I meant to MP.", "No, I meant O and P.", "I meant her mess.", "No, I said on P."):
+        check(recall.meant(text) == "who", f"{text!r}: another app, but which?", recall.meant(text))
+    for text in ("No, I meant the settings page.", "No, I meant the whole file.", "I meant Friday."):
+        check(recall.meant(text) == "else", f"{text!r} names no app", recall.meant(text))
     for text in ("I said that Hermes is slow.", "Compare Hermes, not OMP.", "I said hello to Hermes.", "Is T3 Code open?", "T3 Code.", "Open T3 Code, not Chrome.", "Close Hermes, not T3 Code.", "Hermes is not OMP."):
         check(not recall.meant(text), f"{text!r} moves nothing", recall.meant(text))
     for text, what in [("Hey Hermes, check the build. No wait, ask OMP instead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMP instead. dead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMT instead.", "who"), ("Hey Hermes, no wait, hail and felist the open bugs.", "else")]:
@@ -167,6 +172,11 @@ def session():
               ("Hermes has it: T3 Code is offered", lambda t: t.apps_got() == ["hermes"] and t.said[-1] == "Hermes already has it. Should T3 Code get it as well?", "Hey Hermes, draft a test plan.", "T3 Code, not Hermes.", dict(left=True, gap=1)),
               ("Hermes has it, in two phrases", lambda t: t.apps_got() == ["hermes", "t3"], "Hey Hermes, draft a test plan.", "No, not Hermes.", "T3 Code.", dict(left=True, gap=1.5)),
               ("not understood, so nothing to take back", lambda t: not t.sink and t.said[-1] == "I have not sent it.", "Hey Hermes, fix the login. Use OMP instead of curl.", "No, wait.", dict(gap=5, idle=True)),
+              ("ruled out in three phrases", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No.", "Not Hermes.", "T3 Code.", dict(wait=3, gap=1)),
+              ("ruled out in three phrases, and slowly", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No.", "Not Hermes.", "T3 Code.", dict(wait=3, gap=2.5)),
+              ("ruled out, and nobody else named", lambda t: not t.sink and "Who should get it" in t.said[-1], "Hey Hermes, draft a test plan.", "No.", "Not Hermes.", dict(wait=3, gap=1)),
+              ("the one he has just refused does not get it for its name alone", lambda t: not t.sink and "Who should get it" in t.said[-1], "Hey Hermes, draft a test plan.", "No.", "I'm in Hermes.", dict(wait=3, gap=1)),
+              ("another name, misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "draft a test plan.")] and "Hermes do" not in " ".join(t.said), "Hey Hermes, draft a test plan.", "No, I meant on P.", "OMP.", dict(wait=3, gap=2.5)),
               ("called another one behind it", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, draft a test plan.", "No wait, hey OMP, list the open bugs.", dict(wait=3)),
               ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
               ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),
@@ -226,6 +236,30 @@ def session():
             check(t.s.recalls.flight.sent and (back != "and more" or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
         else:
             check(t.apps_got() == ["hermes"], "and it goes out when he does not take it back", t.seen())
+    t = Talk(3)                     # one taken back, and the same asked for again by another way: what he says now is about the new one
+    t.hear("Hey Hermes, draft a test plan.")
+    t.until(lambda: t.s.active)
+    t.hear("No, wait.")
+    t.until(lambda: not t.s.active)
+    talked = t.s._VoiceHistory([])
+    talked.entered = time.perf_counter_ns()
+    t.s.jobs.put((t.s.epoch, "Hey Hermes, check the build.", talked, "local-final"))
+    t.until(lambda: t.s.recalls.flight.body == "check the build.")
+    t.hear("No, I meant OMP.")
+    t.wait()
+    check(t.sink == [("omp", "new", "check the build.")], "an old correction is never about a new request", t.seen())
+    for back, sent, told in (("No, wait.", [], "I have not sent it to Hermes."), ("No, I meant OMP.", [("omp", "new", "draft a test plan.")], None)):
+        for gap in (.2, 3.0):           # while it waits for the rest of his sentence, and while Hermes starts
+            t = Talk(4)             # one that was not understood, and a proper one behind it: what he says now is about the proper one
+            t.hear("Hey Hermes, fix the login. Use OMP instead of curl.")
+            t.until(lambda: any("more than one destination" in x for x in t.said))
+            t.until(lambda: not t.s.active)
+            t.hear("Hey Hermes, draft a test plan.")
+            t.until(lambda: t.s.active)
+            time.sleep(gap)
+            t.hear(back)
+            t.wait()
+            check(t.sink == sent and not t.c.brain.goals and (not told or t.said[-1] == told) and not any("What should" in x for x in t.said), f"after one that was not understood, {back!r} is about the new one ({gap} s)", t.seen())
     t = Talk()                      # what he adds goes along when it is moved
     t.hear("Hey OMP, draft a test plan.")
     t.until(lambda: t.s.active)
@@ -322,6 +356,40 @@ def senders():
     check(not out and got == "Stopped before sending to Hermes.", "Hermes' line: nothing is written after he took it back", (out, got))
 
 
+SENTENCES = dict(en=("No, not Hermes, T3 Code.", "T3 Code, not Hermes.", "No, I said T3 Code, not Hermes.", "No, T3 Code."), de=("Nein, nicht Hermes, sondern T3 Code.", "Ich meinte T3 Code, nicht Hermes."),
+                 es=("No, no a Hermes, a T3 Code.", "T3 Code, no Hermes."), fr=("Non, pas Hermes, T3 Code.", "Non, je voulais dire T3 Code."), pt=("N\u00e3o, n\u00e3o Hermes, T3 Code.",), it=("No, non Hermes, T3 Code.", "Volevo dire T3 Code, non Hermes."))
+
+
+def splits(text):
+    """All ways to say it in one, two or three pieces, as the speech model writes them: each with a full stop. A name stays whole."""
+    parts = text.replace("T3 Code", "T3_Code").split()
+    for cuts in [()] + [(a,) for a in range(1, len(parts))] + [(a, b) for a in range(1, len(parts)) for b in range(a + 1, len(parts))]:
+        ends = [0, *cuts, len(parts)]
+        yield [(lambda x: x[0].upper() + x[1:])(" ".join(parts[a:b]).replace("_", " ").rstrip(",.") + ".") for a, b in zip(ends, ends[1:])]
+
+
+def pieces(only=0, of=1):
+    """However he breaks it up: never the one he ruled out, never both, never to the brain. It goes to the right one, or he is told that it has not gone."""
+    import recall
+    cases = [(code, x, gap) for code, texts in SENTENCES.items() for text in texts for n, x in enumerate(splits(text)) for gap in ((.4, 1.0, 1.7, 2.5) if n < 8 else ((.4, 1.0, 1.7, 2.5)[n % 4],))][only::of]
+    tongue.code = "de"                      # one for all threads: the names and the words of a correction are known in each of the six
+    asked, wrong, right = [], [], []
+
+    def one(case):
+        code, said, gap = case
+        t = talk("Hey Hermes, draft a test plan.", *said, wait=4, gap=gap)
+        got, told = t.apps_got(), " ".join(t.said)
+        starts = recall.marked(said[0]) or "T3" in said[0]
+        if "hermes" in got or len(got) > 1 or starts and t.c.brain.goals or not got and "have not sent it" not in told and starts:
+            wrong.append((case, t.seen()))
+        elif starts:
+            (right if got == ["t3"] and t.sink[0][2] == "draft a test plan." else asked).append((case, t.seen()))
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(one, cases))
+    check(not wrong, f"{len(cases)} ways to say it in pieces: {len(right)} moved, {len(asked)} held and asked", (len(wrong), wrong[:8]))
+    check(len(right) > 9 * len(asked), "and nearly always it goes to the one he named", (len(asked), [(x[0], x[1]["said"], x[1]["sent"]) for x in asked[:12]]))
+
+
 def race(first=0, last=320):
     """At every step a delay, each time another. Never both, never one that he had taken back before it left, and he is always told."""
     tongue.code = "de"
@@ -365,9 +433,9 @@ def race(first=0, last=320):
 if __name__ == "__main__":
     asked = sys.argv[1:]
     n = [int(x) for x in asked if x.isdigit()]
-    for part in (meaning, session, senders, race):
+    for part in (meaning, session, senders, pieces, race):
         if part.__name__ in asked or not set(asked) - {str(x) for x in n}:
-            part(*n) if part is race else part()
+            part(*n) if part in (pieces, race) else part()
     print(f"{sum(R.good)}/{len(R.good)}")
     import os
     sys.stdout.flush()
