@@ -15,6 +15,7 @@ import psutil
 
 import gaming
 import java
+import leases
 import native
 import parts
 import stage
@@ -53,6 +54,8 @@ class Handless(RuntimeError):
 
 
 class Hands:
+    spawn = staticmethod(subprocess.Popen)      # a room of the crew starts it on its own desktop, see rooms.py
+
     def __init__(self, session="terppilot", driver=DRIVER, spare=False):
         """spare: it may be missing. Then lack says so and how to get it, every call gives that back, and it is looked for again now and then."""
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
@@ -72,7 +75,7 @@ class Hands:
         if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
             raise Handless("Desktop control is off in the voice companion.")
         self.started, self.gone, self.life = time.monotonic(), set(), self.life + 1            # gone: what this driver does not have any more
-        self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
+        self.p = self.spawn([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   creationflags=0x08000000,
                                   env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to
@@ -221,6 +224,15 @@ class Hands:
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
         if shut:                                # not read, not pictured, not touched
             return dict(ok=False, text=shut, data={}, ms=0, image=None, private=True)
+        if not leases.HERE.crew or tool in LOOKS:
+            return self.by_way(tool, at, args)
+        try:                                    # others work too: is this window mine, or the front?
+            with leases.HERE.effect(tool, at):
+                return self.by_way(tool, at, args)
+        except leases.Taken as e:
+            return dict(ok=False, text=str(e), data={}, ms=0, image=None)
+
+    def by_way(self, tool, at, args):
         if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY):
             return terminal.hands(self.pass_on, tool, args)
         if java.WINDOW.match(kind(at)):

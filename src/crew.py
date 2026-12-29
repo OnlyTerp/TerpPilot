@@ -203,7 +203,7 @@ class Job:
         self.epoch = crew.s.epoch
         self.started = time.monotonic()
         self.done, self.off, self.wake = threading.Event(), threading.Event(), threading.Event()
-        self.look = crewlook.Look(crew.s.push)
+        self.look = crewlook.Look(crew.s.push, private=self.private, ours=lambda: crew.s.crew_windows)
         self.rows, self.running, self.claims, self.ledger = {}, {}, {}, {}
         self.saved = {}
         self.before, self.targets, self.deeds, self.holds = {}, {}, [], {}
@@ -217,6 +217,16 @@ class Job:
         self.request = sent.BOOK.current()
         self.owner.past.begin()
         self.number = self.owner.past.job
+
+    def private(self, hwnd):
+        # Only while the same hand owns this exact window. Look checks again after capture.
+        if self.gone() or native.locked() is not False:
+            return True
+        with self.crew.lock:
+            pid = next((pid for key, (h, pid) in self.targets.items()
+                        if h == hwnd and key in self.running and self.rows[key].state not in FINAL
+                        and self.rows[key].hwnd == h and not self.running[key].off.is_set()), None)
+        return not pid or native.keep_focus.identity(hwnd)[1] != pid or self.crew.s.desktop.shy(hwnd)
 
     def register(self, plan):
         pending = {part.id: set(part.needs) for part in plan.parts}
@@ -394,6 +404,7 @@ class Crew:
                 raise ValueError('One crew job at a time.')
             self.job = job = Job(self, goal, plan)
             self.s.crew = self
+            job.look.look(self.s.crew_panel)
             try:
                 threading.Thread(target=job.lead, daemon=True, name='Crew lead').start()
             except RuntimeError:
@@ -417,6 +428,10 @@ class Crew:
         job = self.job
         key, action = order.get('id'), order.get('do')
         if action == 'stop':
+            if 'ids' in order:
+                for part in order['ids']:
+                    self.stop(part)
+                return True
             return self.stop(key)
         if action == 'look':
             job.look.look(order.get('on') is True)

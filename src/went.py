@@ -35,9 +35,9 @@ def pointer():
     return at
 
 
-def pressed():
-    """What was pressed since the last look, or still is."""
-    return {k for k in (*MOUSE, TAB, ENTER, ESC, ALT, *WINS) if native.since(k, "went")}
+def pressed(who="went"):
+    """What was pressed since the last look, or still is. who: each that looks hears of every press."""
+    return {k for k in (*MOUSE, TAB, ENTER, ESC, ALT, *WINS) if native.since(k, who)}
 
 
 class Went:
@@ -51,7 +51,7 @@ class Went:
 
     def look(self):
         """The window in front right now, and whether he has just gone there with his own hand."""
-        front, down, now = u.GetForegroundWindow(), pressed(), time.monotonic()
+        front, down, now = u.GetForegroundWindow(), pressed(("went", id(self))), time.monotonic()
         if down & MOUSE:
             self.at, hit = now, u.GetAncestor(u.WindowFromPoint(pointer()), 2)
             self.to = None if not self.there(hit) else "next" if shell(hit) else hit

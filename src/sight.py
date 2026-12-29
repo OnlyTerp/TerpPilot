@@ -22,6 +22,7 @@ import numpy as np
 
 import effects
 import glyphs
+import leases
 import native
 import terminal
 import tk
@@ -486,7 +487,7 @@ def lines_in(image, reader, size):
     def again():
         with contextlib.suppress(ImportError, OSError, RuntimeError):         # the other reading says it
             plain.extend(get(1))
-    other = threading.Thread(target=again, daemon=True)
+    other = threading.Thread(target=native.follow(again), daemon=True)
     other.start()
     try:
         lines = get(2, cv2.INTER_LANCZOS4, 40) if size < 1.2 and max(image.shape) < 1700 else get(1.5)          # twice as large reads the smallest ones best, and in a wide window it takes too long
@@ -651,8 +652,8 @@ class Sight:
     def of(cls, window):
         id = window.at["window_id"]
         cls.windows[id] = sight = cls.windows.pop(id, None) or cls()
-        for old in list(cls.windows)[:-3]:      # pictures are large
-            del cls.windows[old]
+        for old in list(cls.windows)[:-3 - leases.HERE.crew]:       # pictures are large. Each mate needs its own
+            cls.windows.pop(old, None)
         return sight
 
     def shot(self, window):

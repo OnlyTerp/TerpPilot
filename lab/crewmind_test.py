@@ -136,6 +136,7 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual([p.where for p in graph.parts], ['calendar', 'mail'])
         self.assertEqual(graph.parts[0].fields, ['name', 'price'])
         self.assertIsNone(plan(goal, brain=Planner(dict(parts=[], join='results'))))
+        self.assertIsNone(plan('Do these three things: research tickets; check catering; review parking', brain=Planner(answer)))
         for bad in (dict(answer, approve=True), dict(answer, parts=answer['parts'][:1]),
                     dict(answer, parts=[answer['parts'][0], task('Summarize tickets', needs=[1])]),
                     dict(answer, parts=[task('Look up tickets', needs=[2]), task('Check catering availability', needs=[1])])):
@@ -165,6 +166,75 @@ class OpenPlans(unittest.TestCase):
         proof['readings'][0]['text'] = 'Casa and Mira'
         self.assertIs(graph, mind.materialize(graph, reports))
 
+    def test_mixed_list_and_other_chores(self):
+        request = 'Get every invoice amount, save a table and also check tomorrow’s calendar'
+        answer = dict(parts=[task('Get the assigned invoice amount'),
+                             task('Save invoice amounts', 'sheet', mode='table', needs=[1]),
+                             task("Check tomorrow’s calendar", 'calendar'),
+                             task('Write summary', 'docs', mode='file', needs=[2, 3])],
+                      join='results', list='Read invoice names', count=0)
+        provisional = plan(request, brain=Planner(answer))
+        self.assertTrue(valid(provisional))
+        proof = dict(readings=[dict(text='May June July', where='List', when=2)])
+        work = mind.materialize(provisional, {'index': dict(claim={'items': ['May', 'June', 'July']}, evidence=proof)})
+        self.assertTrue(valid(work))
+        self.assertEqual([p.needs for p in work.parts[4:]], [['1', '2', '3'], [], ['4', '5']])
+        self.assertEqual([p.order for p in work.parts[4:]], [p['order'] for p in answer['parts'][1:]])
+        self.assertEqual(len(join(provisional, {})[1]['failed']), 5)
+        ambiguous = dict(answer, parts=[task('Import the leads', 'CRM', mode='write'),
+                                         task('Email the assigned lead', 'mail', mode='write', needs=[1])])
+        self.assertIsNone(plan('Import leads and email the top ten', brain=Planner(ambiguous)))
+
+    def test_targets_and_pages(self):
+        parts = [task('Archive old newsletters', 'Mail', mode='write'), task('Save draft for Joe', 'Mail', mode='write')]
+        self.assertTrue(plan('Archive newsletters and draft Joe a note', brain=Planner(dict(parts=parts, join='results'))))
+        parts = [task('Read fare', 'page 1'), task('Read fare', 'page 2'),
+                 task('Save fares', 'sheet', mode='table', needs=[1, 2])]
+        pages = lambda: plan('Compare these open pages and save fares', brain=Planner(
+            dict(parts=parts, join='table')), limits={'open_pages': 2})
+        self.assertTrue(pages())
+        parts[-1]['needs'] = [1]
+        self.assertIsNone(pages())
+        parts.pop()
+        parts[1]['where'] = 'page 1'
+        self.assertIsNone(pages())
+        answer = dict(parts=[task('Read price for the assigned brand')], join='table', list=['Arc', 'Top'], count=2)
+        graph = plan('Compare Arc and Top', brain=Planner(answer))
+        self.assertEqual([p.assigned for p in graph.parts], [('Arc',), ('Top',)])
+        self.assertIn('Arc', mind.order(graph.parts[0], {}))
+        self.assertNotIn('Top', mind.order(graph.parts[0], {}))
+        self.assertIsNone(plan('Compare Arc and Spin', brain=Planner(answer)))
+
+    def test_gate_multiple_chore(self):
+        self.assertTrue(candidate('Email the project leads, and schedule interviews'))
+        self.assertFalse(candidate('Share the folder with all six team members'))
+
+    def test_one_session_or_last_step_purchase(self):
+        for goal in ('Log into my bank and download the statements and set up new payments',
+                     'Vergleiche sechs Tarife und buche dann den besten',
+                     'Busca cinco empresas y luego reserva la más barata',
+                     'Connecte-toi et trie les messages dans la boîte de réception',
+                     'Confronta tre hotel e poi prenota il migliore'):
+            self.assertFalse(candidate(goal), goal)
+
+    def test_compact_local(self):
+        rows = [dict(order='Archive old photos', where='gallery', fields=['folder'], mode='write', join='results'),
+                dict(order='Back up books', where='cloud', fields=['title'], mode='file', join='results')]
+        compact = dict(parts=rows, count=2)
+        goal = 'Archive old photos, and back up books'
+        graph = plan(goal, brain=Planner(compact), limits={'small': True})
+        self.assertEqual([p.order for p in graph.parts], [p['order'] for p in rows])
+        self.assertIsNone(plan(goal, brain=Planner(compact)))
+        self.assertIsNone(plan('Archive photos, and then copy the archive', brain=Planner(compact), limits={'small': True}))
+
+    def test_cited_research(self):
+        answer = dict(parts=[task('Research tidal currents'), task('Write the report', 'docs', mode='file', needs=[1])],
+                      join='document')
+        graph = plan('Research tidal currents and write a report with sources', brain=Planner(answer))
+        self.assertEqual(graph.parts[-1].needs, ['1', '2'])
+        self.assertNotEqual(graph.parts[0].order, graph.parts[1].order)
+        self.assertIsNone(plan('Research tidal currents on one site and write a report', brain=Planner(answer)))
+
     def test_observation(self):
         p = Part('1', 'Price', 'Read the price', 'web', gives='row', fields=['name', 'price'])
         reading = dict(text='Orchid rate €129 per night 2026-11-03', where='https://example.org/', when=33, hwnd=2)
@@ -174,6 +244,54 @@ class OpenPlans(unittest.TestCase):
         for change in (dict(price='€12'), dict(price='$129'), dict(seen='€159'), dict(where='elsewhere'), dict(when=34)):
             self.assertNotEqual(judge(p, row | change, evidence, Planner({'ok': True})), 'ok')
         self.assertNotEqual(judge(p, row, {'readings': []}), 'ok')
+
+    def test_checked_sum_and_semantic_review(self):
+        p = Part('1', 'Total', 'Report the total', 'web', gives='row', fields=['sum'])
+        r = dict(text='14.10 and 2.20, nonrefundable', where='Offer', when=1, hwnd=3)
+        proof = dict(readings=[r], terms=['14.10', '2.20'])
+        row = dict(sum='16.30', seen='14.10 and 2.20', where='Offer', when=1)
+        self.assertEqual(judge(p, row, proof), 'ok')
+        self.assertNotEqual(judge(p, dict(row, sum='16.31'), proof, Planner({'ok': True})), 'ok')
+        misleading = dict(proof, terms=['14', '14'], readings=[dict(r, text='114 and 14')])
+        self.assertNotEqual(judge(p, dict(row, seen='114 and 14', sum='28'), misleading), 'ok')
+        p.fields = ['policy']
+        p.order = 'Check if it allows refunds'
+        row = dict(policy='No refunds', seen='nonrefundable', where='Offer', when=1)
+        lead = Planner({'ok': True})
+        self.assertNotEqual(judge(p, row, dict(proof, model_verified=True)), 'ok')
+        self.assertEqual(judge(p, row, proof, lead), 'ok')
+        self.assertEqual(len(lead.prompts), 1)
+        self.assertEqual(judge(p, row, proof), 'ok')
+        self.assertNotEqual(judge(p, dict(row, policy='Free cancellation'), proof), 'ok')
+        self.assertNotEqual(judge(p, row, dict(proof, readings=[])), 'ok')
+
+    def test_plain_mate_answer(self):
+        p = Part('1', 'Terms', 'Find refundable offers', 'web', gives='row', fields=['offer', 'policy'])
+        r = dict(text='Lotus: refundable until noon', where='Bookings', when=1, hwnd=3)
+        evidence = dict(readings=[r])
+        lead = Planner({'ok': True})
+        claim = mind.report(p, 'Lotus can be refunded until midday.', evidence)
+        self.assertEqual(judge(p, claim, evidence, lead), 'ok')
+        self.assertEqual(len(lead.prompts), 1)
+        self.assertNotEqual(judge(p, mind.report(p, 'Lotus costs €250.', evidence), evidence, lead), 'ok')
+        self.assertNotEqual(judge(p, mind.report(p, 'Done.', evidence), evidence, lead), 'ok')
+        self.assertEqual(len(lead.prompts), 1)
+
+    def test_shard_proof_required_before_dependent_writer(self):
+        graph = plan('Check all current rates for my hotels', brain=Planner(dict(
+            parts=[task('Check the assigned hotel')], join='table', list='Find hotels', count=2)))
+        proof = dict(readings=[dict(text='Oak and Dune', where='List', when=2, hwnd=4)])
+        reports = {'index': dict(claim={'items': ['Oak', 'Dune']}, evidence=proof)}
+        work = mind.materialize(graph, reports)
+        p = work.parts[1]
+        row = dict(name='Dune', price='€44', seen='Dune €44', where='Offers', when=3)
+        r = dict(text='Dune €44', where='Offers', when=3, hwnd=4)
+        self.assertNotEqual(judge(p, row, dict(readings=[r])), 'ok')
+        self.assertEqual(judge(work.parts[2], row, dict(readings=[r])), 'ok')
+        counter = Part('3', 'Recount', 'Check listed items', 'sheet', gives='count', fields=['count'],
+                       mode='count', first=1, last=2, assigned=('Oak', 'Cherry'))
+        self.assertNotEqual(judge(counter, {'count': 2}, dict(readings=[dict(r, text='Oak Plum')],
+                                                          items=['Oak', 'Plum'])), 'ok')
 
     def test_writer(self):
         p = Part('3', 'Table', 'Write prices', 'Rates', ['1', '2'], 'table', 'Check all cells', fields=['name', 'price'], mode='table')

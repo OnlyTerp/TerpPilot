@@ -19,6 +19,7 @@ import page as pages                                                     # noqa:
 import comtypes
 from comtypes import COMMETHOD, COMObject, GUID, HRESULT, IUnknown
 from gecko import Input
+import leases
 from native import k, kind
 from pc import Trouble
 
@@ -75,6 +76,8 @@ class Held:
 
     def __init__(self, hwnd, keys=(), button=1):
         self.hwnd, self.button, self.down, self.ready, self.end, self.rounds, self.puts = hwnd, button, {button, *keys} - {0}, threading.Event(), threading.Event(), 0, 0
+        # What the program believes to be held counts for all of its windows, so meanwhile no other mate works in any of them
+        self.lease = leases.HERE.take(None, ("thread", leases.HERE.desk.thread(hwnd)), wait=leases.WAIT, limit=20) if leases.HERE.crew else None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
         self.ready.wait(1)
@@ -105,6 +108,7 @@ class Held:
             if joined:
                 put(lambda x: u.GetAsyncKeyState(x) & 0x8000 > 0)           # as his own hands have it
                 u.AttachThreadInput(me, them, False)
+            self.lease and self.lease.release()
 
     def let_go(self):
         """The button is no longer held. Firefox goes by this and not by the message: told of the release too early, it takes it for one more movement, and the page goes on dragging."""

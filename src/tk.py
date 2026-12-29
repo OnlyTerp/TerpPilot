@@ -10,6 +10,7 @@ from ctypes import wintypes as w
 
 import chords
 import knobs
+import leases
 import native
 from gaming import owner
 from native import u
@@ -122,7 +123,9 @@ def press(hwnd, x, y, *, menu=None):
         opened(hwnd, before)
 
 
+@leases.alone
 def held(hwnd, part, spot):
+    leases.need(hwnd)
     me, them = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(hwnd, None)
     was, now = (c.c_ubyte * 256)(), (c.c_ubyte * 256)()
     if not u.AttachThreadInput(me, them, True):
