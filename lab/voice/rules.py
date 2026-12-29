@@ -2281,6 +2281,7 @@ def only_he_goes_on_with_a_routine():      # what a page says can reach a model,
     if any(n.quick(x) for x in ("No, set it up", "Hey Terp, no, set it up", "Oh no, set up the first one")) or n.quick("Hey Terp, set it up")["act"] != "take": return False
     steps = ["open OBS", "write Sam that we are live", "open Twitch"]; h, asked_, did, yes = habits.Habits.__new__(habits.Habits), [], [], [False]
     h.state = dict(routines={"stream mode": dict(steps=list(steps))}, course=course.new("stream mode", steps)); h.running, h.sign, h.which, h.own, h.lately, h.lesson = set(), "a" * 16, None, False, ("", 0), Fake(begin=lambda name: did.append("lesson"), do=lambda edit: did.append("lesson"), state="")
+    h.waiting = []
     course.mark(h.state["course"], 0, "done"); course.stop(h.state["course"], 1, "failed", "it did not load"); h.host = Fake(said="go on with stream mode", addons={}, approve=lambda what, item="": asked_.append((what, item)) or yes[0])
     def pick_up(how, at=None, *, ask_again):
         did.append((how, at, ask_again))
@@ -2403,7 +2404,8 @@ def a_hermes_follow_up_shows_the_host_and_project():
 
 def a_guest_cannot_answer_in_hermes_or_t3_code():
     import outside, pilot
-    planner = Fake(guest=outside.Outside.__new__(outside.Outside))
+    planner = pilot.TerpPilot.__new__(pilot.TerpPilot)
+    planner.guest = outside.Outside.__new__(outside.Outside)
     for app in ("Hermes.exe", "T3 Code (Nightly).exe"):
         window = Fake(app=app, rows={1: dict(label="Next", role="Button")})
         for step in (dict(do="click", id=1), dict(do="key", keys="enter"), dict(do="type", text="yes")):

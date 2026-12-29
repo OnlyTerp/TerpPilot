@@ -1068,23 +1068,24 @@ _SIDE_ASK = re.compile(
 _SIDE_WORDS = set("""
 what what's is are does did the a an of in on at to from by for it my we i you have has had been be
 how much many far along longer long until left free talking used plan memory progress step job
-time current date weather rain sunset going say yes today calendar days day months month year leap
+time current date weather rain sunset going say yes calendar days day months month year leap
 next square root power half percent off divided times plus minus squared cups litre ounces grams
 miles km pounds kg seconds minutes hours hour minutes light speed tallest mountain players soccer team
 sides hexagon necessary accommodate capital population marathon talking download render export test run
-research form fill email draft spreadsheet sort backup clip talking mean convert spell
+research form fill email draft spreadsheet file sort backup clip talking mean convert spell
+one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand
 wie viel viele weit lange spat ist sind das der die den dem im in es was bis von auf meinem
 speicher frei kalender steht unzen ein pfund hat wir schon reden braucht sicherung sortieren testlauf
-recherche noch weiter prozent mal wetter
+recherche noch weiter prozent mal wetter rendern
 cuanto cuanta cuantos cuantas es por ciento de que tiempo hace en hora memoria libre hay grados son
 tengo calendario onzas tiene una libra llevamos hablando tal va la el descarga exportacion falta
-para copia ordenado pruebas investigacion cuanto cuanto
+para copia ordenado pruebas investigacion las
 combien font pour cent ca fait quel temps il a quelle heure est de memoire libre reste en fois
 d'onces dans une livre depuis on parle ou le telechargement rendu sauvegarde tri jours avant miles kilometres
 quanto quantos quanta quantas e o os tempo no que horas sao memoria esta livre oncas tem uma vezes
-ha estamos falando falta para testes pesquisa cento milhas quilometros
+ha estamos falando falta para testes pesquisa cento milhas quilometros em
 quanto quanti quanta quante fa per cento di che tempo a ore sono memoria libera cosa ho
-calendario once in una libbra come sta andando il l'esportazione upload manca ordinamento test
+calendario once in una libbra come sta andando il l'esportazione l'upload upload manca l'ordinamento ordinamento test
 fahrenheit celsius
 """.split())
 _SIDE_PLACES = None

@@ -2605,7 +2605,7 @@ class Session:
             self.terppilot.clear.set()
             return
         named = words.named_stop(text) if self.mode != "dictate" else None
-        scoped = named and "listen" not in words.stop_keys(named[0])
+        scoped = named and "listen" not in words.stop_keys(named[0]) and not (named[1] and words.turns_to(text) == "hush")
         if not scoped and not (talked and words.is_stop(text)) and self.moded(text, "here"):       # "hold on" while it talks: only be quiet
             if not self.besides:
                 return
@@ -3789,7 +3789,7 @@ class Session:
         if self.ends(text):
             return self.enough(text)
         if self.running(text) and self.over < began and self.cancellation(text, self.active or self.his_part(), bool(self.pending), preview=preview) == "" and not self.in_video(text):
-            self.stop(everybody=words.stops_all(text), revision=revision)
+            self.stop(everybody=words.is_stop(words.stop_request(text)) or words.stops_all(text), revision=revision)
             self.release_transcript(revision)
             return
         if stale():
