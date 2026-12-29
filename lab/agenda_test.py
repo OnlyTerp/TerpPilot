@@ -386,6 +386,8 @@ def spoken_dates():
     for invalid in ("13 pm", "0 pm", "24 30", "half past 24"):
         check("no appointment at " + invalid, agenda.span("tomorrow at " + invalid, NOW) is None)
     check("24 00 is midnight", agenda.clock("24 00", "") == 86400)
+    got = agenda.title("Call " + "B" * 100); check("a long word in a title is cut, not thrown away", got.startswith("Call BBB") and len(got) <= 73 and got.endswith("..."), got)
+    got = agenda.title("A" * 100); check("a title that is one long word stays readable", got.startswith("A" * 60) and len(got) <= 73 and got.endswith("..."), got)
     WED, SUN, a = NOW, datetime(2026, 12, 27, 10), Agenda.__new__(Agenda); a.feeds, a.last, a.on = [Fake(cal=Fake(names=["Dentist"]))], None, lambda *x: []
     def asked(text, now):
         a.now, a.here = (lambda: 0), Fake(wall=lambda t: now); step = a.quick(reflex.plain(reflex.gist(text)), None)
