@@ -138,6 +138,8 @@ TESTS.append("addon_together_test.py")
 TESTS.append("react_test.py"); STRICT.add("react")
 TESTS.append("fresh_test.py plain")
 TESTS.append("doctor_test.py")
+TESTS.append("practice_test.py")
+STRICT.add("practice"); ELSEWHERE["practice_window"] = "the speech model, a Windows voice and a hidden desktop"
 
 TESTS.append("pointer_test.py")
 TESTS.append("windowing_test.py"); STRICT.add("windowing")
