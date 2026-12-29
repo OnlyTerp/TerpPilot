@@ -65,6 +65,42 @@ class Proof(Joined):
         self.text='Hey Hermes. Draft a test plan.'
         self.frames(13,True);self.settle()
         self.assertEqual([(x[0],x[2].lower()) for x in self.sink],[('hermes','draft a test plan.')])
+    def one_breath(self,written,behind,lead=-2.,loud=36,address='omp',alone=False):
+        """All of it is over when the slow look wakes: nothing comes in after that."""
+        self.text=written
+        self.w.judge=SimpleNamespace(address=address,alone=alone,again=False,lead=lead,request=lambda *a:behind)
+        self.s.speakers=SimpleNamespace(theirs=lambda *a:False)
+        self.w.hears=lambda x:True
+        self.frames(loud,True);self.frames(wake.REST)
+        self.assertEqual((self.w.mode,self.w.loud),('said',0))
+        return self.w.heard()
+    def test_short_request_over_before_it_wakes(self):
+        self.assertEqual(self.one_breath('Hail on P, check the build.','Hey OMP, check the build.'),'Hey OMP, check the build.')
+        self.settle()
+        self.assertEqual([(x[0],x[2]) for x in self.sink],[('omp','check the build.')])
+    def test_stop_over_before_it_wakes(self):
+        for lead in (-2.,-11.4):
+            with self.subTest(lead=lead):
+                self.assertEqual(self.one_breath('83 code stop','Hey T3 Code, stop.',lead,24,'t3'),'Hey T3 Code, stop.')
+                self.w.over()
+    def test_one_word_waits_for_more(self):
+        self.one_breath('Hail on P','Hey OMP, check.',-5.)
+        self.frames(wake.DONE)
+        self.assertEqual(self.w.mode,'said')
+        self.assertFalse(self.handlers)
+        self.text='Hey OMP, check the build.'
+        self.frames(13,True);self.settle()
+        self.assertEqual([(x[0],x[2]) for x in self.sink],[('omp','check the build.')])
+    def test_made_up_behind_the_name(self):
+        for behind,lead in (('Hey OMP, B'+'z'*200,-2.),('Hey OMP, F***',-2.),('Hey OMP, you',-2.),("Hey OMP, he's",-2.),('Hey OMP, 8.',-2.),('Hey OMP, please be careful.',-7.8)):
+            with self.subTest(behind=behind[:30]):
+                self.assertEqual(self.one_breath('Hail on P','' or behind,lead,24),'Hey OMP')
+                self.w.over()
+    def test_look_wrote_only_the_name(self):
+        """The first look may write "Hey, OMP." and leave the rest out. The voice that is kept went on."""
+        self.assertEqual(self.one_breath('Hey, OMP.','Hey OMP, check the build.',loud=50,alone=True),'Hey OMP, check the build.')
+        self.w.over()
+        self.assertEqual(self.one_breath('Hey, OMP.','Hey OMP, check the build.',loud=24,alone=True),'Hey OMP')
     def test_name_lost_when_read(self):
         self.text='Hey homies, draft a test plan.'
         self.w.judge.request=lambda *a:'Hey Hermes, draft a test plan.'

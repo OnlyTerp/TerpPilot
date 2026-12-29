@@ -24,13 +24,22 @@ def check(name, ok, more=""):
     good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {str(more)[:700]}", flush=True)
 
 
+def moved(a, b):
+    """What an agent or the bin does here. A virus scanner may still be at a file that was written a moment ago, and then Windows does not let its folder go."""
+    for left in range(60, -1, -1):
+        try: return os.rename(a, b)
+        except PermissionError:
+            if not left: raise
+            time.sleep(.05)
+
+
 # ---- a bin of its own -----------------------------------------------------------
 serial = [0]
 def recycle(*paths, notes=None):
     """As Windows does it: the thing becomes $R..., and $I... beside it says where it was."""
     for p in paths:
         serial[0] += 1; name = f"{serial[0]:06}.x"; at = system.really_at(p)
-        os.rename(p, BIN / ("$R" + name)); (BIN / ("$I" + name)).write_bytes(struct.pack("<QQQI", 2, 0, 0, len(at) + 1) + (at + "\0").encode("utf-16-le"))
+        moved(p, BIN / ("$R" + name)); (BIN / ("$I" + name)).write_bytes(struct.pack("<QQQI", 2, 0, 0, len(at) + 1) + (at + "\0").encode("utf-16-le"))
         if notes is not None: notes[p] = "$I" + name
 system.recycle, system.bin_folder, system.past_bin = recycle, lambda drive: str(BIN), lambda paths: ""
 system.shell, system.pulse = types.SimpleNamespace(SHUpdateRecycleBinIcon=lambda: None), types.SimpleNamespace(Pulse=lambda s: None, Download=system.pulse.Download)
@@ -73,15 +82,15 @@ class World:
             folder = folder / f"new {s.n} é"; s.n += 1; folder.mkdir(); undo.folder(s.host, folder)
         done = []
         for a in s.r.sample(s.files(), s.r.randint(1, 4)):
-            b = s.to(a, folder); os.rename(a, b); done.append((a, b))
+            b = s.to(a, folder); moved(a, b); done.append((a, b))
         undo.files(s.host, done, f"{len(done)} files that tidy moved", *["Put back what tidy moved"] * s.r.randint(0, 1))
     def agent_chain(s):                         # b makes room, then a takes its name
         a, b = s.r.sample(s.files(), 2); c = b.with_name(f"~{s.n}"); s.n += 1
-        os.rename(b, c); os.rename(a, b); undo.files(s.host, [(b, c), (a, b)], "2 files")
+        moved(b, c); moved(a, b); undo.files(s.host, [(b, c), (a, b)], "2 files")
     def agent_case(s):
-        a = s.r.choice(s.files()); b = a.with_name(a.name.swapcase()); os.rename(a, b); undo.files(s.host, [(a, b)], a.name)
+        a = s.r.choice(s.files()); b = a.with_name(a.name.swapcase()); moved(a, b); undo.files(s.host, [(a, b)], a.name)
     def agent_moves_folder(s):
-        a = s.r.choice(s.folders()[1:]); b = a.with_name(f"moved {s.n}"); s.n += 1; os.rename(a, b); undo.files(s.host, [(a, b)], a.name)
+        a = s.r.choice(s.folders()[1:]); b = a.with_name(f"moved {s.n}"); s.n += 1; moved(a, b); undo.files(s.host, [(a, b)], a.name)
     def agent_deletes(s):
         gone = s.r.sample(s.files(), s.r.randint(1, 3)); system.recycle(*map(str, gone)); undo.recycled(s.host, gone)
     def agent_writes(s):

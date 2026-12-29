@@ -17,6 +17,7 @@ LATELY = 20.0           # so long after it went out "no, wait" is still about it
 NAMED = 60.0            # and "not Hermes, OMP", which can be about nothing else
 AGAIN = 8.0             # so long after he took it back he may still say who should get it
 SOON = 1.2              # he may go on after "No, wait": the answer comes when he does not
+WHO = "I have not sent it. Who should get it?"         # no names in it: his answer would be taken for its own voice
 OFFER = 30.0            # seconds "Should Hermes get it as well?" is open
 
 _TELL = re.compile(r"(?i)\W*(?:(?:oh|um|uh|ah|please|okay|ok|sorry|no|nope|wait|actually|just|bitte|nein|non|não|nao)\W+)*(?:"
@@ -34,7 +35,6 @@ _ELSE = re.compile(r"(?i)\W*(?:(?:oh|um|uh|ah|actually|wait)\W+)*(?:(?:no|nope|n
                    r"(?:quiero|quise) decir\b|je (?:veux|voulais) dire\b|(?:quero|quis) dizer\b|(?:intendevo|volevo dire)\b)")
 _MISHEARD = "cancel that", "cancel it", "no wait", "never mind", "scratch that", "don't send it", "don't send that"
 _NAMES = dict(hermes=r"hermes", omp=r"o[ .-]*m[ .-]*p", t3=r"(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code")
-_ONLY = {app: re.compile(rf"(?i)\W*(?:\w+(?:['’]\w+)*\W+){{0,3}}{name}\.?(?:\W+(?:instead|please|bitte|stattdessen))?\W*") for app, name in _NAMES.items()}
 
 _ANY = "(?:" + "|".join(_NAMES.values()) + ")"
 _NOT = re.compile(rf"(?i)\W*(?:(?:no|nope|nein|non|não|nao|sorry|wait|oh)\W+)*(?:not|no|nicht|pas|non|não|nao)\s+(?:(?:to|for|an|für|a|à|para|per)\s+)?(?P<out>{_ANY})(?:\W+(?:(?:but|sondern|mais|sino|mas|ma|to|an|a|à)\s+)*(?P<app>{_ANY}))?\W*")
@@ -75,14 +75,76 @@ def other(text):
     return match and (re.match(r"(?i)\W*(?:no|wait|sorry|actually)\b", text) or re.search(r"(?i)\binstead\W*$", text)) and _app(match[1]) or ""
 
 
-def meant(text, unsent=False):
+# Which names stand in a correction and which of them he rules out. Every other word in it has to be one of these, so an ordinary sentence with a name is never one
+_FILL = set("""no nope nah not wait sorry actually oh um uh ah well please okay ok i i'm im in on meant mean said say want wanted it it's its that that's thats this was is for to the send give use ask tell do instead of rather than
+wrong one agent app but and an a code't nein nicht warte doch ich meinte meine sagte wollte habe gesagt es das war ist für an sondern lieber statt anstatt bitte falsch schick sag frag nimm der die dem den
+quise quiero decir dije dicho he era es para sino en vez lugar de perdón espera al el la mejor non pas attends je j'ai ai voulais veux dire dit c'était c'est pour mais au lieu plutôt que à le pardon
+aspetta intendevo volevo ho detto per ma invece di scusa il lo é era não nao espera quis quero dizer disse eu queria mas em ao invés o do desculpa""".split())
+_MARKS = set("no nope nah not wait sorry actually meant said wrong instead rather nein nicht warte doch meinte sagte wollte gesagt sondern lieber statt anstatt falsch quise dije dicho sino perdón espera non pas attends voulais dit plutôt pardon aspetta intendevo volevo detto invece scusa não nao quis disse invés desculpa".split())
+_CLAIMS = re.compile(r"(?i)\b(?:for|was|want(?:ed)?|für|war|wollte|quería|era|voulais|pour|volevo|queria)\b")
+_STATES = re.compile(rf"(?i){_ANY}\s+(?:is|isn't|was|ist|war|es|est|è|é)\b")        # "Hermes is not OMP"
+_PREP = r"(?:(?:to|for|with|in|the|an|für|a|al|el|à|le|pour|per|il|para|o|ao)\s+){0,2}"
+_AWAY = re.compile(rf"(?i)(?:\b(?:not|nicht|pas)\W+|\b(?:instead of|rather than|statt|anstatt|en vez de|en lugar de|au lieu de|plut[oô]t que|invece di|em vez de|ao inv[eé]s de)\s+){_PREP}$")
+_NO = re.compile(rf"(?i)\b(?:no|non|não|nao)\s+(?P<to>{_PREP})$")
+_BACK = re.compile(r"(?i)\s+(?:no|nicht|pas|non|não|nao|not)\s*(?:[,.;!]|$)")
+_I_MEANT = re.compile(r"(?i)\W*(?:(?:no|nope|nah|wait|sorry|actually|oh|if|nein|non|não|nao)\W+)*(?:i (?:meant?|said)|ich (?:meinte|sagte)|quise decir|dije|he dicho|je voulais dire|j['’]ai dit|intendevo|volevo dire|ho detto|quis dizer|eu disse)\W+(?P<rest>.+)")
+_PAUSE = re.compile(r"[\s.,;!\u2026]+$")
+_ASKED = re.compile(rf"(?i)(?<!\w){_ANY}(?!\w)")
+# One of these alone is the beginning of a sentence, and nothing that anybody has asked for
+_BEGINS = set("i i'm it's that's to for ich das es für an je j'ai c'est pour à he era para a ho per eu".split())
+
+
+def correction(text, origin=""):
+    """Of words that are nothing but a correction: the app that should get it or "", those he rules out, and whether he names any. None for all else.
+    origin: who had the request. That one is never the answer: he is taking it away from there."""
+    names = [(m.start(), m.end(), _app(m[0])) for m in _ASKED.finditer(text)]
+    rest = re.sub(r"[^\w'’]+", " ", _ASKED.sub(" ", text)).lower().replace("’", "'").split()
+    if text.strip().endswith("?") or _STATES.search(text) or not (names or rest) or any(w not in _FILL for w in rest):
+        return None
+    out, others = set(), {app for *_, app in names} - {origin}
+    for i, (a, b, app) in enumerate(names):
+        before, next_ = text[:a], names[i + 1][2] if i + 1 < len(names) else ""
+        away, no = _AWAY.search(before), _NO.search(before)
+        if away and i and names[i - 1][2] == origin and not before[names[i - 1][1]:away.start()].strip() and re.search(r"[,.;]", away[0]):
+            away = None                         # "Hermes not. T3 Code"
+        if away or no and (app == origin or no["to"].strip() or others - {app}) or next_ != origin and _BACK.match(text, b):
+            out.add(app)
+    to = next((app for *_, app in reversed(names) if app != origin and app not in out), "")
+    return to, out, bool(names)
+
+
+def marked(text):
+    return bool(_MARKS.intersection(re.sub(r"[^\w'’]+", " ", text.lower()).replace("’", "'").split()))
+
+
+def takes_back(text):
+    """Nothing but no, or wait."""
+    return bool(_WAITS.fullmatch(text) or _TELL.fullmatch(text) or words.only_answer(text) and words.verdict(text) is False) and not re.search(r"(?i)\b(?:not|nicht|pas)\W*$", text)
+
+
+def sounds(text):
+    """Could this be the name of an app, written down wrong: "on P", "to MP", "her mess"?"""
+    said = "".join(re.findall(r"\w", text.lower()))
+    like = lambda name, least: difflib.SequenceMatcher(None, said, name).ratio() >= least
+    return len(text.split()) < 4 and (said.endswith("p") and len(said) < 7 or like("omp", .66) or like("hermes", .6) or like("t3code", .6) or like("threecode", .7))
+
+
+def meant(text, unsent=False, origin=""):
     """What these words do to a request that was just made: "back", an app, "who" for another app that is not known, "else" for another task, "stop", or "" for nothing.
     unsent: it has not left, so words that only sound like taking it back count as well. Not sending is mended by saying it again."""
     if not words.clean(text) or words.quotes(text):
         return ""
-    if app := other(text):
+    if got := correction(text, origin):
+        to, out, named = got
+        if named and (marked(text) or _CLAIMS.search(text) or unsent and to):
+            return to or "who"
+        if named:
+            return "" if to or out else origin
+        if marked(text) and unsent and not takes_back(text):
+            return "back"                       # "No, not ...": the name is still to come
+    elif (app := other(text)) and app != origin:
         return app
-    if _NOT.fullmatch(text) or _WHO.fullmatch(text):
+    if _WHO.fullmatch(text) or (m := _I_MEANT.fullmatch(text)) and sounds(m["rest"]) and not _ASKED.search(m["rest"]):
         return "who"
     if _WAITS.fullmatch(text) or _TELL.fullmatch(text):
         return "back"
@@ -153,12 +215,32 @@ class Flight:
             return self.late
 
 
+class Correction:
+    """What he says to take a request back can come in pieces: "No." "Not Hermes." "T3 Code." All of them are read as one sentence, and never one alone."""
+    def __init__(self, f, what, text=""):
+        self.f, self.origin, self.text, self.at = f, f.app, text, time.perf_counter()
+        self.to = what if what in APPS else ""  # who gets it now
+        self.who = what == "who"                # he was asked who
+        self.late = f.left                      # the first one had it already
+
+    def add(self, text):
+        self.at = time.perf_counter()
+        self.text = f"{_PAUSE.sub('', self.text)} {text}".strip()       # a full stop there is only his pause
+        if (got := correction(self.text, self.origin)) is None:         # "I meant on P" is still in it: what he says now counts alone
+            self.text = text
+            got = correction(text, self.origin)
+        return got
+
+
 class Recall:
     def __init__(self, session):
         self.s, self.lock = session, threading.RLock()
         self.flight = self.offer = self.timer = None
         self.pulled = []                        # requests he took back before their turn came
         self.spent = "", 0.0
+        self.fix = None                         # the correction that he is saying
+        self.began = "", 0.0                    # "I", and then a pause
+        self.banned = "", set()                 # a request, and who must not get it: he said so
         self.unclear = -99.0                    # when he was last asked to say one agent and the task again
 
     # ---- the request ------------------------------------------------------
@@ -228,13 +310,12 @@ class Recall:
             if head and f and addressed.wake_target(head) == f.app and body:
                 text = body                     # "Hey Hermes, no, wait"
             elif head:
+                self.fix = None                 # a new request
                 return False
             if not f:
                 return False
             now = time.perf_counter()
-            if f.over and f.left and f.late == "who" and now - f.at < OFFER and (app := self.only(text)) and app != f.app:
-                f.late = ""                     # "Which agent should get it as well?"
-                self.move(app, f)
+            if self.fix and self.goes_on(f, text):
                 return self.mark(text)
             if f.withdrawn:
                 return now - f.at < (OFFER if f.withdrawn == "who" else AGAIN) and self.once_more(f, text) and self.mark(text)
@@ -243,7 +324,15 @@ class Recall:
                     self.pulled, self.flight = [*self.pulled[-7:], f.job], f
                 f.take("stop")
                 return False
-            what = meant(text, unsent=not f.left)
+            said = text.lower().replace("’", "'").strip(" .,!\u2026").split()
+            if not f.left and not f.over and 0 < len(said) < 3 and _BEGINS.issuperset(said):
+                self.began = text, now
+                addressed.reaches(s, now)       # the request waits as long as for anything he adds
+                return self.mark(text)
+            if now - self.began[1] < 4 and correction(joined := f"{_PAUSE.sub('', self.began[0])} {text}", f.app):
+                text = joined
+            self.began = "", 0.0
+            what = meant(text, unsent=not f.left and not f.over, origin=f.app)
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
             waits = f.waits and not f.left      # it goes out when Hermes is free
@@ -258,6 +347,8 @@ class Recall:
             stays = f.take(what)
             if what == "stop":
                 return False                    # Stop does its own work. The message stays here all the same
+            self.fix = Correction(f, what, text) if what != "else" else None
+            self.rules_out(f, text)
             if stays:
                 self.stayed(f, what)
             elif f.over:                        # else whoever sends it says so, once it is known what became of it
@@ -270,6 +361,7 @@ class Recall:
         return said in (["cancel", "that"], ["cancel", "it"]) or bool(_TELL.fullmatch(text)) or bool(_WAITS.fullmatch(text)) and bool({"no", "nope", "nah", "nein", "non", "n\u00e3o", "nao"}.intersection(said))
 
     def mark(self, text):
+        self.s.log("recall", text=text, to=self.fix.to if self.fix else "", who=bool(self.fix and self.fix.who))
         self.spent = " ".join(words.clean(text)), time.perf_counter()
         return True
 
@@ -277,11 +369,6 @@ class Recall:
         """The voice service writes down what this PC's own ears had already."""
         said, at = self.spent
         return bool(said) and time.perf_counter() - at < 6 and " ".join(words.clean(text)) == said
-
-    @staticmethod
-    def only(text):
-        """The app, if he says little more than its name."""
-        return next((app for app, how in _ONLY.items() if how.fullmatch(text) and not text.strip().endswith("?")), "") if len(words.clean(text)) < 6 and not asked(text) else ""
 
     def reopened(self, text):
         """Nothing was sent: he was asked what Hermes should do, or his request was not understood. "Not Hermes, OMP": then OMP gets what comes."""
@@ -301,11 +388,87 @@ class Recall:
         self.soon(addressed.opened(s, "Hey " + addressed.NAMES[app]))
         return True
 
+    def rules_out(self, f, text):
+        got = correction(text, f.app)
+        if got and got[1]:
+            body, out = self.banned
+            self.banned = f.body, got[1] | (out if body == f.body else set())
+
+    def goes_on(self, f, text):
+        """The next piece of a correction. All that he has said of it so far decides, and what it comes to now takes the place of what it came to before."""
+        c, now = self.fix, time.perf_counter()
+        newer = f is not c.f and not f.withdrawn and f.app != c.to      # he has asked for something else since
+        if newer or now - c.at > (OFFER if c.who else AGAIN) or meant(text) == "stop":
+            self.fix = None
+            return False
+        here = correction(text, c.origin)
+        if here is None:
+            if c.who and sounds(text) and not asked(text):
+                c.at = now
+                self.soon(WHO)
+                return True
+            return False
+        to, out, named = c.add(text) or ("", set(), False)
+        self.rules_out(c.f, c.text)
+        if c.late:
+            return self.goes_on_late(c, to, here[2], text)
+        moved = f if c.to and f is not c.f and f.app == c.to and not f.withdrawn else None
+        if not here[2]:
+            if takes_back(text) and moved:      # "No, T3 Code." "No, wait."
+                c.to = ""
+                self.hold(moved)
+            elif not takes_back(text) and (moved or not marked(text)):
+                return True                     # "not ...": the name is still to come
+            self.fix.who or self.soon(f"I have not sent it to {f.name}.")
+            return True
+        turned = c.to and c.origin not in out and text and not here[0] and c.origin not in here[1]       # "No, T3 Code." "No, Hermes.": which one now?
+        if to and not turned and to not in self.banned[1] and (to == c.to or here[0] or not c.to) and (moved or here[0] or not self.dropped(c, to)):
+            if to != c.to or not moved:
+                if moved and not self.hold(moved):
+                    c.late, c.f, c.origin = True, moved, moved.app
+                    return self.goes_on_late(c, to, True, text)
+                if to == c.to and f is not c.f:
+                    return True                 # it is there already
+                c.to, c.who = to, False
+                self.stayed(c.f, to)
+            return True
+        if moved and not self.hold(moved):
+            return True                         # it has left, and rightly so for all that he had said until then
+        c.to, c.who = "", True
+        c.f.withdrawn = "who"
+        self.soon(WHO)
+        return True
+
+    @staticmethod
+    def dropped(c, to):
+        """He had given it to that one and then said no."""
+        return bool(re.search(rf"(?i){_NAMES[to]}\W+(?:no|nope|nah|wait|nein|warte|espera|attends|aspetta)\b", c.text)) and not c.to
+
+    def goes_on_late(self, c, to, named, text):
+        """The same when the first one has it already: then it is only about who gets it as well."""
+        if not named:
+            return not takes_back(text)
+        if to in (c.to or None, c.origin):
+            return True
+        if not c.f.over:
+            c.f.take(to or "who")
+        elif to and c.who:
+            self.move(to, c.f)                  # "Which agent should get it as well?"
+        elif to or not c.who:
+            what = to or "who"
+            threading.Thread(target=lambda: self.tell(*self.too_late(c.f, what)), daemon=True).start()
+        c.to, c.who = to, not to
+        return True
+
+    def hold(self, f):
+        """Whoever has it now does not get it. False: it has left."""
+        if f is not self.flight:
+            self.pulled, self.flight = [*self.pulled[-7:], f.job], f
+        return f.take("back")
+
     def once_more(self, f, text):
-        """He took it back a moment ago and says more: "Wait", or who should get it. "I'm in Hermes" is what the speech model made of "I meant Hermes"."""
-        what = meant(text, unsent=True)
-        if what not in APPS and what != "stop":
-            what = self.only(text) or what
+        """He took it back a moment ago and says more."""
+        what = meant(text, unsent=True, origin=f.app)
         if what == "stop" or not what:
             return False
         f.at = time.perf_counter()
@@ -319,6 +482,8 @@ class Recall:
         self.s.address_sent = self.s.address_doubt = None              # nothing he says next belongs to it
         if what == "stop":
             return
+        if what != "else" and (not self.fix or self.fix.f is not f):
+            self.fix = Correction(f, what)
         if what in APPS:
             self.quiet()
             self.s.address_open = None
@@ -326,10 +491,13 @@ class Recall:
             return self.move(what, f)
         if what == "else":
             return self.soon(f"I have not sent it. {addressed.opened(self.s, 'Hey ' + f.name)}")
-        self.soon("I have not sent it. Who should get it: Hermes, OMP or T3 Code?" if what == "who" else f"I have not sent it to {f.name}.")
+        self.soon(WHO if what == "who" else f"I have not sent it to {f.name}.")
 
     def move(self, app, f):
         name = addressed.NAMES[app]
+        body, out = self.banned
+        if body == f.body and app in out:       # not for this request, however it came to that
+            return self.soon(f"I have not sent it, because you said not {name}. Say the whole request again if {name} should get it.")
         if not f.exact:                         # a chat or project of the one app is not one of the other
             return self.soon(addressed.opened(self.s, "Hey " + name))
         self.send(f"Hey {name}, {'start a new chat to ' if f.act == 'new' else ''}{f.body}")
@@ -423,10 +591,11 @@ def within(goal):
     whole = _addressed(goal)
     for m in re.finditer(r"[.!?\u2026]+\s+|\s*[,;\u2013\u2014]\s+", goal):
         rest = goal[m.end():]
-        what, more = meant(rest), ""
+        origin = addressed.wake_target(addressed.parts(goal)[0]) or whole and whole[0] or ""
+        what, more = meant(rest, origin=origin), ""
         if not what or what == "else":          # a word more behind it: a cough, or the rest of the task
             first, _, more = rest.partition(". ")
-            if more and (then := meant(first)) in (*APPS, "who"):
+            if more and (then := meant(first, origin=origin)) in (*APPS, "who"):
                 what = then
             else:
                 more = ""
