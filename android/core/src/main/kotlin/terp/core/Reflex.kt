@@ -210,6 +210,7 @@ object Reflexes {
             when (it.act) {
                 "phone" -> it.string("act") != "battery"
                 "settings" -> !settingsFollowUp(said)
+                "app" -> it.string("kind") in setOf("alarms", "timers", "stopwatch")
                 "open", "click", "key", "scroll", "alarm", "timer", "dial", "navigate" -> true
                 else -> false
             }
@@ -324,6 +325,7 @@ object Reflexes {
 
     // Do not let a planner hunt around the launcher for a missing or ambiguous app.
     fun launchOnly(said: String): Boolean {
+        if (actionQuestion(said)) return false
         val s = plain(said).lowercase()
         val name = launch.matchEntire(s)?.groupValues?.get(2) ?: return false
         return simpleApp.matches(s) || name.endsWith(" app") || s.startsWith("launch ")
@@ -363,7 +365,7 @@ object Reflexes {
 
     /** The installed apps that tie on [said] without a default. */
     fun tied(said: String, apps: List<AppInfo>): List<AppInfo> {
-        if (apps.isEmpty() || said.length > 320 || ".." in said || '…' in said) return emptyList()
+        if (apps.isEmpty() || said.length > 320 || ".." in said || '…' in said || actionQuestion(said)) return emptyList()
         val text = plain(said)
         val s = text.lowercase()
         val hits = if (recordVoice.matches(s)) Words.recorder(apps) else launchMatches(text, s, apps)?.second.orEmpty()
