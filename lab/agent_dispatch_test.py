@@ -11,7 +11,7 @@ class Dispatch(support.Direct):
     def setUp(self):
         super().setUp()
         self.enterContext(patch.object(native,"locked",return_value=False))
-        self.s=self.h.s=SimpleNamespace(host=self.h,push=self.push,epoch=1,from_phone=lambda:False,
+        self.s=self.h.s=SimpleNamespace(address_sent=None,host=self.h,push=self.push,epoch=1,from_phone=lambda:False,
             terppilot=SimpleNamespace(guest=False,halted=False))
         self.h.terppilot=self.s.terppilot
         self.h.addons={"agents":self.a}

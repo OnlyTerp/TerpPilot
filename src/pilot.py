@@ -1810,6 +1810,8 @@ class TerpPilot:
         self.names = None                   # the same window, for steps that give a name instead, see byname.py
         self.box_then = None, None          # where the cursor was in it, and after how many steps
         self.goes_on = None                 # asks whether he has gone on talking, see run()
+        self.upcoming = None                # the step that waits for late(): what could be taken back again need not wait until it is certain that he is done
+        self.more_to_come = lambda step: False      # the same question for what needs no model, see _work()
         self.lines = None                   # what the brain is writing right now, step by step
         self.meant = None                   # what a yes was asked for that no longer counts, and what was selected then
         self.read_up = None, 0, set()       # the abilities this brain was told in full: which brain, how much it had forgotten, and their names
@@ -4021,6 +4023,21 @@ class TerpPilot:
         def said_more():
             return bool(pending_words())
         self.said_more = said_more
+
+        def more_to_come(step):
+            """Before a short command: did he go on? The words stay for the brain, which then starts with all of them."""
+            nonlocal late
+            if not late:
+                return False
+            self.upcoming, ask = step, late
+            heard, self.upcoming = ask(), None
+            if heard:
+                first = [heard]
+                late = lambda: first.pop() if first else ask()
+            elif heard is None:
+                late = None
+            return bool(heard)
+        self.more_to_come = more_to_come
         local = turns is LOCAL_TURNS and not self.guest
         live = getattr(self, "live_task", None) if local else None
         self.first_sessions = self.session_reads = self.session_report = self.session_live = None
@@ -4871,7 +4888,8 @@ class TerpPilot:
                     ask, second, fresh = second, None, True
                     heard = ask and ask()
                     if late and not heard:
-                        heard = late()
+                        self.upcoming = item
+                        heard, self.upcoming = late(), None
                         late = None if heard is None else late
                     if heard:                   # it starts over with that, or goes on with it if some of it is done
                         misheard, more = (None, heard) if acted else (heard, None)
@@ -6302,6 +6320,8 @@ class TerpPilot:
             back = None if self.guest else self.past.meant(reflex.plain(goal), goal) or undo.asked(reflex.plain(goal))        # what is on the list is his, also what a program did
             if back and self.shy:
                 return None
+            if back and self.more_to_come(back):
+                return None
             if back and self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None)):
                 pressed = True
                 self.serve(back, page)
@@ -6312,6 +6332,8 @@ class TerpPilot:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
             extra = self.host.quick(goal, page) if self.host else None
             if self.shy and (extra or self.recollect("knows", goal)):
+                return None
+            if extra and self.more_to_come(extra if isinstance(extra, dict) else dict(do=extra.kind)):
                 return None
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
@@ -6359,6 +6381,8 @@ class TerpPilot:
             if hit is None or hit is not extra and self.open and (hit.kind == "item" or hit.kind in ("click", "app") and not reflex.aims(goal)):     # "Kim Osei" after "Which Kim?" is not a row to press, and "the second one" no post on the page
                 return None
             if self.shy and not self.lets(hit, page):
+                return None
+            if hit is not extra and self.more_to_come(dict(do=hit.kind)):
                 return None
             sound = hit.kind == "pc" and (hit.value["act"] if isinstance(hit.value, dict) else hit.value) in pc.SOUND | pc.MEDIA
             if hit.kind not in ("roll", "pace") and not sound:

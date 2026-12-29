@@ -19,6 +19,14 @@ _CLOSED = "The Hermes connection closed."
 _PERMISSION = "Hermes asked for permission. TerpPilot declined it. Check the session in Hermes."
 
 
+class HermesUnsubmitted(ConnectError):
+    """The gateway rejected this prompt before admission; an older turn is in doubt."""
+
+    def __init__(self):
+        super().__init__("I don't know whether the previous Hermes task finished. The new one wasn't submitted. "
+                         "Say Hey Hermes, start a new chat to, then your task.")
+
+
 class _Call:
     def __init__(self, number, session, update, deadline):
         self.number, self.session, self.update = number, session, update
@@ -185,6 +193,11 @@ class ACP:
         self._send(method=method, params=params, flushed=flushed)
         if flushed is not None:
             with self._condition:
+                # A flushed cancel is not a terminal reply. Let the same RPC
+                # drain a late result without leaving a stalled helper for hours.
+                if self._call and self._call.session == params.get("sessionId"):
+                    self._call.deadline = min(self._call.deadline, time.monotonic() + 60)
+                    self._condition.notify_all()
                 self._condition.wait_for(lambda: self._closed or flushed.is_set(), timeout=1)
             if not flushed.is_set():
                 self.close()
@@ -222,6 +235,16 @@ class ACP:
                         raise ConnectError("Hermes timed out. Check the session before trying again.")
                     raise ConnectError(_CLOSED)
                 if "error" in call.reply:
+                    error = call.reply["error"]
+                    data = error.get("data") if isinstance(error, dict) else None
+                    details = data.get("details") if isinstance(data, dict) else None
+                    # Only this terminal gateway refusal proves non-admission.
+                    # Never trust a replay, agent text, timeout or generic failure.
+                    if (method == "session/prompt" and isinstance(details, str) and error.get("code") == -32603
+                            and details.startswith("unknown_execution: do not resend accepted input; a turn in this session "
+                                                   "was lost when the gateway restarted and its outcome is unknown "
+                                                   "(nothing was submitted).")):
+                        raise HermesUnsubmitted()
                     raise ConnectError("Hermes could not complete the request. Check the session in Hermes.")
                 if not isinstance(call.reply.get("result"), dict):
                     self.close()

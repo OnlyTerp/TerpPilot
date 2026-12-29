@@ -1641,6 +1641,60 @@ def patience(text, sure=None):
     return .1 if wait <= .5 and 2 < len(said) < 17 and said[0] != "i" and (asks or has_order(text) or BIDS.match(" ".join(clean(last(text))))) else wait
 
 
+# ---- what may be done while he may still go on --------------------------------------------------
+SAID, QUIET, HALF, OPEN_END = .7, 1.25, 1.9, 3.3        # seconds without a word until something may be done that cannot be taken back: behind "please", after a whole sentence, after one that lacks something, and after one that stops in the middle.
+                                                # Of 524 pauses over 0.36 s in recorded sentences, 484 were no longer than 0.95 s. The ears
+                                                # put the end of a soft word up to a quarter of a second too early and notice the next one a little late, so 1.25 is that second
+# "Schreib Anna eine Nachricht", "busca", "scrivi ad Anna": a whole sentence by its words, and yet nobody asks for just that
+LACKS_IN = {code: re.compile(rf"(?:{rule})") for code, rule in dict(
+    en=LEAD[1:] + r"(?:check|look|see|make sure|find out|tell me|figure out)",
+    de=r"(?:bitte )?(?:schreib|sag|schick|antworte)e? (?:\w+ ){1,3}(?:(?:eine?|die|per) )?(?:nachricht|mail|e-mail)|(?:bitte )?(?:schreib|sag|antworte)e? (?:an )?\w+|(?:bitte )?(?:suche?|finde|erinnere? mich|benenn\w* \w+ \w+ um)(?: \w+)?",
+    es=r"(?:por favor )?(?:escríbe?le|dile|respóndele|contesta|envíale|mándale|recuérdame)(?: (?:un (?:mensaje|correo) )?a (?:\w+ ){0,2}\w+)?(?: mañana)?|(?:por favor )?(?:busca|encuentra|búscame|escribe|envía|manda)(?: (?:un (?:mensaje|correo)|a \w+))*",
+    fr=r"(?:s'il te plaît )?(?:écris|dis|réponds|envoie|rappelle-moi)(?: un (?:message|mail|e-mail))?(?: à (?:\w+ ){0,2}\w+| demain)?|(?:cherche|trouve|recherche)(?:-moi)?",
+    it=r"(?:per favore )?(?:scrivi|di'|dì|rispondi|manda|invia|ricordami)(?: un (?:messaggio|email|e-mail))?(?: ad? (?:\w+ ){0,2}\w+| domani)?|(?:cerca|trova|cercami|trovami)",
+    pt=r"(?:por favor )?(?:escreve|escreva|diz|diga|responde|responda|manda|mande|envia|envie|lembra-me|me lembre?|lembre-me)(?: uma? (?:mensagem|e-?mail))?(?: (?:para|ao?|à) (?:[ao] )?(?:\w+ )?\w+| amanhã)?|(?:procura|procure|busca|busque|encontra|encontre|pesquisa|pesquise)(?:-me)?").items()}
+# "Copy the address", "look at this function", "take the second column": what is it for? Mostly the rest says so
+PREPARES = {code: re.compile(rf"(?:{rule})(?: \S+){{1,6}}") for code, rule in dict(
+    en=LEAD[1:] + r"(?:copy|take|grab|select|look at|go (?:to|into|back to))", de=r"(?:bitte )?(?:kopiere?|nimm|markiere?|schau|sieh|geh)", es=r"(?:por favor )?(?:copia|toma|coge|selecciona|mira|ve)",
+    fr=r"(?:copie|prends|sélectionne|regarde|va)", it=r"(?:copia|prendi|seleziona|guarda|vai)", pt=r"(?:por favor )?(?:copia|copie|pega|pegue|seleciona|selecione|olha|olhe|vai|vá)").items()}
+OPENED = re.compile(r"[\"\u201c\u201e\u00ab](?=\w)[^\"\u201c\u201d\u201e\u00ab\u00bb]*$")          # a quotation that nobody closed
+LISTING = re.compile(r"(?i)(?:^|\s)(?:first(?:ly)?|one|step one|number one)[,:]\s[^.!?]*[.!?]?\s*$|,\s*\S+(?:\s\S+)?,\s*$|:\W*$")            # "First, open the shop.", "milk, eggs,"
+CALLED = re.compile(r"(?i)\b(?:namens|(?:mit dem|unter dem) namen|(?:que|quien) se llaman?|(?:qui|que) (?:s['\u2019]appelle(?:nt)?|se nomme)|(?:che|chi) si chiama(?:no)?|que se chamam?)\W*$")
+JOINING = re.compile(r"(?i)\W*(?:and|or|but|to|for|with|from|in|on|at|by|of|about|into|under|between|behind|before|after|until|because|that|which|who|where|when|if|except|without|saying|called)\b")      # what begins with one of these begins in the middle
+TITLED = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Herr|Frau|Señor|Señora|Monsieur|Madame|Signor|Signora|Senhor|Senhora)\.?\W*$")       # half a name
+
+
+CLOSES = re.compile(r"(?i)\b(?:please|thanks|thank you|bitte|danke|por favor|gracias|s['\u2019]il (?:te|vous) pla[iî]t|merci|per favore|grazie|obrigad[oa])\W*$")         # nobody goes on behind that
+GREETS = re.compile(r"(?i)\W*(?:hi|hello|hey|good (?:morning|afternoon|evening)|hallo|guten (?:morgen|tag|abend)|hola|buenos días|buenas(?: tardes)?|bonjour|bonsoir|salut|buongiorno|buonasera|ciao|pronto|olá|bom dia|boa tarde)(?: (?:there|terp ?pilot|terp))?\W*")
+
+
+def has_two(said):
+    """Does he say what comes after it as well? "Copy the address and open the map" is all of it."""
+    return bool(re.search(r"\b(?:and|then) \w", said) if tongue.code == "en" else tongue.known(tongue.code).join.search(tongue.plain(said)) if tongue.code in tongue.ALL else False)
+
+
+LATER = .25                     # so much longer may a step wait that comes late anyway
+
+
+def rest(text, usual=QUIET, ready=0.0):
+    """Seconds of quiet after these words until something may be done that cannot be taken back. usual: what he himself needs after a whole sentence, see turns.Habit.
+    ready: after how many seconds the first step was there. A brain that needs longer than the usual pause gives him a little more of it, and that is hardly noticed."""
+    more = promises(text)
+    if not more and CLOSES.search(text):
+        return SAID
+    return max(more, usual, min(HALF, ready + LATER) if ready > SAID else 0.0)
+
+
+def promises(text):
+    """How many seconds of quiet he gets after these words because they say that there is more to come: half a sentence, or one that only tells something and asks for nothing yet. 0: they do not."""
+    if settles(text) >= 1.8 or OPENED.search(text) or TITLED.search(text) or CALLED.search(text):
+        return OPEN_END
+    said = " ".join(clean(last(text)))
+    if GREETS.fullmatch(text) or settles(text) >= 1.4 or unfinished(text) or text.rstrip().endswith(",") or LISTING.search(text) or any(x.fullmatch(said) for x in (LACKS_IN.get(tongue.code), PREPARES.get(tongue.code)) if x) and not has_two(said):
+        return HALF
+    return 0.0
+
+
 # ---- somebody who speaks slowly, stutters, or stops in the middle of a sentence -----------------
 LONGER = dict(usual=0.0, longer=1.3, longest=2.8)       # seconds of quiet that he gets on top of everybody else's, wherever it is decided that he is done
 pace = "usual"

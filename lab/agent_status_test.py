@@ -9,7 +9,7 @@ class Parity(unittest.TestCase):
         t.Direct.setUp(self)
         self.h.addons={"agents":self.a}
         self.h.terppilot=SimpleNamespace(halted=False,guest=False)
-        self.s=SimpleNamespace(host=self.h,terppilot=self.h.terppilot,from_phone=lambda:False,push=self.h.push)
+        self.s=SimpleNamespace(address_sent=None,host=self.h,terppilot=self.h.terppilot,from_phone=lambda:False,push=self.h.push)
         self.locked=self.enterContext(patch.object(native,"locked",return_value=False))
         for name in ("claude","agy","tern","codex"):
             ad=self.apps[name]=t.Local(name,self.sink,self.h.data)

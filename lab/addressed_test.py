@@ -29,7 +29,8 @@ class Joined(Direct):
         s.asked = (s.wrote, s.wrote)
         s.mode, s.active, s.pending, s.outcome, s.going = "", None, None, None, None
         s.piece, s.recent, s.answered, s.breaths = ("",0), [], 0, []
-        s.ears = SimpleNamespace(talking=False)
+        s.ears = SimpleNamespace(talking=False, hears_now=lambda: (False, time.perf_counter()))
+        self.enterContext(patch.object(addressed, "HOLD", 0.))           # the wait for the rest of a request has tests of its own
         self.enterContext(patch.object(app.Session,"only_shown",False))
         s.takes = lambda *a: None
         s.from_phone = lambda: False
@@ -114,7 +115,7 @@ class Joined(Direct):
         self.assertTrue(s.jobs.empty())
         s.terppilot.run.assert_not_called()
 
-    def paused_hermes(self, tail, *, gap=1.35, active=False, ahead=False):
+    def paused_hermes(self, tail, *, gap=1.35, active=False, ahead=False, interrupted=False):
         """Two settled local phrases. Run the real deadline if it precedes the next onset."""
         s = self.s
         ad = self.apps["hermes"]
@@ -132,13 +133,23 @@ class Joined(Direct):
         s.played = s.rung = s.in_line = lambda *a: False
         s.later = Mock()
         start = time.perf_counter() - 10
-        s.turn_here("Hey Hermes.", start, start + 1, capture=s.voice_capture())
+        s.turn_here("Hey Hermes!", start, start + 1, capture=s.voice_capture())
         self.assertTrue(s.jobs.empty())
         self.assertTrue(s.later.called)
         if gap > s.later.call_args.args[0]:
             s.turn_over(*s.piece, s.epoch)
             self.assertTrue(s.jobs.empty(), "an address alone cannot be a job")
+        if ahead == "refreshed":
+            s.head = app.Head("")
+            s.jobs.put((s.epoch, "", [], s.head))
+        if interrupted:
+            s.saying = "Hermes Agent has a request in progress."
+            s.cut = start + 1 + gap + .1
+            s.speakers = Mock()
+            self.enterContext(patch.object(wake, "clear_source", return_value=True))
         s.turn_here(tail, start + 1 + gap, start + 2 + gap, capture=s.voice_capture())
+        if ahead == "refreshed":
+            self.assertTrue(s.jobs.get_nowait()[-1].aborted_read)
         if s.piece[0]:
             s.turn_over(*s.piece, s.epoch)
         if not s.jobs.empty():
@@ -153,6 +164,17 @@ class Joined(Direct):
 
     def test_paused_hermes_stop(self):
         self.paused_hermes("Stop.", gap=.352)
+        self.s.stop.assert_not_called()
+        self.assertEqual(self.sink, [("hermes", "abc", "running")])
+
+    def test_stop_across_handoff_speech(self):
+        self.paused_hermes("Stop.", gap=.352, interrupted=True)
+        self.s.stop.assert_not_called()
+        self.assertEqual(self.sink, [("hermes", "abc", "running")])
+        self.assertEqual(self.h.spoken, ["I asked Hermes to stop."])
+
+    def test_silent_read_restarted_between_address_and_stop(self):
+        self.paused_hermes("Stop.", gap=.352, ahead="refreshed")
         self.s.stop.assert_not_called()
         self.assertEqual(self.sink, [("hermes", "abc", "running")])
 
@@ -202,6 +224,7 @@ class Joined(Direct):
     def turn(self, raw):
         s = self.s
         if s.alone:
+            s.onset = time.perf_counter()
             s.deliver_turn(raw,time.perf_counter(),s.epoch,s.speech_cut,None)
         else:
             ended = time.perf_counter()
@@ -437,6 +460,36 @@ class Joined(Direct):
         self.assertEqual(self.sink,[("t3",key,"check the build")])
         self.assertFalse(self.a.direct_pending())
 
+    def test_goes_on_before_it_left(self):
+        """He speaks again while the request still waits: one message, and nothing for the planner."""
+        now = time.perf_counter()
+        said = [(True, now), (True, now), (False, now + 9)]
+        def hears():
+            if len(said) == 2:
+                self.s.takes_turn("and make it twice as fast.", self.s.address_sent.ended + 1.5, self.s.address_sent.ended + 2.5, capture=self.s.voice_capture())
+            return said.pop(0) if len(said) > 1 else said[0]
+        self.s.hears_now = hears
+        s = self.s
+        s.voice.hush, s.voice.go_on = Mock(), Mock()
+        s.near = s.ears.level = s.ears.peak = .1
+        s.trying = s.latest = s.begun = s.standing = s.delivering = s.head = None
+        s.cut, s.off, s.dictation = 0., (0., ""), SimpleNamespace(on=False)
+        s.noted_here = Mock()
+        s.played = s.rung = s.in_line = lambda *a: False
+        self.turn("Hey Hermes, find the slowest test")
+        self.assertEqual(self.sink, [("hermes", "new", "find the slowest test and make it twice as fast.")])
+
+    def test_goes_on_after_it_left(self):
+        """It is an addition then, for the same chat and word for word, though it has a verb of its own."""
+        for app_name, chat in (("Hermes", "hermes"), ("OMP", "omp"), ("T3 Code", "t3")):
+            with self.subTest(app=app_name):
+                self.sink.clear()
+                self.turn(f"Hey {app_name}, find the slowest test")
+                self.apps[chat].chats = [self.apps[chat].row()]
+                self.turn("and make it twice as fast.")
+                self.assertEqual([(x[0], x[2]) for x in self.sink], [(chat, "find the slowest test"), (chat, "and make it twice as fast.")])
+                self.assertEqual(self.sink[1][1], "abc")
+
     def test_name(self):
         self.project("Beacon","a")
 
@@ -488,7 +541,7 @@ class Joined(Direct):
         self.turn("Hey OMP, check the build")
         self.assertEqual(self.sink,[("omp","new","check the build")])
 
-    def omp_handoff_interrupted(self, switch, acknowledged):
+    def omp_handoff_interrupted(self, switch, acknowledged, *, spoken=False):
         from agent_connect.core import receipt_for
         from agent_connect.mailbox import Uncertain
 
@@ -512,7 +565,7 @@ class Joined(Direct):
             if switch:
                 s.deliver_turn("Open calculator", time.perf_counter(), s.epoch, s.speech_cut, None)
             else:
-                s.stop()
+                s.stop(said="Stop." if spoken else "")
             if acknowledged:
                 return receipt_for(text)
             raise Uncertain("omp")
@@ -523,7 +576,8 @@ class Joined(Direct):
         with self.assertRaises(Complete):
             s.carry_out()
         self.assertEqual(self.sink, [("abc", "check the build")])
-        self.assertFalse(self.h.spoken or self.h.asked)
+        self.assertEqual(self.h.spoken, ["I stopped waiting for OMP."] if spoken else [])
+        self.assertFalse(self.h.asked)
         self.follow.assert_not_called()
         s.terppilot.run.assert_not_called()
         s.desktop.current.assert_not_called()
@@ -545,6 +599,9 @@ class Joined(Direct):
             self.assertFalse(any(e.get("t") == "agent" for e in self.h.pushed[last:]))
             self.assertEqual([e["text"] for e in self.h.pushed[last:] if e.get("t") == "result"], ["Replacement result."])
         self.assertEqual(old[0]["text"], "", "OMP may have the message. Never claim nothing changed.")
+
+    def test_spoken_stop_while_agent_handoff_is_uncertain(self):
+        self.omp_handoff_interrupted(False, False, spoken=True)
 
     def test_omp_stop_during_ack(self):
         self.omp_handoff_interrupted(False, True)
@@ -1141,11 +1198,39 @@ class Pieces(unittest.TestCase):
                 self.assertEqual(addressed.joined(session, "Open YouTube."), "Open YouTube.")          # only the next thing he says
 
     def test_rest_of_a_request(self):
-        session = SimpleNamespace(address_sent=None)
-        addressed.sent(session, "Hey Hermes, run the tests", 10.0)
-        for text, began, want in (("and fix what fails.", 11.0, "Hey Hermes, and fix what fails."), ("and fix what fails.", 13.0, "and fix what fails."), ("Stop.", 11.0, "Stop."), ("Hey OMP, and fix it.", 11.0, "Hey OMP, and fix it.")):
-            with self.subTest(text=text, began=began):
-                self.assertEqual(addressed.followed(session, text, began), want)
+        rows = (("and make it twice as fast.", 1.6, "Hey Hermes, and make it twice as fast."), ("run the tests", 2.0, "Hey Hermes, run the tests"), ("Open the settings page.", 1.0, "Hey Hermes, Open the settings page."),
+                ("Make it twice as fast.", 4.0, False), ("and the notes beside it", 4.0, "Hey Hermes, and the notes beside it"), ("Open YouTube.", 4.0, None), ("and fix what fails.", 9.0, None),
+                ("Stop.", 1.0, None), ("No, wait.", 1.0, None), ("Hey OMP, and fix it.", 1.0, None), ("Hey Terp, open notepad.", 1.0, None))
+        for text, gap, want in rows:
+            with self.subTest(text=text, gap=gap):
+                session = SimpleNamespace(address_sent=None, wake=None)
+                addressed.sent(session, "Hey Hermes, find the slowest test", 10.0)
+                session.address_sent.left = True
+                self.assertEqual(addressed.follows(session, text, 10.0 + gap), want)
+
+    def test_rest_before_it_has_left(self):
+        session = SimpleNamespace(address_sent=None, wake=None)
+        addressed.sent(session, "Hey Hermes, find the slowest test", 10.0)
+        self.assertEqual(addressed.follows(session, "and make it twice as fast.", 11.6), "")
+        self.assertEqual(session.address_sent.body, "find the slowest test and make it twice as fast.")
+
+    def test_rest_after_it_was_refused(self):
+        """Nothing went out and he is asked to say it again: what he says next is still for that app, with the beginning."""
+        session = SimpleNamespace(address_sent=None, wake=None, host=SimpleNamespace(addons={}))
+        addressed.sent(session, "Hey Hermes, refactor the parson", 10.0)
+        session.address_sent.left, session.address_sent.refused = True, 11.7
+        rest = addressed.follows(session, "but don't touch the tests", 12.0)
+        self.assertEqual(rest, "Hey Hermes, but don't touch the tests")
+        addressed.sent(session, rest, 13.0)
+        self.assertEqual((session.address_sent.body, session.address_sent.before), ("refactor the parson but don't touch the tests", ""))
+
+    def test_for_hermes(self):
+        for answer, want in (("Yes.", "Hey Hermes, make it faster"), ("No.", "make it faster"), ("Open YouTube.", "Open YouTube.")):
+            with self.subTest(answer=answer):
+                session = SimpleNamespace(address_sent=None, address_doubt=None, wake=None)
+                addressed.sent(session, "Hey Hermes, find the slowest test", 10.0)
+                self.assertEqual(addressed.doubt(session, "make it faster"), "For Hermes?")
+                self.assertEqual(addressed.told(session, answer), want)
 
 
 if __name__ == "__main__":
