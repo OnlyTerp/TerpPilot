@@ -864,6 +864,9 @@ After these, end with done and no expect.'''
 
     def drop(self, step, _):
         name = self.find(step.get("name"))
+        said = self.host.said or ""
+        if not (words.about(name) & words.about(said) or re.search(r"\b(?:routine|routines|macro|mode)\b", said, re.I) or tongue.wants("routine", said)):
+            raise Trouble("he did not ask to change that routine, so it stays")
         self.his("routine", f"Change {name}")
         old, hit = self.steps(name), self.which_step(name, step.get("step"))
         if len(old) == 1:
@@ -881,6 +884,9 @@ After these, end with done and no expect.'''
 
     def delete(self, step, _):
         name = self.find(step.get("name"))
+        said = self.host.said or ""
+        if not (words.about(name) & words.about(said) or re.search(r"\b(?:routine|routines|macro|mode)\b", said, re.I) or tongue.wants("routine", said)):
+            raise Trouble("he did not ask to delete that routine, so it stays")
         self.his("routine", "")
         if not self.host.approve(f"Delete the routine {name}", "; ".join(self.steps(name))):
             raise Declined("he wants to keep it")
@@ -1290,8 +1296,14 @@ After these, end with done and no expect.'''
         return hit[0]
 
     def unschedule(self, step, _):
-        self.his("schedule", "")
         x = self.pick(self.state["schedules"], "request", step, "scheduled")
+        said = self.host.said or ""
+        wanted_now = bool(re.search(r"\b(?:schedul\w*|plan(?:ned|s)?|calendar|remind\w*|appointment|timer|alarm)\b", said, re.I))
+        named = set(words.clean(x["request"])) - words.SMALL <= set(words.clean(said))
+        generic = bool(re.match(r"(?i)^\W*(?:please )?(?:cancel|stop) (?:that|this|it)\W*$", said))
+        if not (wanted_now or named and wanted("schedule", said) or generic):
+            raise Trouble("he did not ask to take that off the schedule, so it stays")
+        self.his("schedule", "")
         if (x.get("days") or x.get("every")) and not self.host.approve(f"Take this off the schedule, {self.when(x)}", x["request"]):
             raise Declined("he wants to keep it")
         self.note("schedules", self.take("schedules", [x], True), False)
@@ -1710,6 +1722,10 @@ After these, end with done and no expect.'''
     def unwatch(self, step, _):
         items = list(self.state["watchers"])
         if not step.get("aloud"):
+            said = self.host.said or ""
+            watches = bool(re.search(r"\b(?:watch(?:ing|er|ers)?|waiting|monitor(?:ing)?|looking out)\b", said, re.I)) and wanted("watch", said)
+            if not watches:
+                raise Trouble("he did not ask to stop watching anything, so it stays")
             self.his("watch", "")
         gone = self.take("watchers", [self.pick(items, "what", step, "being watched")] if step.get("what") or step.get("id") else items, True)
         if not gone:

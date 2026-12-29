@@ -387,6 +387,13 @@ before = stamps(WORK)
 assert "Nothing in the vault was touched" in say("Forget my vault.") and not list(mine.iterdir()) and stamps(WORK) == before
 say("Use my House vault")
 assert json.loads((mine / "vault.json").read_text("utf-8"))["path"] == str(HOUSE)
+before_guard = stamps(WORK)
+for step in (dict(do="obsidian", act="forget"), dict(do="obsidian", act="undo")):
+    host.order = host.said = "Forget the second note and open the door"
+    try: a.serve(step, None)
+    except RuntimeError as e: assert "not ask" in str(e), e
+    else: raise AssertionError(f"a model's {step['act']} went through on a sentence that did not ask for it")
+assert (mine / "vault.json").exists() and stamps(WORK) == before_guard
 a.wipe(0)
 assert not list(mine.iterdir())
 put(CONFIG / "obsidian.json", json.dumps(dict(vaults={"a1": dict(path=str(WORK))})))
