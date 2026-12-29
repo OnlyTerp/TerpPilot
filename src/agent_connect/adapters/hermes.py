@@ -17,6 +17,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import leaving
 from ..acp import ACP, HermesUnsubmitted
 from ..core import (IDLE, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
                     frame_text, parse_frame, receipt_for, rest_state, strip_frame)
@@ -168,6 +169,7 @@ class HermesAdapter(Adapter):
     name = "hermes"
     verbs = Adapter.verbs + ("new",)
     client_receipts = checks_dispatch = checks_profile = True
+    joins_late = True                           # late=: asked for the text as it is when the message is written. It can take ten seconds until then
 
     def __init__(self, *, home=None, data=None, argv=None, factory=ACP):
         self._home = Path(home) if home else None
@@ -256,7 +258,7 @@ class HermesAdapter(Adapter):
     def _until_forget(self, cancelled):
         # session/new and session/load can return after Forget has removed the local references.
         epoch = self._forget_epoch
-        return lambda: epoch != self._forget_epoch or bool(cancelled and cancelled())
+        return leaving.carry(lambda: epoch != self._forget_epoch or bool(cancelled and cancelled()), cancelled)
 
     def _check(self, cancelled=None):
         if self._closed or cancelled and cancelled():
@@ -377,7 +379,7 @@ class HermesAdapter(Adapter):
         return self._factory(argv, str(Path(__file__).resolve().parent), env=env)
 
     def new(self, text, title=None, model=None, sender=None, note="", cwd=None, wait=True, *, cancelled=None, expected_profile=None,
-            expected_settings=None):
+            expected_settings=None, late=None):
         if model:
             raise ConnectError("Choose the model in Hermes before starting a chat.")
         if not cwd or not Path(cwd).is_absolute() or not text.strip():
@@ -400,6 +402,8 @@ class HermesAdapter(Adapter):
                 raise Needs(_NO_MODEL)
             ident = result.get("sessionId") if isinstance(result, dict) else None
             self._check_workspace(cwd)
+            leaving.listen(cancelled)
+            text = late(text) if late else text
             with self._lock:
                 self._check(cancelled)
                 if home != self.home() or not isinstance(ident, str) or not _ID.fullmatch(ident) or ident in self._chats:
@@ -488,7 +492,7 @@ class HermesAdapter(Adapter):
             with self._lock:
                 c.loading = False
 
-    def send(self, conv, text, sender=None, note="", wait=True, *, cancelled=None):
+    def send(self, conv, text, sender=None, note="", wait=True, *, cancelled=None, late=None):
         """Load this exact session. ACP resume is allowed to create a substitute, so never use it."""
         with self._lock:
             c = self._chat(conv)
@@ -502,6 +506,8 @@ class HermesAdapter(Adapter):
             wire = self._connect(c.cwd, self._bound or self.home(), profile)
             try:
                 settings = self._load(wire, conv, c, cancelled)
+                leaving.listen(cancelled)
+                text = late(text) if late else text
                 with self._lock:
                     if self._chat(conv) is not c:
                         raise ConnectError(_CHANGED)
@@ -519,7 +525,7 @@ class HermesAdapter(Adapter):
         return turn.receipt
 
     def after_turn(self, conv, cancelled):
-        """A spoken queue approval belongs only to this one outstanding turn."""
+        """Wait for exactly the predecessor of a queued request, even if it fails."""
         with self._lock:
             chat = self._chat(conv)
             latest = chat.recent[-1] if chat.recent else None
@@ -531,7 +537,18 @@ class HermesAdapter(Adapter):
             self._check(cancelled)
             if self._chat(conv) is not chat or chat.recent[-1] is not latest or latest.cancelled:
                 raise ConnectError(_CHANGED)
-            return chat.row()
+            if not latest.unsubmitted:
+                return chat.row()
+        # Only the receipt watcher can move a refused (never admitted) turn.
+        # Never send another prompt into its retired gateway session.
+        signal = latest.receipt.get("_recovered")
+        if not signal:
+            raise ConnectError(_CHANGED)
+        while not signal.wait(.25):
+            self._check(cancelled)
+        if not (replacement := latest.receipt.get("_replacement")):
+            raise ConnectError(_CHANGED)
+        return self.after_turn(replacement, cancelled)
 
     def recover(self, conv, receipt, *, sender, note, cancelled):
         """Claim only the just-refused input, never the lost gateway turn."""
@@ -547,17 +564,8 @@ class HermesAdapter(Adapter):
             chat.loading = True
             cancelled = self._until_forget(cancelled)
         try:
-            replacement = self.new(receipt["text"], sender=sender, note=note, cwd=chat.cwd, wait=False,
-                                   cancelled=cancelled, expected_profile=profile, expected_settings=settings)
-            with self._lock:
-                # Keep the old transcript readable, but it isn't a competing
-                # implicit destination. Never lose the new receipt on disk error.
-                chat.superseded = True
-                try:
-                    self._save()
-                except ConnectError:
-                    self._dirty = True
-            return replacement
+            return self.new(receipt["text"], sender=sender, note=note, cwd=chat.cwd, wait=False,
+                            cancelled=cancelled, expected_profile=profile, expected_settings=settings)
         finally:
             with self._lock:
                 chat.loading = False
@@ -598,7 +606,7 @@ class HermesAdapter(Adapter):
                 if turn.cancelled or self._chats.get(c.id) is not c:
                     raise ConnectError("Stopped before sending to Hermes.")
             result = turn.wire.rpc("session/prompt", dict(sessionId=c.id, prompt=[dict(type="text", text=prompt)]),
-                                   timeout=12 * 3600, update=update, cancelled=lambda: turn.cancelled)
+                                   timeout=12 * 3600, update=update, cancelled=lambda: turn.cancelled or leaving.held(cancelled, turn.receipt["id"]))
             if result.get("stopReason") != "end_turn":
                 raise ConnectError("Hermes stopped before finishing. Check the chat before trying again.")
             turn.seen = True
@@ -621,6 +629,14 @@ class HermesAdapter(Adapter):
                     c.turn = None
                     c.revision += 1
                     c.updated = time.time()
+                    if turn.unsubmitted and self._chats.get(c.id) is c:
+                        # The gateway has retired this session, even if replacement
+                        # is cancelled or no longer has the same model available.
+                        c.superseded = True
+                        try:
+                            self._save()
+                        except ConnectError:
+                            self._dirty = True
                 if turn.cancelled:
                     if turn.error or not turn.stop_requested:
                         turn.answer = ""     # partial, rejected or uncertain, not a completed reply

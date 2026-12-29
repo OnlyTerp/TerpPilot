@@ -745,6 +745,16 @@ def rules():
             strokes.knobs.rect = rect_was
         msgs = [m for m in sent if m[0] == "msg"]
         check("a moving control that slipped under the real pointer is sent to the end again before release", [m[2] for m in msgs] == [0x200, 0x201] + [0x200] * 22 + [0x202] and msgs[-2][4:] == (400, 200), [m[2] for m in msgs])
+        sent.clear(); sleeps = []
+        orig_kind, orig_time = strokes.native.kind, strokes.time
+        strokes.native.kind = lambda h: "SysListView32"
+        strokes.time = N(sleep=lambda t: sleeps.append(t), perf_counter=orig_time.perf_counter)
+        try:
+            def paced(kind, *probe): sleeps.clear(); strokes.native.kind = lambda h: kind; s.child_stroke(777, [(140, 130), (400, 200)], "left", *probe); return len(sleeps)
+            got = [paced("SysListView32", lambda: True), paced("Own", lambda: True), paced("Own", lambda: False), paced("Own")]
+        finally:
+            strokes.native.kind, strokes.time = orig_kind, orig_time
+        check("a list keeps the old pace. Another control is dragged quickly, if it is seen to come along half way, and at the old pace from there if not, or if nobody looks", got == [20, 0, 11, 20] and set(sleeps) == {.012}, got)
     finally:
         fail_at = None
         strokes.u.ScreenToClient, strokes.u.SendMessageTimeoutW, strokes.u.PostMessageW, strokes.knobs.under = was
@@ -783,6 +793,17 @@ def rules():
     check("a window that moved it and put it back is told, and it is not dragged a second time", "put it back" in str(got) and "did not land there" in str(got) and calls == {"drive": 0, "probe": 1, "drag": 0}, (got, calls))
     got, calls = twice(False)
     check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
+    def looks(new, words="a"):
+        """unchanged() for a normal window: what it says after the picture and the words became these, and how often it read the words"""
+        was, arr, reads = strokes.picture, np.zeros((60, 80, 3), np.uint8), []
+        window = N(at=dict(window_id=777), text="a", rows={}); window.read = lambda: reads.append(1) or window
+        try:
+            strokes.picture = lambda h: (arr, (0, 0)); same = strokes.Strokes.unchanged(None, window); strokes.picture = lambda h: (new, (0, 0)); window.text = words
+            return same(), len(reads)
+        finally: strokes.picture = was
+    plain = np.zeros((60, 80, 3), np.uint8); other = plain.copy(); other[10, 10:30] = 255
+    check("a normal window that looks different has changed, and its words need not be read once more for that", looks(other) == (False, 1), looks(other))
+    check("  and it has when only its words are different", looks(plain, "b") == (False, 2), looks(plain, "b"))
     S, W = strokes.Strokes(Host()), type("P", (), dict(url="https://excalidraw.com/", tap=1, rows={}, body=[], at=dict(window_id=0)))()
     for said, ok in (("use my mouse to drag it", 1), ("take my mouse and draw a circle", 1), ("my mouse is broken", 0), ("click the mouse settings", 0)): check(f"may it take his mouse: {said}", bool(strokes.MINE.search(said)) == bool(ok))
     for said, want in (("move to a blank area", "pan"), ("go to an empty spot on the board", "pan"), ("find a blank space", "pan"), ("zoom out a bit", "zoom"), ("zoom in", "zoom"), ("undo that", "undo"), ("redo", "redo"), ("undo the follow", None), ("zoom in on the problem with me", None), ("draw a box", None), ("move to the next tab", None)):

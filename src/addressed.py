@@ -11,9 +11,7 @@ NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
          "codex": "Codex", "claude": "Claude", "agy": "Antigravity", "tern": "Tern"}
 # What starts a call without a key, beside his own phrase, once he has switched on "Start with a phrase"
 WAKES = "Hey Hermes", "Hey OMP", "Hey T3 Code"
-_NAME = r"(?:hermes|o[ .-]*m[ .-]*p|(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code)"
-_GAP = r"[\s,.!?:;\u2026-]"           # what the speech model writes for a breath: "Hey! Use T3 Code", "Hey Hermes. Draft a test plan"
-_WAKE = re.compile(rf"(?i)^\W*hey{_GAP}+(?:(?P<verb>use|ask|tell){_GAP}+)?(?P<app>{_NAME})(?![\w-])")
+_NAME, _GAP, _WAKE = words.AGENT_NAME, words.AGENT_GAP, words.AGENT_HEAD
 # How the address may be said, for asking the speech model how well each of them fits the sound
 HEADS = dict(hermes=("Hey Hermes",), omp=("Hey OMP", "Hey O.M.P."), t3=("Hey, use T3 Code", "Hey T3 Code"))
 _MENTION = re.compile(rf"(?i)(?<![\w-]){_NAME}(?![\w-])")
@@ -52,6 +50,7 @@ def wake_target(text):
 
 OPENING_WAIT = 2.5
 REPLY_WAIT = 30         # seconds he has to say what the app should do, once he was asked
+REPLY = re.compile(r"(?i)yes[, ]+(?:please )?do that(?: please)?[.!? ]*")
 HOLD = 1.6              # seconds of quiet behind his last word before a request leaves for an app. Until then what he adds goes with it
 RIGHT_BEHIND = 3.0      # what he says so soon after a request is part of it, whatever it is
 PERHAPS = 6.0           # and up to here it may be: "and the notes beside it" is. For anything else he is asked, unless it is plainly for this PC
@@ -108,7 +107,7 @@ def opened(session, head):
 
 def belongs(text):
     """Could these words be meant for the app he named just before? Not a stop, an answer, or another address."""
-    return bool(words.clean(text)) and not (mentions(text) or words.is_stop(text) or words.only_answer(text) or words.is_um(text)
+    return bool(words.clean(text)) and not (_TERP.match(text) or mentions(text) or words.is_stop(text) or words.only_answer(text) or words.is_um(text)
                                             or words.is_nod(text) or words.is_goodbye(text) or words.mode(text))
 
 
@@ -117,7 +116,7 @@ def joined(session, text, may=True):
     if not session.address_open:
         return text
     (head, until), session.address_open = session.address_open, None
-    return f"{head}, {text}" if may and time.monotonic() < until and belongs(text) else text
+    return f"{head}, {text}" if may and time.monotonic() < until and belongs(text) and not mine(session, text) else text
 
 
 class Sent:
@@ -132,6 +131,8 @@ class Sent:
         self.failed = False                     # it could not be sent, or nobody knows, and he was told
         self.rest = ""                          # the words that go after it, as they were passed on
         self.chat = None                        # where it went
+        self.flight = None                      # what recall.py takes back or moves to another app: all of it
+        self.after = None                       # the request that this is an addition to. What came of that is only known when it is over
 
     @property
     def all(self):
@@ -145,14 +146,19 @@ def follows(session, text, began):
         last = session.address_sent
         if not last or not 0 <= began - last.ended + .2 < PERHAPS or not belongs(text) or mine(session, text):
             return None
-        if last.refused and began >= last.refused and choosing(session):
-            return None                         # an answer to "Which chat?"
+        if last.refused and choosing(session):
+            # A quick "second one" can begin before the menu was spoken.
+            # Let the choice handler check capture time; never append it to a task.
+            if began >= last.refused or session.host.addons["agents"].choice_reply(text):
+                return None
         if began - last.ended >= RIGHT_BEHIND and not re.match(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b", text):
             return None if reflex.shaped(reflex.gist(text)) else False
         if last.failed:
             return ""                           # half a request helps nobody
         if not last.left:
             last.body = f"{last.body} {text}"
+            if last.flight:
+                last.flight.body = f"{last.flight.body} {text}"
             return ""
         last.rest = text
         return f"{last.head}, {text}"
@@ -160,7 +166,7 @@ def follows(session, text, began):
 
 def mine(session, text):
     """Does he call this PC: "Hey Terp", or his own phrase?"""
-    own = words.clean(getattr(session.wake, "own_phrase", "") or "")
+    own = words.clean(getattr(getattr(session, "wake", None), "own_phrase", "") or "")
     return bool(_TERP.match(text)) or bool(own) and words.clean(text)[:len(own)] == own
 
 
@@ -178,9 +184,13 @@ def sent(session, text, ended):
         last, session.address_sent = session.address_sent, None
         if head and body:
             more = last and last.rest and wake_target(last.head) == wake_target(head) and words.clean(body)[:len(words.clean(last.rest))] == words.clean(last.rest)
+            if not more:
+                from agents import _addressed
+                if (intent := _addressed(text)) and intent[1] in ("cancel", "status", "select", "clarify"):
+                    return                      # never extend a control or withdrawal into a prompt
             session.address_sent = Sent(head, f"{last.body} {body}" if more and last.refused else body, ended, last.all if more and not last.refused else "")
             session.address_sent.said = words.clean(body)
-            session.address_sent.chat = last.chat if more else None
+            session.address_sent.after = last if more and not last.refused else None
 
 
 def doubt(session, text):
@@ -204,8 +214,9 @@ def told(session, text):
     return f"{last.head}, {kept[1]}"
 
 
-def whole(session, goal, gone):
-    """Waits until he has said all of it, and gives the request, or None if it is none that he has just spoken. What he says after that is an addition."""
+def whole(session, goal, gone, joins=lambda last: False):
+    """Waits until he has said all of it, and gives the request, or None if it is none that he has just spoken. What he says after that is an addition.
+    joins: does the app take what he adds up to the moment when the message is written? Hermes needs ten seconds to start."""
     last, start = session.address_sent, time.perf_counter()
     if not last or last.left or parts(goal)[0] != last.head or words.clean(parts(goal)[1]) != last.said:
         return None
@@ -216,14 +227,21 @@ def whole(session, goal, gone):
                 until, start = last.ended, time.perf_counter()
             talks, heard = session.hears_now()
             if not talks and heard >= last.ended + HOLD + words.extra() or time.perf_counter() - start > 15:       # that long only somebody else goes on, or a television
-                last.left = True
+                last.left = not joins(last)
                 break
         time.sleep(.02)
     with _LOCK:
-        last.left = True
         if gone() and session.address_sent is last:
             session.address_sent = None         # he took it back: what he says now begins anew
+            last.left = True
     return last
+
+
+def leaves(last, body):
+    """The message is about to be written. Gives what he added since it was body, and all that the app has then. If he is just speaking, leaving.listen() has waited for his words."""
+    with _LOCK:
+        last.left = True
+        return last.body[len(body):].strip(), f"{last.head}, {last.all}"
 
 
 def handed(session, last):
@@ -307,43 +325,96 @@ def prepare(agents, step, cancelled):
 
 def run(session, goal, gone, *, entered=None, wake_request=None):
     """The session has already established local origin and settled the transcript."""
+    mine = session.address_sent
+    try:
+        return _run(session, goal, gone, entered, wake_request)
+    finally:
+        if mine and session.address_sent is not None and parts(plain(goal))[0] == mine.head and words.clean(parts(plain(goal))[1]) == mine.said:
+            handed(session, mine)               # nothing can be put into it any more, whatever came of it
+
+
+def _run(session, goal, gone, entered, wake_request):
     import native
+    import recall
     agents = session.host.addons.get("agents")
     if not agents or not candidate(session, goal):
         return
-    goal = plain(goal)
+    goal = plain(recall.called_again(goal))
+    recalls, asked = recall.of(session), gone
+    gone = lambda: asked() or recalls.took(session)
     if (head := salutation(goal)) and not gone():
         return dict(status="ask", say=opened(session, head), calls=0, steps=[], report=True, addressed=True)
     last, before = None, goal
     if agents.asks_only(goal):                  # what an agent is doing, or a stop, waits for nothing
         handed(session, session.address_sent)
     else:
-        if last := whole(session, goal, gone):
-            goal = f"{last.head}, {last.body}"
+        if last := whole(session, goal, gone, lambda last: getattr(agents.hub.apps.get(wake_target(last.head)), "joins_late", False) is True):
+            if (first := last.after) and first.failed:
+                last.failed = True
+                return dict(status="stopped", say="", calls=0, steps=[], addressed=True)       # the beginning did not get there, and he was told: its end alone helps nobody
+            with _LOCK:
+                if first and first.refused:
+                    if choosing(session) and agents.add_to_choice(last.body):
+                        last.left, last.refused = True, first.refused
+                        return dict(status="stopped", say="", calls=0, steps=[], addressed=True)       # it goes with the beginning, once he has chosen
+                    last.body, last.before = f"{first.all} {last.body}", ""
+                body = last.body
+            goal = f"{last.head}, {body}"
             if goal != before:
                 session.push(t="working", text=goal)
+    if back := recall.within(goal):          # he took it back, or gave it to another app, in the same breath
+        front, _, what = back
+        with agents.lock:
+            step = None if gone() else agents.direct_request(front, entered=entered)
+        if step is not None and step["act"] in ("ask", "new"):
+            flight = recalls.begin(step)
+            if flight.take(what):
+                recalls.stayed(flight, what)
+            flight.done(False)
+            agents.direct_clear(step)
+            return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
     # A stale turn must not take a choice that belongs to a newer turn.
     with agents.lock:
         if gone():
             return dict(status="stopped", say="", calls=0, steps=[], addressed=True)
         if last and last.before:
-            step = agents.direct_addition(f"{last.head}, {last.all}", last.body, last.chat, entered=entered)
+            step = agents.direct_addition(f"{last.head}, {last.before} {body}", body, last.after and last.after.chat, entered=entered)
         else:
             step = agents.direct_request(goal, entered=entered)
+        if last and step is not None and not last.left:
+            step.late = lambda: leaves(last, body)
     if step is None:
-        return dict(status="ask", say="Please give me one agent and the exact task again.", calls=0, steps=[], report=True, addressed=True) if goal != before else None
+        return dict(status="ask", say="I lost the address when you continued; say the agent’s name before the task.", calls=0, steps=[], report=True, addressed=True) if goal != before else None
     app = step["app"]
     event = dict(t="agent", app=NAMES[app], id=uuid.uuid4().hex)
+    answering = bool(REPLY.fullmatch(step["text"]))
+
+    def local_question():
+        return session.pending or session.address_doubt or session.address_open
+
+    if answering and local_question():
+        return dict(status="ask", say="Please answer my open question first.", calls=0, steps=[], report=True, addressed=True)
+
+    flight = recalls.begin(step) if step["act"] in ("ask", "new") else None
+    if flight and last and not last.left:
+        with _LOCK:
+            flight.body, last.flight = f"{flight.body} {last.body[len(body):]}".strip(), flight
 
     def cancelled():
-        return (gone() or session.terppilot.halted or session.from_phone()
+        return (gone() or bool(flight and flight.withdrawn) or answering and local_question() or session.terppilot.halted or session.from_phone()
                 or session.host.addons.get("agents") is not agents
                 or bool(getattr(session.terppilot, "guest", None)) or native.locked() is not False)
 
+    if flight:
+        cancelled.flight = flight
+
     def stopped():
         agents.direct_clear(step)
+        late = flight and recalls.finish(flight, False)
+        if late and not (flight.late == "stop" and getattr(agents, "stop_notice", str)()):
+            recalls.tell(*late)                 # too late: he is told, and not left to think that it was stopped
         session.push(**event, do="status", state="stopped", step="Stopped", ok=False)
-        return dict(status="stopped", say="", calls=0, steps=[], addressed=True)
+        return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
 
     if cancelled():
         return stopped()
@@ -363,6 +434,11 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
         if cancelled() or result["status"] == "stopped":
             return stopped()
         say, status = result["say"], result["status"]
+        if status == "ask" and step.late and choosing(session):
+            with _LOCK:
+                last.left, more = True, last.body[len(body):].strip()
+            if more:
+                agents.add_to_choice(more)
         if last:
             last.refused, last.failed, last.chat = time.perf_counter() if status == "ask" else 0.0, status == "fail", agents.where_to(app)
     except Exception:
@@ -373,10 +449,15 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
         say, status = f"I couldn't verify the result in {NAMES[app]}. I haven't retried.", "fail"
     if cancelled():
         return stopped()
+    if flight and (late := recalls.finish(flight, status == "done")):
+        session.push(**event, do="status", state=status, step="Sent" if status == "done" else "Couldn’t verify", ok=status == "done")
+        return dict(status=late[1], say=late[0], calls=0, steps=[], report=True, addressed=True)
     handoff = {"landed": "Sent", "queued": "Accepted" if app == "omp" else "Queued"}.get(
         getattr(step, "receipt_state", None), "Checking delivery")
     summary = {"ask": "Which one?", "answer": result.get("activity", "Status checked"),
                "done": "Stop requested" if action == "cancel" else handoff}.get(status, result.get("activity", "Couldn’t verify"))
+    if status == "done" and result.get("chat"):
+        summary += " · " + result["chat"]
     session.push(**event, do="status", state=status, step=summary, ok=status in ("answer", "done"))
     if wake_request is not None and (row := getattr(step, "status_row", None)):
         # Keep this local. A connection can take long enough for a session

@@ -1437,14 +1437,13 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if not guard and leaf:
                 moved = []
                 def half_way():
-                    if moved:
-                        return
+                    """Does it come along? A program that looks at the mouse only now and then is not there yet."""
                     if child and child_was:
                         try:
                             box = knobs.rect(child)
                             if math.dist(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), ((child_was[0] + child_was[2]) / 2, (child_was[1] + child_was[3]) / 2)) >= 2:
                                 moved.append(True)
-                                return
+                                return True
                         except Exception:
                             pass
                     base = getattr(same, "look", None)
@@ -1455,8 +1454,11 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                                 other = cv2.absdiff(now, base).max(2) > 24
                                 if np.count_nonzero(other) > 12 and np.ptp(np.nonzero(other)[1]) > 4:
                                     moved.append(True)
+                                x, y = sorted((ax - r.left, bx - r.left)), sorted((ay - r.top, by - r.top))        # a clock elsewhere in the window is no sign of it
+                                return np.count_nonzero(other[max(0, int(y[0]) - 40):int(y[1]) + 40, max(0, int(x[0]) - 40):int(x[1]) + 40]) > 12
                         except Exception:
                             pass
+                    return False
                 self.child_stroke(leaf, points, step.get("button") or "left", half_way)
                 ended = same()
                 if not ended:
@@ -1729,16 +1731,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             end, itself = time.perf_counter() + .8, False
             while time.perf_counter() < end:
                 time.sleep(.04)
-                if marks() != before:
-                    return False
-                now = picture(window.at["window_id"])[0]
+                now = picture(window.at["window_id"])[0]        # first, because reading the words of a normal window takes ten times as long
                 if now.shape != look[0].shape:
                     return False
                 other = cv2.absdiff(now, look[0]).max(2) > 24
                 all_ = moved(other)
                 for x0, y0, x1, y1 in boxes:
                     other[max(0, int((y0 - top) / big - 6)):max(0, int((y1 - top) / big + 10)), max(0, int((x0 - left) / big - 6)):max(0, int((x1 - left) / big + 10))] = False
-                if moved(other):
+                if moved(other) or marks() != before:
                     return False
                 itself = all_
             return "itself" if itself else True
@@ -1946,17 +1946,24 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             self.going()
             if not u.SendMessageTimeoutW(hwnd, msg, wp, at(x, y), 2, 300, c.byref(out)):
                 raise Trouble("this window did not take the drag (it did not answer), so it may need a real mouse")
+        slow = probe is None or any(tag in native.kind(leaf).upper() for tag in ("SYSLISTVIEW", "SYSTREEVIEW", "SHELL", "CABINET", "EXPLORE", "DIRECTUI", "DUIVIEW", "SYSHEADER", "LISTBOX"))
         pressed = False
         try:
             send(0x200, *last, 0)
             pressed = True
             send(down, *last, flag)
+            over = 0
             for i in range(1, 21):
                 last = (points[0][0] + (points[1][0] - points[0][0]) * i / 20, points[0][1] + (points[1][1] - points[0][1]) * i / 20)
+                began = time.perf_counter()
                 send(0x200, *last, flag)
-                if i == 10 and probe:
-                    probe()
-                time.sleep(.012)
+                over = over + 1 if time.perf_counter() - began > .012 else 0
+                if over >= 2:
+                    slow = True                    # this program needs the old, slower pace between moves
+                if i == 10 and probe and not probe():
+                    slow = True
+                if slow:
+                    time.sleep(.012)
             last = points[1]
             send(0x200, *last, flag)            # once more, directly before the release: no pause for the real cursor to arrive
             if start_box:
@@ -1972,7 +1979,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     center = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
                     if math.dist(center, c0) < 2 or math.dist(center, wish) <= 8:
                         break
-                    send(0x200, *last, flag)    # a move with the real cursor slipped in: send the end again
+                    time.sleep(.012)            # a program that looks at the mouse now and then is still on its way
+                    send(0x200, *last, flag)    # or a move with the real cursor slipped in: send the end again
         finally:
             if pressed:
                 try:

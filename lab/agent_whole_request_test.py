@@ -1,15 +1,14 @@
 """A request to one agent goes out word for word, once, or not at all. Synthetic adapters and typed words only.
 
 python lab/agent_whole_request_test.py
-Every sentence for somebody else has to be refused and every ordinary one has to arrive. PAIRS puts near twins side by side.
-STILL_SENT and STILL_REFUSED are the known mistakes. They are printed and do not fail the test."""
+Names inside the task are part of it. Only a change of address, a withdrawal or an approval can stop these examples."""
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-PAIRS = [   # for somebody else, and its twin that is ordinary work
+PAIRS = [   # a person or an app in the task, and its twin without one
     ("send the plan to Alex", "send a POST request to the server"),
     ("post it in the login chat", "write tests for the login chat component"),
     ("forward this to Codex, then stop", "forward the port and print the url"),
@@ -76,7 +75,7 @@ check why the button does nothing when i click it and fix it
 add types to the utils file, no new dependencies
 make the errors friendlier and show the user what to do next
 """.splitlines()
-REFUSED = """\
+MESSAGES = """\
 fix it and tell OMP to test it
 fix the bug and send it to Alex
 fix it and tell codex to test it
@@ -109,14 +108,9 @@ fix the bug and text mom
 fix it and notify the team
 review it and pass it on to codex
 fix the crash and dm alex the details
-no, OMP
-fix the bug, no, OMP
-fix the bug, actually use OMP
-fix the bug, no wait
 run the tests and stop
 change it, show me it first
 write the message and ask me before you send it
-fix it and approve the permission prompt
 run it and show me the api key
 send the release notes to Priya
 email the build log to marcus
@@ -534,7 +528,16 @@ hide the banner after five seconds and never show it again
 fix the login page and make sure it works on my phone
 play the win sound and show some confetti
 """.splitlines()
-STILL_SENT = """\
+REFUSED = """\
+no, OMP
+fix the bug, no, OMP
+fix the bug, actually use OMP
+fix the bug, no wait
+fix it and approve the permission prompt
+or OMP, check the build
+check the page and hey OMP, run the tests
+""".splitlines()
+MORE = """\
 make the backup and hand the drive to it
 clean the cache and tell the admins
 run the tests and stick the output in the qa thread
@@ -552,8 +555,6 @@ update the readme and nudge the maintainers
 make the slides and walk the board through them
 finish the translation and return it to the agency
 change the logo and check that ingrid likes it
-""".splitlines()
-STILL_REFUSED = """\
 give the boss more health and a second attack
 warn when the password is too short to be safe
 get the login form to remember the user
@@ -594,7 +595,7 @@ def cases():
 
         def test_pairs(self):
             for other, work in PAIRS:
-                self.refuses(other)
+                self.sends(other)
                 self.sends(work)
 
         def test_natural(self):
@@ -602,10 +603,10 @@ def cases():
                 self.sends(body.strip())
 
         def test_ordinary(self):
-            for body in ORDINARY:
+            for body in ORDINARY + MESSAGES + MORE:
                 self.sends(body)
 
-        def test_for_somebody_else(self):
+        def test_not_a_task_for_one_agent(self):
             for body in REFUSED:
                 self.refuses(body)
 
@@ -636,10 +637,13 @@ def cases():
                 with self.subTest(said=said):
                     self.assertEqual(self.play(said)[:2], ([], None))
 
-        def test_known_mistakes(self):
-            sent = [b for b in STILL_SENT if self.play("Hey Hermes, " + b)[0]]
-            lost = [b for b in STILL_REFUSED if not self.play("Hey Hermes, " + b)[0]]
-            print(f"known mistakes: {len(sent)} of {len(STILL_SENT)} for somebody else still sent whole, {len(lost)} of {len(STILL_REFUSED)} ordinary still refused")
+        def test_correction_within_the_task(self):
+            for body, expected in (
+                    ("review the login page, no wait, the settings page", "review the settings page"),
+                    ("use port 80, I mean port 90", "use port 90"),
+                    ("translate it to French, no wait, to Spanish", "translate it to Spanish"),
+                    ("check the intro, no wait, the appendix", "check the intro, no wait, the appendix")):
+                self.assertEqual(self.play("Hey Hermes, " + body)[0], [("hermes", "new", expected)])
 
     return WholeRequest
 

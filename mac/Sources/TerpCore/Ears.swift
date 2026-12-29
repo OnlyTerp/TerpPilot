@@ -283,7 +283,7 @@ public final class Ears: @unchecked Sendable {
     private static let serverFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(SpeechServer.sampleRate), channels: 1, interleaved: false)!
     private var converter: AVAudioConverter?, single: AVAudioConverter?, serverConverter: AVAudioConverter?, serverSingle: AVAudioConverter?, format: AVAudioFormat?
     private struct Piece { let raw: String, text: String, start: CMTime, end: CMTime }          // as it was heard, and what of it was not dealt with yet
-    private var kept: [Piece] = [], seen: [Piece] = [], from = CMTime.zero, hard = CMTime.zero, clock = CMTime.zero, told = CMTime.zero, _muted = false, cuts = 0, telling = Telling()
+    private var kept: [Piece] = [], seen: [Piece] = [], from = CMTime.zero, hard = CMTime.zero, clock = CMTime.zero, told = CMTime.zero, voiced = CMTime.zero, _muted = false, cuts = 0, telling = Telling()
     private var line: Task<Void, Never>?, watch: NSObjectProtocol?
     private var hints: [String] = [], vocabulary = DictationVocabulary(), hintRequest: UUID?, hintUpdate: Task<Void, Never>?
     private var hintSink: (@Sendable ([String]) async throws -> Void)?
@@ -462,10 +462,11 @@ public final class Ears: @unchecked Sendable {
             throw error
         }
         let (stream, put) = AsyncStream<AnalyzerInput>.makeStream()
+        let own = UUID()
         let aborted = lock.withLock { () -> Bool in
             guard sessionID == sid, !failed else { return true }
-            self.stream = UUID()
-            kept = []; seen = []; from = .zero; hard = .zero; clock = .zero; told = .zero; telling = Telling(); partial = false; divided = false
+            self.stream = own
+            kept = []; seen = []; from = .zero; hard = .zero; clock = .zero; told = .zero; voiced = .zero; telling = Telling(); partial = false; divided = false
             return false
         }
         if aborted {
@@ -477,7 +478,7 @@ public final class Ears: @unchecked Sendable {
             do {
                 for try await r in t.results {
                     guard !Task.isCancelled else { return }
-                    self?.got(String(r.text.characters), r.range, r.isFinal, session: sid)
+                    self?.got(String(r.text.characters), r.range, r.isFinal, session: sid, stream: own)
                 }
             } catch is CancellationError {} catch {
                 if !Task.isCancelled { self?.failed("I stopped hearing you. Try again.", during: sid) }
@@ -529,9 +530,10 @@ public final class Ears: @unchecked Sendable {
         return CapturePoint(stream: stream, time: range.start)
     }
 
-    func got(_ result: String, _ range: CMTimeRange, _ final: Bool, session: UInt64? = nil) {
+    func got(_ result: String, _ range: CMTimeRange, _ final: Bool, session: UInt64? = nil, stream heardIn: UUID? = nil) {
         let new: (String, Int)? = lock.withLock {
             if let session, session != sessionID || failed || _muted { return nil }
+            if let heardIn, heardIn != stream { return nil }          // a recognizer that was replaced since
             var raw = result
             // Once a cut has divided the sound, Apple's final result can be only
             // dots where words were a moment ago, such as "but do not send it".
@@ -646,7 +648,20 @@ public final class Ears: @unchecked Sendable {
     /// Consume the words and the matching destination together. Only a
     /// stopped non-approval stream can hand back a later revision at End.
     public func consume(_ receipt: Receipt, finishing: Bool = false) -> Phrase? {
-        cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: finishing)?.taken
+        consume(receipt, finishing: finishing, dividing: false)
+    }
+    private func consume(_ receipt: Receipt, finishing: Bool, dividing: Bool) -> Phrase? {
+        cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: finishing, dividing: dividing)?.taken
+    }
+
+    /// Somebody spoke at the very end of the sound Apple has written down, or after it. Its next words
+    /// come with the next block, about a second later, so "Scroll" may still be
+    /// "Scroll down". Noise can sound like this for ever, so only one block is waited for.
+    public func isBehind(_ receipt: Receipt, unchanged: TimeInterval) -> Bool {
+        lock.withLock { !batching && !receipt.isFinal && Self.isBehind(receipt.place, voice: voiced, unchanged: unchanged) }
+    }
+    static func isBehind(_ place: CMTime, voice: CMTime, unchanged: TimeInterval) -> Bool {
+        unchanged < 1.1 && (voice - place).seconds > -0.25
     }
 
     /// Apple sends new words about once a second, so a short pause between two
@@ -675,12 +690,12 @@ public final class Ears: @unchecked Sendable {
         // At End the reader has drained. A later revision may substitute for
         // this receipt only if the replacement itself is final.
         if finishing {
-            return cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: true, finalOnly: true)?.taken
+            return cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: true, finalOnly: true, dividing: true)?.taken
         }
         // consume checks identity under lock. A different revision must make
         // its own decision even when it covers exactly the same audio.
         guard !receipt.isFinal, receipt.edits(tongue, previous: previous, many: many, writing: writing) else {
-            return consume(receipt)
+            return consume(receipt, finishing: false, dividing: true)
         }
         // The recognizer can lag soft speech. Forcing a boundary at the
         // provisional end would turn a prefix into a deletion command.
@@ -699,8 +714,8 @@ public final class Ears: @unchecked Sendable {
     @discardableResult public func cut(_ place: CMTime? = nil, question: Bool = false, tell: Bool = true) -> String {
         cut(place, question: question, tell: tell, expecting: nil)?.rest ?? ""
     }
-    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false, finalOnly: Bool = false, answered: Bool = false, approving: Bool = false) -> (rest: String, taken: Phrase?)? {
-        var taken: (receipt: Receipt, target: Observation?)?
+    private func cut(_ boundary: CMTime?, question: Bool, tell: Bool, expecting receipt: Receipt?, finishing: Bool = false, finalOnly: Bool = false, answered: Bool = false, approving: Bool = false, dividing: Bool = false) -> (rest: String, taken: Phrase?)? {
+        var taken: (receipt: Receipt, target: Observation?)?, fresh = false
         guard let (a, at, more, age) = lock.withLock({ () -> (SpeechAnalyzer?, CMTime, String, Int)? in
             var place = boundary
             if let receipt {
@@ -741,14 +756,34 @@ public final class Ears: @unchecked Sendable {
                 hard = from; answering = question; answerKey = false
                 refreshVocabularyLocked(from: before)
             }
+            // Where nobody spoke after the cut, no word needs a boundary in the
+            // sound. Dictation keeps its own: it follows the field of each word.
+            if !seen.isEmpty, kept.isEmpty, !dividing, boundary == nil || !question && voiced <= from { fresh = replaceAnalyzerLocked() }
             divided = divided || min(from, clock) > .zero
             let rest = telling.cut(assembled())
             pending = rest.isEmpty ? nil : Receipt(rest, cuts, told, final: true)   // kept only contains final pieces
-            return (analyzer, min(from, clock), rest, cuts)
+            return (fresh ? nil : analyzer, min(from, clock), rest, cuts)
         }) else { return nil }
         if tell, !more.isEmpty { heard(more, age) }
         if let a, at > .zero { Task { try? await a.finalize(through: at) } }
         return (more, taken.map { Phrase(receipt: $0.receipt, target: $0.target, nextAge: age) })
+    }
+
+    /// A new recognizer in the same call. It never gets the sound from before now,
+    /// so nothing of that can count, and its words are not damaged by a division.
+    /// Sound that comes in meanwhile waits in the pre-roll, as when a call opens.
+    private func replaceAnalyzerLocked() -> Bool {
+        guard sieve == nil, live, accepting, !failed, !_muted, !batching, !warming, clearingVocabulary == nil,
+              let old = analyzer, let put = feed, clock > .zero else { return false }
+        let sid = sessionID, words = reader
+        analyzer = nil; feed = nil; reader = nil; format = nil; hintSink = nil; warming = true; stream = UUID()
+        put.finish(); words?.cancel()
+        warmTask = Task { [weak self] in
+            await old.cancelAndFinishNow()
+            do { _ = try await self?.listen(for: sid) }
+            catch { self?.failed("I stopped hearing you. Try again.", during: sid) }
+        }
+        return true
     }
 
     /// Only the owner of the question can resume remote recognition. Ordinary
@@ -1195,6 +1230,7 @@ public final class Ears: @unchecked Sendable {
             }
         } else if let (f, put) = appleReady {
             deliver(b, format: f, to: put, session: sid, age: age, owned: sieve != nil, sight: sight)
+            if levels.quietFor < 0.01 { lock.withLock { if sid == sessionID { voiced = clock } } }
         } else if isWarming {
             let copy = WakeSieve.own(b)
             let overflow = lock.withLock {
