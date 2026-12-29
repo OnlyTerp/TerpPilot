@@ -63,7 +63,7 @@ DROP = re.compile(r"forget (?:my|which|what) (?:home ?town|town|city)(?: (?:i li
 REPLY = re.compile(r"(?:(?:it's|it is|i'm in|i am in|i live in|we're in|we live in|in|use|try|near|my (?:town|city) is) )?(.+)")
 TALK = re.compile(r"(?:i|i'm|i'd|i'll|we|you|he|she|they|who|why|how|what|when|where|is|are|am|do|does|did|can|could|would|will|should|not|no|none|nothing|nobody|hello|hi|hey|please|let|tell|say|ask|guess|just|maybe|same|any|anywhere|everywhere|whatever|really|wow|cool|new tab|faster|slower|nice one|bye|one second|one moment|second|top|bottom|next|of course|sounds|call|timer|buy|get|pick up|pay|read (?:notes|my)|notes?|(?:shopping|grocery|packing|to do) list|.*\b(?:at \w+|\d+ ?[ap]m)|good (?:question|morning|evening|night|idea|point|one))\b")          # no town begins like that, so it is not sent to anybody
 MORE = re.compile(r"(?:(?:and|or|what about|how about) )*(?:(?P<by>in|for) (?P<town>.+?) )?")          # with the day taken out
-THING = re.compile(r".*\b(?:seconds?|minutes?|hours?|days?|screen|tab|window|mode|browser|chrome|edge|firefox|word|excel|outlook|spotify|discord|youtube|caps|bold|private|english|" + "|".join(t["english"].casefold() for t in tongue.ALL.values()) + r")")
+THING = re.compile(r".*\b(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?|screen|tab|window|mode|browser|chrome|edge|firefox|word|excel|outlook|spotify|discord|youtube|caps|bold|private|english|" + "|".join(t["english"].casefold() for t in tongue.ALL.values()) + r")")
 STATES = set("alabama alaska arizona arkansas california colorado connecticut delaware florida hawaii idaho illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska nevada ohio oklahoma oregon pennsylvania tennessee texas utah vermont virginia wisconsin wyoming".split()) | {"new hampshire", "new jersey", "new mexico", "north carolina", "north dakota", "rhode island", "south carolina", "south dakota", "west virginia"}          # the service does not know them, only hamlets of that name
 SHORT = {"la": "Los Angeles", "l a": "Los Angeles", "sf": "San Francisco", "dc": "Washington", "d c": "Washington", "philly": "Philadelphia", "vegas": "Las Vegas"}
 
@@ -197,7 +197,7 @@ class Sky:
             top = max((h for h in some if h.code in SNOW or not snow), key=lambda h: h.chance, default=None)
             if top and top.chance >= 25:
                 break
-        return (int(round(top.chance, -1)), top) if top else (0, None)
+        return (min(100, int((top.chance + 5) // 10) * 10), top) if top else (0, None)
 
     def when(self, top):
         """Around which hour today, in which part of a day further off."""
@@ -222,6 +222,8 @@ class Sky:
         hours = [h for h in self.hours if to.since <= h.at < to.until]
         if not hours:
             raise Trouble(f"the forecast only goes {AHEAD} days ahead")
+        if to.days and about in ("sunrise", "sunset", "wind"):
+            raise Trouble(f"I can only tell the {about} for one day at a time")
         if to.days:
             return self.each(hours, to.label, there, about)
         cur, label, today, part = self.cur, to.label, to.since <= now, to.label.split()[-1] in (*PARTS, "tonight")
