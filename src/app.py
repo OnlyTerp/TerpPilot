@@ -5434,9 +5434,20 @@ class Session:
                     raise brains.Down("That window shows another page by now, so I stopped. Ask me again if you still want it.")
             return fresh
 
+    def unfinished_crew(self, goal):
+        if not re.match(r"(?i)^\s*(?:please )?(?:go on|continue|carry on|resume|keep going|proceed|use as much)\b", goal):
+            return
+        habits = self.host.addons.get("habits")
+        if habits and hasattr(habits, "crew_run"):
+            return habits.crew_run(goal)
+
     def crew_candidate(self, goal):
-        if (self.crew or self.crew_mode not in ("auto", "ask") or self.mode or not goal or len(goal) < 8
+        if (self.crew or self.crew_mode not in ("auto", "ask") or self.mode or not goal
                 or self.practising or self.pending or self.standing or self.dictation.on or self.hush or VOICE_COMPANION):
+            return False
+        if self.unfinished_crew(goal):
+            return True
+        if len(goal) < 8:
             return False
         import crewmind
         return crewmind.candidate(goal)
@@ -5446,6 +5457,10 @@ class Session:
         if (epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
                 or self.gone or native.locked() is not False or privacy.secret(goal) or sent.BOOK.here()):
             return
+        previous = self.unfinished_crew(goal)
+        extend = " ".join(words.clean(goal)) == "use as much as you need"
+        if previous:
+            goal = previous["goal"]
         setup = spare.setup("brain") or parts.now()
         model = setup["brain"]
         local = model["use"] == "local"
@@ -5465,8 +5480,13 @@ class Session:
                    for x in self.desktop.windows() if not (privacy.names.shut(x["window_id"])
                    or outside.Outside.secret(x["window_id"], x["app_name"], x["title"]))]
         crew = Crew(self)
+        crew.previous, crew.extended = previous, extend
         try:
             plan = crew.plan(goal, windows, limits, setup, epoch)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            if not previous:
+                raise
+            return dict(status="failed", say="I couldn't read the unfinished parts safely. I left them alone.", calls=0, steps=[])
         except brains.Refused as refusal:
             return dict(status="declined", say=brains.plainly(refusal) if isinstance(refusal, brains.Unchecked)
                         else f"{refusal.who} turned that question down.", calls=1, steps=[])

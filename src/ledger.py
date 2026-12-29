@@ -16,6 +16,8 @@ import hmac
 import json
 import re
 import secrets
+import threading
+from dataclasses import asdict
 from urllib.parse import urlsplit
 
 import course
@@ -273,6 +275,100 @@ class Job:
             return None
 
 
+def crew_plan(run):
+    """Restore the graph, not a conversation, approval, window handle or driver token."""
+    import crewmind
+    graph = run["crew"]
+    def part(row):
+        p = crewmind.Part(**row)
+        if (not all(isinstance(v, str) and v.strip() for v in (p.id, p.title, p.order, p.where))
+                or not isinstance(p.needs, list) or not all(isinstance(k, str) for k in p.needs)):
+            raise ValueError("Damaged part")
+        p.assigned = tuple(p.assigned)
+        return p
+
+    plan = crewmind.Plan([part(x) for x in graph["parts"]], graph["join"], int(graph["width"]),
+                         tuple(graph["columns"]), graph["each"] and part(graph["each"]),
+                         graph["finish"] and part(graph["finish"]), tuple(part(x) for x in graph["rest"]))
+    checked = run["checked"]
+    if (not isinstance(checked, dict) or not isinstance(run["trail"], dict)
+            or len(plan.parts) != len(run["state"])
+            or [p.id in checked for p in plan.parts] != [s == "done" for s in run["state"]]
+            or any(k not in checked for p in plan.parts if p.id in checked for k in p.needs)
+            or not all(isinstance(rows, list) and all(isinstance(e, dict) and e.get("id") for e in rows)
+                       for rows in run["trail"].values())):
+        raise ValueError("Missing crew progress")
+    return plan
+
+
+class CrewRecord:
+    """Write-ahead receipts in the ordinary course collection. Never hold the stop lock over disk I/O."""
+    def __init__(self, job, old):
+        self.job = job
+        self.habits = job.crew.s.host.addons.get("habits")
+        self.lock = threading.Lock()
+        self.key = course.identity(old) if old else job.id
+        self.created = old["created"] if old else course.time.time()
+        self.new = not old
+        self.long = bool(old and not old.get("brief"))
+        self.private = privacy.secret(job.goal) or bool(old and old.get("private"))
+        self.trail = old["trail"] if old else {}
+        self.graph = self.plan = None
+
+    def write(self, *, final=False):
+        h, job = self.habits, self.job
+        if not h:
+            return
+        with self.lock:
+            with job.crew.lock:
+                if job.done.is_set():
+                    return
+                plan = job.plan
+                claims = {k: r["claim"] for k, r in job.claims.items() if job.rows[k].state == "done"}
+                trail = {k: self.trail.get(k, []) + [{a: v for a, v in row.items() if a != "hwnd"} for row in rows]
+                         for k, rows in job.ledger.items()
+                         if rows or k in self.trail}
+            if plan is not self.plan:
+                self.plan = plan
+                self.graph = privacy.clean(asdict(plan))
+            if plan.each:
+                # The scout isn't complete until its verified list has become the next wave.
+                claims.clear()
+            checked = {k: privacy.clean({a: b for a, b in value.items() if a not in ("seen", "where", "when")}
+                                        if isinstance(value, dict) else value) for k, value in claims.items()}
+            steps, state, left, maybe = [], [], [], []
+            for part in plan.parts:
+                title = short(privacy.scrub(part.title), 100)
+                if part.id in checked:
+                    value = checked[part.id]
+                    detail = ", ".join(f"{k}: {v}" for k, v in value.items()) if isinstance(value, dict) else str(value)
+                    if detail.strip(" .!").lower() in ("", "done", "ok"):
+                        detail = privacy.scrub(part.check)
+                    steps.append(f"{title}: {short(detail, 160)}")
+                    state.append("done")
+                else:
+                    steps.append(title)
+                    left.append(title)
+                    state.append("")
+                for effect in trail.get(part.id, ()):
+                    if effect.get("maybe"):
+                        maybe.append(f"{title}: {effect['maybe']}")
+            if plan.each:
+                left.extend(privacy.scrub(p.title) for p in (plan.each, plan.finish, *plan.rest) if p)
+            why = "Open: " + "; ".join(left)
+            if maybe:
+                why += ". May already have gone out: " + "; ".join(maybe)
+            self.long |= len(steps) >= STEPS or sum(map(len, trail.values())) >= STEPS or len(checked) >= TURNS
+            self.private |= bool(getattr(job.request, "private", False)) or sent.BOOK.here()
+            run = dict(id=self.key, created=self.created, when=course.time.time(), led=True, name="", what="",
+                       goal=privacy.scrub(job.goal), steps=steps, state=state, at=state.index("") if left else 0,
+                       how="paused" if job.limited else "stopped" if job.gone() else "failed" if final else "",
+                       why=why, crew=self.graph, checked=checked, trail=trail, asks=job.limited,
+                       private=self.private, brief=not self.long)
+            h.crew_progress(run, self.new, not left, final)
+            self.new = False
+
+
 class Ledger:
     """What pilot.py has of it: the job that is being done, and the one that he can go on with where there are no routines to keep it."""
 
@@ -293,7 +389,7 @@ class Ledger:
     def kept(self):
         """The long job that can be gone on with. A routine may stand in front of it, see runs.py."""
         h = self.habits()
-        return next((x for x in (h.all_runs() if h else (self.last,)) if x and x.get("led")), None)
+        return next((x for x in (h.all_runs() if h else (self.last,)) if x and x.get("led") and "crew" not in x), None)
 
     def meant(self, said, talk=()):
         """The run that he wants to go on with, or None. Costs an ordinary request nothing.

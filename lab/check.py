@@ -97,6 +97,7 @@ TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
 TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
+TESTS.append("crew_ledger_test.py")
 ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
 TESTS.append("hold_test.py"); STRICT.add("hold")

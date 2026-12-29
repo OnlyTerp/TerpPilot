@@ -20,9 +20,12 @@ PIECE = 60                      # seconds of a call at most between two looks at
 NEAR = (95, 80)                 # percent of a plan at which the bar says a word
 HERE = "This PC"
 # What he can change on the settings page: minutes of quiet that end a call; minutes after which a call asks whether to go on, 0 is never; how long a background agent may take, in minutes and in steps
-LIMITS = dict(silence=3, longest=0, agent_minutes=60, agent_steps=300)
-AT_LEAST = dict(silence=1, longest=0, agent_minutes=1, agent_steps=5)
-AT_MOST = dict(silence=60, longest=600, agent_minutes=60, agent_steps=1000)
+LIMITS = dict(silence=3, longest=0, agent_minutes=60, agent_steps=300,
+              crew_width=6, crew_parts=60, crew_minutes=20, crew_calls=120, crew_percent=25)
+AT_LEAST = dict(silence=1, longest=0, agent_minutes=1, agent_steps=5,
+                crew_width=1, crew_parts=1, crew_minutes=1, crew_calls=1, crew_percent=1)
+AT_MOST = dict(silence=60, longest=600, agent_minutes=60, agent_steps=1000,
+               crew_width=6, crew_parts=60, crew_minutes=20, crew_calls=500, crew_percent=100)
 
 
 def odd(f):
@@ -36,13 +39,77 @@ def odd(f):
     return safe
 
 
+def settings(data):
+    try:
+        values = json.loads((Path(data) / "settings.json").read_text("utf-8-sig"))
+        return values if isinstance(values, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def bounded(values, name):
+    n = values.get(name)
+    return max(AT_LEAST[name], min(AT_MOST[name], n)) if type(n) in (int, float) else LIMITS[name]
+
+
 def limit(data, name):
     """The limit in force. Without a file, or with nonsense in it, the usual one."""
-    try:
-        n = json.loads((Path(data) / "settings.json").read_text("utf-8-sig")).get(name)
-    except (OSError, ValueError, AttributeError, TypeError):
-        n = None
-    return max(AT_LEAST[name], min(AT_MOST[name], n)) if type(n) in (int, float) else LIMITS[name]
+    return bounded(settings(data), name)
+
+
+class CrewBudget:
+    """One allowance shared by the planner, streaming workers, replacements and reviewers."""
+    def __init__(self, data):
+        values = settings(data)
+        self.width, self.parts, self.minutes, self.calls, self.percent = (
+            int(bounded(values, "crew_" + k)) for k in ("width", "parts", "minutes", "calls", "percent"))
+        self.started = time.monotonic()
+        self.lock = threading.Lock()
+        self.used = self.begun = 0
+        self.windows, self.spent = {}, {}
+        self.warned = self.more = False
+        self.reason = ""
+        self.share()
+
+    def share(self):
+        """Only increases since the first report count. A reset starts a new counter, not a refund."""
+        with book.lock:
+            for p in book.current():
+                if p["what"].split(",")[0] != window(300):
+                    continue
+                key, used, again = (p["who"], p["what"]), p["used"], p.get("again", 0)
+                old, end = self.windows.get(key, (used, again))
+                if end and again and again > end + 3600:
+                    old = 0
+                self.spent[key] = self.spent.get(key, 0) + max(0, used - old)
+                self.windows[key] = max(used, old), again
+        return max(self.spent.values(), default=0)
+
+    def check(self, *, question=False):
+        """Reserve a question atomically, before it goes out. The lead also checks while answers stream."""
+        with self.lock:
+            if not self.reason:
+                # Even an explicit extension has a circuit breaker for a runaway model.
+                minutes, questions, parts, share = (120, 2000, 1000, 100) if self.more else (
+                    self.minutes, self.calls, self.parts, self.percent)
+                for used, limit_, name in ((time.monotonic() - self.started, minutes * 60, "time"),
+                                           (self.used, questions, "model call"),
+                                           (self.share(), share, "five-hour plan"),
+                                           (self.begun, parts, "part")):
+                    if used >= limit_ and name != "part":
+                        self.reason = name
+                        break
+                    if used >= .8 * limit_ and not self.warned:
+                        self.warned = name
+                if question and not self.reason:
+                    self.used += 1
+            return self.reason
+
+    def admit(self):
+        if self.begun >= (1000 if self.more else self.parts):
+            return False
+        self.begun += 1
+        return True
 
 
 def read(usage):
@@ -319,6 +386,8 @@ def watch(brain, m):
     def asked(text, on_text=None, picture=None):
         with lock:
             brain.rest()                        # what still comes belongs to the question before
+            if reserve := getattr(threading.current_thread(), "crew_question", None):
+                reserve()
             now[0] = book.turn(by)
             now[0].update(cost=cost(m), model=m["model"], wall=time.time())
             if not text.startswith("Warm up"):
