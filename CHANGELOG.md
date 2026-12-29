@@ -63,6 +63,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - An update that was cut off by a file in use can no longer leave files of two versions behind unnoticed. `update.cmd` and `install.cmd` find them and put them right.
 - Setup installs Python without asking for an administrator, works from the 32-bit PowerShell window, and no longer blames the internet when Microsoft's Visual C++ runtime is missing.
 - Removing TerpPilot also takes Cua Driver's folder off your path.
+- With the voice on your PC, let the end of a sentence drop: "Send the invoice to Karen." The last word or two are heard much more often now when you say them softly, or after a short breath. Stop, yes and no are as quick as before.
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.
 - Ask for a line chart with just one reading. Its marker and label appear without a broken line.
