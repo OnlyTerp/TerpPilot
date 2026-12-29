@@ -241,7 +241,10 @@ object Reflexes {
         ReflexTimes.guidance(s)?.let { return it }
         ReflexMeasures.read(text)?.let { return it }
         level.matchEntire(s)?.let {
-            val name = if (it.groupValues[1].endsWith("brightness")) "brightness" else "volume"
+            val target = it.groupValues[1]
+            val name = if (target.endsWith("brightness")) "brightness" else "volume"
+            // "Audio 2" can be a track label. Require a volume word, command, preposition or unit.
+            if (name == "volume" && !target.endsWith("volume") && s == "$target ${it.groupValues[2]}") return null
             val n = when (val value = it.groupValues[2]) {
                 "max", "maximum", "full" -> 100
                 // "Half percent" means 0.5%, which the whole-number control cannot represent.
