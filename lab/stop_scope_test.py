@@ -44,6 +44,32 @@ class Stops(unittest.TestCase):
         self.assertIsNone(words.called_off("Stop clicking.", "send a message to Codex"))
         self.assertIsNone(words.called_off("Stop typing, don't stop playback.", "play a video"))
 
+    def test_addon_stop_keeps_its_owner(self):
+        from unittest.mock import patch
+        import door
+        # A part recognizes its own command without doing the step here.
+        for text in ("Stop noticing", "Stop waiting for my agents", "Stop reading chat",
+                     "Stop Discord from starting with Windows", "Stop listening to this PC",
+                     "Stop saying every step"):
+            s = session("a long job")
+            asked = []
+            s.host.addons["part"] = Fake(quick=lambda text, window: asked.append(text) or dict(do="part", act="stop"))
+            self.assertIsNone(s.called_off(text, time.perf_counter()), text)
+            self.assertTrue(asked, text)
+            self.assertFalse(s.terppilot.halted, text)
+            self.assertFalse(s.told, text)
+        # A known matching live job still stops immediately; an unrelated
+        # add-on recognizing the words must not steal that cancellation.
+        s = session("download the file")
+        s.host.addons["part"] = Fake(quick=lambda *a: dict(do="part", act="stop"))
+        self.assertEqual(s.called_off("Stop the download", time.perf_counter()), "")
+        self.assertTrue(s.terppilot.halted)
+        s = session()
+        s.host.addons["agents"] = Fake(cancellable=lambda: False, stop_notice=lambda: "", stop=lambda: None)
+        with patch.object(door, "stumbled", side_effect=AssertionError("missing agent method")):
+            self.assertEqual(s.called_off("Stop the agents", time.perf_counter()), "")
+        self.assertFalse(s.terppilot.halted)
+
     def test_each_full_language(self):
         pairs = dict(en=("Stop the download.", "download the file"),
                      de=("Brich den Download ab.", "lade die Datei herunter"),

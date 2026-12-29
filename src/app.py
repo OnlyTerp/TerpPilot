@@ -3079,6 +3079,11 @@ class Session:
         if named := words.named_stop(text):
             if self.off[0] > began:
                 return named[1]                # the second listener must not stop the next job
+            doing = self.active or self.his_part() or (self.going.text if self.going else "")
+            if (not named[1] and (not self.pending or self.verdict(self.pending, text) is not False)
+                    and (not doing or words.stop_matches(named[0], doing) is not True)
+                    and self.host.quick(reflex.gist(text), None, wait=.01)):
+                return None                    # a setting or an add-on's own work belongs to that owner
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
                 clock = door.ask(self.host, "habits", "quick", text)
                 if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
@@ -3135,7 +3140,7 @@ class Session:
             door.ask(self.host, "handover", "stop")
             stopped = True
         elif "agent" in keys:
-            stopped = bool(door.ask(self.host, "agents", "cancellable") or door.ask(self.host, "agents", "busy"))
+            stopped = bool(door.ask(self.host, "agents", "cancellable"))
             notice = door.ask(self.host, "agents", "stop_notice") or ""
             door.ask(self.host, "agents", "stop")
         if not stopped:
@@ -3680,6 +3685,7 @@ class Session:
         to = (p.get("card") or {}).get("to") or p.get("item") or ""
         plain = re.sub(rf"(?i)\s+(?:to|for) {re.escape(to)}(?!\w)", "", text) if to else text        # "yes, send it to Alex"
         plain = re.sub(r"[^\w\s'\u2019-]", " ", plain)       # "yes?", "yes..."
+        unfinished_yes = re.sub(r"(?i)\s+(?:and|but|und|aber|y|pero|et|mais|e|mas|ma)\s*$", "", plain)
         amount = re.search(r"[$€£]\s*\d|\b\d+(?:[.,]\d+)?\s*(?:dollars?|euros?|pounds?)\b", p.get("what") or "")
         if words.side_query(text) and not (amount and re.search(r"\d", text)) and not mends.replaced(self.active or p.get("what") or "", text):
             # Neither listener may carry a yes across a different question.
@@ -3689,7 +3695,9 @@ class Session:
             p.pop("captured_yes", None)
             return True
         return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
-                    or self.verdict(p, plain) or self.verdict(p, words.steadied(plain)) or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
+                    or self.verdict(p, plain) or self.verdict(p, words.steadied(plain))
+                    or unfinished_yes != plain and self.verdict(p, unfinished_yes)
+                    or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
                     or words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
                     or words.named_stop(text) and self.verdict(p, text) is None
                     or door.ask(self.host, "narrate", "again", text))

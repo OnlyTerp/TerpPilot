@@ -39,7 +39,24 @@ class Physical(unittest.TestCase):
                         yeses = ["Yes"] if code == "en" else [p for x in tongue.ALL[code]["yes"] for p in tongue.spread(x)]
                         p["again"] = True               # the question goes on: unanswered it ends by itself after a while, and a slow PC needs longer for all these languages
                         for yes in yeses:
+                            verdict = s.verdict(p, yes)
                             s.settled(yes, time.perf_counter())
+                            if p["done"].is_set():
+                                # "Send it" is a new request beside Pay, not a
+                                # yes to Pay. Retiring that card is safe; granting
+                                # it, or retiring it for a real yes, is not.
+                                self.assertIsNone(verdict, (what, code, yes))
+                                self.assertTrue(s.goes_out(p), (what, code, yes))
+                                self.assertFalse(p["yes"], (what, code, yes))
+                                worker.join(2)
+                                self.assertEqual(result, [False], (what, code, yes))
+                                result.clear()
+                                shown.clear()
+                                worker = threading.Thread(target=lambda: result.append(s.approve(what)), daemon=True)
+                                worker.start()
+                                self.assertTrue(shown.wait(2), (what, code, yes))
+                                p = s.pending
+                                p["shown"] -= 60
                             self.assertFalse(p["done"].is_set(), (what, code, yes))
                     self.assertTrue(p["card"].get("physical"), what)
                     # The final gate also refuses callers that bypass the transcript path.
