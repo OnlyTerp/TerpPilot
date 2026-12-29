@@ -442,7 +442,7 @@ class Job:
         return round(1000 * (time.monotonic() - self.started))
 
     def timing(self):
-        """Milliseconds. Worker durations overlap; plan and first are from request start."""
+        """Milliseconds. Worker durations overlap; first includes request routing."""
         return dict(plan=self.crew.plan_ms, first=self.first, model=round(self.model * 1000),
                     leases=round(self.waited * 1000), front=round(self.front * 1000),
                     checking=round(self.checking * 1000), join=round(self.joined * 1000, 2))
@@ -644,6 +644,7 @@ class Crew:
         self.updates = queue.SimpleQueue()
         self.streaming = False
         self.plan_ms = 0
+        self.entered = time.perf_counter_ns()
 
     def warning(self, budget):
         if budget.warned and not self.warned:
@@ -662,14 +663,22 @@ class Crew:
         return (self.epoch != self.s.crew_epoch or self.s.crew_mode == 'off'
                 or tick is not None and time.monotonic() - tick > 12)
 
-    def plan(self, goal, windows, limits, setup, epoch):
+    def plan(self, goal, discover, limits, setup, epoch):
         """One isolated planning conversation, interruptible even before a job exists."""
         if self.cancelled():
             return None
+        self.budget = meter.CrewBudget(getattr(self.s, 'data', None), setup['brain']['use'])
+        width = min(self.budget.width, crewmind.capacity(goal, None, limits))
+        pages = re.search(r'\b(?:these|the open)\s+(?:web\s*)?pages\b', goal, re.I)
+        # No title context is needed when the very first clause names its app.
+        # Each worker still resolves the live target, checks privacy and takes its lease.
+        direct = None
+        if not self.previous and not pages and goal.startswith(('In ', 'On ', 'For ')):
+            direct = crewmind.direct(goal, width)
+        windows = [] if direct else discover()
         self.bindings = {str(w['window_id']): w['pid'] for w in windows}
         self.sources = {str(w['window_id']): (w['app'], w['title']) for w in windows}
-        self.budget = meter.CrewBudget(getattr(self.s, 'data', None), setup['brain']['use'])
-        if re.search(r'\b(?:these|the open)\s+(?:web\s*)?pages\b', goal, re.I):
+        if pages:
             self.pages = tuple(str(w['window_id']) for w in windows if w['app'].casefold() in desktop.BROWSERS)
             limits['open_pages'] = len(self.pages)
         self.budget.more = self.extended
@@ -683,18 +692,17 @@ class Crew:
             plan.width = min(plan.width, limits['pc'], limits['slots'])
             return plan
         self.planner_mate = planner = Mate('Lead', '', None, None)
-        width = min(self.budget.width, crewmind.capacity(goal, None, limits))
         def publish(item):
             self.updates.put(item)
             if self.job:
                 self.job.wake.set()
         if self.s.crew_mode == 'auto' and width >= 2:
             limits['on_part'] = publish
-        def prepare():
-            if 'on_part' in limits:
+        def prepare(count=None):
+            if 'on_part' in limits and not self.warm:
                 # Prepare blank conversations and blank rooms, never windows, pictures or input.
                 names = [w for w in windows if w['title'] and w['title'].casefold() in goal.casefold()]
-                for slot in range(min(width, max(2, len(names), len(self.pages)))):
+                for slot in range(min(width, count or max(2, len(names), len(self.pages)))):
                     with self.lock:
                         if planner.off.is_set():
                             return
@@ -702,6 +710,10 @@ class Crew:
                         mate = self.warm[slot] = Mate(name, name.lower(), None, None, slot=slot)
                         mate.warming = threading.Thread(target=self.prepare, args=(mate,), name='Prepare ' + name, daemon=True)
                         mate.warming.start()
+        if direct:
+            self.plan_ms = round(1000 * (time.monotonic() - self.budget.started))
+            prepare(direct.width)
+            return direct
         def reserve():
             if planner.off.is_set() or self.budget.check(question=True):
                 raise pilot.Halt()
@@ -711,6 +723,8 @@ class Crew:
             answer = None
             try:
                 answer = crewmind.plan(goal, windows, Advice(planner, setup, prepare), limits)
+                if answer and not self.streaming:
+                    prepare(answer.width)
             except brain.Refused as refusal:
                 answer = refusal
             except (RuntimeError, ValueError, OSError, pilot.Halt, crewmind.IncompletePlan) as error:
@@ -937,7 +951,7 @@ class Crew:
                     row.step, row.n, mate.last = step, row.n + 1, time.monotonic()
                     pressing, mate.pressing = mate.pressing, None
                     if fields['ok'] and self.job.first is None:
-                        self.job.first = self.job.elapsed()
+                        self.job.first = round((time.perf_counter_ns() - self.entered) / 1_000_000)
                     if mate.receipt and mate.receipt[0]['status'] == 'dispatching':
                         mate.receipt[0].update(acknowledged=bool(fields['ok']), status='unproven')
                     if fields['ok'] and step in ('set', 'type'):
@@ -1083,10 +1097,11 @@ class Crew:
                         raise pilot.Stop('I left that step alone.')
                     approved = True
                     core.check()
-            if job.record.trail.get(key) and (commit or step['do'] in ('click', 'key', 'menu', 'point', 'type')):
+            if not approved and job.record.trail.get(key) and (commit or step['do'] in ('click', 'key', 'menu', 'point', 'type')):
                 what = ledger.words_of(step, row)
                 if not core.approve(f'This part may already have gone through. Do this again: {what}', [part.title]):
                     raise pilot.Stop('I left that step alone.')
+                approved = True
                 core.check()
             if editable:
                 editable = (step['do'] == 'set' and (row or {}).get('role') in ('Edit', 'Document')
@@ -1304,6 +1319,13 @@ class Crew:
             with self.lock:
                 if mate.receipt and mate.receipt[0]['status'] == 'dispatching':
                     mate.receipt[0]['status'] = 'unproven'
+                # Even if the target vanished before a replacement could inspect it,
+                # the dispatch survives. Never promote it to a result on this path.
+                if (not claim and job.actions[key] and not (retry and mate.attempt == 1)
+                        and not mate.off.is_set() and not job.gone()):
+                    evidence = dict(actions=job.actions[key])
+                    if crewmind.judge(mate.part, None, evidence) == 'unproven':
+                        claim = dict(claim=None, evidence=evidence, unproven=True)
                 job.model += mate.model
                 if mate.checked:
                     job.checking += time.monotonic() - mate.checked

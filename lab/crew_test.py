@@ -281,6 +281,36 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_named_writes_start_without_the_leads_desktop(self):
+        with Practice(2, 'normal', 0).use() as p:
+            p.s.crew_mode = 'auto'
+            goal = 'In Practice 1, update the address. In Practice 2, update the number.'
+            p.private.add(2)
+            with patch.object(p.s.desktop, 'windows', side_effect=AssertionError('unneeded lead discovery')), \
+                    patch.object(app.parts, 'now', return_value={'brain': {'use': 'online'}}):
+                launched = p.s.start_crew(goal, p.s.epoch)
+                self.assertEqual(launched['status'], 'working')
+                self.assertTrue(p.s.crew.job.done.wait(2))
+                self.assertEqual(p.values, {1: 'Orchid 1'})
+
+    def test_lost_reply_and_closed_target_still_report_attempt(self):
+        with Practice(2, 'normal', 0).use() as p:
+            part = p.plan.parts[0]
+            part.mode, part.fields, part.order = 'write', ['result'], 'In Mail, send the note.'
+            ordinary = p.run
+            def work(core, goal, window, turns, desktop):
+                if core.mate.part is not part:
+                    return ordinary(core, goal, window, turns, desktop)
+                core.crew_dispatch(dict(do='click', id=1), window, dict(role='Button', label='Send'), approved=True)
+                p.closed.add(1)
+                raise RuntimeError('closed on send')
+            p.run = work
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(2), p.logs)
+            self.assertIn('Send attempted', job.speech)
+            self.assertNotIn('1', job.claims)
+            self.assertEqual(len(job.actions['1']), 1)
+
     def test_effect_receipts_require_the_right_record_and_a_new_copy(self):
         def press(key, row, labels, *, chat=False, sent='ciao', already=()):
             initial = {1: dict(role='Button', label='Send', id=1),

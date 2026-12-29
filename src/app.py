@@ -5460,7 +5460,7 @@ class Session:
         import crewmind
         return crewmind.candidate(goal)
 
-    def start_crew(self, goal, epoch):
+    def start_crew(self, goal, epoch, entered=None):
         """Only a complete request from him here. No phone, guest, routine, partial speech or wake callback."""
         if (self.crew or self.crew_mode not in ("auto", "ask") or self.dictation.on
                 or epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
@@ -5468,6 +5468,8 @@ class Session:
             return
         from crew import Crew
         crew = Crew(self)
+        if entered is not None:
+            crew.entered = entered
         previous = self.unfinished_crew(goal)
         extend = " ".join(words.clean(goal)) == "use as much as you need"
         if previous:
@@ -5488,9 +5490,10 @@ class Session:
                 return
             limited = not size or size < 20
         limits = dict(pc=min(6, os.cpu_count() or 1), slots=model.get("slots", 2 if limited else 4 if local else 6), small=limited)
-        windows = [dict(window_id=x["window_id"], pid=x["pid"], title=privacy.scrub(x["title"]), app=x["app_name"])
-                   for x in self.desktop.windows() if not (privacy.names.shut(x["window_id"])
-                   or outside.Outside.secret(x["window_id"], x["app_name"], x["title"]))]
+        def windows():
+            return [dict(window_id=x["window_id"], pid=x["pid"], title=privacy.scrub(x["title"]), app=x["app_name"])
+                    for x in self.desktop.windows() if not (privacy.names.shut(x["window_id"])
+                    or outside.Outside.secret(x["window_id"], x["app_name"], x["title"]))]
         crew.previous, crew.extended = previous, extend
         if previous and previous.get("provisional"):
             return dict(status="ask", say="The plan was interrupted. Please tell me which parts are still missing.", calls=0, steps=[])
@@ -5693,7 +5696,8 @@ class Session:
                             check_words = False
                         if more:
                             goal = self.went_on(more, dict(do="answer")) or goal
-                        if not getattr(more, "disputed", False) and (result := self.start_crew(goal, epoch)):
+                        entered = talk.entered if isinstance(talk, self._VoiceHistory) else getattr(errand, "entered", None)
+                        if not getattr(more, "disputed", False) and (result := self.start_crew(goal, epoch, entered)):
                             if result.get("crew"):
                                 launched = result
                             return result
