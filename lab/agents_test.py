@@ -2171,7 +2171,7 @@ def on_it():
     # both say so: he hears that once. He takes one of them over himself: the other one's answer is told all the same. He lets go: nothing more
     a, h, apps = desk("ask Claude and Codex what we should charge and tell me where they disagree", yes=True); a.serve(dict(ask, act="compare", to=["Claude", "Codex"], text="What should we charge?"))
     apps["claude"].words("c1", "Let me check."); apps["codex"].words("x1", "Let me check.")
-    assert until(lambda: sum(bool(d.get("more")) for d in h.pushed) == 2, 12) and len(h.spoken) == 1 and "together" in h.spoken[0], h.spoken
+    assert until(lambda: sum(bool(d.get("more")) for d in h.pushed) == 2 and h.spoken, 12) and len(h.spoken) == 1 and "together" in h.spoken[0], h.spoken
     apps["codex"].put("x1", "user", "leave it"); apps["claude"].words("c1", "Ten dollars.")
     assert until(lambda: len(h.spoken) == 2, 12) and "Ten dollars" in h.spoken[1] and "took it from there" in h.spoken[1], h.spoken; a.close()
     a, h, x = fresh(); x.words("x1", "On it."); assert until(lambda: h.spoken)

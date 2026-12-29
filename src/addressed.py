@@ -395,6 +395,8 @@ def _run(session, goal, gone, entered, wake_request):
     if answering and local_question():
         return dict(status="ask", say="Please answer my open question first.", calls=0, steps=[], report=True, addressed=True)
 
+    if step["act"] == "clarify":
+        recalls.unclear = time.monotonic()      # "not Hermes, OMP" says where it should go
     flight = recalls.begin(step) if step["act"] in ("ask", "new") else None
     if flight and last and not last.left:
         with _LOCK:

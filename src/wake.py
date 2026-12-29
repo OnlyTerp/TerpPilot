@@ -600,7 +600,10 @@ class Wake:
     def hand(self, text):
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
         s, at, began = self.s, self.at, self.began
-        text = addressed.joined(s, addressed.plain(text), not s.pending)
+        text = addressed.plain(text)
+        if at > self.hung_up and not s.played(text, began, at) and recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
+            return True
+        text = addressed.joined(s, text, not s.pending)
         if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
             return False
         checked = self.mode == "said" or addressed.candidate(s, text)
@@ -619,8 +622,6 @@ class Wake:
             s.speak(p["question"])
             return True
         ended = at - self.quiet * FRAME / RATE
-        if recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
-            return True
         rest = None if s.pending else addressed.follows(s, text, began)
         if rest == "":                          # it goes with the beginning, which has not left yet
             addressed.reaches(s, ended)
