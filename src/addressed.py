@@ -5,6 +5,7 @@ import time
 import uuid
 
 import reflex
+import turns
 import words
 
 NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
@@ -131,6 +132,7 @@ class Sent:
         self.failed = False                     # it could not be sent, or nobody knows, and he was told
         self.rest = ""                          # the words that go after it, as they were passed on
         self.chat = None                        # where it went
+        self.asked = 0.0                        # when he was asked whether it is for that app at all
         self.flight = None                      # what recall.py takes back or moves to another app: all of it
         self.after = None                       # the request that this is an addition to. What came of that is only known when it is over
 
@@ -200,11 +202,34 @@ def doubt(session, text):
     return f"For {NAMES[wake_target(last.head)]}?"
 
 
-def unsure(session, text, perhaps):
+def unsure(session, text, perhaps, ended):
     """The same, when it sounded like "Hey Hermes" and that is not what was written. perhaps: the request, if it was one."""
     head, body = parts(perhaps)
-    session.address_doubt = Sent(head, "", 0.0), body, time.monotonic() + REPLY_WAIT, text
-    return f"For {NAMES[wake_target(head)]}?"
+    session.address_doubt = Sent(head, "", ended), body, time.monotonic() + REPLY_WAIT, text
+    return asked(session)
+
+
+def asked(session):
+    session.address_doubt[0].asked = time.perf_counter()
+    return f"For {NAMES[wake_target(session.address_doubt[0].head)]}?"
+
+
+def written(perhaps, began, whole):
+    """What the speech model wrote, now that he has said more. began: as it wrote the beginning; perhaps: what that became; whole: that and the rest."""
+    first, all_ = parts(perhaps)[1], parts(whole)[1]
+    return f"{began} {all_[len(first):] if all_.startswith(first) else all_}".strip()
+
+
+def goes_on(session, text, began, ended):
+    """He was asked "For Hermes?" and had not said all of it: that belongs to what is kept, and is no answer."""
+    if not session.address_doubt:
+        return False
+    last, body, until, plainly = session.address_doubt
+    if last.body or not 0 <= began - last.ended + .2 < RIGHT_BEHIND or not belongs(text) or turns.settled(text) or began > last.asked + .3 and reflex.shaped(reflex.gist(text)):
+        return False
+    last.ended = ended
+    session.address_doubt = last, f"{body} {text}".strip(), time.monotonic() + REPLY_WAIT, f"{plainly} {text}"
+    return True
 
 
 def told(session, text):
