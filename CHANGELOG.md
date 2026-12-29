@@ -78,6 +78,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Known gaps
 
+- Dragging something that is a control of its own in an ordinary Windows program, such as a card on some boards, can put it in the wrong place although TerpPilot says it is done. Look at it, or say "use my mouse".
 - On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
 - Most words on the bar and in Settings are still in English.
 

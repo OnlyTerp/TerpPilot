@@ -3783,8 +3783,9 @@ class Session:
         return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
                     or self.verdict(p, plain) or self.verdict(p, words.steadied(plain))
                     or unfinished_yes != plain and self.verdict(p, unfinished_yes)
+                    or tongue.code != "en" and words.stop_text(plain).strip() in {words.stop_text(x) for y in tongue.ALL[tongue.code]["yes"] for x in tongue.spread(y)}          # "Si...": without its accent it is no yes, and nothing else either
                     or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
-                    or words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
+                    or words.clean(text)[0] in words.YES and words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
                     or words.named_stop(text) and self.verdict(p, text) is None
                     or door.ask(self.host, "narrate", "again", text))
 
@@ -3802,7 +3803,7 @@ class Session:
             close = self.ears.peak > .7 * self.near
             text = words.not_own(text, self.saying, close)
             yes = self.verdict(p, text)
-        if yes or yes is None and self.no_news(p, text) or words.clean(text) == words.clean(self.active or ""):        # the same request once more changes nothing
+        if once.takeover(text) or yes or yes is None and self.no_news(p, text) or words.clean(text) == words.clean(self.active or ""):        # the same request once more changes nothing
             return False
         since = began if since is None else since
         if (since is not None and since < p.get("at", 0) and words.has_order(text) or began is not None and yes is None and (p.get("aside") or self.far() or own and not close)) and not (words.corrects(text) or mends.replaced(self.active or "", text)):
@@ -4787,7 +4788,7 @@ class Session:
                 elif live and not self.alone:
                     self.discard_piece()
                 return door.ask(self.host, "captions", "off") if door.ask(self.host, "captions", "on") else self.push(t="note", text="Nothing is running")
-            self.stop(everybody=everybody)
+            self.stop(everybody=everybody or words.is_stop(text))
             return
         if submitted != self.epoch:
             return

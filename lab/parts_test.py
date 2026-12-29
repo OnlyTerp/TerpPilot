@@ -487,7 +487,7 @@ def menus(path, layers, fails=()):
     win = Win()
     def call(what, element_token=None, **k):
         pressed.append(win.rows[int(element_token.split(":")[1])]["label"]); depth[0] += 1; return dict(ok=pressed[-1] not in fails, ms=1, data={}, text="")
-    me = types.SimpleNamespace(hands=types.SimpleNamespace(call=call)); return pressed, bool(L.TerpPilot.menu_by_name(me, win, path))
+    me = types.SimpleNamespace(hands=types.SimpleNamespace(call=call), check=lambda: None); return pressed, bool(L.TerpPilot.menu_by_name(me, win, path))
 M, B = "MenuItem", "Button"
 for name, got, want in (
         ("one entry after the other", menus(["File", "Export"], [[(M, "File"), (M, "Edit")], [(M, "File"), (M, "Export..."), (M, "Exit")]]), (["File", "Export..."], True)),
