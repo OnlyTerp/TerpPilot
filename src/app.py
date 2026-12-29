@@ -197,6 +197,8 @@ def shortcut_ended(text):
     """Only for a recognized shortcut. A trailing comma or a cut-off phrase still wins."""
     if words.trails(text):
         return False
+    if tongue.code != "en" and words.promises(text) == words.OPEN_END:
+        return False                        # "öffne die Datei mit dem Namen"
     if not words.unfinished(text):
         return True
     if text.rstrip().endswith(","):
@@ -425,7 +427,9 @@ class Session:
     speakers = Speakers()               # what else this PC plays. Knows of nothing until it is started below
     whose = Whose()                     # how he sounds, and who else is heard. It knows of nobody until this PC's ears tell it
     habit = turns.Habit()               # how long he stops to think within a sentence, today
-    full = "", ""                       # his latest words, put together from their pieces, and what they are when the request before them that nothing was done for yet is read with them as one
+    delivering = None                   # a local turn between its timer and the job queue
+    latest = None                       # the last request that was carried out, and when he had said it
+    as_said = "", ""                      # his latest words, put together from their pieces, and what they are when the request before them that nothing was done for yet is read with them as one
     showing = threading.Lock()                  # a question that is shown again must not come after the news that it is answered
     his = 0.0           # when he himself last said something
     line = functools.cached_property(late.Line)         # what waits for its turn
@@ -1158,12 +1162,12 @@ class Session:
         self.saying = ""                                        # what the voice is saying, or said last
         self.lastly, self.rest = "", None
         self.claim, self.owed, self.piece, self.playing = None, 0.0, ("", 0.0), 0.0     # see here()
-        self.delivering = None                  # a local turn between its timer and the job queue
+        self.delivering = None
         self.his = time.time()
         self.stilled = self.cut = self.near = 0.0               # when it stopped talking, by itself or because he cut in; how loud he is
-        self.full = "", ""
+        self.as_said = "", ""
         self.going, self.onset = None, 0.0                      # what the brain is thinking about or at work on, as long as he may go on with it; when his latest words began
-        self.latest = None                                      # the last request that was carried out, and when he had said it
+        self.latest = None
         self.voice_app = None                                   # one verified app opening, for the very next spoken request
         self.no_head()
         self.news = []                          # answers of his agents that the voice was given and has not said yet
@@ -2679,7 +2683,7 @@ class Session:
             self.breaths.append(0.0)
         on = self.going
         if on and on.began and not on.begun and self.onset > on.began and self.onset - on.ended < within() and words.goes_on(on.text, text):
-            self.full = text, self.as_one(f"{on.whole or f'{on.text} {on.added}'.strip()} {text}", on.began)       # it was passed on already, but nothing is done for it yet
+            self.as_said = text, self.as_one(f"{on.whole or f'{on.text} {on.added}'.strip()} {text}", on.began)       # it was passed on already, but nothing is done for it yet
         with self.lane:
             if not rest and cut != self.speech_cut:
                 return True
@@ -2715,7 +2719,7 @@ class Session:
 
     def as_one(self, glued, began):
         """What he has said since then. The ears read all of the sound again, because half a sentence is often written down wrong, and with a full stop where he only took a breath."""
-        read = getattr(self.ears, "whole", None) if self.alone else None
+        read = getattr(self.ears, "once_more", None) if self.alone else None
         said = read(began) if read else ""
         return turns.one(glued, words.names(said)) if said else glued
 
@@ -2773,7 +2777,7 @@ class Session:
             text, ended = f"{head.text} {head.added}".strip(), head.ended
         if not text or reflex.shaped(reflex.gist(text)) and shortcut_ended(text):
             return 0.0
-        return max(0.0, ended + max(words.promises(text), self.habit.rest()) + words.extra() - time.perf_counter())
+        return max(0.0, ended + words.rest(text, self.habit.rest()) + words.extra() - time.perf_counter())
 
     def went_on(self, head, step=None):
         """The brain has a step ready. Many a pause is as long as it thinks, so this is the last moment to notice that he went on: then it starts over with all of it,
@@ -2920,7 +2924,7 @@ class Session:
                 if self.breaths and self.onset - on.ended < within():
                     self.breaths[-1] = max(self.breaths[-1], self.onset - on.ended)     # closed too early
                     self.habit.went_on(self.onset - on.ended)
-                on.whole = self.full[1] if self.full[0] == text and not on.begun else ""
+                on.whole = self.as_said[1] if self.as_said[0] == text and not on.begun else ""
                 on.added, on.ended = f"{on.added} {text}".strip(), ended
                 return
             if self.latest and self.onset - self.latest[1] < within() and words.goes_on(self.latest[0], text):

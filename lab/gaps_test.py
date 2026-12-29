@@ -35,10 +35,11 @@ def gap(text, thinks, reads=.1):
 
 
 def meant(text, thinks, reads=.1):
-    """What it has to be: the pause he is given, or the brain's time if that is longer."""
+    """What it has to be: the pause he is given, or the brain's time if that is longer. A short command waits for neither."""
     heard = QUIET + reads
     if text == SAYS["a short command"]: return heard + .05
-    return max(min(heard + max(words.patience(text), words.settles(text)), max(heard + thinks, .25 + words.patience(text))), heard + thinks)
+    closed = max(min(heard + max(words.patience(text), words.settles(text)), max(heard + thinks, .25 + words.patience(text))), heard + thinks)
+    return max(closed, words.rest(text))            # the click cannot be taken back, so it waits until he is surely done
 
 
 def main():

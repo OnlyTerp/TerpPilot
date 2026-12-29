@@ -368,7 +368,7 @@ class Ears:
         self.up = threading.Event()             # set once it listens, or cannot
         self.talking, self.since = False, 0.0   # is somebody speaking right now, and since when
         self.took = 0.0                         # seconds the model needed for the latest phrase
-        self.said = collections.deque()         # the sound of his latest phrases, when each began and ended, for whole(). In memory only, and never more than one long sentence
+        self.said = collections.deque()         # the sound of his latest phrases, when each began and ended, for once_more(). In memory only, and never more than one long sentence
         self.level, self.peak = 1.0, 0.0        # how loud the phrase is, or was, and the loudest moment in it; 1 while it is too early to say
         self.other = tongue.pick != "en"
         threading.Thread(target=self.listen, daemon=True).start()
@@ -389,7 +389,7 @@ class Ears:
         old.put(None)
         threading.Thread(target=self.listen, daemon=True).start()
 
-    def whole(self, began):
+    def once_more(self, began):
         """All he said since then, the pauses in it cut out, read once more as one sentence. Pieces of a sentence are heard worse than all of it: "to Karen" alone is often nothing.
         "" if there is only one phrase, if he would have to wait for it on this PC, or if somebody else would have to read it: that one had the sound already."""
         model, parts = self.model, [x for x in list(self.said) if x[1] > began - .05]

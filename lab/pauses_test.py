@@ -189,13 +189,16 @@ def read_as_one():
     """When he goes on, the ears read all of the sound again, and that counts, as long as it is the same request."""
     for said, used in (("Send the invoice to Karen Bell.", True), ("Send the invoice.", False), ("Stop.", False), ("Yes.", False), ("", False)):
         c = Call(("Send the invoice.", "to care and bell."), "local", think=.05); asked = []
-        c.s.ears.whole = lambda began, said=said: asked.append(began - c.zero) or said
+        c.s.ears.once_more = lambda began, said=said: asked.append(began - c.zero) or said
         c.play(.6); check(f"read as one: {said!r}", c.did and c.did[-1][2] == (said if used else "Send the invoice. to care and bell.") and asked and abs(asked[0] + 1.5) < .1, (c.did, asked))
-    a = lambda n: np.full(n, .1, np.float32); e = ears.Ears.__new__(ears.Ears); e.model, e.far, e.names, e.took, e.longest, e.said = object(), None, None, .1, 28 * 16000, ears.collections.deque(); got = []; real, ears.read = ears.read, lambda model, sound, names=None: got.append(len(sound)) or "all of it"
+    listen, ears.Ears.listen = ears.Ears.listen, lambda self: None
+    try: e = ears.Ears(lambda *a: None, object(), whole=True, want=dict(use="auto", device="cpu"))
+    finally: ears.Ears.listen = listen
+    a = lambda n: np.full(n, .1, np.float32); e.took = .1; got = []; real, ears.read = ears.read, lambda model, sound, names=None: got.append(len(sound)) or "all of it"
     try:
         for n, began in ((16000, 1.0), (8000, 3.0), (4000, 5.0)): e.keep(a(n), began, began + 1)
-        check("the ears put together what was said since then, and nothing before it", e.whole(3.0) == "all of it" and got == [12000] and e.whole(5.0) == "" and e.whole(2.0) == "", got)
-        e.took = .8; check("not on a PC that needs long for it", e.whole(1.0) == "" and len(got) == 1, got)
+        check("the ears put together what was said since then, and nothing before it", e.once_more(3.0) == "all of it" and got == [12000] and e.once_more(5.0) == "" and e.once_more(2.0) == "", got)
+        e.took = .8; check("not on a PC that needs long for it", e.once_more(1.0) == "" and len(got) == 1, got)
         e.keep(a(27 * 16000 + 9000), 7.0, 34.0); check("no more than one long sentence is kept", len(e.said) == 2 and e.said[0][1] == 5.0, [x[1:] for x in e.said])
     finally: ears.read = real
 

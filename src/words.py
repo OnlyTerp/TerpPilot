@@ -1642,9 +1642,9 @@ def patience(text, sure=None):
 
 
 # ---- what may be done while he may still go on --------------------------------------------------
-QUIET, HALF, OPEN_END = 1.1, 1.9, 3.3           # seconds without a word until something may be done that cannot be taken back: after a whole sentence, after one that lacks something, and after one that stops in the middle.
+SAID, QUIET, HALF, OPEN_END = .7, 1.25, 1.9, 3.3        # seconds without a word until something may be done that cannot be taken back: behind "please", after a whole sentence, after one that lacks something, and after one that stops in the middle.
                                                 # Of 524 pauses over 0.36 s in recorded sentences, 484 were no longer than 0.95 s. The ears
-                                                # put the end of a word about a tenth of a second too early, so 1.1 is that second
+                                                # put the end of a soft word up to a quarter of a second too early and notice the next one a little late, so 1.25 is that second
 # "Schreib Anna eine Nachricht", "busca", "scrivi ad Anna": a whole sentence by its words, and yet nobody asks for just that
 LACKS_IN = {code: re.compile(rf"(?:{rule})") for code, rule in dict(
     en=LEAD[1:] + r"(?:check|look|see|make sure|find out|tell me|figure out)",
@@ -1664,9 +1664,19 @@ JOINING = re.compile(r"(?i)\W*(?:and|or|but|to|for|with|from|in|on|at|by|of|abou
 TITLED = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Herr|Frau|Señor|Señora|Monsieur|Madame|Signor|Signora|Senhor|Senhora)\.?\W*$")       # half a name
 
 
+CLOSES = re.compile(r"(?i)\b(?:please|thanks|thank you|bitte|danke|por favor|gracias|s['\u2019]il (?:te|vous) pla[iî]t|merci|per favore|grazie|obrigad[oa])\W*$")         # nobody goes on behind that
+GREETS = re.compile(r"(?i)\W*(?:hi|hello|hey|good (?:morning|afternoon|evening)|hallo|guten (?:morgen|tag|abend)|hola|buenos días|buenas(?: tardes)?|bonjour|bonsoir|salut|buongiorno|buonasera|ciao|pronto|olá|bom dia|boa tarde)(?: (?:there|terp ?pilot|terp))?\W*")
+
+
 def has_two(said):
     """Does he say what comes after it as well? "Copy the address and open the map" is all of it."""
     return bool(re.search(r"\b(?:and|then) \w", said) if tongue.code == "en" else tongue.known(tongue.code).join.search(tongue.plain(said)) if tongue.code in tongue.ALL else False)
+
+
+def rest(text, usual=QUIET):
+    """Seconds of quiet after these words until something may be done that cannot be taken back. usual: what he himself needs after a whole sentence, see turns.Habit."""
+    more = promises(text)
+    return max(more, usual) if more or not CLOSES.search(text) else SAID
 
 
 def promises(text):
@@ -1674,7 +1684,7 @@ def promises(text):
     if settles(text) >= 1.8 or OPENED.search(text) or TITLED.search(text) or CALLED.search(text):
         return OPEN_END
     said = " ".join(clean(last(text)))
-    if unfinished(text) or text.rstrip().endswith(",") or LISTING.search(text) or any(x.fullmatch(said) for x in (LACKS_IN.get(tongue.code), PREPARES.get(tongue.code)) if x) and not has_two(said):
+    if GREETS.fullmatch(text) or unfinished(text) or text.rstrip().endswith(",") or LISTING.search(text) or any(x.fullmatch(said) for x in (LACKS_IN.get(tongue.code), PREPARES.get(tongue.code)) if x) and not has_two(said):
         return HALF
     return 0.0
 
