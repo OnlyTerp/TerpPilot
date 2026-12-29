@@ -107,7 +107,7 @@ def session(**how):
     s = app.Session.__new__(app.Session)
     s.pushed, s.fed = [], []
     s.__dict__.update(dict(state="live", alone=True, pending=None, mode="", saying="No, that is not possible.", dictation=types.SimpleNamespace(on=False), speakers=types.SimpleNamespace(on=True, sounding=-99.0),
-                           unsure=app.collections.deque(maxlen=40), push=lambda **m: s.pushed.append(m), log=lambda *a, **k: None,
+                           held_back=app.collections.deque(maxlen=40), push=lambda **m: s.pushed.append(m), log=lambda *a, **k: None,
                            under=types.SimpleNamespace(on=False, sure=12.0, nobody=lambda t: False, too_new=lambda t: False, covers=lambda t: False, feed=lambda d, t: s.fed.append(d), close=lambda: s.fed.append(None))), **how)
     return s
 
@@ -115,8 +115,8 @@ def session(**how):
 s = session()
 s.heard_beside(0.0)
 check("its voice is held, not thrown away", s.pushed == [{"t": "speak", "hold": True}], s.pushed)
-s.both(b"x")
-check("both tracks are looked at in a call", s.fed == [b"x"])
+s.sound(bytes(beside.PAIR))
+check("both tracks are looked at in a call", s.fed == [bytes(beside.PAIR)])
 for what, how in (("while he dictates", dict(dictation=types.SimpleNamespace(on=True))), ("on hold", dict(mode="hold")), ("outside a call", dict(state="off")), ("with a voice service", dict(alone=False)),
                   ("while another program plays", dict(speakers=types.SimpleNamespace(on=True, sounding=app.time.perf_counter())))):
     s = session(**how)
@@ -152,7 +152,7 @@ s = session()
 s.under.nobody = lambda t: True
 check("what was left of its own voice is nobody's words", s.its_own("Okay.", 1.0))
 
-s = session(meant="OMP in the main window says: Here is what I found. There is more.")
+s = session(full_line="OMP in the main window says: Here is what I found. There is more.")
 s.under.covers = lambda t: t < 5
 check("its own sentence is not his, also when he broke it off", s.repeats("MP and the main window says", 1.0) and s.repeats("Here is what I", 6.0))
 check("  his own words are, and a stop always is", not s.repeats("Will it rain in Chicago tomorrow?", 1.0) and not s.repeats("Stop.", 1.0) and not s.repeats("MP and the main window says", 9.0))

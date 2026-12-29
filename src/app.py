@@ -442,7 +442,7 @@ class Session:
     wake_generation = 0
     leaving = None                              # the call that he said goodbye to
     spoke = broke_off = 0.0     # when its own voice last began to talk; when the window made it quiet because he does
-    meant = ""              # its last sentence, whole
+    full_line = ""              # its last sentence, whole
     under = beside.Beside()        # finds him under its own voice
     lost = 0.0              # when he had last said something that could not be read, if that may have been for an app
     unclear = -99.0         # when he was last told that a request may have come out of this PC
@@ -514,7 +514,7 @@ class Session:
         handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
-        self.unsure = collections.deque(maxlen=40)      # both tracks, as long as another program may be playing
+        self.held_back = collections.deque(maxlen=40)      # both tracks, as long as another program may be playing
         self.under = beside.Beside(self.heard_beside, lambda sound, at, anew: self.ears.instead(sound, at, anew), voices, lambda: self.near)
         self.speakers.start(window_pid or os.getpid(),
                             lambda: self.state == "live" or self.dictation.on or self.wake and (self.wake.monitor_wanted or self.wake.mode == "held"),
@@ -1728,6 +1728,8 @@ class Session:
 
     def sound(self, data):
         """The microphone, while a call or a dictation is on."""
+        if len(data) == beside.PAIR:
+            return self.both(data)
         if silent.on:
             return
         if self.listening:
@@ -1746,14 +1748,14 @@ class Session:
     def both(self, data):
         """The microphone as it is and what this program plays, both at once, while it talks. Not while another program plays: taking that out as well is not possible here."""
         if silent.on or self.state != "live" or not self.alone or self.dictation.on or self.mode == "hold":
-            self.unsure.clear()
+            self.held_back.clear()
             return self.under.close() if self.under.on else None
         now = time.perf_counter()
-        self.unsure.append((data, now))
+        self.held_back.append((data, now))
         if self.speakers.on and now - self.speakers.sounding < 1:       # is that over, or a pause in a film? What came since then is looked at a second later, and his word is not lost
             return self.under.close() if self.under.on else None
-        while self.unsure:
-            data, at = self.unsure.popleft()
+        while self.held_back:
+            data, at = self.held_back.popleft()
             if not self.speakers.on or at - self.speakers.sounding > .3:
                 self.under.feed(data, at)
 
@@ -1765,7 +1767,7 @@ class Session:
 
     def repeats(self, text, began):
         """Is that its own sentence after all, out of the track that beside.py cleaned, or right behind it? By the whole sentence: of one that he broke off, `saying` has only the part he is thought to have heard."""
-        return (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.meant)
+        return (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.full_line)
 
     def heard_beside(self, since):
         """Somebody talks over its voice. That is quiet at once, and goes on if there were no words."""
@@ -1877,7 +1879,7 @@ class Session:
             if not self.speaking and data["text"]:
                 self.spoke = time.perf_counter()
             self.speaking, self.saying = not data["final"], data["text"]
-            self.meant = data["text"] if self.speaking else self.meant
+            self.full_line = data["text"] if self.speaking else self.full_line
             if data["final"]:
                 self.stilled = time.perf_counter()
             self.host.heard(data["text"])
@@ -7052,7 +7054,7 @@ class Server:
         async def take(m, d):
             if d is None:                       # the microphone, for this PC's own ears
                 if self.session and self.socket is ws:
-                    (self.session.both if len(m.data) == beside.PAIR else self.session.sound)(m.data)
+                    self.session.sound(m.data)
                 return
             if d["t"] == "wake checked":
                 s = self.session
