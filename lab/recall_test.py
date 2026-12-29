@@ -129,6 +129,10 @@ def meaning():
         for text in texts:
             check(recall.meant(text) == "t3", f"{text!r} means T3 Code", recall.meant(text))
     tongue.code = "en"
+    for text in ("No, I meant on P.", "No, I meant to MP.", "No, I meant O and P.", "I meant her mess.", "No, I said on P."):
+        check(recall.meant(text) == "who", f"{text!r}: another app, but which?", recall.meant(text))
+    for text in ("No, I meant the settings page.", "No, I meant the whole file.", "I meant Friday."):
+        check(recall.meant(text) == "else", f"{text!r} names no app", recall.meant(text))
     for text in ("I said that Hermes is slow.", "Compare Hermes, not OMP.", "I said hello to Hermes.", "Is T3 Code open?", "T3 Code.", "Open T3 Code, not Chrome.", "Close Hermes, not T3 Code.", "Hermes is not OMP."):
         check(not recall.meant(text), f"{text!r} moves nothing", recall.meant(text))
     for text, what in [("Hey Hermes, check the build. No wait, ask OMP instead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMP instead. dead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMT instead.", "who"), ("Hey Hermes, no wait, hail and felist the open bugs.", "else")]:
@@ -167,6 +171,11 @@ def session():
               ("Hermes has it: T3 Code is offered", lambda t: t.apps_got() == ["hermes"] and t.said[-1] == "Hermes already has it. Should T3 Code get it as well?", "Hey Hermes, draft a test plan.", "T3 Code, not Hermes.", dict(left=True, gap=1)),
               ("Hermes has it, in two phrases", lambda t: t.apps_got() == ["hermes", "t3"], "Hey Hermes, draft a test plan.", "No, not Hermes.", "T3 Code.", dict(left=True, gap=1.5)),
               ("not understood, so nothing to take back", lambda t: not t.sink and t.said[-1] == "I have not sent it.", "Hey Hermes, fix the login. Use OMP instead of curl.", "No, wait.", dict(gap=5, idle=True)),
+              ("ruled out in three phrases", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No.", "Not Hermes.", "T3 Code.", dict(wait=3, gap=1)),
+              ("ruled out in three phrases, and slowly", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No.", "Not Hermes.", "T3 Code.", dict(wait=3, gap=2.5)),
+              ("ruled out, and nobody else named", lambda t: not t.sink and "Who should get it" in t.said[-1], "Hey Hermes, draft a test plan.", "No.", "Not Hermes.", dict(wait=3, gap=1)),
+              ("the one he has just refused does not get it for its name alone", lambda t: not t.sink and "Who should get it" in t.said[-1], "Hey Hermes, draft a test plan.", "No.", "I'm in Hermes.", dict(wait=3, gap=1)),
+              ("another name, misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "draft a test plan.")] and "Hermes do" not in " ".join(t.said), "Hey Hermes, draft a test plan.", "No, I meant on P.", "OMP.", dict(wait=3, gap=2.5)),
               ("called another one behind it", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, draft a test plan.", "No wait, hey OMP, list the open bugs.", dict(wait=3)),
               ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
               ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),
