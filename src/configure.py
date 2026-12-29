@@ -419,7 +419,7 @@ def unasked():
 def open_microphone(voice, to):
     """What he agrees to with a yes: what the microphone does, and what leaves this PC and when. to: where what he asks goes, nothing if that is this PC."""
     after = ("OpenAI hears you until the call ends" if voice == "chatgpt" else f"this PC writes down what you say, and the words go to {to}" if to else "what you say stays on this PC")
-    return ("The microphone then stays open on this PC between calls, except while the PC is locked. Before the phrase, a few seconds of sound stay in memory here and are neither kept nor sent. "
+    return ("With a yes, the microphone stays open on this PC between calls, except while the PC is locked. Before the phrase, a few seconds of sound stay in memory here and are neither kept nor sent. "
             f"After it a call starts, as with the key: {after}.")
 
 
@@ -1606,6 +1606,8 @@ def setup(a):
             table = dict(was) if same else local(a, previous) if brain == "local" else (picked or api(a, now)) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
             break
         except Back:
+            if first and named["brain"] == "local":           # he had chosen it in the picker, and chooses again here
+                named["brain"], verify, chosen = "", None, None
             a = argparse.Namespace(**named)
     vision = brain == "local" and not same and table.get("sees") is True
     if now and not same:

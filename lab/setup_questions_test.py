@@ -413,7 +413,7 @@ for name, answer, want in (("Enter", "", (False, False)), ("a one", "1", (False,
     got = keyless("claude", "local", answer); check(f"without a key, {name}", got[1] == 0 and (kept()["wake"], kept()["startup"]) == want, (got, kept()))
     check("  and the end says which it is", "Without a key: " + ("No." if want == (False, False) else "Yes") in got[2], got[2][-300:])
 got = keyless("claude", "local", "y", "2"); check("  a bare y is asked again: there are two kinds of yes", got[1] == 0 and kept() == dict(wake=True, startup=False), (got, kept()))
-got = keyless("claude", "local", ""); at = got[2].index("microphone then stays open"); check("he reads what it does before he answers, with every phrase that works", at < got[2].index("Listen for that between calls") and all(f"\u201c{x}\u201d" in got[2] for x in ("Hey Terp", *addressed.WAKES))
+got = keyless("claude", "local", ""); at = got[2].index("the microphone stays open"); check("he reads what it does before he answers, with every phrase that works", at < got[2].index("Listen for that between calls") and all(f"\u201c{x}\u201d" in got[2] for x in ("Hey Terp", *addressed.WAKES))
       and all(x in got[2] for x in ("on this PC between calls", "except while the PC is locked", "neither kept nor sent", "the words go to Anthropic")), got[2])
 got = keyless("claude", "chatgpt", ""); check("  with the live voice: that OpenAI hears the call", "OpenAI hears you until the call ends" in got[2] and "words go to" not in got[2], got[2])
 check("  with a model at home nothing leaves", "stays on this PC." in configure.open_microphone("local", "") and "go to" not in configure.open_microphone("local", ""))
@@ -427,6 +427,19 @@ wizard = welcome.Welcome.__new__(welcome.Welcome); shown = []; wizard.review, wi
 wizard.without_key(); check("the picker: typing only goes past it, and takes back a yes from before", shown == ["review"] and wizard.listens == "")
 with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome, "choose", return_value=(*welcome.profile("chatgpt"), {}, "windows")):
     got = keyless(args=("--welcome",)); check("the picker's answer is kept, and not asked once more", got[1] == 0 and kept() == dict(wake=True, startup=True) and "between calls, so that" not in got[2], (got, kept()))
+
+# ---- a model of his own, from the first page of the picker ----
+card = lambda *servers: welcome.runs(dict(servers=list(servers)))
+check("the card names the server that runs, and counts his own models only", "LM Studio is running here with 2 models" in card(("Ollama", ["big:cloud", "terppilot-a"]), ("LM Studio", ["a", "b"])) and "with 1 model." in card(("vLLM", ["x"])), card(("LM Studio", ["a", "b"])))
+check("  nothing runs: that setup helps", "helps you" in card() and "helps you" in card(("Ollama", [])) and "helps you" in welcome.runs({}))
+with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome, "choose", return_value=(*welcome.profile("local"), {}, "phrase")) as picker, patch.object(configure, "ollama", return_value=None), patch.object(configure, "loaded", return_value=None), \
+        patch.object(configure, "quick", return_value="low"), patch.object(configure, "room_in", return_value=None):
+    here = "http://127.0.0.1:1234/v1"
+    fresh(); got = main("--welcome", serves=lambda: [("LM Studio", here, ["mine"])])
+    check("one server with one model: not one question in the console", got[1] == 0 and "[1]:" not in got[2] and got[3]["brain"]["model"] == "mine" and got[3]["brain"]["address"] == here and got[3]["voice"]["use"] == "local" and kept()["wake"] is True, got)
+    check("  and hard questions go there too", parts.read()["thinker"]["model"] == "mine" and "plan_only" not in str(got[3]), got[3])
+    fresh(); got = main("--welcome", answer=["2"], serves=lambda: [("LM Studio", here, ["mine", "other"])]); check("two models: one question", got[1] == 0 and got[3]["brain"]["model"] == "other", got)
+    fresh(); got = main("--welcome", answer=["back", "claude"], serves=lambda: []); check("he has none and goes back: he chooses again, and the phrase he said yes to stays", got[1] == 0 and got[3]["brain"]["use"] == "claude" and kept()["wake"] is True and picker.call_count == 3, got)
 
 # A previous effort belongs to that model on that server. Exercise the real local() with only the probes replaced.
 here = "http://127.0.0.1:1234/v1"
