@@ -428,6 +428,11 @@ class Joined(Direct):
         self.assertEqual([e["step"] for e in stages], ["Finding chat","Sending","Sent"])
         self.assertEqual(len({e["id"] for e in stages}), 1)
 
+    def test_two_names_in_one_address(self):
+        self.turn("Hey Hermes and OMP, check the password field.")
+        self.assertEqual(self.sink, [(name, "new", "check the password field.") for name in ("hermes", "omp")])
+        self.s.terppilot.run.assert_not_called()
+
     def test_named_reply_does_not_answer_a_card(self):
         ad = self.apps["hermes"]
         ad.chats = [ad.row()]
