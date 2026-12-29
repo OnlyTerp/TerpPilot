@@ -132,6 +132,9 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
                 "Timer de trinta segundos", "Timer da trenta secondi")
             expect(timer(1800), "Timer für eine halbe Stunde", "Temporizador de media hora", "Minuteur d'une demi-heure",
                 "Temporizador de meia hora", "Timer di mezz'ora")
+            expect(alarm("21:00"), "Svegliami alle ventuna", "Svegliami alle ventuno")
+            expect(timer(75600), "Timer di ventuna ore")
+            expect(null, "Svegliami alle trentuna", "Timer di trentuna ore", "Svegliami alle ventuna di sera")
             expect(timer(7200), "Timer für zwei Stunden", "Temporizador de dos horas", "Minuteur de deux heures", "Timer de duas horas", "Timer per due ore")
             expect(alarm("07:30"), "Stell einen Wecker auf 07:30 Uhr", "Pon una alarma a las 7:30", "Mets un réveil à 7h30",
                 "Coloque um alarme para as 07:30", "Imposta una sveglia alle 7:30")
