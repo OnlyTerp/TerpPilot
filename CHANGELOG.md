@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - With a File Explorer window open, a job in 0.5.2 could wait for up to five minutes without a reason. It took a bar that File Explorer always has, but does not show, for a window that is still loading. Try this: "Move the newest download to my Documents folder."
+- When you ask for a draft, pressing "Save draft" needs no yes any more. Everything that sends, publishes or replaces a text that was there still asks, and if a page sends it all the same, you are told. Try this: "Answer the newest mail as a draft."
 - "Don't save it!" while it works now holds the step at hand at once. Before, that step could still go out before the correction arrived. Nothing is saved from that moment, and it goes on with the rest. The same goes for "don't send it" and "don't delete that", also in German, Spanish, French, Italian and Portuguese. If it was done already, it says so, and offers to take it back where it can. "Now save it" allows it again. Try this while it works: "Don't save it!"
 - It no longer gives up after the first page of results when something you named is not on it and the page can be turned or searched. Try this in a shop: "Find the prices of these three lamps and put them into my list."
 - A job in File Explorer no longer stands still for minutes after a step. Try this with a folder open: "Rename the first file to Old plan, then tell me what is in this folder."

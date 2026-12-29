@@ -1851,6 +1851,7 @@ class TerpPilot:
         self.host = None                    # the add-ons, if there are any
         self.switches = proof.Switches()    # what it ticked in menus for this request
         self.unfolded, self.served = "", 0  # the menu that was clicked open since the brain last looked; how many of the steps the host itself saw to have worked
+        self.drafts = {}                    # the last draft that was saved without a yes: the window, what stood there, and what it says now if it went out all the same
         self.filled, self.covered, self.agreed, self.looked = {}, set(), set(), {}      # what it put into which box, what of that he has agreed to and where, and the windows of this job as they were at first
         self.memory = None                  # what he told it and what it learned, see memory.py
         self.said_more = bool       # did he go on, or did the other listener hear something else? See run
@@ -2312,10 +2313,23 @@ class TerpPilot:
             return f"Press {name}: {whole(box, 300)}"         # "Yes" means whatever the box above it says
         return asks
 
+    @staticmethod
+    def lines_of(window):
+        return [" ".join(str(x).split()) for r in window.rows.values() if r["role"] not in ("Edit", "ComboBox") for x in (r.get("label"), r.get("value")) if x] + [" ".join(str(x).split()) for x in getattr(window, "labels", ()) or ()]
+
+    def draft_news(self, window):
+        """Did a button that said "Save draft" send it or put it on the page? Looked at whenever that window is read again. Then nothing of the kind is pressed again without a yes, and he hears it."""
+        if window.at["window_id"] == self.drafts.get("at") and not self.drafts.get("lied"):
+            self.drafts["lied"] = envelope.went_out(self.drafts["had"], self.lines_of(window))
+        return self.drafts.get("lied", "")
+
     def beyond(self, window, row):
         """Saving, adding or connecting something that he did not name: it came from a page or a mail, so he sees it first, once."""
         name = whole(called(row), 160)
         if row["role"] in ("Edit", "ComboBox", "ListItem", "TabItem") or str(row.get("value") or "").startswith("http") or not envelope.commits(name):
+            return None
+        if row["role"] in ("Button", "SplitButton", "MenuItem") and not self.guest and not self.drafts.get("lied") and window.at["window_id"] not in self.drafts.get("over", ()) and envelope.keeps_draft(called(row), self.spoken, window.rows.values()):
+            self.drafts["at"], self.drafts["had"] = window.at["window_id"], set(self.lines_of(window))
             return None
         return f"Press {name}" if any((place(window), x) not in self.agreed for x in self.unnamed(window, row)) else None
 
@@ -3284,6 +3298,8 @@ class TerpPilot:
                 field = sum(s["do"] != "type" for s in self.steps)   # without a box: until something else was pressed
             at, text = (window.at["window_id"], field), str(step.get("value", step.get("text")))
             had = self.filled.get(at, ("", ""))[1] if do == "type" or step.get("add") else ""
+            if do == "set" and not step.get("add") and at not in self.filled and (row or {}).get("value") and " ".join(str(row["value"]).split()) not in " ".join(text.split()):
+                self.drafts.setdefault("over", set()).add(at[0])         # what stood there was not of this job, so a draft that is saved now takes the place of somebody's text
             self.filled[at] = do, had if had.endswith(text) and not r["ok"] else had + text, (row or {}).get("label") or name or ""
             if (row or {}).get("is_password") or privacy.BOX.search(self.filled[at][2]):
                 self.covered.add(at)             # said aloud after a no, but without what is in it
@@ -4211,7 +4227,7 @@ class TerpPilot:
         self.deeds, self.deed_roles, self.touched = [], [], {}   # keep the role with each deed too: a button and a box can share a name
         self.out = ["", ""]
         self.before = bool(went and went.ran)       # some of it was done before he had to do his part
-        self.filled, self.agreed = {}, set()
+        self.filled, self.agreed, self.drafts = {}, set(), {}
         self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
@@ -4521,6 +4537,7 @@ class TerpPilot:
             view = w.describe()
             view += knobs.named(w, goal) + lies(w, view) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             pages.add(w, view)
+            self.draft_news(w)
             return view
 
         lay = [0, set()]
@@ -4918,6 +4935,10 @@ class TerpPilot:
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
             if status == "done":
                 say = (say or "") + self.twice()
+            if status not in ("stopped", "declined", "error") and self.drafts.get("at") and (lied := self.draft_news(self.window) if self.window is not None else self.drafts.get("lied")):
+                status, say = "unproven", f"I only pressed the button that says it saves a draft, but the window now says {json.dumps(lied, ensure_ascii=False)}. So it may have gone out. Please look at it."
+                self.kept = None                # and nobody offers to press it once more
+                extra.pop("proof", None)
             if status == "done" and not self.guest and (press := self.pressed) and press.unconfirmed(self.window):
                 status, say = "unproven", f"I {press.did} {press.name}, and nothing shows whether it worked."       # ten seconds up is no receipt
             if status in ("done", "answer", "unverified") and (gap := batch_gap()):
