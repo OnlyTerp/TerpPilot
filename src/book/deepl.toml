@@ -2,7 +2,10 @@ name = "DeepL"
 says = ["deepl", "deep l"]
 site = ["deepl.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+sources = [
+  "https://support.deepl.com/hc/en-us/articles/360019925219-DeepL-Translator-languages",
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+]
 note = "A translation has an address: www.deepl.com/translator#en/de/WORDS, with the language of the words first and then the one wanted."
 
 [[find]]

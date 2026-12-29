@@ -3,16 +3,24 @@ name = "darktable"
 exe = ["darktable.exe"]
 tried = false
 sources = [
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/gui/gtk.c",
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/libs/import.c",
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/libs/select.c",
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/libs/collect.c",
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/libs/image.c",
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/libs/export.c",
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/libs/tagging.c",
-  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.2.1/src/views/darkroom.c",
-  "https://raw.githubusercontent.com/darktable-org/dtdocs/master/content/overview/sidecar-files/sidecar.md",
-  "https://raw.githubusercontent.com/darktable-org/dtdocs/master/content/overview/user-interface/views.md",
+  "https://docs.darktable.org/usermanual/5.8/en/overview/user-interface/keyboard-shortcuts/",
+  "https://docs.darktable.org/usermanual/5.8/en/overview/user-interface/screen-layout/",
+  "https://docs.darktable.org/usermanual/5.8/en/lighttable/digital-asset-management/grouping/",
+  "https://docs.darktable.org/usermanual/5.8/en/lighttable/overview/",
+  "https://docs.darktable.org/usermanual/5.8/en/lighttable/undo-redo/",
+  "https://docs.darktable.org/usermanual/5.8/en/module-reference/utility-modules/shared/copy-paste/",
+  "https://docs.darktable.org/usermanual/5.8/en/module-reference/utility-modules/shared/filmstrip/",
+  "https://docs.darktable.org/usermanual/5.8/en/module-reference/utility-modules/shared/focus-peaking/",
+  "https://docs.darktable.org/usermanual/5.8/en/module-reference/utility-modules/darkroom/soft-proof/",
+  "https://docs.darktable.org/usermanual/5.8/en/module-reference/utility-modules/darkroom/color-assessment/",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/gui/gtk.c",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/libs/import.c",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/libs/select.c",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/libs/collect.c",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/libs/image.c",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/libs/tagging.c",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/dtgtk/thumbtable.c",
+  "https://raw.githubusercontent.com/darktable-org/darktable/release-5.9.0/src/views/darkroom.c",
 ]
 note = "There is no save: every edit is kept and the raw file never changes. A jpg or tiff comes from the export module in the lighttable; ctrl+e starts that export at once. L opens the lighttable (all pictures), d the darkroom (edit one). Keys differ by view."
 
@@ -76,3 +84,28 @@ say = ["toggle color assessment", "switch color assessment"]
 keys = "ctrl+b"
 told = "Toggled color assessment"
 toggle = true
+
+[[do]]
+say = ["group the selected images", "group these images"]
+keys = "ctrl+g"
+told = "Grouped the selected images"
+
+[[do]]
+say = ["ungroup the selected images", "ungroup these images"]
+keys = "ctrl+shift+g"
+told = "Ungrouped the selected images"
+
+[[do]]
+say = ["select all the images", "select all images"]
+keys = "ctrl+a"
+told = "Selected all the images"
+
+[[do]]
+say = ["undo the last change", "undo my last change"]
+keys = "ctrl+z"
+told = "Undid the last change"
+
+[[do]]
+say = ["redo the undone change", "redo my last change"]
+keys = "ctrl+y"
+told = "Redid the change"

@@ -6,5 +6,5 @@ sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.j
 
 [[find]]
 say = ["coins", "tokens", "cryptocurrencies"]
-url = "https://www.coingecko.com/en/search/bang?query={}"
+url = "https://www.coingecko.com/en/search?query={}"
 main = true

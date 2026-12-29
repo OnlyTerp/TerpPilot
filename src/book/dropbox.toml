@@ -12,7 +12,7 @@ sources = [
   "https://github.com/Broken-Assumptions/EDEFuzz/blob/41b0c34feafe4aa68852fa82bf2e25738f7968af/config/dropbox.config",
   "https://github.com/chocoford/ExcalidrawZ/blob/6323a8a3bf2069ca5d158f8ad5e5c5c257991423/ExcalidrawZTests/CloudStorageTrashWebDestinationTests.swift",
 ]
-note = "A folder has a fixed address: www.dropbox.com/home/FOLDER/SUBFOLDER, with %20 for a space. A go step there is quicker than clicking down. /events is a log of all file activity: an event there can be undone or restored. Deleted files are on /deleted_files, for 30 days or longer, depending on the plan."
+note = "A folder has a fixed address: www.dropbox.com/home/FOLDER/SUBFOLDER, with %20 for a space. A go step there is quicker than clicking down. /events is a log of all file activity: an event there can be undone or restored. Deleted files are on /deleted_files, for 30 days or longer, depending on the plan. On dropbox.com, ? shows the full keyboard shortcut menu and / searches files."
 
 [[place]]
 say = ["files", "all files", "file list"]
