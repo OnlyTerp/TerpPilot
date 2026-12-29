@@ -1,0 +1,202 @@
+<!doctype html>
+<!-- Thesis: the page is not about a thing that listens. The page listens.
+     Typeface: Atkinson Hyperlegible Next, (c) The Atkinson Hyperlegible Next Project Authors, SIL Open Font License 1.1, https://openfontlicense.org -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#F5F0E6">
+<meta name="description" content="A web page that does what you say. TerpPilot does it with your whole computer. Free and open source.">
+<link rel="canonical" href="https://onlyterp.github.io/TerpPilot/">
+<meta property="og:type" content="website"><meta property="og:url" content="https://onlyterp.github.io/TerpPilot/">
+<meta property="og:title" content="Say something."><meta property="og:description" content="This web page does what you say. TerpPilot does that with your whole computer. Free and open source.">
+<meta property="og:image" content="https://onlyterp.github.io/TerpPilot/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<title>Say something. TerpPilot</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23F5F0E6'/%3E%3Crect x='13' y='5' width='6' height='22' fill='%232F55B8'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: Say; src: url(data:font/woff2;base64,@@FONT@@) format("woff2"); font-weight: 200 800; font-display: block; }
+:root { --bg: #F5F0E6; --ink: #24231F; --you: #2F55B8; --edge: clamp(22px, 4.2vw, 84px); --mine: 80px; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); overflow-x: clip; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 500 18px/1.45 Say, "Atkinson Hyperlegible", Verdana, sans-serif; overflow-x: clip; transition: background-color .16s, color .16s; }
+a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1.5px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 3px solid var(--you); outline-offset: 4px; }
+.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#stage { position: relative; min-height: 100vh; min-height: 100svh; padding: clamp(18px, 2.6vw, 40px) var(--edge) clamp(20px, 2.6vw, 44px); display: flex; flex-direction: column; transition: transform .75s cubic-bezier(.3, 1.25, .5, 1); overflow: clip; }
+#ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+#mark { align-self: flex-start; font-weight: 800; font-size: clamp(20px, 1.4vw, 28px); letter-spacing: -.01em; }
+#talk { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 28px 0 34px; min-width: 0; }
+
+#said { margin: 0 0 14px; max-width: 100%; }
+#saidtext { color: var(--you); font-weight: 600; font-size: clamp(20px, 2.1vw, 34px); line-height: 1.25; overflow-wrap: anywhere; max-height: 3.8em; overflow: hidden; min-height: 32px; }
+#saidtext:hover { text-decoration: underline; text-underline-offset: .18em; }
+#big { margin: 0; font-weight: 700; line-height: 1.04; letter-spacing: -.03em; max-width: 100%; white-space: pre-wrap; font-size: min(13.7vw, 25vh); text-wrap: balance; }
+#big.num { font-variant-numeric: tabular-nums; }
+.word { white-space: nowrap; display: inline-block; } .ch { display: inline-block; }
+#more { margin: .7em 0 0; font-size: max(12px, calc(clamp(18px, 1.75vw, 27px) * var(--z, 1))); line-height: 1.36; max-width: 36em; font-weight: 500; }
+#more.list { max-width: 48em; line-height: 1.9; }
+#more button { font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: .2em; margin-right: .7em; white-space: nowrap; min-height: 34px; }
+
+#form { position: relative; width: 100%; margin: .06em 0 0; font-size: var(--mine); }
+.begun #form { margin-top: clamp(18px, 2.4vh, 34px); }
+#mirror, #you { font: 600 1em/1.08 Say, Verdana, sans-serif; letter-spacing: -.035em; white-space: pre-wrap; overflow-wrap: break-word; }
+#mirror { position: relative; color: var(--you); min-height: 1.02em; width: 100%; font-size: var(--mine); }
+#mirror i { position: relative; }
+#mirror i::after { content: ""; position: absolute; left: .03em; top: .12em; width: .05em; height: .9em; background: var(--you); animation: blink 1.1s steps(1) infinite; }
+.writing #mirror i::after { animation: none; }
+@keyframes blink { 55% { opacity: 0; } }
+#you { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; margin: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: none; color: transparent; caret-color: transparent; border-radius: 0; font-size: max(16px, 1em); }
+#you::selection { background: color-mix(in srgb, var(--you) 28%, transparent); }
+#go { margin-top: 12px; background: var(--you); color: var(--bg); font-size: 20px; font-weight: 700; padding: 9px 20px 10px; min-height: 48px; }
+#go kbd { font: inherit; font-weight: 500; }
+#echo { display: none; }
+
+#chips { display: flex; flex-wrap: wrap; gap: 6px 34px; margin-top: clamp(18px, 3vh, 36px); font-size: max(12px, calc(clamp(19px, 1.7vw, 26px) * var(--z, 1))); font-weight: 600; min-height: 48px; }
+#chips button { min-height: 46px; padding: 5px 0; border-bottom: 2.5px solid transparent; }
+#chips button { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .28em; } #chips .half { text-decoration: none; }
+#chips button:hover, #more button:hover { color: var(--you); }
+#chips button:active { transform: translateY(2px); }
+.blank { display: inline-block; width: 2.6em; border-bottom: 2px solid; margin-left: .1em; transform: translateY(.2em); }
+#chips .yes { background: var(--ink); color: var(--bg); padding: 5px 22px; text-decoration: none; }
+#chips .yes:hover { background: var(--you); color: var(--bg); }
+
+.hear { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 14px; font-size: clamp(15px, 1vw, 20px); line-height: 1.35; }
+#mic { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; font-size: 18px; font-weight: 700; }
+#mic svg { width: 20px; height: 24px; flex: none; }
+#mic:hover { color: var(--you); }
+#mic[aria-pressed=true] { background: var(--you); color: var(--bg); padding: 0 16px; }
+#hush { max-width: 30em; margin: 0; }
+
+#paper { background: #FFFFFF; color: #24231F; padding: 22px 26px 30px; transform: rotate(1.5deg); z-index: 4; font-size: clamp(21px, 2.5vw, 42px); line-height: 1.24; font-weight: 600; }
+#paper p { margin: 0; } #to { font-weight: 700; font-size: .6em; border-bottom: 1.5px solid #24231F; padding-bottom: 9px; margin-bottom: 14px !important; }
+#body { white-space: pre-wrap; min-height: 4em; overflow-wrap: anywhere; }
+@media (min-width: 900px) { #paper { position: absolute; right: calc(var(--edge) + 1vw); top: 17vh; width: 34vw; max-width: 620px; padding: 30px 36px 44px; } .sheet #more, .sheet #said { max-width: 45vw; } }
+@media (max-width: 899px) { #paper { width: 100%; margin: 4px 0 20px; } }
+
+#said, #more, #form, #chips, .hear, #foot { position: relative; z-index: 4; }
+.tag { position: absolute; z-index: 5; background: var(--ink); color: var(--bg); font: 800 16px/24px Say, sans-serif; min-width: 24px; text-align: center; padding: 0 5px; pointer-events: none; }
+
+#foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 30px; align-items: center; transform-origin: 0 100%; }
+.pitch { grid-column: 1 / -1; margin: 0 0 4px; font-size: clamp(18px, 1.5vw, 23px); font-weight: 700; line-height: 1.3; }
+.get { display: inline-block; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 21px; line-height: 1.2; text-decoration: none; padding: 16px 26px 17px; text-align: center; }
+.get:hover { background: var(--you); }
+.get:active { transform: translateY(2px); }
+.facts { margin: 0; font-size: clamp(15px, 1vw, 20px); line-height: 1.42; max-width: 62em; }
+.facts a { white-space: nowrap; }
+.sent { font-weight: 700; }
+.ending #foot .get { font-size: clamp(24px, 2.7vw, 42px); padding: .8em 1.15em .84em; margin: 10px 14px 14px 0; }
+.ending .hear, .ending #chips, .ending .pitch { display: none; }
+.ending #said { visibility: hidden; height: 0; margin: 0; }
+.ending #foot { padding-top: 6px; }
+.loud .hear { display: none; }
+.bare #mark, .bare .hear { visibility: hidden; }
+
+.next { padding: clamp(80px, 13vh, 170px) var(--edge); }
+.next h2 { font-weight: 800; font-size: clamp(46px, 8.4vw, 168px); line-height: .98; letter-spacing: -.035em; margin: 0 0 .55em; max-width: 11em; text-wrap: balance; }
+.pairs { margin: 0; font-size: clamp(25px, 3.3vw, 62px); line-height: 1.14; letter-spacing: -.02em; font-weight: 700; }
+.pairs dt { color: var(--you); } .pairs dd { margin: .1em 0 1em; }
+.next p { max-width: 38em; font-size: clamp(18px, 1.5vw, 23px); margin: 0 0 1.1em; }
+.next p .get { margin: 14px 0 8px; }
+.tiny { font-size: 15px !important; }
+.plain { padding-bottom: 210px; } .plain h2 { font-size: clamp(38px, 5.4vw, 100px); }
+
+/* Down the page, the same line of yours comes along. */
+.away #stage { transform: none !important; overflow: visible; }
+.away #form { position: fixed; z-index: 9; left: 0; right: 0; bottom: 0; width: auto; margin: 0; background: var(--ink); --mine: 30px !important; padding: 14px var(--edge) 18px; font-size: 30px; }
+.away #mirror { font-size: 30px; color: var(--bg); } .away #mirror i::after { background: var(--bg); }
+.away #you { left: var(--edge); right: var(--edge); width: auto; top: auto; bottom: 18px; height: 50px; }
+.away #echo { display: block; color: var(--bg); font: 500 16px/1.35 Say, sans-serif; margin: 0 0 6px; } .away #echo b { font-weight: 700; }
+.away #go { position: absolute; right: var(--edge); bottom: 14px; margin: 0; background: var(--bg); color: var(--ink); }
+
+@media (max-width: 699px) {
+  #stage { padding-top: 16px; }
+  #talk { justify-content: flex-start; padding: 7vh 0 22px; }
+  .begun #talk { padding-top: 3.4vh; }
+  #chips { gap: 0 26px; margin-top: 14px; }
+  .hear { font-size: 14px; margin-top: 8px; gap: 0 14px; }
+  #foot { grid-template-columns: 1fr; }
+  .get { display: block; width: 100%; } .facts { font-size: 14px; }
+  .ending #foot .get { margin: 24px auto 30px; width: calc(100% - 44px); }
+}
+@media (max-height: 760px) and (min-width: 700px) { #talk { padding: 14px 0 18px; } }
+
+/* Calm: one thing on the left, what it draws on the right, nothing on top of each other. */
+#room { position: absolute; right: var(--edge); top: 11vh; width: 44vw; height: 72vh; pointer-events: none; }
+.small { color: color-mix(in srgb, var(--ink) 72%, var(--bg)); }
+#chips { gap: 12px; } #chips button { text-decoration: none; border: 1.5px solid color-mix(in srgb, var(--ink) 24%, transparent); border-radius: 99px; padding: 8px 20px; font-size: clamp(17px, 1.25vw, 21px); font-weight: 500; }
+#chips button:hover { border-color: currentColor; } #chips .yes { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+.get, #go, #mic[aria-pressed=true] { border-radius: 99px; } #paper { border-radius: 16px; transform: none; box-shadow: 0 1px 0 #24231f26; }
+#mic { font-weight: 500; font-size: 17px; } .hear { margin-top: 20px; } #hush { font-size: 15px; }
+#hush, .facts { color: color-mix(in srgb, var(--ink) 72%, var(--bg)); }
+.pitch { font-weight: 500; font-size: clamp(18px, 1.35vw, 23px); margin-bottom: 12px; }
+.next h2 { font-weight: 700; font-size: clamp(42px, 6.4vw, 120px); } .pairs { font-size: clamp(23px, 2.4vw, 44px); font-weight: 600; }
+@media (min-width: 900px) { .drawn #talk, .sheet #talk { width: 45vw; } .drawn .pitch { max-width: 45vw; } .drawn.sheet #ink { opacity: .16; } }
+@media (max-width: 899px) { #room { display: none; position: static; width: 100%; height: 38svh; margin: 26px 0 18px; } .drawn #room { display: block; order: 1; } #foot { order: 2; } .drawn .hear, .drawn .pitch, .drawn .facts { display: none; } .drawn #talk { flex: 0 1 auto; padding-bottom: 6px; } }
+@media (prefers-reduced-motion: reduce) { #stage, body { transition: none; } #mirror i::after { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+<section id="stage" aria-label="Say something to this page">
+  <span id="mark">TerpPilot</span>
+  <div id="talk">
+    <p id="said" hidden><button type="button" id="saidtext" title="Say it again, or change it"></button></p>
+    <div id="paper" hidden><p id="to"></p><p id="body"></p></div>
+    <h1 id="big">Say something.</h1>
+    <p id="more" hidden></p>
+    <form id="form" autocomplete="off">
+      <div id="echo" aria-hidden="true"><b id="echobig"></b> <span id="echomore"></span></div>
+      <label class="quiet" for="you">Say something to this page, then press Enter</label>
+      <div style="position:relative"><div id="mirror" aria-hidden="true"><i></i></div><textarea id="you" rows="1" maxlength="400" spellcheck="false" autocapitalize="sentences" enterkeyhint="go"></textarea></div>
+      <button id="go" hidden>Say it</button>
+    </form>
+    <div id="chips" role="group" aria-label="Things you could say"></div>
+    <div class="hear">
+      <button type="button" id="mic" aria-pressed="false" aria-describedby="hush"><svg viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="6" y="1.5" width="8" height="12.5" rx="4"/><path d="M2 11c0 4.6 3.4 7.6 8 7.6s8-3 8-7.6M10 18.6V23"/></svg><span id="miclabel">Use my voice</span></button>
+      <p id="hush">Your browser may send the sound to its maker, such as Google.</p>
+    </div>
+  </div>
+  <div id="foot">
+    <p class="pitch">I’m a web page that does what you say. TerpPilot does that with your whole computer.</p>
+    <a class="get" id="get" href="https://github.com/OnlyTerp/TerpPilot">Get TerpPilot</a>
+    <p class="facts"><span class="sent" role="status" hidden></span> Free and open source. <a href="#needed">What it needs</a></p>
+  </div>
+  <div id="room" aria-hidden="true"></div>
+  <canvas id="ink" role="img" aria-label="Nothing drawn yet"></canvas>
+</section>
+
+<section class="next" id="real">
+  <h2>Now say it to your computer.</h2>
+  <dl class="pairs">
+    <dt>“Open YouTube.”</dt><dd>It opens.</dd>
+    <dt>“Add an order for Ada, two brass gears.”</dt><dd>It fills in the form and saves it.</dd>
+    <dt>“Circle the subscribe button.”</dt><dd>It draws on your screen.</dd>
+    <dt>“Ask Hermes to draft a test plan.”</dt><dd>It hands the work to your agent.</dd>
+    <dt>“Delete the standing mat order.”</dt><dd>It stops, and asks you first.</dd>
+  </dl>
+  <p class="tiny">From its guide and its test runs. The two orders were made in practice windows.</p>
+</section>
+
+<section class="next plain">
+  <h2>The honest part.</h2>
+  <p id="needed"><span id="needs">Windows, Mac, and Linux as a preview.</span> Longer jobs need a Claude or ChatGPT plan, an API key or your own model. Only <a href="https://github.com/OnlyTerp/TerpPilot">github.com/OnlyTerp/TerpPilot</a> is official. It asks before it sends or buys. <span id="also">Also for <a data-sys="win" href="https://github.com/OnlyTerp/TerpPilot/releases/latest">Windows</a> <a data-sys="mac" href="https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.2.0">Mac</a> <a data-sys="linux" href="https://github.com/OnlyTerp/TerpPilot/blob/main/linux/README.md">Linux</a></span></p>
+  <p>It’s early. It has been measured mostly on practice pages, and it makes mistakes. It decides what to ask about by the words on a button, so stay close when it matters.</p>
+  <p>Short commands need no AI. For longer jobs you choose the brain, and your words and what’s in the window go to that service. Or run the model and the voice on your own computer. A good one needs a strong graphics card.</p>
+  <p>Windows 11 is what it’s tested on. On a Mac you need Apple silicon and macOS 26 or later. On Linux it’s a preview.</p>
+  <p>We only ship .zip and .dmg files, and only from <a href="https://github.com/OnlyTerp/TerpPilot">github.com/OnlyTerp/TerpPilot</a>. If somebody offers you TerpPilot as a .7z or .exe, it isn’t ours.</p>
+  <p><a class="get" href="https://github.com/OnlyTerp/TerpPilot">Get TerpPilot</a><br><span class="sent" role="status" hidden></span></p>
+  <p class="tiny">Apache 2.0. An independent project, not affiliated with OpenAI, Anthropic, Microsoft, Apple or Google.</p>
+</section>
+</main>
+<div id="live" class="quiet" aria-live="polite"></div>
+<noscript><p style="padding:24px">This page listens with JavaScript, and yours is off. TerpPilot is here: <a href="https://github.com/OnlyTerp/TerpPilot">github.com/OnlyTerp/TerpPilot</a></p></noscript>
+<script>
+"use strict";
+@@DRAWINGS@@
+@@APP@@
+</script>
+</body>
+</html>
