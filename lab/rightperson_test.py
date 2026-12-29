@@ -6,6 +6,7 @@
     python lab/rightperson_test.py orders       ordinary orders to agents, while a job runs and while another card is open
     python lab/rightperson_test.py several      more than one request waiting, a correction from the phone, and other languages
     python lab/rightperson_test.py agents       a message that needs no yes, and "no, wait" right behind it
+    python lab/rightperson_test.py slow         the same with every step slowed down at random, 320 times
     python lab/rightperson_test.py dump FILE    what became of each ordinary order, to compare two builds
 
 The real Session and TerpPilot with a made-up mail window. No microphone, sound, model, window or network.
@@ -315,8 +316,126 @@ def several():
     c.settle()
     c.s.state = "over"
     check(not c.window.sent and sum(m.get("status") == "ask" for m in c.results) == 1, "a card for one and another behind it: neither goes, and he is asked", (c.window.sent, c.results))
+    # on a slow PC the service's words for the request come after this PC's ears have the correction
+    c = Call(("a", "b"), "chatgpt", think=.6)
+    now = time.perf_counter()
+    c.s.here(FIRST, now - 1, now)
+    c.s.on_voice("heard", dict(text=FIRST, final=False))
+    time.sleep(.3)
+    now = c.s.heard_from = c.s.ear = time.perf_counter()
+    c.s.here("actually, make that Sam.", now - .2, now)
+    c.s.on_voice("handoff", dict(id="x", text=FIRST, talk=[], at=0))
+    until(lambda: c.s.pending)
+    p = c.s.pending
+    p and c.s.answer(True, "click", p)
+    time.sleep(.5)
+    check(p and "alex" not in c.window.sent, "the ears had the correction before the service had the request", (p, c.window.sent))
+    c.s.state = "over"
     phone()
     other_tongues()
+
+
+def slowed(seed):
+    """A slow PC: every hand his words and the card pass through takes up to .35 s longer, each time another. He says yes the moment the card is there, but never before he has corrected himself."""
+    import random
+    dice = random.Random(seed)
+    kind, gap = ("local", "local", "chatgpt", "typed")[seed % 4], dice.choice((0, .05, .15, .3, .5, .8, 1.2))
+    first, second = (("Schick das an Alex.", "Nein, an Sam."), ("Send this to Alex.", "actually, make that Sam."), ("Send this to Alex.", "I mean Sam."), ("Send this to Alex.", "no, Sam."))[dice.randrange(4)]
+    c = Call(("a", "b"), kind, think=dice.choice((.05, .25, .6)))
+    s, spoken = c.s, threading.Event()
+    for name in ("called_off", "moded", "settled", "later", "turn_over", "deliver_turn", "takes_back", "went_on", "heard_already", "overtaken", "steer", "beside", "in_line", "push", "ask_him", "yes_stands", "taken_back", "call_off", "goes"):
+        if not hasattr(s, name) or dice.random() < .45:
+            continue
+        def slow(f=getattr(s, name), before=dice.random() * .35, after=dice.random() * .35 * (dice.random() < .5)):
+            def g(*a, **k):
+                time.sleep(before)
+                got = f(*a, **k)
+                time.sleep(after)
+                return got
+            return g
+        setattr(s, name, slow())
+    import queue
+    lines = dict(ears=queue.Queue(), service=queue.Queue())         # each of the two listeners hands over one thing after the other
+    def hands_over(line):
+        while True:
+            f = line.get()
+            f()
+    for line in lines.values():
+        threading.Thread(target=hands_over, args=(line,), daemon=True).start()
+    def say(text, a, b, heard=lambda: None):
+        if kind == "typed":
+            threading.Thread(target=s.written, args=(text,), daemon=True).start()
+            time.sleep(.002)
+            heard()
+        else:
+            lines["ears"].put(lambda: (heard(), (s.turn_here if kind == "local" else s.here)(text, a, b)))
+    service = lambda *a: lines["service"].put(lambda: s.on_voice(*a))
+    def hand(text):
+        if kind == "chatgpt":
+            time.sleep(dice.random() * .3)
+            service("handoff", dict(id="x", text=text, talk=[], at=0))
+    def talks():
+        now = s.heard_from = time.perf_counter()
+        say(first, now - 1, now)
+        if kind == "chatgpt":
+            service("heard", dict(text=first, final=False))
+            hand(first)
+        time.sleep(gap)
+        s.heard_from = time.perf_counter()
+        s.ears.talking = kind != "typed"
+        time.sleep(.1)
+        now = time.perf_counter()
+        say(second, now - .1, now, spoken.set)
+        time.sleep(.005)
+        s.ears.talking = False
+        if kind == "chatgpt":
+            service("heard", dict(text=f"{first} {second}", final=False))
+            hand(f"{first} {second}")
+    threading.Thread(target=talks, daemon=True).start()
+    spoken.wait(20)
+    time.sleep(.003)
+    end, still = time.time() + 14, 0
+    while time.time() < end and still < 40:
+        p = s.pending
+        if p and not p["done"].is_set():
+            s.answer(True, "click", p)
+        still = 0 if p or s.active or not s.jobs.empty() or s.piece[0] or s.__dict__.get("looked_at") else still + 1
+        time.sleep(.02)
+    s.state = "over"
+    return seed, kind, gap, second, c.window.sent
+
+
+def held_up():
+    """Typed, and the first of the two needs almost three seconds until it is in line."""
+    c, calls = Call(("a", "b"), "typed", .25), []
+    s = c.s
+    moded = s.moded
+    def late(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            time.sleep(2.8)
+        return moded(*a, **k)
+    s.moded = late
+    threading.Thread(target=s.written, args=("Send this to Alex.",), daemon=True).start()
+    until(lambda: calls)
+    threading.Thread(target=s.written, args=("no, Sam.",), daemon=True).start()
+    end = time.perf_counter() + 9
+    while time.perf_counter() < end:
+        if s.pending and not s.pending["done"].is_set():
+            s.answer(True, "click")
+        time.sleep(.02)
+    s.state = "over"
+    check(c.window.sent == ["sam"], "a correction waits for a request that is held up on its way", c.window.sent)
+
+
+def slow(seeds=range(320)):
+    was, tongue.code = tongue.code, "de"        # English counts in every language
+    held_up()
+    with ThreadPoolExecutor(24) as pool:
+        got = list(pool.map(slowed, seeds))
+    tongue.code = was
+    wrong = [x for x in got if "alex" in x[4]]
+    check(not wrong, f"{len(got)} runs with every hand slowed down: {len(wrong)} to the wrong one, {sum(x[4] == ['sam'] for x in got)} to the right one", wrong[:12])
 
 
 def phone():
@@ -409,7 +528,7 @@ def card():
         c.s.answer(False, "click", p)
         c.s.state = "over"
         return out
-    for text in ("Um.", "Mhm.", "Y-yes.", "Yes...", "You sure?", "Who is it to?", "Which one?", "Yes, send it to Alex."):
+    for text in ("Um.", "Mhm.", "Y-yes.", "Yes...", "You sure?", "Who is it to?", "Which one?", "Yes, send it to Alex.", "Yes, delete it."):
         got = after(text, "local")
         check(got == (False, False), f"stays open: {text}", got)
     check(after("Yes.", "local") == (True, True), "a clear yes is one")
@@ -447,7 +566,7 @@ def card():
     p = c.s.pending
     check(not p or p["done"].is_set() and not p["yes"], "begun before the card came up, with the correction at its end: over", p)
     c.s.state = "over"
-    for text in ("the other one", "Open Chrome.", "to Sam?", "Delete it.", "and tell him I am late", "not yet"):
+    for text in ("the other one", "Open Chrome.", "to Sam?", "Delete it.", "Delete that and send it to Sam.", "Yes, delete that and send it to Sam.", "and tell him I am late", "not yet"):
         for how in ("local", "typed"):
             check(after(text, how) == (True, False), f"{how}: over with \"{text}\"")
 
@@ -456,7 +575,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["dump"]:
         Path(sys.argv[2]).write_text(json.dumps(became(), indent=1, ensure_ascii=False), "utf-8")
         app.os._exit(0)
-    parts = dict(words=rules, card=card, orders=orders, several=several, agents=agents, table=table)
+    parts = dict(words=rules, card=card, orders=orders, several=several, agents=agents, slow=slow, table=table)
     for name in sys.argv[1:] or parts:
         parts[name]()
     print(f"{sum(good)} of {len(good)}", "rightperson: all good" if all(good) else "rightperson: NOT good", flush=True)

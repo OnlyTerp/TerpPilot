@@ -22,6 +22,7 @@ async function trial(test) {
 	const slow = ["long turn", "no event", "renamed", "raw", "pending disconnect"].includes(test);
 	const frame = "[From TerpPilot, on their behalf; ref=" + "c".repeat(32) + "]\ntest";
 	let time = 123000, serial = 0, poll, settle;
+	let aborts = 0;
 	let id = "session", title = "Login", file = "/log/one", idle = slow;
 	const ticket = "/terppilot/session.71.ticket";
 	const card = "/terppilot/session.71.json";
@@ -47,6 +48,7 @@ async function trial(test) {
 		renameSync(a, b) { files.set(b, read(a)); remove(a); },
 	});
 	const ctx = {
+		abort() { aborts++; },
 		cwd: "/work", model: test === "signed in" ? { id: "m" } : undefined,
 		modelRegistry: ["signed out", "signed in"].includes(test) ? { getAvailable: () => [] } : undefined, isIdle: () => idle, agent: { kind: "main" }, mode: "tui",
 		setInterval(fn) {
@@ -88,6 +90,21 @@ async function trial(test) {
 		},
 	});
 	hooks.session_start({}, ctx);
+	if (test === "terminal clears question") {
+		hooks.agent_start({}, ctx);
+		hooks.tool_call({ toolName: "ask", toolCallId: "q" }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "waiting");
+		hooks.agent_end({ willContinue: false }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "idle");
+		hooks.agent_start({}, ctx);
+		assert.equal(JSON.parse(read(card)).state, "working");
+		hooks.tool_approval_requested({ approvalId: "a" }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "waiting");
+		hooks.tool_approval_resolved({ approvalId: "a" }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "working");
+		console.log("ok", test);
+		return;
+	}
 	const row = JSON.parse(read(card));
 	const { pid, began, connection, target, changed } = row;
 	assert.equal(row.noModel, test === "signed out", test);
@@ -98,6 +115,26 @@ async function trial(test) {
 		now: ["steer", "idle", "resumed"].includes(test),
 		title: ["name", "switch", "disconnect", "withdraw", "restart in rename"].includes(test) ? "New  \ntitle" : "",
 	};
+	if (test.startsWith("abort ")) {
+		const user = (content, attribution) => hooks.message_start({ message: { role: "user", content, attribution } }, ctx);
+		user(frame, "agent");
+		const live = JSON.parse(read(card));
+		const abort = { ...message, text: "", abort: "c".repeat(32), changed: live.changed };
+		if (test === "abort replacement") user("manual", undefined);
+		if (test === "abort queued") abort.abort = "d".repeat(32);
+		if (test === "abort later turn") { hooks.agent_end({}, ctx); hooks.agent_start({}, ctx); }
+		if (test === "abort approval") hooks.tool_approval_requested({ approvalId: "other" }, ctx);
+		if (test === "abort unsupported") delete ctx.abort;
+		if (test === "abort stale") abort.changed--;
+		files.set(ticket + ".msg", JSON.stringify(abort));
+		await poll();
+		await poll();
+		assert.equal(aborts, Number(test === "abort active"), test);
+		assert.equal(files.has(ticket + ".yes"), test === "abort active", test);
+		assert.deepEqual(sent, [], test);
+		console.log("ok", test);
+		return;
+	}
 	if (slow && test !== "raw") message.text = frame;
 	files.set(ticket + ".msg", JSON.stringify(message));
 	if (test === "resumed") { hooks.agent_end({}, ctx); hooks.agent_start({}, ctx); }
@@ -231,5 +268,6 @@ async function trial(test) {
 	for (const test of ["long turn", "no event", "renamed", "raw", "usual", "steer", "name", "title", "file", "cwd", "switch", "idle", "disconnect",
 		"withdraw", "reconnect", "error", "resumed", "expired", "late expiry", "late stop", "stop", "new target", "shutdown",
 		"old callback", "pending disconnect", "transient read", "busy card", "restart in rename", "replaced during poll", "missing card"]) await trial(test);
-	for (const test of ["signed out", "signed in"]) await trial(test);
+	for (const test of ["signed out", "signed in", "terminal clears question"]) await trial(test);
+	for (const what of ["active", "replacement", "queued", "later turn", "approval", "unsupported", "stale"]) await trial("abort " + what);
 })().catch(error => { console.error(error); process.exitCode = 1; });
