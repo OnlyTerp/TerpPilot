@@ -1047,6 +1047,90 @@ def is_complaint(text):
     return any(complains(unquoted(p)) for p in CLAUSE.split(HESITATES.sub(" ", text)))
 
 
+# A side question may leave an outgoing card open only when every word belongs
+# to a read-only domain. Unknown names, applications, days and mixed orders fail
+# closed. These are grammar/vocabulary, not examples of accepted sentences.
+_SIDE_FRONT = re.compile(
+    r"^(?:(?:hey|oh|actually|and|but|unrelated|meanwhile|by the way|before i forget|side note|different thing|one more thing|"
+    r"(?:one )?quick (?:question|one|thing)(?: while (?:that runs|you work))?|"
+    r"kurze frage nebenbei|nebenbei|weiter so|aber|pregunta rapida mientras tanto|por cierto|sigue|pero|va bien|"
+    r"petite question au passage|au fait|continue|mais|ca avance|pergunta rapida enquanto isso|alias|continua|mas|ta indo|enquanto isso roda|"
+    r"domanda veloce intanto|comunque|ma|sta andando)\b[\s,:—–-]*)+")
+_SIDE_KEEP = re.compile(
+    r"(?:while (?:the )?[\w ]+ (?:keeps going|finishes)|while that's going|"
+    r"(?:the )?[\w ]+ can keep running|keep going(?: on the job)?|don't stop(?: the [\w ]+)?|"
+    r"don't lose the [\w ]+|keep the [\w ]+ going|let the [\w ]+ finish|lauft weiter)")
+_SIDE_ASK = re.compile(
+    r"^(?:what(?:'s)?|how (?:much|many|far|long)|is it going to rain|convert|spell|"
+    r"wie (?:viel|viele|weit|lange|spat)|was|cuant[oa]s?|que (?:hora|tiempo|tal|tengo)|"
+    r"combien|ca fait combien|quel(?:le)? (?:temps|heure)|depuis combien|ou en est|il reste combien|"
+    r"quant[oa]s?|como esta|que horas|ha quanto|che (?:tempo|ore)|cosa ho|come sta andando)\b")
+_SIDE_WORDS = set("""
+what what's is are does did the a an of in on at to from by for it my we i you have has had been be
+how much many far along longer long until left free talking used plan memory progress step job
+time current date weather rain sunset going say yes today calendar days day months month year leap
+next square root power half percent off divided times plus minus squared cups litre ounces grams
+miles km pounds kg seconds minutes hours hour minutes light speed tallest mountain players soccer team
+sides hexagon necessary accommodate capital population marathon talking download render export test run
+research form fill email draft spreadsheet sort backup clip talking mean convert spell
+wie viel viele weit lange spat ist sind das der die den dem im in es was bis von auf meinem
+speicher frei kalender steht unzen ein pfund hat wir schon reden braucht sicherung sortieren testlauf
+recherche noch weiter prozent mal wetter
+cuanto cuanta cuantos cuantas es por ciento de que tiempo hace en hora memoria libre hay grados son
+tengo calendario onzas tiene una libra llevamos hablando tal va la el descarga exportacion falta
+para copia ordenado pruebas investigacion cuanto cuanto
+combien font pour cent ca fait quel temps il a quelle heure est de memoire libre reste en fois
+d'onces dans une livre depuis on parle ou le telechargement rendu sauvegarde tri jours avant miles kilometres
+quanto quantos quanta quantas e o os tempo no que horas sao memoria esta livre oncas tem uma vezes
+ha estamos falando falta para testes pesquisa cento milhas quilometros
+quanto quanti quanta quante fa per cento di che tempo a ore sono memoria libera cosa ho
+calendario once in una libbra come sta andando il l'esportazione upload manca ordinamento test
+fahrenheit celsius
+""".split())
+_SIDE_PLACES = None
+
+
+def side_query(text):
+    """A whole read-only aside, never an answer or a possible replacement value."""
+    global _SIDE_PLACES
+    if len(text) > 500:
+        return False
+    if _SIDE_PLACES is None:
+        import winreg
+        _SIDE_PLACES = set()
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones") as zones:
+            for n in range(winreg.QueryInfoKey(zones)[0]):
+                with winreg.OpenKey(zones, winreg.EnumKey(zones, n)) as zone:
+                    display = winreg.QueryValueEx(zone, "Display")[0]
+                    _SIDE_PLACES.update(stop_text(city.strip()) for city in re.sub(r"^\([^)]*\)\s*", "", display).split(","))
+    line = "".join(c for c in unicodedata.normalize("NFD", text.casefold().replace("’", "'")) if unicodedata.category(c) != "Mn").strip(" .?!¡¿")
+    # Only explicit keep-working clauses can be discarded; arbitrary text before
+    # or after a question must still be understood, or the card is retired.
+    parts = re.split(r"\s*[—–:;?!]\s*|(?<!\d)\.(?!\d)\s*|,\s*(?:and )?", line)
+    questions = []
+    for part in parts:
+        part = _SIDE_FRONT.sub("", part.strip(" ¡¿")).strip()
+        part = re.sub(r"^(?:and|but) ", "", part)
+        if not part:
+            continue
+        if _SIDE_KEEP.fullmatch(part):
+            if any(t not in _SIDE_WORDS and t not in {"while", "that's", "keeps", "finishes", "can", "keep", "running", "don't", "stop", "lose", "let", "finish", "lauft", "weiter"} for t in re.findall(r"[\w']+", part)):
+                return False
+            continue
+        if not _SIDE_ASK.match(part):
+            return False
+        questions.append(part)
+    if len(questions) != 1:
+        return False
+    question = questions[0]
+    # A location is admitted only in an explicit geography/time/weather slot,
+    # not as a free-standing name that might be a recipient.
+    question = re.sub(r"\b(?:in|en|a|no) ([\w ]+)$",
+                      lambda m: "" if m[1] in _SIDE_PLACES else m[0], question)
+    tokens = re.findall(r"[\w']+|[^\w\s?.!,¿¡]", question)
+    return bool(tokens) and all(t in _SIDE_WORDS or t.isdecimal() for t in tokens)
+
+
 REMARK = re.compile(r"\balready\b|^(?:there's|there is|there are|it's|it is|because|cause|cuz|since)\b")
 QUESTION = re.compile(r"^(?:what|who|how|why|where|when|which|is|are|do|does|did|can|could|will|would|should|tell|read)\b")
 # "It's not playing", "it's too loud", "it's the blue one": he says what is still wrong with it, and waits for it to be put right.

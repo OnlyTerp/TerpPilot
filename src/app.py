@@ -3674,9 +3674,18 @@ class Session:
         to = (p.get("card") or {}).get("to") or p.get("item") or ""
         plain = re.sub(rf"(?i)\s+(?:to|for) {re.escape(to)}(?!\w)", "", text) if to else text        # "yes, send it to Alex"
         plain = re.sub(r"[^\w\s'\u2019-]", " ", plain)       # "yes?", "yes..."
+        amount = re.search(r"[$€£]\s*\d|\b\d+(?:[.,]\d+)?\s*(?:dollars?|euros?|pounds?)\b", p.get("what") or "")
+        if words.side_query(text) and not (amount and re.search(r"\d", text)) and not dictate.replaced(self.active or p.get("what") or "", text):
+            # Neither listener may carry a yes across a different question.
+            # The ordinary freshness check still requires this card to be asked
+            # again after eight seconds; the aside does not refresh its lease.
+            p.pop("service_yes", None)
+            p.pop("captured_yes", None)
+            return True
         return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
                     or self.verdict(p, plain) or self.verdict(p, words.steadied(plain)) or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
-                    or door.ask(self.host, "narrate", "again", text) or self.side_question(text, preview=True))
+                    or words.named_stop(text) and self.verdict(p, text) is None
+                    or door.ask(self.host, "narrate", "again", text))
 
     def overtaken(self, p, text, began=None, since=None):
         """He says something else while a message, a post or a payment waits for his yes. It may be about that, "I mean Sam", and a later yes would still send the old one. So the card is over, as with a no.

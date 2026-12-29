@@ -54,6 +54,43 @@ class SideQuestions(unittest.TestCase):
                 self.invariant(s, before)
                 self.assertEqual(len(s.told), 1, (pending, text, s.told))
 
+    def test_read_only_aside_preserves_send_but_retires_old_yes(self):
+        import words
+        for text in ("What time is it in Tokyo?", "How far are you?", "What's 12 times 12?",
+                     "By the way, how much memory is free?", "Wie viel ist 12 mal 12?",
+                     "¿Cuánto es 12 por 12?", "Combien font 12 fois 12 ?",
+                     "Quanto é 12 vezes 12?", "Quanto fa 12 per 12?"):
+            with self.subTest(text=text):
+                s = self.session(True)
+                p = s.pending
+                p.update(what="Send this to Alex", service_yes=(1, None, "voice"), captured_yes=True)
+                self.assertTrue(s.no_news(p, text))
+                self.assertNotIn("service_yes", p)
+                self.assertNotIn("captured_yes", p)
+                self.assertFalse(p["done"].is_set())
+                self.assertFalse(p["yes"])
+                # Removing the exception reproduces the consumer-visible loss
+                # of the card; this is not an assertion about source wiring.
+                with patch.object(words, "side_query", return_value=False):
+                    if "Tokyo" in text:
+                        self.assertTrue(s.overtaken(p, text))
+                        self.assertTrue(p["done"].is_set())
+                        self.assertFalse(p["yes"])
+
+    def test_possible_replacements_and_mixed_questions_close_send(self):
+        for text in ("What about Sam?", "What time is it, actually make that Sam",
+                     "What time is it? Send it to Sam.", "Thursday?", "60?",
+                     "What time is it in Teams?", "How many days until Thursday?",
+                     "What is $60 plus $10?", "What time is it, and open Chrome.",
+                     "What's 12 times 12? Yes.", "How far is Sam?"):
+            with self.subTest(text=text):
+                s = self.session(True)
+                p = s.pending
+                p["what"] = "Send this to Alex"
+                self.assertTrue(s.overtaken(p, text))
+                self.assertTrue(p["done"].is_set())
+                self.assertFalse(p["yes"])
+
     def test_no_dispatch_and_no_approval_from_a_side_answer(self):
         s = self.session(True)
         with patch.object(s.host, "quick", create=True, side_effect=AssertionError("must not dispatch")):
