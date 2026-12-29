@@ -204,6 +204,7 @@ def only_stop(said):
 
 
 MIN_LOGPROB = -.8
+SIGNS = re.compile(r"(?:\s+[/\\|]+)+\s*$")       # "Stop. //": base.en ends some short words like that, and then it was no stop
 
 
 def take(model, sound, enough=lambda said: False):
@@ -309,6 +310,7 @@ def unsaid(text, quiet):
 
 def real(said):
     """The words without what was made up around them, or "" if that is all there is."""
+    said = SIGNS.sub("", said)
     left = NOTE_LAST.sub("", NOTE_FIRST.sub("", said, count=1) if NOTE_FIRST.match(said) else said)
     said = said if left != said and agrees(left) else left        # "[Music] Yes" does not become a plain yes
     sung = said.lstrip().startswith("\u266a") and not (words.quiets(said) or words.verdict(said) is False or OVER_MUSIC.fullmatch(" ".join(words.clean(said))))         # a song goes on somewhere: its words are not his

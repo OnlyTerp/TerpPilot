@@ -93,6 +93,9 @@ check(t.apps_got() == ["hermes"] and t.told.count(SAID) == 1, "a command that it
 t = Talk(); told = []; t.s.speak = lambda text, *a, **k: told.append(text); hears(t, "PORTUMISAT", -1.4); hears(t, "Cancel that", -1.1)
 check(not told, "with no request on its way nothing is said about a noise", told)
 
+for wrote, want in (("Hey Hermes, draft a test plan. Stop. //", "Hey Hermes, draft a test plan. Stop."), ("Look in src/app.py", "Look in src/app.py"), ("Stop.", "Stop.")):
+    check(ears.read(Model(wrote, -.2), np.zeros(32000, np.float32)) == want, f"signs that nobody says are not part of his words: {wrote}", ears.read(Model(wrote, -.2), np.zeros(32000, np.float32)))
+
 w = wake.Wake.__new__(wake.Wake)
 w.__dict__.update(told="Hey Hermes", judge=Fake(address="hermes"), quiet=3, spare=-.5, s=Fake(brief=lambda: None, push=lambda **k: None))
 w.woke()
