@@ -310,6 +310,19 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(graph.parts[0].order, graph.parts[1].order)
         self.assertIsNone(plan('Research tidal currents on one site and write a report', brain=Planner(answer)))
 
+    def test_read_mate_leaves_provenance_to_core(self):
+        p = Part('1', 'Fare', 'Read fare', 'page 2', gives='row', fields=['fare'])
+        prompt = mind.order(p, {})
+        self.assertIn('Omit where and when', prompt)
+        reading = dict(where='https://rail.example/rates', when=168.924, text='Weekend fare €18')
+        proof = dict(readings=[reading])
+        answer = dict(fare='€18', seen='Weekend fare €18')
+        claim = mind.report(p, json.dumps(answer), proof)
+        self.assertEqual(claim, dict(answer, where=reading['where'], when=reading['when']))
+        self.assertEqual(judge(p, claim, proof), 'ok')
+        self.assertIsNone(mind.report(p, dict(answer, where='page 2'), proof))
+        self.assertIsNone(mind.report(p, dict(answer, when=169), proof))
+
     def test_observation(self):
         p = Part('1', 'Price', 'Read the price', 'web', gives='row', fields=['name', 'price'])
         reading = dict(text='Orchid rate €129 per night 2026-11-03', where='https://example.org/', when=33, hwnd=2)
