@@ -160,10 +160,10 @@ public final class Ears: @unchecked Sendable {
     public var latest: Receipt? { lock.withLock { pending } }
     #if DEBUG
     /// For the microphone-free demo, through the same handoff as real speech.
-    public func pretend(_ text: String, range: CMTimeRange? = nil) -> Receipt {
+    public func pretend(_ text: String, range: CMTimeRange? = nil, final: Bool = true) -> Receipt {
         lock.withLock {
             if let range { told = max(told, range.end) }
-            let receipt = Receipt(text, cuts, range?.end ?? told, final: true, start: range?.start, previous: pending,
+            let receipt = Receipt(text, cuts, range?.end ?? told, final: final, start: range?.start, previous: pending,
                                   standalone: range.flatMap { point(for: $0) })
             pending = receipt
             return receipt
