@@ -177,6 +177,88 @@ class FirstLook(unittest.TestCase):
                 self.assertEqual(chosen(f'Aster Beryl; {negative} Clove'), {1, 2})
                 self.assertNotIn(4, chosen(f'{negative} {every}; Aster Beryl'))
 
+    def test_closed_before_look_open_list_matches_ordinary(self):
+        self.w.pop(2)
+        self.desktop.describe = lambda w: 'Open windows:\nAster\nClove\nDolomite'
+        first, = self.job('Compare Aster, Beryl and Clove.')
+        self.assertIn('Open windows:\nAster\nClove\nDolomite', first)
+        self.assertIn('not open', first)
+        self.assertIn('report 3', first)
+        self.assertNotIn('report 2', first)
+
+    def test_closed_during_look_does_not_wait_on_reader(self):
+        release, timed_out = threading.Event(), threading.Event()
+        def closed():
+            self.w.pop(2)
+            if not release.wait(1.5):
+                timed_out.set()
+        self.w[2].before = closed
+        try:
+            first, = self.job('Compare Aster, Beryl and Clove.')
+            self.assertIn('\"Beryl\"): not open', first)
+            self.assertIn('report 3', first)
+            self.assertNotIn('report 2', first)
+            self.assertFalse(timed_out.is_set())
+        finally:
+            release.set()
+
+    def test_closed_after_look_is_not_a_busy_app(self):
+        def plan(_):
+            if len(self.brain.prompts) == 1:
+                self.w.pop(2)
+                return [dict(do='look', wait=True)]
+            return [dict(do='answer', say='Beryl is closed.')]
+        self.brain = Script(plan)
+        self.p = pilot.TerpPilot(rig.Driver(self.w[1]), self.brain, lambda *args: False)
+        self.desktop.describe = lambda w: 'Open windows:\n' + ', '.join(x.title for x in self.w.values())
+        with patch.object(pilot.horizon.Progress, 'still', side_effect=AssertionError('waited on absent document')):
+            self.p.run('Compare Aster, Beryl and Clove.', self.w[1], pilot.LOCAL_TURNS, self.desktop)
+        first, second = self.brain.prompts
+        self.assertIn('report 2', first)
+        self.assertIn('not open', second)
+        self.assertIn('Open windows:', second)
+        self.assertNotIn('report 2', second)
+
+    def test_closing_primary_leaves_the_others_readable(self):
+        self.w[1].before = lambda: self.w.pop(1)
+        first, = self.job('Compare Aster, Beryl and Clove.')
+        self.assertIn('"Aster"): not open', first)
+        self.assertNotIn('report 1', first)
+        self.assertIn('report 2', first)
+        self.assertIn('report 3', first)
+
+    def test_continue_to_second_chunk_then_third(self):
+        self.w[2].words = 'x' * 12000 + ' third chunk'
+        _, middle, end = self.job('Compare Aster and Beryl.',
+                                  [dict(do='look', window=2, offset=6000)],
+                                  [dict(do='look', window=2, offset=12000)])
+        self.assertNotIn('third chunk', middle)
+        self.assertIn('third chunk', end)
+
+    def test_minimized_is_open_but_not_read(self):
+        self.hidden.add(2)
+        first, = self.job('Compare Aster, Beryl and Clove.')
+        self.assertIn('minimized', first)
+        self.assertNotIn('report 2', first)
+        self.assertNotIn('\"Beryl\"): not open', first)
+
+    def test_renamed_is_not_the_document_we_read(self):
+        self.w[2].before = lambda: setattr(self.w[2], 'title', 'Elsewhere')
+        first, = self.job('Compare Aster, Beryl and Clove.')
+        self.assertIn('title changed', first)
+        self.assertNotIn('report 2', first)
+        self.assertNotIn('\"Beryl\"): not open', first)
+
+    def test_tab_changed_under_same_title(self):
+        w = self.w[2]
+        w.tabs = [dict(id=10, selected=True, label='Beryl')]
+        w.open_tab = lambda: 10
+        with patch('page.tabs', return_value=[dict(id=11, selected=True, label='Beryl')]):
+            first, = self.job('Compare Aster, Beryl and Clove.')
+        self.assertIn('tab changed', first)
+        self.assertNotIn('report 2', first)
+        self.assertIn('report 3', first)
+
     def test_unavailable_is_reported(self):
         self.hidden.add(2)
         first, = self.job('Compare Aster and Beryl.')

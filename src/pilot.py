@@ -4473,8 +4473,6 @@ class TerpPilot:
         def places():
             if reminder or mode == "sessions" or horizon.observing(mode, goal) or not desktop or getattr(self.brain, "given", False):
                 return ""
-            if reading and reading.goal == goal:
-                return ""
             return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
         said = "\nRecent talk: " + json.dumps(list(talk), ensure_ascii=False) if talk and not (self.session_scope or scope.omitted) else ""
         reading, together = None, ""
@@ -5159,7 +5157,7 @@ class TerpPilot:
                         ending = dict(do="look")
                     elif reading and step.get("do") == "look" and "offset" in step:
                         self.told.append(reading.following(step))
-                        ending = dict(do="look")
+                        ending = step
                     elif step.get("do") in ACTIONS:
                         if self.window is None:
                             raise Stop("there is no window in front; open an app first")
@@ -5780,6 +5778,15 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if reading and not (kind == "look" and "offset" in ending):
+                # A first reading is not a watch. Reconcile a vanished document
+                # before an idle look can wait on an unrelated, unchanged page.
+                if (kind == "look" and not (trouble or self.told or self.steps or more)
+                        and reading.goal == goal):
+                    self.told.extend(reading.changes())
+                    if ending.get("wait") and not self.told and not horizon.waiting(self.window, False):
+                        self.told.append("Open windows refreshed. A missing window is not open; don't wait for it.")
+                reading, together = None, ""
             if kind == "more" and not trouble:
                 of = ending.get("of")
                 manual = self.more(*(of if isinstance(of, list) else [of])[:2])
