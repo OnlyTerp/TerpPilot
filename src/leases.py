@@ -244,6 +244,8 @@ class Leases:
     def who(self, thing):
         """The name of whoever has it, or None."""
         with self.news:
+            if thing[0] == "window" and thing[1] in self.writing:
+                return HIM.name
             e = self.held.get(thing)
             return e.member.name if e and not self._over(thing, e) else None
 
@@ -316,7 +318,7 @@ class Leases:
             previous = self.held.get(("window", root))
             self.news.notify_all()
         try:
-            yield previous if previous and previous.member.mate else None
+            yield previous if previous and previous.busy and previous.member.mate else None
         finally:
             with self.news:
                 self.worked(root)

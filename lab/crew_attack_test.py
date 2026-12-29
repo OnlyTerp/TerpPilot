@@ -94,6 +94,21 @@ class Ownership(unittest.TestCase):
         with self.assertRaises(leases.Taken):
             self.table.need(1)
 
+    def test_dead_driver_does_not_delay_dictation(self):
+        def disappear():
+            threading.current_thread().crew = leases.Member('green', thread=threading.current_thread())
+            self.table.step(1).__enter__()
+        worker = threading.Thread(target=disappear)
+        worker.start()
+        worker.join(1)
+        self.assertFalse(worker.is_alive())
+        d = app.dictate.Dictation(Box(crew=True))
+        d.front = lambda: 1
+        self.addCleanup(d.reserve, None)
+        d.reserve(1)
+        self.assertFalse(d.held())
+        self.assertEqual(self.table.who(leases.window(1)), leases.HIM.name)
+
     def test_dead_thread_no_longer_owns_window(self):
         def exit_without_release():
             m = leases.Member('green', thread=threading.current_thread())

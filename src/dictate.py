@@ -1903,8 +1903,10 @@ class Dictation:
 
     def held(self):
         """Why nothing can be typed right now, or nothing."""
-        if self.finishing and self.finishing.busy:       # one call was already in its driver
-            return AWAY
+        if (call := self.finishing) and call.busy:       # a dead worker may have abandoned the busy flag
+            worker = call.member.thread
+            if worker is None or worker.is_alive():
+                return AWAY
         return CARD if getattr(self.s, "pending", None) else AWAY if self.front() not in (None, self.where) else ""
 
     def feed(self, data):
