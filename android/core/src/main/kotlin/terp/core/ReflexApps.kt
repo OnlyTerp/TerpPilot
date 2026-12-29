@@ -9,6 +9,7 @@ object ReflexApps {
     private const val PLAYER = "(?:on|using|in|through|via|with|from)"
     private const val INSIDE = "(?:inside|within)"
     private val play = pattern("play (.+?)(?: +(?:$PLAYER|$INSIDE) +(spotify|you ?tube music|apple music|the music app))?")
+    private val youtube = pattern("(?:the )?you ?tube(?: app)?")
     private val unknownPlayer = pattern("play (.+?) $PLAYER ([\\p{L}0-9'-]+(?: [\\p{L}0-9'-]+){0,3})")
     private val notMusic = pattern("""\b(?:$PLAYER|games?|chess|cards|videos?|voicemail|messages?|recordings?|next|previous|again|later|tomorrow|tonight|some|for|at|to|store|queue|louder|quieter|volume|pause|stop|back|button|alarm|timer)\b""")
     private val qualifier = pattern("""\b(?:using|with|on|by|from|tomorrow|later|next|via|at|in)\b""")
@@ -59,6 +60,8 @@ object ReflexApps {
         // A rejected title on a supported player is not an unknown music app.
         if (play.matchEntire(text)?.groupValues?.get(2)?.isNotEmpty() == true) return false
         val (title, name) = unknownPlayer.matchEntire(text)?.destructured ?: return false
+        // Leave video requests for the planner. YouTube Music has its own player above.
+        if (youtube.matches(name)) return false
         return words(title) != null && words(name) != null && !notMusic.containsMatchIn(title)
     }
 
