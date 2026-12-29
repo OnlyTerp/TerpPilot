@@ -24,6 +24,7 @@
   /*fonts*/
   text.hand { font-family: hand; } text.clean { font-family: clean; } text.loud { font-family: loud; } text.code { font-family: code; }
   text.math { font-family: "Cambria Math", Cambria, serif; }
+  text.chess { font-family: "Segoe UI Symbol", sans-serif; }
   text.it { font-family: Cambria, "Cambria Math", serif; font-style: italic; }
   .group { transition: opacity .15s linear; }
   .cover:not(.away) { transition: none; }       /* there at once when its word scrolls into view */
@@ -96,10 +97,10 @@ function trace(flat) {
 }
 const R = v => Math.round(v * 100) / 100;
 function ribbon(line, from, to, w, thin) {
-  const { x, y, s, n, long } = line, px = [], py = [], half = [], seed = (x[0] * 7 + y[0] * 3) % 6.28;
+  const { x, y, s, n, long } = line, px = [], py = [], half = [], seed = (x[0] * 7 + y[0] * 3) % 6.28, on = Math.min(7 * w, .25 * long), off = Math.min(8 * w, .3 * long);      // a short stroke is as thick as a long one, and one that is hardly more than a dash does not thin out at all
   to = Math.min(to, long);
   if (to - from < .01) return "";
-  const body = at => thin ? w / 2 : w / 2 * (.86 + .14 * Math.sin(at / Math.max(34 * S, 11 * w) + seed)) * Math.min(1, .5 + at / (7 * w)) * Math.min(1, (w > 5 * S ? .85 : .42) + (long - at) / (8 * w));      // a thick arrow keeps its width up to the head
+  const body = at => thin || long < 14 * w ? w / 2 : w / 2 * (.86 + .14 * Math.sin(at / Math.max(34 * S, 11 * w) + seed)) * Math.min(1, .5 + at / on) * Math.min(1, (w > 5 * S ? .85 : .42) + (long - at) / off);      // a thick arrow keeps its width up to the head
   const put = (a, b, at) => { px.push(a); py.push(b); half.push(body(at)); };
   const at = d => { let i = 1; while (i < n - 1 && s[i] < d) i++; const k = (d - s[i - 1]) / (s[i] - s[i - 1] || 1); return [x[i - 1] + (x[i] - x[i - 1]) * k, y[i - 1] + (y[i] - y[i - 1]) * k]; };
   put(...at(from), from);
@@ -143,7 +144,7 @@ const DRAW = {
       let left = total * pen(t), d = "";
       for (const l of lines) {
         const upto = Math.min(l.long, left);
-        if (upto <= 0) break;
+        if (left <= 0) break;
         if (p.dash) for (let a = 0; a < upto; a += on + off) d += ribbon(l, a, Math.min(a + on, upto), p.w, true);
         else d += ribbon(l, 0, upto, p.w, p.thin);
         left -= l.long;
@@ -170,6 +171,7 @@ const DRAW = {
     if (p.r) e.setAttribute("transform", `rotate(${p.r})`);
     if (p.s >= 24 * S && p.f === "ui") e.setAttribute("letter-spacing", -.012 * p.s);
     if (bare && p.c !== "ink" && !g.querySelector("[data-plate]")) for (const [k, v] of [["stroke", CASE], ["stroke-width", Math.min(.17 * p.s, 15 * S)], ["stroke-linejoin", "round"], ["paint-order", "stroke"]]) e.setAttribute(k, v);
+    if (p.rim) for (const [k, v] of [["stroke", TONES[p.rim]], ["stroke-width", (p.f === "chess" ? .06 : .24) * p.s], ["stroke-linejoin", "round"], ["paint-order", "stroke"]]) e.setAttribute(k, v);      // a chessman is seen on both kinds of square, words on a map across a coast
     e.textContent = p.v;
     return t => { e.style.clipPath = t < 1 ? `inset(-30% ${100 - 104 * ease(t)}% -30% -10%)` : ""; e.setAttribute("opacity", Math.min(1, 2.5 * t)); };
   },
@@ -219,8 +221,9 @@ function put(g, dx, dy, show) {
 const lies = p => {
   if (p.k === "pane") return [p.x, p.y, p.w, p.h];
   if (p.k === "text") return [p.x, p.y, p.s, p.s];
-  const q = p.p.length ? p.p[0] : p.area, x = q.filter((_, i) => !(i % 2)), y = q.filter((_, i) => i % 2), a = Math.min(...x), b = Math.min(...y);
-  return [a, b, Math.max(...x) - a, Math.max(...y) - b];
+  let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+  for (const q of p.p.length ? p.p : [p.area]) for (let i = 0; i < q.length; i += 2) { a = Math.min(a, q[i]); c = Math.max(c, q[i]); b = Math.min(b, q[i + 1]); d = Math.max(d, q[i + 1]); }
+  return [a, b, c - a, d - b];
 };
 function glide(all, p, was) {
   const [x, y, w, h] = lies(p);
