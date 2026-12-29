@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from here import ROOT
 import sys
-sys.path.append(ROOT)
+sys.path.insert(0, ROOT)
 import agents
 import pc
 from agents_test import App, Host, Hub, receipt_for
@@ -56,6 +56,39 @@ class LateAnswer(unittest.TestCase):
         self.assertEqual(hits, [point], self.host.logged)
         self.assertFalse(self.a.open)
         self.assertFalse([e for e in self.host.logged if e.get("kind") == "note"], self.host.logged)
+
+    def test_shared_answer_is_published_once_during_overlapping_polls(self):
+        entered, release = threading.Event(), threading.Event()
+        original_log = self.host.log
+
+        def log(kind, **fields):
+            if threading.current_thread().name == "first-answer" and fields.get("act") == "answer":
+                entered.set()
+                if not release.wait(3):
+                    raise AssertionError("second answer never completed")
+            original_log(kind, **fields)
+
+        def waiting():
+            return dict(conv=self.conv, gone=threading.Event(), since=agents.time.time() - 1,
+                        team=None, turn=SimpleNamespace(end=lambda *a: None))
+
+        first, second = waiting(), waiting()
+        self.a.open[("omp", "demo", 1)] = first
+        self.a.open[("omp", "demo", 2)] = second
+        with patch.object(self.host, "log", log):
+            worker = threading.Thread(target=self.a.answered, args=(first, "Seven tests passed."),
+                                      name="first-answer")
+            worker.start()
+            try:
+                self.assertTrue(entered.wait(3))
+                self.a.answered(second, "Seven tests passed.")
+            finally:
+                release.set()
+                worker.join(3)
+                self.a.open.clear()
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(self.host.spoken, ["OMP in Build says: Seven tests passed."])
+        self.assertEqual(sum(e.get("do") == "answer" for e in self.host.pushed), 1)
 
     def test_plain_stop_keeps_background_wait(self):
         self.issue(self.a.letgo, "end")

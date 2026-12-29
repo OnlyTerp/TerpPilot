@@ -5533,8 +5533,17 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         mine["turn"].end(text, "" if text else "It is done, but wrote nothing back")
         if gone and gone.is_set():
             return
-        before = self.answers.get(key)
-        if text and before and before["text"] == text and before["at"] > mine["since"]:
+        with self.lock:
+            before = self.answers.get(key)
+            duplicate = text and ((before and before["text"] == text and before["at"] > mine["since"])
+                                  or any(k[:2] == key and (claim := other.get("answer_claim"))
+                                         and claim[0] == text and claim[1] > mine["since"]
+                                         for k, other in self.open.items() if other is not mine))
+            if text and not duplicate:
+                # Reserve publication before privacy checks and UI callbacks can yield
+                # to another poll of the same answer. The claim dies with this wait.
+                mine["answer_claim"] = text, time.time()
+        if duplicate:
             return self.settle(mine["team"], key, text)         # one answer to two messages is told once
         self.host.log("agent", act="answer", app=conv["app"], seconds=round(time.time() - mine["since"]), chars=len(text))
         if self.veiled(conv):
