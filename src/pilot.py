@@ -2383,6 +2383,11 @@ class TerpPilot:
     def person_working(self, window):
         """Give physical input priority. Re-read after quiet and discard the pending action, not his edit."""
         watcher = getattr(self, "activity", None)
+        if watcher is None and isinstance(window, Fresh):
+            hooks = getattr(self, "input_hooks", None)
+            if hooks is None:
+                raise small.Which("I couldn't watch for your typing, so I left the window alone.")
+            watcher = self.activity = hooks.enter_context(activity.Watch())
         if watcher is None:
             return
         if not watcher.ready:
@@ -3727,16 +3732,17 @@ class TerpPilot:
     def _carry_out(self, *given, **more):
         done, self.ledger.job = None, None
         existing = getattr(self, "activity", None)
-        monitor = activity.Watch() if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else contextlib.nullcontext(existing)
+        previous_hooks = getattr(self, "input_hooks", None)
         self.input_marks, self.input_fields, self.handwritten = {}, {}, set()
-        with monitor as watcher:
-            self.activity = watcher
+        with contextlib.ExitStack() as hooks:
+            self.input_hooks = hooks
+            self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
                 done = self._work(*given, **more)
                 return done
             finally:
                 self.ledger.end(done)
-                self.activity = existing
+                self.activity, self.input_hooks = existing, previous_hooks
 
     def _work(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None, returning=None, *, after=None, voice_app=None, led=None):
         """led: he said go on, and this is the long job that he means. Only what he says now is an order of his: the words of that job are what the brain is told."""

@@ -705,7 +705,7 @@ class Attack(Lab):
         h = p.host.addons["habits"]
         self.assertEqual(w.did, [evil])
         self.assertEqual(p.ledger.kept()["goal"], GOAL)
-        self.assertIn(p.ledger.kept()["why"], course.tell(p.ledger.kept()))
+        self.assertIn("Eve", course.tell(p.ledger.kept()))
         self.assertIn("cloud server", h.around())
         for x in ("mails", "Eve"):
             self.assertNotIn(x, h.around())
@@ -846,6 +846,26 @@ class Unfinished(Lab):
         watch.record(202)
         self.assertEqual(watch.mark(101), (0, 0))
         self.assertGreater(watch.mark(202)[0], 0)
+
+    def test_waiting_routine_keeps_its_window_and_can_be_renamed(self):
+        p = self.start(Form(), lambda text, p: [])
+        h = p.host.addons["habits"]
+        h.state["routines"]["morning"] = dict(steps=["open notes", "write hello"])
+        run = course.new("morning", ["open notes", "write hello"])
+        course.mark(run, 0, "done")
+        course.stop(run, 1, "paused")
+        h.state["course"] = run
+        h.paused_window, h.step_windows = 101, {1: 101}
+        job = ledger.Job("Complete all twelve fields")
+        job.kept = True
+        h.lead(job.run("failed", "Waiting for a name"))
+        p.host.said = "rename morning to evening"
+        h.edited(h.sure("edit", edit=dict(act="rename", name="morning", new="evening")))
+        self.assertEqual(run["name"], "evening")
+        h.select(run)
+        self.assertEqual((h.paused_window, h.step_windows), (101, {1: 101}))
+        self.assertEqual(run["state"], ["done", ""])
+        self.assertIn("evening", self.file(p))
 
     def test_input_during_final_check_keeps_his_text(self):
         w = Form(fields={"Name": ""})

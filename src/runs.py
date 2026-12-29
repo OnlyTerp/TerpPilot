@@ -232,10 +232,14 @@ class Runs:
                 return
             if run:
                 key = course.identity(run)
+                if now and course.identity(now) != key:
+                    self.run_windows[course.identity(now)] = self.paused_window, self.step_windows
+                    self.paused_window, self.step_windows = self.run_windows.get(key, (None, None))
                 others = [x for x in self.all_runs() if course.identity(x) != key and course.open(x)]
                 self.state["course"], self.waiting = run, others
             else:
                 self.state["course"] = self.waiting.pop(0) if self.waiting else {}
+                self.paused_window, self.step_windows = self.run_windows.get(course.identity(self.state["course"]), (None, None)) if self.state["course"] else (None, None)
             self.leading, self.led = going, True
             self.jot()
         if not going:
@@ -520,9 +524,11 @@ class Runs:
             if self.state["course"] and self.state["course"] is not run and course.open(run) and not self.on_way():       # another one ran meanwhile. "Try again" is about the one that stopped last
                 self.waiting = [x for x in self.all_runs() if x is not run and course.open(x)]
                 self.state["course"] = run
+            binding = current_window(windows.get(run["at"], self.target.bound)) if course.open(run) else None
+            replay = {i: w for i, w in windows.items() if run["state"][i] != "skipped"}
+            self.run_windows[course.identity(run)] = binding, replay
             if self.state["course"] is run:
-                self.paused_window = current_window(windows.get(run["at"], self.target.bound)) if course.open(run) else None
-                self.step_windows = {i: w for i, w in windows.items() if run["state"][i] != "skipped"}
+                self.paused_window, self.step_windows = binding, replay
             if len(self.running) < 2:           # else the other one has yet to see it
                 self.pausing = False
             self.running.discard(name)          # last: from here on he can have it go on, and that is another thread
@@ -985,9 +991,11 @@ class Runs:
             raise Declined("he said no, so it stays as it is")
         if edit["act"] in ("rename", "copy"):
             self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None, also=self.callers(name, edit["new"]) if edit["act"] == "rename" else {})
-            if edit["act"] == "rename" and self.state["course"].get("name") == name and name not in self.running:
-                self.state["course"]["name"] = edit["new"]
+            if edit["act"] == "rename" and name not in self.running:
                 with self.lock:
+                    for run in self.all_runs():
+                        if run.get("name") == name:
+                            run["name"] = edit["new"]
                     self.jot()
                 self.followed()
             self.lately = edit["new"], time.time()
