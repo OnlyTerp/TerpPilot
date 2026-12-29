@@ -2127,7 +2127,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         shown = lambda: next((t["id"] for t in pages.tabs(window.at["window_id"]) if t["selected"]), None) if hasattr(window, "tap") else None
         tab = shown()
         return dict(same=lambda: shown() == tab, over=lambda why: self.host.push(t="note", text=f"Let go, because {why}"),
-                    gate=self.host.terppilot.barrier)
+                    gate=self.host.terppilot.background())
 
     def keep(self, it, name, same):
         """Wait until the time is up; gives nothing then. For a long time, or until he says stop, it goes on by itself while he can ask for other things."""
