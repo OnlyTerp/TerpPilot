@@ -517,6 +517,25 @@ class Joined(Direct):
         self.assertEqual((heard, self.sink), ([""], [("hermes", "new", "find out who wrote this file. and when it was last changed.")]))
         self.assertTrue(s.address_sent.left)
 
+    def test_taken_back_or_moved_while_the_app_starts(self):
+        """He goes on, and then takes it back or meant OMP: Hermes gets nothing, and what moves is all of it."""
+        import recall
+        s, seen = self.s, []
+        s.hears_now = lambda: (False, time.perf_counter() + 9)
+        def goes_on():
+            last = s.address_sent
+            seen.append((addressed.follows(s, "and when it was last changed.", last.ended + 1.7), recall.of(s).take(said, last.ended + 3), recall.of(s).flight.body))
+        self.starting_hermes(goes_on)
+        self.enterContext(patch.object(recall.Recall, "send"))
+        for said in ("No, wait.", "No, I meant OMP."):
+            with self.subTest(said=said):
+                seen.clear()
+                goal = "Hey Hermes, find out who wrote this file."
+                addressed.sent(s, goal, time.perf_counter())
+                self.assertEqual(addressed.run(s, goal, lambda: False)["status"], "stopped")
+                self.assertEqual(seen, [("", True, "find out who wrote this file. and when it was last changed.")])
+                self.assertFalse(self.sink)
+
     def test_what_comes_while_the_app_starts_is_judged_too(self):
         s = self.s
         s.hears_now = lambda: (False, time.perf_counter() + 9)

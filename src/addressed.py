@@ -131,6 +131,7 @@ class Sent:
         self.failed = False                     # it could not be sent, or nobody knows, and he was told
         self.rest = ""                          # the words that go after it, as they were passed on
         self.chat = None                        # where it went
+        self.flight = None                      # what recall.py takes back or moves to another app: all of it
         self.after = None                       # the request that this is an addition to. What came of that is only known when it is over
 
     @property
@@ -156,6 +157,8 @@ def follows(session, text, began):
             return ""                           # half a request helps nobody
         if not last.left:
             last.body = f"{last.body} {text}"
+            if last.flight:
+                last.flight.body = f"{last.flight.body} {text}"
             return ""
         last.rest = text
         return f"{last.head}, {text}"
@@ -234,11 +237,8 @@ def whole(session, goal, gone, joins=lambda last: False):
     return last
 
 
-def leaves(session, last, body):
-    """The message is about to be written. Gives what he added since it was body, and all that the app has then. If he is just speaking, his words come first."""
-    end = time.perf_counter() + 4
-    while not last.left and session.hears_now()[0] and time.perf_counter() < end:
-        time.sleep(.01)
+def leaves(last, body):
+    """The message is about to be written. Gives what he added since it was body, and all that the app has then. If he is just speaking, leaving.listen() has waited for his words."""
     with _LOCK:
         last.left = True
         return last.body[len(body):].strip(), f"{last.head}, {last.all}"
@@ -335,10 +335,13 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
 
 def _run(session, goal, gone, entered, wake_request):
     import native
+    import recall
     agents = session.host.addons.get("agents")
     if not agents or not candidate(session, goal):
         return
     goal = plain(goal)
+    recalls, asked = recall.of(session), gone
+    gone = lambda: asked() or recalls.took(session)
     if (head := salutation(goal)) and not gone():
         return dict(status="ask", say=opened(session, head), calls=0, steps=[], report=True, addressed=True)
     last, before = None, goal
@@ -359,6 +362,17 @@ def _run(session, goal, gone, entered, wake_request):
             goal = f"{last.head}, {body}"
             if goal != before:
                 session.push(t="working", text=goal)
+    if back := recall.within(goal):          # he took it back, or gave it to another app, in the same breath
+        front, _, what = back
+        with agents.lock:
+            step = None if gone() else agents.direct_request(front, entered=entered)
+        if step is not None and step["act"] in ("ask", "new"):
+            flight = recalls.begin(step)
+            if flight.take(what):
+                recalls.stayed(flight, what)
+            flight.done(False)
+            agents.direct_clear(step)
+            return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
     # A stale turn must not take a choice that belongs to a newer turn.
     with agents.lock:
         if gone():
@@ -368,7 +382,7 @@ def _run(session, goal, gone, entered, wake_request):
         else:
             step = agents.direct_request(goal, entered=entered)
         if last and step is not None and not last.left:
-            step.late = lambda: leaves(session, last, body)
+            step.late = lambda: leaves(last, body)
     if step is None:
         return dict(status="ask", say="I lost the address when you continued; say the agent’s name before the task.", calls=0, steps=[], report=True, addressed=True) if goal != before else None
     app = step["app"]
@@ -381,15 +395,26 @@ def _run(session, goal, gone, entered, wake_request):
     if answering and local_question():
         return dict(status="ask", say="Please answer my open question first.", calls=0, steps=[], report=True, addressed=True)
 
+    flight = recalls.begin(step) if step["act"] in ("ask", "new") else None
+    if flight and last and not last.left:
+        with _LOCK:
+            flight.body, last.flight = f"{flight.body} {last.body[len(body):]}".strip(), flight
+
     def cancelled():
-        return (gone() or answering and local_question() or session.terppilot.halted or session.from_phone()
+        return (gone() or bool(flight and flight.withdrawn) or answering and local_question() or session.terppilot.halted or session.from_phone()
                 or session.host.addons.get("agents") is not agents
                 or bool(getattr(session.terppilot, "guest", None)) or native.locked() is not False)
 
+    if flight:
+        cancelled.flight = flight
+
     def stopped():
         agents.direct_clear(step)
+        late = flight and recalls.finish(flight, False)
+        if late and not (flight.late == "stop" and getattr(agents, "stop_notice", str)()):
+            recalls.tell(*late)                 # too late: he is told, and not left to think that it was stopped
         session.push(**event, do="status", state="stopped", step="Stopped", ok=False)
-        return dict(status="stopped", say="", calls=0, steps=[], addressed=True)
+        return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
 
     if cancelled():
         return stopped()
@@ -424,6 +449,9 @@ def _run(session, goal, gone, entered, wake_request):
         say, status = f"I couldn't verify the result in {NAMES[app]}. I haven't retried.", "fail"
     if cancelled():
         return stopped()
+    if flight and (late := recalls.finish(flight, status == "done")):
+        session.push(**event, do="status", state=status, step="Sent" if status == "done" else "Couldn’t verify", ok=status == "done")
+        return dict(status=late[1], say=late[0], calls=0, steps=[], report=True, addressed=True)
     handoff = {"landed": "Sent", "queued": "Accepted" if app == "omp" else "Queued"}.get(
         getattr(step, "receipt_state", None), "Checking delivery")
     summary = {"ask": "Which one?", "answer": result.get("activity", "Status checked"),

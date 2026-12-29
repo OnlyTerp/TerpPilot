@@ -17,6 +17,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import leaving
 from ..acp import ACP, HermesUnsubmitted
 from ..core import (IDLE, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
                     frame_text, parse_frame, receipt_for, rest_state, strip_frame)
@@ -257,7 +258,7 @@ class HermesAdapter(Adapter):
     def _until_forget(self, cancelled):
         # session/new and session/load can return after Forget has removed the local references.
         epoch = self._forget_epoch
-        return lambda: epoch != self._forget_epoch or bool(cancelled and cancelled())
+        return leaving.carry(lambda: epoch != self._forget_epoch or bool(cancelled and cancelled()), cancelled)
 
     def _check(self, cancelled=None):
         if self._closed or cancelled and cancelled():
@@ -401,6 +402,7 @@ class HermesAdapter(Adapter):
                 raise Needs(_NO_MODEL)
             ident = result.get("sessionId") if isinstance(result, dict) else None
             self._check_workspace(cwd)
+            leaving.listen(cancelled)
             text = late(text) if late else text
             with self._lock:
                 self._check(cancelled)
@@ -504,6 +506,7 @@ class HermesAdapter(Adapter):
             wire = self._connect(c.cwd, self._bound or self.home(), profile)
             try:
                 settings = self._load(wire, conv, c, cancelled)
+                leaving.listen(cancelled)
                 text = late(text) if late else text
                 with self._lock:
                     if self._chat(conv) is not c:
@@ -592,7 +595,7 @@ class HermesAdapter(Adapter):
                 if turn.cancelled or self._chats.get(c.id) is not c:
                     raise ConnectError("Stopped before sending to Hermes.")
             result = turn.wire.rpc("session/prompt", dict(sessionId=c.id, prompt=[dict(type="text", text=prompt)]),
-                                   timeout=12 * 3600, update=update, cancelled=lambda: turn.cancelled)
+                                   timeout=12 * 3600, update=update, cancelled=lambda: turn.cancelled or leaving.held(cancelled, turn.receipt["id"]))
             if result.get("stopReason") != "end_turn":
                 raise ConnectError("Hermes stopped before finishing. Check the chat before trying again.")
             turn.seen = True

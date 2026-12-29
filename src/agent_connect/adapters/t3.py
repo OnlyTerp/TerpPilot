@@ -15,6 +15,7 @@ Surface (surveyed + live-verified 2026-12-25, T3 Code 0.1.18-nightly.20261222):
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
@@ -29,7 +30,9 @@ from pathlib import Path, PureWindowsPath
 from typing import Callable, List, Optional
 from urllib.parse import quote
 
-from .. import link_files, t3_tools
+import psutil
+
+from .. import leaving, link_files, t3_tools
 from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, Needs, NotOpen, ThreadList, frame_text, parse_frame,
                     receipt_for, rest_state, strip_frame, when)
 
@@ -385,8 +388,11 @@ class T3Adapter(Adapter):
         if cancelled and cancelled():
             raise ConnectError("Stopped, so nothing was sent.")
         try:
-            r = subprocess.run(command, input=data, capture_output=True,
-                               env=env, cwd=self._home, timeout=timeout, creationflags=_NO_WINDOW)
+            if getattr(cancelled, "flight", None):
+                r = self._handed(command, data, env, timeout, cancelled)
+            else:
+                r = subprocess.run(command, input=data, capture_output=True,
+                                   env=env, cwd=self._home, timeout=timeout, creationflags=_NO_WINDOW)
         except subprocess.TimeoutExpired:
             if args[0] == "thread":
                 raise ConnectError(_UNCERTAIN) from None
@@ -409,6 +415,45 @@ class T3Adapter(Adapter):
             if args[0] == "thread":
                 raise ConnectError(_UNCERTAIN) from None
             raise ConnectError("t3: its command answered in a way I do not know")
+
+    def _handed(self, command, data, env, timeout, cancelled):
+        """Its command takes a good part of a second to start. It gets the text only when it stands ready to read, so what he says until then still counts."""
+        p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             env=env, cwd=self._home, creationflags=_NO_WINDOW)
+        try:
+            began = used = still = 0
+            began = time.monotonic()
+            while still < 3 and p.poll() is None and time.monotonic() - began < 2:
+                if cancelled():
+                    break
+                spent = sum(self._spent(p.pid))
+                still, used = still + 1 if spent == used and time.monotonic() - began > .1 else 0, spent
+                time.sleep(.02)
+            leaving.listen(cancelled)
+            if leaving.last_look(cancelled):
+                raise ConnectError("Stopped, so nothing was sent.")
+            out, err = p.communicate(data, timeout=timeout)
+        except BaseException:
+            for child in self._family(p.pid):
+                with contextlib.suppress(psutil.Error):
+                    child.kill()
+            p.kill()
+            p.communicate()
+            raise
+        return subprocess.CompletedProcess(command, p.returncode, out, err)
+
+    @staticmethod
+    def _family(pid):
+        try:
+            return psutil.Process(pid).children(recursive=True)     # t3.cmd starts the real one
+        except psutil.Error:
+            return []
+
+    @classmethod
+    def _spent(cls, pid):
+        for p in (psutil.Process(pid), *cls._family(pid)) if psutil.pid_exists(pid) else ():
+            with contextlib.suppress(psutil.Error):
+                yield sum(p.cpu_times()[:2])
 
     @staticmethod
     def _refused(said: str) -> None:
@@ -1007,7 +1052,7 @@ class T3Adapter(Adapter):
             prior.update(t.get("id") for t in shell.get("threads") or [])
             check()
             # Command resolution can outlast the runtime we just checked.
-            options = {"cancelled": lambda: self.runtime_key() != runtime or cancelled()} if cancelled is not None else {}
+            options = {"cancelled": leaving.carry(lambda: self.runtime_key() != runtime or cancelled(), cancelled)} if cancelled is not None else {}
             return self._t3("thread", "start", where["id"], "-", *more, *pick, text=told, **options)
 
         if title and name:
