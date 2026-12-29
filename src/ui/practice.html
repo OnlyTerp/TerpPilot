@@ -20,7 +20,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:defa
 h1{font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:clamp(30px,min(6.5vw,10vh),60px);line-height:1.12;font-weight:600;letter-spacing:-.022em;overflow-wrap:anywhere;text-wrap:balance;margin-top:2px}h1:focus-visible{outline:0}
 h1 i{font-style:normal;transition:color .18s}h1 i.got{color:var(--lime)}h1 u{text-decoration:none;color:var(--dim);font-weight:400}
 #foot{min-height:36px;margin-top:10px;display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap}
-#note{font-size:16px;line-height:24px;color:var(--dim)}#note b{font-weight:600;color:var(--ink)}
+#note:empty{display:none}#note{font-size:16px;line-height:24px;color:var(--dim)}#note b{font-weight:600;color:var(--ink)}
 .b{height:36px;padding:0 16px;border-radius:18px;background:var(--soft);font-size:15px;font-weight:550;white-space:nowrap;transition:background .12s,transform .12s}.b:hover{background:rgba(255,255,255,.15)}.b:active{transform:scale(.98)}
 .b.go{background:var(--lime);color:#11160a;font-weight:650}.b.go:hover{background:#c8ff6e}
 #type{margin-left:auto}
@@ -49,7 +49,10 @@ h1 i{font-style:normal;transition:color .18s}h1 i.got{color:var(--lime)}h1 u{tex
 #real button.try:focus-visible{outline-offset:-3px;border-radius:8px}#again{margin-top:14px}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* a low window, or 200 percent on a small screen: the sentence, the box it goes into and the bar stay, what was written before makes room */
+@media (max-height:600px){#real h2{margin:10px 0 4px}#real button.try{padding:7px 4px;font-size:19px}#did{margin-top:10px;font-size:15px}#again{margin-top:8px}.over #ask{padding:4px 0 0}}
 @media (max-height:560px){#who{display:none}#lead{font-size:17px;line-height:22px}#foot{margin-top:4px}#talk p{padding:5px 12px;margin-bottom:6px}}
+@media (max-height:440px) and (min-width:521px){#ask{position:relative;padding:0 0 8px}#type{position:absolute;right:0;top:0}#foot{min-height:0;margin-top:2px}#write{padding:8px 10px}}
+@media (max-height:500px){#again{display:none}#real button.try{font-size:18px}}
 @media (max-width:520px){#all{width:calc(100% - 28px)}#top{padding-left:16px}#type{margin-left:0}}
 @media (forced-colors:active){#chat,#field,#send,.b{border:1px solid CanvasText}h1 i.got{color:Highlight}#field.busy,#send.busy{outline:2px solid Highlight}.b.go{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -80,11 +83,10 @@ function sentence(text){if(shown===text)return;shown=text;const quoted=text[0]==
  $('say').replaceChildren(...quoted?[el('u','','\u201c'),...all,el('u','','\u201d')]:all)}
 async function light(heard,mine){const got=heard.split(/\s+/).map(plain);let from=0;for(const e of $('say').querySelectorAll('i')){const k=got.indexOf(plain(e.textContent),from);if(k<0)continue;from=k+1;e.classList.add('got');if(!still.matches)await wait(45);if(mine!==line)return}}
 /* What he did stays before his eyes in the right order: heard, done, and only then the next thing to say. A newer state does not wait for an older one. */
-async function show(m){const was=S,mine=++line;S=m;if(m.words)words(m.words);if(!W)return;
+async function show(m){const was=S,mine=++line;S=m;if(!m.rolling)stopRoll();if(m.words&&!W)words(m.words);if(!W)return;
  const z=(m.size||100)/100;document.documentElement.style.setProperty('--zoom',z);document.documentElement.dataset.contrast=m.contrast==='strong'?'strong':'';
  const over=m.step==='over',news=!!m.heard&&m.n!==was.n;
  if(news){$('note').replaceChildren(W.heard+' ',el('b','','\u201c'+m.heard+'\u201d'));if(m.good){light(m.heard,mine);await wait(still.matches?250:420);if(mine!==line)return}}
- if(!m.rolling)stopRoll();
  if((m.draft||'')!==(was.draft||'')||(m.sent||[]).length!==(was.sent||[]).length)await chat(m,was,mine);if(mine!==line)return;
  if(m.rolling&&!roll)startRoll();
  if(news&&m.good){await wait(still.matches?500:650);if(mine!==line)return}
@@ -118,6 +120,6 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){e.preventDefault(
 /* the bar stands in here: this is how high it is just now */
 host.on(m=>{if(m.do==='bar'){$('all').style.setProperty('--bar',m.h/(S.size||100)*100+'px');if(!S.rolling)requestAnimationFrame(down)}});
 new ResizeObserver(()=>{if(!S.rolling)down()}).observe($('talk'));
-function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=practice`);ws.onopen=()=>{n=0};ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.t==='practice')show(m)};ws.onclose=()=>{if(n<4)setTimeout(connect,250*2**n,n+1)}}
+function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=practice`);ws.onopen=()=>{n=0};ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.t==='practice')m.halt?stopRoll():show(m)};ws.onclose=()=>{if(n<4)setTimeout(connect,250*2**n,n+1)}}
 if(K.has('preview')){window.preview=show;window.host_=host}else connect();
 </script></body></html>

@@ -47,7 +47,7 @@ def lesson():
         one, acts = told(said); check(f"his own words count: {said}", acts == ["wrote"] and one.draft == want, one.draft)
     for said, want in (("change it to good evening", "Good evening"), ("no, hi Sam", "Hi Sam"), ("no, make that, High Sam.", "Hi Sam"), ("actually make it see you soon", "See you soon"), ("I meant hi Sam", "Hi Sam"), ("write hi Sam", "Hi Sam")):
         one, acts = told("write hello there", said); check(f"a correction: {said}", acts[-1] == "changed" and one.draft == want and one.step == "send", (acts, one.draft))
-    check("what sounds the same is shown as he said it", [practice.meant(x) for x in ("Right hello there.", "right, hello there", "No, make that high Sam.", "Right.", "Turn right here")] == ["Write hello there.", "write, hello there", "No, make that hi Sam.", "Right.", "Turn right here"], practice.meant("Right hello there."))
+    check("what sounds the same is shown as he said it", [practice.meant(x) for x in ("Right hello there.", "right, hello there", "No, make that high Sam.", "Make the hello Sam.", "Right.", "Turn right here")] == ["Write hello there.", "write, hello there", "No, make that hi Sam.", "Make that hello Sam.", "Right.", "Turn right here"], practice.meant("Right hello there."))
     one, acts = told("write hello there", "write hello there"); check("the same words once more correct nothing", one.step == "fix", vars(one))
     one, acts = told("write hello there", "make it shorter"); check("what needs a model is not written down as if it were the message", one.draft == "Hello there" and one.note, vars(one))
     for said in ("", "um", "sure?", "send what?", "hmm, wait... yes?", "he said yes", "open YouTube", "I do not know"):
@@ -151,6 +151,7 @@ def door():
 
     # stop
     s = opened(); [says(s, x, 0) for x in WAY[:5]]; s.stop(); check("Stop on the bar stops the scrolling", state(s)["step"] == "over" and not s.room.lesson.rolling, state(s)["step"]); s.room.close()
+    s = opened(); s.mode = ""; s.begins(); s.rests(); check("a call that has just begun: no model reads the window behind it", s.jobs.empty() and not s.head, s.jobs.queue); s.room.close()
     s = opened(); s.key_held(True); check("the key for dictation writes nowhere", not s.dictation.on and any(m["t"] == "note" for m in s.pushed), s.pushed[-1]); s.room.close()
 
     # when nothing is heard

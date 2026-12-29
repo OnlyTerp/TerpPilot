@@ -17,7 +17,7 @@ OUT = Path(SCRATCH + "/practice-app"); shutil.rmtree(OUT, ignore_errors=True); (
 (OUT / "setup.toml").write_text(f'[brain]\nuse = "local"\naddress = "http://127.0.0.1:{MODEL}/v1"\nmodel = "nobody"\n[voice]\nuse = "local"\n[ears]\ndevice = "cpu"\n[addons]\nleave_out = ["agents", "workers"]\n', "utf-8"); os.environ["TERPPILOT_SETUP"] = str(OUT / "setup.toml")
 import app, dictate_say, practice
 u, bad, count, asked = ctypes.windll.user32, [], 0, []
-SAID = dict(write="Write hello there.", fix="No, make that hello Sam.", send="Send it.", yes="Yes.", scroll="Keep scrolling up.", stop="Stop.", other="Open YouTube.", timer="Set a timer for ten minutes.", own="Write see you at nine.")
+SAID = dict(write="Write hello there.", fix="No, make that hello Sam.", send="Send it.", yes="Yes.", scroll="Keep scrolling up.", stop="Stop.", other="Open YouTube.", timer="Set a timer for ten minutes.", own="Write good morning.")
 
 
 def check(name, ok, seen=""):
@@ -92,28 +92,41 @@ def steps(server):
     def begin(): fresh(); server.asks(dict(t="type", text="let me practise")); return until(lambda: s.room and s.room.shown and server.windows.get("practice"), 15) and until(lambda: page("!!W"), 8)
     def talk(): server.push(t="toggle"); return until(lambda: s.state == "live", 20)
     def hang(): server.push(t="toggle"); until(lambda: s.state != "live")
+    def reads():
+        """What Windows gives a screen reader of the practice window: (kind, name), and what is said by itself."""
+        import comtypes, comtypes.client; comtypes.CoInitialize(); comtypes.client.GetModule("UIAutomationCore.dll"); from comtypes.gen import UIAutomationClient as U
+        a = comtypes.client.CreateObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", interface=U.IUIAutomation); top = a.ElementFromHandle(server.windows["practice"]); all_ = top.FindAll(U.TreeScope_Subtree, a.CreateTrueCondition())
+        return [(e.CurrentLocalizedControlType, e.CurrentName) for e in (all_.GetElement(i) for i in range(all_.Length)) if e.CurrentName]
     def shut(): s.room.close(); until(lambda: "practice" not in server.others.values()); time.sleep(.4)
     real = lambda: [m for m in news() if m.get("t") in ("job", "result", "hold")]
     pad = Pad(); s.desktop.current(); before = pad.text; speaks()
     size = OPTS.get("size")
     def resize():
         if size: a, b = map(int, size.split("x")); r = w.RECT(); h = w.HWND(server.windows["practice"]); u.GetWindowRect(h, ctypes.byref(r)); u.SetWindowPos(h, None, r.left, 40, round(a * SCALE), round(b * SCALE), 0x14); time.sleep(.6)
-    fits = lambda: page("(()=>{const e=document.scrollingElement,h=$('say').getBoundingClientRect(),f=($('real').hidden?$('write'):$('real')).getBoundingClientRect();return [e.scrollWidth<=innerWidth,h.left>=0&&h.right<=innerWidth,f.bottom<=innerHeight+1,h.bottom<=f.top+1]})()")
+    fits = lambda: page("(()=>{const e=document.scrollingElement,h=$('say').getBoundingClientRect(),f=($('real').hidden?$('write'):$('real')).getBoundingClientRect();return [e.scrollWidth<=innerWidth,h.left>=0&&h.right<=innerWidth,f.bottom<=innerHeight+1,h.bottom<=f.top+1,$('real').scrollHeight<=$('real').clientHeight+1]})()")
     low = lambda: ask(state=True)
+    def seated():
+        """Its visible part, in real pixels, against the box of the chat and the window itself."""
+        def rect(name): r = w.RECT(); u.GetWindowRect(w.HWND(server.windows[name]), ctypes.byref(r)); return r
+        def look():
+            c, p, k = rect("capsule"), rect("practice"), bar("devicePixelRatio"); top, bottom, x = bar("(()=>{const r=$('cap').getBoundingClientRect();return [r.top,r.bottom,(r.left+r.right)/2]})()"); under = page("($('real').hidden?$('write'):$('real')).getBoundingClientRect().bottom")
+            seated.seen = dict(top=c.top + top * k, bottom=c.top + bottom * k, box=p.top + under * k, edge=p.bottom, middle=c.left + x * k, window=(p.left + p.right) / 2)
+            return seated.seen["box"] <= seated.seen["top"] + 1 and seated.seen["bottom"] <= seated.seen["edge"] and abs(seated.seen["middle"] - seated.seen["window"]) < 12
+        return until(look, 3)
 
     def voice(film=False):
         check("it opens, and his window keeps what is in it", begin(), server.windows); resize(); check("before a call it says where to press", seen()[0] == "talk", seen()); picture("1-talk"); movie = Film("lesson") if film else None; time.sleep(3 * film)
-        calls = len(asked); check("Talk", talk()); check("the first sentence is there", step("write"), seen()); check("the bar stands in the window", bar("way") == "practice", bar("way")); picture("2-write"); check("all of it fits", all(fits()), fits()); time.sleep(1.2 * film)
+        calls = len(asked); check("Talk", talk()); check("the first sentence is there", step("write"), seen()); check("the bar stands in the window, under the box and over the edge", seated(), seated.seen); check("it knows that this is practice", bar("way") == "practice", bar("way")); picture("2-write"); check("all of it fits", all(fits()), fits()); time.sleep(1.2 * film)
         for name, then, shot in (("write", "fix", "3-fix"), ("fix", "send", "4-send"), ("send", "yes", "5-yes"), ("yes", "scroll", "6-scroll"), ("scroll", "stop", "7-stop")):
-            play(name); check(f"\u201c{SAID[name]}\u201d", step(then), (seen(), s.room.heard)); picture(shot); check("  all of it fits", all(fits()), (then, fits()))
+            play(name); check(f"\u201c{SAID[name]}\u201d", step(then), (seen(), s.room.heard)); picture(shot); check("  the bar covers nothing", seated(), seated.seen); check("  all of it fits", all(fits()), (then, fits()))
             if name == "write": check("  it shows his words, and not what only sounds like them", s.room.heard.startswith("Write hello there"), s.room.heard)
             if name == "send": check("  the real card asks, with both answers", bar("[holding,$('line').textContent,$('item').textContent,$('yes').textContent.slice(0,4)]")[:3] == [True, "Send to Sam?", "Hello Sam"], bar("[holding,$('line').textContent,$('item').textContent]"))
             if name == "yes": check("  the message stands in the chat", until(lambda: page("[...document.querySelectorAll('#talk p')].map(e=>e.textContent).join('|')").endswith("Hello Sam|" + practice.TEXT["reply"])), page("$('talk').textContent.slice(-60)"))
             if name == "scroll": a = page("$('talk').scrollTop"); time.sleep(.6); check("  it moves by itself", page("$('talk').scrollTop") < a - 10, a)
             time.sleep((1.8 if name != "scroll" else .8) * film)
-        play("stop"); check("\u201cStop.\u201d: that was all of it", step("over"), seen()); a = page("$('talk').scrollTop"); check("three things to try", until(lambda: page("document.querySelectorAll('.try').length") == 3), page("$('tries').textContent")); picture("8-over"); check("  all of it fits", all(fits()), fits())
+        play("stop"); until(lambda: not s.room.lesson.rolling); check("\u201cStop.\u201d: it stands still at once, and the bar says so", until(lambda: page("roll") == 0, .5) and until(lambda: bar("text[0]") == "Stopped", 1), (page("roll"), bar("text"))); check("that was all of it", step("over"), seen()); check("three things to try", until(lambda: page("document.querySelectorAll('.try').length") == 3), page("$('tries').textContent")); picture("8-over"); check("  all of it fits", all(fits()), fits())
         print("   to try:", page("[...document.querySelectorAll('.try')].map(e=>e.textContent)"), flush=True)
-        check("nothing real happened", not real() and len(asked) == calls and s.jobs.empty(), (real(), asked[calls:][:1])); check("his window is as it was", pad.text == before, pad.text); check("nothing of it in the log of the call", not any(re.search(r"hello there|hello sam", p.read_text("utf-8"), re.I) for p in (OUT / "data/calls").glob("*.jsonl")))
+        check("nothing real happened", not real() and s.jobs.empty(), real()); check("no model was asked anything while it was open, and none ever saw a word of it", not [1 for t, _ in asked[calls:] if t < s.room.ended] and not [1 for _, x in asked if re.search(r"hello there|hello sam", x, re.I)], [(t - s.room.ended, x[-900:]) for t, x in asked[calls:]][:2]); check("his window is as it was", pad.text == before, pad.text); check("nothing of it in the log of the call", not any(re.search(r"hello there|hello sam", p.read_text("utf-8"), re.I) for p in (OUT / "data/calls").glob("*.jsonl")))
         time.sleep(2 * film); movie and movie.end(); fresh(); play("timer"); check("from here on it is real: the timer is set", until(lambda: [m for m in real() if m["t"] == "result" and m["status"] == "done"]), (real(), s.timers.list if hasattr(s.timers, "list") else "")); check("and the window makes room for it", until(lambda: "practice" not in server.others.values(), 5)); hang()
 
     def typed():
@@ -128,7 +141,9 @@ def steps(server):
         begin(); resize(); talk(); check("not one sound from the microphone: it notices", until(lambda: page("$('type').classList.contains('go')"), 14), seen()); check("  and says so", practice.TEXT["mute"] in seen()[3], seen()); picture("11-silent"); page("$('type').focus();1"); key("practice", "Return"); check("  one press, and he types", until(lambda: bar("typing")), bar("typing")); hang(); shut()
 
     def looks():
-        begin(); resize(); ask(window="practice", media=[dict(name="prefers-reduced-motion", value="reduce")]); talk(); step("write"); play("own"); check("less movement: it is there at once", until(lambda: seen()[4] in ("See you at nine", "See you at 9"), 3), seen()); check("  nothing moves by itself", page("document.getAnimations().length") == 0, page("document.getAnimations().length"))
+        begin(); resize(); ask(window="practice", media=[dict(name="prefers-reduced-motion", value="reduce")]); talk(); step("write"); server.push(t="shell", do="reader", on=True); names = until(lambda: (x := reads()) and any("hello there" in n for _, n in x) and x, 8) or reads(); print("   a screen reader finds:", names[:12], flush=True)
+        check("a screen reader finds the sentence, the button, the box and the chat by name", any(n == "Type instead" and k == "button" for k, n in names) and any(n == "Message to Sam" for _, n in names) and any("write hello there" in n for _, n in names) and any(n.startswith("Practice chat with Sam") for _, n in names), names)
+        check("and hears each change by itself", "write hello there" in page("$('aloud').textContent") and page("$('aloud').getAttribute('role')") == "status", page("$('aloud').textContent")); play("own"); check("  what was heard, what was done, and what comes next", until(lambda: re.search(r"You said Write good morning.+Wrote .+Changed your mind", page("$('aloud').textContent"))), page("$('aloud').textContent")); check("less movement: it is there at once", until(lambda: seen()[4] == "Good morning", 3), seen()); check("  nothing moves by itself", page("document.getAnimations().length") == 0, page("document.getAnimations().length"))
         fresh(); play("other"); check("something else: it says what it heard, and does nothing", until(lambda: "youtube" in seen()[3].casefold()) and not real(), (seen(), real())); picture("12-other"); done = []
         threading.Thread(target=lambda: done.append(s.approve("Delete the order")), daemon=True).start(); check("a real question: the window says that it is one", step("real"), seen()); picture("13-real"); play("yes"); time.sleep(.5); check("  his spoken yes does not answer it", not done and s.pending, done); s.clicked(False, s.pending["card"]["of"]); check("  answered: practice goes on", until(lambda: done == [False]) and until(lambda: seen()[0] == "fix"), (done, seen())); ask(window="practice", media=[])
         home = low()["at"]; shut(); time.sleep(.6); check("closed: the bar is back where it lives", abs(low()["at"]["y"] - low()["home"]["y"]) < 60, (home, low()["at"], low()["home"])); hang()

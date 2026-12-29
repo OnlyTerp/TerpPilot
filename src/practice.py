@@ -73,9 +73,10 @@ def command(text):
 
 
 def meant(text):
-    """What he said, where the ears wrote down another word that sounds just the same: "Right hello there", "high Sam". It is shown to him, and "right" would look as if nobody had listened."""
+    """What he said, where the ears wrote down another word that sounds just the same: "Right hello there", "make the hello Sam", "high Sam". It is shown to him, and "right" would look as if nobody had listened."""
     text = text.strip(" \"\u201c\u201d")          # whoever types may take the quotation marks along
     text = re.sub(r"(?i)^(\W*(?:say\W+)?)(r)i(?:ght|te)\b(?=\W+\w)", lambda m: m[1] + ("W" if m[2] == "R" else "w") + "rite", words.names(text).strip())
+    text = re.sub(r"(?i)\b(make) (?:the|them|at|dad)(?=\W+(?:hello|hi|hey)\b)", r"\1 that", text)
     return re.sub(rf"(?i)\b(h)igh(?=\W+{NAME}\b)", r"\1i", text)
 
 
@@ -329,11 +330,15 @@ class Room:
         one, wrote = self.lesson, act in ("wrote", "changed")
         if act == "close":
             return self.close()
+        if act == "stopped":                    # that waits for nothing else
+            self.s.push(t="practice", halt=True)
         if self.of and not one.card:
             self.of = ""
             self.bar(t="held", yes=act == "sent")
         self.line = line = TEXT[act].format(one.draft) if wrote else dict(sent=TEXT["went"], stopped=TEXT["stopped"], scrolls=TEXT["scrolls"]).get(act, "")
         self.last = now
+        if one.step == "over":                  # before the bar says how it ended, or it would clear that away
+            self.finish()
         if act == "scrolls":
             self.bar(t="working", text=text)
             self.bar(t="step", text=line)
@@ -341,8 +346,6 @@ class Room:
             self.bar(t="result", status="stopped" if act == "stopped" else "done", text=line if act == "stopped" else "Done: " + line, ms=ms)
         if act == "sent":                       # looking at the window in front can take a moment, and nobody waits for it
             threading.Thread(target=self.ahead, daemon=True).start()
-        if one.step == "over":
-            self.finish()
         self.show(text.rstrip("."), bool(act) and act not in ("left", "more"))
         if act == "asks":
             self.card()

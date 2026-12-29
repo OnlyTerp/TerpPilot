@@ -120,7 +120,7 @@ function put(a) {
 }
 const hits = (r, q) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h
 function spot() {           // where it belongs now: home, or the nearest place that leaves the box it must avoid free
-  if (seat && lesson && lesson.isVisible() && !lesson.isMinimized()) { const b = lesson.getContentBounds(); return inside({ x: b.x + b.width / 2, y: b.y + b.height - SEAT }) }
+  if (seat && lesson && lesson.isVisible() && !lesson.isMinimized()) { const b = lesson.getContentBounds(), a = { x: b.x + b.width / 2, y: b.y + b.height - SEAT }; return inside(a, nearest(a).workArea) }
   const d = nearest(home), w = d.workArea, on = home.x >= w.x && home.x <= w.x + w.width && home.y >= w.y && home.y <= w.y + w.height
   const a = inside(home, on ? w : d.bounds)          // it grows beside the taskbar, not over it, unless he put it there
   if (!block || !hits(around(a), block)) return a
