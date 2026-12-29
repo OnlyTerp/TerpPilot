@@ -1447,7 +1447,8 @@ class Pilot(
                         }
                     }
                 } catch (e: Trouble) {
-                    if (e is Blocked || approved) throw e
+                    // A lock ends this request, even if the phone unlocks before another model turn.
+                    if (e is Blocked || approved || e.line?.key == Line.Key.UNLOCK_FIRST) throw e
                     if (repairs++ >= 2) return unproven()
                     emit(Event.Repair(if (failedProof) "The check failed." else "A step did not work."))
                     val why = e.message ?: uncertainLine.toString()

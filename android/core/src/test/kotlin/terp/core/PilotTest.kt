@@ -47,6 +47,58 @@ class PilotTest {
                       approve: suspend (Event.Hold) -> Boolean = { false }) =
         Pilot(phone, phone, { plan }, { thought }, approve, { events += it })
 
+    @Test fun lockingDuringAPlanEndsItEvenIfThePhoneIsUnlockedAgain() = runBlocking {
+        val brain = Prepared()
+        brain.write = { out ->
+            if (brain.asked.size == 1) form.locked = true
+            """{"do":"open","app":"Calendar"}""".also(out)
+        }
+        val driver = Pilot(form, form, { brain }, { null }, { true }, { event ->
+            events += event
+            if (event is Event.Repair) form.locked = false
+        })
+        val outcome = driver.run("Switch to Calendar and tap Today")
+        assertTrue(form.did.isEmpty())
+        assertEquals(Status.FAIL, outcome.status)
+        assertEquals(Line.Key.UNLOCK_FIRST.english, outcome.say)
+        assertEquals(1, brain.asked.size)
+        assertFalse(events.any { it is Event.Repair })
+    }
+
+    @Test fun aLockReportedByTheAppLauncherAlsoEndsThePlan() = runBlocking {
+        var launches = 0
+        val phone = object : FakePhone() {
+            override suspend fun open(app: String): Screen {
+                launches++
+                throw Trouble(Line(Line.Key.UNLOCK_FIRST))
+            }
+        }
+        val brain = Prepared("""{"do":"open","app":"Calendar"}""", failed)
+        val outcome = pilot(brain, phone).run("Check what is on my schedule")
+        assertEquals(Status.FAIL, outcome.status)
+        assertEquals(Line.Key.UNLOCK_FIRST.english, outcome.say)
+        assertEquals(1, launches)
+        assertEquals(1, brain.asked.size)
+        assertFalse(events.any { it is Event.Repair })
+    }
+
+    @Test fun leaveNotificationsInPlaceWhenAskedNotToDismissThem() = runBlocking {
+        for (label in listOf("Dismiss", "Clear", "Clear all")) {
+            val panel = FakePhone(listOf(Row(1, Kind.BUTTON, label)), "System UI", "com.android.systemui")
+            val brain = Prepared("""{"do":"click","id":1}""", failed)
+            val outcome = pilot(brain, panel) { true }.run("Check my notifications without dismissing them")
+            assertEquals(label, Line.Key.RULED_OUT_REMOVE.english, outcome.say)
+            assertTrue(label, panel.did.isEmpty())
+            assertTrue(label, holds.isEmpty())
+            assertEquals(1, brain.asked.size)
+        }
+        val screen = FakePhone(listOf(Row(1, Kind.BUTTON, "Dismiss"), Row(2, Kind.BUTTON, "Expand")))
+        val dismiss = Step("do" to "click", "id" to 1)
+        assertNotNull(Gate.ruledOut(dismiss, screen, "Don't dismiss any notifications"))
+        assertNull(Gate.ruledOut(dismiss, screen, "Don't forget to dismiss the notification"))
+        assertNull(Gate.ruledOut(Step("do" to "click", "id" to 2), screen, "Check without dismissing"))
+    }
+
     @Test fun identicalLooksStopWhenNothingChanges() = runBlocking {
         val plan = Prepared(*Array(12) { """{"do":"look"}""" })
         val result = pilot(plan).run("Organise my books")
