@@ -586,7 +586,7 @@ def answer(*lines):
         if who == "it":
             s.on_voice("said", dict(text=text, final=True))
         else:
-            began = s.ears.since = time.perf_counter(); s.ears.peak = 1.0
+            began = s.ears.since = time.perf_counter(); s.ears.peak = s.ears.level = 1.0
             capture = s.voice_capture()
             if who == "stale":
                 s.ears.sound = object()

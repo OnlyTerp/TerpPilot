@@ -11,6 +11,7 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
+OWN = {"gmail", "whatsapp", "telegram", "discord"}          # what stands there is his own: to look for something in it is no search on a web page
 LISTS = "please yes no stop go risky first link and the orders asks tells points more nothing line paragraph".split()
 WRONG = []              # what is the matter with the file, for the settings page and the test
 
@@ -276,8 +277,9 @@ class Words:
         self.many = re.compile(rf"\b(?:\d+|{either(w for w, n in self.numbers.items() if n != 1)})\b")             # without "un" and "ein": "für die Nudeln und ein Ei" is one timer
         self.does = re.compile(rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?(?: |$)")          # "mándale" as well
         self.clock = Clock(d["when"], self.numbers) if "when" in d else None
+        searched = [name for name in reflex.HOMES if name not in OWN]
         slots = dict(n=rf"(?P<n>\d+|{either(self.numbers)})", x=rf"(?P<x>\S+(?: \S+){{0,{14 if self.packed else 4}}})", words=r"(?P<words>\S.*)",
-                     site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in reflex.HOMES)}|{either(reflex.HOMES)})",
+                     site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in searched)}|{either(searched)})",
                      items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
         self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{row(d.get('amid', []))}))*(?= )")
         self.trail = re.compile(rf" (?:{either(d.get('amid', []))})$")
