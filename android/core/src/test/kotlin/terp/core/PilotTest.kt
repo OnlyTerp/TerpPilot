@@ -103,6 +103,67 @@ class PilotTest {
         assertEquals("Water plants", phone.row(3)?.value)
     }
 
+    @Test fun numbersAtTheEndOfNoteTextArePartOfTheWords() = runBlocking {
+        for ((goal, words) in listOf("Make a new note: Room 402" to "Room 402",
+            "Make a new note in Simple Notes saying Meet at 5" to "Meet at 5",
+            "Put 42 in a new note" to "42")) {
+            val phone = note("").apply { replace(row(1)!!.copy(value = "")); title = "New note"; app = "Simple Notes" }
+            val result = pilot(Prepared(badSet.replace("Buy milk", words)), phone).run(goal)
+            assertEquals("$goal -> " + result.say, Status.DONE, result.status)
+            assertEquals(words, phone.row(3)?.value)
+            assertEquals(listOf("set Note"), phone.did)
+        }
+        assertTrue(holds.isEmpty())
+    }
+
+    @Test fun titleAndAppendedLineCanEndInDigits() = runBlocking {
+        val phone = note("Return books")
+        val title = badSet.replace("\"id\":3", "\"id\":1").replace("Buy milk", "Day 3")
+        assertEquals(Status.DONE, pilot(Prepared(title), phone).run("Set the note title to Day 3").status)
+        assertEquals("Day 3", phone.row(1)?.value)
+        val append = """{"do":"set","id":3,"value":"\nGate 12","add":true}{"do":"done","expect":[{"id":3,"value":"Return books\nGate 12"}],"say":"Added."}"""
+        val driver = pilot(Prepared(append), phone)
+        assertEquals(Status.DONE, driver.run("Update this note with Gate 12").status)
+        assertEquals("Return books\nGate 12", phone.row(3)?.value)
+        assertEquals(Status.DONE, driver.run("undo").status)
+        assertEquals("Return books", phone.row(3)?.value)
+        assertTrue(holds.isEmpty())
+    }
+
+    @Test fun numericNoteDoesNotAuthorizeDifferentWordsTargetsOrAnotherNumber() {
+        val phone = note("").apply { replace(row(1)!!.copy(value = "")); title = "New note" }
+        val goal = "Make a new note: Room 402"
+        fun asked(value: String, id: Int = 3, add: Boolean = false, more: List<String> = emptyList()) =
+            Gate.needsField(Step("do" to "set", "id" to id, "value" to value, "add" to add),
+                phone, goal, emptyList(), false, more)
+        assertTrue(asked("Room 403"))
+        assertTrue(asked("402"))
+        assertTrue(asked("Room 402", id = 1))
+        assertTrue(asked("Room 402", more = listOf("Wait")))
+        assertFalse(asked("Room 402"))
+        phone.app = "Contacts"
+        assertTrue(asked("Room 402"))
+        phone.app = "Notes"
+        assertTrue(Gate.needsField(Step("do" to "set", "id" to 3, "value" to "Room 402"),
+            phone, "Make a new note in Simple Notes saying Room 402", emptyList(), false))
+        phone.isBrowser = true
+        assertTrue(asked("Room 402"))
+        phone.isBrowser = false
+        phone.partial = true
+        assertTrue(asked("Room 402"))
+        phone.partial = false
+        phone.dialog = listOf("Cancel")
+        assertTrue(asked("Room 402"))
+        phone.dialog = null
+        phone.rows += Row(4, Kind.AREA, "Note")
+        assertTrue(asked("Room 402"))
+        phone.rows = phone.rows.dropLast(1)
+        phone.replace(phone.row(3)!!.copy(value = "Earlier note"))
+        assertTrue(asked("Room 402"))
+        assertTrue(Gate.needsField(Step("do" to "set", "id" to 3, "value" to "Gate 12"),
+            phone, "Update this note with Gate 12", emptyList(), false))
+    }
+
     @Test fun lockingDuringAPlanEndsItEvenIfThePhoneIsUnlockedAgain() = runBlocking {
         val brain = Prepared()
         brain.write = { out ->

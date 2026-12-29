@@ -1049,6 +1049,39 @@ object Gate {
             who.isNotEmpty() && who.all { it in card || it.removeSuffix("s") in card }
     }
 
+    // "Room 402" is a literal in a note. Only accept the whole dictated value in its own editor.
+    private val newNote = Regex("""(?i)(?:please )?(?:make|create|start|write) a new note(?: in (.{1,60}?))?(?:: | saying | that says )(.+\d)""")
+    private val numberNote = Regex("""(?i)(?:please )?put (\d+) in a new note""")
+    private val noteTitle = Regex("""(?i)(?:please )?set the note title to (.+\d)""")
+    private val noteLine = Regex("""(?i)(?:please )?(?:update this note with|append to this note) (.+\d)""")
+
+    private fun dictatedNote(step: Step, s: Screen, target: Row, request: String): Boolean {
+        if (step.act != "set" || request.length > 320 || '\n' in request || !request.contains("note", true)) return false
+        if (s.partial || s.dialog != null || s.isBrowser || s.rows.any { it.secret || it.web }) return false
+        val appName = s.app.flat
+        if (!appName.equals("Notes", true) && !appName.endsWith(" Notes", true)) return false
+        val fields = s.rows.filter { it.kind.holdsText }
+        if (fields.size != 2) return false
+        fun box(kind: Kind, label: String) = fields.singleOrNull {
+            it.kind == kind && it.enabled && fieldName(it.label.ifBlank { it.hint }) == label
+        }
+        val title = box(Kind.FIELD, "title") ?: return false
+        val body = box(Kind.AREA, "note") ?: return false
+        val value = step.string("value") ?: return false
+        if (target.id == title.id)
+            return !step.bool("add") && noteTitle.matchEntire(request)?.groupValues?.get(1) == value
+        if (target.id != body.id) return false
+        if (step.bool("add")) {
+            val words = noteLine.matchEntire(request)?.groupValues?.get(1) ?: return false
+            return value == words || value == "\n$words"
+        }
+        val fresh = newNote.matchEntire(request)
+        val app = fresh?.groups?.get(1)?.value
+        if (app != null && !app.equals(appName, true)) return false
+        val words = fresh?.groupValues?.get(2) ?: numberNote.matchEntire(request)?.groupValues?.get(1) ?: return false
+        return words == value && s.whole(title).isBlank() && s.whole(body).isBlank()
+    }
+
     private fun numberConflict(s: Screen, r: Row, value: String?, spoken: String): Boolean {
         if (telephone(s, r, value, spoken)) return false
         val name = numberName(spoken) ?: return false
@@ -1079,6 +1112,7 @@ object Gate {
             else -> return false
         }
         val value = if (phone) step.int("to")?.toString() else step.string(if (step.act == "type") "text" else "value")
+        if (target != null && added.isEmpty() && dictatedNote(step, s, target, goal)) return false
         if (target != null && added.isEmpty() && !appends(step, target) && telephone(s, target, value, goal)) return false
         val more = " " + sentenceEnd.replace(fieldName(added.joinToString(" . ")), " ").flat + " "
         fun inMore(text: String) = text.isNotBlank() && " $text " in more
@@ -1199,7 +1233,8 @@ object Gate {
                 val r = if (step.act == "type") s.focused() else s.row(step.id)
                 if (r?.secret == true) return Prompt(Line(Line.Key.GATE_USE_PASSWORD, appPlace(s)))
                 // Without a control both ask below.
-                if (r != null && (step.act == "set" || step.act == "type") && numberConflict(s, r, step.string(if (step.act == "type") "text" else "value"), spoken)) {
+                if (r != null && (step.act == "set" || step.act == "type") && numberConflict(s, r, step.string(if (step.act == "type") "text" else "value"), spoken) &&
+                    !dictatedNote(step, s, r, request)) {
                     val first = if (step.act == "type") Line(Line.Key.GATE_TYPE, field("text"), place(s))
                         else Line(Line.Key.GATE_SET, title(r).let { if (it.isBlank()) Line(Line.Key.CONTROL_UNNAMED) else Line(Line.Key.QUOTED, it) }, field("value"), place(s))
                     return question(s, first, if (step.act == "type") Event.Hold.Action.TYPE else Event.Hold.Action.SET, typed, Line(Line.Key.NEED_FIELD))
