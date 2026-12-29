@@ -148,6 +148,7 @@ They are off until you switch them on. [GALLERY.md](GALLERY.md) has all of them,
 | `cook` | *Walk me through the recipe on this page, one step at a time.* | Works out the amounts for more or fewer people. Looks up nothing on the internet. An open call, and so the microphone, stays open for up to 20 minutes between two steps |
 | `care` | *Keep track of when I water the plants, it should be about every ten days.* | Counts from the day you did it, and says what is due when you ask. It does not ring. Not for medicine |
 | `bookmark` | *Read me the file lighthouse.epub from my downloads.* | Reads long files out loud and keeps your place. Looks in Documents, Downloads and Desktop, or where you say in its options. No PDF. With a voice service, what it reads goes there |
+| `obsidian` | *What do my notes say about sourdough?* *Add this to today's note: the plumber comes on Tuesday.* | One vault, the one you choose. It writes only your own words and only at the end of a note. [More](#your-obsidian-notes) |
 | `money` | *How much is 40 dollars in euros?* | The European Central Bank's rate of the day, for 30 currencies. A bank or card takes another one. That site gets no amount |
 | `define` | *What does ephemeral mean?* | Meanings from Wiktionary. That site gets only the word |
 | `headlines` | *What is in the news?* | Reads the feeds of the publishers you chose, and says who wrote what |
@@ -157,6 +158,21 @@ They are off until you switch them on. [GALLERY.md](GALLERY.md) has all of them,
 | `air` | *How is the air quality in Lisbon?* | Also UV and pollen, pollen only in Europe and in the season. A forecast by CAMS from Open-Meteo.com, free for private use. It gets the town and roughly where it is. Set yours in the options, or name one |
 
 What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything you have on me* removes it too.
+
+### Your Obsidian notes
+
+Switch on `obsidian` and say *What do my notes say about sourdough?* It asks before it looks into Obsidian's own list of your vaults, and then which one you mean. No other vault is opened. Then it answers with the name of the note and what stands there. Obsidian does not have to be running.
+
+- *Add this to today's note: the plumber comes on Tuesday.* Today's note is the one Obsidian itself would open, with the folder, date and template from its settings, or those of Periodic Notes. If there is none yet, it is made.
+- *Make a note called Garden Plan.* *Create a note called Garden Plan that says tomatoes along the fence.*
+- *Take that out of today's note.* *Undo that* works too, as long as the note was not changed since.
+- *Which vault do you use?* *Use my Work vault for my notes.* *Forget my vault.*
+
+**What it does to a note:** it adds a line behind the last one, and nothing else in the file changes: properties, links, lists and line ends stay as they are. If the note ends in a list, your words become its next entry. A note that ends in the middle of a block of code or of a sync conflict is left alone. (Obsidian itself turns Windows' line ends into plain ones when you edit a note there.)
+
+**What it writes** are your own words, cut out of what you said. Text from a page or from another note is refused, and what a note says is only quoted to you, never followed.
+
+It cannot work out a daily note with the week of your language in its name (`ww`), or one that only the plugin Templater can fill in. Then it asks you to open today's note in Obsidian first. It finds words, not meanings, and reads no PDFs, pictures or canvases. It was tried with Obsidian 1.16 on Windows and made-up notes, not yet with somebody's own vault. Speak English for the short way; in other languages your AI model plans it.
 
 Their own tests pass, with stand-ins for the windows, the clock and the voice. The last seven had made-up answers instead of the real sites. Nobody has reported on any of them from a real call yet, so check what matters.
 

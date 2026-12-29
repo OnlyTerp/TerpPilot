@@ -107,7 +107,7 @@ For some apps and sites it knows the pages, the searches and the shortcuts, so t
 - "Walking directions to the airport."
 - "Next unread channel." While Discord is in front.
 
-These files have not been tried in the real apps yet.
+Only the file for Obsidian has been tried in the real app yet.
 
 ## It plans the steps
 
@@ -279,6 +279,7 @@ These come with TerpPilot and are off until you switch them on, in Settings unde
 - *Keep track of when I water the plants, it should be about every ten days.* (`care`)
 - *Read me the file lighthouse.epub from my downloads.* (`bookmark`)
 - *How is the air quality in Lisbon?* (`air`, asks Open-Meteo.com)
+- *What do my notes say about sourdough?* *Add this to today's note: the plumber comes on Tuesday.* *Make a note called Garden Plan.* (`obsidian`, [your own Obsidian vault](ADDONS.md#your-obsidian-notes))
 
 [How to switch one on](ADDONS.md#try-one-now). Those that [somebody else wrote](ADDONS.md#get-one-from-somebody-else) are worth reading first.
 

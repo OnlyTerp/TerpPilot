@@ -4,6 +4,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.1
 
+### New
+
+- **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
+
 ### Fixed
 
 - Try this: "Write that down and save it." If the program says that the file is busy, it is saved once more, but only by itself where that cannot save anything twice. Otherwise you are asked first. If the file is read-only, the disk is full or you may not write there, you hear that it was not saved and why, and what you wrote stays in the window.

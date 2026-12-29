@@ -177,6 +177,14 @@ Converts between 30 currencies with the reference rates of the European Central 
 - **It may:** use the internet, only api.frankfurter.dev
 - **By:** TerpPilot, version 0\.1
 
+### obsidian
+
+Answers from your own Obsidian notes and writes what you say into them. It asks before it looks which vaults you have, and reads only the one you choose. It adds at the end of a note and leaves every other letter alone. For searching it keeps a copy of your notes' text in data/addons-data/obsidian.
+
+- **Say:** *What do my notes say about sourdough?* *Add this to today's note: the plumber comes on Tuesday.*
+- **It may:** read, change and delete files; know what you and TerpPilot said; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### pair
 
 For coding agents that run in a terminal: Claude Code, Codex, Gemini, Copilot, opencode and aider. Says what one is doing, what it said and what it wants to know, types a message into it after your yes (not into opencode), and tells you when it is finished. It never answers a question of theirs for you. It reads console windows and the tab in front of Windows Terminal, not a terminal inside an editor.
