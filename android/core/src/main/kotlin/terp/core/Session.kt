@@ -219,7 +219,7 @@ class Session(
             stopping(words) -> stop()
             fresh -> if (words.isBlank()) state = View() else begin(words)
             asked != null && pending === asked -> {
-                val verdict = Trust.answer(words, preferences.language.ifBlank(phoneLanguage))
+                val verdict = Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), asked.hold)
                 // The pilot tells "no" from "no, the other one". It never takes a yes.
                 if (ready && verdict == true && asked.seen) answer(asked.shown, true)
                 else if (verdict != true && add(words)) return
@@ -234,6 +234,12 @@ class Session(
     /** Words for the request that runs. false: it did not take them, and the bubble says so. */
     private fun add(words: String): Boolean {
         if (words.isBlank()) return false
+        // A typed reply or an old card cannot turn an approval into a new command.
+        val review = pending
+        if (review != null && Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), review.hold) == true) {
+            state = state.copy(answer = says(Line(Line.Key.NEED_YES_NO)))
+            return false
+        }
         // Consecutive scrolls are separate requests, not a correction for the planner.
         scrolls?.let {
             if (pending == null && scroll(words)) {

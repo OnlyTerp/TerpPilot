@@ -302,6 +302,19 @@ class SessionTest {
         assertEquals(listOf("press Send"), phone.did)
     }
 
+    @Test fun voiceSendIsBoundToTheCurrentReviewedAction() = checkSession(true) {
+        say("press send")
+        val shown = question()
+        assertEquals(shown, sound.said())
+        assertEquals(Event.Hold.Action.SEND, view.value.action)
+        listen(String(shown.toCharArray())).finish("send it")
+        assertTrue(phone.did.isEmpty())
+        assertSame(shown, view.value.question)
+        listen(shown).finish("Yes, send it!")
+        assertEquals(Status.DONE, done().status)
+        assertEquals(listOf("press Send"), phone.did)
+    }
+
     @Test fun `yes during playback is ignored and the repeated reading needs a new answer`() = checkSession(true) {
         sound.pause = true
         say("press send")
