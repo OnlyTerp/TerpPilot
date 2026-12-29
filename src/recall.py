@@ -33,7 +33,15 @@ _ELSE = re.compile(r"(?i)\W*(?:(?:oh|um|uh|ah|actually|wait)\W+)*(?:(?:no|nope|n
                    r"(?:quiero|quise) decir\b|je (?:veux|voulais) dire\b|(?:quero|quis) dizer\b|(?:intendevo|volevo dire)\b)")
 _MISHEARD = "cancel that", "cancel it", "no wait", "never mind", "scratch that", "don't send it", "don't send that"
 _NAMES = dict(hermes=r"hermes", omp=r"o[ .-]*m[ .-]*p", t3=r"(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code")
-_ONLY = {app: re.compile(rf"(?i)\W*(?:[\w'’]+\W+){{0,3}}{name}\.?(?:\W+(?:instead|please|bitte|stattdessen))?\W*") for app, name in _NAMES.items()}
+_ONLY = {app: re.compile(rf"(?i)\W*(?:\w+(?:['’]\w+)*\W+){{0,3}}{name}\.?(?:\W+(?:instead|please|bitte|stattdessen))?\W*") for app, name in _NAMES.items()}
+
+_ANY = "(?:" + "|".join(_NAMES.values()) + ")"
+_NOT = re.compile(rf"(?i)\W*(?:(?:no|nope|nein|non|não|nao|sorry|wait|oh)\W+)*(?:not|no|nicht|pas|non|não|nao)\s+(?:(?:to|for|an|für|a|à|para|per)\s+)?(?P<out>{_ANY})(?:\W+(?:(?:but|sondern|mais|sino|mas|ma|to|an|a|à)\s+)*(?P<app>{_ANY}))?\W*")
+# The name was not understood, but that it is another one was
+_WHO = re.compile(r"(?i)\W*(?:(?:no|nope|wait|sorry|actually|oh)\W+)+(?:ask|tell|use|give (?:it|that) to|send (?:it|that) to)\s+(?:[\w'’.-]+\s+){1,3}instead\W*")
+# "Hey Hermes, no wait, ...": there is no task yet that this could be a part of. Behind one it can be, "check the login page. No wait, the settings page", and that goes along
+_NO_WAIT = re.compile(r"(?i)\W*(?:(?:oh|um|uh)\W+)*(?:no\W+wait|wait\W+no|no\W+way)\s*[,.;:!\u2013\u2014-]")
+_CALLS = re.compile(rf"(?i)(?:^|[\s,.;:!?])(?:(?:no|nope|wait|sorry|actually|nein|non|não|nao)\W+)+(?P<rest>hey[ ,]+{_ANY}\b.+)$")
 
 
 def _app(name):
@@ -49,6 +57,8 @@ def asked(text):
 
 def other(text):
     """The app he names instead: "No, I meant Hermes", "not OMP, Hermes", "to T3 Code instead"."""
+    if got := _NOT.fullmatch(text):
+        return got["app"] and _app(got["app"]) or ""
     for app in APPS:
         if got := mends.replaced(f"Tell {addressed.NAMES[app]} to draft a test plan.", text):
             return _app(got[1])
@@ -57,12 +67,14 @@ def other(text):
 
 
 def meant(text, unsent=False):
-    """What these words do to a request that was just made: "back", an app, "else" for another task, "stop", or "" for nothing.
+    """What these words do to a request that was just made: "back", an app, "who" for another app that is not known, "else" for another task, "stop", or "" for nothing.
     unsent: it has not left, so words that only sound like taking it back count as well. Not sending is mended by saying it again."""
     if not words.clean(text) or words.quotes(text):
         return ""
     if app := other(text):
         return app
+    if _NOT.fullmatch(text) or _WHO.fullmatch(text):
+        return "who"
     if _WAITS.fullmatch(text) or _TELL.fullmatch(text):
         return "back"
     if words.is_stop(text) or words.called_off(text) == "":
@@ -87,7 +99,7 @@ class Flight:
         self.session, self.app, self.body, self.act, self.exact, self.job = session, app, body, act, exact, job
         self.lock = threading.Lock()
         self.withdrawn = self.late = ""         # what he said before it left, and after
-        self.left, self.sent, self.over = False, False, 0.0     # over: when we were done with it
+        self.waits, self.left, self.sent, self.over = False, False, False, 0.0     # over: when we were done with it
         self.at = 0.0                           # when he took it back
         self.along = None                       # the request it goes out with, as the end of it
         self.turn = None                        # what Hermes calls it, to stop that and nothing else
@@ -182,7 +194,7 @@ class Recall:
     @staticmethod
     def words(flight):
         """What stays on the screen of a request that he took back in time."""
-        return dict(recalled=f"I have not sent it to {flight.name}.") if flight and flight.withdrawn and flight.withdrawn not in ("stop", *APPS) else {}
+        return dict(recalled=f"I have not sent it to {flight.name}.") if flight and flight.withdrawn and flight.withdrawn not in ("stop", "who", *APPS) else {}
 
     # ---- his words --------------------------------------------------------
     def take(self, text, began, far=False):
@@ -204,13 +216,18 @@ class Recall:
                 return False
             now = time.perf_counter()
             if f.withdrawn:
-                return now - f.at < AGAIN and self.once_more(f, text) and self.mark(text)
+                return now - f.at < (OFFER if f.withdrawn == "who" else AGAIN) and self.once_more(f, text) and self.mark(text)
+            if called_again(text) != text and not f.over:       # the new request goes its own way
+                if f is not self.flight:
+                    self.pulled, self.flight = [*self.pulled[-7:], f.job], f
+                f.take("stop")
+                return False
             what = meant(text, unsent=not f.left)
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
-            waits = f.sent and not f.left       # it goes out when Hermes is free
-            if f.over and not (waits and (now - f.over < LATELY or what in APPS or self.surely(text))):
-                if now - f.over > LATELY or not f.left and what not in APPS or what in ("stop", "else") or what == "back" and not self.surely(text):
+            waits = f.waits and not f.left      # it goes out when Hermes is free
+            if f.over and not (waits and (now - f.over < LATELY or what in (*APPS, "who") or self.surely(text))):
+                if now - f.over > LATELY or not f.left and what not in (*APPS, "who") or what in ("stop", "else") or what == "back" and not self.surely(text):
                     return False                # by now this can be an answer to what the app said, or about something else
             if f is not self.flight:
                 self.pulled = [*self.pulled[-7:], f.job]
@@ -246,7 +263,9 @@ class Recall:
         if what == "stop" or not what:
             return False
         f.at = time.perf_counter()
-        self.stayed(f, what)
+        if f.withdrawn != "who" or what in APPS:            # else he is asked already
+            f.withdrawn = "who" if what == "who" else f.withdrawn
+            self.stayed(f, what)
         return True
 
     # ---- what comes of it -------------------------------------------------
@@ -260,7 +279,7 @@ class Recall:
             return self.move(what, f)
         if what == "else":
             return self.soon(f"I have not sent it. {addressed.opened(self.s, 'Hey ' + f.name)}")
-        self.soon(f"I have not sent it to {f.name}.")
+        self.soon("I have not sent it. Who should get it: Hermes, OMP or T3 Code?" if what == "who" else f"I have not sent it to {f.name}.")
 
     def move(self, app, f):
         name = addressed.NAMES[app]
@@ -289,6 +308,8 @@ class Recall:
             return f"{has} Should {addressed.NAMES[what]} get it as well?", "ask"
         if what == "else":
             return f"{has} {addressed.opened(self.s, 'Hey ' + f.name)}", "ask"
+        if what == "who":
+            return f"{has} If another agent should do it as well, say its name and the task.", "answer"
         if f.app == "hermes":
             agents = self.s.host.addons.get("agents")
             try:
@@ -351,11 +372,28 @@ def within(goal):
     """"Hey OMP, draft a test plan. No, I meant Hermes" in one breath: the request without its end, and what the end does to it. None if it is an ordinary request."""
     if words.quotes(goal):
         return
+    from agents import _addressed
+    whole = _addressed(goal)
     for m in re.finditer(r"[.!?\u2026]+\s+|\s*[,;\u2013\u2014]\s+", goal):
         rest = goal[m.end():]
-        what = meant(rest)
-        if what in APPS or what == "back" and m[0].strip()[0] in ".!?\u2026":
+        what, more = meant(rest), ""
+        if not what or what == "else":          # a word more behind it: a cough, or the rest of the task
+            first, _, more = rest.partition(". ")
+            if more and (then := meant(first)) in (*APPS, "who"):
+                what = then
+            else:
+                more = ""
+        if what in (*APPS, "who") or what == "back" and m[0].strip()[0] in ".!?\u2026":
             front = goal[:m.start()] + (m[0].strip() if m[0].strip()[0] in ".!?\u2026" else "")
             got = asked(front)
             if got and what != got[0] and not (what in APPS and any(re.search(rf"(?i)\b{re.escape(x)}\b", got[2]) for x in addressed.NAMES.values())):       # "compare it with Claude. No, Hermes" is about the task
-                return front, got, what
+                return f"{front} {more}" if len(words.clean(more)) > 2 else front, got, what
+    if whole and whole[0] in APPS and whole[1] in ("ask", "new") and _NO_WAIT.match(whole[2]):
+        return goal, whole, "else"
+
+
+def called_again(goal):
+    """"Hey Hermes, no wait, hey OMP, list the open bugs": only what stands behind the last name he called counts."""
+    if not words.quotes(goal) and (m := _CALLS.search(goal)) and asked(m["rest"]):
+        return m["rest"]
+    return goal

@@ -36,6 +36,12 @@ def kept(cancelled):
     return bool(flight and flight.withdrawn)
 
 
+def waits(cancelled):
+    """Nothing is on its way yet: it goes out later, when the program is free."""
+    if flight := getattr(cancelled, "flight", None):
+        flight.waits = True
+
+
 def join(cancelled, first, text):
     """This message goes out as the end of another one that still waits here. From now on they are one."""
     flight, whole = getattr(cancelled, "flight", None), getattr(first, "flight", None)

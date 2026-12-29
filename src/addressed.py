@@ -339,7 +339,7 @@ def _run(session, goal, gone, entered, wake_request):
     agents = session.host.addons.get("agents")
     if not agents or not candidate(session, goal):
         return
-    goal = plain(goal)
+    goal = plain(recall.called_again(goal))
     recalls, asked = recall.of(session), gone
     gone = lambda: asked() or recalls.took(session)
     if (head := salutation(goal)) and not gone():

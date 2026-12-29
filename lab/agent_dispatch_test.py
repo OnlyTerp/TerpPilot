@@ -11,14 +11,19 @@ class Dispatch(support.Direct):
     def setUp(self):
         super().setUp()
         self.enterContext(patch.object(native,"locked",return_value=False))
-        self.s=self.h.s=SimpleNamespace(address_sent=None,host=self.h,push=self.push,epoch=1,from_phone=lambda:False,
+        self.s=self.h.s=SimpleNamespace(address_sent=None,hears_now=lambda:(False,0),host=self.h,push=self.push,epoch=1,from_phone=lambda:False,
             terppilot=SimpleNamespace(guest=False,halted=False))
         self.h.terppilot=self.s.terppilot
         self.h.addons={"agents":self.a}
         self.revoke=lambda:None
         self.mark='Sending'
-        self.popen=self.enterContext(patch('subprocess.Popen',side_effect=AssertionError("process")))
         self.cli=self.enterContext(patch('subprocess.run',side_effect=OSError("recorded only")))
+        def process(command,**options):
+            """T3's command is started first and gets its text after the last look. Only that text is a message."""
+            if 'thread' not in command: raise AssertionError("process")
+            return SimpleNamespace(pid=2**30,poll=lambda:None,kill=lambda:None,returncode=0,
+                                   communicate=lambda data=None,timeout=None:(b'',b'') if data is None else self.cli(command,input=data))
+        self.popen=self.enterContext(patch('subprocess.Popen',side_effect=process))
         self.start=self.enterContext(patch.object(omp.OmpAdapter,'_start',side_effect=OSError("recorded only")))
         self.mail=self.enterContext(patch.object(omp.mailbox,'hand_over',side_effect=self.hand_over))
         self.enterContext(patch.object(omp,'agent_dir',return_value=str(self.h.data)))

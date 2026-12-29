@@ -3027,6 +3027,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 if not gone():
                     pc.news(self.host, "I couldn't verify the queued Hermes request. I haven't retried.", still=lambda: not gone())
 
+        leaving.waits(stopped)
         self.wait_for(row, "Hermes free", send, rest=[text], asked=stopped)
         return dict(status="done", say="Hermes gets the rest as soon as it is free." if step.follows else "I'll send it when Hermes is free.")
 
