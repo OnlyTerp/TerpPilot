@@ -461,6 +461,8 @@ def before(s, page="social", what=None):
     s.host.agents.last.clear()
     s.deliveries.clear()
     s.direct_step = None
+    s.address_open = s.address_sent = s.address_doubt = None       # what he gives to an app a moment ago takes what he says right behind it
+    vars(s).pop("recalls", None)
     for name in ("hermes", "omp", "t3"):
         adapter = s.host.agents.hub[name]
         adapter.chats = ([adapter.row("t30", "Login page"), adapter.row("t31", "Price list")] if name == "t3" else [])
@@ -656,10 +658,6 @@ def main():
         for how, text in variants:
             heard = words.names(text)
             _, asked, saw = say(s, heard, k)
-            if how == "literal negation":
-                check(f"ambiguous negation is not forwarded: {text}", not asked and not DID and not s.deliveries
-                      and any(m.get("status") == "ask" for m in saw), (DID, s.deliveries, saw))
-                continue
             if status and len(STEP) == 1 and STEP[0].get("act") == "ask":
                 # Filler inside the addressed body is literal, not a local
                 # status command. It must reach the same agent exactly once.

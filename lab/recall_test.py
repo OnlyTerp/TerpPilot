@@ -12,11 +12,10 @@ import random, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace as Fake
-from unittest.mock import patch
 
 import rightperson_test as R
 import agents, native, tongue
-from agent_direct_test import Hub, Local, SCRATCH, receipt_for
+from agent_direct_test import Hub, Local, SCRATCH
 from agent_connect.core import ConnectError
 try:
     from agent_connect import leaving
