@@ -652,7 +652,7 @@ class Asked:
 page = Fake(at=dict(window_id=1), read=lambda: None, rows={}, text="", describe=lambda: "A window.", title="")
 for hurry in (brain.HURRY, ""):
     one = Asked(hurry); pilot.TerpPilot(Fake(), one, lambda *a: False).run("press it", page)
-    check(f"{'Claude is told to answer directly, but may think after something went wrong' if hurry else 'others are told nothing'}", len(one.got) == 2 and one.got[0].endswith("Answer directly without deliberating.") == bool(hurry) and "Answer directly" not in one.got[1], one.got)
+    check(f"{'Claude is told to answer directly, but may think after something went wrong' if hurry else 'others are told nothing'}", len(one.got) > 1 and one.got[0].endswith("Answer directly without deliberating.") == bool(hurry) and not any("Answer directly" in x for x in one.got[1:]), one.got)
 check("a hard question is still thought about", "Answer directly" not in open(Path(brain.__file__).parent / "app.py", encoding="utf-8").read())
 def full(sent, window, key=None):
     b = brain.OpenBrain("m", "r", "http://127.0.0.1:9/v1", key=key, context=131072, client=Fake()); l = pilot.TerpPilot(Fake(), b, None); l.shown, l.sent = (b, 0, 0, "x" * window), sent

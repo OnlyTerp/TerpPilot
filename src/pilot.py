@@ -328,6 +328,10 @@ class Hint(Stop):
     """A second look held a step back. The text is for the brain, so he never hears it."""
 
 
+class Aside(Hint):
+    """The same from the search for another way, see unstick.py."""
+
+
 class Private(Stop):
     """The window is one that he wants left alone, see privacy.py."""
 
@@ -2804,6 +2808,7 @@ class TerpPilot:
             except Exception:
                 done(None)                      # no tap was attempted, drop the provisional Undo
                 raise
+        self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
             # painted rows, a changed offer and indeterminate key delivery.
@@ -4267,6 +4272,23 @@ class TerpPilot:
                 return finish("done", "I scrolled. Say so if you want to go further.")      # it was seen to move, only what he looks for may be further on
             return finish("unverified", (not kept or kept.state == "asks") and self.honest() or self.unsure(missed))
 
+        def give_up():
+            """No other way was found. What may have been sent or changed comes first, then why the brain saw no way."""
+            if left := recovery.leftover(self):
+                press = self.pressed
+                try:
+                    if window := left if left is self.window else desktop and desktop.known(left):
+                        self.act(dict(do="key", keys="escape"), window)
+                        self.steps.pop()        # he did not ask for that, and it is no work to tell of
+                except Halt:
+                    return finish("stopped", "")
+                except (Stop, OSError, PermissionError):
+                    pass
+                self.pressed = press
+            if recovery.reason and not recovery.asked:
+                return finish(recovery.kind, recovery.reason)
+            return last_look() if self.steps else finish("ask", self.unsure(""))
+
         def batch_gap():
             if not progress or game or mode:
                 return None
@@ -4554,7 +4576,7 @@ class TerpPilot:
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
             glance, had, rethink = None, len(self.steps), False
-            unclear, recovery_hint, recovery_failed = False, "", False
+            unclear = looking = pressed_already = False       # looking: it was told just now where else to look
             source_square, before_square = "", None
             drag_window = self.window if game else None
             drag_board = horizon.DragBoard.read(drag_window, game.positions) if game else None
@@ -4686,12 +4708,13 @@ class TerpPilot:
                     continue
                 try:
                     step = proper(item)
+                    self.sent_off, agreed = False, self.approval_count
                     if recovery:
-                        if blocked := recovery.blocked(step, self.window):
-                            raise Stop(blocked)
-                        if question := recovery.question_for(step, self):
+                        if recovery.again(step, self):
                             self.drop()
-                            return finish("ask", question)
+                            return last_look()
+                        if why := recovery.held(step, self):
+                            raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
                     # A shortcut declining a local search does not authorize a
@@ -5153,6 +5176,8 @@ class TerpPilot:
                         if game and len(self.steps) == recorded + 1:
                             game.square(tapped)
                         self.form.after(step)
+                        if recovery:
+                            recovery.after(step, self, self.approval_count != agreed)
                         if prior and len(self.steps) == recorded + 1:
                             actions.append((self.steps[-1], prior))
                             if prior[1] == "click" and not mode:
@@ -5286,7 +5311,7 @@ class TerpPilot:
                                 ending = dict(do="look")
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending = step
-                        unclear = unstick.unclear(step)
+                        unclear = bool(recovery) and not local_only and unstick.unclear(step) and not recovery.begun(self)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
                 except DirectionChanged:
@@ -5313,9 +5338,11 @@ class TerpPilot:
                     ending = dict(do="ask", say=str(e))
                 except (Stop, KeyError, TypeError, ValueError) as e:
                     self.emit("fault", error=e)
-                    if recovery and not isinstance(e, (His, Hint)):
-                        recovery.failed(step, self.window)
-                        recovery_failed = True
+                    if recovery and isinstance(e, Hint) and not isinstance(e, Aside):
+                        recovery.warned = True
+                    pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
+                    if recovery and not (pressed_already or isinstance(e, (His, Hint))):
+                        recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
                     fault = not isinstance(e, Unseen) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
@@ -5413,6 +5440,8 @@ class TerpPilot:
                 if source and not fresh:
                     manual += beside()
                 self.emit("repair", why=f"he went on: {goal!r}"[:300])
+                if recovery:
+                    recovery.afresh()
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
@@ -5469,12 +5498,13 @@ class TerpPilot:
                         return finish("unproven", "I couldn't confirm a fresh start in the requested app.")
                 if not opening_job and (gap := batch_gap()):
                     return finish("unproven", gap[1])
-            if recovery and unclear and not trouble:
-                recovery_hint = recovery.advance(self.host, self.window, ending.get("say", ""))
-                if not recovery_hint:
-                    return finish("ask", recovery.ask(self.window))
-                trouble, kind = recovery_hint, None
-                turns = max(turns, recovery_limit)
+            if unclear and not trouble and not recovery.settled(ending):
+                was = recovery.active
+                if looking := recovery.advance(self, ending, bool(desktop)):
+                    trouble, kind, fault = "that is no reason to give up yet", None, False
+                    turns = max(turns, recovery_limit)
+                elif was:
+                    return give_up()
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
@@ -5681,17 +5711,23 @@ class TerpPilot:
                            "If something is still missing, do that now. If all of it is there, give a check that shows the change, or repeat the same ending if the window shows none")
             if trouble and isinstance(gone_ := getattr(self.hands, "lack", ""), str) and gone_ and gone_ in trouble:
                 return finish("fail", gone_ + " What I did before that stays." * bool(self.steps))         # no other way round helps, so he hears at once what is missing
-            if recovery and trouble and not (recovery_hint or recovery_failed):
-                recovery.failed(self.steps[-1] if len(self.steps) > had else ending or {"do": "look"}, self.window)
-            if recovery and trouble and not recovery_hint and (recovery.active or recovery.failures >= 2):
-                recovery_hint = recovery.advance(self.host, self.window)
-                if not recovery_hint:
-                    return finish("ask", recovery.ask(self.window))
-                trouble += recovery_hint
-                turns = max(turns, recovery_limit)
+            if recovery and trouble and not looking:
+                recovery.doubt(self.pressed)
+                recovery.failures = 0 if len(self.steps) > had else recovery.failures + (fault and not pressed_already)
+                if recovery.reword:             # it may put that in other words
+                    recovery.reword, looking = False, True
+                elif recovery.failures >= (1 if recovery.active else 2):
+                    was = recovery.active
+                    if looking := recovery.advance(self, web=bool(desktop) and not local_only):
+                        turns = max(turns, recovery_limit)
+                    elif was:
+                        return give_up()
+            elif recovery and not trouble:
+                recovery.failures = 0
+                recovery.rest()
             if trouble:
                 repairs += fault
-                if not recovery_hint and repairs - (progress.repairs if progress else 0) > 2 + (guard.nudges if guard else 0):
+                if not looking and repairs - (progress.repairs if progress else 0) > 2 + (guard.nudges if guard else 0):
                     return last_look()
                 if guard and guard.left:
                     trouble, guard.left = f"{trouble} ({'; '.join(guard.left)})", []
@@ -5824,7 +5860,7 @@ class TerpPilot:
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +
                       (progress.remind(goal, game, deeds=self.deeds) if progress and (mode or game or fresh or calls > 3) else f"Continue with {'that' if more else 'the same'} goal.") + self.ledger.told(calls + 1) + (recovery.remind() if recovery else ""))
         if recovery and recovery.active:
-            return finish("ask", recovery.ask(self.window))
+            return give_up()
         if progress and calls >= progress.limit:       # a page that never stands still, a chat for one, looks like progress for ever
             return finish("ask", f"I have looked at this {calls} times and it is not finished. Should I go on?")
         return last_look()

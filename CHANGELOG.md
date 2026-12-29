@@ -18,6 +18,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
 - Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true`; hard requests stay with your usual brain and a failed helper never silently switches services.
 
+- Try this: "Arrange this window." If it cannot find the way, it looks through the app's notes, menus and help before it gives up. A public web lookup needs your yes, and words from your window stay out of it. If a message may have gone out already, it is not sent again in another way.
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.
 - Ask for a line chart with just one reading. Its marker and label appear without a broken line.
