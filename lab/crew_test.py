@@ -280,6 +280,77 @@ class Practice:
                     active.job.done.wait(3)
 
 
+class Flow(unittest.TestCase):
+    def test_stream_works_before_last_token_and_never_falls_back(self):
+        for broken in (False, True):
+            with self.subTest(broken=broken), Practice(2, 'normal', 0).use() as p:
+                def decide(goal, windows, advice, limits):
+                    if callback := limits.get('on_part'):
+                        callback(p.plan.parts[0])
+                        p.go.wait(3)
+                        if broken:
+                            raise crewmind.IncompletePlan(p.plan.parts[:1])
+                    return p.plan
+
+                p.s.crew_mode = 'auto'
+                with patch.object(crewmind, 'plan', side_effect=decide), \
+                        patch.object(app.parts, 'now', return_value={'brain': {'use': 'local'}}):
+                    result = p.s.start_crew(p.goal, p.s.epoch)
+                    self.assertEqual(result['status'], 'working')
+                    self.assertTrue(p.entered.wait(1), p.logs)
+                    job = p.s.crew.job
+                    self.assertEqual(list(job.rows), ['1'])
+                    self.assertTrue(job.provisional)
+                    p.go.set()
+                    self.assertTrue(job.done.wait(2), p.logs)
+                    self.assertEqual(sorted(p.values), [1] if broken else [1, 2])
+                    self.assertEqual(len(p.effects), len(p.values))
+                    self.assertEqual(bool(job.result['failed']), broken)
+
+    def test_dispatched_send_survives_lost_reply_but_not_as_a_value(self):
+        with Practice(3, 'normal', 0).use() as p:
+            first, second, last = p.plan.parts
+            first.mode, first.fields, first.order = 'write', ['result'], 'In Mail, send the note.'
+            second.mode, second.needs, second.order = 'write', ['1'], 'In Calendar, add tomorrow’s visit.'
+            last.needs, last.order = ['1'], 'Copy the result into the sheet.'
+            p.goal = ' '.join(part.order for part in p.plan.parts)
+            ordinary = p.run
+            def work(core, goal, window, turns, desktop):
+                if core.mate.part is first:
+                    core.crew_dispatch(dict(do='click', id=1), window, dict(role='Button', label='Send'))
+                    p.effects.append('send')
+                    raise RuntimeError('lost receipt')
+                return ordinary(core, goal, window, turns, desktop)
+            p.run = work
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(2), p.logs)
+            self.assertEqual(p.effects.count('send'), 1)
+            self.assertIn(2, p.values, (p.logs, job.speech))
+            self.assertNotIn(3, p.values)
+            self.assertIn('1', job.result['unproven'])
+            self.assertNotIn('1', job.result['results'])
+            self.assertNotIn('no copy', p.calls[-1][6])
+            self.assertIn('Send attempted', job.speech)
+
+    def test_stop_does_not_wait_for_worker_start(self):
+        with Practice(2, 'normal', 0).use() as p:
+            original = threading.Thread.start
+            def slow(thread):
+                if thread.name == 'Crew Blue':
+                    p.entered.set()
+                    p.go.wait(1)
+                return original(thread)
+            with patch.object(threading.Thread, 'start', slow):
+                job = p.c.start(p.goal, p.plan)
+                self.assertTrue(p.entered.wait(1))
+                start = time.monotonic()
+                p.c.stop()
+                p.go.set()
+                self.assertLess(time.monotonic() - start, .1)
+                self.assertTrue(job.done.wait(2), p.logs)
+                self.assertFalse(p.effects)
+
+
 class Parallel(unittest.TestCase):
     def exercise(self, n, case, seed=0):
         with Practice(n, case, seed).use() as p:
@@ -688,7 +759,7 @@ class HotelPlanner:
     def __init__(self):
         self.calls = 0
 
-    def ask(self, text):
+    def ask(self, text, on_text=None):
         if text.startswith('Check the final saved result'):
             rows = ('Hotel Verde', 'Hotel Sol', 'Hotel Azul')
             return dict(text=json.dumps(dict(ok=all(name in text for name in rows))))

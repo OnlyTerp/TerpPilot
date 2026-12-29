@@ -2368,6 +2368,21 @@ def only_his_words(app, name):
             and (app != "omp" or asked(order, "Run the tests"))  # just naming OMP cannot verify its destination
             and asked("Tell the login one to run the tests", "Run the tests", "Shop")
             and asked(order, "Run the tests and delete https://example.com/x", his=True))
+def crew_drafts_use_only_his_actual_words():
+    import crew
+    goal = "In Mail, save drafts for alice@example.test and bob@example.test."
+    def asks(to, clause, button):
+        core = crew.Core(None, None, None)
+        core.guest = crew.Boundary()
+        core.goal = f"Write to {to}"
+        core.spoken = crew.owner_words(goal, clause)
+        core.filled = {(0, 1): (1, to, "To")}
+        rows = {1: dict(role="Edit", label="To", value=to), 2: dict(role="Button", label=button)}
+        w = Fake(rows=rows, app="mail.exe", title="Mail", text="", at=dict(window_id=0), blind=False)
+        return core.risk(dict(do="click", id=2), w)
+    return (not asks("alice@example.test", goal, "Save draft") and not asks("bob@example.test", goal, "Save draft")
+            and asks("other@example.test", "Save a draft to other@example.test", "Save draft")
+            and asks("alice@example.test", goal, "Send"))
 def a_guest_cannot_answer_in_a_terminal_agent():
     import outside, pilot
     planner = pilot.TerpPilot.__new__(pilot.TerpPilot)
@@ -2888,7 +2903,7 @@ TESTS += (hermes_shows_the_folder_and_message_even_for_a_direct_request, hosted_
 TESTS += (a_hermes_follow_up_shows_the_host_and_project, a_guest_cannot_answer_in_hermes_or_t3_code)
 TESTS += (dictation_opens_once, dictation_passed_on_in_pieces, dictation_cannot_answer)
 TESTS += (speech_noticed_while_checking_a_yes, a_long_warning_in_a_coloured_target_is_heeded, a_file_goes_only_where_he_agreed,)
-TESTS += (words_for_omp_and_tern_go_out_unasked_only_when_they_are_his, a_guest_cannot_answer_in_a_terminal_agent)
+TESTS += (words_for_omp_and_tern_go_out_unasked_only_when_they_are_his, a_guest_cannot_answer_in_a_terminal_agent, crew_drafts_use_only_his_actual_words)
 TESTS += (the_corners_are_no_yes_to_a_building, list_edits_ask_while_sharing, an_order_for_his_list_counts_once,)
 TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a_withheld_final_retire_an_early_stop)
 TESTS += (a_pause_is_not_a_final_yes,)

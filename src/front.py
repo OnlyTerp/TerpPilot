@@ -402,6 +402,7 @@ class Turn:
         here, m = leases.HERE, leases.me()
         self.his = None
         self.lease = here.take(None, leases.FRONT, wait=wait, limit=30, why="front")
+        waiting = time.monotonic()
         try:
             it, end = watch(), time.monotonic() + wait
             why = "the user is typing or using the mouse"
@@ -436,6 +437,9 @@ class Turn:
         except BaseException:
             self.lease.release()
             raise
+        finally:
+            if m.mate:
+                m.front_wait += time.monotonic() - waiting
 
     def pressed(self):
         """Did he press something, so that this is over?"""
