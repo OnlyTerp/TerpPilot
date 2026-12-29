@@ -290,6 +290,27 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "leave the call" = ["(ieși din|părăsește) (apel|întâlnire|apelul|întâlnirea)"]
 
 [ro.says]
+"Should I save it under another name?" = "Să-l salvez sub alt nume?"
+"Which name should I use?" = "Ce nume să folosesc?"
+"Where should I save it instead?" = "Unde să-l salvez în schimb?"
+"The file was busy at first, so I pressed Save twice." = "Fișierul a fost ocupat la început, așa că am apăsat Salvează de două ori."
+"Should I press {} once more? It could submit the same thing twice." = "Să apăs din nou pe {}? Ar putea trimite același lucru de două ori."
+"Your text is still in the window." = "Textul tău este încă în fereastră."
+"Your text is still in the form." = "Textul tău este încă în formular."
+"I cannot confirm your text is still in the form." = "Nu pot confirma că textul tău este încă în formular."
+"I cannot confirm it was saved." = "Nu pot confirma că s-a salvat."
+"I {}, and nothing shows whether it worked." = "Am {}, și nimic nu arată dacă a mers."
+"I {}, and the window says: {}" = "Am {}, iar fereastra spune: {}"
+"I tried it twice." = "Am încercat de două ori."
+"The window changed, so I did not press {} again." = "Fereastra s-a schimbat, așa că nu am mai apăsat pe {}."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Am așteptat {} secunde și aplicația este încă ocupată. Să mai aștept?"
+"I couldn't watch for your typing, so I left the window alone" = "Nu am putut urmări ce tastezi, așa că am lăsat fereastra în pace"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Nu am putut distinge dacă ai spus tu sau acest PC, așa că nu s-a trimis nimic. Poți scrie"
+"Please confirm with a click or key, not your voice." = "Confirmă cu un clic sau o tastă, nu cu vocea."
+"Start phrase unchanged. Ask in a local call on this PC." = "Fraza de pornire a rămas neschimbată. Cere-o într-un apel local pe acest PC." 
+"Say {} and what you want" = "Spune {} și ce vrei"
+"When you hang up, say {} and what you want" = "Când închizi, spune {} și ce vrei"
+"I heard two versions. Please say the app and request again." = "Am auzit două versiuni. Spune din nou aplicația și cererea."
 "I asked Hermes to stop. Work already done may remain." = "I-am cerut lui Hermes să se oprească. E posibil ca munca deja făcută să se păstreze."
 "Hermes is still working." = "Hermes încă lucrează."
 "Hermes had already finished." = "Hermes terminase deja."
@@ -756,6 +777,9 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"Do {} once more" = "Repetarea: {}"
+"Do {} once more, although it was done before the job stopped" = "Repetarea: {}, deși a fost făcut înainte ca lucrarea să se oprească"
+"Do {} once more, although it was done before the job stopped ({})" = "Repetarea: {}, deși a fost făcut înainte ca lucrarea să se oprească ({})"
 "Send to Hermes in T3 Code" = "Trimiterea către Hermes în T3 Code"
 "Send to Hermes Agent" = "Trimiterea către Hermes Agent"
 "Send to T3 Code" = "Trimiterea către T3 Code"
@@ -1123,6 +1147,13 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Handed off" = "Predat"
+"Sent" = "Trimis"
+"Checking" = "Se verifică"
+"Could not verify" = "Nu s-a putut verifica"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Nu am putut verifica rezultatul"
 "Switch it on there, then press Talk" = "Pornește-l acolo, apoi apasă Vorbește"
 "That did not start. Try once more" = "Nu a pornit. Încearcă încă o dată"
 "Your plan's voice is used up. Choose another one" = "Vocea din planul tău s-a consumat. Alege alta"

@@ -279,6 +279,27 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 "leave the call" = ["(rời|thoát khỏi|rời khỏi) (cuộc gọi|cuộc họp)"]
 
 [vi.says]
+"Should I save it under another name?" = "Lưu dưới tên khác nhé?"
+"Which name should I use?" = "Dùng tên nào?"
+"Where should I save it instead?" = "Lưu ở đâu thay vào đó?"
+"The file was busy at first, so I pressed Save twice." = "Lúc đầu tệp bận, nên tôi đã bấm Lưu hai lần."
+"Should I press {} once more? It could submit the same thing twice." = "Bấm {} thêm lần nữa nhé? Có thể gửi cùng một thứ hai lần."
+"Your text is still in the window." = "Văn bản của bạn vẫn còn trong cửa sổ."
+"Your text is still in the form." = "Văn bản của bạn vẫn còn trong biểu mẫu."
+"I cannot confirm your text is still in the form." = "Tôi không thể xác nhận văn bản của bạn vẫn còn trong biểu mẫu."
+"I cannot confirm it was saved." = "Tôi không thể xác nhận là đã lưu."
+"I {}, and nothing shows whether it worked." = "Tôi {}, nhưng không có gì cho thấy là đã được hay chưa."
+"I {}, and the window says: {}" = "Tôi {}, và cửa sổ báo: {}"
+"I tried it twice." = "Tôi đã thử hai lần."
+"The window changed, so I did not press {} again." = "Cửa sổ đã đổi, nên tôi không bấm {} lần nữa."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Tôi đã đợi {} giây và ứng dụng vẫn bận. Tôi tiếp tục đợi nhé?"
+"I couldn't watch for your typing, so I left the window alone" = "Tôi không xem được bạn đang gõ gì, nên đã để cửa sổ yên"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Tôi không phân biệt được là bạn hay máy này nói, nên không gửi gì. Bạn có thể gõ"
+"Please confirm with a click or key, not your voice." = "Xác nhận bằng cú nhấp hoặc phím, không bằng giọng nói."
+"Start phrase unchanged. Ask in a local call on this PC." = "Câu mở đầu không đổi. Hãy yêu cầu trong cuộc gọi cục bộ trên máy này."
+"Say {} and what you want" = "Nói {} và điều bạn muốn"
+"When you hang up, say {} and what you want" = "Khi gác máy, nói {} và điều bạn muốn"
+"I heard two versions. Please say the app and request again." = "Tôi nghe hai phiên bản. Hãy nói lại ứng dụng và yêu cầu."
 "I asked Hermes to stop. Work already done may remain." = "Tôi đã yêu cầu Hermes dừng lại. Phần việc đã làm có thể vẫn được giữ nguyên."
 "Hermes is still working." = "Hermes vẫn đang làm việc."
 "Hermes had already finished." = "Hermes đã làm xong từ trước rồi."
@@ -641,6 +662,9 @@ blank = "chỗ trống"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Giọng trực tiếp trong gói của bạn tạm thời đã hết, nên cuộc gọi này dùng giọng của chính máy tính này."
 
 [vi.cards]
+"Do {} once more" = "Làm {} lần nữa"
+"Do {} once more, although it was done before the job stopped" = "Làm {} lần nữa, dù đã làm trước khi công việc dừng"
+"Do {} once more, although it was done before the job stopped ({})" = "Làm {} lần nữa, dù đã làm trước khi công việc dừng ({})"
 "Send to Hermes in T3 Code" = "Gửi cho Hermes trong T3 Code"
 "Send to Hermes Agent" = "Gửi cho Hermes Agent"
 "Send to T3 Code" = "Gửi cho T3 Code"
@@ -996,6 +1020,13 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Handed off" = "Đã chuyển"
+"Sent" = "Đã gửi"
+"Checking" = "Đang kiểm tra"
+"Could not verify" = "Không thể xác nhận"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Tôi không thể xác nhận kết quả"
 "Switch it on there, then press Talk" = "Bật ở đó, rồi bấm Nói"
 "That did not start. Try once more" = "Chưa khởi động được. Thử lại lần nữa"
 "Your plan's voice is used up. Choose another one" = "Giọng trong gói của bạn đã hết. Chọn giọng khác"

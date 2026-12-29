@@ -321,6 +321,27 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "leave the call" = ["(φύγε|βγες) από (την κλήση|τη συνάντηση)"]
 
 [el.says]
+"Should I save it under another name?" = "Να το αποθηκεύσω με άλλο όνομα;"
+"Which name should I use?" = "Ποιο όνομα να χρησιμοποιήσω;"
+"Where should I save it instead?" = "Πού να το αποθηκεύσω αντ' αυτού;"
+"The file was busy at first, so I pressed Save twice." = "Το αρχείο ήταν απασχολημένο στην αρχή, οπότε πάτησα Αποθήκευση δύο φορές."
+"Should I press {} once more? It could submit the same thing twice." = "Να πατήσω ξανά το {}; Μπορεί να στείλει το ίδιο πράγμα δύο φορές."
+"Your text is still in the window." = "Το κείμενό σου είναι ακόμα στο παράθυρο."
+"Your text is still in the form." = "Το κείμενό σου είναι ακόμα στη φόρμα."
+"I cannot confirm your text is still in the form." = "Δεν μπορώ να επιβεβαιώσω ότι το κείμενό σου είναι ακόμα στη φόρμα."
+"I cannot confirm it was saved." = "Δεν μπορώ να επιβεβαιώσω ότι αποθηκεύτηκε."
+"I {}, and nothing shows whether it worked." = "Έκανα {}, και τίποτα δεν δείχνει αν έπιασε."
+"I {}, and the window says: {}" = "Έκανα {}, και το παράθυρο λέει: {}"
+"I tried it twice." = "Το δοκίμασα δύο φορές."
+"The window changed, so I did not press {} again." = "Το παράθυρο άλλαξε, οπότε δεν πάτησα ξανά το {}."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Περίμενα {} δευτερόλεπτα και η εφαρμογή είναι ακόμα απασχολημένη. Να συνεχίσω να περιμένω;"
+"I couldn't watch for your typing, so I left the window alone" = "Δεν μπόρεσα να παρακολουθήσω τι πληκτρολογείς, οπότε άφησα το παράθυρο ήσυχο"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Δεν μπόρεσα να καταλάβω αν το είπες εσύ ή αυτός ο υπολογιστής, οπότε δεν στάλθηκε τίποτα. Μπορείς να το γράψεις"
+"Please confirm with a click or key, not your voice." = "Επιβεβαίωσε με κλικ ή πλήκτρο, όχι με τη φωνή."
+"Start phrase unchanged. Ask in a local call on this PC." = "Η φράση εκκίνησης έμεινε ίδια. Ζήτησέ τη σε τοπική κλήση σε αυτόν τον υπολογιστή."
+"Say {} and what you want" = "Πες {} και τι θέλεις"
+"When you hang up, say {} and what you want" = "Όταν κλείσεις, πες {} και τι θέλεις"
+"I heard two versions. Please say the app and request again." = "Άκουσα δύο εκδοχές. Πες ξανά την εφαρμογή και το αίτημα."
 "I asked Hermes to stop. Work already done may remain." = "Ζήτησα από το Hermes να σταματήσει. Ό,τι έχει ήδη γίνει μπορεί να παραμείνει."
 "Hermes is still working." = "Το Hermes δουλεύει ακόμα."
 "Hermes had already finished." = "Το Hermes είχε ήδη τελειώσει."
@@ -683,6 +704,9 @@ blank = "κενό"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Η ζωντανή φωνή του πλάνου σου εξαντλήθηκε προς το παρόν, γι' αυτό η κλήση χρησιμοποιεί τη φωνή του ίδιου του υπολογιστή."
 
 [el.cards]
+"Do {} once more" = "Να γίνει {} ακόμα μία φορά"
+"Do {} once more, although it was done before the job stopped" = "Να γίνει {} ακόμα μία φορά, αν και είχε γίνει πριν σταματήσει η εργασία"
+"Do {} once more, although it was done before the job stopped ({})" = "Να γίνει {} ακόμα μία φορά, αν και είχε γίνει πριν σταματήσει η εργασία ({})"
 "Send to Hermes in T3 Code" = "Αποστολή στο Hermes στο T3 Code"
 "Send to Hermes Agent" = "Αποστολή στο Hermes Agent"
 "Send to T3 Code" = "Αποστολή στο T3 Code"
@@ -1040,6 +1064,13 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 
 # what the bar says in the first minutes
 [el.bar]
+"Handed off" = "Παραδόθηκε"
+"Sent" = "Στάλθηκε"
+"Checking" = "Ελέγχω"
+"Could not verify" = "Δεν ήταν δυνατός ο έλεγχος"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Δεν μπόρεσα να επαληθεύσω το αποτέλεσμα"
 "Switch it on there, then press Talk" = "Ενεργοποίησέ το εκεί και μετά πάτα Μίλα"
 "That did not start. Try once more" = "Δεν ξεκίνησε. Δοκίμασε άλλη μια φορά"
 "Your plan's voice is used up. Choose another one" = "Η φωνή του πλάνου σου εξαντλήθηκε. Διάλεξε άλλη"
