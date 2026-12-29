@@ -146,7 +146,8 @@ def over_it(text, voice_from, voice_to, sent=8.0, more=lambda s: None):
     s, t = session(), time.perf_counter(); s.near = .05
     if sent: addressed.sent(s, "Hey Hermes, draft a test plan", t - sent); s.address_sent.left = True
     s.saying, s.spoke, s.speaking, s.stilled = "Working on it.", t - voice_from, voice_to is None, t - (voice_to or 99)
-    more(s); says(s, text); return s
+    s.hears_now = lambda: (False, time.perf_counter())
+    more(s); says(s, text); time.sleep(.15); return s
 s = over_it("You check the belt.", 6.2, 5.35)
 check("its own voice was first and hid his beginning: nothing goes to Hermes or the brain, he is asked to say it again", s.said == ["Say that again?"] and not brain(s) and s.address_sent.body == "draft a test plan", (s.said, brain(s), s.address_sent.body))
 s = over_it("On P, check the build.", 6.2, None); check("the same while it still talks", s.said == ["Say that again?"] and not brain(s) and s.address_sent.body == "draft a test plan", (s.said, brain(s)))
@@ -164,10 +165,11 @@ def unread(sent=8.0, times=1, then=None, **more):
     s.hears_now = lambda: (False, time.perf_counter() if not then else 0.0)
     for _ in range(times): says(s, "Hail them", sure=-.95); time.sleep(.15)
     early = list(s.said)
-    if then: says(s, then, ago=4)
+    if then:
+        says(s, then, ago=4); early += s.said; s.hears_now = lambda: (False, time.perf_counter() + 9); time.sleep(.15)
     return s, early
 s, _ = unread(times=2); check("he talked after a request and no word of it can be trusted: he is asked, and not twice", s.said == ["Say that again?"], s.said)
-s, early = unread(then="He checked the build."); check("he goes on: he is not interrupted, and the rest alone goes to nobody", not early and s.said == ["Say that again?"] and not brain(s) and s.address_sent.body == "draft a test plan", (early, s.said, brain(s)))
+s, early = unread(then="Open the calendar."); check("he goes on: he is not interrupted, and the rest alone goes to nobody", not early and s.said == ["Say that again?"] and not brain(s) and s.address_sent.body == "draft a test plan", (early, s.said, brain(s)))
 s, early = unread(then="Hey OMP, check the build."); check("he says it whole: nothing is asked", s.said == [] and brain(s) == "Hey OMP, check the build.", (s.said, brain(s)))
 check("not long after it, nor when he is quiet", not unread(sent=90)[0].said and not unread(mode="hush")[0].said)
 check("nor when this PC may have played it", unread(speakers=Fake(required=False, failed=None, on=True, theirs=lambda *a: None, surely=lambda *a: False))[0].said == [])

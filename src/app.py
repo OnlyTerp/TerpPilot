@@ -2571,10 +2571,12 @@ class Session:
                 or self.ears is not source or source.since <= source.hung_up or not 0 <= began - last.ended < addressed.TALKS_TO or self.playing and began >= self.spoke
                 or not wake.clear_source(self.speakers, began, source.at)):
             return
-        self.lost = at = source.at
-        if last.missed:
-            return
+        self.lost = source.at
+        if not last.missed:
+            self.again_please(last)
 
+    def again_please(self, last):
+        """Asks him to say it again, once he has said all of it."""
         def ask():
             until = time.perf_counter() + 15
             while self.lost == at and time.perf_counter() < until:
@@ -2587,6 +2589,7 @@ class Session:
             self.lost, last.missed = 0.0, True
             self.log("missed")
             self.speak("Say that again?")
+        at = self.lost
         threading.Thread(target=ask, daemon=True).start()
 
     def nothing(self):
@@ -2653,7 +2656,8 @@ class Session:
             self.piece = ("", 0.0)
             self.push(t="heard", text=text, final=True)
             self.log("beginless", text=kept)
-            self.speak("Say that again?")
+            self.lost = ended
+            self.again_please(self.address_sent)
             return True
         if perhaps and self.far():
             return self.log("far", text=kept)
@@ -2843,9 +2847,10 @@ class Session:
         with addressed._LOCK:
             last = self.address_sent
         until = self.broke_off if self.broke_off > self.spoke else None if self.speaking else self.stilled         # None: it still talks
-        over = self.spoke <= began and (until is None or began < until + .25) or lost and began - lost < MORE_COMES      # lost: when he had said what could not be read
-        return bool(over and self.alone and last and began - last.ended < addressed.TALKS_TO and not (self.mode or self.pending or self.far() or self.choosing() or self.address_doubt or self.address_open and not self.speaking)
-                    and not (addressed.wake_target(text) or addressed.mine(self, text) or turns.settled(text) or words.is_um(text) or words.is_nod(text, True) or words.mode(text) or reflex.shaped(reflex.gist(text))))
+        over = self.spoke <= began and (until is None or began < until + .25)
+        rest = lost and began - lost < MORE_COMES           # lost: when he had said what could not be read
+        return bool((over or rest) and self.alone and last and began - last.ended < addressed.TALKS_TO and not (self.mode or self.pending or self.far() or self.choosing() or self.address_doubt or self.address_open and not self.speaking)
+                    and not (addressed.wake_target(text) or addressed.mine(self, text) or turns.settled(text) or words.is_um(text) or words.is_nod(text, True) or words.mode(text) or not rest and reflex.shaped(reflex.gist(text))))
 
     def for_app(self, text, began, talked=False):
         """May these words go to the app that he named just before? Never while a question is open, from over there, or out of what was read to him."""
