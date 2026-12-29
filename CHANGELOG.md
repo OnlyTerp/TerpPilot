@@ -2,6 +2,18 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## Unreleased
+
+### New
+
+- Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
+- **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Plan my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
+
+### Fixed
+
+- Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
+- A backup that runs at the same moment as another backup to the same folder no longer says a file could not be copied or mixes up which file goes where, and keeps the version before.
+
 ## 0.5.2
 
 ### New
@@ -77,6 +89,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Known gaps
 
+- Dragging something that is a control of its own in an ordinary Windows program, such as a card on some boards, can put it in the wrong place although TerpPilot says it is done. Look at it, or say "use my mouse".
 - On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
 - Most words on the bar and in Settings are still in English.
 

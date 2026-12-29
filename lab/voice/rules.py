@@ -1798,11 +1798,15 @@ def punctuation_only_final_finishes_its_own_direction():
 
 def live_switches_and_side_commands():
     for command in ("Hey, I need you to pull up Calculator.", "Switch gears, summarize the quarterly report.",
-                    "One second, open Calculator.", "Quick question, what time is it?",
+                    "One second, open Calculator.",
                     "Could you set an alarm for seven?", "Remind me to walk the dog in ten minutes."):
         s = steer_game()
         part(s, command); hand(s, command); hear(s, command)
         if not s.terppilot.halted or [j[1] for j in s.jobs.queue] != [command]: return False
+    s = steer_game()                            # the time is told beside the game
+    text = "Quick question, what time is it?"
+    part(s, text); hand(s, text); hear(s, text)
+    if s.terppilot.halted or not s.jobs.empty() or len(s.told) != 1: return False
     s = steer_game()
     for text in ("Please next open Calculator", "Actually make it blue", "Instead don't send it",
                  "When you're done, summarize the quarterly report.", "Switch gears after this."):
@@ -2842,7 +2846,8 @@ def power_and_money_need_a_physical_answer():
 bad = 0
 came = {}
 CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn)
-HALF = sys.argv[1] if __name__ == "__main__" and sys.argv[1:] else ""         # paint: only those in the stand-in for Paint. talk: all the others. They take a minute each, so lab/check.py runs the halves side by side
+TIMED = new_order_ends_the_old_one, order_without_a_cancel_waits_its_turn          # how soon the next order begins, by a real clock
+HALF = sys.argv[1] if __name__ == "__main__" and sys.argv[1:] else ""         # paint: only those in the stand-in for Paint. corrections: only TIMED, which need a PC that is not full. talk: all the others. They take a minute each, so lab/check.py runs the halves side by side
 def a_side_question_is_no_answer_and_a_named_stop_is_no_verdict():
     """A question of his own, and a stop named for something else, leave an open card to him; "don't send it" takes back the step that sends."""
     asks = ("Unrelated, but what time is it in Tokyo?", "Before I forget, what's 12 times 12?", "Before I forget, convert 180 pounds to kg?")
@@ -2871,7 +2876,7 @@ TESTS += (voice_new_documents_need_a_new_yes,)
 TESTS += (rename_asks_when_short_or_prefix_word_differs,)
 TESTS += (longer_words_replace_a_possible_stop, only_the_latest_stop_timer_counts)
 TESTS += (a_replacement_during_playback_check_retires_stop, a_replacement_during_speaker_check_retires_yes)
-assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3"), HALF
+assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "corrections"), HALF
 TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS += (a_message_with_other_words_than_his_is_shown_first, a_message_that_speaks_of_a_pull_request_is_shown_first, a_chat_that_is_named_by_its_pull_request_is_shown_first_in_every_app)
 TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
@@ -2904,7 +2909,7 @@ def sensitive_controls_wait_without_a_yes():
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
 TESTS += (sensitive_controls_wait_without_a_yes,)
-TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
+TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
 TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
 if __name__ == "__main__":
     # Timers can fail after the test that started them already passed.
@@ -2919,7 +2924,7 @@ if __name__ == "__main__":
     try:
         # Each correction test already starts a group of calls against a real clock.
         # Keep those groups separate from the other timed voice calls.
-        parallel = tuple(f for f in CALLS if f not in (new_order_ends_the_old_one, order_without_a_cancel_waits_its_turn))
+        parallel = tuple(f for f in CALLS if f not in TIMED)
         side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in parallel if f in TESTS]
         for t in side: t.start()
         for t in side: t.join(90)         # mostly waiting, so side by side

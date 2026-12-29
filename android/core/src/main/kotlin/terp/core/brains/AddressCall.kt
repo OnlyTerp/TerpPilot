@@ -24,6 +24,7 @@ internal suspend fun <T> call(
     key: String?,
     body: ByteArray? = null,
     anthropic: Boolean = false,
+    plan: Boolean = false,
     open: (URI, Boolean) -> HttpURLConnection = URI::open,
     read: (BufferedReader, () -> Unit) -> T,
 ): T = suspendCancellableCoroutine { waiting ->
@@ -76,7 +77,7 @@ internal suspend fun <T> call(
                         if (body != null && code == 303) throw Down(Line(Line.Key.BRAIN_ENTER_NEW_ADDRESS))
                         continue
                     }
-                    if (code == 401 || code == 402 || code == 403) throw problem(code, "")
+                    if (!plan && (code == 401 || code == 402 || code == 403)) throw problem(code, "")
                     if (connection.contentType?.startsWith("text/html", true) == true) throw Down(webPage)
                     if (code != 200) {
                         val part = ByteArray(4096)
@@ -89,7 +90,8 @@ internal suspend fun <T> call(
                                 size += n
                             }
                         }
-                        throw problem(code, String(part, 0, size), body == null)
+                        val detail = String(part, 0, size)
+                        throw if (plan) planProblem(code, detail) else problem(code, detail, body == null)
                     }
                     return@runCatching Limited(connection.inputStream).bufferedReader().use { read(it, ::check) }
                 } finally {

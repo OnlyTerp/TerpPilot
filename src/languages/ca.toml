@@ -98,6 +98,8 @@ words = ["zero", "u", "dos", "tres", "quatre", "cinc", "sis", "set", "vuit", "no
 more = { "un" = 1, "una" = 1, "dues" = 2, "huit" = 8, "desset" = 17, "dihuit" = 18, "denou" = 19, "vint-i-dos" = 22, "vint-i-quatre" = 24, "vint-i-cinc" = 25, "trenta" = 30, "trenta-cinc" = 35, "quaranta" = 40, "quaranta-cinc" = 45, "cinquanta" = 50, "cinquanta-cinc" = 55, "seixanta" = 60, "setanta" = 70, "setanta-cinc" = 75, "vuitanta" = 80, "noranta" = 90, "cent" = 100 }
 
 [ca.do]
+"change {x} to {words} in this text" = ["(canvia|canviar|substitueix|substituir|reemplaça|reemplaçar) {x} per {words} en aquest text"]
+"replace {x} with {words}" = ["(canvia|canviar|substitueix|substituir|reemplaça|reemplaçar) {x} per {words}"]
 "press enter" = ["prem [la tecla ](retorn|intro|enter)"]
 "press tab" = ["prem [la tecla ](tabulador|de tabulació)"]
 "press escape" = ["prem [la tecla ](escapada|escape|d'escapada)"]

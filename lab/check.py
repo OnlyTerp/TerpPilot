@@ -20,7 +20,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
@@ -67,7 +67,8 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 
 TESTS.append("planes_test.py")
 TESTS.append("ink_test.py")
-ELSEWHERE["ink_page"] = "Chromium on a disposable guest"
+TESTS.append("easel_test.py")
+ELSEWHERE["explain_page"] = "Chromium on a disposable guest"
 ELSEWHERE["ink_native"] = "Electron and UI Automation on a disposable Windows guest"
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
@@ -141,6 +142,8 @@ TESTS.append("addon_together_test.py")
 TESTS.append("react_test.py"); STRICT.add("react")
 TESTS.append("fresh_test.py plain")
 TESTS.append("doctor_test.py")
+TESTS.append("practice_test.py")
+STRICT.add("practice"); ELSEWHERE["practice_window"] = "the speech model, a Windows voice and a hidden desktop"
 
 TESTS.append("pointer_test.py")
 TESTS.append("windowing_test.py"); STRICT.add("windowing")
@@ -152,6 +155,7 @@ TESTS.append("pages_test.py")          # the pages of src/ui in a Chrome or Edge
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 ELSEWHERE["firefox"] = "Firefox and a hidden desktop. The other tests that open a Chrome run in it as well, with TERPPILOT_BROWSER=firefox"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
+TESTS.append("physical_input_test.py"); STRICT.add("physical_input")
 TESTS.append("steps_test.py")
 TESTS.append("web_refused_test.py"); STRICT.add("web_refused")
 ELSEWHERE["web_refused"] = "browser mode: Playwright and real Google Chrome on a guest"
@@ -617,7 +621,7 @@ TESTS.append("plaintalk_test.py")
 TESTS.append("formboxes_test.py")
 TESTS += ["unstick_test.py", "unstick_attack_test.py"]
 TESTS.append("joins_test.py")
-TESTS += ["horizon_test.py turns", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
+TESTS += ["horizon_test.py turns1", "horizon_test.py turns2", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
@@ -645,17 +649,22 @@ for practice in "across asks_real attacker_real bulk call controls day drops fol
 # They only decide what starts first, what runs beside it and which machine gets it: a test that is not there runs just the same.
 TIMES = LAB / "times.json"
 SECONDS, BUSY = ({t: x[n] for t, x in json.loads(TIMES.read_text("utf-8")).items()} for n in (0, 1))
-AT_ONCE = int(os.environ.get("CHECK_AT_ONCE") or min(4, os.cpu_count() or 2))          # processors to fill. One test needs one at most, or it counts as that
-LOADING = 3          # seconds in which a test counts as busy whatever it does later: it loads the program first
-QUIET = max(1, AT_ONCE - 1)          # and how many of those that look at the clock run side by side: one processor stays free
+AT_ONCE = int(os.environ.get("CHECK_AT_ONCE") or min(4, os.cpu_count() or 2))          # processors to use. One test needs one at most, or it counts as that
+ROOM = AT_ONCE / 4          # so many of them have to be idle before one more test starts
+LOADING = 5          # seconds in which a test counts as busy whatever it does later: it loads the program first
 
 
 def busy(test): return min(1, BUSY.get(test, 1))
 
 
 def timed(test):
-    """The add-on kit times a real cold load against 400 ms, and Paint a stop with a whole second drawing against two seconds. The start with every add-on is timed too, and how soon the sheet shows. The others wait for these."""
-    return name(test) in ("devaddons", "addon_together") or test in ("voice/rules.py paint", "sheet_test.py startup")
+    """The add-on kit times a real cold load against 400 ms, and Paint a stop with a whole second drawing against two seconds. The start with every add-on is timed too, and how soon the sheet shows. An order that takes back the one before has to begin within a second, and 0.7 of it are the ears and a pause on purpose. The best of seven pauses may be 25 ms longer than it has to. A new answer has to begin within a second, and the rest of the old one takes 1.1. Each of these runs alone, and the others wait for them."""
+    return name(test) in ("devaddons", "addon_together", "gaps", "everypc", "warm") or test in ("voice/rules.py paint", "voice/rules.py corrections", "sheet_test.py startup")
+
+
+def calm(test):
+    """These play a conversation by a real clock: what comes too late counts as another sentence. While one of them runs, a processor more stays free."""
+    return name(test) in ("pauses", "interrupt", "unhurried") or test in ("voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3")
 
 
 def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))          # one that starts last and takes two minutes keeps everybody waiting
@@ -664,7 +673,7 @@ def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))   
 def share(some, which, of, reading=60):
     """What machine `which` of `of` runs. The most work goes first, each to the machine that has the least so far. The first machine reads the files as well.
     Each test goes to exactly one, and all machines work out the same, in whatever order the list is."""
-    def work(t): return SECONDS.get(t, 9) * (4 / 3 if timed(t) else max(busy(t), .25))          # of a machine with four processors: three timed ones fill it, or 16 that only wait
+    def work(t): return SECONDS.get(t, 9) * (4 if timed(t) else max(busy(t), .25))          # of the four processors: a timed one has them all
     done, mine = [(reading if m == 1 else 0, m) for m in range(1, of + 1)], []
     heapq.heapify(done)
     for t in sorted(some, key=lambda t: (-timed(t), -work(t), t)):
@@ -685,6 +694,20 @@ def gone(folder):
 
 
 def end(p): subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=HIDE); p.wait()
+
+
+class Processors:
+    """How many of this PC's processors have nothing to do, whoever keeps the others busy."""
+    def __init__(self): self.at, self.was = time.monotonic(), self.read()
+
+    def read(self):
+        t = (ctypes.c_int64 * 3)(); ctypes.windll.kernel32.GetSystemTimes(*(ctypes.byref(t, 8 * n) for n in range(3))); return t[0], t[1] + t[2]          # idle, and all of it
+
+    def idle(self, last=99):
+        """Over the last second. In between it is what it was."""
+        if time.monotonic() - self.at < 1: return last
+        now = self.read(); free = (now[0] - self.was[0]) / ((now[1] - self.was[1]) or 1); self.at, self.was = time.monotonic(), now
+        return free * (os.cpu_count() or 1)
 
 
 def used(job):
@@ -785,16 +808,17 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
     with ThreadPoolExecutor(3 * AT_ONCE) as pool:
         def side_by_side(jobs, most):
-            """In this order, each as soon as half a processor is free."""
-            going = []
+            """In this order, each as soon as there is room by what the ones that run usually need, and Windows says so as well: how fast the machine is, and what else it does, nobody knows before."""
+            going, load, idle = [], Processors(), 99
             while jobs or going:                    # Ctrl+C gets through here, and not while Windows waits for a thread
                 for j in [j for j in going if j[0].done()]: going.remove(j); j[0].result()
-                now = time.monotonic(); taken = sum(1 if now < since + LOADING else needs for _, needs, since in going)
-                if jobs and taken <= most - .5 and len(going) < 3 * most: needs, *job = jobs.pop(0); going.append((pool.submit(*job), needs, now))
+                now = time.monotonic(); idle = load.idle(idle); taken = sum(1 if now < since + LOADING else needs for _, needs, since, _ in going)
+                spare = bool(jobs) and any(map(calm, [str(jobs[0][-1]), *(x for *_, x in going)]))
+                if jobs and (not going or taken <= most - 1 - spare and idle > ROOM + spare / 2 and len(going) < 3 * most): needs, *job = jobs.pop(0); going.append((pool.submit(*job), needs, now, str(job[-1]))); idle -= 1          # it takes that before Windows can say so
                 else: time.sleep(.05)
         try:
-            side_by_side([(1, one, t) for t in picked if timed(t)], QUIET)
-            side_by_side([(1, f) for f in beside] + [(busy(t), one, t) for t in picked if not timed(t)], AT_ONCE)
+            side_by_side([(1, one, t) for t in picked if timed(t)], 1)
+            side_by_side([(1, f) for f in beside] + [(busy(t), one, t) for t in sorted(picked, key=calm, reverse=True) if not timed(t)], AT_ONCE)
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
             for t in [threading.Thread(target=end, args=(p,)) for p in list(GOING)]: t.start()         # leaving the pool waits for them

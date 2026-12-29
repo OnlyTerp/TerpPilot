@@ -153,7 +153,7 @@ def rules():
             check(f"{who}: even in a quiet room a spoken yes cannot approve in Buttons or keys", not p["done"].is_set() and p["card"].get("manual"))
             say(s, "No, leave it."); t.join(2); check("     a spoken no still closes the question", out == [False])
             s = session(alone, Speakers()); t, out = asked(s); put(s); s.active = "Delete order"
-            s.stop = lambda quiet=False, everybody=False, *, revision=None: s.answer(False, "stop")
+            s.stop = lambda quiet=False, everybody=False, *, said="", revision=None: s.answer(False, "stop")
             p = s.pending; say(s, "Stop."); t.join(2); check("     Stop reaches the stop handler", out == [False] and p["how"] == "stop")
         finally:
             access.wants["answer"] = old
@@ -165,7 +165,7 @@ def rules():
         g = Speakers(); g.theirs = lambda a, b: True; s = session(alone, g); t, out = asked(s); put(s); say(s, "Yes, do it."); t.join(.2); check("     a yes that came out of the loudspeaker, though nobody was noticed", not out); s.answer(False, "test"); t.join(2)
         g = Speakers(); g.theirs = lambda a, b: True; s = session(alone, g); t, out = asked(s); put(s); say(s, "No, leave it."); t.join(2); check("     a no is never drowned out by a loud video", out == [False])
         s = session(alone, g); t, out = asked(s); put(s); s.pending["no"] = "Keep it"; say(s, "Keep it."); t.join(2); check("     nor are the words on the other button", out == [False])
-        s = session(alone, g); s.active, s.stopped = "x", []; s.stop = lambda quiet=False, everybody=False, *, revision=None: s.stopped.append(1); say(s, "Stop."); check("     and neither is a stop", s.stopped)
+        s = session(alone, g); s.active, s.stopped = "x", []; s.stop = lambda quiet=False, everybody=False, *, said="", revision=None: s.stopped.append(1); say(s, "Stop."); check("     and neither is a stop", s.stopped)
     for theirs in (True, False):
         g = Speakers(); g.theirs = lambda a, b: theirs; s = session(False, g); heard(s, "Delete the lamp"); s.on_voice("handoff", dict(id="x", text="Delete the lamp", talk=[])); jobs = [j for j in s.jobs.queue if j[3] is None]
         s2 = session(False, g); heard(s2, "Go back", False); s2.wrote -= 1; s2.ear = P() - .5; s2.early()
@@ -178,7 +178,7 @@ def rules():
             g.theirs = lambda a, b: False; s.pending, s.ear = None, P() - 30; s.wrote = s.closed = P() - 20; late = s.overdue() or any(j[3] is None for j in s.jobs.queue)
             check("a question was open " + ("when the video gave an order: it stays undone afterwards" if theirs else "when he gave one: it is not lost"), bool(late) == (not theirs), (final, late))
     for alone in (False, True):
-        g = Speakers(); g.theirs = lambda a, b: True; s = session(alone, g); s.active, s.stopped = "Open the shop", []; s.stop = lambda quiet=False, everybody=False, *, revision=None: s.stopped.append(1); f = s.turn_here if alone else s.here; f("Cancel that and open the calculator.", P() - 1, P())
+        g = Speakers(); g.theirs = lambda a, b: True; s = session(alone, g); s.active, s.stopped = "Open the shop", []; s.stop = lambda quiet=False, everybody=False, *, said="", revision=None: s.stopped.append(1); f = s.turn_here if alone else s.here; f("Cancel that and open the calculator.", P() - 1, P())
         check("drowned out by a video, \"cancel that and open the calculator\" stops, and opens nothing", s.stopped == [1] and s.jobs.empty() and not s.head and not s.trying, (s.stopped, s.trying))
 
 
@@ -263,7 +263,7 @@ def play(loud, mic, model, guard, question=0.0):
     Gives [when, words] of every request, and every answer."""
     import ears
     g = Speakers(); s = session(True, g); got, answers, begin = [], [], 1e18; now = lambda: P() - begin
-    s.push = lambda **m: got.append((now(), m["text"])) if m["t"] == "job" else None; s.answer = lambda yes, how: answers.append((now(), yes))
+    s.push = lambda **m: got.append((now(), m["text"])) if m["t"] == "job" else None; s.answer = lambda yes, how, p=None: answers.append((now(), yes))
     s.ears = ears.Ears(s.turn_here, model, whole=True, begins=s.begins, nothing=s.nothing, partly=s.partly); s.ears.up.wait(60); s.near = .06
     class Tap:
         at = 0
@@ -283,7 +283,10 @@ def play(loud, mic, model, guard, question=0.0):
     while guard and not g.on and P() < end: time.sleep(.01)
     begin = P() + .3
     for i in range(0, len(mic) - 511, 512):
-        if question and now() > question and not s.pending: s.pending = dict(put=P(), at=P(), done=threading.Event())
+        if question and now() > question and not s.pending:
+            threading.Thread(target=s.approve, args=("Delete order", ["Standing mat"]), daemon=True).start()
+            while not s.pending: time.sleep(.001)
+            s.pending.update(put=P(), shown=P() - 9)
         time.sleep(max(0, begin + (i + 512) / RATE + .04 - P())); s.sound(bits(mic[i:i + 512]))
     time.sleep(1.5); s.state = "over"; g.close(); s.ears.close(); return got, answers
 

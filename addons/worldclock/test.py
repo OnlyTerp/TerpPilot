@@ -65,6 +65,9 @@ def compare():
         if old is not None and real(dt.datetime(2028, 1, 15)) == 60 * old:
             left.append(city)
             continue
+        if key == "Europe/Chisinau" and real(dt.datetime(2028, 3, 26, 0)) == 180:         # lists of zones from before 2026 still have it change an hour before the EU, which it stopped doing in 2022
+            left.append(city)
+            continue
         since = dt.datetime.strptime(first, "%Y-%m-%d %H")
         both = (key, places.CITIES[city])
         if both not in seen:                    # the same rule against the same zone gives the same answer

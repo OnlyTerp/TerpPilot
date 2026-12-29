@@ -9112,11 +9112,15 @@ class Calls(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["turns"], ["others"]):
+    if len(sys.argv) == 2 and sys.argv[1] in ("turns1", "turns2", "others"):
         # Keep the normal, unfiltered discovery path for direct runs. The
-        # two CI groups partition discovery, including future test classes.
-        turns = sys.argv.pop() == "turns"
+        # three CI groups partition discovery, including future test classes.
+        # Every other turn goes to each half: together they come too close to
+        # the time that one test may take.
+        which = sys.argv.pop()
         def load_tests(loader, tests, pattern):
-            return unittest.TestSuite(test for group in tests for test in group
-                                      if isinstance(test, Turns) == turns)
+            every = [test for group in tests for test in group]
+            turns = [test for test in every if isinstance(test, Turns)]
+            return unittest.TestSuite([test for test in every if not isinstance(test, Turns)] if which == "others"
+                                      else turns[int(which[-1]) - 1::2])
     unittest.main(verbosity=2)

@@ -42,13 +42,14 @@ seen.clear(); r = ask(s, "how is it going"); check("how is it going: no brain ne
 s.state = "live"; send(); check("following keeps it busy", mate.busy() and s.host.busy()); here(s, "stop"); check("stop with only the teammate at work stops the teammate", not mate.busy() and until(lambda: s.said[-1:] == ["Standing still."]), s.said[-3:])
 for way in ("here", "service"):
     send(); r = busy(s); here(s, "stop") if way == "here" else (heard(s, "stop"))
-    r = r(10); check(f"a plain stop ends all that runs, the job on the PC and the teammate ({way})", r and r[0] == "stopped" and until(lambda: not goal(), 1), (r, goal()))
-    send(); heard(s, "stop") if way == "here" else here(s, "stop"); time.sleep(.5); check("  and the same word heard a second time does not end what he starts next", goal() == "follow", goal()); s.stop(everybody=True); time.sleep(.4)
+    r = r(10); check(f"stop with a job on the PC ends that job only ({way})", r and r[0] == "stopped" and goal() == "follow", (r, goal()))
+    heard(s, "stop") if way == "here" else here(s, "stop"); time.sleep(.5); check("  and the same word heard a second time does not end the teammate as well", goal() == "follow", goal())
+    here(s, "stop"); check("  but saying it again does", until(lambda: not goal(), 1), goal()); heard(s, "stop"); time.sleep(.4)
 for text in ("stop, everybody", "Stop everything.", "okay stop all of you", "Stop! Stop everybody!"):
     send(); r = busy(s); here(s, text); r = r(10); check(f'"{text}" ends both', r and r[0] == "stopped" and not goal(), (r, goal()))
 send("stay"); r = busy(s); s.said.clear(); here(s, "stop"); r = r(10); time.sleep(.4); check("one that only stands there has nothing to say about a stop", r and r[0] == "stopped" and goal() == "stay" and "Standing still." not in s.said, (r, goal(), s.said))
 send(); r = busy(s); here(s, "stop everybody and scroll down"); r = r(10); check("both end, and what he wants instead comes next", r and r[0] == "stopped" and until(lambda: not goal(), 1), (r, goal())); until(lambda: not s.active and s.jobs.empty(), 10)
-send(); r = busy(s); s.written("stop"); r = r(10); check("typed: both as well", r and r[0] == "stopped" and not goal(), (r, goal()))
+send(); r = busy(s); s.written("stop"); r = r(10); check("typed: the job only", r and r[0] == "stopped" and goal() == "follow", (r, goal())); s.written("stop"); check("typed once more: the teammate", not goal())
 check("words that are no stop", not any(words.is_stop(x) or words.stops_all(x) for x in ("stop everybody from leaving", "everybody", "stop the music", "tell everyone to stop")))
 r = []
 def halt(): send(); r or r.append(busy(s)); t = time.perf_counter(); link.send("halt"); until(lambda: not link.asked); return 1000 * (time.perf_counter() - t)

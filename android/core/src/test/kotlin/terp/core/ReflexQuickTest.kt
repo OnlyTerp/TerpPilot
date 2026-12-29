@@ -238,6 +238,8 @@ class ReflexQuickTest {
 
     @Test fun speedConversions() {
         for ((s, answer) in listOf(
+            "convert 60 miles an hour to kmh" to "About 96.56 km/h", "72 kilometres an hour in metres a second" to "20 m/s",
+            "10 meters a second in kilometers an hour" to "36 km/h", "1 mile an hour in km/h" to "About 1.61 km/h",
             "convert 60 miles per hour to km/h" to "About 96.56 km/h", "10 m/s in kph" to "36 km/h",
             "36 km/h into metres per second" to "10 m/s", "90 kph to m/s" to "25 m/s",
             "1 meter per second in kilometers per hour" to "3.6 km/h", "100 km/h in mph" to "About 62.14 mph",
