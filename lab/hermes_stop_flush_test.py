@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from agent_connect.acp import ACP
 from agent_connect.adapters.hermes import HermesAdapter, _Chat, _Turn
-from agent_connect.core import ConnectError, NEEDS_YOU
+from agent_connect.core import ConnectError, IDLE
 
 
 class Pipe:
@@ -114,7 +114,7 @@ class StopFlush(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertIn("lost contact", str(result[0]))
         self.assertEqual(self.pipe.write.call_count, 1)
-        self.assertEqual(c.row()["state"], NEEDS_YOU)
+        self.assertEqual(c.row()["state"], IDLE)
         self.assertFalse(c.row()["_live_turn"])
         self.assertTrue(turn.finished.is_set())
         self.assertFalse(turn.answer or any(m["role"] == "agent" for m in c.history))

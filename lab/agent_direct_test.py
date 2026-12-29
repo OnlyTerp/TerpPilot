@@ -427,6 +427,29 @@ class Direct(unittest.TestCase):
         self.assertEqual(self.wires[-1].session, row["id"])
         self.assertIn("draft a fresh test plan", self.prompts[-1][0]["text"])
 
+    def test_finished_question_allows_addressed_request_in_all_three_apps(self):
+        from agent_connect.adapters.hermes import _Chat
+        from agent_connect.adapters.omp import OmpAdapter
+        from agent_connect.adapters.t3 import T3Adapter
+        question = "All done. Want me to also add tests?"
+        chat = _Chat("abc", "Login", str(self.h.data), "binding", 1)
+        chat.add(dict(role="agent", text=question))
+        card = dict(id="abc", state="idle", changed=1, connection="first", pid=1, began=1, target="abc")
+        states = dict(hermes=chat.row()["state"], omp=OmpAdapter._live(card, 0)["state"],
+                      t3=T3Adapter()._state(dict(status="completed", latestVisibleMessage=dict(text=question))))
+        for app, state in states.items():
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                ad.chats = [dict(ad.row(), state=state)]
+                ad.read = lambda *a, **kw: [dict(role="agent", text=question)]
+                self.assertIsNone(self.a.direct_request("yes"))
+                self.assertIsNone(self.a.direct_request("no"))
+                result = self.say("Hey " + agents.APPS[app] + ", draft a test plan")
+                self.assertEqual(result["status"], "done", result)
+                self.assertEqual(self.sink, [(app, "abc", "draft a test plan")])
+                self.sink.clear()
+                self.a.last.clear()
+
     def test_t3_terminal_runs_without_pending_requests_are_not_questions(self):
         from agent_connect.adapters.t3 import T3Adapter
         ad = T3Adapter()
