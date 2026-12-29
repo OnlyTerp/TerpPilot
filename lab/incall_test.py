@@ -153,6 +153,10 @@ check("its own voice was first and hid his beginning: nothing goes to Hermes or 
 s = over_it("On P, check the build.", 6.2, None); check("the same while it still talks", s.said == ["Say that again?"] and not brain(s) and s.address_sent.body == "draft a test plan", (s.said, brain(s)))
 s = over_it("and check the spelling", 4.5, None); check("he was first: that is whole and goes with the request", s.said == [] and s.address_sent.body + s.address_sent.rest == "draft a test planand check the spelling", (s.said, s.address_sent.body, s.address_sent.rest))
 s = over_it("You check the belt.", 6.2, None, more=lambda s: setattr(s, "broke_off", time.perf_counter() - 6.1)); check("it had stopped for him before that: whole", s.said == [], s.said)
+def named(s): s.piece = "Hey, use T3 Code", time.perf_counter() - 6.3
+s = over_it("Sort the import lines.", 6.2, 5.35, more=named); check("the name was heard just before: that is the beginning, and nothing is asked", s.said == [] and brain(s) == "Hey, use T3 Code, Sort the import lines.", (s.said, brain(s)))
+def long_ago(s): s.piece = "Hey, use T3 Code", time.perf_counter() - 9
+s = over_it("Sort the import lines.", 6.2, 5.35, more=long_ago); check("but not one of long before", s.said == ["Say that again?"], (s.said, brain(s)))
 s = over_it("You check the belt.", 9, 7); check("its voice was over before he began: whole", s.said == [], s.said)
 s = over_it("You check the belt.", 6.2, 5.35, sent=0); check("he has not talked to an app: as ever", s.said == [] and brain(s) == "You check the belt.", (s.said, brain(s)))
 s = over_it("You check the belt.", 6.2, 5.35, sent=80); check("nor lately", s.said == [], s.said)
