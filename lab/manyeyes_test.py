@@ -262,6 +262,30 @@ class FirstLook(unittest.TestCase):
         first, = brain.prompts
         return first
 
+    def restarted(self, goal, closed=2):
+        """Use the ordinary loop's own closure report, not a copy of its wording."""
+        original = self.w
+        self.w = {**original, closed: Window(closed, {1: 'Aster', 2: 'Beryl'}[closed])}
+        def plan(_):
+            if closed in self.w:
+                self.w.pop(closed)
+                return [dict(do='look', wait=True)]
+            return [dict(do='answer', say='Ready.')]
+        brain = Script(plan)
+        current = self.desktop.current()
+        p = pilot.TerpPilot(rig.Driver(current), brain, lambda *args: False)
+        try:
+            with patch('manyeyes.select', return_value=None), patch.object(
+                    pilot.horizon.Progress, 'still', side_effect=AssertionError('waited on absent document')):
+                p.run(goal, current, pilot.LOCAL_TURNS, self.desktop)
+        finally:
+            self.w = original
+        first, after = brain.prompts
+        self.assertIn({1: 'Aster', 2: 'Beryl'}[closed], first.split('Open windows:')[-1])
+        report = after.splitlines()[0]
+        self.assertIn('Closed since this job began:', report)
+        return self.ordinary(goal) + '\n' + report
+
     def test_closed_before_look_open_list_matches_ordinary(self):
         goal = 'Compare Aster, Beryl and Clove.'
         self.desktop.listed = (), self.desktop.windows(), 0
@@ -289,7 +313,7 @@ class FirstLook(unittest.TestCase):
         try:
             goal = 'Compare Aster, Beryl and Clove.'
             first, = self.job(goal)
-            self.assertEqual(first, self.ordinary(goal))
+            self.assertEqual(first, self.restarted(goal))
             self.assertNotIn('report 2', first)
             self.assertFalse(timed_out.is_set())
         finally:
@@ -308,7 +332,7 @@ class FirstLook(unittest.TestCase):
             self.p.run('Compare Aster, Beryl and Clove.', self.w[1], pilot.LOCAL_TURNS, self.desktop)
         first, second = self.brain.prompts
         self.assertIn('report 2', first)
-        self.assertEqual(second, self.ordinary('Compare Aster, Beryl and Clove.'))
+        self.assertEqual(second, self.restarted('Compare Aster, Beryl and Clove.'))
         self.assertIn('Open windows:', second)
         self.assertNotIn('report 2', second)
 
@@ -322,13 +346,13 @@ class FirstLook(unittest.TestCase):
         self.p = pilot.TerpPilot(rig.Driver(self.w[1]), self.brain, lambda *args: False)
         result = self.p.run('Are Aster, Beryl and Clove open?', self.w[1], pilot.LOCAL_TURNS, self.desktop)
         self.assertEqual(result['say'], 'Beryl is closed.')
-        self.assertEqual(self.brain.prompts[-1], self.ordinary('Are Aster, Beryl and Clove open?'))
+        self.assertEqual(self.brain.prompts[-1], self.restarted('Are Aster, Beryl and Clove open?'))
 
     def test_closing_primary_leaves_the_others_readable(self):
         self.w[1].before = lambda: self.w.pop(1)
         goal = 'Compare Aster, Beryl and Clove.'
         first, = self.job(goal)
-        self.assertEqual(first, self.ordinary(goal))
+        self.assertEqual(first, self.restarted(goal, 1))
         self.assertNotIn('report 1', first)
         self.assertIn('report 2', first)
 
@@ -347,7 +371,7 @@ class FirstLook(unittest.TestCase):
         self.desktop.view = lambda *_: self.fail('stale window switch was dispatched')
         result = self.p.run(goal, self.w[1], pilot.LOCAL_TURNS, self.desktop)
         self.assertIn('report 2', old.prompts[0])
-        self.assertEqual(fresh.prompts, [self.ordinary(goal)])
+        self.assertEqual(fresh.prompts, [self.restarted(goal)])
         self.assertEqual(result['status'], 'answer')
         self.assertEqual(result['calls'], 2)
         self.assertFalse(result['steps'] or result['repairs'])
@@ -369,7 +393,7 @@ class FirstLook(unittest.TestCase):
         p = pilot.TerpPilot(rig.Driver(self.w[1]), brain, lambda *args: False)
         p.run(goal, self.w[1], pilot.LOCAL_TURNS, self.desktop)
         self.assertIn('report 2', seen[0][-1])
-        self.assertEqual(seen[1], [brain.rules, self.ordinary(goal)])
+        self.assertEqual(seen[1], [brain.rules, self.restarted(goal)])
         p.run('What does Aster show?', self.w[1], pilot.LOCAL_TURNS, self.desktop)
         self.assertEqual(seen[2][:2], seen[1])   # ordinary turns keep their history
 
@@ -380,7 +404,7 @@ class FirstLook(unittest.TestCase):
             raise pilot.Stop('there is no window 2')
         self.desktop.view = switch
         _, second = self.job(goal, [dict(do='window', window=2)], [dict(do='answer', say='Beryl is closed.')])
-        self.assertEqual(second, self.ordinary(goal))
+        self.assertEqual(second, self.restarted(goal))
         self.assertEqual(self.result['status'], 'answer')
         self.assertFalse(self.p.stuck or self.result['steps'] or self.result['repairs'])
 
@@ -403,6 +427,22 @@ class FirstLook(unittest.TestCase):
             self.w.pop(2, None)
             return old
         self.desktop.describe = closing
+        first, = self.job(goal)
+        self.desktop.describe = describe
+        self.assertEqual(first, self.restarted(goal))
+
+    def test_unmentioned_closure_adds_no_report(self):
+        self.w[2].before = lambda: self.w.pop(4)
+        goal = 'Compare Aster and Beryl.'
+        first, = self.job(goal)
+        self.assertEqual(first, self.ordinary(goal))
+
+    def test_reopened_document_is_not_reported_closed(self):
+        def replaced():
+            self.w.pop(2)
+            self.w[4].title = 'Beryl'
+        self.w[2].before = replaced
+        goal = 'Compare Aster and Beryl.'
         first, = self.job(goal)
         self.assertEqual(first, self.ordinary(goal))
 
