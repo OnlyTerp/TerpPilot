@@ -33,7 +33,8 @@ class Batch:
         self.report = re.compile(rf"{_RESULT[action]} {unit}s? #?([0-9]{{1,8}})(?:(?: of | */ *)([0-9]{{1,8}}))?[.!]?")
         self.amount_first = re.compile(rf"{_RESULT[action]} ([0-9]{{1,8}})(?: of | */ *)([0-9]{{1,8}}) {unit}s?[.!]?")
         self.source, self.item = None, False
-        self.controls = {"adjust", "next", "advance", f"next {unit}", f"{action} next {unit}"}
+        self.controls = {"adjust", "next", "advance", f"next {unit}", f"{action} next", f"{action} next {unit}"}
+        self.starters = self.controls | {action, "start " + ("scanning" if action == "scan" else action + "ing")}
         # A relative request has one starting point. Neither a later redraw
         # nor a second press can establish a different baseline or capacity.
         first = self._report(screen)
@@ -46,6 +47,7 @@ class Batch:
             self.total += self.starting[0]
         self.current = self._checked(first)
         self.high, self.last = max(0, self.current or 0), 0
+        self.following, self.observed = False, 0
         self.known = self.current is not None
         self.opened = False
         self.prompted = 0
@@ -157,12 +159,18 @@ class Batch:
     def read(self, screen):
         return self._checked(self._report(screen))
 
-    def observe(self, screen, turn, control):
+    def observe(self, screen, turn, control, *, watching=False):
         old, self.current = self.current, self.read(screen)
         self.known |= self.current is not None
-        if (control in self.controls and old is not None and old >= 0
-                and self.current == old + 1 and self.current > self.high):
-            self.last = turn
+        # A render may only start after the press. Following the same counter
+        # may buy more reads, never a retry or permission for another press.
+        if control in self.starters:
+            self.following = True
+        if old is not None and old >= 0 and self.current == old + 1 and self.current > self.high:
+            if control in self.controls:
+                self.last = turn
+            elif watching and self.following:
+                self.observed = turn
         # A jump is evidence of where we have been, even when it earns no turn.
         if self.current is not None:
             self.high = max(self.high, self.current)

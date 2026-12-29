@@ -3353,8 +3353,9 @@ class Pilot:
                 return max(30 if self.eyes else 6, batch.last + 6)
             return (30 if self.eyes else 6) + (len(proof.written) if proof else 0)
 
-        turn = -1
-        while game or turn < turn_limit():
+        turn, refreshed = -1, 0
+        while game or turn < turn_limit() or (batch and len(self.ran) == 1 and turn < batch.observed + 6):
+            watching_only = bool(batch and turn >= turn_limit())
             turn += 1
             self._check()
             if turn:
@@ -3383,6 +3384,8 @@ class Pilot:
                     continue
                 try:
                     a = step.act
+                    if watching_only and a not in ("look", "done", "ask", "fail"):
+                        return self._finish("unproven", "The count was advancing on its own. I didn't take another action.")
                     if (self._number_goal or self._numeric_edits) and (route := self._volume_route(step)) in ("ask", "field", "cancelled"):
                         return self._finish("ask", REPEAT_NUMBER if route == "cancelled" else VOLUME_QUESTION)
                     if self._local_goal:
@@ -3704,12 +3707,14 @@ class Pilot:
                 return view
             window, shot = view
             if batch and self.ran:
-                clean = not (approved or trouble or asked) and len(self.ran) == had + 1
-                batch.observe(self.screen, turn + 1, control if clean else "")
-            if game and not game.tries:
-                repairs = 0                       # a verified advance starts a fresh recovery allowance
-            refresh = batch and batch.last == turn + 1 and (turn + 1) % 8 == 0
+                clean = not (approved or trouble or asked)
+                watching = clean and kind == "look" and len(self.ran) == had == 1 and self.ran[0].act == "click"
+                batch.observe(self.screen, turn + 1, control if clean and len(self.ran) == had + 1 else "", watching=watching)
+            if (game and not game.tries) or (batch and batch.last == turn + 1):
+                repairs = 0  # A verified move or incremental press starts a fresh recovery allowance.
+            refresh = batch and max(batch.last, batch.observed) == turn + 1 and turn + 1 - refreshed >= 8
             if refresh:
+                refreshed = turn + 1
                 brain.fresh()
                 self._check()
             shown = not refresh and not game and not form and not checklist and brain.near and changes(old, window) or window
@@ -3743,6 +3748,7 @@ class Pilot:
         if s is not None and (b := self.first.get(s.key)):
             before = Seen(b.rows, b.text + "\n" + self.first_glance.get(s.key, ""), b.url)
         missing = self._missing(expect, before)
+        self._check()  # Stop can arrive while the final evidence is being read.
         if batch:  # The final evidence read may itself reveal or revise a count.
             self._require_front(batch.window)
             if not batch.same(self.screen):

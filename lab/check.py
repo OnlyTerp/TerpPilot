@@ -383,6 +383,7 @@ def private(path, text, public=True):
 
 
 TESTS.append("unhurried_test.py")
+TESTS.append("hearsend_test.py"); STRICT.add("hearsend")
 TESTS.append("pc_lang_test.py")
 
 

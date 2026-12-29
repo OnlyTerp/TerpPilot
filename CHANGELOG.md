@@ -13,9 +13,14 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this while dictating: "Spell necessary for me." or "Type rhythm letter by letter." writes the word; "Write twelve dollars fifty in digits." writes $12.50 and "Type noon as numbers." writes 12:00; "Delete the last clause.", "Take off the last list item.", "Delete the last heading." and "Delete the last number." change the text.
 - Try this while dictating: "Split the last paragraph." or "Translate that into French." If it cannot do the edit you asked for, it says so and types nothing; ordinary sentences like "Change is hard." are still written down.
 - Try this: "Go through all 40 rows in budget.xlsx and update the status column." Before a long row-by-row job or a whole form it says the plan; "let me do it" stops it.
+- **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.
+- **Linux: "stop" counts up to the last look.** If you say it while the result is being checked, you no longer hear that the job is done.
 - Try this: "Take this down: book the flight." Or "Write this exactly where the cursor is: Thank you." Dictation starts from more of the ways people ask for it, in English, German, Spanish, French, Portuguese and Italian, and the first words behind them are typed as said.
 - Try this while dictating: "Add a period after thanks." or "Change the client to the team in this text." Commands that name a word like thanks, or say "in this text" or "from what I typed", change that text instead of being typed into it.
 
+- With the voice on your PC, say "Send the invoice to Karen" and let the end drop. The last words are heard much more often now when they are soft, or come after a short breath. Stop, yes and no are as quick as before.
+- Hold the call key, say "What is the weather tomorrow?" and let go right on the last word. That word is no longer lost.
+- With the voice on your PC, change the language and start talking at once. What you say while the speech model loads waits for it.
 - Setup no longer leaves unused window-menu language files behind after a download. Try this: run `install.cmd -Keep`; only the English menu files remain.
 - Try this: "Send this to Alex", then "actually, make that Sam". Alex no longer gets it, whether you say or type it, also when the question about Alex is already open. Anything but a clear yes closes a question about sending, posting or paying.
 - Try this: "Send this to Alex", "open the calculator", then "make that Sam". The correction finds the request it belongs to, in English, German, Spanish, French, Portuguese and Italian, and from your phone. If it is not clear which one you mean, nothing goes out and you are asked once.
@@ -63,9 +68,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
 - Try this: "Forget all my notes." The card names every note that goes and how many notes, corrections and quick ways there are. If you named one note, a model cannot turn it into all of them or into a different note.
 - Try this: "Stop watching for the build." A model cannot stop every watcher, take a schedule off, drop a routine step, drop waiting agent messages, forget your Obsidian vault or undo an Obsidian note, or forget a skill, on a sentence that did not ask for it.
+- **Linux: 24:00 is the end of the day.** Try this: "Wake me on 5 January at 24:00." It now rings when the 5th ends, not when it starts. A time that does not exist, such as 24:00:01, is refused instead of being set for just after midnight.
 
 ### Known gaps
 
+- On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
 - Most words on the bar and in Settings are still in English.
 
 ## 0.5.1
