@@ -158,6 +158,22 @@ class Doubt(unittest.TestCase):
         self.say(s, "not that one")
         self.assertTrue(s.terppilot.clear.is_set())
 
+    def test_certain_refusal_stays_with_the_existing_approval(self):
+        for lang, text in (("en", "No."), ("de", "Nein."), ("es", "No."),
+                           ("fr", "Non."), ("pt", "Não."), ("it", "No.")):
+            tongue.use(lang)
+            with self.subTest(lang=lang):
+                s = session("edit the document")
+                card = dict(what='Press "Send"', done=threading.Event(), yes=None)
+                s.pending = card
+                try:
+                    self.assertFalse(s.pause_doubt(text, time.perf_counter()))
+                    self.assertTrue(s.terppilot.clear.is_set())
+                    self.assertNotIn("Stop it?", s.told)
+                    self.assertIs(s.pending, card)
+                finally:
+                    s.terppilot.halted = True
+
     def test_doubt_yes_never_approves_send(self):
         s = session("edit the document")
         card = dict(what='Press "Send"', question="Send?", done=threading.Event(), yes=None, shown=time.perf_counter())
