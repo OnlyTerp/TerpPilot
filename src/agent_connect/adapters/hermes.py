@@ -547,17 +547,8 @@ class HermesAdapter(Adapter):
             chat.loading = True
             cancelled = self._until_forget(cancelled)
         try:
-            replacement = self.new(receipt["text"], sender=sender, note=note, cwd=chat.cwd, wait=False,
-                                   cancelled=cancelled, expected_profile=profile, expected_settings=settings)
-            with self._lock:
-                # Keep the old transcript readable, but it isn't a competing
-                # implicit destination. Never lose the new receipt on disk error.
-                chat.superseded = True
-                try:
-                    self._save()
-                except ConnectError:
-                    self._dirty = True
-            return replacement
+            return self.new(receipt["text"], sender=sender, note=note, cwd=chat.cwd, wait=False,
+                            cancelled=cancelled, expected_profile=profile, expected_settings=settings)
         finally:
             with self._lock:
                 chat.loading = False
@@ -621,6 +612,14 @@ class HermesAdapter(Adapter):
                     c.turn = None
                     c.revision += 1
                     c.updated = time.time()
+                    if turn.unsubmitted and self._chats.get(c.id) is c:
+                        # The gateway has retired this session, even if replacement
+                        # is cancelled or no longer has the same model available.
+                        c.superseded = True
+                        try:
+                            self._save()
+                        except ConnectError:
+                            self._dirty = True
                 if turn.cancelled:
                     if turn.error or not turn.stop_requested:
                         turn.answer = ""     # partial, rejected or uncertain, not a completed reply

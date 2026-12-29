@@ -208,12 +208,12 @@ class Dispatch(support.Direct):
         self.unused()
     def test_omp_pending_replacement(self):
         old=self.apps['omp']
-        old.chats=[old.row('a','Amber'),old.row('b','Blue')]
+        old.chats=[old.row('a','Amber'),dict(old.row('b','Amber'),place='Blue')]
         self.mark='Finding chat'
-        self.assertEqual(self.call('OMP')['status'],'ask')
+        self.assertEqual(addressed.run(self.s,'Ask the Amber chat in OMP to check the build',lambda:False)['status'],'ask')
         new=self.apps['omp']=support.Local('omp',self.sink,self.h.data)
         new.chats=list(old.chats)
-        addressed.run(self.s,'Amber',lambda:False)
+        addressed.run(self.s,'first one',lambda:False)
         self.unused()
     def use_hermes(self):
         def factory(*a,**k):
