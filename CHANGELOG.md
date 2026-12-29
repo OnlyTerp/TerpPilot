@@ -10,7 +10,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 
 - **Talk straight to your agents.** Name Hermes, OMP or T3 Code and say the whole request, with no key and no click. Try this: "Hey Hermes, draft a test plan."
 - **Change who gets it.** Correct yourself before it has gone out, by voice or by typing, and Alex no longer gets it. Try this: "Send this to Alex. Actually, make that Sam."
-- **Stop to think in the middle of a sentence.** It thinks along, but presses, types and sends nothing before you have been quiet for a good second, longer when your words promise more. Go on, and all of it is one request. Short commands, stop, yes and no are as quick as before. Try this: "Write to Karen about the party", wait a second, "and ask what she brings."
+- **Stop to think in the middle of a sentence.** It thinks along, but presses, types and sends nothing before you have been quiet for a good second, longer when your words promise more. Go on, and all of it is one request. Short commands, stop, yes and no are as quick as before. Try this: say "Send the invoice to Karen" and stop for a second in the middle.
 - **Stop now, go on later.** It remembers long jobs and the steps it had checked for up to twelve hours, also after a restart. Try this: "What is unfinished?"
 - **Ask while it works.** The answer leaves the running job and any open question alone. Ask how far it is, the time or a small sum. Try this: "What time is it?"
 - **It waits for a slow button.** It waits up to two hours and then presses, where ten minutes was the most before. Try this: "Press the Generate button when it becomes active, even in 20 minutes."
