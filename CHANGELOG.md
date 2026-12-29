@@ -30,6 +30,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
 - Try this: "Explain this page and draw as you talk." The first finished shape appears before the rest of its sentence arrives. Marks use the controls' real places, follow them, and disappear when a control changes or hides. Text-only local models can point by control number too.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
+- Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
+- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true`; hard requests stay with your usual brain and a failed helper never silently switches services.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
 - Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, and says which steps it cannot check, such as those for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
 - Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true` under `[brain]`; hard requests stay with your usual brain and a failed helper never silently switches services.
@@ -70,6 +72,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Forget all my notes." The card names every note that goes and how many notes, corrections and quick ways there are. If you named one note, a model cannot turn it into all of them or into a different note.
 - Try this: "Stop watching for the build." A model cannot stop every watcher, take a schedule off, drop a routine step, drop waiting agent messages, forget your Obsidian vault or undo an Obsidian note, or forget a skill, on a sentence that did not ask for it.
 - **Linux: 24:00 is the end of the day.** Try this: "Wake me on 5 January at 24:00." It now rings when the 5th ends, not when it starts. A time that does not exist, such as 24:00:01, is refused instead of being set for just after midnight.
+- Set the voice of your PC to talk fast, then ask "What time is it?" It no longer swallows the first word of the answer.
 
 ### Known gaps
 
