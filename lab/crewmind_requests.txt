@@ -1,0 +1,313 @@
+# + independent substantial work, ! dependency or shared live state, - other solo
+[dev en]
++ Compare six hotels in a table by price and distance.
++ Fill the same form for 12 rows.
++ Prepare a meeting: calendar, mail thread, web facts and a document.
++ Sort 200 files by content.
++ Update a price on five sites.
++ Research battery recycling with sources from ten pages.
++ Do these five things: audit the budget in Excel; draft a proposal in Word; research flights in Chrome; review my mail in Outlook; organize contracts in Explorer.
++ Ask OMP to fix the indexing bug while you research mortgage rates in Firefox.
++ For each of 40 items find the manufacturer and warranty.
++ Compare delivery times across 4 stores.
++ Research coastal erosion and write a document with sources.
++ Review overdue tickets in Jira and audit the forecast in Excel.
+! Make a spreadsheet, a chart from that spreadsheet and a summary of the chart.
+! Compare four laptops then order the cheapest.
+! Log in and update prices on six sites with that login.
+! Sort 120 files by content in this one window.
+! Download a report and use it to prepare the slides.
+! Fill the form for 10 rows one at a time.
+! Wait for the code before checking two accounts.
+- Compare 2 and 3.
+- Open Calendar and Mail.
+- Do it alone: compare eight hotels.
+- Wait for 20 downloads to finish.
+- Type the words “research ten pages” in Notes.
+- What time is my meeting?
+[dev es]
++ Compara seis hoteles en una tabla de precios.
++ Rellena el formulario para 16 filas.
++ Prepara la reunión con calendario, correo, web y documento.
++ Clasifica 80 archivos por contenido.
++ Actualiza el precio en cinco sitios.
++ Investiga la energía solar en diez páginas y cita las fuentes.
++ Revisa las ventas en Excel; redacta una propuesta en Word; investiga vuelos en Chrome.
++ Pide a Hermes que arregle el compilador mientras revisas los mensajes en Gmail.
++ Para cada uno de 40 productos busca la fecha de entrega.
++ Compara el alquiler en cuatro ciudades.
++ Investiga las sequías y redacta un informe con fuentes.
++ Analiza las facturas en Excel y revisa los pedidos en Shopify.
+! Compara seis hoteles y luego reserva el más barato.
+! Rellena el formulario para doce filas en la misma ventana.
+! Abre el correo y responde al último mensaje.
+! Crea una hoja de cálculo y genera un gráfico con esos datos.
+! Investiga en diez páginas después de iniciar sesión.
+! Primero ordena 200 archivos por tema y luego renómbralos.
+! Actualiza los precios en 5 sitios con una sola cuenta.
+- Abre el navegador.
+- Espera las respuestas de diez sitios.
+- Hazlo solo: compara cuatro hoteles.
+- ¿Dónde están mis archivos?
+- Sube el volumen y enciende la luz.
+- Lee en voz alta esta página.
+[dev fr]
++ Compare six hôtels dans un tableau avec les prix et les avis.
++ Remplis le formulaire pour 14 lignes.
++ Prépare la réunion : agenda, courriel, web et document.
++ Trie 200 fichiers par contenu.
++ Mets à jour le prix sur cinq sites.
++ Recherche des sources sur dix pages à propos des marées.
++ Analyse le budget dans Excel ; rédige le contrat dans Word ; recherche des billets dans Firefox.
++ Demande à OMP de corriger le test pendant que tu analyses les ventes dans Excel.
++ Pour chacun des 40 articles cherche la garantie.
++ Compare les tarifs de trois compagnies.
++ Fais des recherches sur le lithium et rédige un rapport avec sources.
++ Vérifie les commandes dans Shopify et analyse la campagne dans Ads.
+! Compare six hôtels puis réserve le meilleur.
+! Trie 80 fichiers par sujet dans une seule fenêtre.
+! Connecte-toi avant de vérifier les messages.
+! Fais un graphique avec le tableau et résume ce graphique.
+! Remplis le formulaire pour 12 lignes une par une.
+! Télécharge la photo et recadre-la.
+! Compare les prix sur quatre sites avec le même compte.
+- Ouvre Word et Excel.
+- Ne divise pas la tâche : compare six hôtels.
+- Attends les résultats de dix pages.
+- Affiche mon calendrier.
+- Compte les mots de cette phrase.
+- Quelle heure est-il ?
+[dev de]
++ Vergleiche sechs Hotels in einer Tabelle nach Preis und Lage.
++ Fülle das Formular für 12 Zeilen aus.
++ Bereite das Treffen vor: Kalender, E-Mail, Web und Dokument.
++ Sortiere 200 Dateien nach Inhalt.
++ Aktualisiere den Preis auf fünf Seiten.
++ Recherchiere Windkraft mit Quellen aus zehn Webseiten.
++ Prüfe den Haushalt in Excel; schreibe einen Entwurf in Word; recherchiere Flüge in Chrome.
++ Lass Hermes den Parser reparieren während du Rechnungen in Excel prüfst.
++ Finde für jedes der 40 Produkte den Hersteller.
++ Vergleiche die Preise von vier Geschäften.
++ Recherchiere den Klimawandel und schreibe einen Bericht mit Quellen.
++ Analysiere Kosten in Excel und prüfe Bestellungen in Shopify.
+! Vergleiche sechs Hotels und buche dann das günstigste.
+! Sortiere 200 Dateien nach Inhalt im selben Fenster.
+! Erstelle eine Tabelle und daraus ein Diagramm und eine Zusammenfassung.
+! Melde dich an und aktualisiere Preise auf fünf Seiten.
+! Fülle das Formular für zwölf Zeilen nacheinander aus.
+! Suche die Rechnung und schicke sie an die Buchhaltung.
+! Prüfe drei Konten erst nach dem Login.
+- Öffne Notepad.
+- Warte auf die zehn Dateien.
+- Allein arbeiten: vergleiche sechs Hotels.
+- Wie spät ist es?
+- Schalte die Musik aus und dimme das Licht.
+- Lies den Titel dieser Seite vor.
+[dev it]
++ Confronta sei hotel in una tabella per prezzo e posizione.
++ Compila il modulo per 12 righe.
++ Prepara la riunione con calendario, posta, web e documento.
++ Ordina 200 file per contenuto.
++ Aggiorna il prezzo su cinque siti.
++ Cerca le fonti sul riciclo in dieci pagine.
++ Analizza i costi in Excel; scrivi una proposta in Word; cerca voli in Chrome.
++ Chiedi a OMP di sistemare il codice mentre controlli gli ordini in Shopify.
++ Per ciascuno dei 40 prodotti trova le specifiche.
++ Confronta le tariffe di quattro compagnie.
++ Fai una ricerca sui vulcani e scrivi un rapporto con fonti.
++ Esamina i bilanci in Excel e controlla i messaggi in Outlook.
+! Confronta sei hotel e poi prenota il migliore.
+! Ordina 200 file per contenuto nella stessa finestra.
+! Fai un grafico dal foglio e scrivi un riassunto del grafico.
+! Accedi al sito e aggiorna i prezzi.
+! Compila il modulo per dodici righe una alla volta.
+! Trova il contratto e mandalo al cliente.
+! Aggiorna il prezzo su cinque siti con lo stesso account.
+- Apri il browser.
+- Aspetta i risultati da dieci siti.
+- Fallo da solo: confronta sei hotel.
+- Che tempo fa?
+- Abbassa il volume e chiudi Excel.
+- Leggi questa pagina.
+[dev pt]
++ Compare seis hotéis numa tabela por preço e localização.
++ Preencha o formulário para 12 linhas.
++ Prepare a reunião com calendário, correio, web e documento.
++ Organize 200 arquivos por conteúdo.
++ Atualize o preço em cinco sites.
++ Pesquise as marés com fontes de dez páginas.
++ Analise as despesas no Excel; escreva uma proposta no Word; pesquise voos no Chrome.
++ Peça ao Hermes para corrigir o código enquanto você analisa os pedidos no Shopify.
++ Para cada um dos 40 produtos encontre o fabricante.
++ Compare os preços de quatro lojas.
++ Pesquise a poluição e escreva um relatório com fontes.
++ Revise as mensagens no Gmail e analise as receitas no Excel.
+! Compare seis hotéis e depois reserve o melhor.
+! Organize 200 arquivos por conteúdo na mesma janela.
+! Crie um gráfico a partir da planilha e resuma o gráfico.
+! Entre na conta antes de revisar as compras.
+! Preencha o formulário para doze linhas uma por vez.
+! Ache a foto e corte as bordas dela.
+! Atualize o preço em cinco sites com a mesma conta.
+- Abra o Word.
+- Aguarde as respostas de dez páginas.
+- Faça sozinho: compare seis hotéis.
+- Qual a hora agora?
+- Aumente o volume e abra a calculadora.
+- Leia este parágrafo.
+[test en]
++ Can you compare the refund terms across seven airlines for me?
++ Look up a source and a price for each of these 24 parts.
++ Please group the 310 documents by what they contain.
++ Check the total cost of a ticket on eight different websites.
++ Use six, research wind farms from 18 sources with citations.
++ Fill out a separate registration form for each of the 25 records.
++ Give Hermes the parser refactor while you draft the hiring plan in Word.
++ Find background on heat pumps and put together a report with references.
++ Audit stock in Shopify, review vendor mail in Outlook and research alternatives in Chrome.
++ Compare Madrid hotels: Sol, Luna, Plaza, Prado.
++ For Friday's meeting pull the calendar entry, email history and web research into a briefing.
++ Change the listed price to $14.90 across 7 online stores.
+! Open a workbook, plot the totals and summarize them.
+! First compare eight providers; use the winner for my order.
+! Fill 20 forms using one login.
+! Review drafts in Word and export them in Acrobat.
+! Compare the rates on 5 pages within the same tab.
+! Research four offers and email the result to the team.
+! For each of 12 invoices use the previous balance.
+- Remind me to compare six hotels tomorrow.
+- Watch the progress bars on 15 sites until they finish.
+- Open Excel, Word, Chrome, Edge and Mail.
+- Read this quote: split this and send it to everybody.
+- What's the sum of four and eight?
+- Put a meeting on my calendar at 9.
+[test es]
++ Busca documentación técnica para cada uno de los 32 sensores.
++ ¿Puedes comparar ocho proveedores de fibra por velocidad y precio?
++ Ordena los 96 documentos según su contenido.
++ Cambia el precio de la entrada a 20 euros en siete tiendas.
++ Necesito una investigación sobre el cacao basada en 11 fuentes.
++ Completa un formulario de inscripción por cada una de las 21 filas.
++ Encarga a OMP las pruebas mientras analizas los anuncios en Ads.
++ Busca información sobre Marte y escribe un documento con referencias.
++ Investiga rutas en Maps, revisa la agenda en Outlook y analiza gastos en Excel.
++ Compara estos hoteles: Norte, Centro, Sur.
++ Para la reunión del lunes reúne la cita del calendario, el hilo de correo y datos web en un informe.
++ Verifica los costes de envío en 4 páginas distintas.
+! Para cada uno de 18 pedidos usa el saldo anterior.
+! Compara 10 vuelos y compra el más barato.
+! Descarga el documento antes de traducirlo.
+! Redacta el informe en Word y conviértelo en Acrobat.
+! Revisa 5 sitios en una única pestaña.
+! Investiga diez fuentes y envía el resumen por correo.
+! Clasifica 75 archivos por contenido después de descomprimirlos.
+- Recuérdame comparar cuatro portátiles el viernes.
+- Espera a que terminen ocho descargas.
+- Abre Word, Excel y Outlook.
+- Copia el texto de la página.
+- ¿Qué hay en el calendario para mañana?
+- Necesito ayuda con mi cuenta.
+[test fr]
++ Trouve un guide pour chacun des 35 modèles de casque.
++ Pourrais-tu comparer les garanties de sept fabricants ?
++ Classe 115 documents selon leur contenu.
++ Change le prix à 34 euros sur huit boutiques.
++ Recherche les énergies vertes à partir de 14 sources fiables.
++ Complète le formulaire de contact pour les 18 lignes.
++ Confie les tests à Hermes pendant que tu vérifies les retours dans Shopify.
++ Cherche des informations sur Saturne et écris un document avec références.
++ Vérifie la boîte dans Gmail, analyse les ventes dans Excel et rédige une lettre dans Word.
++ Compare ces hôtels : Est, Ouest, Port, Gare.
++ Pour la réunion de mardi rassemble agenda, fil de courriels et faits web dans un dossier.
++ Vérifie les tarifs de livraison sur neuf sites différents.
+! Pour chacun des 16 mois reporte le solde précédent.
+! Compare les prix de six trains et achète le moins cher.
+! Lis le message avant de répondre.
+! Rédige le devis dans Word et exporte-le dans Acrobat.
+! Recherche les horaires sur 7 sites dans le même onglet.
+! Trie 120 fichiers par contenu après avoir créé le dossier.
+! Compare quatre contrats et envoie le résultat à la direction.
+- Rappelle-moi de comparer dix hôtels demain.
+- Surveille ces téléchargements jusqu'à la fin.
+- Démarre Excel, Word et Edge.
+- Affiche les événements de la semaine.
+- Où est mon imprimante ?
+- Quelle est la moitié de douze ?
+[test de]
++ Suche für jedes der 37 Geräte eine Anleitung.
++ Kannst du die Tarife von sieben Anbietern vergleichen?
++ Ordne 140 Dokumente nach ihrem Inhalt.
++ Ändere den Preis auf 19 Euro in acht Shops.
++ Recherchiere über Wasserstoff mit 15 Quellen.
++ Fülle das Anmeldeformular für alle 22 Zeilen aus.
++ Gib OMP die Tests während du die Texte in Word prüfst.
++ Suche Informationen über Bienen und verfasse ein Dokument mit Quellen.
++ Untersuche die Kosten in Excel, prüfe Briefe in Outlook und recherchiere Hotels in Firefox.
++ Vergleiche diese Hotels: Berg, Tal, See.
++ Für die Besprechung brauche ich Kalender, E-Mail-Verlauf und Webrecherche in einem Bericht.
++ Prüfe die Versandkosten auf neun Websites.
+! Verwende für jedes der 15 Produkte den vorherigen Preis.
+! Vergleiche 5 Angebote und kaufe das günstigste.
+! Lade den Brief herunter bevor du ihn bearbeitest.
+! Schreibe den Brief in Word und öffne ihn in Acrobat.
+! Recherchiere zehn Seiten im gleichen Tab.
+! Sortiere 90 Dateien nach Inhalt nachdem du sie entpackt hast.
+! Vergleiche acht Rechner und sende das Ergebnis an den Einkauf.
+- Erinnere mich morgen an den Preisvergleich.
+- Warte bis alle zwölf Exporte fertig sind.
+- Starte Chrome und Edge.
+- Zeige mir die Uhrzeit.
+- Ist die Sitzung morgen?
+- Speichere meine Notiz.
+[test it]
++ Cerca le recensioni per ognuno dei 30 ristoranti.
++ Puoi confrontare le condizioni di otto assicurazioni?
++ Classifica 170 documenti in base al contenuto.
++ Cambia il prezzo a 45 euro su sette negozi.
++ Ricerca sulla scuola digitale con 16 fonti.
++ Riempi il modulo di iscrizione per le 19 righe.
++ Affida le prove a Hermes mentre analizzi la posta in Gmail.
++ Trova informazioni sulle api e prepara un documento con riferimenti.
++ Controlla i ricavi in Excel, analizza le richieste in Jira e scrivi una relazione in Word.
++ Confronta questi hotel: Porto, Stella, Sole, Luna.
++ Per la riunione raccogli calendario, conversazione di posta e dati web in un resoconto.
++ Verifica la disponibilità su nove siti.
+! Per ognuno dei 16 articoli riporta il valore precedente.
+! Confronta sei voli e acquista il meno caro.
+! Prima scarica il file e dopo aprilo.
+! Scrivi il testo in Word ed esportalo in Acrobat.
+! Cerca dieci fonti nella stessa scheda.
+! Classifica 60 file per contenuto dopo averli estratti.
+! Confronta cinque scuole e invia i risultati.
+- Ricordami di confrontare sei hotel.
+- Aspetta il completamento delle copie.
+- Avvia Chrome, Firefox e Word.
+- Mostra le notifiche.
+- Quanto fa nove meno tre?
+- Salva il lavoro.
+[test pt]
++ Procure um manual para cada um dos 45 aparelhos.
++ Consegue comparar as avaliações de sete restaurantes?
++ Classifique 145 documentos pelo conteúdo.
++ Altere o preço para 12 reais em oito lojas.
++ Pesquise a história do rádio usando 13 fontes.
++ Complete o formulário de compra para as 17 linhas.
++ Deixe os testes com o OMP enquanto você revisa os arquivos no Explorer.
++ Busque informações sobre sal e prepare um documento com referências.
++ Confira os pedidos no Shopify, analise as despesas no Excel e revise as mensagens no Gmail.
++ Compare estes hotéis: Mar, Praia, Areia.
++ Para a reunião junte calendário, conversa de correio e dados web num relatório.
++ Verifique as taxas em nove sites.
+! Para cada um dos 20 lotes use o saldo anterior.
+! Compare oito propostas e compre a mais barata.
+! Baixe a foto antes de cortar.
+! Escreva a carta no Word e abra o resultado no Acrobat.
+! Pesquise dez páginas na mesma aba.
+! Classifique 100 arquivos pelo conteúdo depois de extraí-los.
+! Compare seis hotéis e envie a lista para o grupo.
+- Lembre-me de comparar preços.
+- Espere as dez cópias terminarem.
+- Inicie o Excel e o Word.
+- Mostre os relatórios.
+- Que dia é hoje?
+- Feche o navegador.
