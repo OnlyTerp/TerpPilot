@@ -137,7 +137,7 @@ cd android
 python lab/check.py
 ```
 
-This checks for private words, tests the core, runs lint and builds both APKs. It checks the packaged manifests for unexpected permissions and components. The first run downloads Gradle and the libraries. Without an Android SDK, run `python lab/check.py --core-only` to test the core.
+This checks for private words, tests the core, runs lint and builds both APKs. It checks the packaged manifests for unexpected permissions and components, verifies the licence and notice in each APK and limits growth of the unsigned launcher to 10%. The first run downloads Gradle and the libraries. Without an Android SDK, run `python lab/check.py --core-only` to test the core.
 
 ## App and permissions
 

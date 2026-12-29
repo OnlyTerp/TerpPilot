@@ -1,5 +1,21 @@
 plugins { alias(libs.plugins.android) }
 
+abstract class PreviewNotices : DefaultTask() {
+    @get:InputFiles abstract val notices: ConfigurableFileCollection
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction fun copyNotices() {
+        for (notice in notices) notice.copyTo(assets.file(notice.name).get().asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<PreviewNotices>("${variant.name}Notices") {
+        notices.from(rootProject.file("../LICENSE"), rootProject.file("NOTICE"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, PreviewNotices::assets)
+}
+
 android {
     namespace = "io.github.gibilator.terppilot"
     compileSdk = 36

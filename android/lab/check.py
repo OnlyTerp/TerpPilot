@@ -6,9 +6,11 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [m for m in ("core",) if (ROOT / m).is_dir()]
+PREVIEW_BYTES = 2_347_622  # Unsigned launcher before packaging notices. Allow 10% growth.
 
 
 def check_private():
@@ -38,12 +40,16 @@ def check_app():
         app = root.find("application")
         if root.get("package") != "io.github.gibilator.terppilot.preview" + suffix:
             problems.append(f"{variant} has the wrong application ID")
+        if root.find("instrumentation") is not None:
+            problems.append(f"{variant} includes test instrumentation")
         if any(node.tag.startswith(("uses-permission", "permission")) or node.tag == "queries" for node in root):
             problems.append(f"{variant} requests permissions or visibility into other apps")
         if (app is None or app.get(a + "allowBackup") != "false" or app.get(a + "fullBackupContent") != "false"
                 or app.get(a + "dataExtractionRules") != "@xml/no_backup" or app.get(a + "usesCleartextTraffic") != "false"):
             problems.append(f"{variant} changed its backup or network settings")
             continue
+        if variant == "release" and any(app.get(a + key, "false") != "false" for key in ("debuggable", "testOnly")):
+            problems.append("release is debuggable or test-only")
         entries = [(n.tag, n.get(a + "name"), n.get(a + "exported")) for n in app
                    if n.tag in ("activity", "activity-alias", "service", "receiver", "provider")]
         if entries != [("activity", "io.github.gibilator.terppilot.MainActivity", "true")]:
@@ -53,6 +59,13 @@ def check_app():
             ("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")
         }:
             problems.append(f"{variant} has an unexpected launch filter")
+        apk, = (ROOT / "app/build/outputs/apk" / variant).glob("*.apk")
+        if variant == "release" and apk.stat().st_size * 10 > PREVIEW_BYTES * 11:
+            problems.append(f"release APK exceeds the preview size limit of {PREVIEW_BYTES * 11 // 10} bytes")
+        with ZipFile(apk) as archive:
+            for source in (ROOT.parent / "LICENSE", ROOT / "NOTICE"):
+                if archive.read("assets/" + source.name) != source.read_bytes():
+                    problems.append(f"{variant} packaged a different {source.name}")
     return problems
 
 
@@ -69,8 +82,8 @@ def main():
     elif not args.core_only:
         try:
             problems.extend(check_app())
-        except (OSError, ValueError, ET.ParseError):
-            problems.append("Cannot read the packaged manifests")
+        except (OSError, ValueError, ET.ParseError, BadZipFile, KeyError):
+            problems.append("Cannot read the packaged manifests, APKs or notices")
     for module in MODULES:
         count = sum(int(ET.parse(path).getroot().attrib["tests"]) for path in (ROOT / module / "build/test-results/test").glob("TEST-*.xml"))
         print(f"{module}: {count} tests")
