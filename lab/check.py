@@ -133,6 +133,7 @@ TESTS[8:8] = ["renew_test.py words download look news stage signature leaving sw
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
+TESTS.append("servers_late_test.py"); STRICT.add("servers_late")          # what a server that is still starting may not hide
 TESTS.append("geometry_test.py")
 TESTS.append("results_test.py")
 TESTS.append("gather_test.py")
