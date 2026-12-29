@@ -136,7 +136,7 @@ def rules():
     a.host, a.lock, a.off, a.file = s.host, threading.RLock(), threading.Event(), s.data / "agents_open.json"
     a.sums = a.reads = 1           # a summary was in flight when the owner asked to forget
     a.kept, a.was, a.open, a.answers, a.latest = [dict(name="shop", text="just now", at=now)], dict(kept=[], open=[]), {}, {}, None
-    h = Fake(path=s.data / "habits.json", unread=False, state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
+    h = Fake(path=s.data / "habits.json", unread=False, all_runs=lambda: [], waiting=[], state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
     with patch.object(os, "replace", side_effect=OSError("held")):
         a.save()
         try: habits.Habits.save(h)

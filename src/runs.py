@@ -115,12 +115,14 @@ def asking(cue):
 class Runs:
     paused_window = None        # for going on in this session only: a window number does not belong in the file
     step_windows = None         # a completed step can also be repeated, even after a dialog or app change
-    aside, leading, led = {}, False, False      # the routine that waited before a long request took its place; is that request being worked on now; did this request write one down
+    leading, led = False, False      # is the selected model request running; did this request write one down
     sign, which = "", None      # until begun: then none of this is on
 
     def begun(self):
         """From Habits.__init__, before the file is read."""
         self.state["course"] = {}
+        self.waiting, self.shown_jobs, self.selected_job = [], [], ""
+        self.run_windows = {}                  # window bindings stay in this session, never in the file
         self.target = threading.local()         # each run stays with the window it waited for, even while another runs
         self.lesson, self.which, self.lately, self.sign = tutor.Lesson(), None, ("", 0), secrets.token_hex(8)
         self.errands = []               # what a schedule or a watcher has handed in and is not through yet
@@ -148,7 +150,8 @@ class Runs:
 
     def heard(self, raw):
         """His words about a routine in English, if he speaks another language and it is one of the few sentences that abroad.py is certain of."""
-        return tongue.code != "en" and english(raw, tongue.code, tuple(self.state["routines"])) or raw
+        led = course.TASKS if any(x.get("led") for x in self.all_runs()) else ()
+        return tongue.code != "en" and english(raw, tongue.code, (*self.state["routines"], *led)) or raw
 
     def taking(self, raw):
         """What comes before everything else: an answer to a question of ours, and what he says to a lesson."""
@@ -168,41 +171,122 @@ class Runs:
             return bool(teach and teach.watch)
         return bool(teach and (teach.watch or teach.draft) and (teach.quick(raw) or {}).get("do") == "teach")
 
+    def all_runs(self):
+        return [x for x in (self.state["course"], *self.waiting) if x]
+
+    def unfinished(self):
+        return sorted((x for x in self.all_runs() if course.open(x)),
+                      key=lambda x: x.get("created", x["when"]))
+
+    def select(self, run, starting=False):
+        """Select without losing either the progress or the live window binding of the previous run."""
+        now = self.state["course"]
+        if now is run:
+            return
+        if not starting and (self.running or self.leading):
+            raise Trouble("another job is still running; stop it first")
+        if now:
+            self.run_windows[course.identity(now)] = self.paused_window, self.step_windows
+        self.waiting = [x for x in self.all_runs() if x is not run and course.open(x)]
+        self.state["course"] = run
+        self.paused_window, self.step_windows = self.run_windows.get(course.identity(run), (None, None))
+
+    def numbered(self, number):
+        ids = self.shown_jobs or [course.identity(x) for x in self.unfinished()]
+        if not 1 <= number <= len(ids):
+            raise Trouble("there is no unfinished job with that number; ask what is unfinished")
+        run = next((x for x in self.unfinished() if course.identity(x) == ids[number - 1]), None)
+        if run is None:
+            raise Trouble("that job is finished, forgotten or expired; ask what is unfinished")
+        return run
+
+    def chosen_job(self, choice):
+        if "number" in choice:
+            return self.numbered(choice["number"])
+        run = next((x for x in self.unfinished() if course.identity(x) == choice["job"]), None)
+        if run is None:
+            raise Trouble("that job is finished, forgotten or expired")
+        return run
+
+    def list_unfinished(self):
+        self.expired()
+        runs = self.unfinished()
+        self.shown_jobs = [course.identity(x) for x in runs]
+        if not runs:
+            return "Nothing is unfinished. Tell me what you want to do next."
+        out = []
+        for i, run in enumerate(runs, 1):
+            goal = run.get("goal") or run.get("name") or "; ".join(run["steps"])
+            done = [x for x, state in zip(run["steps"], run["state"]) if state == "done"]
+            why = run.get("why") or {"paused": "Paused", "stopped": "You stopped it", "late": "Ran out of time"}.get(run.get("how"), "TerpPilot closed before it finished")
+            out.append(f"{i}. {course.short(goal, 180)}. Checked: {'; '.join(done) or 'none'}. {why}. {int(course.age(run) // 60)} minutes ago.")
+        return "Unfinished work: " + " ".join(out)
+
     def lead(self, run, going=False):
-        """How far one long request got that a model works on, see ledger.py. It takes the place of the last run, and that comes back when it is through. {}: it is through, or not to be kept.
-        A short one stands in no file, and takes nobody's place."""
-        filed = lambda x: x.get("led") and not x.get("brief") and not x.get("private")
+        """Update one model job by its stable identity; every other unfinished job keeps its own record."""
         with self.lock:
             now = self.state["course"]
             if self.running or not run and not now.get("led"):
                 return
-            if run and not now.get("led"):
-                if run.get("brief") and course.open(now):
-                    return
-                self.aside = now
-            self.state["course"] = run or (self.aside if course.open(self.aside) else {})
+            if run.get("brief") and course.open(now) and not now.get("brief"):
+                return
+            if run:
+                key = course.identity(run)
+                if now and course.identity(now) != key:
+                    self.run_windows[course.identity(now)] = self.paused_window, self.step_windows
+                    self.paused_window, self.step_windows = self.run_windows.get(key, (None, None))
+                others = [x for x in self.all_runs() if course.identity(x) != key and course.open(x)]
+                self.state["course"], self.waiting = run, others
+            else:
+                self.state["course"] = self.waiting.pop(0) if self.waiting else {}
+                self.paused_window, self.step_windows = self.run_windows.get(course.identity(self.state["course"]), (None, None)) if self.state["course"] else (None, None)
             self.leading, self.led = going, True
-            if filed(now) or filed(run):
-                self.jot()
+            self.jot()
         if not going:
             self.followed()
 
-    def onward(self, raw):
-        """Does he want to go on with that long request?"""
-        run = self.state["course"]
-        if not self.sign or self.remote() or self.running or not run.get("led") or course.tentative(raw):
+    def named(self, said, run):
+        """Does he say which one he means, and not only "go on"?"""
+        return course.quick(said, dict(run, when=run.get("when", 0) - course.SOON))
+
+    def bring(self, said):
+        """Only an unambiguous name changes which job is selected."""
+        with self.lock:
+            if self.running or self.leading or course.quick(said, self.state["course"]):
+                return
+            matches = [x for x in self.unfinished() if self.named(said, x)]
+            if len(matches) == 1:
+                self.select(matches[0])
+
+    def onward(self, raw, other=False, ours=False):
+        """Does he want to go on with that long request? other: somebody else has just asked him something. ours: we have."""
+        if not self.sign or self.remote() or self.running or course.tentative(raw):
             return False
         said = " ".join(words.clean(self.heard(raw)))
-        if (self.elsewhere() or self.since_run and not ONWARD.search(said)) and not course.quick(said, dict(run, when=run.get("when", 0) - course.SOON)):
-            return False                        # he asked for something else since then
-        return course.resumes(said, run)
+        choice = course.unfinished(said)
+        if choice and choice["act"] == "resume":
+            run = self.chosen_job(choice)
+            if not run.get("led"):
+                return False
+            self.select(run)
+            self.selected_job = course.identity(run)
+            return True
+        self.bring(said)
+        run = self.state["course"]
+        if not run.get("led") or (other or self.elsewhere() or self.since_run) and not self.named(said, run):
+            return False                        # he asked for something else since then, and "go on" may be about that
+        return course.resumes(said, run, ours)
 
-    def expired(self):
-        """What he said for it does not wait in the file for the next start."""
+    def expired(self, began=False):
+        """Each job expires independently; an active job is not discarded mid-step."""
         with self.lock:
-            run = self.state["course"]
-            if run.get("led") and not self.leading and not course.fresh(run):
-                self.state["course"] = {}
+            before = self.all_runs()
+            keep = [x for x in before if course.fresh(x) or not began and x is self.state["course"] and (self.leading or self.running)]
+            if len(keep) != len(before):
+                self.state["course"] = keep[0] if keep else {}
+                self.waiting = keep[1:]
+                live = {course.identity(x) for x in keep}
+                self.run_windows = {k: v for k, v in self.run_windows.items() if k in live}
                 self.jot()
 
     def about(self, raw):
@@ -210,7 +294,19 @@ class Runs:
         if not self.sign or self.remote():
             return None
         original, raw = raw, self.heard(raw)
-        said, run = " ".join(words.clean(raw)), self.state["course"]
+        said = " ".join(words.clean(raw))
+        choice = course.unfinished(said)
+        if choice and (choice["act"] == "unfinished" or not course.tentative(original)):
+            if choice["act"] == "unfinished":
+                return self.sure("course", how="unfinished")
+            run = self.chosen_job(choice)
+            if choice["act"] == "resume" and run.get("led"):
+                return None
+            return self.sure("course", how=choice["act"], job=course.identity(run))
+        if said == "forget that one" and self.selected_job and not course.tentative(original):
+            return self.sure("course", how="forget", job=self.selected_job)
+        self.bring(said)
+        run = self.state["course"]
         going = bool(self.running)
         got = course.quick(said, run, going)
         if got and got["act"] not in ("where", "pause") and course.tentative(original):
@@ -307,7 +403,7 @@ class Runs:
             for i in run["out"]:
                 course.mark(run, i, "skipped")
         with self.lock:
-            self.state["course"] = run
+            self.select(run, starting=True)
             self.leading = False
             self.paused_window = None
             self.step_windows = None
@@ -324,7 +420,7 @@ class Runs:
     # ---- running -----------------------------------------------------------
     def written(self, run):
         """After every step: this is what is left of it when the PC goes off."""
-        if self.state["course"] is run:
+        if any(x is run for x in self.all_runs()):
             if sent.BOOK.here():
                 run["private"] = True           # it stands in no file from now on, see save
             with self.lock:
@@ -339,9 +435,14 @@ class Runs:
         """Where the run stands, for the panel."""
         run = self.state["course"]
         s, going = course.look(run), self.on_way()
+        jobs = [dict(id=course.identity(x), goal=x.get("goal") or x.get("name") or "Your request",
+                     when=x["when"], why=x.get("why") or {"stopped": "You stopped it", "paused": "Paused", "late": "Ran out of time"}.get(x.get("how"), "TerpPilot closed before it finished"),
+                     steps=[dict(text=t, state=y or "todo") for t, y in zip(x["steps"], x["state"])],
+                     going=x is run and (going or self.leading), led=bool(x.get("led")))
+                for x in self.unfinished()]
         if not s:
-            return self.host.push(t="habit", do="course", steps=[])
-        self.host.push(t="habit", do="course", name=s["name"], steps=[dict(text=x, state=y or "todo") for x, y in zip(s["steps"], s["state"])], at=s["at"], how=s["how"], why=s["why"], going=going, can=course.can(run, going))
+            return self.host.push(t="habit", do="course", steps=[], jobs=jobs)
+        self.host.push(t="habit", do="course", name=s["name"], steps=[dict(text=x, state=y or "todo") for x, y in zip(s["steps"], s["state"])], at=s["at"], how=s["how"], why=s["why"], going=going, can=course.can(run, going), jobs=jobs)
 
     def go(self, name, asks, turn, todo, run, phone=False, target=None, windows=None):
         """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something. phone: it was started there, so no step of it counts as his own word."""
@@ -421,10 +522,13 @@ class Runs:
             if shown:
                 self.host.teach.armed = None    # a step that never got its turn must not wait for his next words
             if self.state["course"] and self.state["course"] is not run and course.open(run) and not self.on_way():       # another one ran meanwhile. "Try again" is about the one that stopped last
+                self.waiting = [x for x in self.all_runs() if x is not run and course.open(x)]
                 self.state["course"] = run
+            binding = current_window(windows.get(run["at"], self.target.bound)) if course.open(run) else None
+            replay = {i: w for i, w in windows.items() if run["state"][i] != "skipped"}
+            self.run_windows[course.identity(run)] = binding, replay
             if self.state["course"] is run:
-                self.paused_window = current_window(windows.get(run["at"], self.target.bound)) if course.open(run) else None
-                self.step_windows = {i: w for i, w in windows.items() if run["state"][i] != "skipped"}
+                self.paused_window, self.step_windows = binding, replay
             if len(self.running) < 2:           # else the other one has yet to see it
                 self.pausing = False
             self.running.discard(name)          # last: from here on he can have it go on, and that is another thread
@@ -649,6 +753,14 @@ class Runs:
     def picked(self, step, _=None):
         """The last run: go on, skip, again, over, from, where, pause, forget."""
         self.own = True
+        if step.get("how") == "unfinished":
+            return self.list_unfinished()
+        if key := step.get("job"):
+            run = next((x for x in self.unfinished() if course.identity(x) == key), None)
+            if run is None:
+                raise Trouble("that job is finished, forgotten or expired")
+            self.select(run)
+            self.selected_job = key
         run, how, at = self.state["course"], step.get("how"), step.get("step")
         s, sure = course.look(run), self.certain(step)
         if not s:
@@ -701,17 +813,21 @@ class Runs:
         return [ask for ask, _ in now] == s["steps"] and (not isinstance(had, list) or len(had) != len(now) or had == json.loads(json.dumps([cue for _, cue in now])))
 
     def forget_run(self, run):
-        """A failed save must leave this run available for another try."""
+        """Forget only this identity; on a failed save keep the full collection for a retry."""
         with self.lock:
-            if self.running:
+            if self.running or self.leading:
                 raise Trouble("it is still running")
-            if self.state["course"] is not run:
+            before, waiting = self.state["course"], self.waiting
+            if not any(x is run for x in self.all_runs()):
                 raise Trouble("another routine ran meanwhile, so I left it")
+            left = [x for x in self.all_runs() if x is not run]
+            self.waiting = left[1:]
             try:
-                self.swap("course", {})
-                self.aside = {}
+                self.swap("course", left[0] if left else {})
             except (OSError, Trouble) as e:
+                self.state["course"], self.waiting = before, waiting
                 raise Trouble("I could not forget that run. I couldn't change habits.json. Try again") from e
+            self.run_windows.pop(course.identity(run), None)
         self.followed()
 
     def pick_up(self, how, at=None, *, ask_again=False):
@@ -730,6 +846,8 @@ class Runs:
         s = course.look(run)
         if not s:
             raise Trouble("there is no run of a routine to go on with")
+        if s.get("led"):
+            raise Trouble("say go on with the task, or name its number in unfinished work")
         name = s["name"]
         r = self.state["routines"].get(name)
         if name and not r:
@@ -873,9 +991,11 @@ class Runs:
             raise Declined("he said no, so it stays as it is")
         if edit["act"] in ("rename", "copy"):
             self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None, also=self.callers(name, edit["new"]) if edit["act"] == "rename" else {})
-            if edit["act"] == "rename" and self.state["course"].get("name") == name and name not in self.running:
-                self.state["course"]["name"] = edit["new"]
+            if edit["act"] == "rename" and name not in self.running:
                 with self.lock:
+                    for run in self.all_runs():
+                        if run.get("name") == name:
+                            run["name"] = edit["new"]
                     self.jot()
                 self.followed()
             self.lately = edit["new"], time.time()

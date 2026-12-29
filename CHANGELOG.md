@@ -10,6 +10,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
 - Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
@@ -18,6 +19,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - While it waits for a button, ask "What are you waiting for?" You hear which button and until when, and it goes on waiting.
 - If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
 - Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
+- Try this: "Arrange this window." If it cannot find the way, it looks through the app's notes, menus and help before it gives up. A public web lookup needs your yes, and words from your window stay out of it. If a message may have gone out already, it is not sent again in another way.
 
 ### Known gaps
 

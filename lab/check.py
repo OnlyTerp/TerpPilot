@@ -85,6 +85,7 @@ TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
 TESTS += ["patience_test.py", "patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
+ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
@@ -602,7 +603,7 @@ TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")
 TESTS.append("formboxes_test.py")
-TESTS.append("unstick_test.py")
+TESTS += ["unstick_test.py", "unstick_attack_test.py"]
 TESTS.append("joins_test.py")
 TESTS += ["horizon_test.py turns", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"

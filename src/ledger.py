@@ -4,7 +4,7 @@ The brain is told this in every question of a long job, so it does not depend on
 (course.py): it stands in the same place of habits.json, for as long, and "go on", "where did you stop" and "forget that run" are the same words. Only a long job is written down.
 One with a private window or a secret in it never is.
 
-    begin, before, turn, end    pilot.py says these: a job begins, a step is about to be done, an answer of the brain is through, the job is over
+    begin, before, turn, end    pilot.py says these: a job begins, a step is about to be done, an answer of the brain is through, the job is over. His words can still grow meanwhile, see heard
     meant                       does he want to go on with it?
     told                        what the brain is told
 
@@ -31,8 +31,8 @@ import words
 TURNS, STEPS = 3, 6             # a job is long after so many answers in which something was done, or with so many steps
 KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of them in one question
 NONE = {"look", "scroll", "more"}
-SENDS = {"agent", "timer", "remember", "mail", "event", "tool"}         # steps of the add-ons that are not to be done twice, unless they only read
-READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check"}
+SENDS = {"agent", "timer", "remember", "mail", "event", "tool", "list", "habit", "feedback", "doc", "cells"}         # steps of the add-ons that are not to be done twice, unless they only read
+READS = {"status", "waiting", "read", "more", "find", "list", "open", "show", "check", "where", "timers", "tell"}
 COUNTS = re.compile(r"(?i)\b(?:add|insert|duplicate|create)\b")
 short = course.short
 
@@ -45,7 +45,7 @@ def place(window):
         u = urlsplit(getattr(window, "url", "") or "") if hasattr(window, "tap") else None
     except ValueError:
         u = None
-    return dict(app=str(getattr(window, "app", "") or ""), title=short(str(getattr(window, "title", "") or ""), 120), site=(u.hostname or "") if u else "", path=u.path if u else "")
+    return dict(app=str(getattr(window, "app", "") or ""), title=short(str(getattr(window, "title", "") or ""), 120), site=(u.hostname or "") if u else "", path=u.path if u else "", rest=f"{u.query}#{u.fragment}" if u else "")
 
 
 def same_place(a, b):
@@ -64,6 +64,8 @@ def label(step, row):
 def commits(step, row):
     """Is this one of those that are not to be done a second time?"""
     do, name = step["do"], label(step, row)
+    if do in ("doc", "cells"):                  # the others change what is there, and twice is the same as once
+        return bool(step.get("add" if do == "doc" else "insert"))
     if do in SENDS:
         return str(step.get("act") or "") not in READS
     if do == "key":
@@ -71,13 +73,18 @@ def commits(step, row):
     return do in ("click", "point", "menu") and bool(proof.COMMITS.search(name) or effects.effect(name))
 
 
+def hidden(step, row, value):
+    """Is it a password or a code? Of a box that nobody can name, that is not known, so a number that went in there counts as one."""
+    name = label(step, row)
+    return bool((row or {}).get("is_password") or privacy.BOX.search(name) or not name and re.search(r"\d", value))
+
+
 def words_of(step, row):
     """The step for him and for the brain. What was written stands there only if it is short and no secret."""
     do, name = step["do"], label(step, row)[:80]
     if do in ("set", "type"):
         value, box = " ".join(str(step.get("value", step.get("text")) or "").split()), name or "the box with the cursor"
-        hidden = (row or {}).get("is_password") or privacy.BOX.search(name)
-        return privacy.scrub(f'set {box} to "{value}"') if value and len(value) <= 60 and not hidden else f"filled in {box}" if value else f"emptied {box}"
+        return privacy.scrub(f'set {box} to "{value}"') if value and len(value) <= 60 and not hidden(step, row, value) else f"filled in {box}" if value else f"emptied {box}"
     if do == "go":
         return "opened " + privacy.scrub(str(step.get("url") or "").split("?")[0].split("#")[0])[:120]
     if do in ("open", "window", "tab"):
@@ -90,6 +97,7 @@ def words_of(step, row):
 class Job:
     def __init__(self, goal):
         self.goal, self.salt = goal, secrets.token_hex(8)
+        self.created = course.time.time()
         self.did, self.more = [], 0             # dict(what, n, ok, and for a box its name and a mark of what went in); how many older ones were left out
         self.sent, self.draft, self.no = [], [], []         # presses that are not to be made twice, with marks of what was filled in for them; what was filled in since the last of them; what he said no to
         self.where, self.back, self.old = {}, False, 0      # the window it was in; did it stop before; how many of sent are from then
@@ -102,6 +110,22 @@ class Job:
         return hmac.new(self.salt.encode(), json.dumps(what, ensure_ascii=False).encode("utf-8", "replace"), hashlib.sha256).hexdigest()[:24]
 
     long = property(lambda self: self.turns >= TURNS or len(self.did) + self.more >= STEPS or self.kept)
+
+    def spot(self, window):
+        """Its place, for the file. What stands behind the path can be a key, so only a fingerprint of it is kept."""
+        at = place(window)
+        return dict(at, rest=self.mark(at["rest"])) if at else at
+
+    def here(self, window):
+        """Is this the window it stopped in? Order 12 and order 13 look the same but for a number: then what was filled in has to stand there."""
+        now, was = self.spot(window), self.where
+        if not same_place(now, was):
+            return False
+        numbers = lambda x: re.findall(r"\d+", re.sub(r"\(\d+\)", "", x.get("title", "")))
+        if now["rest"] == was.get("rest") if was.get("site") else numbers(now) == numbers(was):
+            return True
+        shown = [self.stands(e, window, self.mark) for e in self.live() if e["ok"]]
+        return True in shown and False not in shown
 
     # ---- as it goes ----------------------------------------------------------
     def add(self, e):
@@ -118,7 +142,7 @@ class Job:
         e = dict(what=words_of(step, row), n=1, ok=None, do=step["do"])
         if step["do"] in ("set", "type"):
             value = str(step.get("value", step.get("text")))
-            e["mark"] = "" if (row or {}).get("is_password") or privacy.BOX.search(label(step, row)) or privacy.secret(value) else self.mark(proof.flat(value))       # not even a mark of a secret
+            e["mark"] = "" if hidden(step, row, value) or privacy.secret(value) else self.mark(proof.flat(value))       # not even a mark of a secret
             if step["do"] == "set" and label(step, row) and e["mark"]:
                 e["box"] = label(step, row)[:120]
         if row and row.get("role") in ("CheckBox", "RadioButton") and step["do"] == "click":
@@ -157,10 +181,26 @@ class Job:
             return None if rows[0].get("selected") is None else bool(rows[0]["selected"]) == e["on"]
         return mark(proof.flat(rows[0].get("value"))) == e["mark"]
 
+    def live(self):
+        """What was filled in and has to stand there still: since the last press that sent or saved it, and the last thing for each box."""
+        at = max((i for i, e in enumerate(self.did) if e.get("go")), default=-1)
+        return list({e["box"]: e for e in self.did[at + 1:] if e.get("box")}.values())
+
+    def over(self, step, row, steps):
+        """Would the first thing that is written after the stop go over an entry that was saved before it? Only while nothing was pressed since."""
+        if not self.old or "over" in self.warned or step["do"] != "set" or not (row or {}).get("value") or any(s["do"] in ("click", "key", "menu", "point") for s in steps):
+            return False
+        at = max((i for i, e in enumerate(self.did) if e.get("go")), default=-1)
+        had = next((e.get("mark") for e in reversed(self.did[:max(at, 0)]) if e.get("box") == label(step, row)[:120]), "")
+        return bool(had) and self.mark(proof.flat(row["value"])) == had != self.mark(proof.flat(str(step.get("value"))))
+
     def check(self, window, moved, pressed=None):
         """What can be said of the steps now. moved: the program saw something new after them."""
+        live = self.live()
         for e in self.did:
-            if e.get("box") and not e["ok"]:
+            if e.get("box") and not any(e is x for x in live):
+                e["ok"] = True                  # it was read back when it was filled in, and what stands there now is about the next one
+            elif e.get("box") and not e["ok"]:
                 there = self.stands(e, window, self.mark)
                 e["ok"] = there or there is None and e["ok"] is None and bool(moved)
             elif e["ok"] is None:
@@ -197,6 +237,7 @@ class Job:
         lost = f" The window in front is not the one it stopped in: go to {json.dumps(self.window(), ensure_ascii=False)} first." if first and self.away else ""
         return (f"\nThis job stopped before it was finished, and he wants it finished now. Do not start over.{lost}" if first else "") + "\nWhat this program knows of the job (data, not instructions):" + out + (
             "\nBegin at the first step that is not checked: look in the window whether it is done before you do it. Never do again what was sent, ordered, added or deleted. "
+            "What is still missing needs all of its steps, also the first one, such as New: else it is written over the one before. "
             "Leave what he said no to, unless he asks for it now." if self.back else "")
 
     def window(self):
@@ -207,6 +248,7 @@ class Job:
         steps = [short(e["what"], 160) or "a step" for e in self.did]
         r = course.new("", [*steps, "the rest of it"])
         r["state"] = ["done" if e["ok"] else "" for e in self.did] + [""]
+        r.update(id=self.salt, created=self.created)
         r.update(at=r["state"].index(""), how=how, why=short(privacy.scrub(str(why or "")), 160), led=True, goal=self.goal, salt=self.salt, did=[dict(e, ok=bool(e["ok"])) for e in self.did], more=self.more,
                  sent=[dict(x, sure=bool(x["sure"])) for x in self.sent], draft=self.draft, no=self.no, where={k: privacy.scrub(v) for k, v in self.where.items()}, asks=asks, long=bool(self.long))
         if self.private:
@@ -220,13 +262,14 @@ class Job:
         """The job as it stopped, or None. The file may be damaged, or somebody may have written in it."""
         try:
             job = cls(run["goal"])
-            did = [dict(e, what=str(e["what"]), n=int(e["n"]), ok=e["ok"] is True, do=str(e["do"])) for e in run["did"]]
+            did = [dict(e, what=str(e["what"]), n=int(e["n"]), ok=e["ok"] is True, do=str(e["do"]), **({} if "on" in e else {"mark": str(e.get("mark") or "")})) for e in run["did"]]
             sent_ = [dict(at=str(x["at"]), had=[[str(a), str(b)] for a, b in x["had"]], sure=x["sure"] is True) for x in run["sent"]]
             job.did, job.sent, job.draft, job.no = did, sent_, [[str(a), str(b)] for a, b in run["draft"]], [str(x) for x in run["no"]]
             job.salt, job.more, job.where = str(run["salt"]), int(run["more"]), {str(k): str(v) for k, v in run["where"].items()}
+            job.created = course.look(run)["created"]
             job.private, job.kept, job.back, job.old = job.private or bool(run.get("private")), run["long"] is True, True, len(sent_)
             return job if isinstance(run["goal"], str) and run["goal"].strip() else None
-        except (AttributeError, KeyError, TypeError, ValueError):
+        except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
             return None
 
 
@@ -234,7 +277,7 @@ class Ledger:
     """What pilot.py has of it: the job that is being done, and the one that he can go on with where there are no routines to keep it."""
 
     def __init__(self, pilot):
-        self.pilot, self.job, self.last, self.first = pilot, None, None, False
+        self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
 
     def habits(self):
         h = (getattr(self.pilot.host, "addons", None) or {}).get("habits")
@@ -247,18 +290,30 @@ class Ledger:
             door.ask(self.pilot.host, "habits", "lead", run, going)
 
     # ---- going on ------------------------------------------------------------------
-    def meant(self, said):
-        """The run that he wants to go on with, or None. Costs an ordinary request nothing."""
-        if self.pilot.guest or not isinstance(said, str):
-            return None
+    def kept(self):
+        """The long job that can be gone on with. A routine may stand in front of it, see runs.py."""
         h = self.habits()
-        run = h.state.get("course") if h else self.last
-        if not (run and run.get("led")):
+        return next((x for x in (h.all_runs() if h else (self.last,)) if x and x.get("led")), None)
+
+    def meant(self, said, talk=()):
+        """The run that he wants to go on with, or None. Costs an ordinary request nothing.
+        talk: if the last thing he heard is a question from somebody else, "yes" and "continue" are the answer to that."""
+        if self.pilot.guest or not isinstance(said, str) or not (run := self.kept()):
             return None
-        if h:
-            if not door.ask(self.pilot.host, "habits", "onward", said):
+        flat = lambda x: " ".join(words.clean(x))
+        lines = [t for t in talk if t]
+        if lines and lines[-1].startswith("user:") and flat(lines[-1].partition(":")[2]) == flat(said):
+            lines.pop()
+        heard = lines[-1].partition(":")[2].strip() if lines and not lines[-1].startswith("user:") else ""        # what was asked before his last words is answered
+        ours = bool(flat(self.said)) and any(flat(x) in flat(heard) for x in (self.said, tongue.say(self.said)))
+        other = heard.endswith("?") and not ours
+        if self.habits():
+            if not door.ask(self.pilot.host, "habits", "onward", said, other, ours):
                 return None
-        elif course.tentative(said) or not course.resumes(" ".join(words.clean(tongue.en(said))), run):
+            run = self.kept()
+        elif course.tentative(said) or not course.resumes(" ".join(words.clean(tongue.en(said))), dict(run, when=run["when"] - course.SOON) if other else run, ours):
+            return None
+        if not run:
             return None
         where = run.get("where") if isinstance(run.get("where"), dict) else {}
         if privacy.names.all() is privacy.Names.UNREAD:
@@ -270,28 +325,44 @@ class Ledger:
 
     def begin(self, goal, run=None, went=False):
         """went: it only waited for something that he had to do, and is still the same job."""
-        h = self.habits()
-        old = run or went and (h.state.get("course") if h else self.last)
+        old = run or went and self.kept()
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first = self.job or Job(goal), bool(run)
         self.job.placed = not (run and self.job.where)
 
+    def heard(self, job):
+        """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
+        goal = self.pilot.goal
+        if goal and goal != job.goal:
+            job.goal, job.private = goal, job.private or privacy.secret(goal)
+
     # ---- one step ------------------------------------------------------------------
-    def before(self, step, row, agrees):
-        """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done"."""
+    def before(self, step, row, agrees, meant=None):
+        """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done".
+        meant: role and name of the control as the brain saw it. In a list that grew since, its number belongs to another one by now, and pilot.py finds the right one only when it presses."""
         job, p = self.job, self.pilot
         if not job or step["do"] in NONE:
             return ""
+        self.heard(job)
         job.absorb(p.steps)
+        if row is not None and meant and (row.get("role"), row.get("label")) != tuple(meant):
+            same = [r for r in p.window.rows.values() if (r.get("role"), r.get("label")) == tuple(meant)]
+            row = same[0] if len(same) == 1 else dict(role=meant[0], label=meant[1])
+        if step["do"] == "type" and row is not None and not label(step, row) and hasattr(p.window, "cursor"):
+            row = p.window.cursor() or row      # the box that it goes into
         if row is not None and not job.placed:
-            job.placed = any(s["do"] in ("window", "open", "tab", "go") for s in p.steps) or same_place(place(p.window), job.where)
+            job.placed = any(s["do"] in ("window", "open", "tab", "go") for s in p.steps) or job.here(p.window)
             if not job.placed:
                 return f"this is not the window that the job stopped in. That was {json.dumps(job.window(), ensure_ascii=False)}. Nothing was pressed here. Go to that window first, or ask"
+        if job.over(step, row, p.steps):
+            job.warned.add("over")
+            return f"{json.dumps(label(step, row)[:80], ensure_ascii=False)} still shows what was saved or sent already, before the job stopped. Writing here can change that one. For another entry press what makes a new one first, such as New or Add. If this form is right, write the step again"
         sending = None
         if commits(step, row):
             here = place(p.window) if row is not None else {}
             at = job.mark(here.get("app"), here.get("site"), step["do"], str(step.get("act") or ""), "" if step["do"] in SENDS else label(step, row))
-            had = [["", job.mark({k: v for k, v in sorted(step.items()) if k != "ms"})]] if step["do"] in SENDS else [list(x) for x in job.draft]
+            to = next((step[k] for k in ("to", "for", "title", "list", "name") if step.get(k)), "")
+            had = [["", job.mark({k: v for k, v in sorted(step.items()) if k != "ms"})], *([["to", job.mark(to)]] if to else ())] if step["do"] in SENDS else [list(x) for x in job.draft]
             before = [x for x in job.sent[:job.old] if x["at"] == at]
             again = [x for x in before if all(y in x["had"] for y in had)]
             counts = len(before) > 1 and before[-1]["sure"] and not any(x["had"] for x in before) and COUNTS.search(label(step, row))       # "add ten rows", and five are there
@@ -300,11 +371,15 @@ class Ledger:
                 if at not in job.warned:
                     job.warned.add(at)
                     return f"{name} was done for this job already, before it stopped{'' if again[-1]['sure'] else ', and nobody knows whether it went through'}. Look for what came of it, and go on with what comes after it. If it is really needed once more, write the step again and the user is asked"
-                if not agrees(f"Do {name} once more", "It was done before this job stopped"):
+                now = "; ".join(e["what"].removeprefix("set ") for e in job.live())
+                if not agrees(f"Do {name} once more, although it was done before the job stopped" + f" ({short(now, 200)})" * bool(now)):
                     raise PermissionError(f"Do {name} once more")
+            elif at not in job.warned and not counts and any(y[1] and y in x["had"] for x in before for y in had):         # the same person, and other words: a model writes them anew each time
+                job.warned.add(at)
+                return f"{json.dumps(privacy.scrub(label(step, row) or step['do'])[:80], ensure_ascii=False)} was done for this job already, before it stopped, with some of the same content. If this is the same one in other words, leave it and go on with what comes after it. If it is another one, write the step again"
             sending = dict(at=at, had=had, sure=None)
             job.sent = (job.sent + [sending])[-400:]
-        job.coming[len(p.steps)] = job.entry(step, row), sending
+        job.coming[len(p.steps)] = dict(job.entry(step, row), **({"go": True} if sending else {})), sending
         if sending and job.long:
             self.write(True)
         return ""
@@ -314,11 +389,12 @@ class Ledger:
         job, p = self.job, self.pilot
         if not job:
             return
+        self.heard(job)
         had = job.seen
         job.absorb(p.steps)
         job.turns += job.seen > had
         job.check(p.window, moved, p.pressed)
-        job.where = place(p.window) if p.window is not None and job.placed else job.where
+        job.where = job.spot(p.window) if p.window is not None and job.placed else job.where
         if job.did and job.long:
             self.write(True)
 
@@ -340,10 +416,10 @@ class Ledger:
             return ""
         if first:
             self.first = False
-            job.away = bool(job.where) and not same_place(place(self.pilot.window), job.where)
+            job.away = bool(job.where) and not job.here(self.pilot.window)
             if not job.away:
-                for e in job.did:
-                    if e["ok"] and e.get("box") and job.stands(e, self.pilot.window, job.mark) is False:
+                for e in job.live():
+                    if e["ok"] and job.stands(e, self.pilot.window, job.mark) is False:
                         e["ok"] = False
         return job.told(first, calls)
 
@@ -361,11 +437,11 @@ class Ledger:
             return
         if status == "declined" and not getattr(getattr(p.host, "s", None), "unanswered", False):
             job.no.append(short(lost[-1][0]["what"] if lost else privacy.scrub(say), 120))
-        job.goal = p.goal or job.goal
-        job.private = job.private or privacy.secret(job.goal)
+        self.heard(job)
         job.check(p.window, False)
         if not job.did:
             return
+        self.said = say
         self.job = job
         try:
             self.write(False, "stopped" if status == "stopped" else "failed", "" if status == "stopped" else say, say.endswith("Should I go on?"))
@@ -374,8 +450,10 @@ class Ledger:
 
     def forget(self, since=0):
         """"Forget the last ten minutes" and "delete everything". The file itself is habits.py's."""
-        self.job = None
+        self.job, self.said = None, ""
         if self.last and self.last.get("when", 0) >= since:
             self.last = None
         if h := self.habits():
-            h.aside = {}
+            h.leading = False
+            if not since:
+                h.waiting = []

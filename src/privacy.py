@@ -568,6 +568,7 @@ class Privacy:
                 habits.lesson.end()
                 habits.which, habits.lately = None, ("", 0)
                 habits.state.update(routines={}, watchers=[], schedules=[], missed=[], late=[], course={})
+                habits.waiting, habits.shown_jobs, habits.run_windows = [], [], {}
                 habits.names, habits.live = {}, {}
             pc.k.SetEvent(habits.wake)          # and those for what was planned, at once
             habits.show()
@@ -768,12 +769,12 @@ class Privacy:
         for name, a in self.host.addons.items():
             if name == "habits":
                 a.recent = [r for r in a.recent if r[0] < since]
-                run = a.state["course"]         # "delete everything" stops it and deletes the whole file in wipe
-                if since and run.get("when", 0) >= since and not a.running:
-                    try:
-                        a.forget_run(run)
-                    except Trouble:
-                        held.append("habits.json")
+                for run in a.all_runs():        # "delete everything" stops it and deletes the whole file in wipe
+                    if since and run.get("when", 0) >= since and not a.running:
+                        try:
+                            a.forget_run(run)
+                        except Trouble:
+                            held.append("habits.json")
             elif name == "system":
                 a.clip.past.clear()             # it does not know when something was copied
                 a.pulse.forget(since)
