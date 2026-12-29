@@ -326,6 +326,10 @@ class Hint(Stop):
     """A second look held a step back. The text is for the brain, so he never hears it."""
 
 
+class Aside(Hint):
+    """The same from the search for another way, see unstick.py."""
+
+
 class Private(Stop):
     """The window is one that he wants left alone, see privacy.py."""
 
@@ -4577,7 +4581,7 @@ class TerpPilot:
                             self.drop()
                             return last_look()
                         if why := recovery.held(step, self):
-                            raise Hint(why)
+                            raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
                     # A shortcut declining a local search does not authorize a
@@ -5198,6 +5202,8 @@ class TerpPilot:
                     ending = dict(do="ask", say=str(e))
                 except (Stop, KeyError, TypeError, ValueError) as e:
                     self.emit("fault", error=e)
+                    if recovery and isinstance(e, Hint) and not isinstance(e, Aside):
+                        recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
                     if recovery and not (pressed_already or isinstance(e, (His, Hint))):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
