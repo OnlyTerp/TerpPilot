@@ -921,7 +921,7 @@ const small = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Mac/.test(plat) &
 const sys = small ? 'phone' : /Win/i.test(plat + ua) ? 'win' : /Mac/i.test(plat + ua) ? 'mac' : /CrOS/i.test(ua) ? 'other' : /Linux|X11/i.test(plat + ua) ? 'linux' : 'other';
 const WHERE = {
   win: ['Download for Windows', REPO + '/releases/latest', 'Windows 11, about 3 GB of disk.'],
-  mac: ['Download for Mac', REPO + '/releases/tag/mac-v0.2.0', 'Apple silicon, macOS 26 or later.'],
+  mac: ['Download for Mac', REPO + '/releases/tag/mac-v0.2.1', 'Apple silicon, macOS 26 or later.'],
   linux: ['Get the Linux preview', REPO + '/blob/main/linux/README.md', 'Linux is a preview, installed from the terminal.'],
   other: ['Get it on GitHub', REPO, 'For Windows, Mac, and Linux as a preview.'],
   phone: ['Send myself the link', REPO, 'It’s for computers: Windows, Mac, Linux.'],
