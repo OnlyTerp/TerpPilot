@@ -65,6 +65,9 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
 TESTS.append("planes_test.py")
+TESTS.append("ink_test.py")
+ELSEWHERE["ink_page"] = "Chromium on a disposable guest"
+ELSEWHERE["ink_native"] = "Electron and UI Automation on a disposable Windows guest"
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
@@ -746,9 +749,9 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 STRICT.add("agent_whole_request")
-for more in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):
-    TESTS.append(more + "_test.py")
-    STRICT.add(more)
+for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
+    TESTS.append(suite + "_test.py")
+    STRICT.add(suite)
 ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
                            "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 

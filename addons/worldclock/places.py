@@ -19,7 +19,8 @@ RULES = dict(
     chile=((9, SUN, 2, 4, "u"), (4, SUN, 2, 3, "u")),
     egypt=((4, FRI, 0, 0, "s"), (10, THU, 0, 23, "s")),
     israel=((3, FRI, 23, 2, "s"), (10, SUN, 0, 1, "s")),
-    lebanon=((3, SUN, 0, 0, "s"), (10, SUN, 0, -1, "s")))
+    lebanon=((3, SUN, 0, 0, "s"), (10, SUN, 0, -1, "s")),
+    moldova=((3, SUN, 0, 2, "s"), (10, SUN, 0, 2, "s")))        # 02:00 winter time: an hour before the EU
 
 TABLE = """
 UTC=GMT=Greenwich Mean Time=Universal Time * | 0 | - | UTC
@@ -91,7 +92,7 @@ Greece * | 2 | eu | Athens
 Cyprus * | 2 | eu | Nicosia
 Bulgaria * | 2 | eu | Sofia
 Romania * | 2 | eu | Bucharest
-Moldova * | 2 | eu | Chisinau
+Moldova * | 2 | moldova | Chisinau
 Ukraine * | 2 | eu | Kyiv=Kiev
 Belarus * | 3 | - | Minsk
 Russia | 3 | - | Moscow, St Petersburg Russia=Saint Petersburg Russia

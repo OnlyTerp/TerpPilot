@@ -48,7 +48,8 @@ same = lambda path: os.path.normcase(os.path.normpath(path))
 
 
 class Places:
-    def __init__(self, data):
+    def __init__(self, data, write):
+        self.write = write                      # host.keep
         self.file, self.home, self.now = data / "projects.json", os.path.expanduser("~"), time.time
         self.apps = os.environ.get("APPDATA") or os.path.join(self.home, ".config")
         self.roots = [d + x for d in ("C:\\", "D:\\") for x in ("dev", "code", "src", "projects", "repos", "git", "work")] if os.name == "nt" else []
@@ -66,9 +67,7 @@ class Places:
             self.known = dict(sorted(self.known.items(), key=lambda x: -x[1])[:200])
         if folder and same(folder) not in map(same, self.folders):
             self.folders.append(folder)
-        new = self.file.with_suffix(".new")
-        new.write_text(json.dumps(dict(projects=self.known, folders=self.folders), ensure_ascii=False, indent=1), "utf-8")
-        new.replace(self.file)
+        self.write(self.file, json.dumps(dict(projects=self.known, folders=self.folders), ensure_ascii=False, indent=1))
 
     def there(self):
         """The known ones that are still there, the last one used first."""
