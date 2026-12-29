@@ -277,7 +277,7 @@ class Words:
         self.does = re.compile(rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?(?: |$)")          # "mándale" as well
         self.clock = Clock(d["when"], self.numbers) if "when" in d else None
         slots = dict(n=rf"(?P<n>\d+|{either(self.numbers)})", x=rf"(?P<x>\S+(?: \S+){{0,{14 if self.packed else 4}}})", words=r"(?P<words>\S.*)",
-                     site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in reflex.ENGINES)})",
+                     site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in reflex.HOMES)}|{either(reflex.HOMES)})",
                      items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
         self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{row(d.get('amid', []))}))*(?= )")
         self.trail = re.compile(rf" (?:{either(d.get('amid', []))})$")
