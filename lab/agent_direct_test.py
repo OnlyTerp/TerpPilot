@@ -630,36 +630,115 @@ class Direct(unittest.TestCase):
         self.apps["hermes"] = self.a.hub.apps["hermes"] = ad
         return ad
 
-    def test_hermes_busy_decline_is_not_a_lost_or_replayed_request(self):
+    def busy_chat(self):
+        self.a.file = self.h.data / "agents_open.json"
+        self.enterContext(patch.object(self.a, "_unlocked_for_reply", return_value=True))
         ad = self.hermes_peer("quiet")
         ad.new("draft the test plan", cwd=self.work, wait=False)
         self.assertTrue(self.wires[0].started.wait(2))
-        result = self.say("Hey Hermes, list the open bugs")
-        self.assertEqual(len(self.prompts), 1)
-        self.assertIn("busy", result["say"].lower())
-        self.assertIn("not sent", result["say"].lower())
-        self.assertTrue(any("when" in question and "list the open bugs" in question for question in self.h.asked))
-        self.assertIn("Chat 1", self.h.asked[0])
-        self.assertNotIn(str(self.work), self.h.asked[0])
+        return ad
 
-    def test_hermes_busy_approved_request_waits_for_the_same_turn(self):
-        from unittest.mock import patch
+    def test_busy_hermes_second_request_during_first_chat_startup(self):
         ad = self.hermes_peer("quiet")
-        ad.new("draft the test plan", cwd=self.work, wait=False)
+        self.work = (self.h.data / "agents" / "hermes").resolve()
+        self.enterContext(patch.object(self.a, "_unlocked_for_reply", return_value=True))
+        first = agents.time.perf_counter_ns()
+        opening = self.a.direct_request("Hey Hermes, draft a test plan", entered=first)
+        during = agents.time.perf_counter_ns()
+        result = self.a.direct_run(opening, cancelled=lambda: False)
+        self.assertEqual(result["status"], "done", result)
         self.assertTrue(self.wires[0].started.wait(2))
-        self.h.yes = True
-        with patch.object(self.a, "wait_for") as wait, patch.object(self.a, "_unlocked_for_reply", return_value=True):
-            result = self.say("Hey Hermes, list the open bugs")
-            self.assertEqual(result["status"], "done", result)
+        def request(at):
+            step = self.a.direct_request("Hey Hermes, list the open bugs", entered=at)
+            return self.a.direct_run(step, cancelled=lambda: False)
+        self.assertEqual(request(first - 1)["status"], "fail", "older input cannot select a chat that did not exist")
+        self.assertEqual(request(during)["say"], "Hermes gets it next.")
+        self.assertEqual([k["text"] for k in self.a.kept], ["list the open bugs"])
+        self.assertEqual(self.a.kept[0]["id"], ad.list()[0]["id"])
+
+    def test_busy_hermes_fifo_survives_goodbye_and_a_failed_turn(self):
+        ad = self.busy_chat()
+        self.h.s = SimpleNamespace(epoch=1)
+        finished = threading.Event()
+        self.follow.side_effect = lambda *a, **k: finished.set() if self.follow.call_count == 2 else None
+        with patch.object(self.a, "wait_for", wraps=self.a.wait_for) as wait:
+            self.assertEqual(self.say("Hey Hermes, list the open bugs")["say"], "Hermes gets it next.")
+            self.assertIn("2", self.say("Hey Hermes, summarize the changes")["say"])
+            self.assertFalse(self.h.asked)
             self.assertEqual(len(self.prompts), 1)
-            self.mode = "ok"
+            self.assertEqual([k["text"] for k in self.a.left()["kept"]], ["list the open bugs", "summarize the changes"])
+            self.assertEqual(self.a.quick("what is waiting")["act"], "waiting")
+            self.assertIn("Hermes", self.a.held())
+            self.h.s.epoch += 1
+            self.mode = "recorded401"           # the second turn fails; the third must still go
             self.wires[0].release.set()
-            import threading
-            wait.call_args.args[2](dict(wait.call_args.kwargs, gone=threading.Event()))
-            self.assertTrue(self.wires[-1].started.wait(2))
-            self.assertEqual(len(self.prompts), 2)
-            self.assertIn("list the open bugs", self.prompts[-1][0]["text"])
-            self.assertEqual(self.wires[0].session, self.wires[1].session)
+            wait.assert_called_once()
+            self.assertTrue(finished.wait(3), self.prompts)
+            self.assertTrue(ad._chats[self.wires[0].session].recent[-1].finished.wait(2))
+            self.assertEqual([p[0]["text"].splitlines()[-1] for p in self.prompts],
+                             ["draft the test plan", "list the open bugs", "summarize the changes"])
+            self.assertEqual({w.session for w in self.wires}, {self.wires[0].session})
+            self.assertFalse(self.a.left()["kept"])
+
+    def test_busy_hermes_gateway_replacement_keeps_the_next_request_in_order(self):
+        from unittest.mock import Mock
+        ad = self.busy_chat()
+        first, both = threading.Event(), threading.Event()
+        def admitted(conv, receipt, *a, **k):
+            if "list the open bugs" in receipt["text"] and conv["id"] == self.wires[0].session:
+                first.set()
+            if "summarize the changes" in receipt["text"]:
+                both.set()
+        self.follow.side_effect = admitted
+        with patch.object(agents.pc, "news"):
+            self.say("Hey Hermes, list the open bugs")
+            self.say("Hey Hermes, summarize the changes")
+            self.mode = "stranded"
+            self.wires[0].release.set()
+            self.assertTrue(first.wait(2))
+            conv, receipt = self.follow.call_args_list[0].args[:2]
+            self.assertTrue(ad._chats[conv["id"]].recent[-1].finished.wait(2))
+            self.mode = "ok"
+            gone = Mock()
+            gone.wait.return_value = gone.is_set.return_value = False
+            self.a.stay(dict(conv=conv, receipt=receipt, team=None, gone=gone, turn=Mock(), later=False), True, "pending")
+            self.assertTrue(both.wait(2), self.prompts)
+            self.assertTrue(ad._chats[self.wires[-1].session].recent[-1].finished.wait(2))
+            self.assertNotEqual(self.wires[0].session, self.wires[-1].session)
+            self.assertEqual(self.wires[-2].session, self.wires[-1].session)
+            self.assertEqual([p[0]["text"].splitlines()[-1] for p in self.prompts],
+                             ["draft the test plan", "list the open bugs", "list the open bugs", "summarize the changes"])
+
+    def test_busy_hermes_stop_removes_the_waiting_request_too(self):
+        self.busy_chat()
+        self.assertEqual(self.say("Hey Hermes, list the open bugs")["status"], "done")
+        self.assertTrue(self.a.left()["kept"])
+        self.assertEqual(self.say("Hey Hermes, stop")["status"], "done")
+        self.assertFalse(self.a.left()["kept"])
+        self.assertEqual(len(self.prompts), 1)
+
+    def test_busy_hermes_restart_asks_again(self):
+        ad = self.busy_chat()
+        with patch.object(self.a, "wait_for"):
+            self.assertEqual(self.say("Hey Hermes, list the open bugs")["status"], "done")
+        path = self.a.file
+        self.a.close()
+        fresh = agents.Agents(self.h, Hub(self.apps), file=path)
+        self.addCleanup(fresh.close)
+        with patch.object(fresh, "hand_over"):
+            fresh.resume()
+        self.assertTrue(fresh.kept[0]["ask"])
+        self.assertEqual(fresh.kept[0]["extra"], str(self.work))
+        self.assertEqual(len(self.prompts), 1)
+
+    def test_busy_native_queue_is_used_once(self):
+        for app in ("omp", "t3"):
+            ad = self.apps[app]
+            ad.chats = [ad.row(turn="working")]
+            result = self.say("Hey " + agents.APPS[app] + ", check the build")
+            self.assertEqual(result["status"], "done", result)
+            self.assertEqual(self.sink.pop(), (app, "abc", "check the build"))
+            self.assertFalse(self.h.asked or self.a.kept or self.sink)
 
     def test_gateway_unknown_execution_moves_only_new_input_to_same_project_once(self):
         from unittest.mock import Mock

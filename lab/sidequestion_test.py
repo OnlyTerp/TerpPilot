@@ -85,6 +85,27 @@ class SideQuestions(unittest.TestCase):
                         self.assertTrue(p["done"].is_set())
                         self.assertFalse(p["yes"])
 
+    def test_early_yes_explained_then_fresh_spoken_yes_answers_the_card(self):
+        for many in (False, True):
+            with self.subTest(many=many):
+                s = self.session(True)
+                s.alone = True
+                p = s.pending
+                question = "Chat 1; list the open bugs. Send to Hermes Agent. Should I?" if many else "Move the file to the folder. Should I?"
+                p.update(put=None, asked=1, item="Chat 1; list the open bugs" if many else "", own="", full=False,
+                         what="Send to Hermes Agent" if many else "Move the file to the folder", question=question,
+                         card=dict(many=many), shown=time.perf_counter() - 8, at=time.perf_counter() - 8)
+                s.on_voice("said", dict(text="Chat 1" if many else "Move the file", final=False))
+                early = time.perf_counter()
+                s.settled("Yes.", early)
+                self.assertFalse(p["done"].is_set())
+                self.assertTrue(s.told and "after" in s.told[-1] and question in s.told[-1], s.told)
+                s.on_voice("said", dict(text=s.told[-1], final=True))
+                s.settled("Yes.", early)
+                self.assertFalse(p["done"].is_set(), "the same yes cannot carry over")
+                s.settled("Yes.", time.perf_counter())
+                self.assertTrue(p["yes"] and p["done"].is_set(), p)
+
     def test_unfinished_yes_keeps_card_without_approving(self):
         import tongue
         self.addCleanup(tongue.use, "en")

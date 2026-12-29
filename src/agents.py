@@ -85,7 +85,7 @@ STATUS = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:what (?:are|re) (?:all )?(?
 # "for me" is taken off the end before it gets here
 WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs (?:me|my (?:help|answer|input))(?: right now| now)?|"
                      r"(?:is|are) (?:anyone|anybody|any agents?) waiting(?: (?:on|for) me)?|does (?:anyone|anybody|any agent) need (?:me|my (?:help|answer|input))|"
-                     r"(?:what|which) agents? (?:is|are) (?:blocked|stuck))")
+                     r"what(?:s| is) (?:still )?(?:waiting|queued)|(?:what|which) agents? (?:is|are) (?:blocked|stuck))")
 REST = re.compile(r"(?:(?:okay|ok|and|now|yes|yeah|sure) )*(?:(?:read|tell|give|say)(?: me| out)? )?(?:whats |what is |what was )?the (?:rest|whole answer|full answer)(?: of (?:it|that|the answer|what (?:it|they|he|she) said))?|"
                   r"(?:keep|go on|continue) reading|read on|what else did (?P<who>.+?) (?:say|write|answer)")
 SAID = re.compile(r"(?:(?:so|okay|ok|and) )*(?:what (?:did|has) (?P<a>.+?) (?:just )?(?:say|said|answer|answered|reply|replied|write|written)(?: back)?|(?:has|did) (?P<b>.+?) (?:answer|answered|reply|replied)(?: back)?(?: yet)?)")
@@ -678,6 +678,7 @@ class _Direct(dict):
         self.adapter = self.hub.apps.get(app)
         self.original = dict(self)
         self.title, self.project, self.selected = title, project, selected
+        self.started = time.perf_counter_ns() if app == "hermes" else None
         self.follows = None                     # the chat that it is an addition to
         self.late = None                        # asked right before the write: what he added meanwhile, and the whole request with it
         self.namesakes = None                  # IDs sharing the chosen title at selection time
@@ -2478,13 +2479,19 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         project = approval_label(row.get("place") or "")
         return ", ".join(filter(None, (title, project, ago(row.get("updated")))))
 
-    def _last_contact(self, conv, *, reply=False):
+    def _last_contact(self, conv, *, reply=False, direct=None):
         """Only an outgoing request or explicit switch changes the durable default."""
         app = conv["app"]
         with self.lock:
             if app == "hermes":
                 prior = self.last.get(app)
-                if not prior or self.digest_identity(prior[0]) != self.digest_identity(conv):
+                if not prior and not self._hermes_changed_at and isinstance(direct, _Direct) and (
+                        not (saved := self.contacts.get(app)) or saved["chat"] == self._contact_chat(conv)
+                        and saved["project"] == self._contact_project(conv)):
+                    # The first request established this chat. His next request
+                    # may already be in line while Hermes is still starting it.
+                    self._hermes_changed_at = direct.entered or direct.started
+                elif not prior or self.digest_identity(prior[0]) != self.digest_identity(conv):
                     self._hermes_changed_at = time.perf_counter_ns()
             now = time.time()
             self.last[app] = conv, now
@@ -2840,7 +2847,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if got[0].get("hidden"):
                 raise pc.Trouble("I can't verify a unique visible chat. Start a new one by name.")
             if act == "cancel":
-                rows = [r for r in rows if (r.get("_live_turn") if app == "hermes" else r["state"] == WORKING)]
+                rows = [r for r in rows if (r.get("_live_turn") or self._hermes_line(r) if app == "hermes" else r["state"] == WORKING)]
             with self.lock:
                 last, contact = self.last.get(app), self.contacts.get(app)
                 changed_at = self._hermes_changed_at
@@ -2939,7 +2946,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     self.answer_there(row, stopped, "" if addressed.REPLY.fullmatch(text) else separate)
                 if addressed.REPLY.fullmatch(text):
                     step.answer = self.finished_answer(row)
-                if app == "hermes" and row.get("_live_turn"):
+                if app == "hermes" and (row.get("_live_turn") or self._hermes_line(row)):
                     return self._busy_hermes(row, step, stopped)
                 if progress:
                     progress("Sending")
@@ -2990,46 +2997,125 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                        project_choice=project, progress=progress)
         return dict(status="done", say=privacy.scrub(say))
 
+    def _hermes_line(self, row):
+        with self.lock:
+            return next((x for x in self.open.values() if x.get("line") is not None and not x["gone"].is_set()
+                         and self.digest_identity(x["conv"]) == self.digest_identity(row)), None)
+
     def _busy_hermes(self, row, step, stopped):
-        text, ad = step["text"], step.adapter
-        busy = "Hermes is still busy. Your new request was not sent."
-        if not hasattr(ad, "after_turn") or stopped():
-            raise pc.Trouble(busy)
-        if step.follows:                        # the end of a sentence that Hermes is at work on already: there is nothing to ask
-            text, step.late = self._last_words(step)(text) if step.late else text, None
+        """One writer per chat. A call ending retires the original job, not his waiting messages."""
+        if not hasattr(step.adapter, "after_turn"):
+            raise pc.Trouble("Hermes is still busy. Your new request was not sent.")
+        text = step["text"]
+        if step.late:
+            text, step.late = self._last_words(step)(text), None
+        with self.lock:
+            if stopped() or self.veiled(row):
+                raise ChangedThread()
+            mine = self._hermes_line(row)
+            if step.follows and mine and mine["line"]:
+                draft, _, first = mine["line"][-1]
+                if not leaving.kept(first):
+                    before = draft["text"]
+                    draft["text"] = f"{before} {text}"
+                    if self.file and not self.save():
+                        draft["text"] = before
+                        raise pc.Trouble("I could not save the addition to your message.")
+                    leaving.join(stopped, first, text)
+                    return dict(status="done", say="That goes along with it.")
+            draft = dict(app="hermes", name=self.name(row), id=row["id"], title=row["title"], place=row.get("place", ""),
+                         extra=row["extra"], _binding=row["_binding"], text=text, at=time.time(), answer=True,
+                         shut=agentlog.Turn(text).shut, asked=True)  # the live writer owns it, not hand_over
+            if self.was is None or self.file and not self.save(adding=draft):
+                raise pc.Trouble("I could not save this message. I did not queue it.")
+            self.kept.append(draft)
+            leaving.waits(stopped)
+            if mine:
+                line = mine["line"]
+                line.append((draft, step, stopped))
+            else:
+                line = collections.deque([(draft, step, stopped)])
+                self.wait_for(row, "Hermes free", self._send_hermes_line, line=line)
+            self._last_contact(row, direct=step)
+            step.receipt_state = "queued"
+            number = len(line)
+        return dict(status="done", say="Hermes gets it next." if number == 1 else f"{number} requests are waiting for Hermes.")
+
+    def _drop_hermes_line(self, mine):
+        with self.lock:
+            mine["gone"].set()
+            removed = [k for k, _, _ in mine["line"] or ()]
+            mine["line"] = None
+            self.kept = [k for k in self.kept if k not in removed]
+            if removed and self.file and not self.off.is_set() and not self.save():
+                self._mark_removed(removed)
+
+    def _send_hermes_line(self, mine):
+        row, line = mine["conv"], mine["line"]
+
+        def gone():
+            return (mine["gone"].is_set() or self.off.is_set() or self.turn != step.turn or self.hub is not step.hub
+                    or self.hub.apps.get("hermes") is not step.adapter or self.veiled(row))
+
+        while True:
             with self.lock:
-                for x in self.open.values():
-                    if x.get("rest") and not x["gone"].is_set() and (x["conv"]["app"], x["conv"]["id"]) == step.follows:
-                        x["rest"].append(text)
-                        leaving.join(stopped, x["asked"], text)     # "No, wait" is about all of it now
-                        return dict(status="done", say="That goes along with it.")
-        elif not self.host.approve(busy + " Send it to the same chat when Hermes is free?",
-                                   many=[approval_label(row["title"]), text], literal_lines=True):
-            raise pc.Trouble(busy)
-        revoked = self.local_cancellation()
-        if stopped() or self.veiled(row):
-            raise ChangedThread()
-
-        def send(mine):
-            def gone():
-                return (mine["gone"].is_set() or self.off.is_set() or self.turn != step.turn or revoked() or leaving.kept(stopped)
-                        or self.hub is not step.hub or self.hub.apps.get("hermes") is not ad
-                        or self.veiled(row) or not self._unlocked_for_reply())
-            try:
-                ready = ad.after_turn(row, gone)
-                if gone():
+                if not line or mine["gone"].is_set() or self.off.is_set():
+                    mine["line"] = None
                     return
-                with self.lock:
-                    said, mine["rest"] = " ".join(mine["rest"]), None
-                self.deliver(ready, said, True, said=said, keep_closed=False, dispatch_turn=step.turn,
-                             cancelled=leaving.carry(gone, stopped), direct=step)
-            except (ConnectError, pc.Trouble):
-                if not gone():
-                    pc.news(self.host, "I couldn't verify the queued Hermes request. I haven't retried.", still=lambda: not gone())
+                draft, step, asked = line[0]
 
-        leaving.waits(stopped)
-        self.wait_for(row, "Hermes free", send, rest=[text], asked=stopped)
-        return dict(status="done", say="Hermes gets the rest as soon as it is free." if step.follows else "I'll send it when Hermes is free.")
+            def withdrawn():
+                return leaving.kept(asked) or not any(k is draft for k in self.kept)
+
+            try:
+                ready = step.adapter.after_turn(row, lambda: gone() or withdrawn())
+            except ConnectError:
+                ready = None
+            with self.lock:
+                if gone():
+                    self._drop_hermes_line(mine)
+                    return
+                line.popleft()
+                if not any(k is draft for k in self.kept):  # forgotten
+                    continue
+                # Claim durably before the first possible write. Never replay an uncertain delivery.
+                self.kept.remove(draft)
+                if self.file and not self.save():
+                    self._mark_removed([draft])
+                    ready = None
+                if leaving.kept(asked):
+                    continue
+                if ready and ready["id"] != row["id"]:
+                    # Only after_turn's verified replacement can move this queue.
+                    mine["conv"] = ready
+                    for k, other, _ in line:
+                        k.update(id=ready["id"], title=ready["title"], name=self.name(ready), _binding=ready["_binding"])
+                        other.namesakes = None
+                    step.namesakes = None
+                    if line and self.file and not self.save():
+                        ready = None
+            try:
+                if not ready or not self._unlocked_for_reply():
+                    raise ChangedThread()
+                said = draft["text"]
+                self._may_share(said)
+
+                def cancelled(asked=asked):
+                    return gone() or leaving.kept(asked) or not self._unlocked_for_reply()
+
+                # The answer watcher reports failures. The next request waits
+                # for this exact receipt, not for a successful answer to it.
+                self.deliver(ready, said, True, wait=0, said=said, keep_closed=False, dispatch_turn=step.turn,
+                             cancelled=leaving.carry(cancelled, asked), direct=step)
+                row = dict(ready, _live_turn=step.hermes_turn)
+            except (ConnectError, pc.Trouble):
+                if leaving.kept(asked) and not gone():
+                    continue
+                announce = not gone()
+                self._drop_hermes_line(mine)
+                if announce:
+                    pc.news(self.host, "I couldn't verify the queued Hermes requests. I haven't retried.")
+                return
 
     def answer_there(self, row, stopped, separate=""):
         question = self.asks(row)
@@ -3105,7 +3191,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if len(live) > 1:
                 raise pc.Trouble("Several Hermes chats are running. Choose Stop beside one in Agents.")
             conv = live[0] if live else None
-        if not conv or conv.get("app") != "hermes" or not conv.get("_live_turn") or self.veiled(conv):
+        if not conv or conv.get("app") != "hermes" or self.veiled(conv):
             raise pc.Trouble("There is no active Hermes turn here to stop.")
         if stopped():
             raise ChangedThread()
@@ -3113,6 +3199,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise pc.Declined("Hermes is still working.")
         if stopped() or not (current := self.still_open(conv, unique=True) if cancelled else self.still_open(conv)) or stopped():
             raise ChangedThread()
+        if mine := self._hermes_line(current):
+            self._drop_hermes_line(mine)
+            if not current.get("_live_turn"):
+                return "I cancelled the waiting Hermes requests."
+        if not current.get("_live_turn"):
+            raise pc.Trouble("There is no active Hermes turn here to stop.")
         try:
             if not self.hub["hermes"].cancel(current):
                 raise pc.Trouble("Hermes had already finished.")
@@ -4004,6 +4096,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 text = said = receipt["text"]
             if conv["app"] == "hermes" and isinstance(direct, _Direct):
                 receipt["_direct_hermes"] = True
+                direct.hermes_turn = receipt.get("id")
         except NotOpen as e:
             if stopped() or self.veiled(conv):
                 raise ChangedThread() from None
@@ -4019,12 +4112,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if direct and stopped():
             raise ChangedThread()               # no stale receipt, history entry or new follow-up
         with self.lock:                         # said again to another chat of that app: then nothing is left to hand over
-            self.kept = [k for k in self.kept if (k["app"], k["text"]) != (conv["app"], text) or k["id"] and k["id"] != conv["id"]]
+            self.kept = [k for k in self.kept if k["app"] == "hermes" or (k["app"], k["text"]) != (conv["app"], text) or k["id"] and k["id"] != conv["id"]]
         if self.veiled(conv):                   # already dispatched: no retry, private log entry or follow-up
             return "took the message, but I cannot check that private chat"
         if isinstance(direct, _Direct) and (direct.title or direct.selected) and self._prompt_chat(conv):
             self._omp_prompt_chat = None  # He now uses this title to identify the chat.
-        self.meant = self._last_contact(conv)
+        self.meant = self._last_contact(conv, direct=direct)
         if conv["app"] == "tern" and receipt.get("dispatch_only") is True:
             turn = self.book(conv, text, False, said, asked, windows=windows)
             return self.dispatched(conv, receipt, "" if getattr(turn, "shut", True) else text, team)
@@ -4041,6 +4134,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return "took the message, but I cannot check that private chat"
         self.push("sent", conv, ok=True, why="", waiting=answer, text="" if getattr(turn, "shut", True) else text)
         self.host.log("agent", act="ask" if answer else "send", app=conv["app"], ms=round(1000 * (time.time() - start)), landed=got)
+        if receipt.get("_direct_hermes"):
+            receipt["_recovered"] = threading.Event()
         self.follow(conv, receipt, answer, got, team, turn=turn)
         # OMP acknowledged the message. A busy card can be our own turn
         # before its user entry reaches disk, not proof of queue position.
@@ -4271,7 +4366,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                        and conv["title"] == " ".join(title.split()))
         if prompt_chat:
             self._omp_prompt_chat = self.digest_identity(conv)
-        self.meant = self._last_contact(conv)
+        self.meant = self._last_contact(conv, direct=direct)
         dispatch_only = app == "tern" and conv["receipt"].get("dispatch_only") is True
         turn = self.book(conv, text, not dispatch_only, agentlog.wish(self.host), asked)
         if step.get("folder"):
@@ -5295,7 +5390,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
     @staticmethod
     def queued_target(row):
-        if not row or row["app"] != "t3":
+        if not row or row["app"] not in ("t3", "hermes"):
             return {}
         return {key: row[key] for key in ("by", "_project", "_binding", "extra") if key in row}
 
@@ -5353,7 +5448,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
     def _hold(self, k, *, restored):
         def key(x):
-            return x["app"], x["id"] or x["name"], x["text"], x.get("_omp_scope")
+            return x["app"], x["id"] or x["name"], x["text"], x.get("_omp_scope"), x["at"] if x["app"] == "hermes" else None
         with self.lock:
             if self.off.is_set() or (self.was is None and not restored):
                 raise pc.Trouble("I could not check the saved messages. I did not queue this one. Reopen TerpPilot and check what is waiting before trying again.")
@@ -5454,6 +5549,11 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                             continue
                         if k["app"] == "omp" and self.omp_scope(conv) != k["_omp_scope"]:
                             raise ConnectError("the OMP connection or project changed. Please choose the session again")
+                        if k["app"] == "hermes":
+                            if not k.get("_binding") or self.digest_identity(k) != self.digest_identity(conv) or conv.get("_superseded"):
+                                raise ConnectError("I cannot verify the original Hermes chat. Please send it again")
+                            if conv.get("_live_turn"):
+                                continue
                         if k["app"] == "t3" and k["id"] and not self.same_t3_destination(k, conv):
                             raise pc.Trouble("The T3 Code project or agent changed. Choose the thread again.")
                         changed = k["id"] and any(k.get(key) and k[key] != conv.get(key) for key in ("title", "place"))
@@ -5473,7 +5573,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                             self.omp_destination(conv)
                             at = f' ({conv["extra"]})'
                         with agentlog.asking() as asked:
-                            yes = not ask or self.approve(k["text"], conv["title"] + at, conv["app"], **(dict(at=at) if at else {}))
+                            yes = not ask or self.approve(k["text"], conv["title"] + at, conv["app"],
+                                                         **(dict(thread=conv) if conv["app"] == "hermes" else dict(at=at) if at else {}))
                         if ask and waiting():
                             conv = self.still_open(conv)
                         if not waiting():
@@ -5755,6 +5856,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     self._last_contact(replacement)
                     self.push("sent", replacement, ok=True, why="", waiting=True, text="")
                     self.follow(replacement, new_receipt, True, "pending")
+                    receipt["_replacement"] = dict(replacement, _live_turn=new_receipt["id"])
                     pc.news(self.host, "That chat broke off, so I started a new one. I don't know if the earlier task finished.",
                             still=lambda: not gone() and not self.veiled(replacement))
                     return
@@ -5800,6 +5902,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             pc.news(self.host, f"{why} in {APPS[key[0]]}.",
                     still=lambda: not self.off.is_set() and not mine["gone"].is_set()
                     and self._unlocked_for_reply() and not self.veiled(conv))
+
+        finally:
+            if signal := receipt.get("_recovered"):
+                signal.set()
 
     def reply(self, ad, mine):
         """The answer to this message. If he wrote there again since, only what came before that belongs to it."""
