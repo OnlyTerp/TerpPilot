@@ -49,6 +49,14 @@ import Testing
         #expect(brain.asked.count == 7 && s.did.isEmpty)
     }
 
+    @Test func repeatedPicturesDoNotBuyMoreTurns() async {
+        let s = form()
+        let (p, brain) = pilot(Desk(s), Array(repeating: #"{"do":"see"}"#, count: 40))
+        p.sight = { _ in Sight(image: Data([1]), lines: [], frame: s.frame, small: [0, 0]) }
+        _ = await p.run(goal, direct: true)
+        #expect(brain.asked.count == 7 && s.did.isEmpty)
+    }
+
     @Test(arguments: ["password is synthetic-example", "normal"])
     func shortOrSensitiveRequestsStayOffDisk(_ suffix: String) throws {
         let store = temporary(); defer { try? FileManager.default.removeItem(at: store.folder) }
