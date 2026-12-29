@@ -816,6 +816,7 @@ class Unfinished(Lab):
             job.kept = True
             job.did = [dict(what="a checked step", n=1, ok=True, do="set")]
             h.lead(job.run("failed", "Waiting"))
+            time.sleep(.03)                 # the clock of Windows stands still for 16 ms, and the list goes by the time
         h.picked(h.about("what is unfinished?"))
         h.picked(h.about("forget the second one"))
         self.assertEqual([r["goal"] for r in h.unfinished()], ["first goal", "third goal"])

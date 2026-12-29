@@ -405,8 +405,32 @@ def slowed(seed):
     return seed, kind, gap, second, c.window.sent
 
 
+def held_up():
+    """Typed, and the first of the two needs almost three seconds until it is in line."""
+    c, calls = Call(("a", "b"), "typed", .25), []
+    s = c.s
+    moded = s.moded
+    def late(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            time.sleep(2.8)
+        return moded(*a, **k)
+    s.moded = late
+    threading.Thread(target=s.written, args=("Send this to Alex.",), daemon=True).start()
+    until(lambda: calls)
+    threading.Thread(target=s.written, args=("no, Sam.",), daemon=True).start()
+    end = time.perf_counter() + 9
+    while time.perf_counter() < end:
+        if s.pending and not s.pending["done"].is_set():
+            s.answer(True, "click")
+        time.sleep(.02)
+    s.state = "over"
+    check(c.window.sent == ["sam"], "a correction waits for a request that is held up on its way", c.window.sent)
+
+
 def slow(seeds=range(320)):
     was, tongue.code = tongue.code, "de"        # English counts in every language
+    held_up()
     with ThreadPoolExecutor(24) as pool:
         got = list(pool.map(slowed, seeds))
     tongue.code = was
