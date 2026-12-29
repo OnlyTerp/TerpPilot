@@ -95,10 +95,10 @@ class Talk:
         return dict(sent=self.sink, brain=self.c.brain.goals, said=self.said)
 
 
-def talk(first, *then, wait=0.0, gap=.3, left=False):
+def talk(first, *then, wait=0.0, gap=.3, left=False, idle=False):
     t = Talk(wait)
     t.hear(first)
-    t.until(lambda: t.sink if left else t.s.active)
+    idle or t.until(lambda: t.sink if left else t.s.active)
     for x in then:
         time.sleep(gap)
         t.hear(x)
@@ -123,6 +123,15 @@ def meaning():
     check(recall.meant("No, check the build instead.") == "else", "another task")
     for text, what in [("No, not Hermes, T3 Code.", "t3"), ("No, not Hermes T3 Code.", "t3"), ("Not Hermes. T3 Code.", "t3"), ("Nein, nicht Hermes, sondern OMP.", "omp"), ("No, not Hermes.", "who"), ("No wait, ask OMT instead.", "who")]:
         check(recall.meant(text) == what, f"{text!r}: {what}", recall.meant(text))
+    for code, texts in dict(en=("T3 Code, not Hermes.", "No, T3 Code, not Hermes.", "To T3 Code, not to Hermes.", "I said T3 Code.", "No, I said T3 Code.", "I said T3 Code, not Hermes.", "I want T3 Code, not Hermes.", "That was for T3 Code.", "Send it to T3 Code, not Hermes.",
+                                "T3 Code instead of Hermes.", "Wrong one, T3 Code.", "Not to Hermes, to T3 Code.", "Actually T3 Code."), de=("Nein, nicht Hermes, T3 Code.", "T3 Code, nicht Hermes.", "Ich sagte T3 Code.", "Ich habe T3 Code gesagt."), es=("No, Hermes no, T3 Code.", "He dicho T3 Code."),
+                            fr=("Non, pas Hermes, T3 Code.", "J'ai dit T3 Code."), it=("No, non Hermes, T3 Code.", "Ho detto T3 Code."), pt=("T3 Code, n\u00e3o Hermes.", "Eu disse T3 Code.")).items():
+        tongue.code = code
+        for text in texts:
+            check(recall.meant(text) == "t3", f"{text!r} means T3 Code", recall.meant(text))
+    tongue.code = "en"
+    for text in ("I said that Hermes is slow.", "Compare Hermes, not OMP.", "I said hello to Hermes.", "Is T3 Code open?", "T3 Code.", "Open T3 Code, not Chrome.", "Close Hermes, not T3 Code.", "Hermes is not OMP."):
+        check(not recall.meant(text), f"{text!r} moves nothing", recall.meant(text))
     for text, what in [("Hey Hermes, check the build. No wait, ask OMP instead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMP instead. dead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMT instead.", "who"), ("Hey Hermes, no wait, hail and felist the open bugs.", "else")]:
         check((recall.within(text) or "   ")[2] == what, f"{text!r}: {what}", recall.within(text))
     check(recall.called_again("Hey Hermes, no wait, hey OMP, list the open bugs.") == "hey OMP, list the open bugs.", "the last name he called counts")
@@ -154,6 +163,11 @@ def session():
               ("the name was misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "check the build.")] and any("Who should get it" in x for x in t.said), "Hey Hermes, check the build. No wait, ask OMT instead.", "OMP.", dict(gap=4)),
               ("ruled out, and another named", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No, not Hermes T3 Code.", dict(wait=3)),
               ("ruled out in two phrases", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "Not Hermes.", "T3 Code.", dict(wait=3)),
+              ("I said another one", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "I said T3 Code.", dict(wait=3)),
+              ("nothing sent yet: the other one is asked what to do, and gets it", lambda t: t.sink == [("t3", "a", "check the build.")] and "What should T3 Code do?" in t.said, "Hey Hermes.", "No, not Hermes, T3 Code.", "check the build.", dict(gap=4, idle=True)),
+              ("Hermes has it: T3 Code is offered", lambda t: t.apps_got() == ["hermes"] and t.said[-1] == "Hermes already has it. Should T3 Code get it as well?", "Hey Hermes, draft a test plan.", "T3 Code, not Hermes.", dict(left=True, gap=1)),
+              ("Hermes has it, in two phrases", lambda t: t.apps_got() == ["hermes", "t3"], "Hey Hermes, draft a test plan.", "No, not Hermes.", "T3 Code.", dict(left=True, gap=1.5)),
+              ("not understood, so nothing to take back", lambda t: not t.sink and t.said[-1] == "I have not sent it.", "Hey Hermes, fix the login. Use OMP instead of curl.", "No, wait.", dict(gap=5, idle=True)),
               ("called another one behind it", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, draft a test plan.", "No wait, hey OMP, list the open bugs.", dict(wait=3)),
               ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
               ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),
@@ -177,7 +191,7 @@ def session():
     check(not early and t.apps_got() == ["hermes"], "while he is talking it waits for his words", (early, t.seen()))
     t = Talk(1.5)                   # two requests: only the newer one
     t.hear("Hey OMP, check the build.")
-    t.until(lambda: t.s.active)
+    t.until(lambda: t.s.active and t.s.going and t.s.going.begun)
     t.hear("Hey Hermes, draft a test plan.")
     t.until(lambda: not t.s.piece[0] and not t.s.jobs.empty(), 4)
     t.hear("No, wait.")
