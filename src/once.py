@@ -11,6 +11,13 @@ import amend
 import course
 import words
 
+def takeover(text):
+    """An entire hand-back request, never quoted text, a question or a message."""
+    return bool(re.fullmatch(
+        r"(?i)(?:(?:please|okay|ok|wait)[, ]+)?(?:let me do it(?: myself)?|i(?:'ll| will) take over)(?:[, ]+(?:now|please))?[.!]*",
+        text.strip().replace("’", "'")))
+
+
 LONG = 60                       # words in a sentence
 GO = r"(?:start(?: up)?|run|do|launch|activate|begin|turn on|go into|switch to|enter|fire up|kick off)"
 AGAIN = r"(?: (?:again|now|this time|(?:just )?(?:for |this )once))?"

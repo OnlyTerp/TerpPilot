@@ -83,6 +83,7 @@ import extras
 import offline
 import fallback
 import offer
+import once
 import fault
 import outside
 import parts
@@ -1808,7 +1809,7 @@ class Session:
         now = time.perf_counter()
         if self.in_video(text, began, ended):
             return True
-        ends = words.is_stop(text) or (p := self.pending) and self.verdict(p, text) is False
+        ends = words.is_stop(text) or once.takeover(text) or (p := self.pending) and self.verdict(p, text) is False
         off = began and self.running(text) and self.cancellation(text, self.active or "", bool(self.pending))        # "cancel that and open the ..."
         if began and (ends or off) and self.speakers.surely(began, ended) or not began and self.was_played(text):
             pass                                # a paid message that is read out says "stop" too
@@ -1837,7 +1838,7 @@ class Session:
         """Is that a word of the video he follows? follow.py knows what is said in it, and when. This is the only case in which a stop does not count at once, and only while nothing else is
         going on that it could end. Not if the microphone has him clearly louder, nor if it is heard again. Without a time: the voice service wrote it down, a second later or two."""
         v, now = self.followed(), time.perf_counter()
-        if not v or self.pending or words.is_stop(text) and (self.active or self.his_part() or self.trying or not self.jobs.empty() or self.terppilot.roll.on
+        if not v or self.pending or (words.is_stop(text) or once.takeover(text)) and (self.active or self.his_part() or self.trying or not self.jobs.empty() or self.terppilot.roll.on
                                                              or self.timers and self.timers.ringing or extras.those(self.host, "busy")):
             return False
         said = " ".join(words.clean(text))
@@ -2802,6 +2803,8 @@ class Session:
     @classmethod
     def cancellation(cls, text, doing, asked=False, *, preview=False):
         """Use the same interpretation in both listeners and when dropping a late copy."""
+        if once.takeover(text):
+            return ""
         if doing and not asked and (game := cls.GAME_STOP.match(text.strip())) and horizon.chess(doing, None, ()):
             # The general same-work check strips quotes and can mistake a song
             # called “Chess” for the game. Only a complete, final stop counts.
@@ -3422,6 +3425,8 @@ class Session:
 
     def verdict(self, p, text):
         """Is that a yes or a no to this question, or neither?"""
+        if once.takeover(text):
+            return False
         yes = words.verdict(text)
         if yes is None and p.get("no") and re.fullmatch(re.escape(" ".join(words.clean(p["no"]))) + "(?: it| them)?", " ".join(words.clean(text))):
             yes = False                         # he read the other button aloud: "keep it", "stay signed in"
@@ -3482,7 +3487,7 @@ class Session:
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down,
         and a request that has not begun yet: the one before it is done, but for the last word about it."""
         everybody = words.stops_all(text)
-        plain = everybody or words.is_stop(text)
+        plain = everybody or words.is_stop(text) or once.takeover(text)
         return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting()
                     or everybody and door.ask(self.host, "agents", "cancellable")
                     or plain and (self.chess_report or self.routine() or self.summing() or not self.terppilot.roll.on and
@@ -4015,7 +4020,7 @@ class Session:
         if spoken and not spoken():
             return
         self.moved = self.his = time.time()
-        live, stopping = self.state == "live", words.is_stop(text)
+        live, stopping = self.state == "live", words.is_stop(text) or once.takeover(text)
         if stopping:
             self.voice_app = None               # even when nothing else is running, a later close needs a new opening
         at_work = stopping and (self.at_work() or self.chess_report)       # asked before its voice is quiet: that counts as well
