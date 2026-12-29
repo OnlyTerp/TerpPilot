@@ -506,6 +506,55 @@ After these, end with done and no expect.'''
         keep(self.path, json.dumps(dict(self.state, course=course.saved(*self.all_runs()), watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
         self.names = {key(n): n for n in self.state["routines"]}
 
+    def crew_progress(self, run, new, complete, final):
+        """A crew can run beside a routine. Only the user may select its slot or forget it."""
+        with self.lock:
+            key = course.identity(run)
+            old = next((x for x in self.all_runs() if course.identity(x) == key), None)
+            if old is None:
+                if not new or complete:
+                    return                      # forgotten while a worker was writing
+                self.waiting.append(run)
+            elif complete:
+                if old is self.state["course"]:
+                    self.state["course"] = self.waiting.pop(0) if self.waiting else {}
+                    front = self.state["course"]
+                    self.paused_window, self.step_windows = self.run_windows.get(course.identity(front), (None, None)) if front else (None, None)
+                else:
+                    self.waiting.remove(old)
+                self.run_windows.pop(key, None)
+            else:
+                old.update(run)
+            if not run["brief"]:
+                self.save()                     # no irreversible step if the write-ahead record failed
+        if final:
+            self.followed()
+
+    def crew_run(self, raw):
+        """A local, explicit selection. Never treat a bare yes as permission to restart."""
+        if not self.sign or self.remote() or self.running or self.leading or course.tentative(raw):
+            return
+        said = " ".join(words.clean(self.heard(raw)))
+        choice = course.unfinished(said)
+        with self.lock:
+            if choice and choice["act"] == "resume":
+                try:
+                    run = self.chosen_job(choice)
+                except Trouble:
+                    return
+                return run if "crew" in run else None
+            if said not in ("go on with it", "go on", "continue", "resume", "go on with the task", "use as much as you need"):
+                return
+            jobs = self.unfinished()
+            if len(jobs) != 1 or "crew" not in jobs[0] or self.elsewhere():
+                return
+            run = jobs[0]
+            if said == "use as much as you need":
+                return run if run.get("asks") and course.age(run) < course.SOON else None
+            if said in ("go on", "continue", "resume") and (self.since_run or course.age(run) >= course.SOON):
+                return
+            return run
+
     def jot(self):
         """Like save, for what happens by itself: a full disk is no reason not to do what was promised."""
         try:
@@ -634,7 +683,10 @@ After these, end with done and no expect.'''
                     self.begin(self.find(d.get("name")))
                 else:
                     if d.get("job"):
-                        self.select(self.chosen_job(d))
+                        chosen = self.chosen_job(d)
+                        if "crew" in chosen and d.get("act") == "resume":
+                            return self.host.s.written("go on with job " + course.identity(chosen))
+                        self.select(chosen)
                         self.selected_job = d["job"]
                     if self.state["course"].get("led") and d.get("act") == "resume":
                         self.host.do("go on with job " + course.identity(self.state["course"]))

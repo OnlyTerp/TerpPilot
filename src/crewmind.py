@@ -1142,7 +1142,7 @@ def judge(part, claim, evidence, brain=None):
     return 'ok' if _visible(claim, read) else 'redo(value differs)'
 
 
-def join(plan, claims):
+def join(plan, claims, *, earlier=None):
     """Join in request order, not finish order. Exclude unverified descendants.
     Return speech separately so no page, path or worker text becomes speech.
     """
@@ -1153,7 +1153,14 @@ def join(plan, claims):
             failed.append(part.title)
             continue
         claim, proof = report.get('claim'), report.get('evidence')
-        if (judge(part, claim, proof) != 'ok' or part.gives == 'table' and part.needs
+        if earlier and part.id in earlier:
+            # No page dumps or invented evidence on disk. A saved file is cheap to check again.
+            if part.gives == 'file' and not _opened(claim.get('file')):
+                failed.append(part.title)
+                continue
+            if part.gives == 'count':
+                proof = {'items': part.assigned}
+        elif (judge(part, claim, proof) != 'ok' or part.gives == 'table' and part.needs
                 and any(proof['inputs'].get(k) != accepted[k] for k in part.needs)):
             failed.append(part.title)
             continue
@@ -1162,7 +1169,7 @@ def join(plan, claims):
         if part.gives == 'row' and part.fields:
             if manifest and part.first and part.first == part.last:
                 item = manifest[part.first-1]
-                if not any(_visible(item, r['text']) and _observed(r, claim) for r in _readings(proof)):
+                if not (earlier and part.id in earlier) and not any(_visible(item, r['text']) and _observed(r, claim) for r in _readings(proof)):
                     failed.append(part.title)
                     continue
                 identities = [item]
@@ -1210,6 +1217,10 @@ def join(plan, claims):
         speech = 'I checked the sources and opened the document.'
     else:
         speech = f'I verified {len(results)} results.'
+    if earlier:
+        result['earlier'] = [key for key in results if key in earlier]
+        if result['earlier']:
+            speech += f" {len(result['earlier'])} checked earlier, not re-read."
     if failed:
         other = f' and {len(failed) - 3} more' if len(failed) > 3 else ''
         speech += f" Not verified: {', '.join(failed[:3])}{other}."
