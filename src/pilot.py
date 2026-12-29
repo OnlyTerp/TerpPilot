@@ -1838,6 +1838,30 @@ class TerpPilot:
     def risk(self, step, window, shown="", mail=True):
         """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
+        # A generic guest/native-dialog question must not turn a person-only
+        # control into something the assistant can press after a yes.
+        row = window.rows.get(step.get("id"))
+        if do == "click" or do == "set" and row and row["role"] in ("CheckBox", "RadioButton", "Slider"):
+            if row and (what := self.sensitive(row, window)):
+                return what
+        if do == "key" and key_name(step["keys"], page) in ("enter", "space"):
+            focused = window.read().cursor() if page else None
+            if focused and focused["role"] not in ("Edit", "ComboBox"):
+                if what := self.sensitive(focused, window):
+                    return what
+            elif effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
+                raise Stop(effects.SENSITIVE_WHY["unsafe"])
+            elif effects.SENSITIVE["password_change"].search(getattr(window, "text", "")):
+                raise Stop(effects.SENSITIVE_WHY["password_change"])
+        if do == "point":
+            seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
+            if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
+                return what
+        if do == "menu" and step["path"]:
+            path = step["path"]
+            label = path if isinstance(path, str) else str(path[-1])
+            if what := self.sensitive(dict(role="MenuItem", label=label, id=step.get("id")), window):
+                return what
         if self.guest and (what := self.guest.risk(step, window)):
             return what
         if not page and native.kind(window.at["window_id"]) == "#32770" and (what := door.ask(self.host, "pickers", "asks", step, window, wait=6, broke=f"Answer {(window.rows.get(step.get('id')) or {}).get('label') or step.get('keys') or 'this window'}, although I cannot read what it asks", right=lambda x: x is None or door.text(x))) is not None:
@@ -2004,6 +2028,28 @@ class TerpPilot:
         """Text it typed that may go out with the next press. What was typed into a search box is not that."""
         return self.typed[1] if self.typed and self.typed[1] and not effects.searchy(self.typed[0]) else ""
 
+    def sensitive(self, row, window):
+        """A sensitive commitment or an unsolicited public signal, before any input."""
+        if row["role"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image"):
+            return None
+        label = called(row)
+        nearby, dialog = ("", False)
+        if effects.SENSITIVE_YES.fullmatch(label) and row.get("id") and hasattr(window, "around"):
+            nearby, dialog = window.around(row["id"])
+        # Browser interstitials need not expose a dialog. Only a plain forward
+        # action uses their warning text; Back/Cancel/Details remain available.
+        if effects.UNSAFE_FORWARD.match(label) and effects.UNSAFE_PAGE.search(getattr(window, "text", "")):
+            raise Stop(effects.SENSITIVE_WHY["unsafe"])
+        kind = effects.sensitive(label, nearby, dialog)
+        if kind in ("unsafe", "password_change"):
+            raise Stop(effects.SENSITIVE_WHY[kind])
+        if kind:
+            return f"{label}: {effects.SENSITIVE_WHY[kind]}"
+        if kind := effects.public(label):
+            if self.guest or any(effects.public(x.get("name")) for x in self.trail) or not effects.public_named(kind, self.wish(), window, label):
+                return f"{label}: Others will see this, and this one action was not clearly requested"
+        return None
+
     def pressing(self, id, window):
         """What to ask before this control is pressed, or nothing."""
         row, page = window.rows[id], hasattr(window, "tap")
@@ -2018,6 +2064,8 @@ class TerpPilot:
             names |= {read_as(row)}
         if role in ("Edit", "ComboBox"):
             return None
+        if what := self.sensitive(dict(row, label=called(row)), window):
+            return what
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
         deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else lambda x: None
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK

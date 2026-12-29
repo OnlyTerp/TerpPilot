@@ -1005,7 +1005,7 @@ def pressed(before, now, yes=False):
     except (Stop, PermissionError): pass
     return did, asked_
 def button_that_changed_is_left_alone():
-    return (pressed("Save draft", "Publish") == ([], []) and pressed("Next", None) == ([], []) and pressed("Like 12", "Like 13") == (["Like 13"], [])
+    return (pressed("Save draft", "Publish") == ([], []) and pressed("Next", None) == ([], []) and pressed("Like 12", "Like 13") == ([], ["Like 13: Others will see this, and this one action was not clearly requested"])
             and pressed("Publish", "Publish") == ([], ["Publish"]) and pressed("Publish", "Publish", True) == (["Publish"], ["Publish"]))
 def quickly(popup=False, said="go to home", rename=None, move=None, switch=False, halt=False, freeze=False, gone=False):
     """A quick command while something changes between the look and the press. Gives where it pressed and what came of it."""
@@ -2860,6 +2860,12 @@ TESTS += (punctuation_only_final_finishes_its_own_direction, stop_playing_the_ac
 TESTS += (a_game_stop_needs_its_whole_turn,)
 TESTS += (joined_advice_outlives_the_first_preview, what_he_took_back_before_takes_nothing_else)
 TESTS += (takeover_is_never_a_yes,)
+
+def sensitive_controls_wait_without_a_yes():
+    from guards_test import cases, boundaries, decision
+    return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
+
+TESTS += (sensitive_controls_wait_without_a_yes,)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 TESTS = TESTS[int(HALF[-1]) - 1::2] if HALF[-1:].isdigit() else TESTS         # talk1 and talk2: every other one of them, because all of them together take longer than one test may
 if __name__ == "__main__":
