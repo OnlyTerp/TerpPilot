@@ -45,6 +45,11 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
                 "veintitres más diecinueve", "veintidós más veinte")
             expect(timer(1260), "Temporizador de veintiun minutos", "Temporizador de veintiún minutos")
             expect(null, "veintidos más veinte y abre Maps")
+            expect(Move.Tell("3.5"), "¿Cuánto es dos coma cinco más uno?", "uno más dos punto cinco",
+                "zwei komma fünf plus eins", "deux virgule cinq plus un", "dois vírgula cinco mais um", "due virgola cinque più uno")
+            expect(Move.Tell("2"), "cero coma cinco por cuatro")
+            expect(null, "dos coma cinco seis más uno", "dos komma cinco más uno", "dos coma más uno",
+                "temporizador de dos coma cinco minutos", "volumen al dos coma cinco por ciento")
             expect(Move.Tell("25"), "Was ist einhundert geteilt durch vier?", "Was ist hundert geteilt durch vier?")
             expect(Move.Tell("5"), "einhundert minus fünfundneunzig")
             expect(Move.Tell("42"), "Was ist vierzig plus zwei?", "¿Cuánto es seis por siete?", "Combien font quarante-deux fois un ?",
