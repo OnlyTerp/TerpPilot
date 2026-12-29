@@ -856,7 +856,7 @@ function roughly(){if(rough||test&&!pretend.rough||!mic||!out||!pc||!pc.here)ret
   c.createMediaStreamSource(s).connect(m,0,0);c.createMediaStreamSource(out.stream).connect(m,0,1);m.connect(n);n.connect(c.destination);
   n.onaudioprocess=e=>{if(rough!==mine)return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
    const x=e.inputBuffer.getChannelData(0),y=e.inputBuffer.getChannelData(1),b=new Int16Array(1024);let sum=0;for(let i=0;i<512;i++){sum+=x[i]*x[i];b[i]=Math.max(-1,Math.min(1,x[i]))*32767;b[i+512]=Math.max(-1,Math.min(1,y[i]))*32767}
-   const t=now(),v=ear?ear.level():0;if(play)till=t+2500;else if(t>till&&v>.05&&v<1&&sum>5e-5){const g=v/5/Math.sqrt(sum/512);ratio=ratio?ratio*.95+g*.05:g}        // how much louder the browser makes him
+   const t=now(),v=ear?ear.level():0;if(play)till=t+4500;else if(t>till&&v>.05&&v<1&&sum>5e-5){const g=v/5/Math.sqrt(sum/512);ratio=ratio?ratio*.95+g*.05:g}        // how much louder the browser makes him
    last.push(b.buffer);if(last.length>40)last.shift();if(t<till&&ws&&ws.readyState===1){if(last.length>1)send({t:'rough',ratio});last.splice(0).forEach(b=>ws.send(b))}}}).catch(()=>{if(rough===mine)mine.none=true})}       // without it everything is as it was
 /* What the PC played a moment ago, once more. The program made it slower already */
 let once=null;

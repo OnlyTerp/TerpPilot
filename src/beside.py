@@ -166,10 +166,15 @@ class Beside:
         self.on = False                         # do the ears get their sound from here
         self.sure = 0.0                         # by how much it was somebody else, the last time
         self.thread = None
+        self.done = 0.0                         # up to there the ears have had it from here: that is not looked at twice
         self.born = 0.0                         # when it heard its own voice for the first time
         self.forget()
 
+    on = False
+
     def forget(self):
+        if self.on:
+            self.enough()
         self.mic, self.ours = np.zeros(0, np.float32), np.zeros(FRONT, np.float32)
         self.new, self.end, self.last, self.given, self.on, self.calm = 0, 0.0, -99.0, 0, False, 0      # given: how far the ears have it, counted from the end
 
@@ -242,7 +247,7 @@ class Beside:
             return
         y = self.echo.of(self.ours) * bool(self.echo.there)
         sound, lead = self.rest.out(self.mic - y, y)
-        first = max(0, len(sound) - RATE - LOOK) // WIN * WIN
+        first = max(0, len(sound) - RATE - LOOK, len(self.mic) - int((self.end - self.done) * RATE)) // WIN * WIN
         voice = [(a, talks(sound[a:a + WIN]) > .5, float(lead[a // HOP:a // HOP + 4].mean()) if a // HOP < len(lead) else -9.0) for a in range(first, len(sound) - WIN + 1, WIN)]
         self.seen.extend((self.end - (len(self.mic) - a) / RATE, v and l > LOUDER / 2) for a, v, l in voice if a >= len(sound) - new - WIN and self.echo.there)
         need = LOUDER if self.echo.trust > .3 or self.echo.there is False else FRESH
@@ -274,5 +279,8 @@ class Beside:
             self.given = WIN
         self.calm = 0 if self.talks(sound[-WIN:]) > .35 else self.calm + 1
         if self.end - self.last > AFTER and (self.calm > 1 or self.end - self.last > 4):         # its voice is over and he is between two words: the other track again
-            self.on = False
-            self.spans[-1] = self.spans[-1][0], self.end
+            self.enough()
+
+    def enough(self):
+        self.on, self.done = False, self.end
+        self.spans[-1] = self.spans[-1][0], self.end

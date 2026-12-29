@@ -80,6 +80,8 @@ found, own = [], np.concatenate((np.zeros(8000), ours, np.zeros(32000)))[:80000]
 for i in range(0, 79872, 512):
     b.take(np.concatenate((jumps[i:i + 512], own[i:i + 512])).astype(np.float32), 100 + (i + 512) / RATE, b.voices())
 check("an echo whose way keeps changing is not taken for him, nor for headphones", not found and b.echo.there is not False, (found, b.echo.there, b.echo.alike))
+b, found, _ = played(ours, voice(.4, 110, 2), 3.2, seconds=6)
+check("a word at the end of its voice is found once, and then the other track is used again", len(found) == 1 and not b.on, (found, b.on))
 b, found, _ = played(ours, .4 * his, 1.8, room(60, 5), .5)
 check("a softer voice", len(found) == 1, found)
 b, _, _ = played(ours, None, 0, room(60, 5))
@@ -112,6 +114,16 @@ for what, how in (("while he dictates", dict(dictation=types.SimpleNamespace(on=
     s = session(**how)
     s.both(b"x")
     check("but not " + what, s.fed == [], s.fed)
+
+s = session(ears=types.SimpleNamespace(feed=lambda d: s.fed.append(d)), listening=None, wake=None)
+s.speakers.clean = lambda d: d
+s.under.on, s.under.end = True, app.time.perf_counter()
+s.sound(b"a")
+check("while the ears have him from there, the other track waits", s.fed == [], s.fed)
+s.under.end -= 1
+s.under.close = lambda: setattr(s.under, "on", False)
+s.sound(b"b")
+check("and is there again as soon as nothing comes from there", s.fed == [b"b"], s.fed)
 
 s = session()
 check("his stop counts", not s.its_own("Stop.", 1.0) and not s.its_own("No.", 1.0))

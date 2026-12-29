@@ -1734,8 +1734,11 @@ class Session:
             self.dictation.feed(data)
         elif self.wake and self.wake.takes(data):
             pass
-        elif self.state == "live" and not self.under.on:
-            self.ears.feed(data)
+        elif self.state == "live":
+            if self.under.on and time.perf_counter() - self.under.end > .5:       # the other track has stopped in the middle of his sentence
+                self.under.close()
+            if not self.under.on:
+                self.ears.feed(data)
 
     def both(self, data):
         """The microphone as it is and what this program plays, both at once, while it talks. Not while another program plays: taking that out as well is not possible here."""
