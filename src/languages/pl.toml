@@ -500,6 +500,27 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "leave the call" = ["opuść rozmowę", "opuść spotkanie", "opuść połączenie", "zakończ spotkanie", "zakończ połączenie"]
 
 [pl.says]
+"Should I save it under another name?" = "Zapisać to pod inną nazwą?"
+"Which name should I use?" = "Jakiej nazwy użyć?"
+"Where should I save it instead?" = "Gdzie zapisać to zamiast tego?"
+"The file was busy at first, so I pressed Save twice." = "Plik był na początku zajęty, więc nacisnąłem Zapisz dwa razy."
+"Should I press {} once more? It could submit the same thing twice." = "Nacisnąć {} jeszcze raz? Może wysłać to samo dwa razy."
+"Your text is still in the window." = "Twój tekst wciąż jest w oknie."
+"Your text is still in the form." = "Twój tekst wciąż jest w formularzu."
+"I cannot confirm your text is still in the form." = "Nie mogę potwierdzić, że twój tekst wciąż jest w formularzu."
+"I cannot confirm it was saved." = "Nie mogę potwierdzić, że to zostało zapisane."
+"I {}, and nothing shows whether it worked." = "Wykonałem {}, ale nic nie pokazuje, czy to zadziałało."
+"I {}, and the window says: {}" = "Wykonałem {}, a okno mówi: {}"
+"I tried it twice." = "Próbowałem dwa razy."
+"The window changed, so I did not press {} again." = "Okno się zmieniło, więc nie nacisnąłem {} ponownie."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Czekałem {} sekund i aplikacja wciąż jest zajęta. Czekać dalej?"
+"I couldn't watch for your typing, so I left the window alone" = "Nie mogłem śledzić, co wpisujesz, więc zostawiłem okno w spokoju"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Nie mogłem rozpoznać, czy powiedziałeś to ty, czy ten komputer, więc nic nie wysłano. Możesz to wpisać"
+"Please confirm with a click or key, not your voice." = "Potwierdź kliknięciem lub klawiszem, nie głosem."
+"Start phrase unchanged. Ask in a local call on this PC." = "Fraza startowa się nie zmieniła. Poproś o nią w lokalnej rozmowie na tym komputerze."
+"Say {} and what you want" = "Powiedz {} i czego chcesz"
+"When you hang up, say {} and what you want" = "Po rozłączeniu powiedz {} i czego chcesz"
+"I heard two versions. Please say the app and request again." = "Usłyszałem dwie wersje. Podaj jeszcze raz aplikację i prośbę."
 "I asked Hermes to stop. Work already done may remain." = "Do agenta Hermes wysłano prośbę o zatrzymanie pracy. Efekty dotychczasowej pracy mogą pozostać."
 "Hermes is still working." = "Hermes nadal pracuje."
 "Hermes had already finished." = "Hermes już skończył."
@@ -862,6 +883,9 @@ blank = "luka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Głos na żywo z twojego planu na razie się wyczerpał, więc ta rozmowa używa własnego głosu tego komputera."
 
 [pl.cards]
+"Do {} once more" = "Zrobić {} jeszcze raz"
+"Do {} once more, although it was done before the job stopped" = "Zrobić {} jeszcze raz, choć zrobiono to już przed zatrzymaniem pracy"
+"Do {} once more, although it was done before the job stopped ({})" = "Zrobić {} jeszcze raz, choć zrobiono to już przed zatrzymaniem pracy ({})"
 "Send to Hermes in T3 Code" = "Wysłać do agenta Hermes w T3 Code"
 "Send to Hermes Agent" = "Wysłać do aplikacji Hermes Agent"
 "Send to T3 Code" = "Wysłać do aplikacji T3 Code"
@@ -1227,6 +1251,13 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 
 # what the bar says in the first minutes
 [pl.bar]
+"Handed off" = "Przekazano"
+"Sent" = "Wysłano"
+"Checking" = "Sprawdzam"
+"Could not verify" = "Nie udało się sprawdzić"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Nie udało się sprawdzić wyniku"
 "Switch it on there, then press Talk" = "Włącz to tam, a potem naciśnij Rozmowa"
 "That did not start. Try once more" = "Nie udało się uruchomić. Spróbuj jeszcze raz"
 "Your plan's voice is used up. Choose another one" = "Głos z twojego planu się wyczerpał. Wybierz inny"

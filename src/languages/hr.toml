@@ -343,6 +343,27 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "leave the call" = ["(napusti|izađi iz) (poziv|poziva|sastanak|sastanka)"]
 
 [hr.says]
+"Should I save it under another name?" = "Da to spremim pod drugim imenom?"
+"Which name should I use?" = "Koje ime da upotrijebim?"
+"Where should I save it instead?" = "Gdje da to umjesto toga spremim?"
+"The file was busy at first, so I pressed Save twice." = "Datoteka je isprva bila zauzeta, pa sam dvaput pritisnuo Spremi."
+"Should I press {} once more? It could submit the same thing twice." = "Da pritisnem {} još jednom? Moglo bi dvaput poslati istu stvar."
+"Your text is still in the window." = "Tvoj tekst je još u prozoru."
+"Your text is still in the form." = "Tvoj tekst je još u obrascu."
+"I cannot confirm your text is still in the form." = "Ne mogu potvrditi da je tvoj tekst još u obrascu."
+"I cannot confirm it was saved." = "Ne mogu potvrditi da je spremljeno."
+"I {}, and nothing shows whether it worked." = "Učinio sam {}, ali ništa ne pokazuje je li uspjelo."
+"I {}, and the window says: {}" = "Učinio sam {}, a prozor kaže: {}"
+"I tried it twice." = "Pokušao sam dvaput."
+"The window changed, so I did not press {} again." = "Prozor se promijenio, pa nisam ponovno pritisnuo {}."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Čekao sam {} sekundi i aplikacija je još zauzeta. Da nastavim čekati?"
+"I couldn't watch for your typing, so I left the window alone" = "Nisam mogao pratiti što tipkaš, pa sam ostavio prozor na miru"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Nisam mogao razaznati je li to rekao ti ili ovo računalo, pa ništa nije poslano. Možeš to upisati"
+"Please confirm with a click or key, not your voice." = "Potvrdi klikom ili tipkom, ne glasom."
+"Start phrase unchanged. Ask in a local call on this PC." = "Početna fraza ostaje ista. Zatraži je u lokalnom pozivu na ovom računalu."
+"Say {} and what you want" = "Reci {} i što želiš"
+"When you hang up, say {} and what you want" = "Kad prekineš poziv, reci {} i što želiš"
+"I heard two versions. Please say the app and request again." = "Čuo sam dvije verzije. Ponovi aplikaciju i zahtjev."
 "I asked Hermes to stop. Work already done may remain." = "Agentu Hermes poslan je zahtjev za zaustavljanje. Ono što je već napravljeno možda će ostati."
 "Hermes is still working." = "Hermes još radi."
 "Hermes had already finished." = "Hermes je već bio završio."
@@ -705,6 +726,9 @@ blank = "praznina"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živi glas tvog plana zasad je potrošen, pa ovaj razgovor koristi vlastiti glas ovog računala."
 
 [hr.cards]
+"Do {} once more" = "Ponoviti {} još jednom"
+"Do {} once more, although it was done before the job stopped" = "Ponoviti {} još jednom, iako je to bilo učinjeno prije nego što je posao stao"
+"Do {} once more, although it was done before the job stopped ({})" = "Ponoviti {} još jednom, iako je to bilo učinjeno prije nego što je posao stao ({})"
 "Send to Hermes in T3 Code" = "Poslati agentu Hermes u programu T3 Code"
 "Send to Hermes Agent" = "Poslati u program Hermes Agent"
 "Send to T3 Code" = "Poslati u program T3 Code"
@@ -1070,6 +1094,13 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 
 # what the bar says in the first minutes
 [hr.bar]
+"Handed off" = "Predano"
+"Sent" = "Poslano"
+"Checking" = "Provjeravam"
+"Could not verify" = "Nije se moglo provjeriti"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Nisam mogao provjeriti rezultat"
 "Switch it on there, then press Talk" = "Uključi ga tamo, pa pritisni Razgovor"
 "That did not start. Try once more" = "To se nije pokrenulo. Pokušaj još jednom"
 "Your plan's voice is used up. Choose another one" = "Glas tvog plana je potrošen. Odaberi drugi"
