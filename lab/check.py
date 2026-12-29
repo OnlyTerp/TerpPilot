@@ -730,6 +730,8 @@ TESTS += ["queued_choice_test.py", "omp_speaker_test.py", "speech_origin_test.py
 STRICT |= {"queued_choice", "omp_speaker", "speech_origin"}
 TESTS.append("hermes_stop_flush_test.py")
 STRICT.add("hermes_stop_flush")
+TESTS.append("stop_scope_test.py")
+STRICT.add("stop_scope")
 TESTS.append("agent_self_status_test.py")
 STRICT.add("agent_self_status")
 TESTS.append("cancel_choice_test.py")

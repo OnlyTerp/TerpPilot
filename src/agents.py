@@ -6196,6 +6196,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         return dict(send=f"Told {to}", ask=f"Asked {to}", compare=f"Comparing {to}", new=f"Started a chat in {to}", brief=f"Writing a briefing for {to}", check=f"Checking {to}", changed=f"Looked at what {to} changed", read=f"Read {to}", go=f"Opened {to}", which="Looked who that is", more="Read the answer", told="Looked up what was sent", day="Looked up what the agents did", doing=f"Looked at {to}", yet="Not there yet", hook="Claude Code's settings", watch=f"Watching {to}", pulls="Looked at your pull requests", catchup="Reading your chats",
                     drop="Stopped waiting", show="Here are your agents").get(step.get("act"), "Checked your agents")
 
+    def stop_notice(self):
+        """Only known, accepted work; stopping our wait is not a remote abort."""
+        with self.lock:
+            apps = {x["conv"]["app"] for x in self.open.values() if not x["gone"].is_set()}
+        names = ", ".join(APPS[a] for a in sorted(apps) if a in APPS)
+        control = "press Escape there" if apps == {"omp"} else "use Stop in that app" if len(apps) == 1 else "use Stop in those apps"
+        return f"I stopped listening for it; {names} may still be working: {control}." if names else ""
+
     def cancellable(self):
         """Independent work an explicit Stop everything can still cancel."""
         with self.lock:
