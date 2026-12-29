@@ -334,10 +334,9 @@ public final class Pilot: @unchecked Sendable {
     /// "Continue" is also the name of a button. In another app or on another
     /// page it means that button, and the unfinished task stays as it is.
     private func meansAButton(_ request: String) -> Bool {
-        let command = Words.joined(request)
-        guard ["go on", "continue"].contains(command), !lock.withLock({ paused != nil || lostOffer }),
+        guard Words.joined(request) == "continue", !lock.withLock({ paused != nil || lostOffer }),
               let ledger = taskLedger, ledger.underWay, let s = screen, !ledger.isHere(s), (try? s.read()) != nil else { return false }
-        return s.rows.contains { $0.kind.pressable && $0.enabled && Words.joined($0.label) == command }
+        return s.rows.contains { $0.kind.pressable && $0.enabled && Words.joined($0.label) == "continue" }
     }
 
     public func forgetPlan() {
