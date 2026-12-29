@@ -434,6 +434,7 @@ class Session:
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
     onset = 0.0                             # when his latest words began
     asides = "", -99.0                      # the question that was answered beside a job last, and when
+    told_late = "", -99.0                   # when he was told last that it was too late for what he said, see just_done
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
     last_heard = "", 0.0                    # the same from this PC's ears, until something has come of it
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
@@ -3050,6 +3051,7 @@ class Session:
         head.text, head.ready = whole or f"{head.text} {more}", 0.0
         self.active = head.text
         self.push(t="working", text=head.text)
+        hands.bars.told()
         return head.text
 
     def unfinished(self, head):
@@ -3269,8 +3271,10 @@ class Session:
         """A job runs on the PC, and this is for the teammate that an add-on has in a game: "come back". It is done at once and the job goes on.
         Or that teammate itself is asking "like this?", and he says how else: "one higher". Then its question is over, as a no.
         Only what the add-on is certain about, and only when it needs no window. An answer to an open question stays one, and so does the rest of a sentence."""
-        if self.silent_now(text) or self.side_question(text):
+        if self.silent_now(text) or self.side_question(text) or self.just_done(text):
             return True
+        if self.active and not self.going and not self.pending and not self.terppilot.halted and words.forbids(text)[2] and not self.quoting(self.onset):
+            return True                         # what was typed takes no more words. The step itself tells the brain
         on, asks, works = self.going, self.pending, self.active or not self.jobs.empty()
         asks = asks if asks and not asks.get("job") and str(asks.get("who")).startswith("The add-on ") else None
         if (not (works or asks) or self.pending and words.verdict(text) is not None
@@ -3430,7 +3434,8 @@ class Session:
 
     def pause_doubt(self, text, began, ended=None):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
-        doubtful, action = words.stop_doubt(text) and not words.instead(text), ""       # "no, the other one" says what he wants: that is a correction, and no question
+        self.forbid(text, began)
+        doubtful, action = words.stop_doubt(text) and not (words.instead(text) or words.leaves_out(text)), ""       # "no, the other one" and "don't save it" say what he wants: that is a correction, and no question
         if doubtful and self.active:
             task = getattr(self.terppilot, "live_task", None)
             if task and task.epoch == self.epoch and not task.switched:
@@ -3454,6 +3459,8 @@ class Session:
                     return True
                 if words.doubt_continue(text):
                     self._stop_doubt, action = None, "resume"
+                elif words.forbids(text)[0]:
+                    self._stop_doubt, action = None, "goes on"      # "Stop it?" "Don't send it." That says what to leave out
                 elif words.verdict(text) is True or doubtful or words.is_stop(text):
                     self._stop_doubt, action = None, "stop"
                     revision = self.speech_cut, self.transcript_revision
@@ -3477,14 +3484,58 @@ class Session:
                     self._stop_doubt = None
                     return True
         # Session.stop and expiry callbacks acquire showing themselves.
-        if action in ("resume", "stale"):
+        if action in ("resume", "stale", "goes on"):
             self.terppilot.release(state["owner"])
-            return self.pause_doubt(text, began, ended) if action == "stale" else True
+            return self.pause_doubt(text, began, ended) if action == "stale" else action == "resume"
         if action == "stop":
             self.stop(revision=revision)
             return True
         self.voice.hush()
         self.speak("Stop it?")
+        return True
+
+    def forbid(self, text, began):
+        """"Don't save it!" while it works: from this moment no step saves, sends or deletes, and the job goes on with that. The words themselves go their way as any others he adds.
+        If it is done already he is told so, and offered the way back where there is one. "Now save it" lifts it again."""
+        kinds, wants, _ = words.forbids(text)
+        if (not (kinds or wants) or self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
+                or self.terppilot.halted or not (self.active or self.going or not self.jobs.empty())):
+            return
+        late = self.terppilot.bars.forbid(kinds, wants, text, began)
+        if late:
+            self.terppilot.told.append(f"He said {json.dumps(text, ensure_ascii=False)}, but that was done already. He is told so, and how to take it back. Do not take it back yourself, and do not do it again.")
+        for deed in late:
+            self.too_late(deed)
+        if (p := self.pending) and p.get("job") and self.terppilot.bars.asking(kinds):
+            self.answer(False, "voice", p)      # the question was about just that
+
+    def too_late(self, deed):
+        """Says once that something he does not want is done already. deed: see bars.py. One that is only just leaving is waited for."""
+        epoch = self.epoch
+
+        def tell():
+            if not deed.settled(2.5) or epoch != self.epoch:
+                return
+            say = tongue.say(f"That came too late, it is already done.{' Say undo that and I take it back.' if deed.back(undo.past(self.host)) else ''}")
+            self.log("too late", kind=",".join(sorted(deed.kinds)), name=deed.name)
+            self.push(t="note", text=say)
+            if self.state == "live":
+                self.speak(say)
+        threading.Thread(target=tell, daemon=True).start()
+
+    def just_done(self, text):
+        """"Don't save it!", and the job that did it is over since a moment."""
+        kinds = words.forbids(text)[0]
+        if not kinds or self.active or self.going or self.pending or not self.jobs.empty() or not (self.outcome and time.time() - self.outcome[0] < 20):
+            return False
+        same = " ".join(words.clean(text))
+        if self.told_late[0] == same and time.perf_counter() - self.told_late[1] < 5:
+            return True                         # the other listener wrote it down as well
+        gone = self.terppilot.bars.went_out(kinds)
+        if not gone:
+            return False
+        self.told_late = same, time.perf_counter()
+        self.too_late(gone[-1])
         return True
 
     def expire_doubt(self, state):
@@ -5230,6 +5281,19 @@ class Session:
         if not r.get("addressed") and not agent_readback(r) and r.get("say") and r["status"] != "done" and (self.mode or self.state != "live"):
             self.recent = (self.recent + [("assistant", r["say"])])[-8:]
 
+    def left_out(self, text):
+        """"Don't send it", typed while something runs: that is no request of its own behind the one it is about."""
+        if self.mode or not words.forbids(text)[2]:
+            return False
+        self.forbid(text, time.perf_counter())
+        with self.lane:
+            if not self.active or self.terppilot.halted:
+                return False
+            if self.going:
+                self.going.added = f"{self.going.added} {text}".strip()
+            self.recent = (self.recent + [("user", text)])[-8:]
+            return True
+
     def typed(self, text, turn, still, submitted, entered):
         """What is dealt with at once is dealt with here. Everything else comes back as a request."""
         entered = time.perf_counter_ns() if entered is None else entered
@@ -5280,7 +5344,7 @@ class Session:
                 return door.ask(self.host, "captions", "off") if door.ask(self.host, "captions", "on") else self.push(t="note", text="Nothing is running")
             self.stop(said=text)
             return
-        if submitted != self.epoch:
+        if submitted != self.epoch or self.left_out(text):
             return
         rest = self.called_off(text, time.perf_counter())
         if rest:
@@ -5633,6 +5697,7 @@ class Session:
             if goal:                            # reading ahead is no request: what is still being said about the last one stays as private as it was
                 self.wake_result = None
                 self.last, self.hush = None, False
+            self.terppilot.bars.new_order(more.began or more.ended if more else None)
             slow = threading.Timer(4, lambda: self.active == (more.text if more else goal) and time.time() > self.host.shown and not self.pending and not self.pondering and self.speak(random.choice(WAIT)))
             slow.daemon = True
             had = getattr(self.terppilot, "steps", ())     # those of the request before this one
@@ -5793,6 +5858,8 @@ class Session:
                     with self.lane:             # what he added is a request of its own if the brain did not take it along
                         self.terppilot.live_task = None
                         rest = more and more.added
+                        if rest and words.forbids(rest)[2]:
+                            rest = ""           # what was not to be done was not done, or he has heard that it was too late
                         if self.going is more:
                             self.going = None
                         if rest and not live.switched and not self.terppilot.halted:

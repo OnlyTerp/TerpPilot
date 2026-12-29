@@ -194,7 +194,7 @@ def rules():
     check("the answer to what it offered is one", n("Sum up what people say here.", "answer"))
 
     # what the app makes of it: the real loop and the real server, with stand-ins around them
-    import app
+    import app, bars
     s = app.Server(port=47798, logs=Path(tempfile.mkdtemp()) / "calls"); s.session = Fake(host=Fake(addons=dict(hello=H)))
     H.counts = True; s.push(t="result", status="stopped", ms=1, text=""); check("a request he stopped is no lesson", s.learned == 0 and not H.counts)
     H.counts = True; s.push(t="result", status="done", ms=1, text=""); check("one that worked is", s.learned == 1)
@@ -210,7 +210,7 @@ def rules():
             if broke: raise broke
             return dict(r)
         real = Fake(jobs=Fake(get=get), epoch=1, speech_cut=0, voice_app=None, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
-                    lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, takes=lambda goal, early: None, halfway=lambda n: "Stopped.", terppilot=Fake(run=run, sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append(x if broke else "said"), pondering=False, dealt=None, job=0, trying=None)
+                    lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, takes=lambda goal, early: None, halfway=lambda n: "Stopped.", terppilot=Fake(run=run, bars=bars.Bars(), sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append(x if broke else "said"), pondering=False, dealt=None, job=0, trying=None)
         real.chess_revision, real.chess_report, real.from_phone = 0, "", lambda: False
         real.status_visible, real.planner_talk = lambda *a, **k: True, lambda *a, **k: contextlib.nullcontext()
         try: app.Session.carry_out(real)

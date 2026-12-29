@@ -205,7 +205,7 @@ def trial(case, browser=None, origin=""):
     save.look(wait=.12)
     if browser and style == "offline-network":
         browser.context.set_offline(False)
-    p = SimpleNamespace(kept=save, guest=False, open=False)
+    p = SimpleNamespace(kept=save, guest=False, open=False, bars=SimpleNamespace(barred=lambda kinds: None))
     ending = space["once_more"](p, "Save this form")
     said = ending[1] if ending else save.say()
     count = COUNTS[name] if browser else None
@@ -237,7 +237,7 @@ def controls():
     page.read()
     save = saves.Save("Save", proof.Press(dict(do="click", id=2), "Save", page), page)
     save.look(wait=.12)
-    p = SimpleNamespace(kept=save, guest=True, open=False)
+    p = SimpleNamespace(kept=save, guest=True, open=False, bars=SimpleNamespace(barred=lambda kinds: None))
     ending = space["once_more"](p, "Save this form")
     check("guest is not offered another submit", save.state != "yes" and ending and ending[0] == "unproven" and "?" not in ending[1], ending)
     page = Page()
