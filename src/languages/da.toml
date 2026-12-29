@@ -1029,6 +1029,7 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Jeg kunne ikke bekræfte resultatet"
+"Check Audio output in Settings" = "Tjek lydudgangen i indstillingerne"
 "Switch it on there, then press Talk" = "Slå det til der, og tryk så på Tal"
 "That did not start. Try once more" = "Det startede ikke. Prøv en gang til"
 "Your plan's voice is used up. Choose another one" = "Dit abonnements stemme er brugt op. Vælg en anden"

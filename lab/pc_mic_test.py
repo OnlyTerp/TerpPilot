@@ -89,6 +89,7 @@ const thing=()=>{const own={dataset:{},textContent:'',className:''};return new P
 const heard={};let sent=0,noise=.001,told=[],mics=[],other='A',wrong='';const rooms=[];
 class Room{constructor(o={}){this.none=o.sinkId?.type==='none';this.state='running';this.currentTime=0;this.sampleRate=o.sampleRate||48000;rooms.push(this)}
  async resume(){this.state='running'}async suspend(){this.state='suspended'}async close(){this.state='closed'}createScriptProcessor(){return this.tap={connect:x=>x}}
+ createGain(){return {connect:()=>{this.playing=true},disconnect:()=>{this.playing=false}}}
  createMediaStreamSource(s){this.from=s;return{connect:x=>x}}createAnalyser(){return{connect:x=>x,getFloatTimeDomainData(b){b.fill(noise)},getByteFrequencyData(){}}}createMediaStreamDestination(){return{stream:{}}}}
 const talk=()=>{const was=sent;for(const r of rooms)if(r.tap?.onaudioprocess&&r.state==='running')r.tap.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(512).fill(.1)}});return sent-was};
 const open=async()=>{if(wrong)throw Object.assign(new Error('x'),{name:wrong});const t={readyState:'live',enabled:true,stop(){t.readyState='ended'}},s={of:other,getTracks:()=>[t],getAudioTracks:()=>[t]};mics.push(s);return s};
@@ -100,7 +101,7 @@ g.window=g;g.document.querySelectorAll=()=>[];vm.createContext(g);vm.runInContex
 g.heardOf=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++;else if(/"ear"/.test(x))told.push(JSON.parse(x).on)};js("window.why=deafWhy;ws={readyState:1,send:heardOf};ready=true;how='local';phrase='';pen.measureText=t=>({width:7*t.length})");
 const shown=()=>js('text.join(" ")'),out={};
 (async()=>{
- js('call()');await pass(1000);out.call=[js('!!pc&&!!mic'),talk()];
+ js('call()');await pass(1000);out.call=[js('!!pc&&!!mic'),talk()];out.sound=js('ctx.playing');
  for(const r of rooms)if(!r.none)r.state='suspended';          // what Chromium does when the output it plays on is gone
  out.deaf=talk();await pass(1500);out.mute=js('ctx.state');
  js('hang()');await pass(100);js("ctx.state='suspended'");await pass(3000);out.rest=js('ctx.state');
@@ -133,6 +134,7 @@ def bar():
     r = subprocess.run(["node", str(at), str(SRC / "ui/capsule.html")], capture_output=True, encoding="utf-8", timeout=60)
     if r.returncode: return check("the bar's page runs with stand-ins", False, r.stdout[-600:] + r.stderr[-600:])
     out = json.loads(r.stdout)
+    check("a call without a pinned speaker still connects to the default output", out["sound"] is True)
     check("a call: the ears on this PC get the microphone", out["call"] == [True, 1], out["call"])
     check("the headphones are pulled out in a call: the ears still get it", out["deaf"] == 1, out["deaf"])
     check("  and the voice goes on a second later", out["mute"] == "running", out["mute"])

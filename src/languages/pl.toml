@@ -1260,6 +1260,7 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 "Hermes Agent" = "Hermes Agent"
 "Hermes" = "Hermes"
 "I couldn’t verify the result" = "Nie udało się sprawdzić wyniku"
+"Check Audio output in Settings" = "Sprawdź wyjście audio w ustawieniach"
 "Switch it on there, then press Talk" = "Włącz to tam, a potem naciśnij Rozmowa"
 "That did not start. Try once more" = "Nie udało się uruchomić. Spróbuj jeszcze raz"
 "Your plan's voice is used up. Choose another one" = "Głos z twojego planu się wyczerpał. Wybierz inny"
