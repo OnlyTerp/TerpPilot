@@ -284,7 +284,7 @@ def spot(hwnd, at, mine):
     """A place for the pointer in this window: at its title, where nothing stands that he reads or writes, or further down. Only where all of it can be seen, and never near him."""
     k = (native.u.GetDpiForWindow(w.HWND(hwnd)) or 96) / 96
     left, top, wide, high = at
-    for across, down in ((.5, 8 * k), (.7, 8 * k), (.2, 8 * k), (.5, .35 * high), (.5, .6 * high), (.5, .8 * high)):
+    for across, down in ((.42, 8 * k), (.7, 8 * k), (.15, 8 * k), (.5, .35 * high), (.5, .6 * high), (.5, .8 * high)):
         x, y = round(max(left + 12 * k, min(left + across * wide, left + wide - TAG[0] * k))), round(top + down)
         area = x - 2 * k, y - 2 * k, x + TAG[0] * k, y + TAG[1] * k
         if area[3] < top + high and not near(area, mine, k) and all(seen(hwnd, a, b) for a, b in ((x, y), (x + 20 * k, y + 30 * k), (x + 150 * k, y + 30 * k))):

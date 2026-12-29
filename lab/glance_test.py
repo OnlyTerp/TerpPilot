@@ -80,7 +80,7 @@ class Glance(unittest.TestCase):
         self.look()
         first, second = self.until(2)[:2]
         self.assertFalse(crewlook.near((first["x"], first["y"], first["x"] + crewlook.TAG[0], first["y"] + crewlook.TAG[1]), self.his, 1))
-        self.assertEqual((second["x"], second["y"]), (1300, 8))
+        self.assertEqual((second["x"], second["y"]), (1236, 8))
         self.his = [(second["x"] + 60, second["y"] + 25, second["x"] + 80, second["y"] + 49)]           # and now he comes to the other one
         self.until(3)
         self.assertEqual([who for _, who, _ in self.gone()], [second["who"]])
