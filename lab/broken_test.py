@@ -75,6 +75,7 @@ def ask(s, text): r = s.errand(text, 20); return r.get("status"), r.get("say")
 
 def case(s, name, way):
     """Everything he does in a day, with this part broken that way. Gives what went wrong."""
+    door.LOST = 1.6 if way in ("hangs", "slow") else 8.0            # only these two do not answer; beside the others a healthy part may take its time on a full PC, as in the app
     seen.clear(); over.clear(); wrong, ok = [], lambda what, got, right: right or wrong.append((what, got)); good = "java" if name != "java" else "meter"; mod, was = importlib.import_module(name), importlib.import_module(good)
     keep = getattr(mod, REAL[name]), getattr(was, REAL[good]); setattr(mod, REAL[name], broken(name, way)); setattr(was, REAL[good], Practice); parts.NOW["addons"]["use"] = []
     parts.NOW["servers"] = dict(practice={}) if name == "servers" else {}          # without one that is connected this part is not started at all

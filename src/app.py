@@ -3743,6 +3743,7 @@ class Session:
                     or unfinished_yes != plain and self.verdict(p, unfinished_yes)
                     or tongue.says_little(plain)
                     or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
+                    or words.clean(text) in (["done"], ["all", "done"], ["finished"])          # a step he was told is done: nothing about what is asked
                     or words.verdict(text) and words.clean(text)[0] in words.YES and words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
                     or words.named_stop(text) and self.verdict(p, text) is None
                     or door.ask(self.host, "narrate", "again", text))
