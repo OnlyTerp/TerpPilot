@@ -14,7 +14,7 @@ import threading
 import time
 
 WAIT, LOST, START, END = 2.0, 8.0, 30.0, 15.0       # seconds: for a short question; until one that has not come back counts as broken, a step after Stop as well; to begin with; to close
-LEAVE, TICK = .08, .01                    # seconds that a part has after his stop, until nobody waits for it any more; how often that is looked at
+LEAVE, TICK = .04, .01                    # seconds that a part has after his stop, until nobody waits for it any more; how often that is looked at
 SLIPS = (AttributeError, LookupError, NameError, TypeError, ArithmeticError, AssertionError, UnicodeError)        # a mistake in the code, never a sentence for the user
 NO = object()                            # no answer, where None is one
 FREE, LOCK = [], threading.Lock()        # hands with nothing to do
@@ -144,7 +144,7 @@ class Round:
         """Until all are through, or one takes longer than that, or he said stop. Then that one is left alone, and this is given. The calls behind it are still in self.calls."""
         asked, began = watch(), time.perf_counter()
         while not self.done.wait(max(.001, min(self.since + wait - time.perf_counter() if self.since else wait, TICK if asked else wait))):
-            stopped = bool(asked) and time.perf_counter() - began > LEAVE / 2 and (asked.left() or 1) < 0          # what is asked after his stop, such as what came of it, gets a moment too
+            stopped = bool(asked) and time.perf_counter() - began > LEAVE and (asked.left() or 1) < 0          # what is asked after his stop, such as what came of it, gets a moment too
             if stopped and (lost := self.leave()):
                 return lost
             with self.lock:

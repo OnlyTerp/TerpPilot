@@ -164,4 +164,29 @@ try: door.step(host, part, dict(do="work"), None, lambda: halt[0]); r = "went on
 except door.Lost: r = "left"
 took = now() - at - .1; halt[0] = False; r2 = door.step(host, part, dict(do="work"), None, lambda: halt[0])
 check("a part that does not end after his stop is left alone, and its next step waits until it is through", r == "left" and took < SOON and r2 == "Worked." and part.most == 1, (r, took, r2, part.most))
+
+# ---- what it was about to change
+import office, pc
+halt[0], told = False, []
+class Writer(Part):
+    def serve(self, step, window):
+        time.sleep(.5)                          # it works something out, and then it writes
+        try: pc.keep(path, "new")
+        except pc.Trouble as e: told.append(str(e))
+path = book.with_name("list.txt"); path.write_text("old", "utf-8"); host = Fake(addons=dict(writer=Writer()), log=lambda *a, **k: None); threading.Timer(.1, lambda: halt.__setitem__(0, True)).start()
+try: door.step(host, host.addons["writer"], dict(do="work"), None, lambda: halt[0]); r = "went on"
+except door.Lost: r = "left"
+until(lambda: told, 2); check("it was still working out what to write when he said stop: the file stays as it was", r == "left" and told and path.read_text("utf-8") == "old", (r, told, path.read_text("utf-8")))
+
+did, kind, office.native.kind = [], office.native.kind, lambda h: "Slow"
+office.DOORS["Slow"] = lambda line, h: Fake(app="Excel")
+part, w = office.Office(Fake(terppilot=Fake(check=int))), Fake(at=dict(window_id=1))
+try:
+    first = threading.Thread(target=lambda: part.ask(w, lambda app: time.sleep(1.5)), daemon=True); first.start(); time.sleep(.1); at = now()
+    with letgo.during(lambda: now() - at > .1):
+        try: part.ask(w, lambda app: did.append("changed")); r = "went on"
+        except office.Trouble as e: r = str(e)
+    took = now() - at - .1; at = now(); r2 = part.ask(w, lambda app: "read"); again = now() - at; first.join(3); time.sleep(.2)
+    check("Excel is busy and his change still waits in line: after his stop it is never made, and his next request is not held up", took < SOON and "stop" in r and did == [] and r2 == "read" and again < .5, (took, r, did, r2, again))
+finally: office.native.kind = kind
 print("All good." if not bad else f"{len(bad)} wrong: {bad}"); os._exit(bool(bad))
