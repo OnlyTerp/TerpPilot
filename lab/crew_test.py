@@ -56,6 +56,28 @@ def until(read, timeout=3):
 
 
 class Safety(unittest.TestCase):
+    def test_model_cannot_execute_before_job_assignment(self):
+        import workers
+        mate = crew.Mate('Blue', 'blue', None, None)
+        assigned = workers.win32job.AssignProcessToJobObject
+        with tempfile.TemporaryDirectory() as folder:
+            mark = Path(folder) / 'ran'
+            def delayed(box, handle):
+                import win32event
+                self.assertEqual(win32event.WaitForSingleObject(handle, 350), win32event.WAIT_TIMEOUT)
+                self.assertFalse(mark.exists())
+                return assigned(box, handle)
+            try:
+                with patch.object(threading.current_thread(), 'crew_process', mate.attach, create=True), \
+                        patch.object(workers.win32job, 'AssignProcessToJobObject', delayed):
+                    with crew.brain.chatgpt.launch([sys.executable, '-c', 'open("ran","w").close()'], cwd=folder,
+                                                   creationflags=0x08000000) as child:
+                        self.assertEqual(child.wait(timeout=3), 0)
+                        self.assertTrue(mark.is_file())
+                        self.assertIsNotNone(mate.box)
+            finally:
+                mate.close()
+
     def test_late_click_needs_the_actual_crew_card(self):
         s = session()
         s.pending = p = dict(job=True, mate=object(), done=threading.Event(), shown=0, card={'of': 'second'}, quick=False, reads=0)
@@ -677,7 +699,20 @@ def lisbon(shops=False):
     hotels = [('Hotel Azul', 148), ('Hotel Verde', 115), ('Hotel Sol', 127)]
     if shops:
         hotels = [('Shop Birch', 148), ('Shop Elm', 115), ('Shop Maple', 127)]
-    with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
+    with contextlib.ExitStack() as cleanup:
+        folder = tempfile.TemporaryDirectory()
+        tmp = folder.name
+        def remove_profiles():
+            # Edge's cache files can stay locked briefly even after job exit.
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    return folder.cleanup()
+                except PermissionError as error:
+                    if error.winerror != 32 or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(.05)
+        cleanup.callback(remove_profiles)
         box = workers.bundle()
         children = []
         def launch(*args):
@@ -686,9 +721,16 @@ def lisbon(shops=False):
             workers.win32job.AssignProcessToJobObject(box, int(process._handle))
             return process
         def close():
-            box.Close()
-            for process in children:
-                process.wait(timeout=5)
+            # Edge's cache is held by grandchildren, not the browser Popen.
+            jobs = workers.win32job
+            try:
+                jobs.TerminateJobObject(box, 1)
+                until(lambda: not jobs.QueryInformationJobObject(
+                    box, jobs.JobObjectBasicAccountingInformation)['ActiveProcesses'], 5)
+                for process in children:
+                    process.wait(timeout=5)
+            finally:
+                box.Close()
         cleanup.callback(close)
         pages = []
         for i, (name, price) in enumerate(hotels):
@@ -705,7 +747,10 @@ def lisbon(shops=False):
         def ready():
             rows = [dict(window_id=h, pid=pid, title=t, app_name='notepad.exe' if pid == editor.pid else 'msedge.exe')
                     for h, pid, t in native.titles() if pid in [*pages, editor.pid] and 'Lisbon' in t]
-            return rows if len({r['pid'] for r in rows}) == 4 else None
+            if len(rows) == len({r['pid'] for r in rows}) == 4:
+                # Edge can publish its title before UIA exposes its privacy indicator.
+                if not any(sent.BOOK.check(r['window_id']) for r in rows if r['pid'] in pages):
+                    return rows
         rows = until(ready, 25)
         print('Windows:', rows)
         s = session()
@@ -717,7 +762,7 @@ def lisbon(shops=False):
             if shops:
                 goal = ('Compare the desk lamp prices from the three shops on these pages. '
                         'Put the shop name and price in EUR in the open Lisbon Table.tsv, cheapest first. '
-                        'Use one tab between the two fields, one line per shop, no header. Save it.')
+                        'Keep the EUR prefix and space. Use one tab between the two fields, one line per shop, no header. Save it.')
                 port = int(os.environ.get('CREW_LAB_OLLAMA_PORT', '11434'))
                 setup = app.parts.read(said=dict(brain=dict(use='local', address=f'http://127.0.0.1:{port}/v1',
                                                            model='qwen3.8:27b-q4_K_M', effort='none', context=8192,
