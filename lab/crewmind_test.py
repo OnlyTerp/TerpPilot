@@ -132,6 +132,18 @@ class OpenPlans(unittest.TestCase):
         plan1 = plan(clean, brain=Planner())
         self.assertEqual([p.where for p in plan1.parts], ['Postbox', 'Day Planner', 'Stock Desk'])
         self.assertEqual(' '.join(p.words for p in plan1.parts), clean)
+        wide = ('In the Address Book, add a card for Ted and save. In the Team Chat, keep a draft for Noor: Update. '
+                'On the Notice Board, publish a notice.')
+        graph = plan(wide, brain=Planner())
+        self.assertEqual([p.where for p in graph.parts], ['Address Book', 'Team Chat', 'Notice Board'])
+        self.assertNotIn('Noor', graph.parts[0].order)
+        rejected = Planner(dict(parts=[], join='results'))
+        self.assertIsNone(plan(wide.replace('keep', 'transcribe'), brain=rejected))
+        request = ('In the Office Shop, order 5 of A, 3 of B, and place the order. In the Stock Desk, write the note '
+                   '5 ordered at A, 3 ordered at B, and save each item. In Postbox, write a mail draft to Ted.')
+        graph = plan(request, brain=Planner())
+        self.assertEqual([p.where for p in graph.parts], ['Office Shop', 'Stock Desk', 'Postbox'])
+        self.assertEqual(' '.join(p.order for p in graph.parts), request)
         goal = ('Prepare my trip to Holbrook on May 9. In Postbox, write a mail draft to falk@inn.example. '
                 'Save the draft, do not send it. In the Day Planner, add the entry Train to Holbrook 3865. '
                 'In the Stock Desk, add the item Rain jacket 3866. In the Team Chat, write to Yara Becker: '
@@ -195,6 +207,34 @@ class OpenPlans(unittest.TestCase):
         graph = plan('For each of Oak, Bay and Dune, check the room price', brain=Planner())
         self.assertEqual([p.assigned for p in graph.parts], [('Oak',), ('Bay',), ('Dune',)])
         self.assertNotIn('Oak', graph.parts[1].order)
+
+    def test_compound_streaming_and_unproven_ordering(self):
+        collect = ('Collect what is new about Sven Nowak: the phone number is in the Team Chat, the address in the mail, '
+                   'the customer number in the Office Shop. Put it all on the card in the Address Book and save it.')
+        class Wire:
+            def stream(self, prompt):
+                yield '1 r Team_Chat phone\n2 r Postbox street,town\n3 r Office_Shop no\n4 w Address_Book result <1,2,3\n'
+        ready = []
+        graph = plan(collect, brain=Wire(), limits={'on_part': ready.append})
+        self.assertEqual(len(ready), 3)
+        self.assertIn('Sven Nowak', ready[1].order)
+        self.assertNotIn('Team Chat', ready[1].order)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        request = 'In Postbox, send a mail to Joe. In the Team Chat, send to Milan: Room 8432, second floor.'
+        graph = plan(request, brain=Planner())
+        a, b = graph.parts
+        b.needs = [a.id]
+        def recorded(p, status):
+            proof = dict(actions=[dict(kind='send', status=status, when=2, where=p.where, dispatched=True,
+                                       approved=True, proof='Delivery acknowledgement' if status == 'done' else '')])
+            return dict(claim=mind.report(p, '', proof), evidence=proof)
+        reports = {a.id: recorded(a, 'unproven'), b.id: recorded(b, 'done')}
+        result = join(graph, reports)[1]
+        self.assertEqual(list(result['results']), [b.id])
+        self.assertEqual(list(result['unproven']), [a.id])
+        self.assertFalse(result['failed'])
+        stale = dict(readings=[dict(where=a.where, when=1, text='Sent')])
+        self.assertNotEqual(judge(a, dict(result='Sent', where=a.where, when=1, seen='Sent'), stale), 'ok')
 
     def test_action_outcomes(self):
         p = Part('1', 'Send mail', 'In Postbox, send a mail to Joe.', 'Postbox', gives='row', fields=['result'], mode='write')
