@@ -3215,7 +3215,7 @@ class Session:
             return None
         if self.piece[0] and self.waiting() and not self.alone:
             self.spend(*self.piece)             # the voice service writes those words down as well, and they are not to come back
-        if not done or not rest and (self.active or self.pending) and not self.terppilot.halted:       # a bare stop is never taken for an old one while something runs
+        if not done or not rest and ((self.active or self.pending) and not self.terppilot.halted or self.going_down()):       # a bare stop is never taken for an old one while something runs
             self.stop(said=text)
             all_, new = words.clean(text), words.clean(rest)
             self.put_off = all_[:len(all_) - len(new) - (all_[-1] == "instead" and new[-1:] != ["instead"])]
@@ -4181,7 +4181,11 @@ class Session:
         return bool(plain and (not self.jobs.empty() or self.taking_request() or self.speaking or self.dictation.on or self.terppilot.roll.on or held.on() or glide.on()) or self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting()
                     or self.choosing() or everybody and door.ask(self.host, "agents", "cancellable")
                     or plain and (self.chess_report or self.routine() or self.summing() or not self.terppilot.roll.on and
-                    (extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy() or self.dwelling())))
+                    (extras.those(self.host, "busy") or self.followed() or self.going_down() or self.dwelling())))
+
+    def going_down(self):
+        """Is the PC about to shut down? A stop has to get through then."""
+        return "system" in getattr(self.host, "addons", {}) and self.host.system.busy()
 
     def dwelling(self):
         """Does a resting mouse click by itself? A plain stop ends that too, also when nothing else runs."""
@@ -4225,7 +4229,7 @@ class Session:
         """Is something of his going on at this PC that a plain stop means first: a job, a card, a request being taken, speech, a held key, a watch?"""
         return bool(self.taking_request() or self.active or self.pending or self.part() or self.his_part() or self.trying or self.standing or not self.jobs.empty() or self.alone and self.waiting()
                     or self.speaking or self.mode or self.dictation.on or self.terppilot.roll.on or held.on() or glide.on() or self.choosing() or self.chess_report
-                    or self.routine() or self.summing() or self.followed() or self.dwelling() or "system" in self.host.addons and self.host.system.busy())
+                    or self.routine() or self.summing() or self.followed() or self.dwelling() or self.going_down())
 
     def means_all(self, said, front):
         """Do these words end the helpers and the waiting for his agents as well? "Stop everything" does. A plain "stop" ends what goes on in front of him,
