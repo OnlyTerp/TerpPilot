@@ -32,7 +32,7 @@ internal object ReflexPlaces {
     )
     private const val WHERE = "(?:the web|web|the internet|google|you ?tube|reddit|git ?hub|wikipedia|amazon|(?:google )?maps|spotify|(?:the |google )?play store)"
     private val first = Regex("(?:search|look)(?: up)? (?:on |in )?($WHERE) for (.+)", RegexOption.IGNORE_CASE)
-    private val last = Regex("(?:search(?: for)?|look up|look for) (.+?) (?:on|in|using) ($WHERE)", RegexOption.IGNORE_CASE)
+    private val last = Regex("(?:search(?: for)?|look up|look for) (.+?) +(?:on|in|using) +($WHERE)", RegexOption.IGNORE_CASE)
     private val web = Regex("(?:search for|google|web search for) (.+)", RegexOption.IGNORE_CASE)
     // A bare maker reply can outlive the installed app. Keep longer searches like "google phone repair".
     private val googleApp = Regex(
