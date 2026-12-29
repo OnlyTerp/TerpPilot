@@ -176,10 +176,10 @@ class Kept(Alone):
         s = self.cloud()
         original = s.went_on
 
-        def inject(head):
+        def inject(head, step=None):
             now = s.ear = time.perf_counter() + .3
             s.here("for the blue team", now - .5, now)
-            return original(head)
+            return original(head, step)
         s.went_on = inject
         self.turn(RAW)
         self.assertEqual(self.sink, [("hermes", "new", "draft a checklist for the blue team")])
