@@ -53,12 +53,32 @@ def refused(name, what, says, **k):
     check(f"refused: {name}", r == r2 == 1 and says in w and says in w2 and there() == before and not list(OWN.glob(".*")), (r, r2, w[-300:], there()))
 
 
+@contextlib.contextmanager
+def holding(waits=1, fast=False):
+    """A virus scanner holds a fresh folder for a moment, so the first renames of it are refused."""
+    real, sleep, armed = os.rename, share.time.sleep, [0]
+    def rename(a, b, *x, **k):
+        if armed[0] > 0 and Path(a).name == "add-on":
+            armed[0] -= 1
+            raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+        return real(a, b, *x, **k)
+    os.rename, share.time.sleep = rename, (lambda _: None) if fast else sleep
+    try:
+        yield armed
+    finally:
+        os.rename, share.time.sleep = real, sleep
 # reading, and a yes or a no
 z = pack(files(), "one.zip"); r, w = run("read", z)
 check("read says what it is, what it may do and where", r == 0 and "dice 1\nIt says it is by Ann." in w and "read, change and delete files (files): addon.py:1 opens a file" in w and hashlib.sha256(Path(z).read_bytes()).hexdigest() in w and "3 files" in w, w)
 check("  and that it is no proof, and changes nothing", "no proof" in w and there() == [], (w, there()))
 for no in ("no", "", "y", "yes please", None):
     r, w = run("get", z, says=no); check(f"get: {no!r} is not a yes", r == 1 and there() == [] and "Nothing was changed" in w, w)
+problems = None
+with holding(fast=True) as arms:
+    for i in range(200):
+        arms[0] = 1; r, w = run("get", z, says="")
+        if not (r == 1 and there() == [] and "Nothing was changed" in w): problems = (i, r, w[-200:], there()); break
+check("200 folders held by a virus scanner while they are named: only the answer is still needed", problems is None, problems)
 r, w = run("get", z, says="yes"); check("get puts it there, and only its files", r == 0 and there() == ["addons/dice/addon.py", "addons/dice/addon.toml", "addons/dice/test.py"] and sorted(os.listdir(OWN)) == ["dice"], (w, there()))
 check("  and it is off, and the user hears how to switch it on", not parts.FILE.exists() and not (DATA / "addons-read.json").exists() and "It is off" in w and "Under Add-ons, switch on dice" in w.split("It is off")[1] and "Open TerpPilot's settings" in w and "remove dice" in w.splitlines()[-1], w)
 r, w = run("list"); check("list shows it, and that it is off", r == 0 and "dice 1, off." in w and "read, change and delete files" in w, w)
@@ -165,6 +185,9 @@ refused("nothing there", IN / "nowhere", "no folder or file")
 own = OWN / "dice"; (own / "data").mkdir(); (own / "data" / "mine.txt").write_text("mine"); (own / "__pycache__").mkdir(); (own / "__pycache__" / "a.cpython-313.pyc").write_text("x"); (own / ".git").mkdir(); (own / ".git" / "config").write_text("x"); (own / "sub").mkdir(); (own / "sub" / "é.txt").write_text("x")
 r, w = run("pack", "dice"); one = (IN / "dice-1.zip").read_bytes(); check("pack makes a zip without what is only the author's", r == 0 and zipfile.ZipFile(io.BytesIO(one)).namelist() == ["dice/addon.py", "dice/addon.toml", "dice/sub/é.txt", "dice/test.py"] and "Left out: .git, __pycache__, data" in w and hashlib.sha256(one).hexdigest() in w, w)
 (IN / "dice-1.zip").unlink(); [os.utime(p, (1e9, 1e9)) for p in own.rglob("*")]; run("pack", "dice"); check("  the same bytes another day", (IN / "dice-1.zip").read_bytes() == one and {i.date_time[0] for i in zipfile.ZipFile(IN / "dice-1.zip").infolist()} == {1980}); check("  and once more is no trouble", run("pack", "dice")[0] == 0)
+with holding(3) as arms:
+    arms[0] = 3; r, w = run("pack", "dice")
+check("  also when a virus scanner holds the fresh folder for a moment", r == 0 and str(IN / "dice-1.zip") in w, w)
 (own / "addon.py").write_text(CODE + "\n"); r, w = run("pack", "dice"); check("  another content under the same version is not written over it", r == 1 and "holds something else" in w and (IN / "dice-1.zip").read_bytes() == one, w)
 for v in ("../1", "1 0", "1/2", "a:b", "1."): (own / "addon.toml").write_text(toml(version=v)); r, w = run("pack", "dice"); check(f"  the version {v!r} is no file name", r == 1 and "cannot be part" in w, w)
 (own / "addon.toml").write_text(toml(may="")); r, w = run("pack", "dice"); check("  one with a mistake is not packed", r == 1 and "No zip was made" in w, w); r, w = run("pack", "../dice"); check("  nor one from elsewhere", r == 1, w)
