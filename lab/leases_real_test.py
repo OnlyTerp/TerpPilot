@@ -1,7 +1,8 @@
 """Four mates on a real desktop: one clipboard, one browser, new apps, and he types all the while.
 
     python lab/leases_real_test.py            all of it, about three minutes
-    python lab/leases_real_test.py clipboard browser apps      some of it
+    python lab/leases_real_test.py clipboard browser apps menus folder solo      some of it
+    python lab/leases_real_test.py menus old      as it was, without a moment in front: his keys go into the menus
 
 Only on a guest with a signed-in desktop: windows open, and the clipboard is used. Needs Cua Driver and a browser made from Chrome as the usual one.
 """
@@ -147,8 +148,14 @@ def browser():
     at = f"http://127.0.0.1:{server.server_port}/"
     print("     the usual browser:", desktop.Desktop.browser(), flush=True)
     subprocess.Popen([desktop.Desktop.browser(), "--new-window", "--no-first-run", at + "his"])       # his own window of it
-    time.sleep(6)
-    his = u.GetForegroundWindow()
+    import native
+    end = time.time() + 20
+    while time.time() < end and not native.kind(his := u.GetForegroundWindow()).startswith("Chrome_WidgetWin"):
+        time.sleep(.2)
+    check("his own browser window is in front", native.kind(his).startswith("Chrome_WidgetWin"), native.kind(his))        # closing what is there instead can be the desktop: that signs him out
+    if bad:
+        return
+    time.sleep(3)
     steals, over = [], threading.Event()
 
     def looks():
@@ -238,12 +245,206 @@ def apps():
     h.close()
 
 
+# ---- one alone: menus while he types ------------------------------------------------------------
+def pilot():
+    import hands
+    import pilot as p
+    h, said = hands.Hands("crew-alone"), []
+    x = p.TerpPilot(h, None, lambda what, chosen: said.append(("asked", what)) or True, lambda k, **f: said.append((k, f.get("text", ""))))
+    x.waited = x.focus_ms = 0
+    return h, x, said, p
+
+
+OWN = """Add-Type -AssemblyName PresentationFramework
+$w = [Windows.Markup.XamlReader]::Parse('<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Own menu" Width="420" Height="260" ShowActivated="False"><DockPanel><Menu DockPanel.Dock="Top"><MenuItem Header="Tools"><MenuItem Header="Count it"/><MenuItem Header="Leave it"/></MenuItem></Menu><TextBox AcceptsReturn="True"/></DockPanel></Window>')
+$script:n = 0
+$w.Content.Children[0].Items[0].Items[0].add_Click({ $script:n++; [IO.File]::WriteAllText('FILE', "$script:n") })
+$w.add_ContentRendered({ [Console]::Out.WriteLine("$([Windows.Interop.WindowInteropHelper]::new($w).Handle) $PID"); [Console]::Out.Flush() })
+[void]$w.ShowDialog()
+"""                                 # a menu that the program draws itself
+
+
+def menus():
+    """Nobody else is at work, and a step needs a menu, which opens only in front."""
+    import front
+    front.also, front.LAB = real.TYPIST, "old" in sys.argv
+    programs, at = windows(["his"])
+    file = OUT / "own.ps1"
+    file.write_text(OWN.replace("FILE", str(OUT / "menu.chosen")))
+    own = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(file)], stdout=subprocess.PIPE, text=True)
+    hwnd, pid = map(int, own.stdout.readline().split())
+    h, x, said, p = pilot()
+    h.call("bring_to_front", pid=at["his"][2], window_id=at["his"][0])
+    time.sleep(.5)
+    job, worked, no = subprocess.Popen([sys.executable, str(real.HERE), "type", "300", "12", "4"]), 0, []
+    time.sleep(1)
+    window = p.Window(h, pid, hwnd)
+    import knobs
+    knobs.menu = lambda *_: None            # the way that is left for menus which cannot be used from behind
+    while job.poll() is None:
+        try:
+            x.told, x.pressed, x.halted = [], None, False
+            window.read()
+            x.act(dict(do="menu", path=["Tools", "Count it"]), window)
+            worked += 1
+        except Exception as e:
+            no.append(str(e)[:200])
+        time.sleep(.2)
+    time.sleep(.5)
+    own.kill()
+    chosen = int((OUT / "menu.chosen").read_text()) if (OUT / "menu.chosen").exists() else 0
+    stuck = [k for k in range(1, 255) if u.GetAsyncKeyState(k) & 0x8000]
+    close(programs, at)
+    sent = [a for a, _ in json.loads((OUT / "typed.json").read_text())]
+    rows = json.loads((OUT / "his.json").read_text())
+    seen, ups = [a for m, a, _ in rows if m == 0x100], [a for m, a, _ in rows if m == 0x101]
+    print(f"      {worked} menu steps done, {chosen} chosen, {len(no)} not: {sorted(set(no))[:4]}; {len(seen)} of {len(sent)} keys arrived")
+    check("he typed on while menus were used, and every key arrived in his window, in order", seen == sent, f"{len(seen)} of {len(sent)}")
+    check("each with its up, and none is down at the end", sorted(ups) == sorted(seen) and not stuck, (len(ups), stuck))
+    check("a menu step that says it is done was done, and once", chosen >= worked > 0, (chosen, worked))
+    h.close()
+
+
+def folder():
+    """File Explorer comes to the front for the menu of a file. Six files go into a folder by it while he types."""
+    import tempfile
+    from pathlib import Path
+
+    import front
+    import native
+    front.also, front.LAB = real.TYPIST, "old" in sys.argv
+    at_, names = Path(tempfile.mkdtemp()) / "Inbox", [f"Plan {n}.txt" for n in range(6)]
+    (at_ / "Box").mkdir(parents=True)
+    [(at_ / n).write_text(n) for n in names]
+    subprocess.Popen(["explorer.exe", str(at_)])
+    end, hwnd = time.time() + 20, None
+    while not hwnd and time.time() < end:
+        time.sleep(.3)
+        hwnd = next((x for x in native.windows() if native.kind(x) == "CabinetWClass" and "Inbox" in native.title(x)), None) if hasattr(native, "windows") else u.FindWindowW("CabinetWClass", None)
+    pid = w.DWORD()
+    u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
+    programs, at = windows(["his"])
+    h, x, said, p = pilot()
+    h.call("bring_to_front", pid=at["his"][2], window_id=at["his"][0])
+    time.sleep(1)
+    job, no, took = subprocess.Popen([sys.executable, str(real.HERE), "type", "400", "12", "6"]), [], []
+    time.sleep(1)
+    window = p.Window(h, pid.value, hwnd)
+
+    def step(label, entry):
+        """Until it is done, as a brain would go on that is told what came of it."""
+        begun = time.time()
+        while time.time() < begun + 40:
+            try:
+                x.told, x.pressed, x.halted = [], None, False
+                window.read()
+                row = next((i for i, r in window.rows.items() if (r.get("label") or "").casefold() in (label.casefold(), label.casefold().removesuffix(".txt")) and r["role"] in ("ListItem", "DataItem")), None)
+                if row is None:
+                    raise ValueError(f"no row {label}: {[(r['role'], r.get('label')) for r in window.rows.values()][:60]}")
+                x.act(dict(do="menu", id=row, path=[entry]), window)
+                took.append(round(time.time() - begun, 1))
+                return
+            except Exception as e:
+                no.append(str(e)[:160] if "no row" not in str(e) else str(e)[:900])
+                time.sleep(.3)
+    import borrow
+    board, over, wrong, away, start = borrow.Clip(), threading.Event(), [], [], time.time()
+    board.fill([(13, "what he copied\0".encode("utf-16-le"))])
+
+    def looks():
+        """Would his Ctrl+V work now?"""
+        while not over.wait(.01):
+            try:
+                wrong.append(borrow.Clip().text() != "what he copied")
+                away.append(round(time.time() - start, 2)) if wrong[-1] else None
+            except Exception:
+                pass                            # somebody has it open just now
+    watcher = threading.Thread(target=looks)
+    hasattr(x, "files") and x.files.begin()
+    watcher.start()
+    for n in names:
+        step(n, "Cut")
+        step("Box", "Paste")
+        end = time.time() + 3
+        while (at_ / n).exists() and time.time() < end:
+            time.sleep(.1)
+    over.set()
+    watcher.join()
+    print(f"      his copied words were not on the clipboard in {sum(wrong)} of {len(wrong)} looks: {away}"[:1500])
+    check("what he copied can be pasted nearly all the time, and is there at the end", sum(wrong) < .15 * len(wrong) and borrow.Clip().text() == "what he copied", (sum(wrong), len(wrong)))
+    if hasattr(x, "files"):
+        step("Box", "Copy")
+        x.files.end(True)
+        check("a copy that was pasted nowhere is on the clipboard when the job is done", str(at_ / "Box") in next((d.decode("utf-16-le", "replace") for n, d in borrow.Clip().read() if n == 15), ""))
+    before = job.poll() is None
+    job.wait(120)
+    time.sleep(.5)
+    stuck = [k for k in range(1, 255) if u.GetAsyncKeyState(k) & 0x8000]
+    close(programs, at)
+    sent = [a for a, _ in json.loads((OUT / "typed.json").read_text())]
+    rows = json.loads((OUT / "his.json").read_text())
+    seen, ups = [a for m, a, _ in rows if m == 0x100], [a for m, a, _ in rows if m == 0x101]
+    print(f"      in the folder: {sorted(y.name for y in (at_ / 'Box').iterdir())}, steps took {took}, he typed to the end: {before}, not at once: {no[:5]} ({len(no)}); {len(seen)} of {len(sent)} keys arrived")
+    check("he typed on while files were moved in Explorer, and every key arrived in his window, in order", seen == sent, f"{len(seen)} of {len(sent)}")
+    check("each with its up, and none is down at the end", sorted(ups) == sorted(seen) and not stuck, (len(ups), stuck))
+    check("the files are in the folder", sorted(y.name for y in (at_ / "Box").iterdir()) == names, list(at_.iterdir()))
+    u.PostMessageW(w.HWND(hwnd), 16, 0, 0)
+    h.close()
+
+
+# ---- a program that takes only real keys ------------------------------------------------------------
+def solo():
+    """lab/arena/apps/solo.ps1: a text set from outside is thrown out again. Then it is typed in a moment in front, or nothing is asked and nothing pressed."""
+    import front
+    front.also, front.LAB = 0, "old" in sys.argv
+    app, log = real.HERE.parent / "arena" / "apps" / "solo.ps1", OUT / "solo.jsonl"
+    programs, at = windows(["his"])
+    run = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(app), "--log", str(log)], stdout=subprocess.PIPE, stdin=subprocess.PIPE, text=True)
+    it = json.loads(run.stdout.readline())
+    h, x, said, p = pilot()
+    h.call("bring_to_front", pid=at["his"][2], window_id=at["his"][0])
+    time.sleep(1)
+    window = p.Window(h, it["pid"], it["hwnd"])
+
+    def row(label):
+        return next((i, r) for i, r in window.read().rows.items() if r.get("label") == label and r["role"] in ("Edit", "Button"))
+
+    def step(**what):
+        x.told, x.pressed, x.halted = [], None, False
+        try:
+            x.act(what, window)
+            return "done"
+        except Exception as e:
+            return f"{type(e).__name__}: {e}"
+    say = "Key 12 is back at the desk."
+    said.clear()
+    got = step(do="set", id=row("Note")[0], value=say)
+    stands = row("Note")[1].get("value")
+    print("      set:", got[:200], "| stands there:", repr(stands), "| said:", said)
+    check("the text stands in a box that takes only real keys", stands == say, stands)
+    check("and his window is in front again", u.GetForegroundWindow() == at["his"][0])
+    import deaf
+    said.clear()
+    fill, deaf.fill = deaf.fill, lambda *a: dict(ok=False, text="the user is typing, so nothing was sent", data={}, ms=0, image=None)
+    got = step(do="set", id=row("Note")[0], value="something else")
+    deaf.fill = fill
+    check("when it cannot be typed the step says so", got != "done", got)
+    said.clear()
+    got = step(do="click", id=row("Submit")[0])
+    print("      press:", got[:300], "| said:", said)
+    check("and he is not asked about sending what is not there", not [s for s in said if s[0] == "asked"] and "does not have the text" in got, (got, said))
+    u.PostMessageW(w.HWND(it["hwnd"]), 16, 0, 0)
+    close(programs, at)
+    h.close()
+    run.kill()
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for x in OUT.iterdir():
         x.unlink()
-    for f in (clipboard, browser, apps):
-        if not sys.argv[1:] or f.__name__ in sys.argv[1:]:
+    for f in (clipboard, browser, apps, menus, folder, solo):
+        if not [x for x in sys.argv[1:] if x != "old"] or f.__name__ in sys.argv[1:]:
             print(f.__name__, flush=True)
             for x in OUT.glob("*.up"):
                 x.unlink()

@@ -94,7 +94,7 @@ def plain():
         def __exit__(self, *args): pass
         def chord(self, codes): self.check(); sent.append("press_key")
     deaf.physical = types.SimpleNamespace(Session=Foreground)
-    up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
+    up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, turn=None, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
     deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: 1, GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
     deaf.native = types.SimpleNamespace(untouched=lambda: 0, keep_focus=Focus, title=lambda h: "It", kind=lambda h: "Own")

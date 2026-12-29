@@ -35,6 +35,7 @@ SAYS = dict(window="{who} is working in that window, so nothing was done there. 
             site="{who} is signing in at {what} right now. Wait until that is through", clipboard="{who} is using the clipboard right now",
             front="{who} needs the keyboard right now", thread="{who} is dragging something in that program right now", open="{who} is just starting {what}",
             addon="{who} is in the middle of something with {what}", held="{who} is holding a key down", microphone="{who} is using the microphone")
+HALF = "the user began to type or click just then and has the front again. The menu may not have been used: look before you choose it again"
 PRESSED = "the user began to type or click just then and has the front again, so nothing was sent"
 HIS = "the user is working in that window right now, so it was left alone. Use a window of your own, or wait until they are done there"
 CIRCLE = "{who} waits for something of yours and has what you need, so nothing was done. Go on with something else first"
@@ -546,7 +547,7 @@ class Leases:
             self.quiet()
             if self.turn and self.turn.pressed() and me() is self.held[FRONT].member and hwnd != self.turn.his:
                 raise Taken(PRESSED)
-        return self.step(hwnd) if hwnd and tool != "bring_to_front" else contextlib.nullcontext()
+        return self.step(hwnd) if self.crew and hwnd and tool != "bring_to_front" else contextlib.nullcontext()
 
     def quiet(self, wait=1.0):
         """Before real keys, or another window in front, outside of front.Turn. For him it waits until nobody has the front; a mate may do that only in its own moment."""
@@ -678,9 +679,9 @@ def gated(error, more=lambda step, window: ()):
     def wrap(act):
         @functools.wraps(act)
         def step(self, step, window, *a, **named):
-            if not HERE.crew:
-                return act(self, step, window, *a, **named)
             try:
+                if not HERE.crew:
+                    return act(self, step, window, *a, **named)
                 with personal(self, window), (one := HERE.step(window.at["window_id"], *more(step, window))):
                     back = act(self, step, window, *a, **named)
                 if one.met:

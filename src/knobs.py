@@ -883,6 +883,9 @@ def menu(window, path, row=None, check=lambda: None):
         raise
 
 
+EXPLORER = {"CabinetWClass", "ExploreWClass", "Progman", "WorkerW"}        # File Explorer and the desktop
+
+
 def pointed(menu, el, check=lambda: None):
     """Choose it in a WinForms menu the way the mouse does. Asked through accessibility, such a program hangs in the question until a dialog that this opens is closed again,
     and nobody can read or press anything in that dialog. Says whether this was such a menu."""

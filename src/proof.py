@@ -69,6 +69,9 @@ def around(text, typed):
     return text
 
 
+LEAVES = re.compile(r"(?i)\W*(?:cancel|close|dismiss|back|discard|abbrechen|schlie\u00dfen|annuler|cancelar|annulla)\W*")          # a button that sends nothing off
+
+
 def stands_in(text, there):
     """Does this text stand there, as a check means it? 1 is not in "Row 10", "connected" not in "Disconnected", and not in a line that only says "Not connected"."""
     want = flat(str(text))

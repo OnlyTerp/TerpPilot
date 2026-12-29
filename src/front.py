@@ -11,6 +11,7 @@ This file is both: imported, it is the side of TerpPilot, and run by itself, it 
 TerpPilot is, and when TerpPilot ends in the middle, it gives everything back and ends too.
 """
 import ctypes as c
+import os
 import sys
 import threading
 import time
@@ -20,6 +21,8 @@ PAUSE, UNWATCHED = .7, 3.0      # seconds without anything from him before it be
 AWAY = 300.0                    # with "never" on: after so long without him he is not here
 never = False                   # his setting: never take the front while I am here
 also = 0                        # tests: keys that a script types with this mark count as his
+LAB = bool(os.environ.get("TERPPILOT_LAB")) or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"        # a test looks out for no key of whoever uses this PC
+STAYS = 60.0                    # seconds that the helper of the single way waits for the next moment
 TYPING = "the user is typing or using the mouse"
 MARK = 0x54504B31               # on what the helper hands on, so that it knows it again
 PROBE = 0xE8                    # a key that no keyboard has
@@ -123,7 +126,7 @@ class Helper:
             self.hooks.append(hook)
         last = (c.c_uint * 2)(8, 0)
         self.u.GetLastInputInfo(last)
-        if last[1] != tick:                     # he pressed something since TerpPilot looked, and his window may not have fetched it yet: that would go along to the other one
+        if tick and last[1] != tick:            # he pressed something since TerpPilot looked, and his window may not have fetched it yet: that would go along to the other one
             self.off()
             return "busy"
         probe, begun = Input(1, Payload(key=Key(PROBE, 0, 2, 0, MARK))), time.perf_counter()
@@ -324,7 +327,8 @@ class Watch:
             pass
 
 
-_watch, _door = None, threading.Lock()
+_watch, _door, _ends = None, threading.Lock(), None
+KEYS = [x for x in range(1, 255) if x not in (3, 0xE7, PROBE)]
 
 
 def watch():
@@ -408,12 +412,29 @@ def composing(hwnd):
     return not ime or not u.SendMessageTimeoutW(ime, 0x283, 5, 0, 2, 100, c.byref(out)) or bool(out.value)
 
 
+def pressed(native):
+    """Did he press a key or a button since this was asked last, or does he hold one? Which one is not kept."""
+    return any([native.since(x, "front") for x in KEYS])
+
+
+def later():
+    """The single way needs no helper any more, unless the next moment comes soon."""
+    global _ends
+    with _door:
+        _ends and _ends.cancel()
+        _ends = threading.Timer(STAYS, close)
+        _ends.daemon = True
+        _ends.start()
+
+
 class Turn:
     """One moment in front. Waits until it is this one's turn and he rests; over() gives everything back. Raises leases.Taken when it does not come to that, and then nothing has happened."""
 
-    def __init__(self, target, wait=60.0):
+    def __init__(self, target, wait=None):
         import leases
         import native
+        single = not leases.HERE.crew           # nobody else is at work: then moving the mouse is no harm, and nobody has looked before
+        wait = wait or (15.0 if single else 60.0)
         self.leases, self.target, self.broke, self.lost, self.watch, self.done = leases, target, False, 0, None, False
         here, m = leases.HERE, leases.me()
         self.his = None
@@ -421,24 +442,30 @@ class Turn:
         waiting = time.monotonic()
         try:
             it, end = watch(), time.monotonic() + wait
-            why = TYPING
+            why, keyed = TYPING, 0.0
+            if single:
+                here.seen, here.touched, here.up = None, -99.0, None
+                pressed(native)
+                keyed = here.clock() - here.desk.idle()
             while True:
                 if m.ended or m.stopped():
                     raise leases.Taken(leases.ENDED)
                 if time.monotonic() > end:
                     raise leases.Taken(f"this needs the window in front for a moment, and {why}, so nothing was sent. Try another way, or again later")
                 here.look()
-                idle, his = here.clock() - here.touched, native.u.GetForegroundWindow()
-                if never and idle < AWAY:
+                if single and pressed(native):
+                    keyed = here.clock()
+                idle, his = here.clock() - (keyed if single else here.touched), native.u.GetForegroundWindow()
+                if never and not single and idle < AWAY:
                     raise leases.Taken("the user does not want another window in front while they are here, so nothing was sent. Do it another way or leave this part to them")
                 if idle >= PAUSE and not any(native.u.GetAsyncKeyState(x) & 0x8000 for x in range(1, 255)):
                     why = reserved(his, idle)
                     here.look()                 # asking all that can take a moment, and he may be back
-                    if here.clock() - here.touched < PAUSE:
-                        why = TYPING
+                    if pressed(native) if single else here.clock() - here.touched < PAUSE:
+                        keyed, why = here.clock(), TYPING
                     if not why:
                         here.away = True        # before it is: nothing that is pressed from here on was meant for the window in front
-                        began = it.good and it.on(his, target, here.seen[1])
+                        began = it.good and it.on(his, target, 0 if single else here.seen[1])
                         here.away = bool(began)
                         if began:
                             self.watch = it
@@ -488,6 +515,7 @@ class Turn:
             if self.broke:
                 here.touched = here.clock()
                 self.his and here.worked(self.his)
+            here.crew or later()
 
 
 if __name__ == "__main__":
