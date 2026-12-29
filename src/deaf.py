@@ -380,7 +380,7 @@ def front(me, window, tool, args):
                 moment(ready, done)
             finally:
                 ready and ready.drop()
-            if not (crew and progress is not None and tool == "type_text") or (done := done + progress.delivered) >= len(physical.tidy(args["text"])):
+            if not (crew and progress is not None and tool in ("type_text", "fill")) or (done := done + progress.delivered) >= len(physical.tidy(args["text"])):
                 break
         if crew and progress is not None:
             progress.requested = progress.delivered = done
@@ -391,12 +391,14 @@ def front(me, window, tool, args):
         u.GetCursorPos(c.byref(mouse))
         with native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
             me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
-            if crew and focus.turn.pressed():
+            if focus.turn and focus.turn.pressed():
                 raise ValueError(leases.PRESSED)
-            up = dict(ok=u.GetForegroundWindow() == hwnd) if crew and focus.turn.watch else me.hands.call("bring_to_front", **window.at)          # its helper has done it
+            up = dict(ok=u.GetForegroundWindow() == hwnd) if focus.turn and focus.turn.watch else me.hands.call("bring_to_front", **window.at)          # its helper has done it
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
+            if tool == "fill" and not done and not tk.on_top(hwnd, args["at"]):
+                raise ValueError("another window lies over that box, so nothing was typed. That window has to be moved or closed first")
             if press:
                 left, top = corner(hwnd)
                 if not tk.on_top(hwnd, (left + round(args["x"]), top + round(args["y"]))):
@@ -406,8 +408,12 @@ def front(me, window, tool, args):
                 if press:
                     hand.click(left + round(args["x"]), top + round(args["y"]))
                     hand.move(mouse.x, mouse.y)
-                elif tool == "type_text":
+                elif tool in ("type_text", "fill"):
                     try:
+                        if tool == "fill" and not done:
+                            hand.click(*args["at"])
+                            hand.move(mouse.x, mouse.y)
+                            hand.chord([17, 65])
                         if crew:
                             hand.deadline = time.monotonic() + leases.MOMENT
                         progress = hand.text(physical.tidy(args["text"])[done:] if crew else args["text"])
@@ -432,6 +438,12 @@ def front(me, window, tool, args):
     if progress is not None:
         result["data"] = dict(result.get("data") or {}, input=vars(progress))
     return result
+
+
+def fill(me, window, row, text):
+    """A box that lets no other program write in it, and takes only what comes from a keyboard: a click into it, all of it marked, and the text as keys."""
+    f = row["frame"]
+    return front(me, window, "fill", dict(at=(round(f["x"] + f["w"] / 2), round(f["y"] + f["h"] / 2)), text=text))
 
 
 def unsent(r):

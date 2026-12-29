@@ -176,7 +176,7 @@ class Loops(unittest.TestCase):
             p.hold("owner", "speech before foreground retry", timeout=5)
             waiting.set()
             try:
-                yield Fake(ms=0, back=True)
+                yield Fake(ms=0, back=True, turn=None)
             finally:
                 restore(window_id=2)
         @contextlib.contextmanager

@@ -29,6 +29,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import activity
 import alike
+import borrow
 import begun
 import brain as brains
 import byname
@@ -1772,6 +1773,9 @@ def _explorer_search(window, step):
     return row.get("role") == "Edit" and bool(re.match(r"(?i)^search(?:\s|$)", row.get("label", "")))
 
 
+FILES = re.compile(r"(?i)\s*(?:ctrl|control)\s*\+\s*[cxv]\s*")
+
+
 def touches(step, window):
     """What a step needs beside its window while several mates work: the document in it, the sign-in, the keyboard that all windows of a Firefox share."""
     more, page = [], hasattr(window, "tap")
@@ -1849,6 +1853,8 @@ class TerpPilot:
         self.stuck = None                   # the step that did not go, its name and why, until another one goes
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
         self.typed, self.prior = None, {}   # the box last typed into, and what; how each control was before the last click or key
+        self.files = borrow.Files()         # what it cut or copied in File Explorer
+        self.lacking = {}                   # (window, box) -> a text that did not get in there, see lacks()
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
         self.unseen = False                 # see run(): others take single steps without it
         self.saves, self.kept = {}, None    # what was saved, by window, and whether that is certain, see saves.py; the one that the last step was about
@@ -2776,6 +2782,8 @@ class TerpPilot:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
+        if self.lacking and (lack := self.lacks(step, window, row, bool(what))):
+            raise Stop(lack)
         if menu_offer and setting == "activate":
             action = f'Activate "{step["path"][0]}" once in "{row["label"]}"? It is already selected. This may run its command without clearing the selection.'
             what = f"{what} {action}" if what else action
@@ -3071,8 +3079,8 @@ class TerpPilot:
             text = horizon.append_text(had, str(step["value"]))
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
-                r = self.put(step, window, text)
-        elif do == "menu" and (r := self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check)) and (not r["ok"] or r["back"] is not None):
+                r = self.filled_in(step, window, row, text)
+        elif do == "menu" and (r := self.in_files(window, lambda: self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check))) and (not r["ok"] or r["back"] is not None):
             if r["back"] and step.get("id") is None:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
@@ -3099,11 +3107,14 @@ class TerpPilot:
                         self.check()
                         r = self.hands.call("invoke_menu", **window.at, path=step["path"])
                         self.offers = window.learn(step["path"], menus)
+            if focus.turn and focus.turn.pressed() and not r["ok"]:
+                r = dict(r, text=leases.HALF)
             self.focus_ms += focus.ms
             if not focus.back:
                 self.emit("focus", lost=True)
         elif chords.ours(step["keys"]) and not runs(window):        # a terminal has a way of its own for ctrl+c, see terminal.py
-            r = self.shortcut(step["keys"], window, self.box(window), lambda: (self.risk(step, window) or step.get("careful")) == what)
+            use = lambda: self.shortcut(step["keys"], window, self.box(window), lambda: (self.risk(step, window) or step.get("careful")) == what)
+            r = self.in_files(window, use) if FILES.fullmatch(step["keys"]) else use()
         else:
             try:
                 tool, args = chords.driven(step["keys"], window.at["window_id"])
@@ -3502,6 +3513,61 @@ class TerpPilot:
         except ValueError as e:
             return dict(ok=False, ms=round(1000 * (time.perf_counter() - start), 1), text=str(e))
         return dict(r, ms=round(1000 * (time.perf_counter() - start), 1))
+
+    def filled_in(self, step, window, row, text):
+        """A box of a normal window gets this text. In a program that can be deaf it is read back: some say yes and take only what comes from a keyboard."""
+        r, hwnd = self.put(step, window, text), window.at["window_id"]
+        if row["role"] not in ("Edit", "Document") or row.get("is_password") or not deaf.suspect(hwnd):
+            return r
+        name, had = (row["role"], row.get("label")), row.get("value")
+        if (says := self.says(window, name, text, had)) is False and proof.flat(text) and row.get("frame"):
+            r = deaf.fill(self, window, row, text)
+            says = self.says(window, name, text, had)
+        if says is False:
+            self.lacking[hwnd, name] = text
+            return dict(r, ok=False, text=r["text"] if not r["ok"] else "that box still has what stood there before: this program takes no text from me")
+        self.lacking.pop((hwnd, name), None)
+        return r
+
+    def in_files(self, window, use):
+        """A step in File Explorer. What it cuts or copies there is kept here and not on his clipboard, where his own words are."""
+        if native.kind(window.at["window_id"]) not in knobs.EXPLORER:
+            return use()
+        try:
+            return self.files.step(window.at["pid"], use, self.check)
+        except pc.Trouble as e:
+            return dict(ok=False, text=str(e), back=None, ms=0)
+
+    def says(self, window, name, text, had, wait=.4):
+        """Does the box with this role and name have this text by now? False: it has what it had before. None: something else, or there is no telling."""
+        end = time.perf_counter() + wait
+        while True:
+            self.check()
+            rows = [r for r in window.read().rows.values() if (r["role"], r.get("label")) == name]
+            if len(rows) != 1:
+                return None
+            now = proof.flat(rows[0].get("value"))          # an empty box has none
+            if now == proof.flat(text) or now != proof.flat(had):
+                return True if now == proof.flat(text) else None
+            if time.perf_counter() > end:
+                return False
+            time.sleep(.04)
+
+    def lacks(self, step, window, row, asks):
+        """What this press would send off without: a text that did not get into its box. It is read once more, because he may have typed it himself. asks: he would be asked about it."""
+        hwnd, do = window.at["window_id"], step["do"]
+        if do == "click" and (not row or row["role"] not in ("Button", "SplitButton", "MenuItem", "Hyperlink") or proof.LEAVES.fullmatch(row.get("label") or "")) or do not in ("click", "key", "menu", "point"):
+            return None
+        for (at, name), text in list(self.lacking.items()):
+            if at != hwnd:
+                continue
+            now = next((r.get("value") or "" for r in window.read().rows.values() if (r["role"], r.get("label")) == name), None)
+            if now is None or proof.stands_in(text, now):
+                del self.lacking[at, name]
+            elif asks or ("lacks", name) not in self.warned:
+                self.warned.add(("lacks", name))
+                return f"nothing was pressed: {(name[1] or 'the box')[:80]!r} does not have the text that was meant for it, it says {str(now)[:80]!r}. This program takes only what is typed on the keyboard. Say so, or ask him to type it"
+        return None
 
     def put(self, step, window, text):
         self.check()
@@ -3951,9 +4017,11 @@ class TerpPilot:
             self.input_hooks = hooks
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
+                self.files.begin()
                 done = self._work(*given, **more)
                 return done
             finally:
+                self.files.end(not self.halted)
                 self.ledger.end(done)
                 self.activity, self.input_hooks = existing, previous_hooks
 

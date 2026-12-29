@@ -403,6 +403,68 @@ def moments():
     a.ends(), b.ends()
 
 
+def single():
+    """One pair of hands: its moments in front go the same way, and he does not have to let go of the mouse for it."""
+    import front
+    import native
+    t = table()
+    was = front.watch, front.reserved, front.PAUSE, front.close, front.STAYS, native.u, native.since
+    it, keys, closed = Watch(), [False], threading.Event()
+    front.watch, front.reserved, front.PAUSE, front.close, front.STAYS = lambda: it, lambda hwnd, idle: None, .15, closed.set, .05
+    native.u, native.since = types.SimpleNamespace(GetForegroundWindow=lambda: 7, GetAsyncKeyState=lambda x: 0), lambda x, who: keys[0]
+    try:
+        t.touched = t.clock()                           # the mouse moves
+        x = front.Turn(1, 1)
+        check("the single way has its moment while he only moves the mouse", it.did == ["on"] and t.turn is x)
+        x.over()
+        check("it gives all back, and the helper ends when no other moment comes", it.did == ["on", "off"] and t.turn is None and t.who(FRONT) is None and closed.wait(2))
+        keys[0] = True
+        try:
+            front.Turn(1, .4)
+            check("he types: no moment", False)
+        except Taken as e:
+            check("he types: no moment", said(e, "nothing was sent") and it.did == ["on", "off"] and t.who(FRONT) is None, e)
+        act = leases.gated(RuntimeError)(lambda self, step, window: front.Turn(1, .3))
+        check("and the step says so as any other that did not work", isinstance(got := raised(lambda: act(None, {}, None)), RuntimeError), got)
+    finally:
+        front.watch, front.reserved, front.PAUSE, front.close, front.STAYS, native.u, native.since = was
+        front._ends and front._ends.cancel()
+
+
+def lacking():
+    """A program that takes only real keys: what did not get into its box is not sent off, and he is not asked about it."""
+    import pilot
+    p = pilot.TerpPilot(None, None, lambda *a: True)
+    box = dict(role="Edit", label="Note", value="")
+    window = types.SimpleNamespace(at=dict(window_id=5), rows={1: box})
+    window.read = lambda: window
+    p.lacking[5, ("Edit", "Note")] = "Key 12 is back."
+    press = lambda label: p.lacks(dict(do="click", id=2), window, dict(role="Button", label=label), True)
+    check("a press that would send it off without the text is held back", "does not have the text" in (press("Submit") or ""))
+    check("a way out is not", press("Cancel") is None)
+    box["value"] = "Key 12 is back."
+    check("he typed it himself meanwhile: it goes on", press("Submit") is None and not p.lacking)
+
+
+def files():
+    """What is cut in File Explorer is kept beside his clipboard."""
+    import borrow
+    drop = (0x14).to_bytes(4, "little") + bytes(12) + b"\1\0\0\0" + "C:\\none\\a.txt\0C:\\none\\b.txt\0\0".encode("utf-16-le")
+    move, copy = [(borrow.FILES, drop), (borrow.DROP, b"\2\0\0\0")], [(borrow.FILES, drop), (borrow.DROP, b"\5\0\0\0")]
+    check("the names of files that are to be moved", borrow.Files.names(move) == ["C:\\none\\a.txt", "C:\\none\\b.txt"] and borrow.Files.names(copy) == [])
+    x, put = borrow.Files(), []
+    was, borrow.Clip = borrow.Clip, lambda: types.SimpleNamespace(fill=put.append)
+    table()
+    try:
+        for held, used, good, want in ((copy, False, True, 1), (copy, True, True, 0), (copy, False, False, 0), (None, False, True, 0)):
+            x.held, x.used = held, used
+            put.clear()
+            x.end(good)
+            check(f"at the end: copied {bool(held)}, pasted {used}, not stopped {good}: {'on' if want else 'not on'} his clipboard", len(put) == want and x.held is None)
+    finally:
+        borrow.Clip = was
+
+
 # ---- between the last look and the effect ----------------------------------------------------
 def between():
     """What can happen after the gate has said yes and before the press is there: each of it put exactly there."""
@@ -726,6 +788,9 @@ def main(how):
         rules()
         places()
         moments()
+        single()
+        lacking()
+        files()
         between()
         cost()
         s, stuck, left = runs(int((how or [500])[0]), True)

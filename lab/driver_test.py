@@ -51,6 +51,7 @@ class Sub:
     PIPE, DEVNULL = subprocess.PIPE, subprocess.DEVNULL
     Popen = staticmethod(lambda args, **k: real([sys.executable, __file__, "stand", now[0], str(book)], **k))
 hands.subprocess = Sub
+hands.Hands.spawn = staticmethod(lambda *a, **k: hands.subprocess.Popen(*a, **k))
 
 
 def run(kind, *calls):

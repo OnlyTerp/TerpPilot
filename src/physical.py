@@ -149,7 +149,7 @@ class Session:
                 # Releases deliberately bypass foreground and Stop checks. In a crew front.py has let go of it already
                 # when the user pressed something, and a second release would go into his window.
                 import leases
-                if not (leases.HERE.crew and token[0] == "key" and not self.backend.down(token)):
+                if not ((leases.HERE.crew or leases.HERE.turn) and token[0] == "key" and not self.backend.down(token)):
                     self.backend.send(self.held[token])
                 self.backend.disarm(token)
                 del self.held[token]
