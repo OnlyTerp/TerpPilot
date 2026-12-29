@@ -5691,7 +5691,7 @@ def session(w, plan):
     s.pushed, s.records, s.failures = [], [], []
     s.host = Fake(addons={}, busy=lambda: False, shown=0, noted=lambda *a: None, stop=lambda **k: None)
     s.push, s.log = lambda **m: s.pushed.append(m), lambda event, **k: s.records.append((event, k))
-    s.tell = s.speak = s.look_on = s.done_quietly = s.rests = s.refresh = lambda *a: None
+    s.tell = s.speak = s.look_on = s.done_quietly = s.rests = s.refresh = lambda *a, **k: None
     s.rung = s.beside = s.called_off = s.moded = lambda *a: False
     s.mode = ""
     def carry_out():

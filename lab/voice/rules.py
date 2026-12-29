@@ -1,7 +1,7 @@
 """The call's own rules, checked without a call: who may start a job, what counts as a yes, what stop does."""
 import pathlib, sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from here import LAB, ROOT, SCRATCH
-import queue, sys, threading, time
+import queue, re, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path.insert(0, ROOT)
@@ -1563,7 +1563,7 @@ def stop_playing_the_active_game():
                            ("Stop playing chess, then open Calculator.", ["open Calculator."]),
                            ("Stop playing chess, then explain the phases of the moon.", ["explain the phases of the moon."]),
                            ("Stop playing chess, then read the next paragraph.", ["read the next paragraph."]),
-                           ("Stop playing chess, then what time is it?", ["what time is it?"]),
+                           ("Stop playing chess, then what time is it?", []),          # answered at once, see below
                            ("Stop playing the game of chess.", []), ("Stop playing the chess game.", []),
                            ("Stop chess and open Notes.", ["open Notes."]),
                            ("Stop playing an open notepad.", [])):
@@ -1577,6 +1577,7 @@ def stop_playing_the_active_game():
             else:
                 part(s, text); hand(s, text); hear(s, text)
             if not s.terppilot.halted or [job[1] for job in s.jobs.queue] != expected: return False
+            if [bool(re.fullmatch(r"It's \d+:\d\d [AP]M\.", x)) for x in s.told] != [True] * ("time" in text): return False          # said once, whoever wrote it down
     s = steer_game()
     if s.cancellation("Stop playing and open Notepad.", s.active, asked=True) is not None: return False
     for text in ("Stop playing music.", "Don't stop playing.", 'Type "Stop playing."', "Stop playing after this move."):

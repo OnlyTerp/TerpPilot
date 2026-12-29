@@ -1884,7 +1884,7 @@ def chief():
     a.serve(ask("ask", "Codex", "Did the tests pass?"))
     long = "## Summary\nThree of the tests fail because the clock in the build machine is wrong by one hour.\n- " + "\n- ".join(f"Test number {i} compares the time of day with a fixed value and that is wrong" for i in range(12)) + "\n```\ncode\n```"
     x.words("x1", long)
-    assert told(h, "Summary. Three of the tests", "There is more.") and not a.quick("play the rest")
+    assert told(h, "says: Three of the tests", "There is more.") and not a.quick("play the rest")
     rest = [a.serve(a.quick("what else did codex say"))]
     while rest[-1].endswith("There is more."):
         rest.append(a.serve(a.quick("read me the rest")))
@@ -2111,7 +2111,8 @@ def on_it():
     assert len(h.spoken) == 1 and not j.spoken and a.open and b.open
     x.words("x1", "All 212 passed."); y.words("x1", "All 212 passed.")
     assert until(lambda: not a.open and not b.open, 12) and h.spoken == [first, result] and j.spoken == [result], (h.spoken, j.spoken)
-    assert until(lambda: not a.file.exists() and not b.file.exists())                                         # nothing left to wait for
+    left = lambda x: {k: v for k, v in json.loads(x.file.read_text("utf-8")).items() if v} if x.file.exists() else {}
+    assert until(lambda: set(left(a)) | set(left(b)) <= {"answers"}), (left(a), left(b))                      # nothing left to wait for. The answer itself stays, to be read again after a restart
     a.close(); b.close()
 
     # he asks right after the start, before what was left open has been taken up: that is not waited for twice, and nothing of it is lost
