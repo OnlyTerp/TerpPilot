@@ -86,14 +86,14 @@ internal object ReflexNumbers {
     val italian = numbers(
         "zero|uno/un/una|due|tre|quattro|cinque|sei|sette|otto|nove",
         "dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove",
-        "venti|ventuno/ventun|ventidue|ventitre/ventitré|ventiquattro|venticinque|ventisei|ventisette|ventotto|ventinove",
-        "trenta|trentuno/trentun|trentadue|trentatre/trentatré|trentaquattro|trentacinque|trentasei|trentasette|trentotto|trentanove",
-        "quaranta|quarantuno/quarantun|quarantadue|quarantatre/quarantatré|quarantaquattro|quarantacinque|quarantasei|quarantasette|quarantotto|quarantanove",
-        "cinquanta|cinquantuno/cinquantun|cinquantadue|cinquantatre/cinquantatré|cinquantaquattro|cinquantacinque|cinquantasei|cinquantasette|cinquantotto|cinquantanove",
-        "sessanta|sessantuno/sessantun|sessantadue|sessantatre/sessantatré|sessantaquattro|sessantacinque|sessantasei|sessantasette|sessantotto|sessantanove",
-        "settanta|settantuno/settantun|settantadue|settantatre/settantatré|settantaquattro|settantacinque|settantasei|settantasette|settantotto|settantanove",
-        "ottanta|ottantuno/ottantun|ottantadue|ottantatre/ottantatré|ottantaquattro|ottantacinque|ottantasei|ottantasette|ottantotto|ottantanove",
-        "novanta|novantuno/novantun|novantadue|novantatre/novantatré|novantaquattro|novantacinque|novantasei|novantasette|novantotto|novantanove",
+        "venti|ventuno/ventuna/ventun|ventidue|ventitre/ventitré|ventiquattro|venticinque|ventisei|ventisette|ventotto|ventinove",
+        "trenta|trentuno/trentuna/trentun|trentadue|trentatre/trentatré|trentaquattro|trentacinque|trentasei|trentasette|trentotto|trentanove",
+        "quaranta|quarantuno/quarantuna/quarantun|quarantadue|quarantatre/quarantatré|quarantaquattro|quarantacinque|quarantasei|quarantasette|quarantotto|quarantanove",
+        "cinquanta|cinquantuno/cinquantuna/cinquantun|cinquantadue|cinquantatre/cinquantatré|cinquantaquattro|cinquantacinque|cinquantasei|cinquantasette|cinquantotto|cinquantanove",
+        "sessanta|sessantuno/sessantuna/sessantun|sessantadue|sessantatre/sessantatré|sessantaquattro|sessantacinque|sessantasei|sessantasette|sessantotto|sessantanove",
+        "settanta|settantuno/settantuna/settantun|settantadue|settantatre/settantatré|settantaquattro|settantacinque|settantasei|settantasette|settantotto|settantanove",
+        "ottanta|ottantuno/ottantuna/ottantun|ottantadue|ottantatre/ottantatré|ottantaquattro|ottantacinque|ottantasei|ottantasette|ottantotto|ottantanove",
+        "novanta|novantuno/novantuna/novantun|novantadue|novantatre/novantatré|novantaquattro|novantacinque|novantasei|novantasette|novantotto|novantanove",
         "cento",
     )
 }

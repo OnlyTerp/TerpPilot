@@ -35,6 +35,21 @@ object Countdown {
         return (hours.toIntOrNull() ?: return null) * 3600 + count * scale
     }
 
+    private val labelledUnit = Regex(
+        """\p{Nd}+\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![\p{L}\p{M}])""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun byPosition(text: String): Int? {
+        val parts = numbers(text) ?: return null
+        // Positional digits must not turn repeated or reversed labels into a running timer.
+        if (parts.size > 1) {
+            val units = labelledUnit.findAll(text).map { "hms".indexOf(it.groupValues[1].first().lowercaseChar()) }
+            if (units.zipWithNext().any { (a, b) -> a >= b }) return null
+        }
+        return seconds(parts)
+    }
+
     /** Every time that is written there, in seconds: "9:57", "9 minutes 57 seconds", or 09 and 57 in boxes of their own. */
     fun times(rows: List<Row>): Set<Int> {
         val found = mutableSetOf<Int>()
@@ -49,7 +64,7 @@ object Countdown {
                 val dials = dial.findAll(text).map {
                     if (hundredths.matches(it.value)) it.value.substringBefore('.') else it.value
                 }.toList().ifEmpty { listOf(text) }
-                for (one in dials) (labelled(one) ?: numbers(one)?.let(::seconds))?.let(found::add)
+                for (one in dials) (labelled(one) ?: byPosition(one))?.let(found::add)
             }
             val single = texts.singleOrNull()?.takeIf { it.length <= 2 && it.all(Char::isDigit) }?.let(::numbers)?.single()
             if (single == null) close() else alone += single

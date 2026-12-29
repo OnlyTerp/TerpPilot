@@ -62,6 +62,10 @@ def rules():
         check(heard, spelling.spelled(heard), want)
     for t in NOTHING:
         check("no spelling: " + t, spelling.spelled(t.strip()), None)
+    for heard, want in (("Spell necessary for me.", "necessary"), ("Spell accommodation for me.", "accommodation"), ("Type rhythm letter by letter.", "rhythm"), ("Type Worcester letter by letter.", "Worcester")):
+        check("a whole word asked for: " + heard, spelling.spelled(heard), want)
+    check("but spell necessary alone stays no spelling", spelling.spelled("spell necessary"), None)
+    check("and spell B for me and send it stays no spelling", spelling.spelled("spell B for me and send it"), None)
     for heard, want in LOOSE.items():
         check("while spelling: " + heard, spelling.letters(heard), want)
     for t in MODES:

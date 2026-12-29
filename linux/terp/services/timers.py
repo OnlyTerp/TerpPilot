@@ -106,7 +106,7 @@ def clock_time(text: Any) -> tuple[int, int, int]:
         h = h % 12 + 12 * m[4].startswith("p") if 1 <= h <= 12 else 99
     elif m and not m[2]:
         h = 99                                  # "7" may be morning or evening
-    if h == 24 and not mi:
+    if h == 24 and not mi and not s:
         h = 0
     if h > 23 or mi > 59 or s > 59:
         raise Trouble(f"{quote(cut(str(text), 40))} is no clock time I know. Write it like 07:00 or 7 pm")
@@ -410,6 +410,8 @@ class Timers:
             on, text = m[1], m[2]
         h, mi, s = clock_time(text)
         day = day_of(on, now) if on not in (None, "") else now
+        if text.startswith("24") and on not in (None, "") and not (e and e.get("days")):
+            day += timedelta(days=1)            # 24:00 is where the day ends, not where it starts
         wall = day.replace(hour=h, minute=mi, second=s, microsecond=0)
         if e and e.get("days"):
             if wall <= now or wall.weekday() not in e["days"]:

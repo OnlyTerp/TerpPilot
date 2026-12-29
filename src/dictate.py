@@ -1984,6 +1984,10 @@ class Dictation:
             self.tell(CARD)                             # meant for the card, and not typed. It is no answer either: that has its buttons
         elif self.speller.take(text):
             pass
+        elif (num := figures.command(text)):
+            self.raw = num
+            self.settle()
+            self.tell(num)
         elif tongue.code in ("es", "de", "fr", "pt", "it") and (line := tongue.breaks(text)) in ("\n", "\n\n"):
             # A short pause after "una" can split "una nueva línea de metro".
             # Once a break stands alone, don't let the next breath turn it back into prose.
@@ -2017,6 +2021,10 @@ class Dictation:
             self.show(self.text, True, True)
             self.waits = item[1] + " " if item and self.old == left else ""         # it could not be taken back in every box
         else:
+            import retouch
+            if tongue.code == "en" and retouch.unhandled(text, bool(self.old or self.text)):
+                self.tell("I can't do that edit here")
+                return True
             return False
         return True
 

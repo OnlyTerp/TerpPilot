@@ -25,6 +25,7 @@ REST = 10               # quiet frames, a third of a second, after which a breat
 HELD = 38               # so long, a second and a fifth, the first word of a phrase waits for the rest: "Hey, ... use T3 Code"
 DONE = 22               # and after which he has said what he wanted
 EARLY = 6               # and after which it is read already, so that the words are there when he is done
+LATE = .35              # seconds after he lets go of the key in which a word from before that may still come in, as in dictate.py
 LONG = 28 * RATE // FRAME       # frames the speech model can read in one go
 PATIENCE = 8            # seconds he has to go on after the phrase, if no call comes up
 SHARE = .015            # of the whole processor, at most, for looking at what is said while a television is on
@@ -267,8 +268,10 @@ class Wake:
             return self.fresh()
         if x in ("release", "tap"):
             if self.mode == "held":
-                if x == "release" and (text := self.read()):
-                    self.hand(text)
+                if x == "release":
+                    self.still_coming()
+                    if text := self.read():
+                        self.hand(text)
                 self.over()
             return
         was, (self.at, x) = self.at, x
@@ -289,6 +292,22 @@ class Wake:
                 self.goes_on(frame)
             elif self.told and self.s.state != "live":
                 self.waits(frame)
+
+    def still_coming(self):
+        """He let go. The last bit of what he said before that is still on its way from the microphone: until a tenth of a second without a voice has come in, or for LATE."""
+        until, calm, later = time.perf_counter() + LATE, 0, []
+        while calm < 3 and self.mode and self.at > self.hung_up and (left := until - time.perf_counter()) > 0:
+            try:
+                x = self.sound.get(timeout=left)
+            except queue.Empty:
+                break
+            if isinstance(x, tuple):
+                self.take(x)
+                calm = calm + 1 if self.quiet and not self.voiced else 0
+            else:
+                later.append(x)
+        for x in later:
+            self.sound.put(x)
 
     def read(self):
         """Everything he has said since the key went down or the phrase began."""

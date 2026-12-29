@@ -157,9 +157,16 @@ def turned(said, opening=None):
 app.held.on = lambda: False
 opening = []
 check("the opening words go to dictation once", turned("Type what I say. Hello John.", opening) == "dictate" and opening == ["Hello John."], opening)
+for said, first in (("Take this down: book the flight.", "book the flight."), ("Write this exactly where the cursor is: Thank you.", "Thank you."),
+                    ("Put this text in the field: The quick fox.", "The quick fox."), ("Write down this message exactly: Dear Sam.", "Dear Sam."),
+                    ("Type this note as I say it: Buy milk.", "Buy milk.")):
+    opening.clear(); check("the opening words go to dictation once: " + said, turned(said, opening) == "dictate" and opening == [first], opening)
+for said in ("Take this down with you.", "Put this text in the field below the picture."):
+    check(f"an ordinary order is no dictation start: {said}", turned(said) == "", turned(said))
 for mode, all_ in dict(hush=("Um, be quiet please.", "Turn on quiet mode.", "Shut the hell up.", "Don't talk to me right now.", "Be quiet, my boss is calling.", "Hush, the baby's asleep.", "Quiet mode for the next hour."),
                        hold=("Hold on.", "Sorry, one second.", "Hold on, he's calling me.", "Hang on, let me grab a coffee.", "Hold on bro, I gotta answer this.", "Give me a couple of minutes.", "I'll be right back.", "Stop listening for a minute."),
-                       dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.")).items():
+                       dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.",
+                                "Take this down.", "Write this exactly where the cursor is.", "Put this text in the field.", "Write down this message exactly.", "Type this note as I say it.")).items():
     for said in all_: check(f"{mode}: {said}", turned(said) == mode, turned(said))
 for said in ("Be quiet if you can.", "Be quiet in here.", "Be, um, quiet.", "Be quiet. When I need you, I will call you.", "Be quiet. As soon as you can.", "Be quiet. Unless it's urgent."): check(f"hush: {said}", turned(said) == "hush", turned(said))
 for said in ("Hold on, my game crashed.", "Give me a sec, I'm healing."): check(f"hold: {said}", turned(said) == "hold", turned(said))
