@@ -740,6 +740,40 @@ class OpenPlans(unittest.TestCase):
         for bad in (text.replace('42', '43'), text.replace('25', '26'), text.replace('Hazel', 'Pine')):
             self.assertTrue(mind._saved_fault(part, bad, proof), bad)
 
+    def test_plain_list_excludes_a_genuine_but_unrequested_field(self):
+        part = Part('3', 'List', 'Save the list', 'List', ['1', '2'], mode='write',
+                    request='Copy all permit numbers from both records, one per line.')
+        inputs = {'1': dict(where='First', seen='Permit NW-38\nReceipt NW-68'),
+                  '2': dict(where='Second', seen='Field permit: NW-48')}
+        right = 'NW-38\nNW-48'
+        for body in [right, right + '\nNW-68', 'NW-38', right + '\nNW-38', 'NW-68\nNW-48']:
+            evidence = dict(inputs=inputs)
+            row = dict(text=body, where='List')
+            self.assertEqual(mind._final(part, row, body, evidence, Planner(dict(ok=True))) == 'ok', body == right, body)
+        part.request = 'Copy the permits and receipts, one per line.'
+        self.assertIsNone(mind._saved_fault(part, right + '\nNW-68', dict(inputs=inputs)))
+
+    def test_named_item_list_is_a_set_not_a_bag_of_observed_values(self):
+        part = Part('2', 'List', 'Save the list', 'List', ['1'], mode='write',
+                    request='List the readings of Red Birch, Elm and Pale Pine.')
+        header = 'Species\tDepth'
+        inputs = {'1': dict(where='Wood', seen='Red Birch | 2\nElm | 4\nPale Pine | 6\nOak | 8')}
+        body = header + '\nElm\t4\nRed Birch\t2\nPale Pine\t6'
+        for text in (body, body + '\nOak\t8', body.replace('Elm\t4\n', ''), body + '\nElm\t4'):
+            self.assertEqual(mind._saved_fault(part, text, dict(inputs=inputs, before=header)) is None, text == body, text)
+
+    def test_filtered_rows_need_a_real_state_quote_for_the_same_item(self):
+        part = Part('2', 'List', 'Save the list', 'List', ['1'], mode='write',
+                    request='List only the open ones, one per line.')
+        inputs = {'1': dict(where='Panel', seen='Juniper — awaiting review\nAsh — resolved')}
+        for body, quote, valid in [('Juniper', 'Juniper — awaiting review', True),
+                                   ('Ash', 'Ash — awaiting review', False),
+                                   ('Ash', 'Juniper — awaiting review', False),
+                                   ('Juniper\nAsh', 'Juniper — awaiting review', False)]:
+            reply = dict(ok=True, rows=[dict(item=body.splitlines()[0], state='awaiting review', quote=quote)])
+            verdict = mind._final(part, dict(text=body, where='List'), body, dict(inputs=inputs), Planner(reply))
+            self.assertEqual(verdict == 'ok', valid, body)
+
     def test_vague_reader_doubt_is_not_an_instruction_to_overwrite(self):
         part = Part('2', 'Report', 'Save the readings', 'Report', ['1'], mode='write',
                     request='Save the name and reading in Report.')
