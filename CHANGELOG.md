@@ -11,6 +11,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Pressing Enter in a page's own search field no longer asks for your yes, whatever that field is called. In a chat, a comment, an order, or a box that does not say what it is for, it still does. Try this on a shop's page: "Look up part KX 45."
 - A television or people talking in the room no longer end the call so easily: a "bye" made out of a scrap of somebody else's sentence is dropped. If a very soft "bye" of yours is not taken, say "hang up".
 - Behind the start phrase, a request whose last words are spoken softly is no longer cut off in the middle, and its end is no longer heard a second time as a request of its own. It waits up to a second longer when your voice drops. A stop, a yes and a no are as fast as before.
 - Try this: "Open the notes. Goodbye." What you ask for right before your goodbye is now still done, and then the call ends. Before, the goodbye took it back. Work that has been running for longer still ends with the call.

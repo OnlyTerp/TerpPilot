@@ -3356,6 +3356,29 @@ class Page(Window):
                 return e
         return self.has_it()
 
+    def seeks(self):
+        """Does the page itself say that the box with the cursor only looks something up: a search field (type=search or that role), or a box in the part of the page that is marked as its search?
+        Not when that form holds a password or another box with something in it, for then more goes out than a search. What the box is called says nothing here."""
+        a = client()
+        try:
+            box = up = self.has_it()
+            if not box or box.CurrentIsPassword:
+                return False
+            sure = (box.CurrentAriaRole or "").casefold() == "searchbox"
+            for _ in range(14):
+                up = a.ControlViewWalker.GetParentElement(up)
+                if not up or a.CompareElements(up, self.doc):
+                    break
+                role, land = (up.CurrentAriaRole or "").casefold(), up.GetCurrentPropertyValue(30157) or 0
+                if role in ("form", "search") or land in (80001, 80004):          # Windows' numbers for a form and a search
+                    sure = sure or role == "search" or land == 80004
+                    others = up.FindAll(4, a.CreatePropertyCondition(30003, 50004))
+                    others = [e for e in map(others.GetElement, range(others.Length)) if not a.CompareElements(e, box)]
+                    return sure and not any(e.CurrentIsPassword or e.GetCurrentPropertyValue(VALUE) for e in others)
+            return sure
+        except comtypes.COMError:               # it changed just now
+            return False
+
     def has_it(self):
         """What says that it has the cursor: the address field, the page itself, or something on it. Nothing: none of them does."""
         return ask_field(self.at["window_id"], lambda e: e.CurrentHasKeyboardFocus and e) or self.doc and (
