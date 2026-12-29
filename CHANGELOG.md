@@ -13,6 +13,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- On a web page with only a line or two on it, such as "Thank you" or a sign-in, the first step no longer waits three seconds. An empty page and one that is still loading are waited for as before. Try this on a short page: "What does this page say?"
 - Try this on a page of results: "Which is cheapest?" A monitor marked "4K USD 299" costs 299 dollars. In "45K USD 99 reviews", the reviews still don't count as the price.
 - Pressing Enter in a page's own search field no longer asks for your yes, whatever that field is called. In a chat, a comment, an order, or a box that does not say what it is for, it still does. Try this on a shop's page: "Look up part KX 45."
 - A television or people talking in the room no longer end the call so easily: a "bye" made out of a scrap of somebody else's sentence is dropped. If a very soft "bye" of yours is not taken, say "hang up".

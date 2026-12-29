@@ -1392,13 +1392,18 @@ class Page(Window):
         with known.busy:
             was = known.last
             self.steady()
-            end = time.perf_counter() + 3
+            end, seen, since = time.perf_counter() + 3, None, 0
             while self.tabs and not self.asks and (not self.doc or len(self.body) < THIN and not self.canvas) and known.thin != (self.title, self.url) and browser(self.at["window_id"]):
-                if time.perf_counter() > end or not u.IsWindow(w.HWND(self.at["window_id"])) or self.doc and self.body and self.fox and not state(self.doc, {}) & 0x800 or \
-                        self.body and not self.fox and known.full == self.open_tab() and changes.quiet(self.at["window_id"]) > .6 and not self.loading() and not overlay.waiting(self.body):       # Firefox says when it is done
+                if time.perf_counter() > end or not u.IsWindow(w.HWND(self.at["window_id"])) or self.doc and self.body and self.fox and not state(self.doc, {}) & 0x800:       # Firefox says when it is done
                     known.thin = (self.title, self.url)
                     break
-                time.sleep(.07)
+                now = [(r["role"], r["label"], r["value"]) for r in self.body]
+                if now != seen:
+                    seen, since = now, time.perf_counter()
+                elif (rests := time.perf_counter() - since) > .11 and self.is_all(rests):
+                    known.thin = (self.title, self.url)
+                    break
+                time.sleep(.06)
                 self.steady()
             while self.fox and self.unplaced and time.perf_counter() < known.since + 1.5 and u.IsWindow(w.HWND(self.at["window_id"])):          # a page that has only just come up
                 time.sleep(.04)
@@ -1413,6 +1418,21 @@ class Page(Window):
                 known.lively = time.perf_counter()      # nothing was done here, so that was the page itself: a chat, a ticker
             self.keep(self.begun)
         return self
+
+    def is_all(self, rests):
+        """rests: for how many seconds it has been the same. Is the little on this page all that it has? There are words on it, the browser has loaded it, and nothing says that more is coming. An empty page never is: a tab that was just switched to
+        says that it is empty until the browser has described it, and many pages are there before what they show. A heading or a picture alone may be the frame of such a page, so it gets a second longer."""
+        if self.fox or not self.doc or not any(r.get("web") and r["label"].strip() for r in self.body) or self.loading() or overlay.waiting(self.body):
+            return False
+        try:
+            a = client()
+            some = self.doc.FindAll(7, a.CreateTrueCondition())
+            some = [some.GetElement(n) for n in range(min(some.Length, 200))]
+            if any("busy=true" in (e.GetCurrentPropertyValue(30102) or "") or e.CurrentControlType == 50012 for e in some):       # what a part says of itself; a progress bar
+                return False
+            return rests > 1.2 or any(e.CurrentControlType not in (50006, 50026, 50030) and (e.CurrentAriaRole or "").casefold() != "heading" and (e.CurrentName or "").strip() for e in some)       # 500..: a picture, a group, the page itself
+        except comtypes.COMError:               # it changed just now
+            return False
 
     def open_tab(self):
         """The number of the tab that is open."""
