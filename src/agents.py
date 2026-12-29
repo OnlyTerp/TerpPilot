@@ -48,6 +48,7 @@ from words import DIGITS, has_order                                             
 from desktop import BROWSERS                                                                     # noqa: E402
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, Needs, NotOpen, frame_text, strip_frame, when      # noqa: E402
 from agent_connect import leaving, procs
+from agent_connect.acp import HermesUnsubmitted
 from agent_connect.adapters.hermes import HermesStopRequested
 from agent_connect.adapters.omp import SIGN_IN as OMP_SIGN_IN
 from agent_connect.mailbox import Uncertain
@@ -953,7 +954,7 @@ def _addressed(raw):
         return                                  # "use Hermes as the title"
     # From wake, the harness name comes first. A fresh chat must be explicit,
     # especially if a running terminal predates installation of the inbox.
-    if app == "omp" and not (start or named) and (fresh := re.fullmatch(
+    if not (start or named) and (fresh := re.fullmatch(
             r"(?i)(?:start|open|create) (?:a )?(?:new|fresh) (?:chat|session)(?: to |[:,] +)(.+)", body)):
         start, body = fresh, fresh[1].strip()
     if re.search(r"""(?<!\w)["“‘'«„「『＂](?=\S)""", reflex.LITERAL.sub(" ", line)):
@@ -2526,7 +2527,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 or not conv.get("_request") or any(kind != "waitingOnUserInput" or not key for kind, key in conv["_request"])):
             raise pc.Trouble("Please handle that Codex request in the app. I can't verify a current question.")
         if conv["app"] == "hermes":
-            # An ACP failure is attention-worthy but never an input request.
+            # ACP permissions are declined at the transport, not held for a reply.
             raise pc.Trouble("Please check that Hermes chat before sending another message.")
         if conv["app"] == "t3" and not conv.get("_request"):
             raise pc.Trouble("I can't verify the current T3 request. Please answer it in the app.")
@@ -2858,6 +2859,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 rows = [r for r in rows if r.get("_live_turn")]
             if app == "omp" and not step.title:
                 rows = [r for r in rows if r.get("status") != "closed"]
+            if app == "hermes" and not step.title and not step.selected and act == "ask":
+                rows = [r for r in rows if not r.get("_superseded")]
             if t3 and rows and not step.title and not step.selected:
                 # A single open chat is not proof of the project named in the task.
                 projects = deepcopy(t3.projects(fresh=True))
@@ -2911,7 +2914,16 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 if app == "omp" and row.get("status") == "not connected":
                     raise pc.Trouble("Nothing was sent. To keep that OMP chat open and work separately, say Hey OMP, start a new chat to, then your task.")
                 if self.pending_input(row):
-                    raise pc.Trouble("That chat is waiting for your input. I didn't answer it.")
+                    separate = f"Say Hey {APPS[app]}, start a new chat to, then your task."
+                    if row.get("_stopping"):
+                        raise pc.Trouble("The previous Stop is still unconfirmed. Nothing was sent. " + separate)
+                    question = self.asks(row)
+                    if stopped() or self.veiled(row) or not self.still_open(row):
+                        raise ChangedThread()
+                    raise pc.Trouble(" ".join(x for x in ("That chat is waiting for your input. I didn't answer it.",
+                                                         question, separate) if x))
+                if app == "hermes" and row.get("_live_turn"):
+                    return self._busy_hermes(row, step, stopped)
                 if progress:
                     progress("Sending")
                 def changed():
@@ -2958,10 +2970,40 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                        project_choice=project, progress=progress)
         return dict(status="done", say=privacy.scrub(say))
 
+    def _busy_hermes(self, row, step, stopped):
+        text, ad = step["text"], step.adapter
+        busy = "Hermes is still busy. Your new request was not sent."
+        if not hasattr(ad, "after_turn") or stopped():
+            raise pc.Trouble(busy)
+        if not self.host.approve(busy + " Send it when Hermes is free?",
+                                 many=[approval_label(row["title"]), approval_path(row["extra"]), text], literal_lines=True):
+            raise pc.Trouble(busy)
+        revoked = self.local_cancellation()
+        if stopped() or self.veiled(row):
+            raise ChangedThread()
+
+        def send(mine):
+            def gone():
+                return (mine["gone"].is_set() or self.off.is_set() or self.turn != step.turn or revoked() or leaving.kept(stopped)
+                        or self.hub is not step.hub or self.hub.apps.get("hermes") is not ad
+                        or self.veiled(row) or not self._unlocked_for_reply())
+            try:
+                ready = ad.after_turn(row, gone)
+                if gone():
+                    return
+                self.deliver(ready, text, True, said=text, keep_closed=False, dispatch_turn=step.turn,
+                             cancelled=leaving.carry(gone, stopped), direct=step)
+            except (ConnectError, pc.Trouble):
+                if not gone():
+                    pc.news(self.host, "I couldn't verify the queued Hermes request. I haven't retried.", still=lambda: not gone())
+
+        self.wait_for(row, "Hermes free", send)
+        return dict(status="done", say="I'll send it when Hermes is free.")
+
     @staticmethod
     def pending_input(row):
         binding = row.get("_binding")
-        return (row.get("_request") or row.get("state") == NEEDS_YOU or row.get("status") in ("closed", "not connected")
+        return (row.get("_request") or row.get("_stopping") or row.get("state") == NEEDS_YOU or row.get("status") in ("closed", "not connected")
                 or row["app"] == "t3" and binding and len(binding) == 2 and binding[1])
 
     def cancel_hermes(self, conv=None, *, cancelled=None):
@@ -2995,7 +3037,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         return "I asked Hermes to stop. Work already done may remain."
 
     def recall_hermes(self, turn):
-        """He took a request back when Hermes had it already. That turn is stopped, and no other."""
+        """He took a request back when Hermes had it already. That turn is stopped, and no other. It is not sent anew either if Hermes had refused it."""
+        self.unwanted.add(turn)
         got = self.look(only=["hermes"], exhaustive=True)
         self.require_lists(got)
         return self.cancel_hermes(next(r for a in got if a["ok"] for r in a["rows"] if turn and r.get("_live_turn") == turn))
@@ -3862,6 +3905,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if conv["app"] == "omp" and isinstance(direct, _Direct):
                 direct.check_omp_target(ad, conv["id"])
             receipt = ad.send(outgoing, text, sender=ME, note=ASKED if answer else NOTE, wait=False, **options)
+            if conv["app"] == "hermes" and isinstance(direct, _Direct):
+                receipt["_direct_hermes"] = True
         except NotOpen as e:
             if stopped() or self.veiled(conv):
                 raise ChangedThread() from None
@@ -3929,6 +3974,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 return got
             try:
                 got = self.hub[conv["app"]].landed(conv, receipt) or got
+            except HermesUnsubmitted:
+                return "pending"   # The receipt watcher owns the single recovery attempt.
             except NotOpen:                     # it is handed over; whether it arrived shows when the app is back
                 return got
             except ConnectError as e:
@@ -5492,7 +5539,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             self.number += 1
             key = conv["app"], conv["id"], self.number
             for k, x in self.open.items():
-                x["later"] = x["later"] or k[:2] == key[:2]
+                x["later"] = x["later"] or (what != "Hermes free" and k[:2] == key[:2])
             mine = self.open[key] = dict(dict(conv=conv, since=time.time(), what=what, gone=threading.Event(), later=False), **more)
         self.save()
 
@@ -5572,6 +5619,27 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                         self.nudge.knows(key, shown=True)
                         pc.news(self.host, f"{self.name(conv)} needs you before it can go on.")
                     away = 0
+                except HermesUnsubmitted:
+                    if not receipt.pop("_direct_hermes", False) or not answer or mine["team"]:
+                        raise
+                    def gone():
+                        return (self.off.is_set() or mine["gone"].is_set() or mine["later"] or self.veiled(conv)
+                                or receipt.get("id") in self.unwanted
+                                or self.hub.apps.get("hermes") is not ad or not self._unlocked_for_reply())
+                    if gone():
+                        return
+                    replacement = ad.recover(conv, receipt, sender=ME, note=ASKED, cancelled=gone)
+                    mine["turn"].end(why="Hermes refused the new request before admission")
+                    self.push("dropped", conv)
+                    if gone() or self.veiled(replacement):
+                        return
+                    new_receipt = replacement.pop("receipt")
+                    self._last_contact(replacement)
+                    self.push("sent", replacement, ok=True, why="", waiting=True, text="")
+                    self.follow(replacement, new_receipt, True, "pending")
+                    pc.news(self.host, "That chat broke off, so I started a new one. I don't know if the earlier task finished.",
+                            still=lambda: not gone() and not self.veiled(replacement))
+                    return
                 except NotOpen:                 # restarting or closed; its chats come back with it, under another address
                     away, quiet, start = away + 1, 0, max(start, time.time() - 30)
                     if key[0] == "omp":

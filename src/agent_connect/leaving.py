@@ -30,6 +30,12 @@ def held(cancelled, turn=None):
     return bool(flight and not flight.leave())
 
 
+def kept(cancelled):
+    """He took it back while it still waited here."""
+    flight = getattr(cancelled, "flight", None)
+    return bool(flight and flight.withdrawn)
+
+
 def wanted_back(cancelled):
     """He took it back after the last look. Only of use where a message can still be fetched back."""
     flight = getattr(cancelled, "flight", None)
