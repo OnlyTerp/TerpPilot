@@ -584,6 +584,34 @@ What the agent says about its own work is only a claim: write "{who} says" in fr
 """
 
 
+def programs_above(pids):
+    """The numbers of all programs above each of these, as psutil's parents() finds them. On Windows that takes a list of all programs for every single parent; here one does for all."""
+    import habits                               # here, so the start does not wait for it
+    found, began = {pid: set() for pid in pids}, {}
+    for pid in pids:                            # before the list: then whatever is older than these is still the one that stands in it
+        try:
+            began[pid] = psutil.Process(pid).create_time()
+        except psutil.Error:
+            pass
+    up = {pid: parent for pid, parent, _ in habits.programs()}
+    for pid, born in began.items():
+        above = found[pid]
+        try:
+            while pid:                          # 0 is Windows itself, with nothing above it
+                pid = up[pid]
+                try:
+                    before = psutil.Process(pid).create_time()
+                except psutil.NoSuchProcess:
+                    break                       # it has ended, and what was above it is not known
+                if before > born or pid in above:
+                    break                       # a parent is never younger: its number was given out again
+                above.add(pid)
+                born = before
+        except (psutil.Error, KeyError):        # not all of it can be seen, so nothing is said about it
+            above.clear()
+    return found
+
+
 class Shut(pc.Trouble):
     """The app he means is not open. What he wants to say there can wait."""
 
@@ -1101,7 +1129,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if "tern" not in lists:
             return
         kept, others = [], lambda app: lists[app]["rows"] if app in lists else []
-        links = []
+        links, sessions, over = [], [r for r in others("claude") if r.get("_pid")], None
         for t in lists["tern"]["rows"]:
             matches = []
             if t.get("by") == "omp" and t.get("_file"):
@@ -1110,12 +1138,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 history = os.path.normcase(os.path.normpath(t["_file"]))
                 matches = [r for r in others("omp") if r.get("_file") and os.path.normcase(os.path.normpath(r["_file"])) == history]
             elif t.get("by") == "claude" and t.get("_pid"):
-                for r in others("claude"):
-                    try:
-                        if r.get("_pid") and (t["_pid"] == r["_pid"] or any(p.pid == t["_pid"] for p in psutil.Process(r["_pid"]).parents())):
-                            matches.append(r)
-                    except psutil.Error:
-                        pass
+                if over is None and any(t["_pid"] != r["_pid"] for r in sessions):
+                    over = programs_above({r["_pid"] for r in sessions})        # for this look only: at the next one a number can belong to another program
+                matches = [r for r in sessions if t["_pid"] == r["_pid"] or t["_pid"] in over[r["_pid"]]]
             links.append((t, matches[0] if len(matches) == 1 else None))
         count = Counter(id(r) for _, r in links if r)
         for t, same in links:
