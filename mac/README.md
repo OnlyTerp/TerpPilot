@@ -294,7 +294,7 @@ One thing to know: a model of your own, in your own network and without a key, g
 
 **Not measured yet:** real websites and other apps, a real voice on a live microphone, real games, and macOS 26 itself. The [manual](docs/MANUAL.md#what-was-tested) has the full list, and a rare crash in macOS that is not solved.
 
-**Long jobs:** checked edits and verified numbered progress earn more turns; merely looking again does not. A job stops after fifteen minutes of work (approval waits do not count), or 512 model turns. Try a long draft, stop, then say “continue” in the unchanged window. Long tasks can survive restarting TerpPilot for up to twelve hours. The original request and attempted actions are reminders, not approvals. Previously attempted steps are held rather than repeated automatically. Say “where did you stop” to read the reminder, or “forget that run” to remove it. A changed draft needs a new request.
+**Long jobs:** checked edits and verified numbered progress earn more turns; merely looking again does not. Drawing and other work by pictures cannot be checked like that and has 30 turns. A job stops after fifteen minutes of work (approval waits do not count), or 512 model turns. Try a long draft, stop, then say “continue” in the unchanged window. Long tasks can survive restarting TerpPilot for up to twelve hours. The original request and attempted actions are reminders, not approvals. Previously attempted steps are held rather than repeated automatically. Say “where did you stop” to read the reminder, or “forget that run” to remove it. A changed draft needs a new request, and so do two windows with the same name after a restart. In another app, “continue” presses the Continue button there.
 
 **Known limits**
 

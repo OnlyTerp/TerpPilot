@@ -44,7 +44,7 @@ Plain files in `~/Library/Application Support/TerpPilot`. Only your user can ope
 | File | What is in it | "Delete everything you have on me" |
 |---|---|---|
 | `history.json` | the last 500 requests, the answers, the steps, the app in front | deletes it |
-| `unfinished-task.json` | one unfinished long request, attempted action names and control labels, a count of checked edits, the app/title/page and a fingerprint of the current controls; never approvals | deletes it |
+| `unfinished-task.json` | one unfinished long request, attempted action names and control labels, a count of checked edits, and fingerprints of the app, page, title and current controls. Names of table rows are fingerprints too; never approvals | deletes it |
 | `helpers.json` | the last 40 tasks and answers. Tasks, follow-up notes and answers can quote the window. The separate window snapshot stays in memory | deletes it |
 | `mcp.json` | local tool server configuration | deletes it |
 | `pending-creates.json` | local tags for the site and page, resource type, an ID and a key to compute the tags. No form text or approval | deletes it, including the warning against trying an unconfirmed Create again |

@@ -553,6 +553,9 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     private var inSpeech = false
     private var trailingQuiet = 0
     private var zeroQuiet = 0
+    private var softSamples = 0
+    /// A last syllable is short. Quiet sound that goes on longer is somebody else, or the room.
+    private static let softest = Int(0.6 * Double(SpeechServer.sampleRate))
     private var voicedSamples = 0
     private var noiseFloor: Float = 0
     private var cooldownUntil = Date.distantPast
@@ -616,7 +619,9 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
             // Once speech is established, keep a softer last syllable above
             // the learned room floor. An idle impulse still uses the full gate.
             let continuingThreshold = max(threshold * 0.35, noiseFloor * 1.8)
-            let voiced = rms >= (inSpeech && voicedSamples >= minSpeechSamples ? continuingThreshold : threshold)
+            let full = rms >= threshold
+            softSamples = full ? 0 : softSamples + samples.count
+            let voiced = full || inSpeech && voicedSamples >= minSpeechSamples && softSamples <= Self.softest && rms >= continuingThreshold
             if !inSpeech {
                 if voiced {
                     inSpeech = true
@@ -641,7 +646,7 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
                 if voiced {
                     trailingQuiet = 0
                     zeroQuiet = 0
-                    voicedSamples += samples.count
+                    if full { voicedSamples += samples.count }
                 } else {
                     trailingQuiet += samples.count
                     zeroQuiet = rms == 0 && samples.allSatisfy({ $0 == 0 }) ? zeroQuiet + samples.count : 0

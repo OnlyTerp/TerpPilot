@@ -181,6 +181,10 @@ public final class Pilot: @unchecked Sendable {
     private var privateTaskWindow: Bool {
         !hushed.isEmpty || screen.map { $0.cover != nil || services?.isPrivate($0.app, $0) == true } == true
     }
+    private func resumeLedger(on s: Screen) -> String? {
+        let twins = desktop.windows().filter { $0.app == s.app && $0.title == s.title.flat }.count > 1
+        return taskLedger?.resume(on: s, privateWindow: privateTaskWindow, twins: twins)
+    }
     public func forgetTask() { taskLedger?.clear(); forgetPlan() }
     /// A separate local click can clear a warning. It can never approve a submission.
     public var reviewCreation: (CreationJournal.Review) async -> Bool = { _ in false }
@@ -320,11 +324,20 @@ public final class Pilot: @unchecked Sendable {
     private static let pickUp = Rule(#"(?:please )?(?:(?:finish|continue with) (?:the|my|that) (?:task|checklist|plan)|(?:carry on|continue|pick up) (?:from )?where (?:you|we) left off|ok(?:ay)? go on|do the rest)(?: please)?"#)
     public func continuesPlan(_ request: String) -> Bool {
         let command = Words.joined(request)
-        let offered = lock.withLock { paused != nil || lostOffer || taskLedger?.pending == true }
-        if Self.pickUp.full(command) != nil { return offered }
+        let offered = lock.withLock { paused != nil || lostOffer }
+        if Self.pickUp.full(command) != nil { return offered || taskLedger?.pending == true }
         guard Self.continuation.full(command) != nil else { return false }
         // Keep ordinary "Continue" buttons and spoken answers working.
-        return !["go on", "continue"].contains(command) || offered
+        return !["go on", "continue"].contains(command) || offered || taskLedger?.underWay == true
+    }
+
+    /// "Continue" is also the name of a button. In another app or on another
+    /// page it means that button, and the unfinished task stays as it is.
+    private func meansAButton(_ request: String) -> Bool {
+        let command = Words.joined(request)
+        guard ["go on", "continue"].contains(command), !lock.withLock({ paused != nil || lostOffer }),
+              let ledger = taskLedger, ledger.underWay, let s = screen, !ledger.isHere(s), (try? s.read()) != nil else { return false }
+        return s.rows.contains { $0.kind.pressable && $0.enabled && Words.joined($0.label) == command }
     }
 
     public func forgetPlan() {
@@ -621,11 +634,11 @@ public final class Pilot: @unchecked Sendable {
             }
             if ["where did you stop", "what is left of the task"].contains(command) {
                 if quick { return nil }
-                return finish(.answer, taskLedger?.goal.map { "The unfinished request was: \($0)" + (taskLedger?.note ?? "") }
-                              ?? "I have no unfinished task saved.")
+                return finish(.answer, taskLedger?.told ?? "I have no unfinished task saved.")
             }
         }
-        let continuing = interactive && continuesPlan(goal)
+        let button = interactive && meansAButton(goal)
+        let continuing = interactive && !button && continuesPlan(goal)
         if continuing && quick { return nil }
         // Recognition strips punctuation when matching a continuation.
         // A question, quotation or trailing hesitation must not spend the
@@ -646,7 +659,7 @@ public final class Pilot: @unchecked Sendable {
             if previous == nil, taskLedger?.pending == true {
                 guard let s = screen, (try? s.read()) != nil, !halted,
                       desktop.current()?.key == s.key,
-                      let restored = taskLedger?.resume(on: s, privateWindow: privateTaskWindow),
+                      let restored = resumeLedger(on: s),
                       lock.withLock({ version == pauseVersion }) else {
                     stalePlan()
                     return finish(.ask, "The unfinished task doesn't match this window. Show me the unchanged draft, or give me a new request.")
@@ -666,7 +679,7 @@ public final class Pilot: @unchecked Sendable {
             // Go straight to a new plan. Never replay the fast path, past
             // approvals or an earlier response. The original limits still apply.
             spoken = previous.goal; words = previous.goal
-            ledgerResuming = taskLedger?.resume(on: s, privateWindow: privateTaskWindow) != nil
+            ledgerResuming = resumeLedger(on: s) != nil
             let resumed = await planned(previous.goal, [], [], version: version, resuming: previous)
             // The offer is consumed before the first step. A stopped resume
             // or rejected answer must not expose a Continue button on retry.
@@ -675,7 +688,7 @@ public final class Pilot: @unchecked Sendable {
             }
             return resumed
         }
-        if interactive && !quick { taskLedger?.clear() }
+        if interactive && !quick && !button { taskLedger?.clear() }
         // What the old request waited for would happen as well as the new one.
         if let fix, let v = vow, fix.steps.contains(v.line) { v.watch.drop(); emit(.drop(v.watch)); vow = nil }
         if let marked { return await rewrite(goal, marked, markedTarget) }
@@ -3379,7 +3392,10 @@ public final class Pilot: @unchecked Sendable {
         }
         // Same allowance for a stalled plan. Only a checked edit or a
         // verified advance in a numbered job can earn more turns.
-        while turn < min(511, max(progress.last, batch?.last ?? 0) + 6),
+        // Nothing drawn can be checked in a field, so a step taken by a
+        // picture earns some too. Looking alone does not, and 30 is the end.
+        var drawn = 0
+        while turn < min(511, max(progress.last, batch?.last ?? 0, drawn) + 6),
               Date().timeIntervalSince(started) - waited < 15 * 60 {
             turn += 1
             try check()
@@ -3951,6 +3967,7 @@ public final class Pilot: @unchecked Sendable {
                 repairs = 0
             }
             if !guest && !waits { progress.remember(ran, replies: came) }
+            if eyes, ran.count > start { drawn = min(24, turn + 1) }
             if ledgerRunning {
                 taskLedger?.observe(on: screen, checked: progress.verified - verified,
                                     worked: ran.count > start, privateWindow: privateTaskWindow)

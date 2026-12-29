@@ -997,6 +997,13 @@ struct MCPSession {
             self.receipt = current
             return false
         }
+        // The final words often differ only in a capital or a full stop. The
+        // pause after them has already passed. A yes keeps its own clock.
+        if let receipt, current.isFinal, phase != .holding, current.revises(receipt), Words.clean(current.text) == Words.clean(receipt.text) {
+            self.receipt = current
+            if phase == .listening { line = current.text }
+            return false
+        }
         receipt = current; changedAt = Date(); lastWord = Date()
         if phase == .listening { line = current.text; sub = ""; yours = true; took = ""; shownAt = Date() }
         return true
@@ -1111,7 +1118,9 @@ struct MCPSession {
             phrase = ears.consumeDictation(settled, tongue: tongue, unchanged: Date().timeIntervalSince(changedAt),
                                            previous: previous, many: old?.many ?? true, writing: writer != nil,
                                            finishing: finishing)
-        } else if tongue.isStop(settled.text) || phase == .holding && tongue.verdict(settled.text, to: wants) == false {
+        } else if tongue.isStop(settled.text) || phase == .holding && tongue.verdict(settled.text, to: wants) == false
+                    || (awaitingStop || phase == .holding) && tongue.isStopRequest(settled.text) {
+            // Nothing that stops or refuses waits for the final words.
             phrase = ears.consume(settled, finishing: finishing)
         } else {
             phrase = ears.consumeCommand(settled, unchanged: Date().timeIntervalSince(changedAt), finishing: finishing)
@@ -1154,7 +1163,12 @@ struct MCPSession {
     /// A finished short command does not have to wait for the pause after it.
     private func early(_ t: String) {
         let accepted = ContinuousClock.now
-        guard receipt?.isFinal == true, job == nil, !beginning.waiting(), pilot.onGrid(t) || tongue.stump(t) == nil else { return }
+        guard job == nil, !beginning.waiting(), pilot.onGrid(t) || tongue.stump(t) == nil else { return }
+        if let receipt, !receipt.isFinal {
+            tried = ""                              // it is tried once the words are final
+            _ = ears.consumeCommand(receipt, unchanged: Date().timeIntervalSince(changedAt))
+            return
+        }
         // A translated example can mean something different from its first verb.
         // Let the normal commit path check dictation and approvals before resolving it.
         if tongue.needsClarification(t) || Sayings.resolve(t, language: tongue) != t { return }
@@ -1780,17 +1794,19 @@ struct MCPSession {
     private func finishPush() {
         func free() -> Bool { endAfter && !settling && job == nil && !busy && !speaking && turn == nil }
         guard free() else { return }
-        var closing: Task<Void, Never>?
+        var closing: Task<Void, Never>?, lost = false
         if woken {
             guard voice.wakeReplies.isEmpty, Date() >= deaf, !beginning.waiting(), let task = ears.closeWakeIfIdle() else { return }
             closing = task
         } else if !heard.isEmpty {
             commit(finishing: true)
             guard free() else { return }
+            lost = receipt?.isFinal == false && !heard.isEmpty
         }
         let l = !yours && line == ui("Listening") ? "" : line, t = took, u = undoable
         hangUp(keep: true, closing: closing)
         undoable = u; line = l; took = t; shownAt = Date()
+        if lost { speechFailure("I couldn't finish hearing that. Please try again.") }
     }
     /// An answer is spoken to its end before the next thing begins.
     private func next() {

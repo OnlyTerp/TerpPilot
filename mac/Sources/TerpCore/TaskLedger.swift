@@ -11,9 +11,9 @@ public final class TaskLedger: @unchecked Sendable {
     struct Job: Codable {
         var goal: String
         var expires: Date
-        var bundle: String
-        var title: String
-        var page: String
+        /// Hashes of the app with its page, and of the window with its title.
+        /// Neither a title nor an address is written down.
+        var place: String
         var state: String
         var entries: [Entry] = []
         var workingTurns = 0
@@ -26,6 +26,8 @@ public final class TaskLedger: @unchecked Sendable {
     private var job: Job?
     private var previous: [Entry] = []
     private var resumed = false
+    /// The window itself, known only until TerpPilot ends.
+    private var window: Int?
     private static let file = "unfinished-task"
 
     public init(store: Store) {
@@ -33,6 +35,11 @@ public final class TaskLedger: @unchecked Sendable {
         job = store.load(Self.file, Optional<Job>.none)
         expire()
     }
+
+    private static func hash(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    private static func place(_ screen: Screen) -> String { hash([screen.bundle, screen.currentPage].map(\.json).joined(separator: ",")) }
 
     // A fingerprint is only a change detector, not a secret store. Never
     // fingerprint a credential, a private window, or a clipped field.
@@ -42,7 +49,7 @@ public final class TaskLedger: @unchecked Sendable {
         let text = [screen.title, screen.url] + screen.rows.flatMap { [$0.label, $0.hint, screen.whole($0)] }
         guard !text.contains(where: Reflexes.secretNote), !screen.rows.contains(where: { $0.clippedTextHash != nil }) else { return nil }
         let rows = screen.rows.map { [$0.kind.rawValue, $0.label, screen.whole($0), $0.selected.map(String.init) ?? "", String($0.enabled)].map(\.json).joined(separator: ",") }.sorted()
-        return SHA256.hash(data: Data(rows.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
+        return hash(([screen.title.json] + rows).joined(separator: "\n"))
     }
 
     @discardableResult public func expire(now: Date = Date()) -> Bool {
@@ -54,11 +61,14 @@ public final class TaskLedger: @unchecked Sendable {
     }
     public func clear() {
         lock.withLock {
-            job = nil; previous = []; resumed = false
+            job = nil; previous = []; resumed = false; window = nil
             try? FileManager.default.removeItem(at: store.folder.appendingPathComponent(Self.file + ".json"))
         }
     }
     var pending: Bool { lock.withLock { expire(); return job != nil } }
+    /// Enough was done that a plain "continue" can mean it.
+    var underWay: Bool { lock.withLock { expire(); return job?.long == true } }
+    func isHere(_ screen: Screen) -> Bool { lock.withLock { job?.place == Self.place(screen) } }
     var goal: String? { lock.withLock { expire(); return job?.goal } }
     var note: String {
         lock.withLock {
@@ -70,23 +80,33 @@ public final class TaskLedger: @unchecked Sendable {
                 + lines.joined(separator: "; ")
         }
     }
+    /// For the user. `note` is for the planner.
+    var told: String? {
+        lock.withLock {
+            expire()
+            guard let job else { return nil }
+            func count(_ n: Int, _ what: String) -> String { "\(n) \(what)\(n == 1 ? "" : "s")" }
+            return "The unfinished request was: “\(job.goal)” I tried \(count(job.entries.count, "step")) and checked \(count(job.checked, "edit"))."
+        }
+    }
     func begin(_ goal: String, on screen: Screen?, privateWindow: Bool) {
         lock.withLock {
             clear()
             guard let screen else { return }
             let state = privateWindow ? nil : Self.state(screen)
-            job = Job(goal: goal, expires: Date().addingTimeInterval(12 * 3600), bundle: screen.bundle,
-                      title: screen.title, page: screen.currentPage, state: state ?? "",
+            job = Job(goal: goal, expires: Date().addingTimeInterval(12 * 3600), place: Self.place(screen), state: state ?? "",
                       persistent: state != nil && !Reflexes.secretNote(goal))
+            window = screen.key
         }
     }
-    func resume(on screen: Screen?, privateWindow: Bool) -> String? {
+    /// `twins`: another open window has the same app and title. After a restart nothing tells which one it was.
+    func resume(on screen: Screen?, privateWindow: Bool, twins: Bool = false) -> String? {
         lock.withLock {
             expire()
             guard let job, !privateWindow, let screen, let state = Self.state(screen),
-                  job.bundle == screen.bundle, job.title == screen.title,
-                  job.page == screen.currentPage, job.state == state else { return nil }
-            previous = job.entries; resumed = true
+                  window.map({ $0 == screen.key }) ?? !twins,
+                  job.place == Self.place(screen), job.state == state else { return nil }
+            previous = job.entries; resumed = true; window = screen.key
             return job.goal
         }
     }
@@ -94,8 +114,19 @@ public final class TaskLedger: @unchecked Sendable {
     private func entry(_ step: Step, on screen: Screen?) -> Entry? {
         guard !Self.observations.contains(step.act) else { return nil }
         let row = step.act == "type" ? screen?.focused() : screen?.row(step.id)
-        let target = row?.label ?? step.strings("path").joined(separator: "/")
         // Do not store typed values, command bodies, URLs, tool arguments or replies.
+        guard let row else { return Entry(action: step.act, target: step.strings("path").joined(separator: "/")) }
+        // The name of a table row is what stands in its cells.
+        if row.kind == .row || row.nameParts.contains(where: { $0.field != nil }) {
+            return Entry(action: step.act, target: "row " + Self.hash(row.label).prefix(12))
+        }
+        var target = row.label.cut(80)
+        // Setting a second field of the same name is not a repeat. Appending
+        // and pressing are never told apart like this, because a list can move.
+        if step.act == "set", !step.bool("add"), let screen {
+            let same = screen.rows.filter { $0.kind == row.kind && $0.label == row.label }
+            if same.count > 1, let n = same.firstIndex(where: { $0.id == row.id }) { target += " #\(n + 1)" }
+        }
         return Entry(action: step.act, target: target)
     }
     // Inspect actual argument values, not JSON punctuation and numeric IDs:
@@ -135,7 +166,7 @@ public final class TaskLedger: @unchecked Sendable {
             // reservations remain uncertain: a count cannot prove which press
             // produced an effect, nor turn a prior attempt into permission.
             if !privateWindow, let screen, let state = Self.state(screen) {
-                job?.bundle = screen.bundle; job?.title = screen.title; job?.page = screen.currentPage; job?.state = state
+                job?.place = Self.place(screen); job?.state = state; window = screen.key
             } else { job?.persistent = false }
             persist()
         }
