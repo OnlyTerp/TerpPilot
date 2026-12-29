@@ -1245,7 +1245,8 @@ def _readings(evidence):
 
 def _fresh(r, evidence):
     saved = evidence.get('saved_at')
-    return type(saved) in (float, int) and type(r['when']) in (float, int) and r['when'] > saved
+    return (type(saved) in (float, int) and type(r['when']) in (float, int)
+            and (r['when'] > saved or r['when'] == saved and r is evidence.get('saved_read')))
 
 
 def _excerpt(text, quote):

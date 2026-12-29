@@ -683,11 +683,28 @@ class LeadView(desktop.Desktop):
         self.allowed_windows, self.record = allowed, record
 
     @staticmethod
-    def starting_window(reader, apps, rows, previous):
-        # Re-enter through the ordinary note-source constraint, not whichever
-        # reader happened to fail first. Never infer a note from a page title.
-        if apps and (chosen := reader.note_windows(apps, rows, None)) and len(chosen) == 1:
+    def starting_window(reader, apps, rows, previous, goal='', parts=()):
+        if len(apps) != 1:
+            return previous
+        if chosen := reader.note_windows(apps, rows, None):
             return chosen[0]['window_id']
+        # An editor named as the destination may also contain his own work.
+        # Only a unique actual file named by him can disambiguate; never
+        # infer a source from a caption or from the model's target alone.
+        app = apps[0].removesuffix('.exe')
+        if not any(p.mode in ('write', 'table', 'file') and
+                   re.search(r'(?<!\w)' + re.escape(app) + r'(?!\w)', p.where, re.I) for p in parts):
+            return previous
+        named = []
+        for row in rows:
+            if row['app_name'].casefold() != apps[0]:
+                continue
+            path = saves.of_title(row['title'], row['pid'])
+            stem = ntpath.splitext(ntpath.basename(path))[0] if path else ''
+            if len(stem) >= 3 and re.search(r'(?<!\w)' + re.escape(stem) + r'(?!\w)', goal, re.I):
+                named.append(row['window_id'])
+        if len(named) == 1 and reader.note_windows(apps, rows, named[0]):
+            return named[0]
         return previous
 
     def windows(self, age=2):
@@ -722,22 +739,6 @@ class LeadView(desktop.Desktop):
         window = super().at(row, app_type=AppWindow, page_type=WebWindow)
         window.record = self.record
         return window
-
-
-class LeadAcross(across.Across):
-    def beside(self, goal, window, still=False, source=None):
-        # The lead already read the sole named source in its leased window.
-        # The other workers' notes are supplied as data, not another reason
-        # to infer and open neighbouring windows from words in the request.
-        if source and window and source.get('windows') == (
-                (window.app.casefold(), window.at['window_id'], window.at['pid']),):
-            d = self.host.desktop
-            chosen = self.note_windows(across.note_apps(goal), d.windows(age=0), d.front)
-            if (chosen and self.note_ids(chosen) == source['windows'] and d.front == window.at['window_id']
-                    and getattr(window, 'read_at', None)):
-                source['question'] = ''
-            return '', {}
-        return super().beside(goal, window, still, source)
 
 
 class LeadCore(Core):
@@ -1619,7 +1620,7 @@ class Crew:
         where = privacy.scrub(url or window.title or str(hwnd))
         text = privacy.scrub(window.text or '')
         log = mate.readings
-        if log and log[-1]['where'] == where and log[-1]['text'] == text and log[-1]['when'] >= max(mate.saved_at, mate.written_at):
+        if log and log[-1]['where'] == where and log[-1]['text'] == text and log[-1]['when'] > max(mate.saved_at, mate.written_at):
             return
         entry = dict(where=where, text=text, hwnd=hwnd, when=time.time())
         controls = getattr(window, 'rows', {}).values()
@@ -1732,7 +1733,7 @@ class Crew:
                         or saves.stamp(path) != stamp):
                     raise pilot.Stop('The reviewed document changed or the correction is not a local edit.')
                 if step['do'] == 'set':
-                    if preview is not None:
+                    if preview is not None or step.get('add'):
                         raise pilot.Halt()
                     preview = crewmind.check_patch(part, prior, step.get('value'), Advice(mate))
                     core.check()
@@ -1810,7 +1811,8 @@ class Crew:
                     mate.checked = time.monotonic()
                     self.change(mate, 'checking', 'Reading back')
                     save = core.saves.get(view.front)
-                    if save and save.state == 'yes' and save.how != 'closed':
+                    saved_now = save and save.state == 'yes' and save.how != 'closed'
+                    if saved_now:
                         mate.saved_at = job.saved[key] = time.time()
                     after = self.read(core, window)
                     # A refresh alone doesn't prove that this job typed anything.
@@ -1823,6 +1825,11 @@ class Crew:
                     disk = None
                     if key in job.saved:
                         evidence['saved_at'] = job.saved[key]
+                        # Windows can report the same wall-clock tick for both.
+                        # Record the specific read made after this save, never
+                        # an older equal-timestamp entry from the history.
+                        if saved_now and mate.readings[-1]['when'] == mate.saved_at:
+                            evidence['saved_read'] = mate.readings[-1]
                         if (editable or part.gives in ('table', 'file')) and not hasattr(window, 'tap'):
                             path = saves.of_title(window.title, target['pid'])
                             if path and save and save.file == path:
@@ -2101,7 +2108,7 @@ class Crew:
         view = mate.desktop = LeadView(hands, self.s.desktop.eyes, allowed, observe)
         view.quit = core.gone
         core.host = host.Host.for_mate(self.s.host, core, view)
-        core.host.addons['across'] = LeadAcross(core.host)
+        core.host.addons['across'] = across.Across(core.host)
         mate.request = sent.BOOK.branch(job.goal, mate.name, job.request)
         with sent.BOOK.for_mate(mate.request, core, view):
             job.recovery_stage = 'targets'
@@ -2123,7 +2130,8 @@ class Crew:
                     return
             job.recovery_stage = 'start'
             first = job.targets.get(key, (next(iter(live)),))[0]
-            first = view.starting_window(core.host.addons['across'], across.note_apps(job.goal), live.values(), first)
+            first = view.starting_window(core.host.addons['across'], across.note_apps(job.goal), live.values(),
+                                         first, job.goal, job.plan.parts)
             core.window = window = view.beside(live[first])
             core.transfer = job.handoff()
             written = set()
@@ -2162,11 +2170,12 @@ class Crew:
             job.recovery_stage = 'readback'
             self.change(mate, 'checking', 'Reading back')
             job.show()
-            reads = list(mate.readings)
-            if core.window:
+            destinations = written | set(core.saves) | {job.targets[k][0] for k in job.documents}
+            if core.window and core.window.at['window_id'] not in destinations:
                 self.read(core, core.window)
+            reads = list(mate.readings)
             outputs, stamps = {}, {}
-            for hwnd in written | set(core.saves) | {job.targets[k][0] for k in job.documents}:
+            for hwnd in destinations:
                 if hwnd not in live:
                     return
                 core.window = dest = view.beside(live[hwnd])
@@ -2188,7 +2197,8 @@ class Crew:
                             before = job.documents[part.id][3] if part.id in job.documents else ''
                             if crewmind._saved_fault(part, text, dict(inputs=inputs, before=before)):
                                 return
-                elif saved and saved.state != 'yes':
+                elif (saved and saved.state != 'yes' or path and hwnd in written
+                      and re.search(r'\b(?:save|store|export)\b', job.goal, re.I)):
                     return
                 outputs[hwnd] = dict(where=privacy.scrub(dest.title), text=text[:16384])
             answer = result.get('say', '')

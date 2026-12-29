@@ -784,6 +784,26 @@ class Parallel(unittest.TestCase):
             p.rows.append(dict(p.rows[1], window_id=3))
             self.assertEqual(pick(), 1)
 
+    def test_lead_uses_only_a_named_open_output_not_another_note(self):
+        with Practice(2, 'plain', 0).use() as p:
+            view = crew.LeadView(None, None, {1: 101, 2: 102}, None)
+            view.shy = lambda hwnd: hwnd in p.private
+            notebook = crew.across.Across(Box(desktop=view))
+            p.rows[0]['title'] = 'My letter.txt - Notepad'
+            p.rows[1]['title'] = 'Workshop codes.tsv - Notepad'
+            def pick(goal):
+                return view.starting_window(notebook, ('notepad.exe',), p.rows, 3, goal, [p.plan.parts[1]])
+            p.plan.parts[1].where = 'Notepad'
+            goal = 'For workshop codes, put the results in Notepad.'
+            with patch.object(crew.saves, 'of_title', side_effect=lambda title, pid: title.split(' - ')[0]):
+                self.assertEqual(pick(goal), 3)  # read-only tasks cannot infer a note source from titles
+                p.plan.parts[1].mode = 'write'
+                self.assertEqual(pick(goal), 2)
+                self.assertEqual(pick('Put the workshop results in Notepad.'), 3)
+                self.assertEqual(pick('Put my letter and workshop codes in Notepad.'), 3)
+                p.private.add(2)
+                self.assertEqual(pick(goal), 3)
+
     def test_lead_does_not_accept_a_model_only_success_for_missing_output(self):
         with Practice(2, 'plain', 0).use() as p:
             job = crew.Job(p.c, p.goal, p.plan)
@@ -1003,7 +1023,9 @@ class Parallel(unittest.TestCase):
                     return original(part, claim, proof, brain)
                 with patch.object(crew.Core, 'run', work), patch.object(crew.saves, 'of_title', return_value=str(path)), \
                         patch.object(crewmind, 'report', report), patch.object(crewmind, 'judge', check), \
-                        patch.object(crew.Advice, 'ask', return_value=dict(text='{"ok":true}')):
+                        patch.object(crew.Advice, 'ask', return_value=dict(text='{"ok":true}')), \
+                        patch.object(crew, 'time', wraps=time) as clock:
+                    clock.time.return_value = time.time()
                     job = p.c.start(p.goal, p.plan)
                     self.assertTrue(job.done.wait(3))
                     self.assertEqual(attempts, [first, proposal], p.logs)
