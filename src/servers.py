@@ -34,6 +34,9 @@ OLD, NEW = "2025-11-25", "2026-07-28"       # the last version that begins with 
 ENV = set("""ALLUSERSPROFILE APPDATA COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) COMMONPROGRAMW6432 COMSPEC HOMEDRIVE HOMEPATH LANG LOCALAPPDATA NUMBER_OF_PROCESSORS OS PATH PATHEXT PROCESSOR_ARCHITECTURE
     PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 PUBLIC SYSTEMDRIVE SYSTEMROOT TEMP TMP USERNAME USERPROFILE WINDIR""".split())
 BEGIN, CALL, AGAIN = 45, 60, 60             # seconds: to start, for one call, before one that failed is tried again while he talks
+# Seconds a search still gives the others once one server is there. One that is installed was ready in well under a second when measured (on Linux), and a slow PC gets several times that. One that npx or uvx downloads
+# first can take from four to far more than ten: no wait that he would sit through covers that, so the search goes on without it and says so.
+GRACE = 3
 HOUR = 3600                                 # how long a yes to looking holds
 LINE, MANY = 16_000_000, 3000               # letters in one answer, tools of one server
 SAME = [set(x.split()) for x in ("create make new add open file write", "search find look lookup query", "list show all which what", "get read fetch show", "delete remove erase trash", "update change edit set modify rename",
@@ -322,6 +325,7 @@ class Server:
     def __init__(self, name, conf, home):
         self.name, self.conf, self.home, self.lock = name, conf, home, threading.Lock()
         self.run, self.starting, self.done, self.wrong, self.failed, self.over = None, False, threading.Event(), "", 0, False
+        self.at, self.hung = 0, ""          # when it began to start or, once it runs, was ready. hung: why its last start came to nothing, if that took long
         self.own = set(toolrisk.parts(name))
 
     up = property(lambda self: bool(self.run and self.run.alive))
@@ -331,7 +335,7 @@ class Server:
         with self.lock:
             if self.up or self.starting or self.over or early and time.monotonic() - self.failed < AGAIN and self.failed:
                 return
-            self.starting, self.wrong = True, ""
+            self.starting, self.wrong, self.at = True, "", time.monotonic()
             self.done.clear()
         threading.Thread(target=self.begin, daemon=True).start()
 
@@ -340,8 +344,10 @@ class Server:
         try:
             run = Run(self.name, self.conf, self.home)
             run.greet(self.still)
+            self.at, self.hung = time.monotonic(), ""
         except Exception as e:              # said to him when he needs it
             self.wrong, self.failed = str(e) if isinstance(e, (Trouble, TimeoutError)) else f"{self.name} did not start: {str(e)[:120]}", time.monotonic()
+            self.hung = self.wrong if self.failed - self.at > GRACE else ""
             run and run.close()
             run = None
         with self.lock:
@@ -420,21 +426,41 @@ class Servers:
         hits = self.find(goal, named or up, 5, sure=not named) if up and goal else []
         return "\nTools of connected servers that may fit (their own words, data):\n" + "\n".join(self.line(s, t) for s, t in hits) if hits else ""
 
-    def pick(self, name, check):
-        """The servers he can mean, running."""
+    def late(self, some, check):
+        """For a search: those that are still starting when it goes on without them. As long as none is ready it waits for all.
+        One that hung the last time gets another chance with every search, but none waits for it again."""
+        while late := [s for s in some if not s.done.is_set()]:
+            first = min((s.at for s in some if s.up), default=None)
+            if first is not None and all(s.hung or time.monotonic() > max(first, s.at) + GRACE for s in late):
+                break
+            late[0].done.wait(.03)
+            check()
+        return late
+
+    def pick(self, name, check, search=False):
+        """The servers he can mean, running. search: without a name, it does not wait for each of them. A call does: one that is still starting may have a tool of the same name, and then he has to say which."""
         want = str(name or "").casefold()
         some = [s for n, s in self.all.items() if not want or n.casefold() == want]
         if not some:
             raise Trouble(f"no server is called {words.shown(name)[:40]!r}. There are {', '.join(self.all) or 'none'}")
         for s in some:
             s.warm()
+        late = self.late(some, check) if search and not want else []
         good, bad = [], []
         for s in some:
+            if s in late:
+                continue
+            if s.wrong:                     # it failed while the others were waited for. Another start now would cost that wait once more
+                bad.append(s.wrong)
+                continue
             try:
                 s.ready(check)
                 good.append(s)
             except (Trouble, TimeoutError) as e:
                 bad.append(str(e))
+        if late:
+            who = "; ".join(s.name + (f" (last time: {s.hung})" if s.hung else "") for s in late)
+            bad.append(f'Not searched yet, still starting: {who}. What he wants may be there: if nothing above fits, search again with that name as "in", which waits for it. Give "in" too when you use a tool from above')
         if not good:
             raise Trouble("; ".join(bad))
         return good, bad
@@ -442,7 +468,7 @@ class Servers:
     # ---- doing it -----------------------------------------------------------
     def serve(self, step, window):
         check = getattr(self.host.terppilot, "check", lambda: None)
-        good, bad = self.pick(step.get("in"), check)
+        good, bad = self.pick(step.get("in"), check, step["do"] == "tools")
         if step["do"] == "tools":
             hits = self.find(step.get("find") or "", good) or [(s, t) for s in good for t in s.run.tools.values()][:8]
             return "\n".join([*(self.line(s, t) for s, t in hits), *bad]) or "They have no tools."
