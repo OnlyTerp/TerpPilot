@@ -75,6 +75,15 @@ check("half a frame waits, which shows nothing yet: it is not waited for, and he
 way = 10, (30, .02), 5, (30, .02), (0, 0), (6, .2), 40; r, s = (hears(talk(*way), cost, text=lambda sound: "Stop." if len(sound) < 25 * F else "this") for cost in (0, 2))
 check("a stop right on top of the voice of the PC is read by itself, behind or not", [x.what[0] for x in r.heard] == [x.what[0] for x in s.heard] == ["this Stop."], ([x.what for x in r.heard], [x.what for x in s.heard]))
 
+odd, stops = [], 0
+for n in range(60):          # his voice became soft, he paused, and then came something short of its own: the pause itself decides that these are two phrases, so it is read
+    r = np.random.default_rng(n); one = lambda: [(int(r.integers(12, 40)), .1), (int(r.integers(1, 5)), .0001), (int(r.integers(6, 12)), .01), (int(r.integers(4, 9)), .0001), (int(r.integers(1, 4)), float(r.choice([.01, .1]))), (int(r.integers(3, 7)), .0001), (int(r.integers(1, 5)), .01), (int(r.choice([9, 20, 40])), .0001)]
+    sound, approving = talk((10, .0001), *(x for _ in range(r.integers(1, 4)) for x in one()), (60, .0001), seed=n), n % 4 == 0
+    fast, slow = ([(x.kind, x.what[:1]) for x in hears(sound, cost, text=lambda sound: "Stop." if len(sound) < 26 * F else "this " + printed(sound)).told if x.kind in ("heard", "nothing")] for cost in (0, 2)); stops += fast.count(("heard", ("Stop.",)))
+    if fast != slow: odd.append((n, fast, slow))
+approving = False
+check("a stop behind a soft ending: the same phrases as on a fast PC", not odd and stops > 60, (len(odd), odd[:1], stops))
+
 # ---- a PC that keeps up ----
 r = hears(talk(10, 30, 5, 30, 6, 30, 40), .05); pauses = [(10 + 30 + 4) * FRAME, (10 + 65 + 4) * FRAME, (10 + 101 + 4) * FRAME]
 check("a PC that keeps up reads at each pause, an eighth of a second into it", np.allclose([x.at for x in r.reads], pauses), ([x.at for x in r.reads], pauses))

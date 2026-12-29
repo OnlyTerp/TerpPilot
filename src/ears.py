@@ -669,8 +669,9 @@ class Ears:
                 elif quiet == READ:
                     cut, till = len(phrase), at
                 # On a slow PC more sound came in during the last reading. It comes first: if he went on, this reading would be thrown away. What is read stays the same.
-                # Not with "any" language: there each reading may change the language of the next. Nor with ElevenLabs, which reads along by itself
-                if cut and (full or quiet == OVER or len(rest) + len(new) * sound.qsize() < FRAME or self.far or tongue.pick == "any"):       # too long for a short command: nothing, and not just its first half
+                # Not with "any" language: there each reading may change the language of the next. Nor with ElevenLabs, which reads along by itself.
+                # Nor behind a soft ending: that reading may find a stop of its own there, and then the phrase before it goes on its way at once
+                if cut and (full or quiet == OVER or len(rest) + len(new) * sound.qsize() < FRAME or self.far or first_read or tongue.pick == "any"):       # too long for a short command: nothing, and not just its first half
                     phrase, more, cut, asked = phrase[:cut], phrase[cut:], 0, time.perf_counter()
                     calm = quiet - len(more)
                     self.sure = None
