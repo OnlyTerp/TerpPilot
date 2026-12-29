@@ -178,6 +178,15 @@ def rules():
     a.ends()
     again = Mate(t, "blue")
     check("a new one of that name is another one", again.does(lambda: leases.need(4)) is None)
+    hung, go = Mate(t, "green"), threading.Event()
+    late = hung.start(lambda: (go.wait(20), leases.need(5))[1])
+    for x in "blue", "coral", "green":
+        t.free(x)
+    t.free("green")
+    check("one that hangs for ever after stop is no work and no watching any more", t.at_work() == 0 and until(lambda: not t.watcher.is_alive()))
+    go.set()
+    check("and when it wakes up after all, it still may do nothing", said(late(), "stopped"))
+    hung.ends()
     again.ends(), b.ends()
 
     t = table()
@@ -192,7 +201,9 @@ def rules():
     b.ends()
 
     t = table()
+    t.desk.up = 2
     a = Mate(t, "blue")
+    check("what is in front when they begin is his", said(a.does(lambda: leases.need(2)), "the user is working"))
     t.desk.types(5), time.sleep(.25), t.desk.types(5)
     check("the window he types in is his", said(a.does(lambda: leases.need(5)), "the user is working"))
     leases.USING, was = .3, leases.USING
@@ -370,6 +381,7 @@ class World:
     def he(self):
         """Goes from window to window and types, and copies now and then."""
         r = random.Random(self.r.random())
+        until(lambda: self.t.crew)              # what he did before a crew began nobody has noted
         while not self.stop.is_set():
             hwnd = r.randint(1, 12)
             if self.t.who(("window", hwnd)) or self.inside.get(hwnd):          # he would take over there. How a mate gives way is person_working's part
@@ -379,9 +391,10 @@ class World:
                     continue
                 self.desk.types(hwnd)
                 self.t.look()
+                now = time.monotonic()
             if not self.t.who(("window", hwnd)):
                 with self.lock:
-                    self.his[hwnd] = time.monotonic()
+                    self.his[hwnd] = now
             self.nap(r, .02)
 
     def core(self, name, seed):
@@ -427,8 +440,8 @@ class World:
     def pastes(self, name, r, hwnd):
         with self.t.step(hwnd), self.t.take(None, CLIPBOARD, wait=3):
             self.at(name, hwnd)
+            kept = self.board
             try:
-                kept = self.board
                 self.nap(r)
                 self.t.sure(CLIPBOARD)
                 self.board = name
@@ -437,9 +450,9 @@ class World:
                 self.write(name, hwnd, self.board)
                 self.mixed += self.board != name
                 self.nap(r)
-                self.board = kept
                 self.mixed += kept != "his"
             finally:
+                self.board = kept
                 self.left(name, hwnd)
 
     def fronts(self, name, r, hwnd):

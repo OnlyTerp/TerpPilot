@@ -165,7 +165,7 @@ class Hold:
 class Leases:
     def __init__(self, desk=None, clock=time.monotonic):
         self._desk, self.clock = desk, clock
-        self.crew, self.members, self.held, self.queue = 0, {}, {}, []          # crew: how many mates are at work. Every gate looks at this first
+        self.crew, self.members, self.held, self.queue, self.watcher = 0, {}, {}, [], None         # crew: how many threads of mates there are. Every gate looks at this first
         self.news, self.eyes = threading.Condition(threading.Lock()), threading.Lock()
         self.fronted, self.hands, self.turns = {}, {}, 0        # window -> when he last had it in front; when he last worked in it; how often somebody else had the front
         self.seen, self.up, self.went = None, None, True        # the last look: (turns, tick, cursor); what was in front then; and did he go there, or did it just come up
@@ -187,14 +187,15 @@ class Leases:
         with self.news:
             if (old := self.members.get(id)) and not old.gone():
                 raise Taken(f"{old.name} is at work already")
+            first = not self.at_work()
             self.members[id], self.crew = m, self.crew + 1
-            first = self.crew == 1
         if first:
             self.fronted.clear()
             self.hands.clear()
             self.seen, self.up, self.touched = None, None, self.clock() - self.desk.idle()
             self.look()
-            threading.Thread(target=self._watch, daemon=True, name="whose-window").start()
+            self.watcher = threading.Thread(target=self._watch, daemon=True, name="whose-window")
+            self.watcher.start()
         before, t.crew = t.__dict__.get("crew"), m
         try:
             yield m
@@ -205,10 +206,11 @@ class Leases:
                 self.crew -= 1
                 if self.members.get(id) is m:
                     del self.members[id]
-                last = not self.crew
                 self.news.notify_all()
-            if last and (front := sys.modules.get("front")):
-                front.close()                   # its helper ends with the crew
+
+    def at_work(self):
+        """How many mates are not over. One that was stopped in the middle of a call that never comes back is none, but it counts in `crew` until its thread ends: the gates have to stay for it."""
+        return sum(not m.gone() for m in list(self.members.values()))
 
     def member(self, owner):
         return me() if owner is None else owner if isinstance(owner, Member) else self.members.get(owner) or self._no(f"nobody called {owner!r} is at work")
@@ -232,6 +234,8 @@ class Leases:
             for thing in [x for x, e in self.held.items() if e.member is m and not e.busy and not e.count]:
                 del self.held[thing]
             self.news.notify_all()
+        if not self.at_work() and (front := sys.modules.get("front")):
+            front.close()                       # its helper ends with the crew
 
     def who(self, thing):
         """The name of whoever has it, or None."""
@@ -245,7 +249,7 @@ class Leases:
 
     # ---- his windows
     def _watch(self):
-        while self.crew:
+        while self.watcher is threading.current_thread() and self.at_work():
             self.look()
             time.sleep(LOOK)
 
@@ -255,6 +259,9 @@ class Leases:
         with self.eyes:
             tick, at, front, now, pressed = d.tick(), d.cursor(), d.front(), self.clock(), d.pressed()
             was, self.seen = self.seen, (self.turns, tick, at)
+            if not was and front:               # the crew is just beginning: what is in front is his
+                self.up, self.went = d.root(front), True
+                self.fronted[self.up] = now
             if self.away or not was or was[0] != self.turns:
                 return
             if tick != was[1]:
