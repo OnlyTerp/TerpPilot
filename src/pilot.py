@@ -2385,9 +2385,8 @@ class TerpPilot:
         watcher = getattr(self, "activity", None)
         if watcher is None and isinstance(window, Fresh):
             hooks = getattr(self, "input_hooks", None)
-            if hooks is None:
-                raise small.Which("I couldn't watch for your typing, so I left the window alone.")
-            watcher = self.activity = hooks.enter_context(activity.Watch())
+            if hooks is not None:                # outside a request there is no hook to enter; a request always has one
+                watcher = self.activity = hooks.enter_context(activity.Watch())
         if watcher is None:
             return
         if not watcher.ready:
