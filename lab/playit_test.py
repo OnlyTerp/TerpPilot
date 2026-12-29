@@ -5,7 +5,7 @@
 The brain here is one that refuses everything: whatever is played or pressed was played or pressed by code."""
 import contextlib, io, sys, time
 import injection_test as I
-import deck, onhand, pilot, playit, reflex, tongue, undo
+import deck, pilot, playit, reflex, tongue, undo
 from types import SimpleNamespace as Fake
 good = []
 
@@ -20,6 +20,7 @@ press play on that|play the one you said|play the one you just found|yeah, put t
 NTH = {"Play the first one.": 0, "play the second one": 1, "play the third video please": 2, "play number two": 1, "Play the fucking second one": 1, "watch the 2nd one": 1, "play that first video": 0, "put on the first song": 0, "play the top one": 0, "play video three": 2, "yeah play the first result": 0}
 NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira vale", "Play Paper Lanterns.": "paper lanterns", "put on Paper Lanterns by Mira Vale": "paper lanterns by mira vale", "Put on some Mira Vale": "mira vale", "play that Mira Vale song": "mira vale", "play a good Mira Vale song": "mira vale song",
          "find me a fire-ass Mira Vale song and play it": "mira vale song", "search for paper lanterns and play the first one": "paper lanterns", "play the video about tide pools": "tide pools", "play me something good by Mira Vale": "mira vale", "Play Damn by Mira Vale": "damn by mira vale", "play the video called Me and the sea": "me and the sea"}
+TITLES = ("Play Not Like Us", "Never Gonna Give You Up", "Don't Stop Me Now", "Blinding Lights by The Weeknd", "Blinding Lights", "Back in Black", "Around the World by Daft Punk", "When I Come Around", "My Way by Frank Sinatra", "Hold On", "The Sound of Silence", "Stop by the Spice Girls", "Before I Forget by Slipknot")         # real songs, whose names have words in them that mean something else elsewhere
 NONE = """don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
 
 
@@ -27,6 +28,8 @@ def words_alone():
     for t in IT: check(f"it: {t!r}", (playit.meant(t) or {}).get("it"), playit.meant(t))
     for t, n in NTH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
     for t, n in NAMES.items(): check(f"{t!r}", (playit.meant(t) or {}).get("name") == n, playit.meant(t))
+    for t in TITLES: t = "Play " + t.removeprefix("Play "); got = playit.meant(t) or {}; check(f"a title: {t!r}", got.get("name") == " ".join(I.words.clean(t))[5:].removeprefix("the ") or got.get("name") == " ".join(I.words.clean(t))[5:], got); check(f"to be searched for: {t!r}", not got.get("seen"), got)
+    for t in ("play my playlist", "play the recording from yesterday", "play some jazz when I say go", "play some jazz in ten minutes", "play around with the colors", "play dead", "play that again", "put on the kettle", "put my coat on", "turn on the lights", "put it on my calendar", "play Mira Vale tomorrow", "play a game", "play the piano"): got = playit.meant(t); check(f"only if it is there: {t!r}", not got or got.get("seen") or got.get("weak"), got)
     for t in NONE: got = playit.meant(t); check(f"left alone: {t!r}", not got or got.get("seen"), got)
     for t, on in {"play Paper Lanterns on YouTube": "youtube", "play it on Spotify": "spotify", "play on SoundCloud Paper Lanterns": "soundcloud", "play Paper Lanterns on YouTube Music": "youtube music", "play Paper Lanterns on yt": "youtube"}.items():
         check(f"{t!r}", (playit.meant(t) or {}).get("on") == on, playit.meant(t))

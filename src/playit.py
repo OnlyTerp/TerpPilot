@@ -11,7 +11,6 @@ from urllib.parse import parse_qsl, quote, urlsplit
 
 import deck
 import page as pages
-import pc
 import reflex
 import tongue
 import tunes
@@ -25,11 +24,11 @@ from pilot import Halt, No, Stop, Unsure
 MASKED = [(re.compile(p, re.I), w) for p, w in ((r"\bs(?:h?\*+t?|h\*+)(?!\w)", "shit"), (r"\bf\*+(?:k|c?king|ing|in'?)?(?!\w)", "fucking"), (r"\bb\*+h?(?!\w)", "bitch"))]         # as the voice services write them
 FRONT = re.compile(r"^(?:(?:yeah|yea|yes|yep|yup|ya|sure|okay|ok|k|bet|alright|all right|cool|nice|great|perfect|dope|sick|word|fine|no|nah|well|so|and|then|now|just|please|also|oh|ooh|uh|um|uhm|hmm|hey|yo|hell yeah|fuck yeah|hell yes|fuck it|screw it|man|bro|bruh|dude|"
                    r"terp ?pilot|terp|can you|could you|would you|will you|can we|could we|i want you to|i need you to|i want to|i wanna|let's|lets|go ahead and|go on and|go on|do me a favor and|for me|actually|maybe|like|sounds good|that works|that one's good|good one|for the love of god) )+")
-BACK = re.compile(r"(?: (?:please|thanks|thank you|now|right now|already|then|man|bro|bruh|dude|buddy|mate|my guy|yo|for me|for us|real quick|quickly|terp ?pilot|terp|will you|would you|can you|okay|ok|yeah|instead|there|right there|over there|up there|down there|on (?:the|this|that) (?:page|screen|list|site|website|tab)|from the list|in the list|"
-                  r"on there|on here|up|lol|haha))+$")
+BACK = re.compile(r"(?: (?:please|thanks|thank you|right now|already|then|man|bro|bruh|dude|buddy|mate|my guy|yo|for me|for us|real quick|quickly|terp ?pilot|terp|will you|would you|can you|okay|ok|yeah|instead|there|right there|over there|up there|down there|on (?:the|this|that) (?:page|screen|list|site|website|tab)|from the list|in the list|"
+                  r"on there|on here|lol|haha))+$")
 SWEARS = re.compile(r"\b(?:(?:mother ?)?fuck(?:ing|in|in')|fucken|god ?damn(?:ed)?|goddam|damned|damn|freaking|freakin|frickin|friggin|fricking|bloody|(?<=\w )ass)\b (?=(?!by\b)\w)")
 CURSE = r"(?:shit|crap|bitch|mother ?fucker|fucker|sucker|joint|banger|jawn|mf|bad boy|bastard|thing|stuff)"
-KIND = r"(?:one|ones|song|track|tune|music video|video|vid|clip|music|record|cut|jam|episode|movie|film|show|stream|live ?stream|trailer|result|mix|recording|performance)"
+KIND = r"(?:one|ones|song|track|tune|music video|video|vid|clip|music|record|cut|jam|episode|movie|film|show|stream|live ?stream|trailer|result|mix|performance)"
 PLAY = r"(?:play|put on|throw on|watch|bump|blast|spin|listen to|(?:hit|press|click|smash|tap|push) play(?: on)?|hear|see|start playing|begin playing)"
 WEAK = r"(?:start(?: up)?|run|turn on|fire up|go with|do|open|show me)"          # as much about other things: they count where something to play is all there is
 SAID = r"(?: (?:that |which )?(?:you|u) (?:(?:just|already) )?(?:said|found|mentioned|suggested|picked|named|recommended|showed me|pulled up|told me(?: about)?|were talking about|like|have there))?"
@@ -37,16 +36,17 @@ IT = re.compile(rf"(?:it|this|that|dat|these|those|them|that there|(?:(?:the|thi
 PLACE = {**reflex.FIRSTS, "top": 0, "4th": 3, "5th": 4, "sixth": 5, "seventh": 6, "eighth": 7}
 PLACED = re.compile(rf"(?:the |that |this )?(?:very )?(?P<n>{'|'.join(sorted(PLACE, key=len, reverse=True))})(?: (?P<of>shorts?|{KIND}|{CURSE}))?|(?:the )?(?:{KIND} )?(?:number|no) (?P<figure>\d|one|two|three|four|five|six|seven|eight)|(?:the )?{KIND} (?P<behind>one|two|three|four|five)")
 NEXT = re.compile(r"(?:the )?(?:next|following|other) one|the one (?:after(?: (?:that|this|it))?|below(?: (?:that|this|it))?|under (?:that|this|it))|another one")
-NAMED = re.compile(rf"(?:the|that|this) one (?:by|from|with|about|of|called|named|where it says|that says) (?P<a>.+)|(?:the|that|this) (?P<b>.+?) (?:{KIND}|{CURSE})(?: (?:from|by) (?P<by>.+))?|(?:the )?(?:{KIND}) (?:called|named|by|from|about|with) (?P<c>.+)")
+NAMED = re.compile(rf"(?:the|that|this) one (?:by|from|with|about|of|called|named|where it says|that says) (?P<a>.+)|(?:the|that|this) (?P<b>.+?) (?:{KIND}|{CURSE})(?: (?:from|by) (?P<by>.+))?|(?:the )?(?:official )?(?:{KIND}) (?:called|named|by|from|about|with|of|for) (?P<c>.+)")
 AT = r" (?:on|in|from|over on|using|with|en|auf|sur|em|no|su) (?:the |my )?(?P<on>youtube music|yt music|you ?tube|yt|spotify|twitch|sound ?cloud|vimeo)(?: app| com)?"
 SITE = {"yt": "youtube", "you tube": "youtube", "yt music": "youtube music", "sound cloud": "soundcloud"}
 SOME = re.compile(r"^(?:(?:me|us) (?=(?:some|something|a|an|any|another)\b))?(?:(?:some|something|a|an|any|another|a little|a bit of) )?(?:(?:really |very |super )?(?:good|nice|fire|dope|sick|cool|great|hard|random|decent|solid|banging|catchy|lit|badass|hot)(?: ass)? )*(?=\w)")
 SONG_BY = re.compile(rf"^(?:{KIND}|songs|tracks|tunes|videos|clips|something|anything|stuff) (?:by|from|of) ")
 HUNT = re.compile(rf"(?:find|search(?: up)?(?: for)?|look(?: up| for)|look for|pull up|get|bring up|show)(?: me| us)? (?P<what>.+?)(?:,)? (?:and|then|and then) (?:then |just )?(?:{PLAY}|{WEAK}) (?:it|that|this|one|one of them|(?:the )?first(?: (?:one|{KIND}))?|the best one|the top one|that {CURSE})")
 # What makes it something else than a thing to play: his own files and lists, a game, a time, a condition, a no. It still counts if a thing with that very name is in front of him.
-NOT = re.compile(r"\b(?:my|your|our|his|her|their|with me|against|role|dumb|dead|along|around|back|again|louder|quieter|softly|shuffle|repeat|loop|speed|pause|resume|files?|folders?|downloads?|desktop|usb|slides?|slideshow|presentation|voice ?mails?|messages?|recordings?|"
-                 r"latest|newest|last|when|while|until|till|after|before|if|because|every|tonight|tomorrow|minutes?|seconds?|hours?|timer|alarm|not|don't|dont|never|stop|or|full ?screen|half|volume|tv|kitchen|speakers?|headphones|lights?|kettle|coffee|shoes|weight|calendar|hold|list|"
-                 r"sound|sounds|chess|by ear|the (?:games?|playlist|podcast|audiobook|radio))\b")
+NOT = re.compile(r"\b(?:with me|against|role|louder|quieter|softly|shuffle|speed|files?|folders?|downloads?|usb|slides?|slideshow|presentation|voice ?mails?|messages?|recordings?|latest|newest|chess|by ear|tv|kitchen|speakers?|headphones|full ?screen|on (?:repeat|loop)|"
+                 r"(?:my|your|our|his|her|their) (?:\w+ )?(?:playlists?|music|songs?|videos?|clips?|last|mix(?:es)?|library|favou?rites?|likes?|liked|queue|podcasts?|shows?|games?)|(?<=\w )(?:when|while|if|until|till|before|after|because|so) (?:i|i'm|i've|you|he|she|we|they|it|the)|in (?:a|an|one|two|three|five|ten|\d+) (?:\w+ )?(?:seconds?|minutes?|hours?)|"
+                 r"every (?:day|night|morning|evening|hour|time)|the (?:games?|playlist|podcast|audiobook|radio|last|piano|guitar|drums|lottery))\b|\b(?:back|along|again|dead|dumb|tonight|tomorrow|last|playlist|outside)$|^(?:around with|it|that|this|them) ")
+HOUSE = re.compile(r"\b(?:lights?|kettle|coffee|tea|shoes|shirt|coat|jacket|hat|glasses|makeup|weight|calendar|hold|list|table|heating|heater|fan|oven|half|volume|sound|alarm|timer|notifications?|dark mode|night mode|wi ?fi|bluetooth|camera|microphone|mic|captions|subtitles|computer|pc|not|don't)\b")          # what else is put on or turned on
 STOPPED = re.compile(r"\b(?:don't|dont|do not|never|not|stop|no wait|wait no|never ?mind|cancel|if|when|until|tomorrow|later|tonight)\b")
 
 # ---- what can be played -----------------------------------------------------------
@@ -69,7 +69,8 @@ ASKED_AS = ("search_query", "q", "term", "query", "p")           # how the sites
 LASTS = re.compile(r"(?i)(?:,? ?\b\d+ (?:hours?|minutes?|seconds?))+$")
 OTHER = re.compile(r"(?i)\b(?:cover|karaoke|reaction|reacts?|reacting|remix|slowed|sped up|reverb|nightcore|8d|instrumental|type beat|tutorial|lesson|how to|loop(?:ed)?|\d+ hours?|extended|mashup|parody|full album|playlist|compilation|bass boosted|clean version|trailer|teaser|interview|snippet)\b")
 KEEPS_OUT = re.compile(r"(?i)confirm you.re not a (?:bot|robot)|sign in to confirm|video (?:is )?(?:unavailable|private|not available)|isn.t available|age.restricted|not available in your (?:country|region)|(?:log|sign) (?:in|up)(?: for free)? to (?:listen|play|watch)|start listening with a free")
-SMALL = set("a an the by of and or to in on for from with my me some it is this that official video audio music song songs track feat ft featuring one hd hq 4k lyrics lyric".split())
+OPEN = {"the", "a", "an", "of", "by", "and", "with", "from", "my", "some", "um", "uh"}          # more of the name is coming
+SMALL = set("a an the by of and or to in on for from with my me some it is this that official video audio music song songs track feat ft featuring one hd hq 4k lyrics lyric now".split())
 BUTTON = r"(?i)play(?: video| \(k\))?|abspielen|lire|reproducir|reproduzir|riproduci"
 RECENT = 600                                # seconds in which what was named last is still what "it" is
 
@@ -108,6 +109,8 @@ def meant(text):
     if not what:
         return dict(it=True) if how.endswith("play") and how != "play" else None        # "play" alone goes on with what is there, see reflex.py
     got = wanted(what)
+    if got and "name" in got and not how.startswith(("play", "watch", "listen", "start playing")) and HOUSE.search(got["name"]) and " by " not in got["name"]:
+        got = dict(got, seen=True)
     if weak and got and "name" in got:
         got = dict(got, seen=True) if how not in ("see", "hear") else None      # "open the Yeat one", "start Turban": only if it is there
     return dict(got, weak=True) if weak and got else got
@@ -120,6 +123,7 @@ def wanted(what, hunt=False):
     what = BACK.sub("", what)
     more = dict(on=on) if on else {}
     if not hunt:
+        what = what.removesuffix(" now") if IT.fullmatch(what.removesuffix(" now")) or PLACED.fullmatch(what.removesuffix(" now")) else what
         if IT.fullmatch(what):
             return dict(it=True, **more)
         if re.fullmatch(r"(?:the|that|this) short", what):
@@ -135,10 +139,11 @@ def wanted(what, hunt=False):
     name, some = name[some.end():], bool(some and some[0].strip())
     name = SONG_BY.sub("", name)
     name = name[3:] if some and name.startswith("by ") else name             # "something good by Drake"
-    if not name or not core(name) or name.split()[-1] in reflex.UNFINISHED or STOPPED.search(name):
+    if not name or not core(name) or name.split()[-1] in OPEN:
         return None
-    seen = bool(NOT.search(name) or reflex.JOINED.search(name) or tunes.GAME.search(name) or tunes.CARDS.fullmatch(what) or tunes.LATER.search(name) or tunes.BACK.search(name))
-    return dict(name=name, **more, **(dict(some=True) if some else {}), **(dict(seen=True) if seen else {}), **(dict(shown=True) if m else {}), **(dict(ends=True) if m and m["b"] and not m["by"] else {}))
+    title, by, maker = name.rpartition(" by ")
+    seen = bool(NOT.search(maker if by else name) or tunes.GAME.search(name) or tunes.CARDS.fullmatch(what) or tunes.LATER.search(name) or tunes.BACK.search(name))
+    return dict(name=name, **more, **(dict(some=True) if some else {}), **(dict(seen=True) if seen else {}), **(dict(shown=True) if m else {}), **(dict(hunt=True) if hunt else {}), **(dict(ends=True) if m and m["b"] and not m["by"] else {}))
 
 
 # ---- which one -------------------------------------------------------------------
@@ -189,6 +194,10 @@ def told_by(label):
     return m and (m["title"].strip(), " ".join((m.groupdict().get("by") or "").split()), seconds(m[0]))
 
 
+LISTS = re.compile(r"[?&]list=(?:PL|OLAK|UU|LL|FL)")
+MIXED = re.compile(r"(?:My )?Mix\s*[-\u2013\u2014]\s")
+
+
 def things(rows, url):
     """What can be played there, in its order: no advert, no channel, and not the one that is open already."""
     here, advert, found, last, bare_link = key_of(url), reflex.paid(rows), {}, None, None
@@ -219,6 +228,9 @@ def things(rows, url):
             m = tunes.PLAYS.fullmatch(label)
             title = bare(m and (m["a"] or m["b"]) or label)
             if len(title) < 2 or re.fullmatch(r"(?i)[\d:.,\s]+|[\d.,]+[KMB]? views|video card|watch(?: now| video)?|thumbnail", label):           # its picture with the length on it
+                continue
+            if "youtube.com/results" in (url or "") and (LISTS.search(link) or MIXED.match(label)):
+                last = None                     # a whole list, or a mix, is not one of the videos
                 continue
             old = found.get(key)
             if not old or len(label) > len(old.row["label"]):
@@ -407,7 +419,7 @@ class Playit:
                     return self.loop(page, step["loop"] is not False)
                 if step.get("fetch"):
                     return self.fetch(page)
-                here = not on or HOSTS.get(on, "") == (urlsplit(page.url).hostname or "").removeprefix("www.")
+                here = not step.get("hunt") and (not on or HOSTS.get(on, "") == (urlsplit(page.url).hostname or "").removeprefix("www."))
                 if here and (hit := self.which(step, name, page, choice)):
                     if isinstance(hit, str):
                         self.outcome = hit
@@ -463,7 +475,7 @@ class Playit:
             return other or self.media_key("play", page)
         if hit := next((x for s in spoken for x in [told(full, s)] if x), None):
             return hit
-        if spoken and (by := self.named()) and full and not self.searched(by, page) and quoted(spoken[0])[0]:
+        if spoken and full and (names := quoted(spoken[0])[0]) and not any(self.searched(x, page) for x in names):
             return None                         # it named something, and that is not here: it is looked for
         if full:
             return full[0]

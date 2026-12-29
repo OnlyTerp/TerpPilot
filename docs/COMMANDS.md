@@ -306,6 +306,7 @@ More: [Windows, files and clips](PC.md).
 - "Take a screenshot of this window."
 - "Make these small enough to send." "Make a PDF out of these pictures." For the pictures you marked. The originals stay.
 - "Switch the sound to my headphones."
+- "Play that." "Play the second one." "Play the one by Daft Punk." What is on the page in front plays at once. "It" is what TerpPilot has just named, or else the first real result. A name that is not on the page is searched for, on the site you are on or on YouTube. "Loop this" and "stop looping" work on YouTube too.
 - "Play some jazz." "Play Taylor Swift on Spotify." It starts behind the window you work in. "Something else" goes to the next one.
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
