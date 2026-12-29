@@ -1137,8 +1137,14 @@ object Gate {
         val text = fieldName(goal).trimEnd('.', '!')
         val name = noChange.matchEntire(text)?.groupValues?.get(1)
             ?: numberEdit.matchEntire(text)?.groups?.get(3)?.value ?: return false
-        if (step.act == "phone" && step.string("act") == "volume")
-            return name in wholeVolume
+        if (step.act == "phone") {
+            val control = name.removePrefix("my ")
+            return when (step.string("act")) {
+                "volume", "louder", "quieter", "mute", "unmute" -> control in wholeVolume || control == "audio volume"
+                "brightness", "brighter", "darker" -> control in setOf("brightness", "screen brightness", "display brightness")
+                else -> false
+            }
+        }
         val r = when (step.act) {
             "set" -> s.row(step.id)
             "type" -> s.focused()
