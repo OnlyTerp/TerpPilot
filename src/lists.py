@@ -426,6 +426,8 @@ class Lists:
             return None                         # "bring a coat and remind me at ten" may need a reminder as well
         if m["to"] and ":" not in m["gap"] and not DOER.match(what):
             return None                         # "write a note to Ada": that is for her
+        if ":" not in m["gap"] and re.match(r"(?i)(?:called|named|titled)\b", what) and "obsidian" in (getattr(self.host, "addons", None) or {}):
+            return None                         # "make a note called Garden Plan": a note of its own in his vault
         if (m["verb"] or "").casefold() == "make" and re.match(r"(?i)(?:my|our|i|i'm|i've|we)\b", what):
             return None                         # a fact about him: memory.py keeps those
         return dict(act="add", list=NOTES, items=[cap(POLITE.sub("", what))], more=True)        # what he dictates has no clear end
