@@ -3109,6 +3109,13 @@ class Session:
     def pause_doubt(self, text, began, ended=None):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
         doubtful, action = words.stop_doubt(text), ""
+        if doubtful and self.active:
+            task = getattr(self.terppilot, "live_task", None)
+            if task and task.epoch == self.epoch and not task.switched:
+                line = " ".join(words.clean(text))
+                active = " ".join(words.clean(self.active))
+                if task.directions(line.removeprefix(active + " ")):
+                    doubtful = False           # a complete live constraint belongs to steering, not a stop question
         if not getattr(self, "_stop_doubt", None) and (not doubtful or self.pending and words.says_no(text)):
             return False                      # a certain refusal belongs to the existing approval
         if (self.mode in ("dictate", "hold") or self.far() or self.quoting(began)

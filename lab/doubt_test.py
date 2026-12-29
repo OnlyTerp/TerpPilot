@@ -34,6 +34,33 @@ class Doubt(unittest.TestCase):
                     self.say(s, "sim" if lang == "pt" else "yes", 1)
                     self.assertTrue(s.terppilot.halted)
 
+    def test_pace_and_constraint_routes_remain_live_task_additions(self):
+        from rules import pace_and_a_constraint_in_one_breath
+        self.assertTrue(pace_and_a_constraint_in_one_breath())
+
+    def test_live_constraint_does_not_answer_or_release_an_existing_doubt(self):
+        from app import LiveTask
+        s = session("play this game")
+        s.terppilot.live_task = LiveTask(s.epoch)
+        self.say(s, "not that one")
+        owner = s._stop_doubt["owner"]
+        self.say(s, "No engine help and go faster", 1)
+        self.assertFalse(s.terppilot.halted)
+        self.assertFalse(s.terppilot.clear.is_set())
+        self.assertIs(s._stop_doubt["owner"], owner)
+        self.assertEqual(s.told.count("Stop it?"), 1)
+        s.stop()
+
+    def test_live_constraint_prefix_does_not_hide_a_new_operation(self):
+        from app import LiveTask
+        s = session("play this game")
+        s.terppilot.live_task = LiveTask(s.epoch)
+        self.say(s, "No engine help and publish the report")
+        self.assertFalse(s.terppilot.clear.is_set())
+        self.assertEqual(s.told[-1], "Stop it?")
+        self.assertTrue(s.jobs.empty())
+        s.stop()
+
     def test_resume_keeps_position_and_another_owner(self):
         s = session("edit the document")
         s.terppilot.hold("other", "unrelated", timeout=10)
