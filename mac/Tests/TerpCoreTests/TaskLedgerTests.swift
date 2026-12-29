@@ -75,6 +75,20 @@ import Testing
         #expect(!TaskLedger(store: store).pending)
     }
 
+    // Adapted from outsourc-e's long-job regression in PR #86.
+    @Test func checkedRowsEarnEnoughTurnsToFinishTheWholeRequest() async {
+        let store = temporary(); defer { try? FileManager.default.removeItem(at: store.folder) }
+        let s = Fake((1...16).map { Row(id: $0, kind: .field, label: "Row \($0)") })
+        let request = "Fill all sixteen rows with Ada, one at a time. Do not submit it."
+        let (p, brain) = pilot(Desk(s), (1...16).map(fill) + [#"{"do":"done","expect":[{"id":16,"value":"Ada"}]}"#])
+        p.taskLedger = TaskLedger(store: store)
+        let result = await p.run(request, direct: true)
+        #expect(result?.status == .done)
+        #expect(brain.asked.count == 17 && brain.asked.last?.contains(request) == true)
+        #expect(s.did == (1...16).map { "set Row \($0)=Ada" })
+        #expect(!TaskLedger(store: store).pending)
+    }
+
     @Test func sensitiveNestedArgumentsRemoveRecoveryBeforeDispatch() {
         let store = temporary(); defer { try? FileManager.default.removeItem(at: store.folder) }
         let s = form(), ledger = TaskLedger(store: store)
