@@ -105,6 +105,10 @@ READ_TASK = re.compile(r'(?:research|review|audit|analy[sz]e|investigate|compare
 
 # Short requests can be huge. Reject only clear single-context operations,
 # not every occurrence of "then" (gather in parallel, then write) or "send".
+# A tab between columns is a character, not a shared browser context.
+TAB_SEPARATOR = re.compile(
+    r'\b(?:one|single) tab(?= (?:character|delimiter|separator|as (?:the |a )?(?:delimiter|separator)|'
+    r'between (?:the )?(?:two )?(?:fields|columns|values|cells)))\b')
 SINGLE = re.compile(
     r'\b(?:alone|solo|by myself|don.t split|do not split|one at a time|one by one|sequential\w*|'
     r'one after another|in sequence|the last one|consecutive|previous\w*|depend\w*|of them|'
@@ -141,7 +145,7 @@ def candidate(goal):
     if not isinstance(goal, str) or not 6 <= len(goal) <= 4096:
         return False
     text = _plain(goal).strip()
-    if SMALL.match(text) or SINGLE.search(text):
+    if SMALL.match(text) or SINGLE.search(TAB_SEPARATOR.sub('separator', text)):
         return False
     if re.search(r'\b(?:compare|add|subtract) \d+ (?:and|[+-]) \d+\b', text):
         return False
