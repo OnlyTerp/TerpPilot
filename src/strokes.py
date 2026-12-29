@@ -2387,7 +2387,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if a.shape != b.shape:
             return 1e9
         differs = (np.abs(a[y0:y1, x0:x1].astype(np.int16) - b[y0:y1, x0:x1]).max(2) > least) & page.free()
-        if but is not None:
+        if but is not None and but.size:          # Pillow ends the whole program for a picture without a side
             differs[:but.shape[0], :but.shape[1]] &= np.asarray(Image.fromarray(but).filter(ImageFilter.MaxFilter(9))) == 0
         return np.count_nonzero(differs)
 

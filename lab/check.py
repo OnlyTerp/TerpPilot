@@ -227,6 +227,7 @@ TESTS.append("gallery_test.py")
 TESTS.append("whendeep_test.py")
 TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
+TESTS.append("onepiece_test.py"); ELSEWHERE["onepiece"] = "Chrome and a hidden desktop"
 TESTS.append("webparts_test.py"); STRICT.add("webparts")          # who of them gets which sentence
 TESTS.append("saves_test.py")
 TESTS.append("refused_test.py")          # the file is busy, read-only or taken, the disk is full, he may not write there
