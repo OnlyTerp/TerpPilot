@@ -97,6 +97,7 @@ def words_of(step, row):
 class Job:
     def __init__(self, goal):
         self.goal, self.salt = goal, secrets.token_hex(8)
+        self.created = course.time.time()
         self.did, self.more = [], 0             # dict(what, n, ok, and for a box its name and a mark of what went in); how many older ones were left out
         self.sent, self.draft, self.no = [], [], []         # presses that are not to be made twice, with marks of what was filled in for them; what was filled in since the last of them; what he said no to
         self.where, self.back, self.old = {}, False, 0      # the window it was in; did it stop before; how many of sent are from then
@@ -239,6 +240,7 @@ class Job:
         steps = [short(e["what"], 160) or "a step" for e in self.did]
         r = course.new("", [*steps, "the rest of it"])
         r["state"] = ["done" if e["ok"] else "" for e in self.did] + [""]
+        r.update(id=self.salt, created=self.created)
         r.update(at=r["state"].index(""), how=how, why=short(privacy.scrub(str(why or "")), 160), led=True, goal=self.goal, salt=self.salt, did=[dict(e, ok=bool(e["ok"])) for e in self.did], more=self.more,
                  sent=[dict(x, sure=bool(x["sure"])) for x in self.sent], draft=self.draft, no=self.no, where={k: privacy.scrub(v) for k, v in self.where.items()}, asks=asks, long=bool(self.long))
         if self.private:
@@ -256,6 +258,7 @@ class Job:
             sent_ = [dict(at=str(x["at"]), had=[[str(a), str(b)] for a, b in x["had"]], sure=x["sure"] is True) for x in run["sent"]]
             job.did, job.sent, job.draft, job.no = did, sent_, [[str(a), str(b)] for a, b in run["draft"]], [str(x) for x in run["no"]]
             job.salt, job.more, job.where = str(run["salt"]), int(run["more"]), {str(k): str(v) for k, v in run["where"].items()}
+            job.created = course.look(run)["created"]
             job.private, job.kept, job.back, job.old = job.private or bool(run.get("private")), run["long"] is True, True, len(sent_)
             return job if isinstance(run["goal"], str) and run["goal"].strip() else None
         except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
@@ -282,7 +285,7 @@ class Ledger:
     def kept(self):
         """The long job that can be gone on with. A routine may stand in front of it, see runs.py."""
         h = self.habits()
-        return next((x for x in ((h.state.get("course"), h.aside) if h else (self.last,)) if x and x.get("led")), None)
+        return next((x for x in (h.all_runs() if h else (self.last,)) if x and x.get("led")), None)
 
     def meant(self, said, talk=()):
         """The run that he wants to go on with, or None. Costs an ordinary request nothing.
@@ -439,5 +442,7 @@ class Ledger:
         self.job, self.said = None, ""
         if self.last and self.last.get("when", 0) >= since:
             self.last = None
-        if not since and (h := self.habits()):
-            h.aside = {}
+        if h := self.habits():
+            h.leading = False
+            if not since:
+                h.waiting = []

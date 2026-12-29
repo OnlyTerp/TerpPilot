@@ -24,6 +24,7 @@ import time
 import urllib.parse
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
+import activity
 import alike
 import begun
 import brain as brains
@@ -2375,11 +2376,53 @@ class TerpPilot:
             raise Stop('menu needs "path": the names to choose, from the menu bar on')
         return dict(step, path=path)
 
+    def person_working(self, window):
+        """Give physical input priority. Re-read after quiet and discard the pending action, not his edit."""
+        watcher = getattr(self, "activity", None)
+        if watcher is None:
+            return
+        if not watcher.ready:
+            raise small.Which(getattr(watcher, "error", "") or "I couldn't watch for your typing, so I left the window alone.")
+        hwnd = window.at["window_id"]
+        mark = watcher.mark(hwnd)
+        current = {(r.get("role"), r.get("label")): r.get("value") for r in window.rows.values() if r.get("role") in ("Edit", "Document")}
+        if mark[0] <= self.input_marks.get(hwnd, 0):
+            self.input_fields[hwnd] = current
+            return
+        before = self.input_fields.get(hwnd, current)
+        self.emit("note", text="I'll wait while you use this window. Say stop to leave it.")
+        began = time.perf_counter()
+        while time.perf_counter() - watcher.mark(hwnd)[1] < activity.QUIET:
+            self.check()
+            time.sleep(.05)
+        self.check()
+        window.read()
+        self.check()
+        self.waited += time.perf_counter() - began
+        for r in window.rows.values():
+            field = r.get("role"), r.get("label")
+            if r.get("role") in ("Edit", "Document") and (before.get(field) != r.get("value") or r.get("focused")):
+                self.handwritten.add((hwnd, *field))
+        self.input_marks[hwnd] = mark[0]
+        raise Hint("You used this window. I looked again and kept your text. Continue from the fresh view; do not replace text you wrote.")
+
+    def keep_his_text(self, step, window):
+        if step["do"] not in ("set", "type", "key"):
+            return
+        rows = [window.rows.get(step.get("id"), {})] if step["do"] == "set" else [
+            r for r in window.rows.values() if r.get("focused")]
+        if any((window.at["window_id"], r.get("role"), r.get("label")) in self.handwritten for r in rows):
+            raise small.Which("You edited this field. I kept your text. Tell me what you want changed before I write here.")
+
     def act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
             before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         def check(final=False):
             self.check()
+            if final:
+                self.person_working(window)
+                if getattr(self, "handwritten", None):
+                    self.keep_his_text(step, window)
             if bound is not None:
                 if horizon.target(window) != bound or final and not horizon.same_page(window, bound):
                     raise Halt()
@@ -2391,6 +2434,9 @@ class TerpPilot:
                 check_direction()
 
         do, self.led, self.kept, given = step["do"], False, None, step
+        self.person_working(window)
+        if getattr(self, "handwritten", None):
+            self.keep_his_text(step, window)
         if do == "key":
             bare = "".join(str(step["keys"]).split())
             step = dict(step, keys=bare if len(bare) == 1 and runs(window) else key_name(step["keys"], hasattr(window, "tap")))            # in vim and less G is not g
@@ -3675,11 +3721,17 @@ class TerpPilot:
 
     def _carry_out(self, *given, **more):
         done, self.ledger.job = None, None
-        try:
-            done = self._work(*given, **more)
-            return done
-        finally:
-            self.ledger.end(done)
+        existing = getattr(self, "activity", None)
+        monitor = activity.Watch() if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else contextlib.nullcontext(existing)
+        self.input_marks, self.input_fields, self.handwritten = {}, {}, set()
+        with monitor as watcher:
+            self.activity = watcher
+            try:
+                done = self._work(*given, **more)
+                return done
+            finally:
+                self.ledger.end(done)
+                self.activity = existing
 
     def _work(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None, returning=None, *, after=None, voice_app=None, led=None):
         """led: he said go on, and this is the long job that he means. Only what he says now is an order of his: the words of that job are what the brain is told."""

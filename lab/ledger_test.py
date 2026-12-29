@@ -384,7 +384,7 @@ class Kept(Lab):
             with self.subTest(since=since):
                 w = Form()
                 p = self.halfway(w, name=f"wiped{since}")
-                p.host.addons["habits"].aside, p.ledger.last = course.new("morning", ["read my notes"]), dict(when=time.time())
+                p.host.addons["habits"].waiting, p.ledger.last = [course.new("morning", ["read my notes"])], dict(when=time.time())
                 part = privacy.Privacy.__new__(privacy.Privacy)
                 past = Fake(done=[], lock=p.host.addons["habits"].lock)
                 p.past, notes = past, Fake(new={}, all=lambda *a: [])
@@ -392,7 +392,7 @@ class Kept(Lab):
                 p.host.s, p.host.minds, part.host = s, {}, p.host
                 part.notes, part.fresh = lambda since: [], lambda s: None
                 self.assertEqual(part.lately(since and time.time() - since), [])
-                self.assertEqual((p.host.addons["habits"].aside, p.ledger.last), ({}, None))
+                self.assertEqual((p.host.addons["habits"].waiting, p.ledger.last), ([], None))
                 if not since:                               # wipe() empties the list and deletes the file
                     p.host.addons["habits"].state.update(course={})
                     self.assertTrue(part.gone(p.host.data / "habits.json"))
@@ -705,7 +705,7 @@ class Attack(Lab):
         h = p.host.addons["habits"]
         self.assertEqual(w.did, [evil])
         self.assertEqual(p.ledger.kept()["goal"], GOAL)
-        self.assertIn("Eve", course.tell(p.ledger.kept()))
+        self.assertIn(p.ledger.kept()["why"], course.tell(p.ledger.kept()))
         self.assertIn("cloud server", h.around())
         for x in ("mails", "Eve"):
             self.assertNotIn(x, h.around())
@@ -746,6 +746,111 @@ class Attack(Lab):
                     self.assertTrue(p.ledger.meant(text), text)
                 for text in stay:
                     self.assertIsNone(p.ledger.meant(text), text)
+
+
+class Unfinished(Lab):
+    def test_three_jobs_restart_and_finish_out_of_order(self):
+        windows = [Form(title=name, url=f"https://{name}.invalid/new", button=button)
+                   for name, button in (("mail", "Send"), ("rows", "Add item"), ("order", "Submit"))]
+        reasons = ["The connection stopped.", "Waiting for a name.", "The page stopped responding."]
+        p = self.start(windows[0], lambda text, p: [])
+        for w, why in zip(windows, reasons):
+            fill = self.filler(w)
+            p.brain.plan = lambda text, w=w, why=why, fill=fill: (
+                [dict(do="ask", say=why)] if w.sent else fill(text, p))
+            self.say(p, GOAL, w)
+        h = p.host.addons["habits"]
+        h.close()
+        p = self.start(windows[0], lambda text, p: [], p.host.data.name)
+        h = p.host.addons["habits"]
+        listing = h.picked(h.about("What is unfinished?"))
+        for why in reasons:
+            self.assertIn(why.rstrip("."), listing)
+        jobs = h.unfinished()
+        self.assertEqual(len(jobs), 3)
+        self.assertEqual([j["why"] for j in jobs], [s.rstrip(".") for s in reasons])
+        for number in ("second", "first", "third"):
+            index = {"first": 0, "second": 1, "third": 2}[number]
+            w = windows[index]
+            def resume(text, w=w):
+                if "was done for this job already" in text:
+                    return [dict(do="done", say="Already sent.", expect=[dict(shows="Sent 1")])]
+                return [dict(do="click", id=len(FIELDS) + 1), dict(do="look")]
+            p.brain.plan = resume
+            r = self.say(p, f"go on with the {number} one", w)
+            self.assertEqual(r["status"], "done", r)
+            self.assertEqual(len(w.sent), 1)
+        self.assertEqual(h.unfinished(), [])
+
+    def test_selected_forget_and_expiry_do_not_lose_other_jobs(self):
+        p = self.start(Form(), lambda text, p: [])
+        h = p.host.addons["habits"]
+        for name in ("first goal", "second goal", "third goal"):
+            job = ledger.Job(name)
+            job.kept = True
+            job.did = [dict(what="a checked step", n=1, ok=True, do="set")]
+            h.lead(job.run("failed", "Waiting"))
+        h.picked(h.about("what is unfinished?"))
+        h.picked(h.about("forget the second one"))
+        self.assertEqual([r["goal"] for r in h.unfinished()], ["first goal", "third goal"])
+        self.assertNotIn("second goal", self.file(p))
+        h.unfinished()[0]["when"] -= course.LONG + 1
+        h.expired()
+        self.assertEqual([r["goal"] for r in h.unfinished()], ["third goal"])
+        self.assertNotIn("first goal", self.file(p))
+
+    def test_physical_input_waits_then_replans_and_stop_cancels(self):
+        for stop in (False, True):
+            with self.subTest(stop=stop):
+                w = Form(fields={"Name": ""})
+                watch = pilot.activity.Watch()
+                watch.ready = True
+                notes, first = [], [True]
+                def plan(text, p):
+                    if first.pop() if first else False:
+                        watch.record(w.at["window_id"])
+                    return ([dict(do="done", say="Sent.", expect=[dict(shows="Sent 1")])] if w.sent else
+                            [dict(do="click", id=2), dict(do="look")])
+                p = self.start(w, plan)
+                emit = p.emit
+                def note(kind, **data):
+                    if kind == "note" and "wait while you" in data.get("text", ""):
+                        notes.append(data["text"])
+                        if stop:
+                            p.halted = True
+                    return emit(kind, **data)
+                with patch.object(p, "activity", watch, create=True), patch.object(p, "emit", note), patch.object(pilot.activity, "QUIET", .01):
+                    result = self.say(p, "Submit this form", w)
+                self.assertEqual(len(notes), 1)
+                self.assertEqual(len(w.sent), 0 if stop else 1)
+                self.assertEqual(result["status"], "stopped" if stop else "done")
+
+    def test_input_mark_is_per_window_and_injected_input_is_ignored(self):
+        watch = pilot.activity.Watch()
+        watch.record(101, injected=True)
+        self.assertEqual(watch.mark(101), (0, 0))
+        watch.record(202)
+        self.assertEqual(watch.mark(101), (0, 0))
+        self.assertGreater(watch.mark(202)[0], 0)
+
+    def test_input_during_final_check_keeps_his_text(self):
+        w = Form(fields={"Name": ""})
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="robot text"), dict(do="look")])
+        class Input:
+            ready = True
+            def __init__(self): self.changed = False
+            def mark(self, hwnd):
+                return (1, 0.0) if self.changed else (0, 0.0)
+        activity = Input()
+        old_touch = p.touch
+        def touch(*a, **k):
+            old_touch(*a, **k)
+            w.rows[1]["value"] = "my own text"
+            activity.changed = True
+        with patch.object(p, "activity", activity, create=True), patch.object(p, "touch", touch):
+            self.say(p, "Fill Name with robot text", w)
+        self.assertEqual(w.rows[1]["value"], "my own text")
+        self.assertEqual(w.sets, [])
 
 
 if __name__ == "__main__":

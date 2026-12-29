@@ -84,6 +84,7 @@ ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing 
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
+ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"

@@ -457,8 +457,9 @@ After these, end with done and no expect.'''
             kept = json.loads(raw.decode("utf-8"))
             if isinstance(kept, dict) and not isinstance(kept.get("course", {}), dict):
                 kept["course"] = {}             # only how far the last run got, and no reason to lose the rest
-            if isinstance(kept, dict) and course.look(job := kept.get("course", {}).pop("job", None)) and job.get("led"):       # see saved in course.py
-                self.aside, kept["course"] = kept["course"], job
+            if isinstance(kept, dict):
+                runs = course.loaded(kept.get("course", {}))
+                kept["course"], self.waiting = (runs[0], runs[1:]) if runs else ({}, [])
             if isinstance(kept, dict) and isinstance(all_ := kept.get("routines"), dict) and (bad := [n for n, r in all_.items() if not self.sound(r)]):
                 self.path.with_name("habits.unreadable.json").write_bytes(raw)         # as it was, for him to repair
                 self.host.log("habit", trouble=f"routines that cannot be read: {', '.join(bad)}"[:200])
@@ -502,7 +503,7 @@ After these, end with done and no expect.'''
                 x["wall"] = dt.datetime.fromtimestamp(x["next"]).isoformat()       # nine o'clock stays nine o'clock in another time zone, see moved
         if self.unread:
             raise Trouble("the habits file could not be read when I started, so I keep nothing new until I am started again")
-        keep(self.path, json.dumps(dict(self.state, course=course.saved(self.state["course"], self.aside), watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
+        keep(self.path, json.dumps(dict(self.state, course=course.saved(*self.all_runs()), watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
         self.names = {key(n): n for n in self.state["routines"]}
 
     def jot(self):
@@ -629,7 +630,16 @@ After these, end with done and no expect.'''
         """A button in the panel. That is him, so it needs no further yes."""
         if d.get("do") in ("run", "course"):
             try:
-                self.begin(self.find(d.get("name"))) if d["do"] == "run" else self.pick_up(d.get("act"))
+                if d["do"] == "run":
+                    self.begin(self.find(d.get("name")))
+                else:
+                    if d.get("job"):
+                        self.select(self.chosen_job(d))
+                        self.selected_job = d["job"]
+                    if self.state["course"].get("led") and d.get("act") == "resume":
+                        self.host.do("go on with job " + course.identity(self.state["course"]))
+                    else:
+                        self.pick_up(d.get("act"))
             except Trouble as e:
                 self.host.push(t="habit", do="ran", name=d.get("name"), ok=False, text=cap(e) + ".")
         elif d.get("do") == "remove":
@@ -719,7 +729,7 @@ After these, end with done and no expect.'''
                 out.append("Scheduled: " + "; ".join(f"{short(x['request'], 60)}, {self.when(x)}" for x in s["schedules"][:15]))
             if CLOSED.search(self.host.said or ""):
                 out.append("The schedule step also works while you are closed, if he says so as he did now: it sees to that itself. Leave those words out of the request")
-            for run in (s["course"], self.aside):
+            for run in self.all_runs():
                 if course.open(run) and not run.get("private") and not (self.leading and run.get("led")):
                     out.append(course.led(course.look(run), False) if run.get("led") else course.tell(run, run is s["course"] and self.on_way()))
             if self.lesson.open():

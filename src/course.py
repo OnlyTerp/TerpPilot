@@ -19,6 +19,7 @@ The file may be old or damaged, so nothing here trusts it. A run that says too l
 """
 import math
 import re
+import secrets
 import time
 
 import tongue
@@ -33,7 +34,8 @@ OPEN = ("", "failed")
 # ---- writing it down -------------------------------------------------------
 def new(name, steps, what=""):
     steps = [str(x) for x in steps]
-    return dict(name=str(name or ""), what=what, steps=steps, state=[""] * len(steps), at=0, why="", how="", when=time.time())
+    now = time.time()
+    return dict(name=str(name or ""), what=what, steps=steps, state=[""] * len(steps), at=0, why="", how="", when=now, created=now, id=secrets.token_hex(8))
 
 
 def look(run):
@@ -57,7 +59,8 @@ def look(run):
     if not here or how != "finished" and state[at] not in OPEN:         # it was between two steps
         at = onward(state, at) if here else next((i for i in range(n) if state[i] in OPEN), n - 1)
     return dict(run, name=text("name"), what=run.get("what") or "", steps=list(steps), state=state, at=at, why=text("why"), how=how,
-                when=since if type(since) in (int, float) and 0 <= since < 1e11 else 0)
+                when=since if type(since) in (int, float) and 0 <= since < 1e11 else 0,
+                created=run["created"] if type(run.get("created")) in (int, float) and 0 <= run["created"] < 1e11 else since if type(since) in (int, float) and 0 <= since < 1e11 else 0)
 
 
 def onward(state, n):
@@ -120,12 +123,60 @@ def open(run, now=None):
     return bool(s and set(s["state"]) & set(OPEN) and age(s, now) < LONG)
 
 
+def identity(run):
+    """Stable across writes, restarts and changes of the selected job."""
+    if not isinstance(run.get("id"), str) or not run["id"]:
+        run["id"] = run.get("salt") or secrets.token_hex(8)
+    return run["id"]
+
+
 def saved(*runs):
-    """What stands in the file of a routine and a long request that both wait. The request is inside the routine's run, or alone there: a version that knows nothing of it finds no steps, and drops it."""
-    runs = [{} if x.get("private") or x.get("brief") or x.get("how") and not fresh(x) else x for x in runs]
-    job = next((x for x in runs if x.get("led")), None)
-    run = next((x for x in runs if x and not x.get("led")), {})
-    return dict(run, job=job) if job else run
+    """Keep every eligible run inside course. Old versions see at most a routine, never a model job's synthetic steps."""
+    keep = [x for x in runs if look(x) and not x.get("private") and not x.get("brief") and fresh(x)]
+    if not keep:
+        return {}
+    routine = next((x for x in keep if not x.get("led")), None)
+    job = next((x for x in keep if x.get("led")), None)
+    out = dict(routine or {})
+    if job:
+        out["job"] = job
+    rest = [x for x in keep if x is not routine and x is not job]
+    if rest:
+        out["waiting"] = rest
+    out["front"] = identity(keep[0])
+    return out
+
+
+def loaded(value):
+    """Read both the old two-slot format and the collection; strip containers from the routine."""
+    if not isinstance(value, dict):
+        return []
+    routine = {k: v for k, v in value.items() if k not in ("job", "waiting", "front")}
+    extra = value.get("waiting", [])
+    runs, seen = [], set()
+    for raw in (routine, value.get("job"), *(extra if isinstance(extra, list) else [])):
+        if (x := look(raw)) and identity(x) not in seen:
+            seen.add(identity(x))
+            runs.append(x)
+    front = value.get("front")
+    return sorted(runs, key=lambda x: identity(x) != front)
+
+
+ORDINALS = dict(zip("first second third fourth fifth sixth seventh eighth ninth tenth".split(), range(1, 11)))
+
+
+def unfinished(said):
+    """An explicit list or selection, never a quoted instruction or a bare approval."""
+    said = " ".join(words.clean(said))
+    said = TAIL.sub("", HEAD.sub("", said, count=1))
+    if re.fullmatch(r"(?:what(?:'s| is) (?:still )?unfinished|(?:show|list)(?: me)? (?:the |my )?unfinished(?: work| jobs| tasks)?|what (?:jobs|tasks) are (?:left|unfinished))", said):
+        return dict(act="unfinished")
+    if m := re.fullmatch(rf"(?:{GO}) with job ([a-f0-9]{{16}})", said):
+        return dict(act="resume", job=m[1])
+    m = re.fullmatch(rf"(?P<act>{GO}|forget)(?: with)? (?:the )?(?P<n>[a-z]+|[0-9]+)(?: one| job| task)?", said)
+    if m and (n := ORDINALS.get(m["n"]) or (int(m["n"]) if m["n"].isdigit() else None)):
+        return dict(act="forget" if m["act"] == "forget" else "resume", number=n)
+    return None
 
 
 def rest(s):
