@@ -1354,6 +1354,45 @@ _MONEY = re.compile(r'([A-Z]{3} ?|[$€£¥] ?)?(\d{1,24}(?:[.,]\d{1,2})?)( ?[A-
 _PRICE_FIELD = re.compile(r'\b(?:price|cost|fare|rate|amount|preis|precio|prix|prezzo|preco)\b')
 
 
+def comparison(part, reports, header):
+    """Fill a blank, named three-column price comparison from checked shop listings."""
+    if (part.mode != 'write' or not part.request or len(part.needs) < 2
+            or re.search(r"\b(?:not|never|except|unless|without|don['’]t|skip|exclude)\b", part.request, re.I)
+            or not re.search(r'\b(?:save|store)\b', part.request, re.I)
+            or not re.search(r'\btable\b', part.order, re.I)
+            or not re.search(r'\bcheapest first\b', part.order, re.I)
+            or not re.search(r'\bsave\b', part.order, re.I)
+            or not re.fullmatch(r'(?:product|item|name)\t(?:shop|store|seller|vendor)\t(?:price|cost)', header, re.I)):
+        return
+    rows, totals, products, currency = [], {}, None, None
+    for key in part.needs:
+        claim = reports.get(key, {}).get('claim')
+        if not isinstance(claim, dict) or not isinstance(prices := claim.get('result'), dict) or not prices:
+            return
+        site = _site(str(claim.get('where', '')))
+        if not site:
+            return
+        shop = re.search(r'(?<![\w-])' + re.escape(site.partition('.')[0]) + r'(?![\w-])', part.request, re.I)
+        if not shop or shop[0] in totals or products is not None and products != prices.keys():
+            return
+        products = prices.keys()
+        totals[shop[0]] = Decimal(0)
+        for name, price in prices.items():
+            if (not isinstance(name, str) or name not in part.request or not re.fullmatch(r'[\w-]+(?: [\w-]+)*', name)
+                    or not isinstance(price, str) or not (match := re.fullmatch(r'([$€£¥])\s*(\d{1,12}(?:[.,]\d{1,2})?)', price))
+                    or currency and currency != match[1]):
+                return
+            currency = match[1]
+            amount = Decimal(match[2].replace(',', '.'))
+            totals[shop[0]] += amount
+            rows.append((amount, f'{name}\t{shop[0]}\t{price}'))
+    lines = [header, *(text for _, text in sorted(rows))]
+    if re.search(r'\brecommendation\b', part.order, re.I):
+        best = min(totals, key=totals.get)
+        lines.append(f'I recommend {best} for the lowest combined price ({currency}{totals[best]:.2f}).')
+    return '\n'.join(lines)
+
+
 def _table(part, inputs):
     """One calculation for the paste payload, independent readback and join."""
     if not isinstance(inputs, dict) or not part.needs:

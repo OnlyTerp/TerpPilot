@@ -82,6 +82,7 @@ class Mate:
     declined: bool = False
     trace: dict = field(default_factory=dict)
     searches: object = None
+    comparison: bool = False
     entered: int = 0
 
     def mark(self, stage):
@@ -422,6 +423,21 @@ def pending_dialog(target):
         return 'pending'
 
 
+def named_table(goal, rows):
+    """Consider only an unmodified document whose entire subject is in the request.
+    The leased document still has to contain just a compatible empty header."""
+    words = set(re.findall(r'\w+', goal.casefold()))
+    found = []
+    for row in rows:
+        title = re.split(r'\s+[-–—|]\s+', row['title'])[0]
+        if not re.fullmatch(r'[\w -]+(?:\.(?:txt|tsv))?', title, re.I):
+            continue
+        subject = set(re.findall(r'\w+', ntpath.splitext(title)[0].casefold()))
+        if len(subject) >= 2 and subject <= words:
+            found.append(row)
+    return found
+
+
 def activity(step, part, saving=False):
     """No generated text, typed private values or page labels on the pointer."""
     if saving:
@@ -454,7 +470,7 @@ class Searches:
 
     def __init__(self, items):
         self.items, self.found = items, {}
-        self.name = self.query = self.form = self.pending = None
+        self.name = self.form = self.pending = None
         self.submitted = self.disabled = False
 
     @staticmethod
@@ -479,6 +495,18 @@ class Searches:
         if field is not None and button is not None:
             return field, button, (window.url, window.rows[field]['label'], window.rows[button]['label'])
 
+    def full_query(self, window, step):
+        """Keep the owner's full item name when a model drops its distinguishing suffix."""
+        if self.disabled or self.pending or self.name or step.get('add') or step['do'] != 'set':
+            return step
+        query = step.get('value')
+        if not isinstance(query, str) or not query or query in self.items:
+            return step
+        exact = [item for item in self.items if item.startswith(query + ' ')]
+        if len(exact) == 1 and (controls := self.controls(window)) and step.get('id') == controls[0]:
+            return dict(step, value=exact[0])
+        return step
+
     def step(self, window, step, ok):
         if self.disabled or step['do'] == 'look':
             return
@@ -489,14 +517,9 @@ class Searches:
         field, button, form = controls
         if self.form and form != self.form:
             self.disabled = True
-        elif step['do'] == 'set' and step.get('id') == field and not step.get('add') and not self.name:
-            query = step.get('value')
-            candidates = [item for item in self.items if isinstance(query, str) and query
-                          and (item == query or item.startswith(query + ' '))]
-            if len(candidates) != 1 or candidates[0] in self.found:
-                self.disabled = True
-                return
-            self.name, self.query, self.form = candidates[0], query, form
+        elif (step['do'] == 'set' and step.get('id') == field and not step.get('add') and not self.name
+              and step.get('value') in self.items and step['value'] not in self.found):
+            self.name, self.form = step['value'], form
         elif step['do'] == 'click' and step.get('id') == button and self.name and not self.submitted:
             self.submitted = True
         else:
@@ -515,7 +538,7 @@ class Searches:
         labels = getattr(window, 'labels', ())
         prices = re.findall(r'(?<![\w-])' + re.escape(self.name) + r'\s+([$€£¥]\s*\d+(?:[.,]\d+)?)(?!\w|[.,]\d)',
                             '\n'.join(labels))
-        if (window.rows[field].get('value') != self.query or len(prices) != 1
+        if (window.rows[field].get('value') != self.name or len(prices) != 1
                 or not any(re.search(r'\b1 (?:product|item|result) found\b', x, re.I) for x in labels)):
             self.disabled = True
             return
@@ -545,6 +568,7 @@ class Core(pilot.TerpPilot):
     opening_step = None
     can_open = False
     search_press = None
+    prepared_table = None
 
     def shows(self, window, expect, before=None):
         # Only a read can use an earlier observation. A press, save, change
@@ -584,6 +608,18 @@ class Core(pilot.TerpPilot):
             if self.gone() or not mate.desktop.windows() or privacy.names.shut(mate.desktop.front, getattr(self.window, 'url', None)):
                 self.halted = True
                 return lines.put(('end', 0))
+            if self.prepared_table:
+                field, header, text = self.prepared_table
+                self.prepared_table = None
+                row = self.window.rows.get(field)
+                if (self.steps or not row or row.get('role') not in ('Document', 'Edit')
+                        or (row.get('value') or '').rstrip('\r\n') != header):
+                    return lines.put(('end', 0))
+                mate.mark('local')
+                lines.put(('step', dict(do='set', id=field, value=text)))
+                lines.put(('step', dict(do='key', keys='ctrl+s')))
+                lines.put(('step', dict(do='done', expect=[dict(shows=text.splitlines()[-1])], say='')))
+                return lines.put(('end', 3))
             if self.can_open:
                 self.can_open = False
                 if not self.steps and (i := opening(self.owner_words, self.window)) is not None:
@@ -1346,6 +1382,12 @@ class Crew:
             matches = [r for r in rows if where and where == r['title'].strip().casefold()]
             if not matches and where:
                 matches = [r for r in rows if where == r['app_name'].casefold().removesuffix('.exe')]
+            if (len(matches) > 1 and where == 'notepad' and mate.part.mode == 'write' and len(mate.part.needs) >= 2
+                    and re.search(r'\btable\b', mate.part.order, re.I) and re.search(r'\bnotepad\b', job.goal, re.I)):
+                matches = named_table(job.goal, matches)
+                if len(matches) != 1:
+                    raise pilot.Stop('I could not identify one destination.')
+                mate.comparison = True
             if not matches and len(where) >= 3:
                 matches = [r for r in rows if re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', r['title'], re.I)]
             if not matches and where in ('calendar', 'mail', 'email'):
@@ -1524,12 +1566,23 @@ class Crew:
                 recovery = bool(job.ledger[key])
                 # A normal worker reads for its first prompt; observe that read rather
                 # than fetching a second snapshot. Rejoins need the check before run.
-                if recovery or key in job.interrupted or not isinstance(window, Observed):
+                if recovery or key in job.interrupted or mate.comparison or not isinstance(window, Observed):
                     original = job.before.get(key)
                     before = self.read(core, window)
                     if key in job.interrupted and (original != before or before != window.text):
                         raise pilot.Stop('You changed this window. I left your work alone.')
                 instruction = order
+                prepared = None
+                if mate.comparison and not recovery:
+                    boxes = [(k, r) for k, r in window.rows.items() if r.get('role') in ('Edit', 'Document')]
+                    if len(boxes) != 1:
+                        raise pilot.Stop('I could not identify one empty table.')
+                    field, box = boxes[0]
+                    header = (box.get('value') or '').rstrip('\r\n')
+                    prepared = crewmind.comparison(part, inputs, header)
+                    if not prepared or not saves.of_title(window.title, target['pid']):
+                        raise pilot.Stop('I could not verify an empty table in the requested file.')
+                    core.prepared_table = field, header, prepared
                 if recovery and not any(e.get('maybe') for e in job.ledger[key]):
                     # The lost hand may already have completed a plain typing job.
                     # Otherwise start a new conversation with the live form, not its old actions.
@@ -1568,7 +1621,7 @@ class Crew:
                     disk = None
                     if key in job.saved:
                         evidence['saved_at'] = job.saved[key]
-                        if part.gives in ('table', 'file') and not hasattr(window, 'tap'):
+                        if (prepared or part.gives in ('table', 'file')) and not hasattr(window, 'tap'):
                             path = saves.of_title(window.title, target['pid'])
                             if path and save and save.file == path:
                                 evidence['file'] = str(path)
@@ -1576,6 +1629,10 @@ class Crew:
                                     disk = self.table_file(path, after, evidence)
                                     if not disk:
                                         return None
+                    if prepared:
+                        if (not evidence.get('file') or not self.table_file(evidence['file'], after, evidence)
+                                or evidence['file_readback'].rstrip('\n') != prepared):
+                            return None
                     if part.gives == 'count' and part.assigned:
                         evidence['items'] = list(part.assigned)
                     elif part.gives == 'count' and 'index' in inputs:

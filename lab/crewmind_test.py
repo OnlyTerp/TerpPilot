@@ -617,6 +617,23 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual([(p.where, p.mode, p.needs) for p in graph.parts], [
             ('East', 'write', []), ('West', 'write', []), ('Log', 'read', []), ('Notes', 'write', ['3'])])
 
+    def test_checked_comparison_respects_header_source_units_and_sort_order(self):
+        part = Part('3', 'Table', 'Save the table cheapest first, add a recommendation', 'Editor', ['1', '2'],
+                    mode='write', request='Compare prices for Lamp and Fan from Elm and Oak. Save the table.')
+        reports = {'1': dict(claim=dict(where='elm.example', result={'Lamp': '$10.20', 'Fan': '$3.00'})),
+                   '2': dict(claim=dict(where='oak.example', result={'Fan': '$4.75', 'Lamp': '$7.52'}))}
+        header = 'Item\tStore\tCost'
+        text = mind.comparison(part, reports, header)
+        self.assertEqual(text.splitlines()[:-1], [header, 'Fan\tElm\t$3.00', 'Fan\tOak\t$4.75',
+                                                 'Lamp\tOak\t$7.52', 'Lamp\tElm\t$10.20'])
+        self.assertIn('Oak', text.splitlines()[-1])
+        self.assertIn('$12.27', text.splitlines()[-1])
+        self.assertIsNone(mind.comparison(part, reports, header + '\nMy notes'))
+        reports['1']['claim']['result']['Lamp'] = '£4.90'
+        self.assertIsNone(mind.comparison(part, reports, header))
+        del reports['1']['claim']['result']['Lamp']
+        self.assertIsNone(mind.comparison(part, reports, header))
+
     def test_offscreen_price_rows_keep_their_own_names_and_amounts(self):
         part = Part('1', 'Store', 'Look up prices', 'Store', gives='row', fields=['result'])
         a = dict(where='Store', when=1, text='Brown boots\n\n$70.15 with tax\nOther shoes $84')

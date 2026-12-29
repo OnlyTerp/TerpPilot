@@ -5016,6 +5016,8 @@ class TerpPilot:
                 try:
                     step = proper(item)
                     series = getattr(getattr(self, "mate", None), "searches", None)
+                    if series:
+                        step = series.full_query(self.window, step)
                     if series and not series.allows(self.window, step):
                         series.disabled, series.pending = True, None
                         ending = dict(do="look")

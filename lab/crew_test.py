@@ -351,7 +351,11 @@ class Flow(unittest.TestCase):
                            url='https://shop.test', labels=['1 product found', 'Grey mouse $20'],
                            rows={1: dict(role='Edit', label='Search products', value='Grey mouse'),
                                  2: dict(role='Button', label='Search')})
-                series.step(page, dict(do='set', id=1, value='Grey mouse'), surprise != 'failed')
+                partial = dict(do='set', id=1, value='Grey')
+                self.assertEqual(series.full_query(page, dict(partial, id=9))['value'], 'Grey')
+                first = series.full_query(page, partial)
+                self.assertEqual(first['value'], 'Grey mouse')
+                series.step(page, first, surprise != 'failed')
                 series.step(page, dict(do='click', id=2), True)
                 if surprise == 'different':
                     page.labels[1] = 'Green mouse $30'
