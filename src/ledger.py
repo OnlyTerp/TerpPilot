@@ -45,6 +45,7 @@ class Seen:
     PRESS = {"button", "tab", "menuitem", "splitbutton", "scrollbar", "thumb", "titlebar", "icon"}
 
     def __init__(self):
+        self.peeks = []         # what was read of other windows without going there
         self.last = {}          # window: its title, address and controls when it was told last, see more_to_see
         self.pages = {}         # (window, its address or title): what stood there, a field by its name, so that only its last value stays
 
@@ -97,6 +98,23 @@ class Seen:
             if following or search:
                 ways.append(f"{json.dumps(title[:80], ensure_ascii=False)} has {' and '.join(['a next page'] * bool(following) + ['a search box'] * search)}")
         return (missing[:12], ways[:6]) if ways else None
+
+    def doubts(self, text):
+        """The rows of a table it wrote whose amount no page of that place has shown. It had read two shops of three, and gave the third one the price of the second."""
+        out, amount = [], lambda x: (m := re.fullmatch(r"\D{0,4}(\d[\d.,]*)\D{0,4}", x)) and m[1].rstrip(".,")
+        texts = [(place, "\n".join([place, *page.values()])) for (_, place), page in self.pages.items()] + [(x.split("\n")[0][:200], x) for x in self.peeks]
+        for line in text.split("\n"):
+            cells = [x.strip() for x in line.split("\t") if x.strip()]
+            numbers = [x for x in map(amount, cells) if x]
+            words = [x for x in cells if not amount(x)]
+            if len(numbers) != 1 or len(words) < 2:
+                continue
+            for x in words:
+                there = "\n".join(t for at, t in texts if len(x) > 3 and re.search(rf"(?<!\w){re.escape(x.casefold())}(?!\w)", at.casefold()))
+                if there and any(w.casefold() in there.casefold() for w in words if w != x) and not re.search(rf"(?<![\d.,]){re.escape(numbers[0])}(?!\d|[.,]\d)", there):
+                    out.append(" | ".join(cells)[:120])
+                    break
+        return out[:12]
 
     def told(self, now):
         """now: the window as it is told in the same question."""
