@@ -8,7 +8,7 @@ import silent
 
 
 class Health:
-    """Exact digital silence is a device warning, not an ordinary quiet room."""
+    """Exact digital silence is a device warning, not an ordinary quiet room. Once anything was heard in a call it is none at all: a noise filter sends exact silence whenever nobody speaks."""
     SILENT, GONE = 12, 5
 
     def __init__(self):
@@ -32,7 +32,7 @@ class Health:
             if not self.active:
                 self.active, self.since, self.warned = True, now, ""
             fault = ("Microphone audio stopped arriving. Check the microphone connection and selected input." if now - max(self.since, self.last) >= self.GONE else
-                     "Your microphone sends only silence. Check whether it is muted or switched off." if now - max(self.since, self.nonzero) >= self.SILENT else "")
+                     "Your microphone sends only silence. Check whether it is muted or switched off." if self.nonzero < self.since and now - self.since >= self.SILENT else "")
             if not fault or fault == self.warned:
                 return ""
             self.warned = fault
