@@ -1255,7 +1255,7 @@ object Gate {
     }
     private const val HELD = """(send|post|repost|submit|publish|shar|reply|tweet|retweet|text|messag|call|dial|delete|delet|remove|remov|erase|eras|archive|archiv|""" +
         """buy|order|pay|purchase|purchas|install|uninstall|update|updat|allow|grant|save|sav|clos|quit|forget|remember|open|cancel|change|chang|""" +
-        """forward|upload|book|reserv|subscrib)"""
+        """forward|upload|book|reserv|subscrib|dismiss)"""
     private val hold = Regex("""\b(?:(?:don['’]?t|do not|never|without|avoid|not to|no)\b(?: \w+){0,3}?(?: (?:actually|really|ever|already))?|(?:and|but|must|should|to) not|neither(?! \w+ed\b)|stop before(?: you)?|hold off(?: on)?) $HELD""")
     private val PLAIN = HELD.replaceFirst("(", "(?:") + "e?\\b"
     // Other words for the same, right after the no.
@@ -1377,10 +1377,11 @@ object Gate {
         "forget" to Line.Key.RULED_OUT_FORGET, "remember" to Line.Key.RULED_OUT_REMEMBER, "open" to Line.Key.RULED_OUT_OPEN,
         "cancel" to Line.Key.RULED_OUT_CANCEL, "change" to Line.Key.RULED_OUT_CHANGE,
         "forward" to Line.Key.RULED_OUT_SEND, "upload" to Line.Key.RULED_OUT_SHARE, "book" to Line.Key.RULED_OUT_ORDER,
-        "reserve" to Line.Key.RULED_OUT_ORDER, "subscribe" to Line.Key.RULED_OUT_BUY,
+        "reserve" to Line.Key.RULED_OUT_ORDER, "subscribe" to Line.Key.RULED_OUT_BUY, "dismiss" to Line.Key.RULED_OUT_REMOVE,
     )
     /** These rule out only themselves: "don't forward it" still wants the answer, and "don't forget to delete it" wants it deleted. */
-    private val itself = mapOf("forget" to setOf("forget"), "forward" to setOf("forward"), "subscrib" to setOf("subscribe"))
+    private val itself = mapOf("forget" to setOf("forget"), "forward" to setOf("forward"), "subscrib" to setOf("subscribe"),
+        "dismiss" to setOf("dismiss", "clear"))
 
     private val draftRequest = Regex("""(?:^|(?:,? (?:and then|and|then)|,) )(?:(?:hey terp|please|just|can you|could you|would you|will you|i want you to|i need you to)[, ]+)*(?:(?:draft|compose)\b|(?:write|create|prepare|make) (?:me )?(?:a )?draft\b)""")
     // What was added while it ran stands behind " . ". There "send it" alone is enough.
