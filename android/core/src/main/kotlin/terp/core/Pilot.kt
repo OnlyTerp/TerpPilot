@@ -497,7 +497,13 @@ class Pilot(
                 englishSay = if (draft.localOnly) "" else draft.english
                 return draft.copy(ms = now() - began)
             }
+            if (MemoryRequests.noSave(goal)) return finish(Status.STOPPED, "I didn’t save the note.")
             MemoryRequests.read(goal, replyTo, completed) { phone.apps() }?.let { memory ->
+                // In an open Notes app this wording addresses the editor. Explicit "remember" stays local.
+                if (MemoryRequests.makingNote(goal)) {
+                    val app = look(metadataOnly = true).screen?.app?.flat.orEmpty()
+                    if (app.equals("Notes", true) || app.endsWith(" Notes", true)) return null
+                }
                 if (memory.reply) inferredNote = memory.step
                 act(memory.step)
                 if (memory.reply) return prepareMusic()
@@ -998,6 +1004,8 @@ class Pilot(
                 held = step.told(shown?.row(step.id)?.label)
                 heed()
             }
+            if (usedModel && step.act == "remember" && MemoryRequests.makingNote(goal))
+                throw Blocked("I couldn’t write the note. I didn’t save it in memory.")
             if (usedModel && allowed?.contains(step.act) == false) throw Trouble(Asks.REFUSED_LINE)
             if (step.act == "undo" && !restoring) {
                 undo()

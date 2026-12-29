@@ -5,6 +5,13 @@ internal object MemoryRequests {
     data class Save(val step: Step, val reply: Boolean = false)
 
     private val fact = Regex("""(?i)^(?:please )?(?:remember (?:that |this[: ,]+)|keep in mind (?:that )?|make a note that )(.+)$""")
+    private val makeNote = Regex("""(?i)^(?:please )?make a note that """)
+    private val intoNotes = Regex("""(?i)\b(?:in|into|using|on|to) (?:[\p{L}\p{N}'’-]+ ){0,4}notes(?: app)?\b""")
+    private val refuseSave = Regex("""(?i)\b(?:don['’]?t|do not|never|without) (?:save|saving|remember|remembering|store|storing)\b""")
+
+    fun makingNote(said: String) = said.contains("note", true) && makeNote.containsMatchIn(said.flat)
+    fun noSave(said: String) = makingNote(said) && refuseSave.containsMatchIn(said.flat)
+
     private val trigger = Regex("""(?i)^(?:please )?remember (?:that )?when I say [“"]?(.{1,80}?)[”"]?(?:[,;:] | (?:then |do )?(?=open |launch |turn |set |start |press |play |show |go |tell |read |check |what ))(.+)$""")
     private val named = Regex("""(?i)^(?:please )?(?:remember|save|create) (?:a )?routine (?:called |named )?(.{1,80}?)[:;,] (.+)$""")
     private val reuse = Regex("""(?i)^(?:please )?(?:remember (?:this|that|it) as (?:a routine called |a routine named )?|save (?:this|that|it) as a routine (?:called |named ))(.{1,80})$""")
@@ -37,6 +44,7 @@ internal object MemoryRequests {
             if (name.isBlank() || instructions.isBlank()) return null
             return Save(Step("do" to "routine", "name" to name, "goals" to Reflexes.split(instructions, apps())))
         }
+        if (makingNote(text) && (intoNotes.containsMatchIn(text) || refuseSave.containsMatchIn(text))) return null
         val note = fact.matchEntire(text)?.groupValues?.get(1)?.trim() ?: return null
         if (note.none { it.isLetterOrDigit() } || incomplete.matches(note)) return null
         return Save(Step("do" to "remember", "note" to note))

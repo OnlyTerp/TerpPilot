@@ -164,6 +164,48 @@ class PilotTest {
             phone, "Update this note with Gate 12", emptyList(), false))
     }
 
+    @Test fun aNotesDestinationDoesNotBecomeInternalMemory() = runBlocking {
+        for (goal in listOf("Make a note that buy milk in Simple Notes", "Make a note that buy milk")) {
+            val phone = note("").apply { app = "Simple Notes" }
+            val result = pilot(Prepared(badSet), phone).run(goal)
+            assertEquals(Status.DONE, result.status)
+            assertEquals("Buy milk", phone.row(3)?.value)
+            assertTrue(phone.served.isEmpty())
+        }
+        val home = FakePhone(app = "Home", pack = "example.home")
+        val save = """{"do":"remember","note":"buy milk"}"""
+        pilot(Prepared(save), home) { true }.run("Make a note that buy milk in Simple Notes")
+        assertTrue(home.served.isEmpty())
+        pilot(Prepared(save), home) { true }.run("Make a note that buy milk, don't save it")
+        assertTrue(home.served.isEmpty())
+        pilot(null, home).run("Make a note that buy milk")
+        assertEquals("remember", home.served.single().act)
+    }
+
+    @Test fun correctionToANoteDoesNotTurnIntoDiagramSteps() = runBlocking {
+        val phone = note("")
+        val goal = "Make a flowchart note in Notes: Buy milk"
+        assertEquals(Status.DONE, pilot(Prepared(badSet), phone).run(goal).status)
+        assertEquals("Buy milk", phone.row(3)?.value)
+        val append = """{"do":"set","id":3,"value":"\nTea, bread","add":true}{"do":"done","expect":[{"id":3,"value":"Buy milk\nTea, bread"}],"say":"Added."}"""
+        val prior = "Scribble down a flow chart"
+        val result = pilot(Prepared(append), phone).run("Not a flowchart, add tea, bread to this note", replyTo = prior)
+        assertFalse(result.flowchart)
+        assertEquals(Status.DONE, result.status)
+        assertEquals("Buy milk\nTea, bread", phone.row(3)?.value)
+        assertEquals(Status.STOPPED, pilot(null, phone).run("Not a flowchart", replyTo = prior).status)
+        assertEquals(listOf("set Note", "set Note"), phone.did)
+    }
+
+    @Test fun referringToANoteInsideAChartStaysLocal() = runBlocking {
+        val phone = note("Existing")
+        val result = pilot(null, phone).run("Draw a flowchart of Start, review the flowchart note, then Finish")
+        assertTrue(result.flowchart)
+        assertEquals("[ Start ]\n  ↓\n[ review the flowchart note ]\n  ↓\n[ Finish ]", result.say)
+        assertEquals(0, phone.reads)
+        assertTrue(phone.served.isEmpty() && phone.did.isEmpty())
+    }
+
     @Test fun lockingDuringAPlanEndsItEvenIfThePhoneIsUnlockedAgain() = runBlocking {
         val brain = Prepared()
         brain.write = { out ->
