@@ -1,9 +1,14 @@
 """Crew integration races, with invented windows, clocks and driver receipts only."""
+import json
 import threading
+import time
 import unittest
+from types import SimpleNamespace as Box
 from unittest.mock import patch
 
+from crew_test import Practice, app, crew, crewmind, until
 from leases_test import Desk, leases
+import undo
 
 
 class Ownership(unittest.TestCase):
@@ -76,6 +81,274 @@ class Ownership(unittest.TestCase):
         worker.join(1)
         self.table.need(1)
         self.assertEqual(owners + [self.table.who(leases.window(1))], ['Green', 'Blue'])
+
+
+class Joined(unittest.TestCase):
+    def practice(self, n=1, case='normal'):
+        return self.enterContext(Practice(n, case, 31).use())
+
+    def test_failed_driver_receipt_does_not_show_a_press(self):
+        p = self.practice(2)
+        def work(core, goal, window, turns, desktop):
+            step = dict(do='click', id=7)
+            core.crew_dispatch(step, window, dict(at=(1, 2, 9, 12)))
+            ok = desktop.front == 2
+            if ok:
+                p.effects.append(desktop.front)
+            core.emit('step', step=step, ok=ok, ms=7)
+            return dict(status='failed')
+        p.run = work
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(job.done.wait(2), p.logs)
+        self.assertEqual(p.effects, [2])
+        shown = [(m['who'], m['x'], m['y']) for m in p.s.pushed if m.get('k') == 'cursor' and m.get('down')]
+        self.assertEqual(shown, [('2', 5, 7)])
+
+    def test_unrelated_refresh_does_not_prove_a_write(self):
+        p = self.practice()
+        p.values[1] = 'Title: Orchid 1\nTime: 10'
+        def refresh(*args):
+            p.values[1] = 'Title: Orchid 1\nTime: 11'
+            return dict(status='done', say='Done.')
+        p.run = refresh
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(job.done.wait(2))
+        self.assertFalse(p.effects)
+        self.assertEqual(job.result['results'], {})
+        self.assertEqual(p.c.status()[0].state, 'failed')
+
+    def test_idle_typed_job_stops_on_sleep(self):
+        p = self.practice(case='new')
+        s = p.s
+        s.door, s.thinker, s.searcher = threading.RLock(), None, None
+        s.host.minds, s.outside.brain = {}, None
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(p.entered.wait(1))
+        s.terppilot.brain = app.brains.Web.__new__(app.brains.Web)  # no ordinary reconnect
+        with patch.object(app.line, 'slept'):
+            s.slept(40)
+        p.go.set()
+        self.assertTrue(job.done.wait(2))
+        self.assertFalse(p.effects)
+        self.assertTrue(job.off.is_set())
+
+    def test_wake_before_idle_monitor_runs(self):
+        p = self.practice(case='new')
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(p.entered.wait(1))
+        p.s.tick = time.monotonic() - 25
+        p.go.set()
+        self.assertTrue(job.done.wait(2))
+        self.assertFalse(p.effects)
+
+    def test_off_between_candidate_and_planning(self):
+        p = self.practice(2)
+        s = p.s
+        goal = 'Compare the prices of eight hotels in Lisbon'
+        self.assertTrue(s.crew_candidate(goal))
+        s.crew_mode = 'off'
+        with patch.object(app.parts, 'now', return_value={'brain': {'use': 'local'}}), \
+                patch.object(crewmind, 'plan', return_value=p.plan) as model:
+            s.start_crew(goal, s.epoch)
+        self.assertFalse(p.effects)
+        model.assert_not_called()
+
+    def test_call_ends_while_model_is_planning(self):
+        p = self.practice(2)
+        s = p.s
+        s.state = 'live'
+        s.voice.hang_up = s.shut = s.no_head = lambda: None
+        def decide(*args):
+            s.finish('connection lost', kept=True)
+            return p.plan
+        with patch.object(app.parts, 'now', return_value={'brain': {'use': 'local'}}), \
+                patch.object(app.spare_voice, 'over'), patch.object(app.meter, 'book'), \
+                patch.object(s, 'drop_speech'), patch.object(crewmind, 'plan', side_effect=decide):
+            result = s.start_crew(p.goal, s.epoch)
+        self.assertEqual(result['status'], 'stopped', p.logs)
+        self.assertFalse(p.rooms)
+
+    def test_stop_after_card_before_dispatch(self):
+        p = self.practice(case='cards')
+        run = p.run
+        def work(core, *args):
+            ask = core.approve
+            def delayed(*a, **kw):
+                yes = ask(*a, **kw)
+                if yes:
+                    p.entered.set()
+                    p.go.wait(2)
+                return yes
+            core.approve = delayed
+            return run(core, *args)
+        p.run = work
+        job = p.c.start(p.goal, p.plan)
+        card = until(lambda: p.s.pending)
+        card['shown'] -= 10
+        p.s.clicked(True, card['card']['of'])
+        self.assertTrue(p.entered.wait(1))
+        p.c.stop('Blue')
+        p.go.set()
+        self.assertTrue(job.done.wait(2))
+        self.assertFalse(p.effects)
+        self.assertFalse(job.ledger['1'])
+
+    def test_voice_binds_only_one_waiting_card(self):
+        p = self.practice(2, 'cards')
+        s = p.s
+        s.state, s.alone = 'live', True
+        s.speakers = Box(others=lambda: False)
+        s.whose.doubt = lambda *a: None
+        s.live = s.was_played = s.played = lambda *a: False
+        s.tell = lambda *a, **kw: None
+        s.put_aloud = lambda question, card: card.update(put=time.perf_counter())
+        job = p.c.start(p.goal, p.plan)
+        first = until(lambda: len(p.c.line) == 2 and s.pending and s.pending['put'] and s.pending)
+        self.assertIn(first['mate'].name, first['question'])
+        onset = time.perf_counter()
+        s.settled('yes', onset)
+        second = until(lambda: s.pending and s.pending is not first and s.pending['put'] and s.pending)
+        self.assertIsNot(second['mate'], first['mate'])
+        s.settled('yes', onset)
+        s.clicked(True, first['card']['of'])
+        self.assertFalse(second['done'].is_set())
+        s.clicked(False, second['card']['of'])
+        self.assertTrue(job.done.wait(2))
+        self.assertEqual(list(p.values), [int(first['mate'].part.id)])
+
+    def test_two_steps_two_cards(self):
+        p = self.practice()
+        def work(core, *args):
+            for i in (1, 2):
+                if core.approve('Delete order', [f'Practice {i}']):
+                    p.effects.append(i)
+            return dict(status='declined')
+        p.run = work
+        job = p.c.start(p.goal, p.plan)
+        first = until(lambda: p.s.pending)
+        first['shown'] -= 10
+        p.s.clicked(True, first['card']['of'])
+        second = until(lambda: p.s.pending is not first and p.s.pending)
+        self.assertNotEqual(first['card']['of'], second['card']['of'])
+        p.s.clicked(True, first['card']['of'])
+        p.s.clicked(False, second['card']['of'])
+        self.assertTrue(job.done.wait(2))
+        self.assertEqual(p.effects, [1])
+
+    def test_lost_receipt_replacement_reads_only(self):
+        p = self.practice(2, 'lost receipt')
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(job.done.wait(2))
+        self.assertEqual(sorted(i for i, *_ in p.effects), [1, 2])
+        self.assertEqual(len(p.rooms), 3)
+        self.assertGreaterEqual(p.reads.count(1), 3)
+        ids = [e['id'] for kind, e in p.logs if kind == 'dispatch']
+        self.assertCountEqual(ids, [f'{job.id}:1:1', f'{job.id}:2:1'])
+        self.assertEqual(set(job.claims), {'1', '2'})
+
+    def test_ordinary_undo_does_not_mix_late_crew_deeds(self):
+        p = self.practice(2, 'new')
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(p.entered.wait(1))
+        past = job.owner.past
+        past.begin()
+        restored = []
+        past.add('text', 'own', lambda: restored.append('own'))
+        p.go.set()
+        self.assertTrue(job.done.wait(2))
+        self.assertEqual([len(g) for g in past.jobs()], [1, 2])
+        self.assertTrue(undo.take(job.owner, {'do': 'undo'})[0])
+        self.assertEqual(restored, ['own'])
+        self.assertEqual([d.job for d in past.done], [job.number, job.number])
+
+    def test_ordinary_and_outside_during_crew(self):
+        p = self.practice(case='new')
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(p.entered.wait(1))
+        s = p.s
+        guest = crew.outside.Outside.__new__(crew.outside.Outside)
+        guest.s = s
+        self.assertTrue(guest.free(False))
+        s.dictation.on = True
+        self.assertFalse(guest.free(False))
+        self.assertFalse(s.crew_candidate('Compare the prices of eight hotels in Lisbon'))
+        s.dictation.on = False
+        self.assertEqual(s.typed('Open Calculator', None, None, None, None).asks[0], 'Open Calculator')
+        self.assertIs(job.owner, s.terppilot)
+        p.go.set()
+        self.assertTrue(job.done.wait(2))
+        self.assertEqual(p.values, {1: 'Orchid 1'})
+
+    def test_no_second_wave_after_failed_scout(self):
+        p = self.practice()
+        raw = dict(parts=[dict(order='Find one nightly rate', fields=['name', 'price'], needs=[], mode='read',
+                               where='web', check='Compare the posted amount.')], join='table',
+                   list='Find the eight distinct hotel names', count=8)
+        goal = 'Compare the prices of eight hotels in Lisbon'
+        graph = crewmind.plan(goal, brain=Box(ask=lambda _: dict(text=json.dumps(raw))))
+        p.run = lambda *a: dict(status='answer', say=json.dumps(dict(items=['A'] * 8)))
+        job = p.c.start(goal, graph)
+        self.assertTrue(job.done.wait(2), p.logs)
+        self.assertEqual(len(p.rooms), 1)
+        self.assertTrue(job.result['failed'])
+
+    def test_lock_and_quit_release_room(self):
+        for reason in ('lock', 'quit'):
+            with self.subTest(reason), Practice(1, 'new', 17).use() as p:
+                job = p.c.start(p.goal, p.plan)
+                self.assertTrue(p.entered.wait(1))
+                s = p.s
+                if reason == 'lock':
+                    p.locked = True
+                    job.wake.set()
+                else:
+                    s.end = lambda: None
+                    s.listening = s.limited = s.standin = s.thinker = s.searcher = None
+                    s.searching = threading.Lock()
+                    dummy = Box(close=lambda: None)
+                    s.spare = s.host = s.wake = s.timers = s.voice = s.speakers = s.hands = s.outside = dummy
+                    s.terppilot.brain = None
+                    with patch.object(app.meter, 'book'), patch.object(app.pc, 'player', dummy):
+                        s.close()
+                self.assertTrue(job.off.wait(1))
+                p.go.set()
+                self.assertTrue(job.done.wait(2))
+                self.assertFalse(p.effects)
+                self.assertTrue(all(room.closed for room in p.rooms))
+
+    def test_stalled_model_has_only_one_replacement(self):
+        p = self.practice()
+        attempts = []
+        def stall(core, *a):
+            attempts.append(core.mate.attempt)
+            core.mate.last -= crew.STUCK + 1
+            p.c.job.wake.set()
+            core.mate.off.wait(2)
+            core.check()
+        p.run = stall
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(job.done.wait(1))
+        self.assertEqual(attempts, [1, 2])
+        self.assertEqual(p.c.status()[0].state, 'failed')
+        self.assertTrue(all(r.closed for r in p.rooms))
+        self.assertFalse(p.effects)
+
+    def test_mate_scoped_records_and_quoted_data(self):
+        p = self.practice(2)
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(job.done.wait(2))
+        for i, _, _, _, _, view, prompt, record in p.calls:
+            self.assertEqual(record.goal, prompt)
+            self.assertNotIn(f'Orchid {3-i}', prompt)
+            self.assertEqual(set(view.numbers), {i})
+            self.assertNotIn(prompt, str(p.logs))
+        part = p.plan.parts[1]
+        part.needs = ['1']
+        title = 'Plant list\nSecond line.csv'
+        order = crewmind.order(part, {'1': dict(claim=dict(name=title, seen='Observation', when=1))})
+        lead, data = order.rsplit('\n', 1)
+        self.assertNotIn(title, lead)
+        self.assertEqual(json.loads(data), {'1': {'name': title}})
 
 
 if __name__ == '__main__':
