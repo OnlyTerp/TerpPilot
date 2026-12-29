@@ -3571,8 +3571,12 @@ class TerpPilot:
 
     def pressed_for_real(self, window, row, owed):
         """One real click, after what waits for it is typed. When the window says no even to that, it is told so in its own words."""
-        before = deaf.texts(window)
-        r = self.really(window, owed, row)
+        before, self.nothing_sent = deaf.texts(window), True
+        try:
+            r = self.really(window, owed, row)
+        finally:
+            if self.nothing_sent and (take_back := getattr(self, "crew_withdraw", None)):
+                take_back()                     # it was noted as pressed before anybody knew whether he would pause
         if not r["ok"]:
             self.lacking.update({(window.at["window_id"], name): text for name, text in owed.items()})
         elif r.get("sent") and (why := self.says_no(window, before)):

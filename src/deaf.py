@@ -498,6 +498,18 @@ def whole(me, window, boxes, button=None, look=None):
             raise ValueError(f"another window lies over {what[1]!r}, so nothing was pressed. That window has to be moved or closed first")
         return hits[0], at
 
+    def taken(hand, before):
+        """Until the window has dealt with the press. WPF asks where the mouse is when it hears that the button came up: taken away by then, it was no click."""
+        plain, end = (lambda rows: [(of(r), r.get("value"), r.get("enabled")) for r in rows]), time.perf_counter() + .3
+        hand.pause(.04)
+        while time.perf_counter() < end:
+            try:
+                if plain(look()) != plain(before):
+                    return
+            except Exception:                   # it has closed, so it heard
+                return
+            hand.pause(.01)
+
     def do(hand, focus):
         def rests():
             if focus.turn and focus.turn.pressed():
@@ -534,16 +546,21 @@ def whole(me, window, boxes, button=None, look=None):
                 hand.pause(.03)
             finally:
                 hand.button("left", False)
+            taken(hand, rows)
         finally:
             state["broke"] = bool(focus.turn and focus.turn.pressed())
             if ours and hand.where() == ours:   # else he has moved it himself
                 u.SetCursorPos(*mouse)
 
-    for n in range(TRIES):
-        r = front(me, window, "whole", dict(do=do))
-        if r["ok"] or state["sent"] or not state["broke"]:
-            break
-        me.check()
+    me.nothing_sent = True                      # also for who hears of it by an exception
+    try:
+        for n in range(TRIES):
+            r = front(me, window, "whole", dict(do=do))
+            if r["ok"] or state["sent"] or not state["broke"]:
+                break
+            me.check()
+    finally:
+        me.nothing_sent = not state["sent"]
     return dict(r, ok=r["ok"] or state["sent"], sent=state["sent"], broke=state["broke"],
                 text="" if r["ok"] or state["sent"] else r["text"] + (" Part of the text can stand in its box, and no button was pressed" if state["wrote"] else ""))
 
