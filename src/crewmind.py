@@ -713,6 +713,108 @@ _READ = re.compile(r'^(?:please )?(?:research|find|check|look up|compare|read|re
 _EFFECT = re.compile(r'\b(?:send|post|submit|publish|write|save|set|update|move|delete|edit|buy|book|pay|click|press|archive|install|upload)\b', re.I)
 
 
+def _grouped(goal, windows, width):
+    """Bind parallel lists before splitting on conjunctions. Every clause must
+    be accounted for, including shared constraints and the writer's full tail.
+    Window text can resolve an app role, never supply a task.
+    """
+    if re.search(r'\b(?:if|unless|instead|except|only when|before|wait until|one at a time|do not split)\b', goal, re.I):
+        return
+    parts = []
+
+    def role(name):
+        pattern = {'calendar': r'\b(?:calendar|planner)\b', 'mail': r'\b(?:inbox|mail|outlook|postbox)\b'}[name]
+        matches = [m[0] for w in windows if (m := re.fullmatch(r'(?:day |my |work |personal )?' + pattern, w.get('title', ''), re.I))]
+        if len(matches) == 1:
+            return matches[0]
+        return name
+
+    def add(text, where, mode='read', needs=(), context='', fields=('result',)):
+        parts.append(Part(str(len(parts)+1), ' '.join(where.split()[:3]), text, where, list(needs),
+                          'file' if mode == 'file' else 'row', 'Verify against the assigned window',
+                          text if text in goal else '', fields=list(fields), mode=mode, context=context,
+                          request=text if needs and mode != 'read' else ''))
+
+    def finish():
+        roots = sum(not p.needs for p in parts)
+        if (2 <= roots <= len(parts) <= 40 and len({_plain(p.where) for p in parts}) == len(parts)
+                and not _same_site(p.where for p in parts) and all(_string(p.order, 1024) and
+                    _string(p.where, 120) and not PORTAL.search(p.where) for p in parts)):
+            return Plan(parts, 'results', min(roots, width))
+
+    # "Find the best X, the cheapest Y, ... . Put ... , add ... , send ..."
+    research = re.fullmatch(r'((?:Plan|Arrange|Organize) (?:my|our|a) [^.!?;]{3,180}\.)\s+'
+                            r'(?:Find|Compare|Research) (the [^.!?;]+)\.\s+((?:Put|Record|Enter)\b.+)', goal, re.I)
+    if research and not _EFFECT.search(research[1] + research[2]):
+        topics = re.split(r',\s+(?:and )?(?=the )|\s+and (?=the )', research[2], flags=re.I)
+        if len(topics) < 2:
+            return
+        for topic in topics:
+            subject = re.search(r'\b(flight|hotel|restaurant|train|venue|rental|tour|ticket|car|event|hostel|resort)s?\b', topic, re.I)
+            if not subject:
+                return
+            add('Find ' + topic + '. Search only, no booking or purchase. Return the chosen name or number and its quoted price.',
+                subject[1], context=research[1], fields=('name', 'price'))
+        sources = [p.id for p in parts]
+        for task in re.split(r',\s+(?:and )?(?=(?:add|send|email|write|record|put)\b)', research[3], flags=re.I):
+            if re.match(r'(?:send|email)\b', task, re.I) and re.search(r'\S+@\S+|\b(?:mail|email|invitation)\b', task, re.I):
+                where = role('mail')
+            elif re.search(r'\bto (?:my |the )?calendar\b', task, re.I):
+                where = role('calendar')
+            elif dst := re.search(r'\b(?:in|into|on) (?:the |my )?([\w -]{1,60}?(?:sheet|table|spreadsheet))\b', task, re.I):
+                where = dst[1]
+            else:
+                return
+            add(task, where, 'write', sources, research[1])
+        return finish()
+
+    # A shared shopping list goes to each named supplier, not to one
+    # anonymous web search. Keep sorting, recommendation and saving together.
+    prices = re.fullmatch(r'((?:I|We) (?:need|want) [^.!?;]+: [^.!?;]+\.)\s+'
+                          r'(Look up|Find|Compare) ((?:what|how much) each [^,;.!?]+? at) (.+?),\s+'
+                          r'((?:put|write|record|enter)\b.+)', goal, re.I)
+    comparison = re.fullmatch(r'((?:Compare|Check|Find|Look up) (?:prices|costs)[^:;.!?]*? at) ([^:;.!?]+):\s+'
+                              r'([^;.!?]+\.)\s+((?:put|write|record|enter)\b.+)', goal, re.I)
+    if prices or comparison:
+        if prices:
+            context, lookup, names, writer = prices[1], prices[2] + ' ' + prices[3], prices[4], prices[5]
+        else:
+            lookup, names, context, writer = comparison.groups()
+        shops = re.split(r',\s+(?:and )?|\s+and\s+', names)
+        dst = re.search(r'\b(?:into|in|using) (?:the )?([\w -]{2,60})(?=[,.]|$)', writer, re.I)
+        if (not dst or _EFFECT.search(context + ' ' + lookup) or not 2 <= len(shops) <= 39
+                or not all(re.fullmatch(r'[\w.-]+(?: [\w.-]+){0,3}', s) for s in shops)):
+            return
+        for name in shops:
+            add(f'{lookup} {name}. Read only. Quote all item names and prices.', name, context=context)
+        add(writer, re.split(r'\s+in\s+', dst[1], flags=re.I)[-1], 'file' if re.search(r'\bsave\b', writer, re.I) else 'write',
+            [p.id for p in parts], context)
+        return finish()
+
+    # A common instruction applies to both named inboxes, with all its
+    # restrictions. A separate source file needs its own read lease.
+    shared = re.fullmatch(r'(?:(?:Get|Plan|Prepare) (?:my|our) (?:day|week)(?: ready)?\.\s+)?'
+                          r'((?:(?:go through|review|check|process) [\w -]+ )?)in ([\w -]+?) and in ([\w -]+?)'
+                          r'(,\s+[^.!?]+| (?:go through|review|check|process)\b[^.!?]+)\.\s+'
+                          r'((?:Check|Read|Review)\b[^.!?]*\bcalendar\b[^.!?]*\.)\s+(?:And )?'
+                          r'((?:write|put|add|save)\b.+)', goal, re.I)
+    if shared:
+        copy = re.fullmatch(r'(.+?)[:,]?\s+(?:take \w+ )?from (?:the )?(?:file )?([\w -]+?) and '
+                            r'(?:put|write|save) \w+ (?:into|in|to) (?:the )?(?:file )?([\w -]+)\.?', shared[6], re.I)
+        if copy:
+            task, source, dest = copy.groups()
+        elif files := re.fullmatch(r'(.+?\bfile ([\w -]+)),?\s+from (?:the )?file ([\w -]+)\.?', shared[6], re.I):
+            task, dest, source = files.groups()
+        else:
+            return
+        for name in shared[2], shared[3]:
+            add(f'{shared[1]}In {name}{shared[4]}.', name, 'write')
+        add(shared[5], role('calendar'))
+        add('Read the file ' + source + ' for the requested notes.', source)
+        add(task + '. Use the verified source notes and calendar. Save in ' + dest + '.', dest, 'file', ['3', '4'])
+        return finish()
+
+
 def _clauses(goal):
     # Keep lists of nouns, literal messages and local modifiers together.
     collect = re.fullmatch(r'((?:Collect|Gather|Find) [^:;.!?]+):\s*([^;.!?]+)\.\s+((?:Put|Write|Save|Enter)\b.+)', goal, re.I)
@@ -852,6 +954,8 @@ def plan(goal, windows=(), brain=None, limits=None):
         return graph
     destination = OPEN_TABLE.search(goal) if pages else None
     if not pages and (graph := direct(goal, width, windows or ())):
+        return graph
+    if not pages and (graph := _grouped(goal, windows or (), width)):
         return graph
     clauses = None if pages else _clauses(goal[len(_intro(goal)):].lstrip())
     if callable(getattr(brain, 'stream', None)) and (pages or clauses):

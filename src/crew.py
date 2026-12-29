@@ -441,6 +441,10 @@ class Core(pilot.TerpPilot):
                     lines.put(('step', dict(do='look')))
                     lines.put(('end', 2))
                     return
+            if 'local' in mate.trace and 'model' not in mate.trace:
+                # Pilot built a continuation, but the local selection never
+                # went to the provider. Its first turn still needs the goal.
+                prompt = f'Goal: {json.dumps(self.goal, ensure_ascii=False)}\n{prompt}'
             mate.mark('model')
             start = time.monotonic()
             try:
@@ -1167,6 +1171,8 @@ class Crew:
                 matches = [r for r in rows if where == r['app_name'].casefold().removesuffix('.exe')]
             if not matches and len(where) >= 3:
                 matches = [r for r in rows if re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', r['title'], re.I)]
+            if not matches and mate.part.mode == 'read' and where.isalpha() and len(where) >= 4:
+                matches = [r for r in rows if re.search(r'\b' + re.escape(where) + r's\b', r['title'], re.I)]
         if len(matches) == 1:
             row = matches[0]
         elif key in job.targets or getattr(mate.part, 'mode', '') in ('write', 'file', 'table'):

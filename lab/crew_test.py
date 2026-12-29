@@ -281,6 +281,23 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_first_actual_model_turn_after_navigation_includes_its_goal(self):
+        with Practice(2, 'normal', 0).use() as p:
+            ordinary, prompts = p.run, []
+            def work(core, goal, window, turns, view):
+                core.goal = goal
+                core.mate.trace['local'] = 1
+                core.think('Window: "Practice"', None)
+                return ordinary(core, goal, window, turns, view)
+            p.run = work
+            with patch.object(crew.pilot.TerpPilot, 'think', lambda core, prompt, lines: prompts.append((core.goal, prompt))):
+                job = p.c.start(p.goal, p.plan)
+                self.assertTrue(job.done.wait(2))
+            self.assertEqual(len(prompts), 2)
+            for goal, prompt in prompts:
+                self.assertTrue(prompt.startswith('Goal: ' + crew.json.dumps(goal, ensure_ascii=False)))
+                self.assertIn('Window: "Practice"', prompt)
+
     def test_open_form_only_for_an_explicit_blank_native_target(self):
         start = 'In Office, write a mail draft to cam@example.org.'
         button = dict(role='Button', label='New mail', enabled=True)

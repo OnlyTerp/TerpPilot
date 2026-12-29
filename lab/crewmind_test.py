@@ -22,6 +22,46 @@ class Brain:
 
 
 class Split(unittest.TestCase):
+    def test_research_list_shares_context_but_not_writer_authority(self):
+        goal = ('Plan my trip to Rome for two, from Friday July 4 to Sunday July 6. '
+                'Find the cheapest flight from Paris on that Friday, the best rated hotel under 120 euros, '
+                'and the best restaurant near the centre. Put the three prices into the trip sheet, '
+                'add the trip to my calendar, and send Amy an invitation with the choices. Her address is amy@example.org.')
+        windows = [dict(title=x, app='x.exe') for x in ('Trips - Flights', 'Europa - Hotels', 'Local restaurants',
+                                                       'Trip Sheet', 'Day Planner', 'Postbox')]
+        graph = plan(goal, windows, Brain())
+        self.assertEqual([p.where for p in graph.parts], ['flight', 'hotel', 'restaurant', 'trip sheet', 'Day Planner', 'Postbox'])
+        self.assertEqual([p.needs for p in graph.parts], [[]] * 3 + [['1', '2', '3']] * 3)
+        self.assertIn('Rome for two', mind.order(graph.parts[1], {}))
+        self.assertTrue(all('amy@' not in mind.order(p, {}) for p in graph.parts[:-1]))
+        self.assertIn('amy@example.org', graph.parts[-1].words)
+        self.assertTrue(all(p.mode == 'read' for p in graph.parts[:3]))
+
+    def test_prices_by_named_supplier_share_catalog_and_keep_writer_intact(self):
+        goal = ('I need three things for my studio: a lamp, a chair and a desk. '
+                'Look up what each one costs at Oak, River and Blue, put all the prices into the table in Notepad, '
+                'cheapest first, and write a recommendation under it. Save the file.')
+        graph = plan(goal, [], Brain())
+        self.assertEqual([p.where for p in graph.parts], ['Oak', 'River', 'Blue', 'Notepad'])
+        self.assertTrue(all('a chair' in mind.order(p, {}) and 'Notepad' not in mind.order(p, {}) for p in graph.parts[:-1]))
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertIn('recommendation', graph.parts[-1].order)
+        spoken = 'Compare prices for work at Oak, River and Blue: a lamp, desk and chair. Put them in Notepad, and save it.'
+        self.assertEqual([p.where for p in plan(spoken, [], Brain()).parts], ['Oak', 'River', 'Blue', 'Notepad'])
+
+    def test_parallel_inboxes_keep_restrictions_and_notes_have_their_own_source(self):
+        goal = ("Get my day ready. In East Mail and in West Mail go through the unread mails: archive newsletters "
+                "and answer the others with a draft, but don't send anything. Check today's entries in my calendar "
+                "and tell me what clashes. And write notes for my first meeting into the Notepad file Agenda, from the file Minutes.")
+        graph = plan(goal, [], Brain())
+        self.assertEqual([p.where for p in graph.parts], ['East Mail', 'West Mail', 'calendar', 'Minutes', 'Agenda'])
+        self.assertTrue(all("don't send" in p.order for p in graph.parts[:2]))
+        self.assertNotIn('West Mail', graph.parts[0].order)
+        self.assertEqual(graph.parts[-1].needs, ['3', '4'])
+        spoken = ("Go through unread messages in East Mail and in West Mail, draft answers but never send. "
+                  "Check my calendar for conflicts. Write notes for tomorrow: take them from Minutes and put them into Agenda.")
+        self.assertEqual([p.where for p in plan(spoken, [], Brain()).parts], ['East Mail', 'West Mail', 'calendar', 'Minutes', 'Agenda'])
+
     def test_one_folder_is_one_writer_not_a_planning_question(self):
         b = Brain()
         goal = 'Sort the folder Incoming: move receipts into Bills, notes into Notes and photos into Albums.'
