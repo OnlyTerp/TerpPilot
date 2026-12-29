@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "TerpPilot"
 include(":core")
+if (!providers.gradleProperty("coreOnly").isPresent) include(":app")

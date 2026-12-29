@@ -1,8 +1,8 @@
 <h1 align="center">TerpPilot for Android</h1>
 
-<p align="center"><b>Talk to your phone. It taps for you.</b></p>
+<p align="center"><b>An Android preview and a core you can test on your computer.</b></p>
 
-> **There is no app to install here yet, and none to build.** The plan is a bubble over your apps that you talk to, or type in. What is here is its core, tested on a computer with a pretend phone. The parts come in one at a time, starting with the one that everything else has to obey.
+> **The preview opens one screen.** It requests no permissions and cannot act on your phone. The Kotlin core runs separately in tests with a pretend phone.
 
 ## What is here: when it has to ask
 
@@ -130,17 +130,23 @@ A spoken yes is for the current question only, and a typed one never counts. The
 
 ## Run the checks
 
-You need a JDK 17 or 21, with `JAVA_HOME` set, and Python 3.11 or later. No Android SDK, no phone.
+You need a JDK 17 or 21, with `JAVA_HOME` set, and Python 3.11 or later. For the app, install Android SDK Platform 36 and set ANDROID_HOME. You do not need a phone.
 
 ```sh
 cd android
 python lab/check.py
 ```
 
-It looks for private words, builds `core` and runs its tests. The first run downloads Gradle and the libraries.
+This checks for private words, tests the core, runs lint and builds both APKs. It checks the packaged manifests for unexpected permissions and components. The first run downloads Gradle and the libraries. Without an Android SDK, run `python lab/check.py --core-only` to test the core.
+
+## App and permissions
+
+The preview has one public activity so it appears in the launcher. It has no services, receivers, providers, package queries or permissions. It records no data. The debug and unsigned release builds use separate preview IDs. Each future feature should explain and test any additional access it needs.
+
+The app scaffold is an AI-assisted fork contribution under the repository’s Apache-2.0 licence. Its temporary identifiers distinguish these builds from an official distribution.
 
 ## What comes next
 
-The app itself. It then has to prove itself on a real phone before it is offered to anybody.
+Add one feature at a time. The app has to prove itself on a real phone before it is offered to anybody.
 
 Google Play doesn't allow an app that plans and acts by itself through Accessibility. So it will be an APK to download here.
