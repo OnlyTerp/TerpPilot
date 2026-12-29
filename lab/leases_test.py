@@ -5,6 +5,7 @@
 
 No window, no clipboard and no key of this PC is touched: Windows is a stand-in here. The same on a real desktop: lab/leases_real_test.py, on a guest.
 """
+import contextlib
 import random
 import sys
 import threading
@@ -400,6 +401,74 @@ def moments():
     a.ends(), b.ends()
 
 
+# ---- between the last look and the effect ----------------------------------------------------
+def between():
+    """What can happen after the gate has said yes and before the press is there: each of it put exactly there."""
+    now = [100.0]
+    leases.WAIT = 0
+
+    def scene():
+        now[0] += 1000
+        t = table(clock=lambda: now[0])
+        a, b = Mate(t, "blue"), Mate(t, "coral")
+        t.desk.up = None
+        return t, a, b
+
+    def effect(t, a, then, inside=True):
+        """a passes the gate of window 1, then this happens, then comes the effect. Gives whose window it is at that moment, and what the look behind it says."""
+        def go():
+            if not inside:
+                leases.need(1)
+                then()
+                return t.who(("window", 1)), None
+            with (one := t.step(1)):
+                leases.need(1)
+                then()
+                whose = t.who(("window", 1))
+            return whose, one.met
+        return a.does(go)
+
+    for inside, where in ((True, "in a step"), (False, "outside of one")):
+        for what, happens in {
+                "stop": lambda t: t.free("blue"),
+                "its time runs out": lambda t: now.__setitem__(0, now[0] + leases.LONG + 1),
+                "the window closes and its number goes to a new one": lambda t: t.desk.windows.update({1: (77, 0, 0)})}.items():
+            if not inside and what == "its time runs out":
+                continue                        # ten minutes between two lines of code: then GRACE is over as well, and nothing says that it is still on its way
+            t, a, b = scene()
+            tried = []
+
+            def then():
+                happens(t)
+                tried.append(b.does(lambda: raised(lambda: leases.need(1))))
+            got = effect(t, a, then, inside)
+            check(f"{what}, {where}: nobody else gets the window while the effect is on its way", isinstance(got, tuple) and got[0] == "Blue" and said(tried[0], "Blue"), (got, tried))
+            now[0] += leases.GRACE + .1
+            check("and then it is free" if what != "its time runs out" else "and afterwards it is still its own", b.does(lambda: raised(lambda: leases.need(1))) is None or what == "its time runs out")
+            a.ends(), b.ends()
+    t, a, b = scene()
+    got = effect(t, a, lambda: (now.__setitem__(0, now[0] + .001), t.desk.types(1)))
+    check("he comes right then: it cannot be held back, but it is told", got == ("Blue", True) and t.met == 1, got)
+    check("and the next one waits until he is gone", said(a.does(lambda: raised(lambda: leases.need(1))), "the user is working"))
+    now[0] += leases.USING + .1
+    check("then it goes on", a.does(lambda: leases.need(1)) is None)
+    with t.personal(1) as busy:
+        got = a.does(lambda: raised(lambda: t.step(1, wait=0).__enter__()))
+        check("he dictates there: nothing of a mate begins", busy is None and said(got, "the user is working"), (busy, got))
+    now[0] += leases.USING + .1
+    talk = t.personal(1)
+    got = effect(t, a, lambda: talk.__enter__())
+    check("he begins to dictate right then: told as well", got[1] is True, got)
+    talk.__exit__(None, None, None)
+    a.ends(), b.ends()
+
+    t, a, b = scene()
+    L = types.SimpleNamespace(told=[], guest=None)
+    act = leases.gated(ValueError)(lambda self, step, window: (now.__setitem__(0, now[0] + .001), t.desk.types(1), "done")[2])
+    check("the brain hears that he came in between", a.does(lambda: act(L, {}, types.SimpleNamespace(at=dict(window_id=1)))) == "done" and L.told == [leases.MET], L.told)
+    a.ends(), b.ends()
+
+
 # ---- random runs ------------------------------------------------------------------------
 class Open(leases.Leases):
     """The gate is off: everybody gets everything."""
@@ -425,21 +494,32 @@ class World:
         self.windows = {n: ((n + 1) // 2 * 10, 0, 0) for n in range(1, 13)}        # two windows in each program
         self.windows.update({100 + n: ((n + 1) // 2 * 10, n, 0) for n in range(1, 13)})            # and a dialog for each
         self.desk = Desk(self.windows)
-        self.t = leases.HERE = (leases.Leases if gate else Open)(self.desk)
+        self.t = leases.HERE = (leases.Leases if gate else Open)(self.desk, time.perf_counter)
         self.lock, self.board, self.text = threading.Lock(), "his", {n: [] for n in range(1, 13)}
         self.inside, self.his = {}, {}               # window -> who is in the middle of a piece of work there; window -> when he worked there last
         self.held, self.up = {}, None               # program -> who drags something there
-        self.wrong, self.mixed, self.crossed, self.lost, self.refused, self.done = 0, 0, 0, 0, 0, 0
+        self.wrong, self.late, self.mixed, self.crossed, self.refused, self.done = 0, 0, 0, 0, 0, 0         # late: into his window although the last look could have seen him
+        self.met, self.silent, self.gaps = 0, 0, []         # met: he came between the last look and the effect. Nobody can rule that out; silent: and the second look did not say so
         self.stop = threading.Event()
 
     def nap(self, r, most=.0012):
         time.sleep(r.random() ** 3 * most)
 
-    def write(self, core, hwnd, text):
-        hwnd = self.desk.root(hwnd)
+    def write(self, core, hwnd, text, r):
+        """One effect, as the small functions do it: the last look right before it. Here a busy PC can come in between."""
+        looked, hwnd = time.perf_counter(), self.desk.root(hwnd)
+        leases.need(hwnd)
+        if r.random() < .3:
+            self.nap(r, .004)
         with self.lock:
-            if self.inside.get(hwnd, core) != core or time.monotonic() - self.his.get(hwnd, -9) < .5 * leases.USING:
-                self.wrong += 1
+            now, came = time.perf_counter(), self.his.get(hwnd, -9)
+            self.wrong += self.inside.get(hwnd, core) != core
+            if came >= looked:
+                self.met += 1
+                self.gaps.append(now - came)
+                threading.current_thread().met = True
+            elif looked - came < .5 * leases.USING:
+                self.late += 1
             if self.held.get(self.windows[hwnd][0], core) != core:
                 self.crossed += 1                   # his button is down in that program, so this was a drag
             self.text[hwnd].append(text)
@@ -450,17 +530,12 @@ class World:
         until(lambda: self.t.crew)              # what he did before a crew began nobody has noted
         while not self.stop.is_set():
             hwnd = r.randint(1, 12)
-            if self.t.who(("window", hwnd)) or self.inside.get(hwnd):          # he would take over there. How a mate gives way is person_working's part
-                continue
             with self.lock:                     # what he presses in somebody's moment in front: lab/front_real_test.py
                 if self.t.away:
                     continue
+                self.his[hwnd] = time.perf_counter()
                 self.desk.types(hwnd)
-                self.t.look()
-                now = time.monotonic()
-            if not self.t.who(("window", hwnd)):
-                with self.lock:
-                    self.his[hwnd] = now
+                self.t.look()                   # a hand stays longer than the tenth of a second between two looks
             self.nap(r, .02)
 
     def core(self, name, seed):
@@ -492,19 +567,26 @@ class World:
             if self.inside.get(hwnd) == name:
                 del self.inside[hwnd]
 
+    @contextlib.contextmanager
+    def step(self, hwnd, *more):
+        t = threading.current_thread()
+        t.met = False
+        with (one := self.t.step(hwnd, *more)):
+            yield
+        self.silent += t.met and not one.met
+
     def types_(self, name, r, hwnd):
-        with self.t.step(hwnd):
+        with self.step(hwnd):
             self.at(name, hwnd)
             try:
                 for i in range(3):
                     self.nap(r)
-                    leases.need(hwnd + 100 * (i == 1))
-                    self.write(name, hwnd + 100 * (i == 1), name)
+                    self.write(name, hwnd + 100 * (i == 1), name, r)
             finally:
                 self.left(name, hwnd)
 
     def pastes(self, name, r, hwnd):
-        with self.t.step(hwnd), self.t.take(None, CLIPBOARD, wait=3):
+        with self.step(hwnd), self.t.take(None, CLIPBOARD, wait=3):
             self.at(name, hwnd)
             kept = self.board
             try:
@@ -512,8 +594,7 @@ class World:
                 self.t.sure(CLIPBOARD)
                 self.board = name
                 self.nap(r)
-                leases.need(hwnd)
-                self.write(name, hwnd, self.board)
+                self.write(name, hwnd, self.board, r)
                 self.mixed += self.board != name
                 self.nap(r)
                 self.mixed += kept != "his"
@@ -522,7 +603,7 @@ class World:
                 self.left(name, hwnd)
 
     def fronts(self, name, r, hwnd):
-        with self.t.step(hwnd), self.t.take(None, FRONT, wait=3):
+        with self.step(hwnd), self.t.take(None, FRONT, wait=3):
             self.at(name, hwnd)
             with self.lock:
                 self.t.away, self.up = True, hwnd
@@ -530,7 +611,7 @@ class World:
                 self.nap(r)
                 with self.lock:
                     self.wrong += self.up != hwnd       # real keys go to whatever is in front
-                self.write(name, self.up or hwnd, name)
+                self.write(name, self.up or hwnd, name, r)
                 self.nap(r)
             finally:
                 with self.lock:                 # as front.Turn.over does it
@@ -541,12 +622,12 @@ class World:
 
     def drags(self, name, r, hwnd):
         thread = self.windows[hwnd][0]
-        with self.t.step(hwnd), self.t.take(None, ("thread", thread), wait=1):
+        with self.step(hwnd), self.t.take(None, ("thread", thread), wait=1):
             self.at(name, hwnd)
             self.held[thread] = name
             try:
                 self.nap(r)
-                self.write(name, hwnd, name)
+                self.write(name, hwnd, name, r)
                 self.nap(r)
             finally:
                 self.held.pop(thread, None)
@@ -557,11 +638,11 @@ class World:
         with self.t.take(None, ("window", hwnd), wait=1):
             self.nap(r)
             other = r.randint(1, 12)
-            with self.t.take(None, ("window", other), CLIPBOARD, wait=1):
+            with self.step(other, CLIPBOARD):
                 self.at(name, other)
                 try:
                     self.nap(r)
-                    self.write(name, other, name)
+                    self.write(name, other, name, r)
                 finally:
                     self.left(name, other)
 
@@ -583,14 +664,15 @@ class World:
 
 def runs(n, gate, seed=0):
     was, leases.USING, leases.WAIT, leases.POLL = leases.USING, .03, .5, .004
-    sums, stuck, begun = dict.fromkeys(("wrong", "mixed", "crossed", "refused", "done"), 0), 0, time.perf_counter()
-    left = 0
+    sums, stuck, begun = dict.fromkeys(("wrong", "late", "mixed", "crossed", "met", "silent", "refused", "done"), 0), 0, time.perf_counter()
+    left, gaps = 0, []
     try:
         for i in range(n):
             x = World(seed + i, gate)
             stuck += x.run()
             for k in sums:
                 sums[k] += getattr(x, k)
+            gaps += x.gaps
             left += gate and len([1 for e in x.t.held.values() if e.member.mate])
             if stuck:
                 print(f"     run {seed + i} is stuck")
@@ -598,6 +680,9 @@ def runs(n, gate, seed=0):
     finally:
         leases.USING = was
     print(f"     {n} runs {'with' if gate else 'without'} the gate, 6 cores each: {sums}, stuck {stuck}, not given back {left}, {time.perf_counter() - begun:.0f} s")
+    if gate and gaps:
+        gaps.sort()
+        print(f"     he came between the last look and the effect {len(gaps)} times, by ms: half {1000 * gaps[len(gaps) // 2]:.2f}, longest {1000 * gaps[-1]:.2f}, with delays put there on purpose")
     return sums, stuck, left
 
 
@@ -634,19 +719,22 @@ def cost():
 def main(how):
     if how[:1] == ["runs"]:
         s, stuck, left = runs(int(how[1]), True, random.randrange(10 ** 6))
-        check("all kept apart", not (s["wrong"] or s["mixed"] or s["crossed"] or stuck or left))
+        check("all kept apart", not (s["wrong"] or s["late"] or s["silent"] or s["mixed"] or s["crossed"] or stuck or left))
     else:
         rules()
         places()
         moments()
+        between()
         cost()
         s, stuck, left = runs(int((how or [500])[0]), True)
-        check("500 random runs: no step in the window of another or of his", s["wrong"] == 0)
+        check("random runs: no effect in the window of another mate", s["wrong"] == 0)
+        check("none in his, as far as the last look before it could know", s["late"] == 0)
+        check("where he came after that look, the look behind it said so, every time", s["silent"] == 0 and s["met"] > 0, s)
         check("no mixed clipboard, no key in somebody's drag", s["mixed"] == s["crossed"] == 0)
         check("nobody waits for ever, and all is given back", stuck == left == 0)
         check("and work was done", s["done"] > 0, s["done"])
         s, *_ = runs(40, False)
-        check("the same runs without the gate do go wrong", s["wrong"] > 0 and s["mixed"] > 0 and s["crossed"] > 0)
+        check("the same runs without the gate do go wrong", s["wrong"] > 0 and s["late"] > 0 and s["mixed"] > 0 and s["crossed"] > 0)
     print(f"{len(bad)} failed" if bad else "all good")
     sys.exit(bool(bad))
 

@@ -94,6 +94,7 @@ def client():
         here.ready = True
     with _lock:
         if _client is None:
+            c.windll.ole32.CoIncrementMTAUsage(c.byref(c.c_void_p()))          # it is for all threads, and would be gone with the last one of them that has started COM: the next use ends this program
             _client = comtypes.client.CreateObject("{e22ad333-b25f-460c-83d0-0581107395c9}", interface=U.IUIAutomation2)
             _client.ConnectionTimeout, _client.TransactionTimeout = 1500, 4000
             _client.AutoSetFocus = False            # on by default: every action would pull its window to the front
