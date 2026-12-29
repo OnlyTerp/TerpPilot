@@ -35,6 +35,7 @@ SAYS = dict(window="{who} is working in that window, so nothing was done there. 
             site="{who} is signing in at {what} right now. Wait until that is through", clipboard="{who} is using the clipboard right now",
             front="{who} needs the keyboard right now", thread="{who} is dragging something in that program right now", open="{who} is just starting {what}",
             addon="{who} is in the middle of something with {what}", held="{who} is holding a key down", microphone="{who} is using the microphone")
+PRESSED = "the user began to type or click just then and has the front again, so nothing was sent"
 HIS = "the user is working in that window right now, so it was left alone. Use a window of your own, or wait until they are done there"
 CIRCLE = "{who} waits for something of yours and has what you need, so nothing was done. Go on with something else first"
 LOST = "you did nothing there for so long that the window was given to somebody else meanwhile. Look at it again before you go on"
@@ -169,7 +170,7 @@ class Leases:
         self.news, self.eyes = threading.Condition(threading.Lock()), threading.Lock()
         self.fronted, self.hands, self.turns = {}, {}, 0        # window -> when he last had it in front; when he last worked in it; how often somebody else had the front
         self.seen, self.up, self.went = None, None, True        # the last look: (turns, tick, cursor); what was in front then; and did he go there, or did it just come up
-        self.away, self.touched = False, -99.0  # is somebody else in front right now, see front.py; when he last touched the keyboard or the mouse
+        self.away, self.turn, self.touched = False, None, -99.0         # is somebody else in front right now, and its front.Turn; when he last touched the keyboard or the mouse
         self.waits = self.refused = 0
         self.slowest, self.moments = 0.0, collections.deque(maxlen=500)         # how long the front was away: the longest, in seconds, and the last ones, in ms
 
@@ -459,6 +460,8 @@ class Leases:
         """Around a call of the driver that does something."""
         if tool in ("bring_to_front", "invoke_menu"):
             self.quiet()
+            if self.turn and self.turn.pressed() and me() is self.held[FRONT].member and hwnd != self.turn.his:
+                raise Taken(PRESSED)
         return self.step(hwnd) if hwnd and tool != "bring_to_front" else contextlib.nullcontext()
 
     def quiet(self, wait=1.0):
