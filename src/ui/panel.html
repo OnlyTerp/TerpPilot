@@ -371,7 +371,7 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
  const skip=el('textarea','own');skip.id='skip';skip.value=set.skip||'';skip.placeholder='WhatsApp\nPhone Link';skip.spellcheck=false;skip.setAttribute('aria-label','Programs whose notifications are never read');skip.onchange=()=>{set.skip=skip.value;send({t:'set',skip:skip.value})};
  if(P.wrong)out.append(P.wrong);
  group('Sound',set_('Silent','No microphone and no sound, until you switch this off. What would ring or speak is on the bar.','Press '+(writeKey||'the keyboard on the bar')+' and type. Alarms show too, but cannot wake you. "Be silent from now on" and "talk to me again" do the same.',flip('Silent',!!set.silent,on=>{set.silent=on;if(on)stopSample();send({t:'set',silent:on});draw()})),
-  set_('Audio output','Choose speakers or headphones for TerpPilot only. If they disconnect, replies and rings stay quiet until they return.','',null,speakers(),el('p','no')));
+  also(set_('Audio output','Choose speakers or headphones for TerpPilot only. If they disconnect, replies and rings stay quiet until they return.','',null,speakers(),el('p','no')),'sound playback headset device'));
  group('What it runs on',P.brain,P.thinker,P.voice,P.ears,tongue());
  const say=el('input');say.id='own-phrase';say.value=set.phrase||'';say.maxLength=40;say.spellcheck=false;say.setAttribute('aria-label','Your start phrase');say.onchange=()=>send({t:'set',phrase:say.value});
  group('Keys',!set.silent&&set_('Start and end a call','Works in any app, games included.','',shortcut('callkey','Change the key for calls',keyName),keyIssue('callkey')),
@@ -416,7 +416,6 @@ function questions(box,w){const hit=asks.filter(x=>!w||(x.ask+' '+x.who+' '+x.ca
 {const all=V.settings;V.settings=()=>{const out=all(),f=keyed(el('input','find'),'find setting'),none=el('div','empty','');out.append(el('h2','','When something does not work'),health());
  f.type='search';f.placeholder='Find a setting';f.setAttribute('aria-label','Find a setting');f.value=typed.get('setting')||'';out.querySelector('header').append(f);out.append(none);
  if(C)for(const[k,words]of[['brain',INSIDE+C.brains.map(b=>b.name).join(' ')],['thinker',INSIDE+C.brains.map(b=>b.name).join(' ')],['voice','live local windows typing microphone sound speech server screen reader nvda narrator jaws blind accessibility '+C.voices.join(' ')],['ears','microphone hearing speech recognition whisper '+C.hears.map(h=>h.name).join(' ')],['addons',C.addons.map(a=>a.name).join(' ')]]){const b=[...out.querySelectorAll('[data-k]')].find(e=>e.dataset.k==='open '+k);if(b)b.closest('.set').dataset.words+=' '+words}
- out.querySelector('select.output').closest('.set').dataset.words='sound playback headset device';
  const held=document.activeElement?.dataset?.k,sift=here=>{const w=f.value.trim().toLowerCase().split(/\s+/).filter(Boolean);let title=null,hits=0,said=false;for(const e of[...out.children].slice(1)){if(e===none)continue;if(e.tagName==='H2'){title=e;said=w.length>0&&w.every(x=>e.textContent.toLowerCase().includes(x));e.hidden=w.length>0;continue}
    const has=(e.textContent+' '+(e.dataset.words||'')).toLowerCase(),ok=said||here&&[...e.querySelectorAll('[data-k]')].some(x=>x.dataset.k===here)||w.every(x=>has.includes(x));e.hidden=!ok;if(ok){hits++;if(title)title.hidden=false}}none.hidden=hits>0;none.textContent=hits?'':'No setting with "'+f.value.trim()+'". Try a shorter word.'};
  f.oninput=()=>{typed.set('setting',f.value);sift();clearTimeout(telling);telling=setTimeout(()=>{if(page!=='settings'||!f.value.trim())return;const n=[...document.querySelectorAll('.page>.set')].filter(e=>!e.hidden).length;$('told').textContent=n?n+(n===1?' setting':' settings')+' found':none.textContent},700)};f.onkeydown=e=>{if(e.key==='Escape'&&f.value){f.value='';f.oninput()}};sift(held);return out}}       // held: what he is at stays, though its words have just changed
@@ -861,7 +860,8 @@ async function listSpeakers(s){
  try{
   const seen=new Map();
   for(const d of await navigator.mediaDevices.enumerateDevices()){
-   if(d.kind!=='audiooutput'||!d.deviceId||d.deviceId==='default'||devices.has(d.deviceId))continue;
+   // Like "default", Windows' communications alias can move to another speaker.
+   if(d.kind!=='audiooutput'||!d.deviceId||d.deviceId==='default'||d.deviceId==='communications'||devices.has(d.deviceId))continue;
    const name=d.label||'Speaker '+devices.size,n=(seen.get(name)||0)+1;seen.set(name,n);
    devices.set(d.deviceId,n===1?name:name+' ('+n+')')
   }
