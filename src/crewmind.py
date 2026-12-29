@@ -1535,6 +1535,36 @@ def _amounts(text):
             yield raw, None
 
 
+_ABSENT = re.compile(r'\b(?:not (?:found|available|listed|recorded)|missing|unavailable|no (?:matching )?(?:entry|reading|results?|matches?|data|value)|zero results)\b', re.I)
+
+
+def _substitute(value, request, quote):
+    """A missing-value marker requires both a user rule and an actual negative observation."""
+    if not value or not _ABSENT.search(quote):
+        return False
+    for clause in re.split(r'[.!?;\n]', request):
+        if _ABSENT.search(clause) and re.search(
+                r'\b(?:write|put|use|enter|mark|record|show|fill)\s+(?:it\s+)?(?:as\s+)?["“\']?'
+                + re.escape(value) + r'(?=["”\',\s]|$)', clause, re.I):
+            return True
+    return False
+
+
+def _source_columns(heading, sources):
+    """Resolve only unique source names in column titles, including abbreviated captions."""
+    result = {}
+    for i, label in enumerate(heading):
+        label = label.strip().casefold()
+        if not label:
+            continue
+        matches = [group for name, group in sources if name and (
+            name.casefold() == label or min(len(name), len(label)) >= 3 and (
+                _visible(label, name.casefold()) or _visible(name.casefold(), label)))]
+        if len(matches) == 1:
+            result[i] = matches[0]
+    return result
+
+
 def _saved_fault(part, text, evidence):
     """Verify the actual saved words. Never construct the writer's content."""
     inputs = evidence.get('inputs') or {}
@@ -1546,7 +1576,7 @@ def _saved_fault(part, text, evidence):
                 return 'missing source quotation'
             continue
         name = str(note.get('where', ''))
-        quotes = [_separate(q) for q in _quotes(note)]
+        quotes = [_separate(q) for quote in _quotes(note) for q in quote.splitlines() if q.strip()]
         if not quotes:
             return 'missing source quotation'
         sources.append((name, quotes))
@@ -1567,6 +1597,7 @@ def _saved_fault(part, text, evidence):
         heading = lines.pop(0).split(sep)
     if not lines:
         return 'no saved entries'
+    across = _source_columns(heading, sources)
     # There is only one correction. Report every missing association at
     # once, rather than inviting a patch of the first missing row alone.
     missing = []
@@ -1579,7 +1610,8 @@ def _saved_fault(part, text, evidence):
                 continue
             source = note['where']
             matches = [s for s in lines if (not sep or sep in s) and _visible(item, s) and
-                       (not _visible(source, request) or _visible(source, s) or source in heading)]
+                       (not _visible(source, request) or _visible(source, s)
+                        or any(name == source and any(group is v for v in across.values()) for name, group in sources))]
             if len(matches) != 1:
                 missing.append(f'{item} at {source}')
     if missing:
@@ -1611,20 +1643,21 @@ def _saved_fault(part, text, evidence):
                 return 'wrong number of cells'
             # Source names can be down a column or across the heading.
             # For the latter verify each intersection against its own source.
-            across = {heading.index(name): group for name, group in sources if name and name in heading}
             if across:
                 keys = [v.strip() for i, v in enumerate(cells) if i not in across and v.strip()]
                 if not keys:
                     return 'missing row identity'
                 for i, group in across.items():
-                    if not any(all(_cell(k, '', q) for k in keys) and _cell(cells[i].strip(), '', q) for q in group):
+                    value = cells[i].strip()
+                    if not any(all(_cell(k, '', q) for k in keys) and
+                               (_cell(value, '', q) or _substitute(value, request, q)) for q in group):
                         return f'check {keys[0]} at {heading[i]}'
                 continue
             facts = [(v.strip(), heading[i] if heading else '') for i, v in enumerate(cells)
                      if v.strip() and not any(v.strip() == name for name, _ in scope)]
             if not facts:
                 return 'empty row'
-            if not any(all(_cell(v, h, q) for v, h in facts) for q in quotes):
+            if not any(all(_cell(v, h, q) or _substitute(v, request, q) for v, h in facts) for q in quotes):
                 return 'no matching source fields for ' + line[:160]
         else:
             if sep and part.gives == 'table' and len(part.fields) > 1:
@@ -1729,7 +1762,10 @@ def _review(part, claim, row, evidence, brain):
     return 'redo(unsupported claim)'
 
 
-QUANTITY = re.compile(r'[$€£¥]?\d+(?:[.,:/-]\d+)*(?:%|\s?(?:kg|km|cm|mm|mi|lbs?|g|oz|ft|ml|USD|EUR|GBP)\b)?', re.I)
+# A digit inside a reference is not an independent claim ("408" is not
+# visible inside RB-408X). Require the whole identifier, including suffix.
+QUANTITY = re.compile(r'(?<!\w)(?=[\w-]*\d)(?=[\w-]*[^\W\d_])\w+(?:-\w+)*'
+                      r'|[$€£¥]?\d+(?:[.,:/-]\d+)*(?:%|\s?(?:kg|km|cm|mm|mi|lbs?|g|oz|ft|ml|USD|EUR|GBP)\b)?', re.I)
 
 
 def _logged(part, claim, evidence, brain):

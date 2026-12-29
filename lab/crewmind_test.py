@@ -730,6 +730,30 @@ class OpenPlans(unittest.TestCase):
             filled = dict(proof, before=before, file_readback=actual, readings=[dict(text=actual, where='file', when=3)])
             self.assertEqual(judge(part, None, filled, Planner(dict(ok=True))) == 'ok', actual == pivot)
 
+    def test_pivot_source_columns_and_explicit_missing_marker(self):
+        request = 'Compare the two sensors. If a reading is missing write "N/A". Save the values.'
+        part = Part('3', 'Log', 'Save values', 'Log', ['1', '2'], mode='write', request=request)
+        inputs = {'1': dict(where='Upper sensor', seen='Alpha | 12\nBeta | 28'),
+                  '2': dict(where='Lower sensor', seen='Alpha | 40\nBeta | no reading')}
+        header = 'Name\tUpper\tLower'
+        proof = dict(inputs=inputs, before=header)
+        valid = header + '\nAlpha\t12\t40\nBeta\t28\tN/A'
+        self.assertIsNone(mind._saved_fault(part, valid, proof))
+        for wrong in [valid.replace('12\t40', '40\t12'), valid.replace('12', '28'),
+                      valid.replace('40', 'N/A'), valid.replace('N/A', '0')]:
+            self.assertTrue(mind._saved_fault(part, wrong, proof), wrong)
+        part.request = 'Compare the two sensors. Save the values.'
+        self.assertTrue(mind._saved_fault(part, valid, proof))
+
+    def test_prose_with_identifiers_and_time_keeps_exact_tokens_for_review(self):
+        p = Part('1', 'Dispatch', 'Read the next departure', 'Dispatch', gives='row', fields=['result'])
+        proof = dict(readings=[dict(where='Dispatch', when=1, text='Platform 7 | RB-408X | 14:30')])
+        for answer in ['The next train is RB-408X at 14:30.', 'The next train is RB-408 at 14:30.',
+                       'The next train is RB-408X at 14:31.', 'The next train is RB-408Y at 14:30.']:
+            lead = Planner(dict(ok=True))
+            claim = mind.report(p, answer, proof)
+            self.assertEqual(judge(p, claim, proof, lead) == 'ok', 'RB-408X at 14:30' in answer, answer)
+
     def test_extra_metadata_cannot_be_voted_into_a_cell(self):
         p = Part('2', 'Table', 'Save names and colours', 'Notes', ['1'], mode='write',
                  request='Save the name and colour of Larch in Notes.')
