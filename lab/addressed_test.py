@@ -1189,6 +1189,16 @@ class Pieces(unittest.TestCase):
         self.assertEqual(addressed.follows(session, "and make it twice as fast.", 11.6), "")
         self.assertEqual(session.address_sent.body, "find the slowest test and make it twice as fast.")
 
+    def test_rest_after_it_was_refused(self):
+        """Nothing went out and he is asked to say it again: what he says next is still for that app, with the beginning."""
+        session = SimpleNamespace(address_sent=None, wake=None, host=SimpleNamespace(addons={}))
+        addressed.sent(session, "Hey Hermes, refactor the parson", 10.0)
+        session.address_sent.left, session.address_sent.refused = True, 11.7
+        rest = addressed.follows(session, "but don't touch the tests", 12.0)
+        self.assertEqual(rest, "Hey Hermes, but don't touch the tests")
+        addressed.sent(session, rest, 13.0)
+        self.assertEqual((session.address_sent.body, session.address_sent.before), ("refactor the parson but don't touch the tests", ""))
+
     def test_for_hermes(self):
         for answer, want in (("Yes.", "Hey Hermes, make it faster"), ("No.", "make it faster"), ("Open YouTube.", "Open YouTube.")):
             with self.subTest(answer=answer):

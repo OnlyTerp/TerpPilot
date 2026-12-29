@@ -145,8 +145,8 @@ def follows(session, text, began):
         last = session.address_sent
         if not last or not 0 <= began - last.ended + .2 < PERHAPS or not belongs(text) or mine(session, text):
             return None
-        if last.refused and began >= last.refused:
-            return None                         # an answer to that
+        if last.refused and began >= last.refused and choosing(session):
+            return None                         # an answer to "Which chat?"
         if began - last.ended >= RIGHT_BEHIND and not re.match(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b", text):
             return None if reflex.shaped(reflex.gist(text)) else False
         if last.failed:
@@ -248,6 +248,11 @@ def affirmative(text):
     """A bare assent answers neither which project nor which chat."""
     reply = " ".join(text.casefold().split()).rstrip(".!?, ").removesuffix(" please").rstrip(",")
     return reply in ("yes", "ok", "okay", "go ahead")
+
+
+def choosing(session):
+    agents = getattr(session.host, "addons", {}).get("agents")
+    return bool(agents and getattr(agents, "direct_pending", lambda: False)())
 
 
 def candidate(session, text):
