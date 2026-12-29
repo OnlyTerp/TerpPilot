@@ -1979,9 +1979,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     center = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
                     if math.dist(center, c0) < 2 or math.dist(center, wish) <= 8:
                         break
-                    if slow:
-                        time.sleep(.012)
-                    send(0x200, *last, flag)    # a move with the real cursor slipped in: send the end again
+                    time.sleep(.012)            # a program that looks at the mouse now and then is still on its way
+                    send(0x200, *last, flag)    # or a move with the real cursor slipped in: send the end again
         finally:
             if pressed:
                 try:
