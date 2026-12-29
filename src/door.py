@@ -69,6 +69,11 @@ def left():
     return any(getattr(t, "left", False) for t in above())
 
 
+def behind():
+    """The hand that was left behind and does this, or nothing."""
+    return next((t for t in above() if getattr(t, "left", False)), None)
+
+
 class Gone:
     """The watch of a hand that was left behind: he said stop, and no time is left."""
     left = staticmethod(lambda: -1)
@@ -113,7 +118,7 @@ class Round:
         self.calls, self.out, self.enough, self.got = list(calls), out, enough, []        # got: [(name, what, answer, error)]
         self.lock, self.done, self.now, self.since = threading.Lock(), threading.Event(), None, 0.0
         self.who = getattr(ASKING, "who", "")
-        self.stopped = False                    # was it left alone because of his stop?
+        self.stopped, self.late = False, None          # was it left alone because of his stop; who is told what it reports when it ends after all
         self.hand = hand(self.run)
 
     def run(self):
@@ -134,6 +139,8 @@ class Round:
                 self.now = None
                 if hand.left:
                     self.out.pop(key, None)
+                    if self.late and (said := vars(hand).get("report")):
+                        self.late(said)
                     return
                 self.got.append((name, what, answer, error))
             if not error and self.enough and self.enough(answer):
@@ -314,6 +321,7 @@ def step(host, part, step, window, halted):
     while key in out and time.perf_counter() + out[key] < LOST and not halted():          # the one before, that he stopped, is still putting things back
         time.sleep(TICK)
     r = Round([(name, "serve", lambda: part.serve(step, window), key)], out)
+    r.late = lambda said: hasattr(host, "afterwards") and threading.Thread(target=host.afterwards, args=(said, end + LOST), daemon=True).start()
     while not r.done.wait(TICK):
         end = (end or time.perf_counter() + LEAVE) if halted() else 0
         if end and time.perf_counter() > end and (lost := r.leave()):

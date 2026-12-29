@@ -418,6 +418,21 @@ class Host:
         if not getattr(self.s, "terppilot", None):
             door.put_by(self, "unsaid", list).append(text)          # the bar is not ready and forgets this one, see Server.prepare
 
+    def afterwards(self, text, until):
+        """He said stop, and an add-on needed a moment longer to end. What it had done by then is told as one line, and aloud only in a call in which nobody is talking.
+        Beside a request that has begun since it would sound as if it were about that one, so it waits for its end. until: after that it is no news any more."""
+        text = text if text.startswith("Stopped") else f"Stopped. {text}"
+        while self.s.active or self.s.pending:
+            if time.perf_counter() > until:
+                return self.log("note", text="a report after a stop came too late to be told")
+            time.sleep(.05)
+        if time.perf_counter() > until:
+            return
+        if self.live and not self.engaged:
+            pc.news(self, text)
+        else:
+            self.note(text)
+
     def load(self, names=ADDONS):
         return self.fill(self.addons, names, parts.now())
 
