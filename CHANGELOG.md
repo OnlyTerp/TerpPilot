@@ -41,6 +41,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Setup asks one new question: whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC, and what leaves it. Enter is no.
 - The Agents page says which of Hermes Agent, T3 Code and OMP are not on this PC, with a button to get them, and shows the words that call the others.
 - Setup's first page has a card for a model of your own. It says which model server is running, and with one model there is nothing more to answer.
+- Try this in an ordinary program: "Show me the late orders." When no short command fits, your model starts about 0.1 seconds sooner, because the window is read once and not twice.
+- Try this on a page that keeps changing, such as a live chat: "Check the invoice." It no longer waits 0.4 seconds for the page to stand still before your model starts.
+- With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
 
 ### Known gaps
 

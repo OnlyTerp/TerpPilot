@@ -3853,6 +3853,7 @@ class TerpPilot:
         self.came = []                      # what the steps of this request brought back so far
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
         self.trail, self.goal, self.taken, self.ahead = [], goal, None, []
+        self.glanced = None                 # the window that the rules for short commands have just read for this request, and in which they did nothing
         failed = False
         if (went or begun) and (went or begun).job == self.past.job:
             self.past.report, self.past.hint = None, ""         # still the same request, so "undo that" takes back all of it
@@ -4101,8 +4102,8 @@ class TerpPilot:
             if not self.separate_project(scope):
                 return clarify("I couldn't start a separate conversation. Please try again.", 0)
 
-        def look():
-            """Read the current window. How it was at first sight is what proof is measured against."""
+        def look(first=False):
+            """Read the current window. How it was at first sight is what proof is measured against. first: for the first question, right behind the rules for short commands."""
             if reminder:
                 return "The notes are only a reminder label. Use timer or ask for the time. No screen is needed."
             if self.window is None:
@@ -4111,7 +4112,8 @@ class TerpPilot:
             if not scope.allows(w):
                 source["question"] = across.EXCLUDED
                 raise Stop(across.EXCLUDED)
-            getattr(w, "recent", w.read)()
+            if not (first and w is self.glanced and not self.steps and w.lately()):
+                getattr(w, "recent", w.read)()
             if watched_page is not None and horizon.target(w) != watched_page:
                 raise Stop("the watched page changed")
             eyes = getattr(w, "eyes", None) and w.see()
@@ -4236,7 +4238,7 @@ class TerpPilot:
             return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
         said = "\nRecent talk: " + json.dumps(list(talk), ensure_ascii=False) if talk and not (self.session_scope or scope.omitted) else ""
         try:
-            view = look()
+            view = look(True)
         except Stop as e:
             if not desktop:
                 raise
@@ -6144,16 +6146,16 @@ class TerpPilot:
         if points:
             self.window = points.home(goal, self.window)        # "close this", said with the mouse on a window behind
         page, pressed, moved, there = self.window, False, True, False
-        self.saves, self.kept = {}, None
+        self.saves, self.kept, self.glanced = {}, None, None
         web = hasattr(page, "tap")
         spent = lambda: round(1000 * (time.perf_counter() - start))
         end = lambda status, say, **extra: undo.finished(self) or dict(dict(status=status, say=say, steps=self.steps, calls=0, repairs=0, first_action_ms=self.first, total_ms=spent(), focus_ms=0), **extra)
 
         def look():                             # what can be pressed in this window
-            read = getattr(page, "recent", page.read)
+            seen = page if self.glanced is page and page.lately() else getattr(page, "recent", page.read)()
+            self.glanced = page if hasattr(page, "lately") else None        # a stand-in in a test has none
             if web:
-                return read().body
-            read()
+                return seen.body
             return [] if page.blind else [dict(r, id=i) for i, r in page.rows.items() if r.get("label") not in CAPTION]
         try:
             self.check()
@@ -6240,7 +6242,7 @@ class TerpPilot:
                 if not part:
                     return None                 # nothing here tells whether it moved
             self.check()
-            pressed, was_at = True, undo.spot(page)
+            pressed, was_at, self.glanced = True, undo.spot(page), None
             if hit.kind == "app":
                 launch = self.prepare_open(desktop, hit.value, preference)
             if hit.kind in ("app", "go", "far tab"):

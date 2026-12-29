@@ -29,6 +29,7 @@ u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 u.SetProcessDpiAwarenessContext(c.c_void_p(-4))
 k.CreateMutexW.restype, k.CreateMutexW.argtypes = w.HANDLE, [c.c_void_p, w.BOOL, w.LPCWSTR]
 CB_GETCOUNT, CB_GETLBTEXT, CB_GETLBTEXTLEN = 0x146, 0x148, 0x149
+STRIP = 32                      # a narrower strip of a window than this can be its frame, which nobody sees
 
 
 LOOKS, PRESSES, TOLD = threading.Lock(), {}, {}
@@ -96,6 +97,29 @@ def covered(hwnd):
         return True
     u.EnumWindows(PROC(visit), 0)
     return bool(over) or not seen[0]
+
+
+def buried(hwnd):
+    """Do the windows in front of this one leave nothing of it to be seen? A browser goes on drawing its page while any part of its window shows, and stops when all of it is covered."""
+    r, left, seen = w.RECT(), [], False
+    if not u.GetWindowRect(hwnd, c.byref(r)) or u.IsIconic(w.HWND(hwnd)) or not u.IsWindowVisible(w.HWND(hwnd)):
+        return True
+    left.append((r.left, r.top, r.right, r.bottom))
+
+    def visit(h, _):                            # from the front to the back
+        nonlocal seen
+        if h == hwnd:
+            seen = True
+            return False
+        q, hidden = w.RECT(), w.DWORD()
+        if u.IsWindowVisible(w.HWND(h)) and not u.IsIconic(w.HWND(h)) and not u.GetWindowLongW(w.HWND(h), -20) & 0x20 and u.GetWindowRect(h, c.byref(q)):         # not what the mouse goes through
+            c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(h), 14, c.byref(hidden), 4)
+            if not hidden.value:
+                left[:] = [x for a, b, d, e in left for x in ((a, b, d, min(e, q.top)), (a, max(b, q.bottom), d, e), (a, max(b, q.top), min(d, q.left), min(e, q.bottom)), (max(a, q.right), max(b, q.top), d, min(e, q.bottom)))
+                           if x[2] - x[0] > STRIP and x[3] - x[1] > STRIP]
+        return bool(left)
+    u.EnumWindows(PROC(visit), 0)
+    return not seen or not any(u.MonitorFromPoint(w.POINT((a + d) // 2, (b + e) // 2), 0) for a, b, d, e in left)
 
 
 def uncover(hwnd):
