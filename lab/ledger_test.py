@@ -195,7 +195,7 @@ class Restart(Lab):
         r = self.say(p, "continue", w)
         self.assertEqual(w.did, ["Submit"])                 # only the one from before
         self.assertIn("nobody knows whether it went through", " ".join(p.brain.prompts))
-        self.assertEqual((r["status"], self.asked), ("declined", ['Do "Submit" once more']))
+        self.assertEqual((r["status"], [x.partition(",")[0] for x in self.asked]), ("declined", ['Do "Submit" once more']))
 
     def test_a_damaged_file_is_no_job(self):
         w = Form()
@@ -276,7 +276,8 @@ class Twice(Lab):
                 r = self.say(p, "continue", w)
                 self.assertEqual(len(w.sent), 1)
                 self.assertIn("was done for this job already", " ".join(p.brain.prompts))
-                self.assertEqual((r["status"], self.asked), ("declined", ['Do "Send" once more']))
+                self.assertEqual((r["status"], [x.partition(",")[0] for x in self.asked]), ("declined", ['Do "Send" once more']))
+                self.assertIn('Ana' if len(eager) > 2 else "before the job stopped", self.asked[0])          # he hears which one it is
                 p.host.addons["habits"].close()
                 shutil.copy(HOME / "sent.json", HOME / "sent/habits.json")
 
@@ -288,7 +289,7 @@ class Twice(Lab):
         p.host.addons["habits"].close()
         p = self.start(w, lambda text, p: [dict(do="click", id=6), dict(do="look")] if len(w.did) < 3 else [dict(do="fail", say="Enough.")], "added", yes=False)
         self.say(p, "continue", w)
-        self.assertEqual((w.did, self.asked), (["Add item"], ['Do "Add item" once more']))
+        self.assertEqual((w.did, [x.partition(",")[0] for x in self.asked]), (["Add item"], ['Do "Add item" once more']))
 
     def test_the_next_one_still_goes(self):
         w, plan = self.two(1)
@@ -730,6 +731,11 @@ class Attack(Lab):
         self.assertEqual(w.sent, ["Add item"] * 3)
         self.assertEqual({x for x in kept if not x.startswith("set Name")}, {'set Region to "Paris"', "pressed Add item"})
         self.assertEqual(len(p.ledger.kept()["sent"]), 3)
+        done = [e["what"] for e in p.ledger.kept()["did"] if e["ok"]]
+        self.assertIn('set Name to "web 0"', done)          # another name stands there by now, and that is no sign against the first one
+        p.brain.plan, p.brain.prompts = lambda text: [dict(do="fail", say="x")], []
+        self.say(p, "continue", w)
+        self.assertRegex(p.brain.prompts[0], r'Done and checked: \[.*web 0')
 
     def test_in_german_and_spanish(self):
         w = Form()

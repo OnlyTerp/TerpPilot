@@ -123,7 +123,7 @@ class Job:
         numbers = lambda x: re.findall(r"\d+", re.sub(r"\(\d+\)", "", x.get("title", "")))
         if now["rest"] == was.get("rest") if was.get("site") else numbers(now) == numbers(was):
             return True
-        shown = [self.stands(e, window, self.mark) for e in self.did if e["ok"] and e.get("box")]
+        shown = [self.stands(e, window, self.mark) for e in self.live() if e["ok"]]
         return True in shown and False not in shown
 
     # ---- as it goes ----------------------------------------------------------
@@ -180,10 +180,18 @@ class Job:
             return None if rows[0].get("selected") is None else bool(rows[0]["selected"]) == e["on"]
         return mark(proof.flat(rows[0].get("value"))) == e["mark"]
 
+    def live(self):
+        """What was filled in and has to stand there still: since the last press that sent or saved it, and the last thing for each box."""
+        at = max((i for i, e in enumerate(self.did) if e.get("go")), default=-1)
+        return list({e["box"]: e for e in self.did[at + 1:] if e.get("box")}.values())
+
     def check(self, window, moved, pressed=None):
         """What can be said of the steps now. moved: the program saw something new after them."""
+        live = self.live()
         for e in self.did:
-            if e.get("box") and not e["ok"]:
+            if e.get("box") and not any(e is x for x in live):
+                e["ok"] = True                  # it was read back when it was filled in, and what stands there now is about the next one
+            elif e.get("box") and not e["ok"]:
                 there = self.stands(e, window, self.mark)
                 e["ok"] = there or there is None and e["ok"] is None and bool(moved)
             elif e["ok"] is None:
@@ -348,14 +356,15 @@ class Ledger:
                 if at not in job.warned:
                     job.warned.add(at)
                     return f"{name} was done for this job already, before it stopped{'' if again[-1]['sure'] else ', and nobody knows whether it went through'}. Look for what came of it, and go on with what comes after it. If it is really needed once more, write the step again and the user is asked"
-                if not agrees(f"Do {name} once more", "It was done before this job stopped"):
+                now = "; ".join(e["what"].removeprefix("set ") for e in job.live())
+                if not agrees(f"Do {name} once more, although it was done before the job stopped" + f" ({short(now, 200)})" * bool(now)):
                     raise PermissionError(f"Do {name} once more")
             elif at not in job.warned and not counts and any(y[1] and y in x["had"] for x in before for y in had):         # the same person, and other words: a model writes them anew each time
                 job.warned.add(at)
                 return f"{json.dumps(privacy.scrub(label(step, row) or step['do'])[:80], ensure_ascii=False)} was done for this job already, before it stopped, with some of the same content. If this is the same one in other words, leave it and go on with what comes after it. If it is another one, write the step again"
             sending = dict(at=at, had=had, sure=None)
             job.sent = (job.sent + [sending])[-400:]
-        job.coming[len(p.steps)] = job.entry(step, row), sending
+        job.coming[len(p.steps)] = dict(job.entry(step, row), **({"go": True} if sending else {})), sending
         if sending and job.long:
             self.write(True)
         return ""
@@ -394,8 +403,8 @@ class Ledger:
             self.first = False
             job.away = bool(job.where) and not job.here(self.pilot.window)
             if not job.away:
-                for e in job.did:
-                    if e["ok"] and e.get("box") and job.stands(e, self.pilot.window, job.mark) is False:
+                for e in job.live():
+                    if e["ok"] and job.stands(e, self.pilot.window, job.mark) is False:
                         e["ok"] = False
         return job.told(first, calls)
 
