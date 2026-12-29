@@ -241,6 +241,7 @@ NUDGE = re.compile(r"(?:(?:hello|hi) ?)+(?:are you (?:still )?(?:there|with me|l
                    r"(?:(?:hello|hi) )*(?:i (?:just |already )?|didn't i |did i not )(?:ask|asked|tell|told) you (?:something|to do (?:something|that|it))|(?:so )?how(?:'s| is) (?:it|that|this) (?:going|coming along|looking)|how far (?:are you|is it|along are you)|"
                    r"(?:what(?:'s| is)|why(?:'s| is) (?:it|this|that)) taking (?:you )?so long|are you (?:almost |nearly )?(?:done|finished|ready)(?: yet| with (?:it|that|this))?|is (?:it|that|this) (?:done|finished|ready)(?: yet)?|"
                    r"what are you (?:still )?(?:doing|up to|working on)(?: right now| now)?|(?:is there )?any (?:news|progress|luck)(?: yet)?|(?:why is )?nothing(?: is|'s)? happening")
+WATCHED = re.compile(r"(?:what|which button|which page) (?:are|'re|re) you (?:still )?(?:waiting (?:for|on)|watching(?: for)?|looking for)(?: (?:right now|now|there|here|exactly))?|are you (?:still )?(?:waiting|watching)(?: for .+)?|how (?:long|much longer) (?:are you going to|will you|do you) (?:still )?(?:wait|watch)(?: for .+)?|(?:until when|till when) (?:are|will|do) you (?:wait|waiting)")
 SAYS = re.compile(r"(?:(?:hello|hi) )*i (?:just |already )?(?:asked you to|told you to|said) (.+)")
 SURE = ("skip", "leave out", "don't do", "do not do")        # the others can as well be about something in the window, unless he was just told what waits
 
@@ -366,6 +367,8 @@ class Line:
         said, goal = " ".join(words.clean(POLITE.sub("", tongue.en(text)))), self.s.active or ""
         doing = " ".join(words.clean(tongue.en(goal)))
         again = SAYS.fullmatch(said)
+        if goal and WATCHED.fullmatch(said) and (waits := door.ask(self.s.host, "react", "waiting", right=lambda x: x is None or isinstance(x, str)) or getattr(getattr(self.s, "terppilot", None), "wait_status", "")):
+            return ("I need your answer first." if open_ else waits), False         # react.py: the button that is still to come. Or a busy page that the request itself waits for
         if not goal or getattr(self.s, "pondering", False) or NUDGE.fullmatch(doing) or not (NUDGE.fullmatch(said) or again and len(more := set(words.clean(again[1])) - words.FILLER - words.SMALL - {"do"}) > 1 and more <= set(doing.split())):
             return None
         if open_:

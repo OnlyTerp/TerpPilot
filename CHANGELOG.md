@@ -55,6 +55,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Go to section 1.2." A heading numbered 1.1.2 no longer wins just because it appears first.
 - Try this: "What is under the mouse?" A tick box with no readable state is described by name without guessing whether it is ticked.
 - Try this on a range with different styles: "Make these cells bold." If it cannot save the old formatting for Undo, it leaves the cells alone.
+- Try this: "Press the Generate button when it becomes active, even in 20 minutes." It waits up to two hours, where ten minutes was the most before. "Press the Generate button in 20 minutes" waits first and presses then.
+- While it waits for a button, ask "What are you waiting for?" You hear which button and until when, and it goes on waiting.
+- If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
 - Try this: "Sort by date." A row called Totals, or Total with spaces around it, stays at the bottom.
 - Try this: "Count the Price column." If the table ends at the heading, it tells you there are no rows to count.
 - Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
