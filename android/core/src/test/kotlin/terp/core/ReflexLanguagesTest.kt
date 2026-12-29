@@ -70,6 +70,13 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
             expect(Move.Tell("2"), "calcule −.5 × −4", "calcule −,5 × −4")
             expect(Move.Tell("3"), "Was ist fünf−zwei?", "¿Cuánto es 5−2?")
             expect(null, "calcule −−5 plus 2", "Was ist − 5 plus 2?", "calcule −1.000 plus 2")
+            expect(Move.Tell("2501"), "Was ist 2.500,25 plus 0,75?", "¿Cuánto es 2,500.25 más 0.75?")
+            expect(Move.Tell("1000000"), "calcule 1.000.000,5 - 0,5", "¿Cuánto es 1,000,000.5 menos 0.5?")
+            expect(Move.Tell("-1000"), "calcule 250,5 - 1.250,5", "calcule -1.250,5 + 250,5")
+            expect(Move.Tell("3001"), "calcule 1.000,50 + 2.000,50")
+            expect(null, "calcule 1.000 + 2", "calcule 1,000 + 2", "calcule 1.00.000,5 + 2",
+                "calcule 1,22.55 + 3", "calcule 1,000,000,000,000,000.5 + 1", "calcule 1.000, + 3",
+                "calcule 1.234,5 + 1.5", "calcule 1,234.5 + 1.234,5", "Timer für 1.000,5 Sekunden")
             expect(Move.Tell("≈ 0.33333333"), "eins durch drei", "uno entre tres", "un divisé par trois", "um dividido por três", "uno diviso tre")
             expect(Move.Tell("1"), ",5 + ,5", ",5+,5", "Was ist ,5 plus ,5?", "¿Cuánto es -,5 más 1,5?")
             expect(Move.Tell("0.5"), "-,5 + 1", "Quanto fa -,5 più 1?", ",125 + ,375")
