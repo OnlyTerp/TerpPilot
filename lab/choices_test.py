@@ -1043,7 +1043,7 @@ def rules():
     check("a program that is no web server at that port: nobody there, and no crash", said is None, said)
     page.asked(dict(do="models", what="brain", id="key OPENROUTER_API_KEY")); check("it can list the models behind a key", next(r for r in w.last["brains"] if r["id"].startswith("key"))["models"] == ["maker/model-x"], w.last["brains"])
     page.asked(dict(do="use", what="brain", id="key OPENROUTER_API_KEY", model="maker/model-x")); asked = [g for g in C.got if g[2]]
-    check("with a key: one question, not two", len(asked) == 1 and asked[0][1]["Authorization"] == "Bearer " + SECRET and parts.read()["brain"]["key"] == "OPENROUTER_API_KEY", (len(asked), w.last["tried"]))
+    check("with a key: one question, not two", len(asked) == 1 and next((v for k, v in asked[0][1].items() if k.casefold() == "authorization"), None) == "Bearer " + SECRET and parts.read()["brain"]["key"] == "OPENROUTER_API_KEY", (len(asked), w.last["tried"]))
     G, g_ = serve("Gate", "gate/only"); there_, n = page.known, len(C.got)
     page.known = {**there_, "key OPENROUTER_API_KEY": dict(use="api", maker="openai", key="OPENROUTER_API_KEY", address=g_.replace("127.0.0.1", "localhost") + "/", model="gate/only")}
     page.lists.clear(); page.asked(dict(do="models", what="brain", id="key OPENROUTER_API_KEY"))
