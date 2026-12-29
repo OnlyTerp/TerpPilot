@@ -232,7 +232,7 @@ class Desktop:
                     def ahead():
                         with contextlib.suppress(Exception):
                             p.look()
-                    threading.Thread(target=ahead, daemon=True).start()
+                    threading.Thread(target=native.follow(ahead), daemon=True).start()
             except Exception:       # it is only a head start
                 pass
 
@@ -253,7 +253,7 @@ class Desktop:
                 except Exception:               # it is only a head start
                     pass
                 self.next = time.perf_counter() + 3 * (time.perf_counter() - begun)     # most of the time the browser is left alone
-        threading.Thread(target=go, daemon=True).start()
+        threading.Thread(target=native.follow(go), daemon=True).start()
 
     def private(self, hwnd):
         """Is this an app or a site that he keeps private? A page that does not say where it is counts as one."""
@@ -555,7 +555,7 @@ class Desktop:
         before, front = {x["window_id"]: x["title"] for x in self.windows()}, native.u.GetForegroundWindow()
         self.start(FOLDERS[name])
         began, names = time.perf_counter(), [{name}]
-        t = threading.Thread(target=lambda: names.append(self.called(name)), daemon=True)       # a folder on a server that is away can hold this up for long
+        t = threading.Thread(target=native.follow(lambda: names.append(self.called(name))), daemon=True)       # a folder on a server that is away can hold this up for long
         t.start()
         t.join(.2)
         for some in self.arriving(before, 6):

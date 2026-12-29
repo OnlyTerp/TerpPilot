@@ -53,6 +53,8 @@ class Handless(RuntimeError):
 
 
 class Hands:
+    spawn = staticmethod(subprocess.Popen)      # a room of the crew starts it on its own desktop, see rooms.py
+
     def __init__(self, session="terppilot", driver=DRIVER, spare=False):
         """spare: it may be missing. Then lack says so and how to get it, every call gives that back, and it is looked for again now and then."""
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
@@ -72,7 +74,7 @@ class Hands:
         if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
             raise Handless("Desktop control is off in the voice companion.")
         self.started, self.gone, self.life = time.monotonic(), set(), self.life + 1            # gone: what this driver does not have any more
-        self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
+        self.p = self.spawn([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   creationflags=0x08000000,
                                   env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to

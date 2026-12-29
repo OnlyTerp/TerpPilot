@@ -180,7 +180,7 @@ def skip(d, act):
             return False
     elif act == "next" and VIDEO.search(getattr(d.window, "url", "") or ""):
         try:
-            threading.Thread(target=focus, args=(d.button,), daemon=True).start()       # not in the search box: there the key would be a letter
+            threading.Thread(target=native.follow(focus), args=(d.button,), daemon=True).start()       # not in the search box: there the key would be a letter
             end = time.perf_counter() + 3
             while not d.button.CurrentHasKeyboardFocus:
                 if time.perf_counter() > end:

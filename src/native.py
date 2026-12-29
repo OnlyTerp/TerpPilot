@@ -562,12 +562,36 @@ def lit():
                 u.DispatchMessageW(c.byref(message))
         u.ShowWindow(w.HWND(h), 0)
         u.DestroyWindow(w.HWND(h))
-    threading.Thread(target=stand, daemon=True).start()
+    threading.Thread(target=follow(stand), daemon=True).start()
     up.wait(1)
     try:
         yield
     finally:
         over.set()
+
+
+u.GetThreadDesktop.argtypes, u.GetThreadDesktop.restype = [w.DWORD], w.HANDLE
+u.SetThreadDesktop.argtypes = [w.HANDLE]
+
+
+def desk():
+    """The Windows desktop that this thread works on: his, or the one of a hidden room, see rooms.py."""
+    return u.GetThreadDesktop(k.GetCurrentThreadId())
+
+
+HIS = desk()
+
+
+def follow(target):
+    """For a helper thread: it begins on his desktop, and there it cannot see or ask the windows of the hidden room that its maker works in."""
+    here = desk()
+    if here == HIS:
+        return target
+
+    def go(*given, **more):
+        u.SetThreadDesktop(here)
+        target(*given, **more)
+    return go
 
 
 def ahead():

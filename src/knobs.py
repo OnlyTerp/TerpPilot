@@ -907,7 +907,7 @@ def invoke(el):
             pattern(el, 10000, uia()[1].IUIAutomationInvokePattern).Invoke()
         except Exception as e:
             bad.append(e)
-    t = threading.Thread(target=go, daemon=True)
+    t = threading.Thread(target=native.follow(go), daemon=True)
     t.start()
     t.join(.6)
     if bad:

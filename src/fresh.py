@@ -35,7 +35,7 @@ class Changes:
 
     def __init__(self):
         self.count, self.last, self.hooks = {}, {}, {}      # by window; by window; by program: its hook, since when, last asked for
-        self.asks, self.start, self.id = queue.SimpleQueue(), threading.Lock(), None
+        self.start, self.ears = threading.Lock(), {}        # by desktop: (its thread, what is asked of it). Windows tells a thread only of the desktop that it is on
 
     def heard(self, hook, event, hwnd, thing, child, thread, ms):
         if thing == -9:
@@ -48,43 +48,60 @@ class Changes:
             if not top:
                 break
 
-    def listen(self, up):
+    def listen(self, up, desk, asks):
         call, m = HEARD(self.heard), w.MSG()
         u.PeekMessageW(c.byref(m), None, 0, 0, 0)
-        self.id = c.windll.kernel32.GetCurrentThreadId()
+        me = c.windll.kernel32.GetCurrentThreadId()
+        self.ears[desk] = me, asks
         up.set()
         while True:
-            if self.asks.empty():                   # one that came while the queue was being emptied: its message is gone with the rest, so nothing would wake this up
+            if asks.empty():                   # one that came while the queue was being emptied: its message is gone with the rest, so nothing would wake this up
                 u.MsgWaitForMultipleObjectsEx(0, None, 10000, 0x4FF, 4)
             asked = []
-            while not self.asks.empty():            # before the queue is emptied: what was announced before the question has to count
-                asked.append(self.asks.get())
+            while not asks.empty():                 # before the queue is emptied: what was announced before the question has to count
+                asked.append(asks.get())
             while u.PeekMessageW(c.byref(m), None, 0, 0, 1):
                 pass
             now = time.perf_counter()
+            if None in asked:                       # the room is being closed
+                for pid in [p for p, x in self.hooks.items() if x[3] == me]:
+                    u.UnhookWinEvent(self.hooks.pop(pid)[0])
+                return
             for pid, answer in asked:
                 if pid not in self.hooks:
-                    self.hooks[pid] = [u.SetWinEventHook(1, 0x7FFFFFFF, None, call, pid, 0, 0), now, now]
+                    self.hooks[pid] = [u.SetWinEventHook(1, 0x7FFFFFFF, None, call, pid, 0, 0), now, now, me]
                 self.hooks[pid][2] = now
                 answer.set()
-            for pid in [p for p, x in self.hooks.items() if now - x[2] > IDLE]:
+            for pid in [p for p, x in self.hooks.items() if x[3] == me and now - x[2] > IDLE]:
                 u.UnhookWinEvent(self.hooks.pop(pid)[0])
 
     def mark(self, hwnd):
         """Something that stays equal for as long as this window announces nothing. Nothing if that cannot be told."""
+        desk = native.desk()
         with self.start:
-            if self.id is None:
+            if desk not in self.ears:
                 up = threading.Event()
-                threading.Thread(target=self.listen, args=(up,), daemon=True).start()
+                threading.Thread(target=native.follow(self.listen), args=(up, desk, queue.SimpleQueue()), daemon=True).start()
                 up.wait(2)
+            ear, asks = self.ears.get(desk, (0, None))
+        if not ear:
+            return None
         pid, out, answer = owner(hwnd), c.c_size_t(), threading.Event()
         # an answer from the window first: then whatever it was in the middle of is announced
         if not pid or not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 1500, c.byref(out)):
             return None
-        self.asks.put((pid, answer))
-        u.PostThreadMessageW(self.id, 0x8000, 0, 0)
+        asks.put((pid, answer))
+        u.PostThreadMessageW(ear, 0x8000, 0, 0)
         hook = answer.wait(.5) and self.hooks.get(pid)
         return (hook[0], hook[1], self.count.get(hwnd, 0), self.count.get(0, 0)) if hook and hook[0] else None
+
+    def forget(self, desk):
+        """This desktop is going."""
+        with self.start:
+            ear, asks = self.ears.pop(desk, (0, None))
+        if ear:
+            asks.put(None)
+            u.PostThreadMessageW(ear, 0x8000, 0, 0)
 
     def quiet(self, hwnd):
         """For how many seconds it has announced nothing, as far as that is known."""

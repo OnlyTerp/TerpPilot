@@ -2382,7 +2382,7 @@ class Page(Window):
                 except comtypes.COMError:
                     pass
             if not slider.CurrentHasKeyboardFocus:
-                threading.Thread(target=focus, daemon=True).start()
+                threading.Thread(target=native.follow(focus), daemon=True).start()
             end = time.perf_counter() + 3       # usually a third of a second, more while the page is still loading
             while not slider.CurrentHasKeyboardFocus and time.perf_counter() < end:
                 time.sleep(.02)
@@ -3671,7 +3671,7 @@ class Page(Window):
                 r["el"].SetFocus()
             except comtypes.COMError:
                 pass
-        threading.Thread(target=focus, daemon=True).start()
+        threading.Thread(target=native.follow(focus), daemon=True).start()
         end = time.perf_counter() + 3
         while not r["el"].CurrentHasKeyboardFocus and time.perf_counter() < end:
             time.sleep(.02)

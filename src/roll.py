@@ -50,7 +50,7 @@ class Roll:
         self.way, self.window, self.other = way, page.at["window_id"], other
         self.on = True
         try:
-            threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, mine, other, gone, gate), daemon=True).start()
+            threading.Thread(target=native.follow(self.run), args=(page, -1 if way == "down" else 1, mine, other, gone, gate), daemon=True).start()
             begun = time.perf_counter()
             while self.on and self.starts == mine and (took := time.perf_counter() - begun) < 4:
                 time.sleep(.05)
