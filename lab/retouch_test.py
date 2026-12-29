@@ -80,6 +80,9 @@ def rules():
     for said in OTHER:
         steps = readings(said); check(f"left alone: {said}", [s for s in steps if s.get("sure")], [])
     for said in ("select inbox", "delete invoice", "delete the file", "scroll to the end", "click the last word", "go to the top", "the last word", "undo that", "make it shorter", "don't delete the last word", "did you delete the last word", "delete the last message", "move left", "read the last sentence", "go to the start menu"): check(f"no reading at all: {said}", readings(said), [])
+    for said, before, want in (("Add a period after thanks.", "Many thanks", "Many thanks.|"), ("Add a comma after thanks", "Many thanks", "Many thanks,|"),
+                               ("Change the client to the team in this text.", "Meet the client", "Meet the team|"), ("Remove the last sentence from what I typed.", "One. Two.", "One.|"),
+                               ("Take off the last word.", "one two", "one|")): check(f"said by itself, done: {said}", after(said, before, dictating=True), want)
     for said in TYPED: check(f"dictated, and typed: {said}", after(said, T, dictating=True) if after(said, T, dictating=True) is None or after(said, T, dictating=True)[:3] != "no:" else None, None)
     for said in ORDERS: check(f"dictated, and done: {said}", bool(retouch.first(readings(said, True), state(T))[0]))
     check("what was marked stays marked in a call", after("all caps that", "it is [urgent] now", keep=True), "it is [URGENT] now")

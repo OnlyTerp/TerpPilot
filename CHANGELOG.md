@@ -9,6 +9,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
 
 ### Fixed
+- Try this: "Take this down: book the flight." Or "Write this exactly where the cursor is: Thank you." Dictation starts from more of the ways people ask for it, in English, German, Spanish, French, Portuguese and Italian, and the first words behind them are typed as said.
+- Try this while dictating: "Add a period after thanks." or "Change the client to the team in this text." Commands that name a word like thanks, or say "in this text" or "from what I typed", change that text instead of being typed into it.
 
 - Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
