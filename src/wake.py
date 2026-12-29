@@ -235,8 +235,8 @@ class Phrase:
 class Called:
     """In a call: "Hail on paycheck, to build" was "Hey OMP, check the build". One of these belongs to one pair of ears, and only their thread asks it."""
 
-    def __init__(self, own):
-        self.own, self.judge = own, None        # own: gives his own phrase
+    def __init__(self, session):
+        self.s, self.judge = session, None
         self.names = [likely.Sounds([head]) for heads in addressed.HEADS.values() for head in heads]
 
     def like(self, wrote):
@@ -248,9 +248,9 @@ class Called:
         """The words, with the address in its usual spelling if there is one for certain. And if there may be one, what they would be then."""
         kept = getattr(model, "kept", None)
         taken, wrote = getattr(kept, "sound", None), getattr(kept, "wrote", None)
-        if taken is None or not wrote or addressed.wake_target(text) or turns.settled(text) or not self.like(wrote):
+        if taken is None or not wrote or addressed.wake_target(text) or addressed.mine(self.s, text) or turns.settled(text) or not self.like(wrote):
             return text, ""
-        own = self.own()
+        own = getattr(self.s.wake, "own_phrase", "") or Wake.own_phrase
         if not self.judge or self.judge.model is not model or self.judge.phrase != own:
             self.judge = Phrase(model, own)
         app, certain = self.judge.called(taken, wrote)

@@ -113,7 +113,7 @@ for lead, over, alone in ((-4, 9, -25), (-12, 9, -6)):
     check(f"what hardly fits stays as it is {lead, over, alone}", got[0][0] == "Hail a cab." and Judge.asked and not s.said, (got, s.said))
 s = session(); got = says(s, "Pay Hermes. Search for flights to Rome.", CERTAIN, "Hey OMP, search for flights to Rome.")
 check("another name was understood than the sound says: he is asked about the one that is written", s.said == ["For Hermes?"], (got, s.said))
-for text in ("Remind me tomorrow at nine.", "Search for cheap flights to Rome.", "Stop.", "Yes.", "No.", "Hey Hermes, stop."):
+for text in ("Remind me tomorrow at nine.", "Search for cheap flights to Rome.", "Hey Terp, open the calendar.", "Stop.", "Yes.", "No.", "Hey Hermes, stop."):
     s = session(); got = says(s, text, CERTAIN, "Hey OMP, check the build.")
     check(f"{text} is not even looked at", got[0][0] == text and not Judge.asked, (got, Judge.asked))
 for mode in ("dictate", "hold", "count"):

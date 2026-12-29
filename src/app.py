@@ -645,7 +645,7 @@ class Session:
         ears.approving = lambda: self.pending is not None
         ears.whose = self.whose
         if local:                               # behind a voice service what he said is not written down by these ears
-            called = wake.Called(lambda: getattr(self.wake, "own_phrase", "") or wake.Wake.own_phrase)
+            called = wake.Called(self)
             ears.address = lambda model, sound, said: (said, "") if self.mode in ("hold", "dictate", "count") or self.pending or self.state != "live" else called(model, sound, said)
         ears.unheard = lambda began: self.unheard_title(ears, began)
         return ears
