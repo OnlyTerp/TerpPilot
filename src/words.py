@@ -1680,6 +1680,32 @@ T3_STOP = re.compile(
 )
 
 
+DONT_STOP = re.compile(r"(?i)^(?:(?:no|wait|hold on|hey|oh|okay|ok|please|just|actually|sorry|terp ?pilot|terp|but)[, ]+)*(?:don't|dont|do not|never) (?:(?:please|ever|actually|you) )?(?P<verb>send|post|share|publish|submit|delete|remove|erase|clear|empty|overwrite|replace|buy|pay|purchase|order|book|subscribe|unsubscribe|sign out|log out|close|shut|print|format|reset|discard|record)(?: (?P<obj>it|that|this|them|the [\w' ]{1,40}?|my [\w' ]{1,40}?|anything|everything))?(?P<rest>[.!?;,\u2014\u2013-].*)?$")
+NO_MORE = re.compile(r"(?i)^(?:(?:no|wait|hold on|hey|oh|okay|ok|please|just|actually|sorry)[, ]+)*no more (?P<gerund>\w+ing)[.!?]*$")
+
+
+def called_off_negation(text, doing, asked):
+    """"Don't send it", "Never submit the form", "No more recording": takes back the step that is doing it. "" if it does, the words behind it, or None."""
+    words = clean(doing)
+    stem = lambda v: v.rstrip("e")
+    if m := DONT_STOP.match(text):
+        verb = m["verb"].lower()
+        if not (asked or any(stem(verb) and stem(w).startswith(stem(verb)) for w in words)):
+            return None
+        rest = re.sub(r"^[.!?;,\u2014\u2014\u2013-]+\s*", "", m["rest"] or "").strip()
+        if not rest:
+            return ""
+        again = called_off(rest, doing, asked)
+        if again is not None:
+            return again
+        return rest if has_order(rest) else ""
+    if m := NO_MORE.match(text):
+        gerund = m["gerund"].lower()
+        if any(gerund[:-3] and w.startswith(gerund[:-3]) for w in words):
+            return ""
+    return None
+
+
 def called_off(text, doing="", asked=False, amiss=False):
     """"Cancel that and go home": he takes back what is running, and this gives the words behind that. "" if there are none, None if he takes nothing back.
     doing: the request that is running. "Forget the form" is about it only if there is a form in it, and "forget the customer name" is only about a part of it. asked: a question of ours is open, and then only a stop counts. amiss: it looks behind a complaint already, "that's wrong, stop", and does not do so at every comma again."""
@@ -1688,6 +1714,8 @@ def called_off(text, doing="", asked=False, amiss=False):
         return "" if is_stop(tongue.outside_quotes(text)) else None
     if is_stop(text) or is_stop(besides(text)):
         return ""
+    if tongue.code == "en" and (neg := called_off_negation(text.strip(), doing, asked)) is not None:
+        return neg
     if not asked and (HERMES_STOP.fullmatch(text.strip()) or T3_STOP.fullmatch(text.strip())):
         return None  # A pause in "Stop, Hermes in T3 Code" does not release a second command.
     text = breathless(steady(text)) if len(text) < 500 else text
