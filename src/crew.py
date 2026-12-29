@@ -261,7 +261,7 @@ def selected_item(kind, press):
     """Only a unique selected list entry distinguishes two moves in the same window."""
     if not press or kind not in ('archive', 'move', 'delete'):
         return
-    items = [r for r in press.rows.values() if r.get('role') == 'ListItem']
+    items = [r for r in getattr(press, 'rows', {}).values() if r.get('role') in ('ListItem', 'DataItem', 'TreeItem')]
     selected = [r for r in items if r.get('selected')]
     if len(selected) != 1:
         return
@@ -281,7 +281,7 @@ def action_kind(step, row, press, save):
     if save or saves.names(name) or re.match(r'keep draft\b', name, re.I):
         return 'save'
     if kind := effects.effect(name):
-        return kind if kind in ('send', 'delete', 'post', 'buy') else 'press'
+        return kind if kind in ('send', 'delete', 'post', 'buy', 'archive', 'move') else 'press'
     if move := re.match(r'(archive|move)\b', name, re.I):
         return move[1].lower()
     if press and press.delivery and press.sends():
@@ -915,7 +915,7 @@ class Job:
                 text = text.replace(s, '', 1)
         return text.strip().strip(';,').strip()
 
-    def guard(self, mate, window, kind):
+    def guard(self, mate, window, kind, press=None):
         """Compare live, normalized form values. Persist only job-scoped
         fingerprints, never the message or recipient. Called again under
         the journal lock: an approval is not authority to repeat a press."""
@@ -927,22 +927,29 @@ class Job:
             assigned = [k for k, target in self.targets.items() if target[0] == hwnd]
             if assigned and all(k in self.result['results'] for k in assigned):
                 raise pilot.Hint('All assigned work in this window was checked. Leave it unchanged.')
-        owed = getattr(mate.core, 'owed', {}).get(hwnd, {})
-        recipients, fields, selected = [], [], []
-        for r in getattr(window, 'rows', {}).values():
-            role, label = r.get('role'), r.get('label') or ''
-            if r.get('is_password'):
-                continue
-            if role in ('Edit', 'Document', 'ComboBox', 'Spinner'):
-                value = proof.flat(owed.get((role, label), r.get('value')))
-                if value:
-                    (recipients if effects.TO.fullmatch(label) else fields).append(value)
-            elif r.get('selected') and role in ('ListItem', 'DataItem', 'TreeItem'):
-                selected.append(proof.flat(label))
-        # Unrelated form fields and status messages can change between
-        # reads. A matching payload must survive those changes too.
-        target = self.record.anchor('to', json.dumps(sorted(recipients or selected))) if recipients or selected else ''
-        content = [self.record.anchor('body', v) for v in fields]
+        if kind in ('archive', 'move', 'delete'):
+            # This operation acts on the selected record, not the recipient
+            # or body in its preview. Ambiguous selections cannot prove a
+            # different target. Ignore changes in read/unread status.
+            item = selected_item(kind, press or window)
+            target, content = self.record.anchor('selected', item) if item else '', []
+        else:
+            owed = getattr(mate.core, 'owed', {}).get(hwnd, {})
+            recipients, fields, selected = [], [], []
+            for r in getattr(window, 'rows', {}).values():
+                role, label = r.get('role'), r.get('label') or ''
+                if r.get('is_password'):
+                    continue
+                if role in ('Edit', 'Document', 'ComboBox', 'Spinner'):
+                    value = proof.flat(owed.get((role, label), r.get('value')))
+                    if value:
+                        (recipients if effects.TO.fullmatch(label) else fields).append(value)
+                elif r.get('selected') and role in ('ListItem', 'DataItem', 'TreeItem'):
+                    selected.append(proof.flat(label))
+            # Unrelated form fields and status messages can change between
+            # reads. A matching payload must survive those changes too.
+            target = self.record.anchor('to', json.dumps(sorted(recipients or selected))) if recipients or selected else ''
+            content = [self.record.anchor('body', v) for v in fields]
         with self.crew.lock:
             for history in (self.ledger, self.record.trail) if lead else (self.ledger,):
                 for group in history.values():
@@ -1007,7 +1014,7 @@ class Job:
             if kind or ledger.commits(step, row):
                 effect['maybe'] = ledger.words_of(step, row)
                 if kind or mate.part.mode != 'read':
-                    effect.update(self.guard(mate, window, kind or 'press'))
+                    effect.update(self.guard(mate, window, kind or 'press', press))
             if kind:
                 effect['action'] = kind
                 action = dict(kind=kind, hwnd=effect['hwnd'], approved=approved, dispatched=True, acknowledged=False,
@@ -1812,7 +1819,7 @@ class Crew:
             # replacement is idempotent; repeated submissions and moves aren't.
             selected = selected_item(kind, press)
             if kind and not approved:
-                job.guard(mate, window, kind)
+                job.guard(mate, window, kind, press)
             if kind and not approved and not (kind == 'save' and editable):
                 with self.lock:
                     repeat = any(a['kind'] == kind and a['status'] != 'done'

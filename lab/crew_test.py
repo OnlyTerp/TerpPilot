@@ -738,6 +738,32 @@ class Flow(unittest.TestCase):
 
 
 class Parallel(unittest.TestCase):
+    def test_archive_binds_the_selected_message_not_the_common_addressee(self):
+        with Practice(1, 'plain', 0).use() as p:
+            p.c.job = job = crew.Job(p.c, p.goal, p.plan)
+            mate = crew.Mate('Blue', 'blue', p.plan.parts[0], None)
+            mate.core = Box(check=lambda: None, owed={})
+            window = p.at(p.rows[0])
+            window.rows = {1: dict(role='Edit', label='To', value='Circle'),
+                           2: dict(role='Edit', label='Body', value='Invitation'),
+                           3: dict(role='ListItem', label='(unread) Circle: July', selected=True),
+                           4: dict(role='ListItem', label='Circle: August', selected=False)}
+            def archive():
+                job.journal(mate, window, dict(do='click', id=5), dict(label='Archive'),
+                            'archive', True, Box(rows=window.rows), None)
+            archive()
+            window.rows[3]['selected'], window.rows[4]['selected'] = False, True
+            archive()
+            window.rows[3].update(selected=True, label='(read) Circle: July')
+            window.rows[4]['selected'] = False
+            window.rows[2]['value'] = 'Unrelated new preview'
+            with self.assertRaises(crew.pilot.Stop):
+                archive()
+            window.rows[4]['selected'] = True
+            with self.assertRaises(crew.pilot.Stop):
+                archive()
+            self.assertEqual(len(job.actions['1']), 2)
+
     def test_approved_recovery_cannot_dispatch_an_effect_twice(self):
         with Practice(2, 'plain', 0).use() as p:
             rng = random.Random(3051)
