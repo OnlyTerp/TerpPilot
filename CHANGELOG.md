@@ -46,6 +46,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
 - Try this: "Forget the second note and open the door." If a model proposes forgetting several notes, corrections or quick ways when you named just one, it asks which one instead of offering a card for all of them. Taking a sticky note off also needs your words to name what the note is on.
 - Try this after dictating a list: "Scratch that." Taking back the last item no longer leaves an empty dash behind.
+- Try this: "Clear my shopping list." It still asks first, then tells you how many things went. If you take milk off and put it on again while it asks, the new milk stays. Stop right after your yes leaves the list alone.
+- Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
 
 ### Known gaps
 
