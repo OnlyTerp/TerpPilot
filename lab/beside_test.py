@@ -80,6 +80,14 @@ found, own = [], np.concatenate((np.zeros(8000), ours, np.zeros(32000)))[:80000]
 for i in range(0, 79872, 512):
     b.take(np.concatenate((jumps[i:i + 512], own[i:i + 512])).astype(np.float32), 100 + (i + 512) / RATE, b.voices())
 check("an echo whose way keeps changing is not taken for him, nor for headphones", not found and b.echo.there is not False, (found, b.echo.there, b.echo.alike))
+b, found, _ = played(np.concatenate((ours[:RATE], np.zeros(4 * RATE, np.float32), ours[:RATE // 4])), voice(.5, 110, 2), 5.05, seconds=7)
+check("with headphones that is still known at the next sentence, however short", len(found) == 1 and b.echo.there is False, (found, b.echo.there))
+b.take(np.zeros(1024, np.float32), 120.0, b.voices())
+way, both = room(60, 5), np.concatenate((ours, ours))
+for i in range(0, 5 * RATE // 512 * 512, 512):
+    o = both[i:i + 512]
+    b.take(np.concatenate((np.convolve(both[:i + 512], way)[i:i + 512].astype(np.float32), o)), 121 + (i + 512) / RATE, b.voices())
+check("  until he takes them off, and then it is not taken for him either", len(found) == 1 and b.echo.there is True, (found, b.echo.there))
 b, found, _ = played(ours, voice(.4, 110, 2), 3.2, seconds=6)
 check("a word at the end of its voice is found once, and then the other track is used again", len(found) == 1 and not b.on, (found, b.on))
 b, found, _ = played(ours, .4 * his, 1.8, room(60, 5), .5)

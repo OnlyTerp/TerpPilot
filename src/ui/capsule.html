@@ -768,7 +768,7 @@ const deafWhy=e=>e.name==='NotAllowedError'?withAid(BARRED,'windows'):e.name==='
 /* What the browser says about it helps nobody, so that goes into the log */
 const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
 /* A call with this PC's own voice. Also where the live one was asked for and cannot be had (spare_voice.py): that connection is given up before a sound went out */
-function stays(){const was=pc;pc={here:1,close:hushed};if(was)was.close();out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn()}
+function stays(){const was=pc;pc={here:1,close:hushed};if(was)was.close();out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn();roughly()}
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
 let aside=false,newest={},dictationTurn=0;
 let apart=false;      // "hold on a second": he talks to somebody else, and this PC's own ears wait for "I'm back"
@@ -823,7 +823,7 @@ function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{
   s.getAudioTracks()[0].enabled=!muted&&!A.shut;
   // Keep the working input until its replacement can actually forward samples.
   next=tap(s);const level=waiting?null:meter(s),old=near;
-  smoothly();mic=s;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();
+  smoothly();mic=s;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();roughly();
   voiced();known();if(waiting)return;if(live()||mood==='listening')listen();pass('Using the other microphone')}
  catch(e){if(s&&s!==mic){s.getTracks().forEach(t=>t.stop());if(next)next.close()}if(stale())return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
   if(over&&!waiting)pass(gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}

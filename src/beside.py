@@ -55,13 +55,13 @@ class Echo:
 
     def fresh(self):
         self.w, self.shift, self.known = np.zeros(TAPS, np.float32), 0, False       # shift: samples that only the way takes
-        self.alike = 0.0
+        self.alike, self.dry = 0.0, False       # dry: nothing of it comes back, he has headphones. That stays until something does
         self.trust = self.told = self.long = 0.0          # how well it foretells what comes in next; how much it explains; and in how many seconds of its own voice
 
     @property
     def there(self):
         """Does it come back at all? None: nobody can tell yet, or it comes in a way that this cannot take out (a wireless loudspeaker that jumps). Then the other track stays."""
-        return True if self.trust > .3 or self.told > .4 and self.long > .4 else None if self.long < .6 or self.told > .15 or self.alike > SAME else False
+        return True if self.trust > .3 or self.told > .4 and self.long > .4 and self.alike > SAME else False if self.dry else None
 
     def of(self, ours):
         """The echo of it. ours has FRONT samples more in front."""
@@ -115,8 +115,11 @@ class Echo:
             return
         self.long = on.sum() / RATE
         self.told = 1 - left / heard - min(1.0, 1500 / (on.sum() + 1))          # a filter of that length explains a bit of anything
-        if self.told <= .15 and self.long >= .6 and self.trust <= .3:
+        if self.trust > .3:
+            self.dry = False
+        elif self.long > .4:
             self.alike = alike(mic, whole)
+            self.dry = self.alike <= SAME and (self.dry or self.long > .6)
         size = smooth(self.w ** 2, 80)
         first = int(np.argmax(size > .05 * size.max())) - 240
         if self.told > .5 and self.long > .7 and (first > 480 or first < 0 and self.shift):
@@ -254,8 +257,8 @@ class Beside:
         for k in range(len(voice) - RUN + 1):
             if all(v and l > need for _, v, l in voice[k:k + RUN]):
                 till = min(len(self.mic), voice[k + RUN - 1][0] + WIN + LOOK)
-                if y.any() and (same := alike((self.mic - y)[max(0, till - RATE):till], self.ours[max(0, till - RATE):till + FRONT])) > SAME:
-                    self.same = same            # its own voice again: the way from the loudspeaker has just changed
+                if alike((self.mic - y)[max(0, till - RATE):till], self.ours[max(0, till - RATE):till + FRONT]) > SAME:         # its own voice again: the way from the loudspeaker has just changed, or he took the headphones off
+                    self.echo.dry = False
                     return
                 self.sure, self.on = min(l for _, _, l in voice[k:k + RUN]), True
                 since = max(0, voice[k][0] - BEFORE)
