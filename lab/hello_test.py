@@ -99,7 +99,7 @@ def shortcuts():
         check("practice opens without a model", "Nothing in it is real" in answer("let me practise"))
         check("opened practice is not offered over and over", "practice" in help_.told_ and help_.tip(None) != "let me practise")
         child.return_value.open.assert_called_once_with()
-        check("app.py can open it before any other work", help_.practises("Let me practise.") and child.return_value.open.call_count == 2 and not help_.practises("Write hello there."))
+        check("app.py can open it before any other work", help_.practise() and child.return_value.open.call_count == 2)
         check("words of an ordinary day stay ordinary", not asking(help_, "practice send real mail") and not asking(help_, "write hello there"))
         help_.stop()
         child.return_value.stop.assert_called_once()

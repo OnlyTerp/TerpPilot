@@ -201,12 +201,31 @@ class Doubt(unittest.TestCase):
                 finally:
                     s.terppilot.halted = True
 
+    def test_a_correction_that_names_what_he_wants_is_no_question(self):
+        for text in ("No, the other one.", "No, the blue one.", "Don't send it. Save it as a draft."):
+            with self.subTest(text=text):
+                s = session("edit the document")
+                self.assertFalse(s.pause_doubt(text, time.perf_counter()))
+                self.assertTrue(s.terppilot.clear.is_set())
+                self.assertNotIn("Stop it?", s.told)
+
+    def test_a_no_in_other_words_answers_the_card(self):
+        for text in ("not that one", "No, leave it.", "not yet"):
+            with self.subTest(text=text):
+                s = session("edit the document")
+                card = dict(what='Press "Send"', question="Send?", done=threading.Event(), yes=None, shown=time.perf_counter())
+                s.pending = card
+                self.say(s, text)
+                self.assertTrue(card["done"].is_set())
+                self.assertFalse(card["yes"])
+                self.assertNotIn("Stop it?", s.told)
+
     def test_doubt_yes_never_approves_send(self):
         s = session("edit the document")
         card = dict(what='Press "Send"', question="Send?", done=threading.Event(), yes=None, shown=time.perf_counter())
-        s.pending = card
         self.say(s, "not that one")
         self.assertEqual(s.told[-1], "Stop it?")
+        s.pending = card                # it comes up while he is asked
         self.say(s, "yes", 1)
         self.assertIsNot(card["yes"], True)
         self.assertTrue(s.terppilot.halted)

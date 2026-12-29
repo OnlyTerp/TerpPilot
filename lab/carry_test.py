@@ -35,7 +35,7 @@ def page():
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Serve); threading.Thread(target=site.serve_forever, daemon=True).start()
     h = Hands("carry"); h.call("set_agent_cursor_enabled", enabled=False)
     H = host(); S, real = strokes.Strokes(H), []
-    for name in ("move", "button"): setattr(strokes.Layer, name, staticmethod(lambda *a: real.append(a)))      # the only two ways to his mouse
+    for name in ("move", "button"): setattr(strokes.physical.Session, name, staticmethod(lambda *a: real.append(a)))      # the only two ways to his mouse
     try:
         g, tab = lab(f"http://127.0.0.1:{site.server_port}/", h)
         for _ in range(60):             # a busy PC: Chrome says what is on a page when it gets to it
