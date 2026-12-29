@@ -1,4 +1,24 @@
-# Ten things to say first
+# Your first few minutes
+
+Say **“let me practise”**, or type it with **Ctrl+Alt+K**. You can also choose
+**Practice** in TerpPilot’s main window. A small practice window opens with
+three tasks: put words in a form, correct them, and approve adding them to its
+own list. Then try a short, separate lesson on stopping.
+
+Nothing in that window sends a real message, changes another app, or saves your
+practice text. Its examples work with every model and with no model. Type the
+example in its box and press **Enter**, or say the exact **“practice …”** example
+during a call. Voice still needs your chosen speech service; typing needs none.
+The example changes after each task. Tab moves between controls; Enter or Space
+presses a focused button. A **yes** only works while its practice question is
+waiting. Silence never counts.
+
+**Skip practice** closes it immediately. **Restart** clears the lesson.
+**Escape** stops practice and cancels its pending yes; Escape again closes it.
+You can open it again later with the same words or button. This lesson does not
+change your real approval settings. In real work, follow the approval card.
+
+## Ten things to say next
 
 Start TerpPilot, press **Ctrl+Alt+L** and talk. No special words, and no need to wait for a beep. Each of these shows you something different, from easy to wow. Say it your own way. No microphone? Press **Ctrl+Alt+K** and write the same words.
 

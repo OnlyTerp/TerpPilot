@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- Try this: "Let me practise." A small, disposable window walks you through talking or typing, correcting, approving, and stopping. Nothing real is sent or changed. Skip it immediately, or open Practice in the main window any time.
 - **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
 
 ### Fixed

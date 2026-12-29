@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 import accounts
 import parts
+import practice
 import reflex
 import silent
 import tongue
@@ -164,6 +165,7 @@ class Hello:
         self.level, self.skip = lambda: LESSONS, lambda: None       # until begin(): nobody is taught anything
         self.shown, self.counts, self.given = "", False, []
         self.missed = 0                             # how many failed before anything worked
+        self.practice = None
         self.talked = 0.0                           # when a question of his was last answered
         self.quiet, self.scrolls, self.typed, self.greeted, self.asked = 0.0, [], 0, 0.0, 0.0
         try:
@@ -262,6 +264,8 @@ class Hello:
 
     def tip(self, window):
         """The one that is his now, in his language if it has words for it."""
+        if tongue.code == "en" and self.level() == 0 and "practice" not in (self.told_ or []):
+            return "let me practise"
         three, n = self.three(window), min(self.level(), LESSONS - 1)
         return (his(three[n:n + 1]) or his([x for x in [BROWSER] * online() + self.sure() if x not in three[:n]]) or three[n:n + 1])[0]
 
@@ -331,6 +335,8 @@ class Hello:
     def quick(self, text, window):
         said = getattr(self.host, "asked", text)       # as he said it: "what now" without its "now" is nothing, and other languages need their accents
         does = lambda act, **more: dict(do="hello", act=act, **more)
+        if order := practice.command(text):
+            return does("practice", order=order)
         if AROUND.fullmatch(text) and not self.theirs(text, window) or asks("around", said):
             return does("around")
         whole = " ".join(words.clean(said))         # "no more tips" is "more tips" without its "no"
@@ -375,6 +381,13 @@ class Hello:
     def serve(self, step, window):
         # These are questions about TerpPilot itself. No need to inspect the window.
         tips = tongue.ALL.get(tongue.code, {}).get("shortcuts", {})
+        if step["act"] == "practice":
+            if self.practice is None:
+                self.practice = practice.Practice()
+            answer = self.practice.order(step["order"])
+            if step["order"] == "open" and answer.startswith("Practice is open") and "practice" not in (self.told_ or []):
+                self.keep("practice")
+            return answer
         if step["act"] == "numbers":
             if "digits" not in self.host.addons:
                 return tips.get("missing", "Check \u201cNumbers on buttons\u201d under Add-ons in Settings. It isn't running.")
@@ -421,7 +434,7 @@ class Hello:
 
     def told(self, step):
         return {"skip": "No more tips", "around": "The first three things to try are back", "numbers": "Explained number labels",
-                "typing": "Explained how to type a request"}.get(step["act"], "Told you what fits here")
+                "typing": "Explained how to type a request", "practice": "Practice window"}.get(step["act"], "Told you what fits here")
 
     # ---- after each request -----------------------------------------------
     def helped(self, r):
@@ -492,10 +505,14 @@ class Hello:
         return ""
 
     def stop(self):
-        """Nothing of it goes on by itself."""
+        """A real stop also stops the disposable practice counter and cancels its yes."""
+        if self.practice is not None:
+            self.practice.stop()
 
     def close(self):
         self.closed.set()
+        if self.practice is not None:
+            self.practice.close()
 
 
 def listed(some):

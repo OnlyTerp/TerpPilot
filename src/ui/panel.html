@@ -169,6 +169,7 @@ input,select{min-width:0;max-width:100%}.tight header .do{flex-wrap:wrap;min-wid
    <div id="news" hidden><button class="b go" id="update" type="button">Update</button><button class="b" id="changes" type="button">What's new</button></div>
   </div>
   <button data-page="history">History</button><button data-page="last">Last request</button><button data-page="agents">Agents<em id="n-agents"></em></button><button data-page="routines">Routines<em id="n-routines" class="on"></em></button><button data-page="lists">Lists</button><button data-page="memory">Memory</button><button data-page="usage">Usage</button><button data-page="settings">Settings</button>
+  <button id="practice" type="button">Practice</button>
   <p id="foot"></p></nav>
  <main id="main" tabindex="-1"></main><div id="told" role="status"></div>
 </div>
@@ -912,6 +913,7 @@ $('check').onclick=()=>{
 };
 $('update').onclick=()=>send({t:'type',text:'update yourself'});
 $('changes').onclick=()=>send({t:'type',text:"what's new in the new version"});
+$('practice').onclick=()=>{if(ws?.readyState!==1){$('told').textContent='Not connected. Reopen TerpPilot, then choose Practice.';return}send({t:'type',text:'let me practise'})};
 // A session ID can be reused while the previous form is still on screen.
 const agentDraft=(id,view)=>view?id+'/'+view:id;
 function sameAgent(app,id,view,write=false,turn){
