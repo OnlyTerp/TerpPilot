@@ -172,7 +172,7 @@ def session():
     t.hear("No, wait.")
     t.wait()
     check(t.apps_got() == ["omp"], "of two requests only the newer one is taken back", t.seen())
-    for back in (True, False, "and more"):      # Hermes is busy: he says yes to sending it later, and takes it back while it waits
+    for back in (True, False, "and more", "cancel"):      # Hermes is busy: he takes it back while it waits
         t = Talk()
         ad, free = t.apps["hermes"], threading.Event()
         ad.chats = [ad.row(turn="one")]
@@ -183,7 +183,7 @@ def session():
                     raise ConnectError("Stopped, so nothing was sent.")
             return ad.row()
         ad.after_turn = after_turn
-        t.s.host.approve = lambda *a, **k: True
+        t.s.host.approve = lambda *a, **k: False
         t.a._unlocked_for_reply = lambda: True
         t.hear("Hey Hermes, check the build.")
         t.a.last["hermes"] = ad.chats[0], time.time()
@@ -192,12 +192,14 @@ def session():
             t.hear("and list the risks.")
             t.until(lambda: "That goes along with it." in t.said)
         if back:
-            t.hear("No, wait.")
+            if back == "cancel":
+                t.s.recalls.flight.over -= 70
+            t.hear("Cancel that." if back == "cancel" else "No, wait.")
         ad.chats = [ad.row()]
         free.set()
         t.wait()
         if back:
-            check(t.s.recalls.flight.sent and (back is True or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
+            check(t.s.recalls.flight.sent and (back != "and more" or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
         else:
             check(t.apps_got() == ["hermes"], "and it goes out when he does not take it back", t.seen())
     t = Talk()                      # what he adds goes along when it is moved

@@ -525,7 +525,7 @@ class HermesAdapter(Adapter):
         return turn.receipt
 
     def after_turn(self, conv, cancelled):
-        """A spoken queue approval belongs only to this one outstanding turn."""
+        """Wait for exactly the predecessor of a queued request, even if it fails."""
         with self._lock:
             chat = self._chat(conv)
             latest = chat.recent[-1] if chat.recent else None
@@ -537,7 +537,18 @@ class HermesAdapter(Adapter):
             self._check(cancelled)
             if self._chat(conv) is not chat or chat.recent[-1] is not latest or latest.cancelled:
                 raise ConnectError(_CHANGED)
-            return chat.row()
+            if not latest.unsubmitted:
+                return chat.row()
+        # Only the receipt watcher can move a refused (never admitted) turn.
+        # Never send another prompt into its retired gateway session.
+        signal = latest.receipt.get("_recovered")
+        if not signal:
+            raise ConnectError(_CHANGED)
+        while not signal.wait(.25):
+            self._check(cancelled)
+        if not (replacement := latest.receipt.get("_replacement")):
+            raise ConnectError(_CHANGED)
+        return self.after_turn(replacement, cancelled)
 
     def recover(self, conv, receipt, *, sender, note, cancelled):
         """Claim only the just-refused input, never the lost gateway turn."""
