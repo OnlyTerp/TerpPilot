@@ -1491,6 +1491,8 @@ def local_search(text):
 
 def hunt(text, page, look, tabs, recent, desktop):
     """Search where he is, in the page's own box, or on the site he named."""
+    if re.match(r"\W*(?i:hey|okay|ok|hi)\b[ ,]+(?i:google|siri|alexa|cortana)\b", text or ""):
+        return None                             # "Hey Google, ..." is addressed to another assistant, not a search command here
     text, exact = held(text)
     said = re.sub(r"^search (?:(?:in|on|into) (?:the |that |this )?search (?:bar|box|field)(?= \w)|(?:(?:the |that |this )?search )?(?:bar|box|field)(?= for )|here(?= for ))", "search", plain(text))      # "search in the search bar for ..."
     said = re.sub(r"(?<=\w) (?:in|on|into) (?:the |that |this )?search (?:bar|box|field)$", "", said)
