@@ -31,6 +31,7 @@ import words
 RATE, FRAME = 16000, 512                # 32 ms at a time
 READ, OVER = 4, 8                       # quiet frames until the model starts, and until the phrase is over
 CONFIRM = 22                           # 704 ms, the usual short sentence pause
+A_WORD = 5                              # and a short "Stop."
 SURE = 9                                # loud frames until it is somebody talking and not a click
 SO_FAR = 14, 26, 44, 66                 # after so many loud frames the first words are looked at, if somebody wants them
 BEHIND = 48                             # after a second and a half far below his loudest word it is not he who still talks, but a television or a full room. After one second a reader was cut off behind a stressed word
@@ -203,6 +204,7 @@ def only_stop(said):
 
 
 MIN_LOGPROB = -.8
+SIGNS = re.compile(r"(?:\s+[/\\|]+)+\s*$")       # "Stop. //": base.en ends some short words like that, and then it was no stop
 
 
 def take(model, sound, enough=lambda said: False):
@@ -261,6 +263,8 @@ def read(model, sound, likely=None, *, prompt=False):
         parts = [p for p in parts if not (NOTHING.fullmatch(p.text.strip()) and (p.no_speech_prob > .6 or NOTE_FIRST.fullmatch(p.text)))]
     quiet = [p.no_speech_prob > .6 for p in parts]
     if all(quiet) or min(p.avg_logprob for p in parts) < MIN_LOGPROB:
+        if kept and not any(quiet):             # "Hail on P-chick!": a name that it does not know makes it unsure of all of it
+            kept.wrote = unlooped(" ".join(p.text.strip() for p in parts), len(sound) / RATE)
         return ""
     said = " ".join(p.text.strip() for p in parts)      # also a part that may be quiet: without its "Do not", "Do not send" was "send"
     if (any(quiet) or len(parts) < len(all_)) and agrees(said):
@@ -284,6 +288,11 @@ def read(model, sound, likely=None, *, prompt=False):
     return real(said)
 
 
+def vague(model):
+    """What the model wrote for the sound that this thread read last, when read() gave nothing because it was too unsure of it."""
+    return getattr(getattr(model, "kept", None), "wrote", None) or ""
+
+
 def clean(said):
     """The same care for words that ElevenLabs wrote down."""
     return real(words.names(said))
@@ -301,6 +310,7 @@ def unsaid(text, quiet):
 
 def real(said):
     """The words without what was made up around them, or "" if that is all there is."""
+    said = SIGNS.sub("", said)
     left = NOTE_LAST.sub("", NOTE_FIRST.sub("", said, count=1) if NOTE_FIRST.match(said) else said)
     said = said if left != said and agrees(left) else left        # "[Music] Yes" does not become a plain yes
     sung = said.lstrip().startswith("\u266a") and not (words.quiets(said) or words.verdict(said) is False or OVER_MUSIC.fullmatch(" ".join(words.clean(said))))         # a song goes on somewhere: its words are not his
@@ -368,7 +378,9 @@ class Ears:
         There is none yet: Smart Turn v3.2 cut no fewer people off than waiting as much longer for everybody did, in 441 recorded turns that its limits were not chosen with."""
         self.heard, self.model, self.sound, self.failed = heard, model, queue.Queue(), None
         self.begins, self.nothing, self.watch, self.partly = begins, nothing, watch, partly
-        self.unheard = None                    # optionally told of sustained speech with no trusted words
+        self.unsure = lambda said: False        # do these words count although the model is not sure of them
+        self.vague = ""                         # what it wrote for the latest phrase, if it was too unsure of that
+        self.unheard = None                    # optionally told of speech with no trusted words: when it began, and whether it was more than a word
         self.approving = lambda: False
         self.missed = False                     # was he told that something is lost while the model was being loaded
         self.at = -1.0                          # how far the sound has been heard
@@ -624,7 +636,7 @@ class Ears:
                         if self.tell:
                             tell(self.tell, f"{missing}. This PC listens by itself meanwhile" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
-                    if text and self.address and not self.best and not self.approving():
+                    if (text or loud >= SURE and fits) and self.address and not self.best and not self.approving():
                         try:
                             was, (text, perhaps) = text, self.address(model, np.concatenate(phrase), text)
                             if perhaps:
@@ -632,6 +644,9 @@ class Ears:
                             mine = text if mine == was else mine
                         except Exception as e:                        # what was heard still counts
                             self.failed = repr(e)[:300]
+                    self.vague = "" if text or self.best or not fits else vague(model)
+                    if self.vague and not self.approving() and self.unsure(self.vague):
+                        text, self.vague = self.vague, ""
                     if text and self.when and (POINTS.search(text) or tongue.has("points", text)):
                         length = len(phrase) * FRAME / RATE
                         start = at - length
@@ -664,8 +679,8 @@ class Ears:
                 if full or quiet >= over:
                     before.clear()
                     before.extend(phrase[-(OVER - READ):] if quiet >= OVER else ())     # not in what was read: if he goes on softly, his next word began here
-                    if not text and loud >= SURE and self.unheard:
-                        tell(self.unheard, began)
+                    if not text and (loud >= SURE or self.vague and loud >= A_WORD) and self.unheard:
+                        tell(self.unheard, began, loud >= SURE)
                     said, sound_of, phrase, loud, self.level = text, phrase, [], 0, usual(levels) if levels else top
                     whose, ended = self.whose if said else None, at - quiet * FRAME / RATE
                     if said and self.whole:
