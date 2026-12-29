@@ -3928,6 +3928,8 @@ class Turns(unittest.TestCase):
                             i = 3 if change == "source" else 4
                             w.rows[i]["label"], w.rows[1]["label"] = w.rows[1]["label"], w.rows[i]["label"]
                 def dispatch(action, **kw):
+                    if action == "get_window_state":          # the driver wants a fresh picture right before each drag
+                        return dict(ok=True, data=dict(frame_scale=1))
                     sent.append((action, (kw["from_x"], kw["from_y"]), (kw["to_x"], kw["to_y"])))
                     w.rows[5]["label"] = "Move e2 e4\nYour turn" if len(sent) == 1 else mate
                     return dict(ok=True)
@@ -3937,7 +3939,7 @@ class Turns(unittest.TestCase):
                 part.host = p.host = Fake(addons={"strokes": part}, owner=lambda do: part if do == "drag" else None,
                                           terppilot=p, stop=Mock())
                 part.asked, part.unchanged = prepare, lambda window: lambda: False
-                part.rect = lambda window: Fake(left=0, top=0)
+                part.rect = lambda window: Fake(left=0, top=0, right=400, bottom=400)
                 w.hands = Fake(call=dispatch)
                 p.brain.max_calls = 3
                 with patch.object(strokes, "kind", return_value=""), patch.object(strokes, "k", Mock()), \
@@ -8100,12 +8102,12 @@ class Calls(unittest.TestCase):
         host.addons["agents"] = part
         return Fake(part=part, rows=rows, target=target, other=other, adapter=adapter)
 
-    def test_stop_everything_retires_a_background_briefing_but_plain_stop_spares_it(self):
+    def test_a_spoken_stop_retires_a_background_briefing_and_ending_the_job_spares_it(self):
         for route, words in (("stop", "Stop"), ("stop", "Stop everything"), ("stop", "Cancel all"),
                              ("called_off", "Stop"), ("called_off", "Stop everything"),
                              ("settled", "Stop"), ("settled", "Stop everything")):
             with self.subTest(route=route, words=words):
-                all_work = words != "Stop"
+                all_work = words != "Stop" or route != "stop"          # a plain stop that he says ends all that runs, and stop() on its own only the job
                 s = self.begin(Stage(), lambda _: "look wait\n")
                 x = self.project_agents("Brief Atlas on Compiler fix")
                 s.host.addons["agents"] = x.part
@@ -8125,7 +8127,7 @@ class Calls(unittest.TestCase):
                 x.part.serve({"act": "brief", "from": "Compiler fix", "to": "Atlas"})
                 try:
                     self.assertTrue(writing.wait(4))
-                    self.assertEqual(app.words.stops_all(words), all_work)
+                    self.assertEqual(app.words.stops_all(words), words != "Stop")
                     if route == "stop":
                         s.stop(everybody=app.words.stops_all(words))
                     else:

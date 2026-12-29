@@ -2038,6 +2038,12 @@ def called_off(text, doing="", asked=False, amiss=False):
 
 def taken_back(text, doing="", asked=False, amiss=False):
     """called_off() for what says plainly that all of it ends."""
+    return _taken_back(tongue.code, text, doing or "", bool(asked), amiss)
+
+
+@functools.lru_cache(256)
+def _taken_back(code, text, doing, asked, amiss):
+    """Kept for a moment: the same few words are asked about seven times on their way."""
     if (mark := tongue.QUOTATION.search(text)) and taken_back(text[:mark.start()], doing, asked, amiss) is None:
         # A quoted Stop must never cancel the job or release a command from inside the quote.
         return "" if is_stop(tongue.outside_quotes(text)) else None
