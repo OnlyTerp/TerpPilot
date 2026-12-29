@@ -724,6 +724,27 @@ Owner request:
 """
 
 
+def _local_changes(rows, published):
+    """A source and its sole writer with the same order are one local operation."""
+    consumers = {}
+    for writer in rows:
+        for dep in writer['needs']:
+            consumers.setdefault(dep, []).append(writer)
+    redundant = set()
+    for i, row in enumerate(rows, 1):
+        if i <= published or row['mode'] != 'read' or row['needs'] or len(consumers.get(i, ())) != 1:
+            continue
+        writer, = consumers[i]
+        if (writer['mode'] == 'write' and writer['where'].casefold() == row['where'].casefold()
+                and row['order'].partition('Owner text: ')[2] == writer['order'].partition('Owner text: ')[2]):
+            redundant.add(i)
+    if not redundant:
+        return rows
+    kept = {i: row for i, row in enumerate(rows, 1) if i not in redundant}
+    number = {old: new for new, old in enumerate(kept, 1)}
+    return [dict(row, needs=[number[k] for k in row['needs'] if k not in redundant]) for row in kept.values()]
+
+
 def _targets(goal, sentences, width, small, brain, emit):
     """A sentence may describe several jobs, and a job may span sentences.
     Select verbatim owner text as context, never as a mate's approval.
@@ -781,6 +802,7 @@ def _targets(goal, sentences, width, small, brain, emit):
             covered.add(1)
         if len(covered) != len(sentences):
             return
+        rows = _local_changes(rows, len(exposed))
         result = _decode(dict(parts=rows, join='results'), goal, width, 0, small, None)
         if result:
             for p in result.parts:
@@ -1045,6 +1067,10 @@ def order(part, reports):
             data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when')} if isinstance(source, dict) else source
     if part.gives == 'index':
         prompt += f' Read only. Return JSON {{"items":["distinct stable name", "..."]}}. Exactly {part.last} items.' if part.last else ' Read only. Return JSON {"items":["distinct stable name", "..."]}.'
+    elif part.mode == 'read' and part.fields == ['result'] and re.search(r'\b(?:notes|document|text|file)\b', part.order, re.I):
+        prompt += (' This is the source, not the destination. Do not copy, paste, edit, close or open windows. '
+                   'Answer now if the text is visible. Return {"result":"exact source text","seen":"same text"}; '
+                   'the other hand handles the destination.')
     elif (part.mode == 'read' and part.fields == ['result']
           and re.search(r'\b(?:compare|check|look up|find) prices\b', part.order, re.I)):
         prompt += (' Return {"result":{"full product name":"$12.34"}} with every requested product as a key. '

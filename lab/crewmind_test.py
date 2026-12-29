@@ -612,9 +612,10 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
         class ByWindow:
             def stream(self, prompt):
-                yield 'r East | 1 | -\nr West | 1 | -\nw East | 1 | 1\nw West | 1 | 1'
-        graph = plan('Check East and West, save each draft locally.', brain=ByWindow())
-        self.assertEqual(graph.parts[-1].needs, ['2'])
+                yield 'r East | 1 | -\nr West | 1 | -\nw East | 1 | 1\nw West | 1 | 1\nr Log | 2 | -\nw Notes | 3 | 5'
+        graph = plan('Check East and West, save each draft locally. Read Log. Put its data in Notes.', brain=ByWindow())
+        self.assertEqual([(p.where, p.mode, p.needs) for p in graph.parts], [
+            ('East', 'write', []), ('West', 'write', []), ('Log', 'read', []), ('Notes', 'write', ['3'])])
 
     def test_offscreen_price_rows_keep_their_own_names_and_amounts(self):
         part = Part('1', 'Store', 'Look up prices', 'Store', gives='row', fields=['result'])

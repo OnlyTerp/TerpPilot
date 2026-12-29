@@ -336,6 +336,22 @@ class Flow(unittest.TestCase):
                 self.assertTrue(prompt.startswith('Goal: ' + crew.json.dumps(goal, ensure_ascii=False)))
                 self.assertIn('Window: "Practice"', prompt)
 
+    def test_distinct_archive_targets_require_one_unambiguous_selection(self):
+        rows = {1: dict(role='ListItem', selected=True, label='(unread) Team: Meeting'),
+                2: dict(role='ListItem', selected=False, label='Club: Invite')}
+        press = Box(rows=rows)
+        first = crew.selected_item('archive', press)
+        self.assertTrue(first)
+        rows[1]['label'] = 'Team: Meeting'
+        self.assertEqual(crew.selected_item('archive', press), first)
+        rows[2]['selected'] = True
+        self.assertIsNone(crew.selected_item('archive', press))
+        rows[1]['selected'] = False
+        self.assertNotEqual(crew.selected_item('archive', press), first)
+        self.assertIsNone(crew.selected_item('send', press))
+        rows[2]['label'] = '(unread) Team: Meeting'
+        self.assertIsNone(crew.selected_item('archive', press))
+
     def test_open_form_only_for_an_explicit_blank_native_target(self):
         start = 'In Office, write a mail draft to cam@example.org.'
         button = dict(role='Button', label='New mail', enabled=True)

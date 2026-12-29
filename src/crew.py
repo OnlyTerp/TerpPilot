@@ -254,6 +254,21 @@ def owner_words(goal, clause):
     return clause if clause and clause in goal else ''
 
 
+def selected_item(kind, press):
+    """Only a unique selected list entry distinguishes two moves in the same window."""
+    if not press or kind not in ('archive', 'move', 'delete'):
+        return
+    items = [r for r in press.rows.values() if r.get('role') == 'ListItem']
+    selected = [r for r in items if r.get('selected')]
+    if len(selected) != 1:
+        return
+    def identity(row):
+        return re.sub(r'^\((?:un)?read\)\s*', '', proof.flat(row.get('label') or ''))
+    label = identity(selected[0])
+    if label and sum(identity(r) == label for r in items) == 1:
+        return label
+
+
 def action_kind(step, row, press, save):
     if step['do'] not in ('click', 'point', 'menu', 'key') or (row or {}).get('role') == 'Edit':
         return
@@ -1294,9 +1309,11 @@ class Crew:
                 receipt(mate, window)
             # A later order can share a window but not the earlier card. Local document
             # replacement is idempotent; repeated submissions and moves aren't.
+            selected = selected_item(kind, press)
             if kind and not approved and not (kind == 'save' and editable):
                 with self.lock:
                     repeat = any(a['kind'] == kind and a['status'] != 'done'
+                                 and not (selected and a.get('selected') and selected != a['selected'])
                                  for k, actions in job.actions.items() if job.targets.get(k) == job.targets[key]
                                  for a in actions)
                 if repeat:
@@ -1331,6 +1348,8 @@ class Crew:
                     action = dict(kind=kind, approved=approved, dispatched=True, acknowledged=False,
                                   status='dispatching', when=time.time(),
                                   where=privacy.scrub(getattr(window, 'url', '') or window.title or str(view.front)))
+                    if selected:
+                        action['selected'] = selected
                     job.actions[key].append(action)
                     mate.receipt = action, press, save
             job.record.write()
