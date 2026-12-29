@@ -479,7 +479,7 @@ def _background(intro, windows=()):
             and not re.match(r'(?:in|on) [^,]+,', intro, re.I)
             and not (_EFFECT.search(intro) or _READ.match(intro) or APPS.search(intro)
                      or re.search(r'\b(?:do not|never|only|avoid|without|skip|except|draft|cancel|add|order|call|'
-                                  r'open|close|create|remind|transfer|copy|print|email|download|remove|keep|'
+                                  r'open|close|create|remind|transfer|copy|print|email|download|remove|keep|ask|put|approve|'
                                   r'must|please|should|need|make|change|fill|list|sort|organize|review|read|find|'
                                   r'research|compare|check|gather|collect|summarize|tell|schedule)\b', intro, re.I)
                      or any(w.get('title') and str(w['title']).casefold() in intro.casefold() for w in windows)))
@@ -810,7 +810,10 @@ def _clauses(goal):
     pieces = re.split(r'\s*(?:[;\n]|,?\s+(?:and|then|while)\s+(?=(?:also )?(?:check|read|write|review|research|'
                       r'find|draft|compare|gather|save|send|create|update|audit|verify|summarize|look up)\b))\s*', goal, flags=re.I)
     if 2 <= len(pieces) <= 40 and all(len(_terms(c)) >= 2 and len(c) <= 1024 for c in pieces):
-        if not any(any(q in c for q in '"“”') for c in pieces):
+        # Only an inferred split can still hold several jobs per clause.
+        # A named-source split above may repeat a whole safety sentence.
+        if (not any(any(q in c for q in '"“”') for c in pieces)
+                and all(not re.search(r'[.!?]\s+\S', s) and not LIST.search(s) for s in pieces[:-1])):
             return pieces
 
 
@@ -936,7 +939,7 @@ def plan(goal, windows=(), brain=None, limits=None):
         return graph
     clauses = None if pages else _clauses(goal[len(_intro(goal)):].lstrip())
     if callable(getattr(brain, 'stream', None)):
-        if pages or clauses and all(not re.search(r'[.!?]\s+\S', s) and not LIST.search(s) for s in clauses[:-1]):
+        if pages or clauses:
             return _point_plan(goal, clauses, pages, destination, width, small, brain, limits.get('on_part'))
         sentences = re.split(r'(?<=[.!?])\s+', goal.strip())
         if len(sentences) <= 99 and (len(sentences) > 1 or LIST.search(goal)):

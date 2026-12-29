@@ -594,6 +594,15 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(graph.parts[0].order, graph.parts[1].order)
         self.assertIsNone(plan('Research tidal currents on one site and write a report', brain=Planner(answer)))
 
+    def test_guard_sentence_is_not_a_second_job_in_each_source(self):
+        class Wire:
+            def stream(self, prompt):
+                yield '1 r Oak fee\n2 r Pine fee\n3 w Notes result <1,2'
+        goal = 'Ask Oak and Pine what a room costs, put both quotes in Notes. Do not book anything.'
+        graph = plan(goal, brain=Wire())
+        self.assertEqual(graph.parts[-1].needs, ['1', '2'])
+        self.assertTrue(all('Do not book anything.' in p.order for p in graph.parts))
+
     def test_grouped_writer_needs_all_prices_and_matching_window(self):
         class Wire:
             def stream(self, prompt):
