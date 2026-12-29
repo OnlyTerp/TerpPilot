@@ -58,3 +58,9 @@ told = "Hid the rows"
 say = ["hide this column", "hide these columns", "hide the selected columns"]
 keys = "ctrl+0"
 told = "Hid the columns"
+
+[[do]]
+say = ["toggle the filter", "switch the filter", "toggle filtering"]
+keys = "ctrl+shift+l"
+told = "Switched the filter"
+toggle = true

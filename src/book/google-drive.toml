@@ -56,3 +56,9 @@ told = "Copied the link of the selected file"
 say = ["move the selected file", "move the selected files", "move the selected items"]
 keys = "ctrl+alt+m"
 told = "Opened the box to choose a folder"
+
+[[do]]
+say = ["toggle the star of the selected file", "toggle the star of this file", "star or unstar the selected file"]
+keys = "ctrl+alt+s"
+told = "Switched the star of the selected file"
+toggle = true
