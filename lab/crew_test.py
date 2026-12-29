@@ -1120,7 +1120,7 @@ class HotelPlanner:
                      mode='read', needs=[], check='The name and nightly amount appear together.') for i in range(1, 4)]
         rows.append(dict(order='Put one row per hotel in the open table, cheapest first. Save it.',
                          where='table', mode='table', fields=['name', 'price'], needs=[1, 2, 3], check='Read back all rows.'))
-        return dict(text=json.dumps(dict(parts=rows, join='table', projection=['+price'])))
+        return dict(text=json.dumps(dict(parts=rows, join='table')))
 
     def kill(self): pass
 
@@ -1136,7 +1136,8 @@ class HotelWorker(Script):
             row = dict(name=found[1], price=found[2], seen=found[0])
             send(do='answer', say=json.dumps(row))
         else:
-            value = json.loads(core.goal.splitlines()[-1])['text'].replace('\n', '\r\n')
+            offers = set(re.findall(r'(Hotel \w+) EUR (\d+)', core.goal))
+            value = '\r\n'.join(f'{name}\tEUR {amount}' for name, amount in sorted(offers, key=lambda r: int(r[1])))
             edit = next(n for n, r in core.window.rows.items() if r.get('role') in ('Edit', 'Document'))
             if not core.steps:
                 send(do='set', id=edit, value=value)

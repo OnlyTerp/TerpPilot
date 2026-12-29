@@ -239,13 +239,13 @@ class OpenPlans(unittest.TestCase):
     def test_streamed_pages_and_named_items(self):
         class Wire:
             def stream(self, prompt):
-                yield 'P shop_name price_eur | +price_eur tab\n'
+                yield 'P shop_name price_eur\n'
         goal = 'Compare desk lamp prices across these pages. Put the shop name and price in the open Prices.tsv, cheapest first.'
         ready = []
         graph = plan(goal, brain=Wire(), limits={'on_part': ready.append, 'open_pages': 3})
         self.assertEqual([p.where for p in ready], ['page 1', 'page 2', 'page 3'])
         self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
-        self.assertEqual(graph.parts[-1].projection, ('+price_eur', 'tab'))
+        self.assertEqual(graph.parts[-1].request, goal)
         self.assertNotIn('Prices.tsv', ready[0].order)
         graph = plan('For each of Oak, Bay and Dune, check the room price', brain=Planner())
         self.assertEqual([p.assigned for p in graph.parts], [('Oak',), ('Bay',), ('Dune',)])
@@ -650,84 +650,59 @@ class OpenPlans(unittest.TestCase):
                          'Friday May 14 = 2027-05-14; Sunday May 16 = 2027-05-16')
         self.assertFalse(mind.upcoming_dates('Monday May 14 and Friday May 14, 2032', today))
 
-    def test_checked_comparison_respects_header_source_units_and_sort_order(self):
-        part = Part('3', 'Table', 'Save the table cheapest first, add a recommendation', 'Editor', ['1', '2'],
-                    mode='write', request='Compare prices for Lamp and Fan from Elm and Oak. Save the table.')
-        reports = {'1': dict(where='elm.example', result={'Lamp': '$10.20', 'Fan': '$3.00'}),
-                   '2': dict(where='oak.example', result={'Fan': '$4.75', 'Lamp': '$7.52'})}
-        header = 'Item\tStore\tCost'
-        recipe = dict(per='pair', columns=['item', 'source', 'value'], sort=['value'], headings=[],
-                      delimiter='\t', choice='Oak', note='Oak has the lower total at $12.27.')
-        generated = mind.layout(part, reports, header, Planner(recipe))
-        text = mind.comparison(part, reports, header, generated)
-        self.assertEqual(text.splitlines()[:-1], [header, 'Fan\tElm\t$3.00', 'Fan\tOak\t$4.75',
-                                                 'Lamp\tOak\t$7.52', 'Lamp\tElm\t$10.20'])
-        self.assertIn('Oak', text.splitlines()[-1])
-        self.assertIn('$12.27', text.splitlines()[-1])
-        self.assertIsNone(mind.comparison(part, reports, header + '\nMy notes', recipe))
-        self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Oak for $12.17')))
-        self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Oak for €12.27 ($)')))
-        self.assertIsNone(mind.comparison(part, reports, ' \tCost\tStore', recipe))
-        self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Elm for $12.27')))
-        pivot = dict(recipe, per='item', columns=['Oak', 'item', 'Elm'], sort=['-item'], note='', choice='')
-        self.assertEqual(mind.comparison(part, reports, '', pivot), '$7.52\tLamp\t$10.20\n$4.75\tFan\t$3.00')
-        other = dict(recipe, columns=['value', 'source', 'item'], sort=['-source', 'item'], note='', choice='')
-        self.assertEqual(mind.comparison(part, reports, 'Preis\tAnbieter\tWare', other).splitlines()[1],
-                         '$4.75\tOak\tFan')
+    def test_plain_notes_and_checked_saved_result(self):
+        request = 'Compare Lamp and Fan at Elm and Oak. Save the table and give the totals.'
+        part = Part('3', 'Table', 'Save the table', 'Editor', ['1', '2'], mode='write', request=request)
+        reports = {}
+        for key, site, a, b in [('1', 'Elm', '$10.20', '$3.00'), ('2', 'Oak', '$7.52', '$4.75')]:
+            reader = Part(key, site, 'Read the offers', site, gives='row', fields=['result'])
+            readings = [dict(where=site, when=1, text=f'Lamp {a}\nPrivate unrelated text'),
+                        dict(where=site, when=2, text=f'Fan {b}')]
+            proof = dict(readings=readings, items=['Lamp', 'Fan'])
+            answer = f'Lamp {a}\nFan {b}'
+            note = mind.report(reader, answer, proof)
+            self.assertEqual(judge(reader, note, proof), 'ok')
+            self.assertNotEqual(judge(reader, note, dict(proof, readings=readings[1:])), 'ok')
+            self.assertNotEqual(judge(reader, dict(note, answer=answer.replace(a, b)), proof), 'ok')
+            reports[key] = dict(claim=note, evidence=proof)
+        prompt = mind.order(part, reports)
+        self.assertIn(request, prompt)
+        self.assertIn('From Elm (read ', prompt)
+        self.assertIn('From Oak (read ', prompt)
+        self.assertNotIn('Private unrelated text', prompt)
+        self.assertNotIn('JSON', prompt)
+        header = 'Artikel\tQuelle\tWert'
+        text = '\n'.join([header, 'Fan\tElm\t$3.00', 'Fan\tOak\t$4.75', 'Lamp\tOak\t$7.52',
+                          'Lamp\tElm\t$10.20', 'Oak $12.27', 'Elm $13.20'])
         proof = dict(actions=[dict(kind='save', dispatched=True, status='done', proof='Saved', where='file', when=1)],
                      readings=[dict(text=text, where='file', when=3)], saved_at=2, file_readback=text,
-                     inputs=reports, comparison_header=header, layout=recipe)
-        self.assertEqual(judge(part, None, proof), 'ok')
-        self.assertNotEqual(judge(part, None, dict(proof, file_readback=text.replace('$12.27', '$12.17'))), 'ok')
-        readers = [Part(i, i, 'Read', i, gives='row', fields=['result']) for i in reports]
-        graph = Plan([*readers, part], 'results')
-        work = {i: dict(claim=r) for i, r in reports.items()}
-        work['3'] = dict(claim=None, evidence=proof)
-        self.assertIn(recipe['note'], join(graph, work, earlier={'1', '2'})[0])
-        work['3']['evidence'] = dict(proof, file_readback='Wrong file')
-        self.assertNotIn(recipe['note'], join(graph, work, earlier={'1', '2'})[0])
-        reports['1']['result']['Lamp'] = '£4.90'
-        self.assertIsNone(mind.comparison(part, reports, header, recipe))
-        del reports['1']['result']['Lamp']
-        self.assertIsNone(mind.comparison(part, reports, header, recipe))
+                     inputs={k: r['claim'] for k, r in reports.items()}, before=header)
+        self.assertEqual(judge(part, None, proof, Planner(dict(ok=True))), 'ok')
+        for bad in (text.replace('$12.27', '€12.27'), text.replace('Oak $12.27', 'Elm $12.27'),
+                    text.replace('$3.00', '$4.75'), text.replace('$10.20', '$10.22'),
+                    text.replace('Fan\tOak\t$4.75\n', ''), text.replace('Fan', 'Plane'),
+                    text.replace('Oak', 'Cedar'), text.replace('$3.00', '$3.00\t$4.75')):
+            altered = dict(proof, readings=[dict(text=bad, where='file', when=3)], file_readback=bad)
+            self.assertNotEqual(judge(part, None, altered, Planner(dict(ok=True))), 'ok', bad)
+        self.assertNotEqual(judge(part, None, dict(proof, file_readback='Wrong file'), Planner(dict(ok=True))), 'ok')
 
-    def test_offscreen_price_rows_keep_their_own_names_and_amounts(self):
-        part = Part('1', 'Store', 'Look up prices', 'Store', gives='row', fields=['result'])
-        a = dict(where='Store', when=1, text='Brown boots\n\n$70.15 with tax\nOther shoes $84')
-        b = dict(where='Store', when=2, text='Red coat\n$140.95')
-        proof = dict(readings=[a, b])
-        for answer in ('Selected: {"name":"Brown boots","price":"$70.15"}.',
-                       '{"result":{"Brown boots":"$70.15","Red coat":"$140.95"}}',
-                       '{"result":"Store: Brown boots $70.15; Red coat $140.95","seen":"Red coat $140.95"}',
-                       '{"result":{"store":"Store","items":{"Brown boots":"$70.15","Red coat":"$140.95"}}}',
-                       '{"result":{"where":"Store","items":[{"name":"Brown boots","price":"$70.15"}]}}',
-                       '{"result":{"Store":{"Brown boots":"$70.15","Red coat":"$140.95"}}}',
-                       '{"result":{"items":[{"name":"Brown boots","price":"$70.15"},{"name":"Red coat","price":"$140.95"}],"seen":"both"}}'):
-            claim = mind.report(part, answer, proof)
-            self.assertEqual(judge(part, claim, proof), 'ok')
-            self.assertNotEqual(judge(part, claim, dict(readings=[b])), 'ok')
-            self.assertNotIn('Other shoes', str(claim['result']))
-        for bad in ('Other: Brown boots $70.15; Red coat $140.95', 'Store: Brown boots $70.15; Red coat $84',
-                    'Store: Brown boots $70.15; Brown boots $70.15', 'Store: Brown boots $70.15; Red coat'):
-            self.assertIsNone(mind.report(part, {'result': bad}, proof))
-        for bad in ('$70', '$84', '$140.95'):
-            self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': bad}, proof))
-        self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': '$70.15', 'where': 'Other'}, proof))
-        proof['readings'] = [dict(a, text='Brown boots sold out. Gloves $10.25')]
-        self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': '$10.25'}, proof))
-
-    def test_non_monetary_record_requires_real_fields_and_review(self):
-        p = Part('1', 'Forecast', 'Read the wind', 'Meteo', gives='row', fields=['result'])
-        proof = dict(readings=[dict(text='West wind 23 km/h', where='Meteo', when=1)])
-        answer = dict(result=dict(direction='West', speed='23 km/h'), seen='West wind 23 km/h')
-        claim = mind.report(p, answer, proof)
-        self.assertNotEqual(judge(p, claim, proof), 'ok')
-        self.assertEqual(judge(p, claim, proof, Planner(dict(ok=True))), 'ok')
-        self.assertEqual(judge(p, claim, proof), 'ok')
-        self.assertIsNone(mind.report(p, dict(answer, result=dict(direction='East')), proof))
-        self.assertNotEqual(judge(p, claim, dict(proof, readings=[])), 'ok')
-        fake = dict(claim, result={'West': '$23'})
-        self.assertNotEqual(judge(p, fake, proof, Planner(dict(ok=True))), 'ok')
+    def test_extra_metadata_cannot_be_voted_into_a_cell(self):
+        p = Part('2', 'Table', 'Save names and colours', 'Notes', ['1'], mode='write',
+                 request='Save the name and colour of Larch in Notes.')
+        quote = 'Larch | Colour: Purple | Batch: Fresh'
+        inputs = {'1': dict(answer=quote, where='Source', when=1, seen=quote)}
+        for cell in ['Purple | Batch: Fresh', 'Purple Batch: Fresh', 'Purple Fresh', 'Fresh', 'Purple']:
+            text = 'Name\tColour\nLarch\t' + cell
+            saved = dict(actions=[dict(kind='save', dispatched=True, status='done', proof='Saved', where='file', when=1)],
+                         inputs=inputs, before='Name\tColour', saved_at=2, file_readback=text,
+                         readings=[dict(text=text, where='file', when=3)])
+            lead = Planner(dict(ok=True))
+            result = judge(p, None, saved, lead)
+            if cell == 'Purple':
+                self.assertEqual(result, 'ok')
+            else:
+                self.assertTrue(result.startswith('redo('), result)
+                self.assertFalse(lead.prompts)
 
     def test_quote_keeps_contiguous_source_whitespace(self):
         p = Part('1', 'Lamp', 'Read price', 'page 1', gives='row', fields=['shop', 'price'])
@@ -747,7 +722,7 @@ class OpenPlans(unittest.TestCase):
     def test_read_mate_leaves_provenance_to_core(self):
         p = Part('1', 'Fare', 'Read fare', 'page 2', gives='row', fields=['fare'])
         prompt = mind.order(p, {})
-        self.assertIn('Omit where and when', prompt)
+        self.assertNotIn('JSON', prompt)
         reading = dict(where='https://rail.example/rates', when=168.924, text='Weekend fare €18')
         proof = dict(readings=[reading])
         answer = dict(fare='€18', seen='Weekend fare €18')
@@ -821,7 +796,7 @@ class OpenPlans(unittest.TestCase):
         request = 'Compare the desk lamp prices from the three shops on these pages. ' + order
         fields = ['shop_name', 'price_eur']
         reads = [task('Read shop name and price', f'page {i}', fields) for i in range(1, 4)]
-        graph = plan(request, brain=Planner(dict(parts=reads, join='table', projection=['+price_eur'])), limits={'open_pages': 3})
+        graph = plan(request, brain=Planner(dict(parts=reads, join='table')), limits={'open_pages': 3})
         writer = graph.parts[-1]
         reports = {}
         for p, name, price, page in zip(graph.parts, ['Shop Elm', 'Birch', 'Maple'], [115, 148, 127], [1, 0, 2]):
@@ -843,7 +818,8 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(judge(graph.parts[1], dict(inputs['2'], shop_name='Birch'), reports['2']['evidence']), 'ok')
         expected = 'Shop Elm\tEUR 115\nShop Maple\tEUR 127\nShop Birch\tEUR 148'
         prompt = mind.order(writer, reports)
-        self.assertEqual(json.loads(prompt.splitlines()[-1]), {'text': expected})
+        self.assertIn(request, prompt)
+        self.assertIn('Shop Birch EUR 148', prompt)
         self.assertNotIn('Return one JSON', prompt)
         self.assertNotIn('file:///', prompt)
         lead = Planner(dict(ok=False, fault='wrong item'), dict(ok=True))
@@ -869,24 +845,18 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(judge(writer, claim, proof), 'ok')
         self.assertIn(writer.title, join(graph, reports)[1]['failed'])
 
-    def test_computed_outputs(self):
-        reports = {'1': dict(claim={'price': 'EUR 110.15', 'name': 'Alpha'}),
-                   '2': dict(claim={'name': 'Beta', 'price': 'EUR 9.90'})}
-        p = Part('3', 'Table', 'Save cheapest first', 'Prices.tsv', ['1', '2'], 'table',
-                 fields=['name', 'price'], mode='table')
-        for projection, text in [(('+price',), 'Beta\tEUR 9.90\nAlpha\tEUR 110.15'),
-                                 (('-price',), 'Alpha\tEUR 110.15\nBeta\tEUR 9.90'),
-                                 (('+price', 'first'), 'Beta\tEUR 9.90'),
-                                 (('only', 'sum:price'), 'EUR 120.05'), (('only', 'count'), '2')]:
-            p.projection = projection
-            self.assertEqual(json.loads(mind.order(p, reports).splitlines()[-1]), {'text': text})
-            proof = dict(inputs={k: v['claim'] for k, v in reports.items()}, saved_at=0,
-                         readings=[dict(where='Prices.tsv', when=2, text=text)])
-            self.assertEqual(judge(p, mind.report(p, 'Done.', proof), proof), 'ok')
+    def test_only_checked_totals_and_counts(self):
+        p = Part('3', 'Table', 'Save the total', 'Prices.tsv', ['1', '2'], 'table', mode='table')
+        inputs = {'1': dict(where='A', when=1, seen='Alpha EUR 110.15', answer='Alpha EUR 110.15'),
+                  '2': dict(where='B', when=1, seen='Beta EUR 9.90', answer='Beta EUR 9.90')}
+        for text, expected in [('EUR 120.05', True), ('2', True), ('3', False), ('EUR 120.06', False), ('$120.05', False)]:
+            proof = dict(inputs=inputs, saved_at=0, readings=[dict(where='Prices.tsv', when=2, text=text)])
+            self.assertEqual(judge(p, mind.report(p, 'Done.', proof), proof) == 'ok', expected, text)
 
     def test_writer(self):
         p = Part('3', 'Table', 'Write prices', 'Rates', ['1', '2'], 'table', 'Check all cells', fields=['name', 'price'], mode='table')
-        proof = dict(inputs={'1': {'name': 'Bay', 'price': '€33'}, '2': {'name': 'Oak', 'price': '€54'}},
+        proof = dict(inputs={'1': dict(name='Bay', price='€33', seen='Bay €33'),
+                             '2': dict(name='Oak', price='€54', seen='Oak €54')},
                      readings=[dict(text='Bay €33\nOak €54', where='Rates', when=8, hwnd=9)], saved_at=7)
         row = mind.report(p, 'Done.', proof)
         self.assertEqual(judge(p, row, proof), 'ok')
