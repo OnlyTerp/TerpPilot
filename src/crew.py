@@ -574,6 +574,32 @@ class Core(pilot.TerpPilot):
     can_open = False
     search_press = None
     prepared_table = None
+    ranked = None
+    last_scan = None
+
+    def risk(self, step, window, *args, **kwargs):
+        if self.mate.part.mode == 'read' and hasattr(window, 'tap') and step['do'] in ('click', 'point', 'menu'):
+            label = ledger.label(step, window.rows.get(step.get('id')))
+            if (re.match(r'(?:select (?:flight|offer|fare)|hold|reserve|book|add to (?:cart|basket)|sign in|pay|buy)\b',
+                         label, re.I) or effects.effect(label) in ('buy', 'send', 'delete', 'post')):
+                raise pilot.Hint('Research only. Do not select, reserve, sign in or submit. Report the visible choice.')
+        return super().risk(step, window, *args, **kwargs)
+
+    def scan(self):
+        """Only scroll search results. Leave form-filling and ambiguous results to Pilot."""
+        mate, window = self.mate, self.window
+        if (not hasattr(window, 'tap') or not self.steps or not mate.readings or getattr(window, 'asks', '')
+                or not (clause := crewmind.ranking(mate.part))):
+            return
+        self.ranked = crewmind.ranked(mate.part, mate.readings)
+        if self.ranked:
+            return [dict(do='answer', say=self.ranked['result'])]
+        latest = mate.readings[-1]
+        if (self.last_scan == latest['text'] or not any('Found:' in r['text'] for r in mate.readings)
+                or not re.search(r'\brated\b', clause)):
+            return
+        self.last_scan = latest['text']
+        return [dict(do='scroll', way='down'), dict(do='look')]
 
     def shows(self, window, expect, before=None):
         # Only a read can use an earlier observation. A press, save, change
@@ -633,6 +659,10 @@ class Core(pilot.TerpPilot):
                     lines.put(('step', dict(do='look')))
                     lines.put(('end', 2))
                     return
+            if batch := self.scan():
+                for step in batch:
+                    lines.put(('step', step))
+                return lines.put(('end', len(batch)))
             series = mate.searches
             if series and not series.disabled:
                 if batch := series.next(self.window):
@@ -1436,7 +1466,19 @@ class Crew:
         log = mate.readings
         if log and log[-1]['where'] == where and log[-1]['text'] == text and log[-1]['when'] >= max(mate.saved_at, mate.written_at):
             return
-        log.append(dict(where=where, text=text, hwnd=hwnd, when=time.time()))
+        entry = dict(where=where, text=text, hwnd=hwnd, when=time.time())
+        controls = getattr(window, 'rows', {}).values()
+        if url:
+            if any(r.get('selected') and r.get('label') == 'Price' for r in controls):
+                entry['price_sorted'] = True
+        else:
+            boxes = [r for r in controls if r.get('role') in ('Edit', 'Document')]
+            if (len(boxes) == 1 and not boxes[0].get('is_password')
+                    and (boxes[0]['role'] == 'Document' or boxes[0].get('label') == 'Text Editor')):
+                value = boxes[0].get('value') or ''
+                if value in text:
+                    entry['document'] = value
+        log.append(entry)
         del log[:-32]
 
     @staticmethod
@@ -1603,13 +1645,24 @@ class Crew:
                         recovery = False
                         instruction = ('The driver stopped before submitting. Inspect what is already there. '
                                        'Complete only the missing fields and steps. Never append the same text again.\n' + order)
-                if not recovery:
+                literal = None
+                if (not recovery and part.mode == 'read' and part.fields == ['result'] and not part.needs
+                        and not hasattr(window, 'tap') and isinstance(window, Observed)
+                        and re.search(r'\b(?:notes|document|file|clashes|overlaps|conflicts)\b', part.order, re.I)):
+                    seen = self.read(core, window)
+                    doc = mate.readings[-1].get('document')
+                    if (doc and len(doc) <= 2048 and re.search(r'\b(?:from|source)\b', part.order, re.I)
+                            and re.search(r'\b(?:notes|document|file)\b', part.order, re.I)):
+                        literal = doc
+                    elif len(seen) <= 2048 and next(crewmind._clashes(part, dict(seen=seen)), None):
+                        literal = seen
+                if not recovery and not literal:
                     core.check()
                     core.brain = mate.brain = mate.brain or self.planner(mate)
                 while True:
                     # A lost receipt is never a reason to repeat the original action.
-                    say = 'Done.'
-                    if not recovery:
+                    say = dict(result=literal, seen=literal) if literal else 'Done.'
+                    if not recovery and not literal:
                         core.check()
                         self.change(mate, 'working', tongue.bar('Checking' if correction else 'Reading'))
                         result = core.run(instruction, window, 16, view)
@@ -1641,7 +1694,7 @@ class Crew:
                                     if not disk:
                                         return None
                     if part.request and part.mode == 'write' and not prepared:
-                        evidence['before'] = job.before.get(key, '')[:4096]
+                        evidence['before'] = mate.readings[0].get('document', job.before.get(key, ''))[:4096]
                     if prepared:
                         if not evidence.get('file') or not self.table_file(evidence['file'], after, evidence):
                             return None
@@ -1655,7 +1708,7 @@ class Crew:
                     series = mate.searches
                     if series and len(series.found) == len(series.items):
                         say = dict(result=series.found)
-                    claim = crewmind.report(part, say, evidence)
+                    claim = core.ranked or crewmind.report(part, say, evidence)
                     core.check()
                     verdict = crewmind.judge(part, claim, evidence, brain=Advice(mate))
                     core.check()

@@ -281,6 +281,21 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_research_reader_does_not_open_a_booking_or_sign_in(self):
+        core = crew.Core(None, None, None)
+        core.mate = Box(part=Box(mode='read'))
+        page = Box(tap=bool, rows={1: dict(role='Button', label='')})
+        with patch.object(crew.pilot.TerpPilot, 'risk', return_value='ordinary approval'):
+            for label in ('Reserve Elm 19:00', 'Select flight AZ-8', 'Hold fare', 'Sign in', 'Add to cart Elm'):
+                page.rows[1]['label'] = label
+                with self.assertRaises(crew.pilot.Hint):
+                    core.risk(dict(do='click', id=1), page)
+            page.rows[1]['label'] = 'Apply filters'
+            self.assertEqual(core.risk(dict(do='click', id=1), page), 'ordinary approval')
+            page.rows[1]['label'] = 'Reserve Elm 19:00'
+            core.mate.part.mode = 'write'
+            self.assertEqual(core.risk(dict(do='click', id=1), page), 'ordinary approval')
+
     def test_only_readers_can_check_prior_visible_words(self):
         core = crew.Core(None, None, None)
         view = Box(at=dict(window_id=8))

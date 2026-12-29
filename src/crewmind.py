@@ -739,6 +739,12 @@ def _local_changes(rows, published):
         if (writer['mode'] == 'write' and writer['where'].casefold() == row['where'].casefold()
                 and row['order'].partition('Owner text: ')[2] == writer['order'].partition('Owner text: ')[2]):
             redundant.add(i)
+            source = row['order'].partition('Owner text: ')[2]
+            if (re.search(r'\b(?:tell me|show me|check|find|read)\b', source, re.I)
+                    and not _EFFECT.search(source) and not re.search(
+                        r'\b(?:add|answer|reply|create|change|draft|schedule|cancel|remove|rename|enter)\b', source, re.I)):
+                # "Tell me" is a spoken report, not a requested write to the source window.
+                writer['mode'], writer['order'] = 'read', row['order']
     if not redundant:
         return rows
     kept = {i: row for i, row in enumerate(rows, 1) if i not in redundant}
@@ -1074,6 +1080,11 @@ def order(part, reports):
         prompt = f'Owner background (not another task): {part.context}\n' + prompt
     if part.context and (dates := upcoming_dates(part.context, date.today())):
         prompt += f' Upcoming dates for these searches and entries: {dates}.'
+    if ranking(part):
+        prompt += (' Research only. Set search fields, select filters and search in a single response of JSON lines, '
+                   'then look. Report a choice as soon as the results answer the question. Never sign in, select an '
+                   'offer, reserve, hold, book, order or add to cart. Return a single literal listing as a string, '
+                   'not an object of subfields.')
     if part.gives == 'table' and part.needs:
         output = _table(part, {k: reports[k]['claim'] for k in part.needs})
         if not output:
@@ -1089,7 +1100,7 @@ def order(part, reports):
         if dep == 'index':
             data['items'] = part.assigned or source['items'][part.first-1:part.last]
         else:
-            data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when')} if isinstance(source, dict) else source
+            data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when', 'ranked')} if isinstance(source, dict) else source
     if part.gives == 'index':
         prompt += f' Read only. Return JSON {{"items":["distinct stable name", "..."]}}. Exactly {part.last} items.' if part.last else ' Read only. Return JSON {"items":["distinct stable name", "..."]}.'
     elif part.mode == 'read' and part.fields == ['result'] and re.search(r'\b(?:notes|document|file)\b', part.order, re.I):
@@ -1247,6 +1258,12 @@ def _actions(part, evidence):
         return 'redo(action not completed)', None
     kind = dispatched[0]['kind']
     expected, wanted = _intent(part.order)
+    if part.needs and 'Owner text: ' in part.order:
+        # A sibling destination's verb is not this writer's requested effect.
+        clauses = re.split(r',\s+(?:and\s+)?|\s+and\s+', part.order.partition('Owner text: ')[2], flags=re.I)
+        mine = [s for s in clauses if re.search(r'\b' + re.escape(part.where) + r'\b', s, re.I)]
+        if len(mine) == 1 and not _NEGATED.search(mine[0]):
+            expected, wanted = _intent(mine[0])
     for action in dispatched:
         if action.get('dialog'):
             question = (' asks whether to continue without saving a copy' if action['dialog'] == 'copy'
@@ -1267,6 +1284,96 @@ def _actions(part, evidence):
         if len(targets) > 1 and sorted(targets) != sorted(a.get('recipient', '') for a in dispatched):
             return 'unproven', 'No confirmed draft for every requested recipient'
     return 'ok', dict(action=kind, count=len(dispatched))
+
+
+def ranking(part):
+    """Only a literal comparison for this service. Don't mix adjacent goals' constraints."""
+    if part.mode != 'read' or part.fields != ['result'] or not re.fullmatch(r'[\w -]+', part.where):
+        return
+    noun = re.escape(part.where.casefold().removesuffix('s')) + 's?'
+    for clause in re.split(r',\s+|\s+and\s+', part.order.casefold()):
+        if re.search(r'\b(?:best[- ]rated|highest[- ]rated|cheapest|lowest[- ]priced)\s+(?:non-?stop\s+)?' + noun + r'\b', clause):
+            return clause.rstrip('.')
+
+
+def ranked(part, readings):
+    """Rank a complete set of priced listings or the first result of a price-sorted
+    search. Visible action labels identify adjacent listings; they are never pressed.
+    """
+    clause = ranking(part)
+    if not clause or not readings:
+        return
+    where = readings[-1]['where']
+    limit = re.search(r'\bunder\s+([$€£]?)(\d+(?:\.\d+)?)\s*(dollars?|euros?|pounds?)?', clause)
+    at = re.search(r'\bat (\d{1,2})(?::(\d\d))?\s*([ap]m)?$', clause)
+    cheap = re.search(r'\b(?:cheapest|lowest[- ]priced)\b', clause)
+    if not (cheap or limit or at):
+        return
+    count, offers, times = None, {}, {}
+    for row in readings:
+        if row['where'] != where:
+            return
+        text = ' '.join(row['text'].split())
+        if cheap:
+            if not row.get('price_sorted') or not re.search(r'\bnon-?stop\b', clause):
+                continue
+            # Require the start of the list and an increasing pair, not a scrolled excerpt.
+            head = re.search(r'\bShowing \d+ of \d+ \w+\s+', text, re.I)
+            if not head:
+                continue
+            fares = list(re.finditer(r'([\w-]+\s+\d\d:\d\d\s+[^$€£]{1,70}?\bNon-?stop\s*[-–]\s*([$€£])(\d+(?:\.\d+)?))\s+Select\b', text[head.end():], re.I))
+            if (len(fares) >= 2 and fares[0].start() < 60 and fares[0][2] == fares[1][2]
+                    and Decimal(fares[0][3]) <= Decimal(fares[1][3])):
+                value = fares[0][1]
+                return dict(result=value, seen=value, where=where, when=row['when'], ranked=True)
+            continue
+        if found := re.search(r'\bFound:\s*(\d+)\s+' + re.escape(part.where.removesuffix('s')) + r's?\b', text, re.I):
+            if count and count != int(found[1]):
+                return
+            count = int(found[1])
+        if not count or not 1 <= count <= 64:
+            continue
+        for button in re.finditer(r'^(?:Add to (?:cart|basket)|Reserve|Book)\s+([^\r\n]{1,120})$', row['text'], re.M | re.I):
+            name, _, clock = button[1].strip().rpartition(' ')
+            if not re.fullmatch(r'\d\d:\d\d', clock):
+                name, clock = button[1].strip(), ''
+            if not name:
+                continue
+            if clock:
+                times.setdefault(name, set()).add(clock)
+            before = ' '.join(row['text'][max(0, button.start()-320):button.start()].split())
+            item = re.search(r'(?<!\w)' + re.escape(name) + r'\s+[^$€£]{0,64}?(?:[$€£]\d+(?:\.\d+)?[^$€£]{0,48}?)?'
+                             r'(?P<stars>\d(?:\.\d+)?) stars?\b(?:\s*[-–]\s*(?:about )?[$€£]\d+(?:\.\d+)?(?: a \w+| for \d+ \w+)?)?$', before, re.I)
+            if not item or not (price := re.search(r'([$€£])(\d+(?:\.\d+)?)', item[0])):
+                continue
+            if name in offers and offers[name][0] != item[0]:
+                return
+            offers[name] = item[0], Decimal(item['stars']), price[1], Decimal(price[2]), row['when']
+    if not count or len(offers) != count:
+        return
+    if at:
+        hour = int(at[1])
+        if at[3]:
+            hour = hour % 12 + 12 * (at[3] == 'pm')
+        possible = {f'{hour:02}:{at[2] or "00"}'}
+        if not at[3] and 0 < hour < 12:
+            possible.add(f'{hour+12}:{at[2] or "00"}')
+        matches = possible & set().union(*times.values())
+        if len(matches) != 1:
+            return
+        clock = matches.pop()
+    choices = []
+    for name, (text, score, unit, price, when) in offers.items():
+        if limit:
+            currency = limit[1] or {'dollar': '$', 'euro': '€', 'pound': '£'}.get((limit[3] or '').rstrip('s'))
+            if currency and currency != unit or price >= Decimal(limit[2]):
+                continue
+        if at and clock not in times.get(name, ()):
+            continue
+        choices.append((score, text, when))
+    if choices:
+        _, text, when = max(choices)
+        return dict(result=text + (' at ' + clock if at else ''), seen=text, where=where, when=when, ranked=True)
 
 
 def _prices(result, evidence):
@@ -1596,6 +1703,8 @@ def _logged(part, claim, evidence, brain):
     readings = list(_readings(evidence))
     if not readings:
         return 'redo(no reading)'
+    if claim.get('ranked') is True:
+        return 'ok' if claim == ranked(part, evidence['readings']) else 'redo(check ranking and available choices)'
     if part.gives == 'index':
         items = claim.get('items')
         if (set(claim) != {'items'} or not isinstance(items, list) or not 1 <= len(items) <= 1000
@@ -1692,7 +1801,7 @@ def judge(part, claim, evidence, brain=None):
             row = next((r for r in _readings(evidence) if _fresh(r, evidence)), None)
             if not row:
                 return 'redo(read the saved result)'
-            return _final(part, row, evidence.get('file_readback', row['text']), evidence, brain)
+            return _final(part, row, evidence.get('file_readback', row.get('document', row['text'])), evidence, brain)
         return action[0]
     if evidence.get('blocked'):
         return 'ask'

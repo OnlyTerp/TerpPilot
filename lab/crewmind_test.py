@@ -627,6 +627,47 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual([(p.where, p.mode, p.needs) for p in graph.parts], [
             ('East', 'write', []), ('West', 'write', []), ('Log', 'read', []), ('Notes', 'write', ['3'])])
 
+    def test_unrequested_calendar_writer_stays_a_reader(self):
+        lines = ['Check today in my calendar and tell me what clashes.', 'Check my unread messages.']
+        class Wire:
+            def stream(self, prompt):
+                yield 'r calendar | 1 | -\nw calendar | 1 | 1\nr mail | 2 | -'
+        graph = mind._targets(' '.join(lines), lines, 4, False, Wire(), None)
+        self.assertEqual([(p.where, p.mode) for p in graph.parts], [('calendar', 'read'), ('mail', 'read')])
+
+    def test_rank_requires_complete_same_source_and_correct_constraint(self):
+        p = Part('1', 'Hotels', 'Find the best rated hotel under 130 dollars a night.', 'Hotels',
+                 fields=['result'], gives='row')
+        def page(text, when):
+            return dict(where='https://stay.example', when=when, text=text)
+        a = page('Found: 3 hotels in Dublin\nHarbour Home $130 per night - 5 stars\nAdd to cart Harbour Home', 1)
+        b = page('Green Inn $96 per night - 4.1 stars\nAdd to cart Green Inn\n'
+                 'Dove Nest $118 per night - 4.3 stars\nAdd to cart Dove Nest', 2)
+        proof = dict(readings=[a, b])
+        claim = mind.ranked(p, proof['readings'])
+        self.assertIn('Dove Nest', claim['result'])
+        self.assertEqual(judge(p, claim, proof), 'ok')
+        self.assertNotEqual(judge(p, dict(claim, result='Green Inn'), proof), 'ok')
+        self.assertFalse(mind.ranked(p, [a]))
+        self.assertFalse(mind.ranked(p, [a, dict(b, where='https://other.example')]))
+        p.order = 'Find the best rated restaurant with a table at 7 pm.'
+        p.where = 'Restaurants'
+        menus = page('Found: 2 restaurants\nCedar Thai - 4.8 stars - about $42 a person\nReserve Cedar 18:00\n'
+                     'Oak Grill - 4.1 stars - about $35 a person\nReserve Oak 19:00', 1)
+        result = mind.ranked(p, [menus])
+        self.assertIn('Oak', result['result'])
+        self.assertIn('19:00', result['result'])
+        self.assertNotIn('Cedar', result['result'])
+
+    def test_review_uses_document_value_not_toolbar(self):
+        part = Part('1', 'Notes', 'Write the notes and save.', 'Notes', mode='write', request='Write the notes.')
+        page = dict(where='Notes', when=3, text='Text Editor\nPlan meeting\nPage right', document='Plan meeting')
+        lead = Planner(dict(ok=True))
+        proof = dict(actions=[dict(kind='save', status='done', where='Notes', when=1, dispatched=True,
+                                  proof='Saved')], readings=[page], saved_at=2)
+        self.assertEqual(judge(part, None, proof, lead), 'ok')
+        self.assertNotIn('Page right', lead.prompts[0])
+
     def test_tell_verified_calendar_clash_but_not_adjacent_or_tomorrow(self):
         part = Part('1', 'Calendar', 'Check today and tell me what clashes', 'Calendar', gives='row', fields=['result'])
         text = ('Team review, Today 10:00 to 11:00\nCall with Isa, Today 10:30 to 11:00\n'
