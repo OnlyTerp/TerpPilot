@@ -72,6 +72,7 @@ import choices
 import deck
 import deaf
 import dictate
+import mends
 import doctor
 import door
 import effects
@@ -2544,7 +2545,7 @@ class Session:
             return True                         # the new call has no need of nothing() from the old one
         now = time.perf_counter()
         kept = self.noted_here(text, now, ms=round(1000 * (now - ended)), loud=round(self.ears.level, 3))
-        if self.mode == "count":                        # what he says over its voice is most often the next number, so that is judged there
+        if self.mode == "count" and not words.is_stop(words.names(text)):    # a stop is never a number to count
             if not self.rung(text, began):
                 self.counts(text, began)
             return True
@@ -2600,7 +2601,13 @@ class Session:
                 earlier = ""
             elif addressed.mentions(text) or began - until >= words.patience(earlier) + words.extra():
                 earlier = ""
-        if not (talked and words.is_stop(text)) and self.moded(text, "here"):       # "hold on" while it talks: only be quiet
+        if self.mode in ("dictate", "count", "hold") and words.is_stop(words.names(text)):
+            self.stop(everybody=True)
+            self.terppilot.clear.set()
+            return
+        named = words.named_stop(text) if self.mode != "dictate" else None
+        scoped = named and "listen" not in words.stop_keys(named[0]) and not (named[1] and words.turns_to(text) == "hush")
+        if not scoped and not (talked and words.is_stop(text)) and self.moded(text, "here"):       # "hold on" while it talks: only be quiet
             if not self.besides:
                 return
             text, earlier = self.besides, ""
@@ -2861,7 +2868,12 @@ class Session:
                 return
             if head:
                 self.going, head.ended = head, ended
-        self.takes_back(text)
+        before = self.going
+        asked = self.takes_back(text, time.perf_counter() - getattr(self, "turned_down", -9.0) < 8)
+        if before and not self.going:           # what these words belonged to is over, and only that
+            self.going, on = None if before is on or asked else head, None
+        if asked:
+            return head and head.over(None)
         self.push(t="job", text=text)
         self.asked = (ended, time.perf_counter())
         if head and head.over(text):
@@ -2909,7 +2921,7 @@ class Session:
         else:
             import sums
             answer = sums.answer(text, bare=False)
-        if not answer:
+        if not answer or self.pending and not self.no_news(self.pending, text):
             return False
         if preview:
             return True
@@ -3064,6 +3076,14 @@ class Session:
     def called_off(self, text, began):
         """"Cancel that and go home": what is running ends now, and this gives his new words. "" if there are none, None if he takes nothing back.
         Once for each time he says it: two listeners write it down, and by the time the slower one has it the new request may be running."""
+        if named := words.named_stop(text):
+            if self.off[0] > began:
+                return named[1]                # the second listener must not stop the next job
+            if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
+                clock = door.ask(self.host, "habits", "quick", text)
+                if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
+                    return None                # its owner binds the exact timer and asks before removing a repeating schedule
+            return self.stop_named(text, *named)
         rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending))
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
@@ -3071,7 +3091,7 @@ class Session:
         if self.piece[0] and self.waiting() and not self.alone:
             self.spend(*self.piece)             # the voice service writes those words down as well, and they are not to come back
         if not done or not rest and (self.active or self.pending) and not self.terppilot.halted:       # a bare stop is never taken for an old one while something runs
-            self.stop(everybody=words.stops_all(text))
+            self.stop(everybody=words.is_stop(words.stop_request(text)) or words.stops_all(text))
             self.terppilot.clear.set()
             all_, new = words.clean(text), words.clean(rest)
             self.put_off = all_[:len(all_) - len(new) - (all_[-1] == "instead" and new[-1:] != ["instead"])]
@@ -3082,6 +3102,61 @@ class Session:
         if self.state == "live" and words.mode(rest or text) == "hush":        # "stop and be quiet", "shut up and stop": both
             self.moded(rest or text, "here")
             return self.besides if rest else ""
+        return rest
+
+    def stop_named(self, text, target, rest):
+        """Resolve one stop against live owners; an unrelated approval stays open."""
+        keys = words.stop_keys(target)
+        p, doing = self.pending, self.active or self.his_part() or (self.going.text if self.going else "")
+        if p and self.verdict(p, text) is False:
+            self.answer(False, "stop", p)
+        stopped, notice = False, ""
+        # These are independent channels even when their words occur in a job.
+        if "speech" in keys and (self.speaking or self.rest or self.voice_app):
+            self.voice.hush()
+            self.voice_app = None
+            self.rest = None
+            door.ask(self.host, "narrate", "stop")
+            stopped = True
+        elif "dictation" in keys:
+            stopped = self.dictation.on
+            self.dictation.drop()
+        elif "scroll" in keys and self.terppilot.roll.on:
+            self.terppilot.roll.stop()
+            stopped = True
+        elif "mouse" in keys and (held.on() or glide.on()):
+            held.let_go()
+            glide.let_go()
+            stopped = True
+        elif "click" in keys and self.dwelling():
+            door.ask(self.host, "dwell", "stop")
+            stopped = True
+        elif "wait" in keys and self.his_part():
+            door.ask(self.host, "handover", "stop")
+            stopped = True
+        elif "agent" in keys:
+            stopped = bool(door.ask(self.host, "agents", "cancellable") or door.ask(self.host, "agents", "busy"))
+            notice = door.ask(self.host, "agents", "stop_notice") or ""
+            door.ask(self.host, "agents", "stop")
+        if not stopped:
+            hands_wait = not self.active and keys & {"type", "click", "mouse"} and self.his_part()
+            if doing and not hands_wait and words.stop_matches(target, doing) is not False:
+                self.stop(keep_card=p if p and not p["done"].is_set() else None)
+                self.terppilot.clear.set()
+                stopped = True
+            if not stopped:
+                owners = {"routine": "habits", "watch": "follow", "record": "listen", "backup": "backup"}
+                for kind, owner in owners.items():
+                    if kind in keys and door.ask(self.host, owner, "busy"):
+                        door.ask(self.host, owner, "stop")
+                        stopped = True
+        self.piece, self.owed = ("", 0.0), 0.0
+        if stopped or p and p["done"].is_set():
+            self.off = time.perf_counter(), doing
+        if notice:
+            self.speak(notice)
+        elif not stopped and not (p and p["done"].is_set()):
+            self.speak("No matching TerpPilot work is running.")
         return rest
 
     def quoting(self, began):
@@ -3352,8 +3427,8 @@ class Session:
         if self.in_line(text) or self.beside(text):
             return
         text = self.meant(text)
-        self.overtaken(self.pending, text, since=getattr(self, "heard_from", None))
-        self.takes_back(text)
+        if self.takes_back(text, self.overtaken(self.pending, text, since=getattr(self, "heard_from", None))):
+            return
         self.push(t="job", text=text)
         self.asked = (self.ear - .3 if self.ear else now, now)      # when he stopped talking (noticed .3 s later) and when it got here
         self.goes(text, data["talk"] + self.onto(text, self.asked[0]), None, True)
@@ -3605,9 +3680,18 @@ class Session:
         to = (p.get("card") or {}).get("to") or p.get("item") or ""
         plain = re.sub(rf"(?i)\s+(?:to|for) {re.escape(to)}(?!\w)", "", text) if to else text        # "yes, send it to Alex"
         plain = re.sub(r"[^\w\s'\u2019-]", " ", plain)       # "yes?", "yes..."
+        amount = re.search(r"[$€£]\s*\d|\b\d+(?:[.,]\d+)?\s*(?:dollars?|euros?|pounds?)\b", p.get("what") or "")
+        if words.side_query(text) and not (amount and re.search(r"\d", text)) and not mends.replaced(self.active or p.get("what") or "", text):
+            # Neither listener may carry a yes across a different question.
+            # The ordinary freshness check still requires this card to be asked
+            # again after eight seconds; the aside does not refresh its lease.
+            p.pop("service_yes", None)
+            p.pop("captured_yes", None)
+            return True
         return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
                     or self.verdict(p, plain) or self.verdict(p, words.steadied(plain)) or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
-                    or door.ask(self.host, "narrate", "again", text) or self.side_question(text, preview=True))
+                    or words.named_stop(text) and self.verdict(p, text) is None
+                    or door.ask(self.host, "narrate", "again", text))
 
     def overtaken(self, p, text, began=None, since=None):
         """He says something else while a message, a post or a payment waits for his yes. It may be about that, "I mean Sam", and a later yes would still send the old one. So the card is over, as with a no.
@@ -3626,42 +3710,89 @@ class Session:
         if yes or yes is None and self.no_news(p, text) or words.clean(text) == words.clean(self.active or ""):        # the same request once more changes nothing
             return False
         since = began if since is None else since
-        if (since is not None and since < p.get("at", 0) and words.has_order(text) or began is not None and yes is None and (p.get("aside") or self.far() or own and not close)) and not (words.corrects(text) or dictate.replaced(self.active or "", text)):
+        if (since is not None and since < p.get("at", 0) and words.has_order(text) or began is not None and yes is None and (p.get("aside") or self.far() or own and not close)) and not (words.corrects(text) or mends.replaced(self.active or "", text)):
             return False                        # or said to somebody else, by somebody else, or by this PC
         with self.showing:
             if self.pending is not p or p["done"].is_set() or p.get("stopped"):
                 return False
-            p["overtaken"] = yes is None or bool(dictate.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
+            self.turned_down = time.perf_counter()
+            p["overtaken"] = yes is None or bool(mends.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
             self.answer(False, "typed" if began is None else "voice", p)
         return True
 
-    def takes_back(self, text):
-        """"Make that Sam", while "send this to Alex" is in line or at work: that one ends, before it can ask or send. Only when these words replace something in his last request that has such a thing in it."""
+    def takes_back(self, text, declined=False):
+        """"Make that Sam", while "send this to Alex" is in line or at work: that one ends, before it can ask or send. It is the newest of his requests with something of that kind in it.
+        If that is not certain, everything that is still to be sent is held and he is asked once: then this is True, and there is nothing more to do for these words. declined: they have just closed a card."""
         with self.lane:
             with self.jobs.mutex:
-                mine = [j for j in self.jobs.queue if j[0] == self.epoch and j[1] and not getattr(j[3], "waits", False) and not isinstance(j[3], (outside.Job, horizon.Watch, begun.Part))]
+                mine = [j for j in self.jobs.queue if self.his_request(j)]
             now = getattr(self, "job", None)
-            if (self.active or self.taking_request()) and now and now[0] == self.epoch and now[1] and not getattr(now[3], "waits", False) and not isinstance(now[3], (outside.Job, horizon.Watch)):
+            if (self.active or self.taking_request()) and now and self.his_request(now) and now not in mine:
                 mine.insert(0, now)
-            job = next((j for j in reversed(mine) if dictate.replaced(j is now and self.active or j[1], text)), None)
-            if not job:
-                return
-            self.log("replaced", text=text)
-            if isinstance(job[3], Errand):
-                return self.call_off(job[3])
-            if job is not now:
-                with self.jobs.mutex:
-                    if job in self.jobs.queue:
-                        self.jobs.queue.remove(job)
-                return
-            if task := getattr(self.terppilot, "live_task", None):
-                task.switched = True
-            self.terppilot.halted, self.going = True, None
-            if self.pending and self.pending["job"]:
-                self.answer(False, "called off")
-            self.unasked()
-            if serving := getattr(self.terppilot, "serving", None):
-                self.host.stop(serving)
+            goals = [j is now and self.active or getattr(j[3], "phone_text", "") or j[1] for j in mine]
+            n = mends.which(text, goals)
+            if n is None or n == mends.ASK and declined and len(mine) == 1:        # the card is over, and these words are a request
+                return False
+            if n != mends.ASK and not (declined and mine[n] is not now and mends.outgoing(goals[n])):      # he may mean the card in front of him, or the request behind it
+                self.log("replaced", text=text)
+                self.ends_one(mine[n], now)
+                return False
+            held = [(j, g) for j, g in zip(mine, goals) if mends.outgoing(g)]
+            for j, _ in held:
+                self.ends_one(j, now)
+        asks = "I have not sent it. Who or what should it be? Say the whole request again." if len(held) == 1 else f"I have not sent any of these: {'; '.join(words.shown(g)[:80] for _, g in held)}. Which one do you mean? Say the whole request again."
+        self.log("held", text=text, n=len(held))
+        if self.recent[-1:] != [("user", text)]:
+            self.recent = (self.recent + [("user", text)])[-8:]
+        self.recent = (self.recent + [("assistant", asks)])[-8:]
+        self.push(t="result", status="ask", text=tongue.say(asks), ms=0)
+        if self.state == "live":
+            self.speak(asks)
+        return True
+
+    SOFT_END = .5           # seconds of quiet, on top of the pause that closed his sentence
+
+    def said_all(self, gone):
+        """A message that needs no yes is about to go out, and nothing takes it back. If he is talking, his words come first. If his sentence did not sound over, he gets a moment more. Nobody else waits.
+        False: he takes something back."""
+        now = getattr(self, "job", None)
+        if self.state != "live" or not self.active or not now or isinstance(now[3], (Errand, outside.Job, horizon.Watch)):
+            return True
+        goal, since, start = self.active, self.asked[0], time.perf_counter()
+        sure = getattr(self.ears, "sure", None)
+        most = self.SOFT_END if sure is not None and sure < .5 or words.unfinished(goal) or words.trails(goal) or re.search(r"(?:[,\u2026-]|\.\.)\s*$", goal) else 0
+        while not gone():
+            text, ended = self.piece
+            if text and ended > since:
+                return not (mends.which(text, [goal]) is not None or words.corrects(text) or words.says_no(text) or words.is_stop(text) or "instead" in words.clean(text))
+            took = time.perf_counter() - start
+            if not (self.ears.talking and not self.far() and took < 8) and took >= most:
+                return True
+            time.sleep(.01)
+        return False
+
+    def his_request(self, job):
+        """Something he asked for himself, here or from his phone, and not a watch, a routine or another program."""
+        by = job[3]
+        return job[0] == self.epoch and bool(job[1] or getattr(by, "phone_text", "")) and not (getattr(by, "waits", False) and not getattr(by, "phone_job", None)) and not isinstance(by, (outside.Job, horizon.Watch, begun.Part))
+
+    def ends_one(self, job, now):
+        """This request and no other, in line or at work."""
+        if isinstance(job[3], Errand):
+            return self.call_off(job[3])
+        if job is not now:
+            with self.jobs.mutex:
+                if job in self.jobs.queue:
+                    self.jobs.queue.remove(job)
+            return
+        if task := getattr(self.terppilot, "live_task", None):
+            task.switched = True
+        self.terppilot.halted, self.going = True, None
+        if self.pending and self.pending["job"]:
+            self.answer(False, "called off")
+        self.unasked()
+        if serving := getattr(self.terppilot, "serving", None):
+            self.host.stop(serving)
 
     def captured_answer(self, text, began, capture=None):
         """The PC knows when he spoke. The live service only tells when it wrote the words.
@@ -3711,7 +3842,7 @@ class Session:
         if self.ends(text):
             return self.enough(text)
         if self.running(text) and self.over < began and self.cancellation(text, self.active or self.his_part(), bool(self.pending), preview=preview) == "" and not self.in_video(text):
-            self.stop(everybody=words.stops_all(text), revision=revision)
+            self.stop(everybody=words.is_stop(words.stop_request(text)) or words.stops_all(text), revision=revision)
             self.release_transcript(revision)
             return
         if stale():
@@ -3829,6 +3960,15 @@ class Session:
         if once.takeover(text):
             return False
         yes = words.verdict(text)
+        forgotten = words.FORGETS.fullmatch(" ".join(words.clean(text)))
+        named = words.named_stop(text)
+        if named or forgotten:
+            target = named[0] if named else forgotten[1]
+            if words.stop_refusal(text):
+                return False
+            label = words.waiting(p.get("what") or "")
+            same = words.stop_matches(target, label)
+            return None if same is False else False
         if yes is None and p.get("no") and re.fullmatch(re.escape(" ".join(words.clean(p["no"]))) + "(?: it| them)?", " ".join(words.clean(text))):
             yes = False                         # he read the other button aloud: "keep it", "stay signed in"
         return None if yes and (self.beyond(p, text) or words.at_odds(text, p.get("what") or "")) else yes
@@ -3895,9 +4035,9 @@ class Session:
     def running(self, text):
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down,
         and a request that has not begun yet: the one before it is done, but for the last word about it."""
-        everybody = words.stops_all(text)
-        plain = everybody or words.is_stop(text) or once.takeover(text)
-        return bool(plain and (not self.terppilot.roll.on and not self.jobs.empty() or self.taking_request()) or self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting()
+        everybody = words.is_stop(text) or words.stops_all(text)
+        plain = everybody or once.takeover(text)
+        return bool(plain and (not self.jobs.empty() or self.taking_request() or self.speaking or self.dictation.on or self.terppilot.roll.on or held.on() or glide.on()) or self.standing or self.active or self.pending or self.part() or self.his_part() or self.waiting()
                     or self.choosing() or everybody and door.ask(self.host, "agents", "cancellable")
                     or plain and (self.chess_report or self.routine() or self.summing() or not self.terppilot.roll.on and
                     (extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy() or self.dwelling())))
@@ -3938,10 +4078,10 @@ class Session:
             if not self.chess_saved or self.chess_saved >= since:
                 self.chess_report = ""
 
-    def stop(self, quiet=False, everybody=False, *, revision=None):
-        """With a job on the PC, an add-on that works by itself beside it goes on, unless he means everybody or the call is over."""
+    def stop(self, quiet=False, everybody=False, *, revision=None, keep_card=None):
+        """Revoke local work first. A named stop may spare independent work."""
         if not quiet:                           # finish() already did this when the microphone closed
-            if self.drop_speech(revision=revision) is False:
+            if self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision) is False:
                 return
         addressed.clear(self)
         beside = extras.those(self.host, "busy")
@@ -3967,22 +4107,30 @@ class Session:
                 self.delivering = None
             self.terppilot.halted = True
             watch, self.standing = self.standing, None
+        # Physical/local channels must not wait for an agent's disk bookkeeping.
+        self.terppilot.roll.stop()
+        held.let_go()
+        glide.let_go()
+        self.dictation.drop()
+        agent_note = None
         if not quiet:
-            # A normal Stop leaves independent briefings and watches alive.
-            # "Stop everything" retires their generation before waiting on other add-ons.
+            # A plain spoken stop also retires independent local briefings/waits.
+            # It does not claim to abort work already accepted by another app.
+            agent_note = door.ask(self.host, "agents", "stop_notice") if everybody else None
             door.ask(self.host, "agents", "stop" if everybody else "letgo")
         if watch and not self.active and not quiet and not lined:
             self.push(t="result", status="stopped", text="Stopped watching.", ms=0)
         self.unasked()
-        self.terppilot.roll.stop()
-        self.dictation.drop()
         self.host.stop(spare=spare) if spare else self.host.stop()
         if everybody:
             door.ask(self.host, "captions", "off")
         self.ringing = False
         self.no_head()
         self.going = None
-        self.answer(False, "stop")
+        if self.pending is not keep_card:
+            self.answer(False, "stop")
+        if agent_note:
+            self.speak(agent_note)
         if self.active and not quiet:
             self.push(t="stopping")
         elif lined and not quiet:               # nobody else reports the end of those, and the bar would go on working on them
@@ -4559,8 +4707,8 @@ class Session:
             still = spoken
         if submitted != self.epoch:
             return
-        self.overtaken(self.pending, text)
-        self.takes_back(text)
+        if self.takes_back(text, self.overtaken(self.pending, text)):
+            return
         request = Errand()
         request.here = True
         request.entered = entered

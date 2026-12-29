@@ -136,55 +136,6 @@ def last_of(kind, head):
     return found[-1] if found else None
 
 
-# "Actually, make that Sam", "no, Sam", "not Alex, Sam", "Sam instead", said about the request before it
-TURNS = r"(?:(?:um|uh|oh|oops|whoops|hey|please|yes|yeah|ok|okay|well|no|nope|nah|wait|sorry|actually|rather|correction|scratch that|my (?:bad|mistake))\b\W*)*"
-TAKES = re.compile(rf"(?i)\W*(?P<lead>{TURNS}(?:not (?P<was>[^,.;!?]{{1,40}})[,.;]\s*(?:but )?)?{TURNS})(?P<says>(?:i mean(?:t)?|i said|it's|that's|that should (?:be|have been)|(?:make|change) (?:it|that|this)(?: to)?|send (?:it|that|this)|use)\b\W*)?(?P<to>(?:to|for|with|on|in|at|via|by) )?")
-SURE = re.compile(r"(?i)\b(?:no|nope|nah|wait|sorry|actually|rather|oops|whoops|correction|scratch that|my (?:bad|mistake)|i mean(?:t)?|i said|should|make|change|not)\b")
-TAIL = re.compile(r"(?i)(?: (?:at|on|in|to|for|from|by|via) [^,.!?;]{1,30}?)?(?P<ends>(?:[\s,]+(?:instead|please|thanks|thank you|sorry|not [^,.!?;]{1,40}))*)[\s.!?\u2026]*")
-SLOT = re.compile(r"\b(?:to|for|with|on|in|via|tell|ask|message|text|email|mail|call|ping|pay|invite) ([a-z][\w'\u2019-]+)")
-# One word that says how it should be, and names nobody: "make that short"
-MANNER = re.compile(r"(?i)\w+(?:er|est|ly|ing)$|(?:fast|quick|short|brief|long|big|small|bold|loud|quiet|clean|simple|clear|nice|good|great|perfect|cool|wrong|right|fine|done|urgent|private|public|formal|casual|funny|dark|light|red|blue|green|black|white|"
-                    r"yellow|orange|purple|pink|gray|grey|nothing|nobody|none|everything|everyone|anything|both|all|enough|half|double|louder|less|more|again|later|now|first|last|next)$")
-
-
-def replaced(before, said):
-    """What these words take back in the request before them and what they name in its place: ("Alex", "Sam"). Nothing unless both are of one kind: "make it fast" and "change it to blue" replace nothing in "tell Codex to fix the login"."""
-    said = said.strip()[:200]
-    m = TAKES.match(said)
-    rest = said[m.end():]
-    if not rest or re.search(r"[\"\u201c\u201d]", said):
-        return None
-    for n, rule in [*enumerate(KINDS), ("name", NAME)]:
-        new = rule.match(rest)
-        end = new and TAIL.fullmatch(rest, new.end())
-        if not end or not (SURE.search(m["lead"] + (m["says"] or "")) or re.search(r"(?i)\b(?:instead|not)\b", end["ends"])):
-            continue
-        new = new[0].rstrip(".")
-        begins = n == "name" and (not said[:m.end()].strip() or said[:m.end()].rstrip()[-1:] in ".!?\u2026")       # there every word has a capital
-        if n == "name" and (new.split()[0].casefold() in STARTS or " " in new and words.has_order(new) or begins and (MANNER.fullmatch(new) or words.only_answer(new) or words.has_order(new))):
-            continue
-        spot = last_of(n, before)
-        old = before[slice(*spot)] if spot and (n != "name" or spot[0]) else (slots(before) or [""])[-1] if n == "name" else ""
-        if old and old.casefold() != new.casefold():
-            return old, new
-    # Typed without capitals: "make that sam". Only where a name can stand, and "make it short" names nobody
-    word = re.match(r"[a-z][\w'\u2019-]*", rest)
-    end = word and TAIL.fullmatch(rest, word.end())
-    if (not end or not (SURE.search(m["lead"] + (m["says"] or "")) or re.search(r"\b(?:instead|not)\b", end["ends"])) or not (m["lead"] or m["to"]) and re.search(r"(?i)\bit\b", m["says"] or "")
-            or re.search(r"(?i)\bno $", said[:m.end()]) or word[0] in STARTS | JOINS | VERBS | words.SMALL or MANNER.fullmatch(word[0]) or words.only_answer(word[0]) or words.has_order(word[0])):
-        return None
-    old = slots(before)
-    if not old and re.search(r"(?i)\bi mean|\bthat\b", m["says"] or "") or not old and m["to"]:
-        spot = last_of("name", before)
-        old = [before[slice(*spot)]] if spot and spot[0] else []
-    return (old[-1], word[0]) if old and old[-1].casefold() != word[0] else None
-
-
-def slots(text):
-    """The small words where a name can stand: "send this to alex"."""
-    return [w for w in SLOT.findall(text) if w not in STARTS | JOINS | words.SMALL and not MANNER.fullmatch(w) and not words.has_order(w + " it")]
-
-
 AGO = {f"{a} {b}" for a in ("years", "months", "weeks", "days", "hours", "minutes", "miles") for b in ("old", "ago", "away", "late", "early", "long")}
 
 

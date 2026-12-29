@@ -34,7 +34,7 @@ TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
-TESTS.append("rightperson_test.py words card orders"); STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
+TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
@@ -735,6 +735,8 @@ TESTS += ["queued_choice_test.py", "omp_speaker_test.py", "speech_origin_test.py
 STRICT |= {"queued_choice", "omp_speaker", "speech_origin"}
 TESTS.append("hermes_stop_flush_test.py")
 STRICT.add("hermes_stop_flush")
+TESTS.append("stop_scope_test.py")
+STRICT.add("stop_scope")
 TESTS.append("agent_self_status_test.py")
 STRICT.add("agent_self_status")
 TESTS.append("cancel_choice_test.py")
