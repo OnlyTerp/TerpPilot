@@ -53,10 +53,13 @@ internal class PlanLogin(private val host: String, private val client: String?) 
         if (target.substringBefore('?') != path || '#' in target) return null
         val args = mutableMapOf<String, String>()
         fun decode(s: String) = URLDecoder.decode(s, "UTF-8")
-        for (pair in target.substringAfter('?', "").split('&')) {
-            val name = decode(pair.substringBefore('='))
-            if (args.put(name, decode(pair.substringAfter('=', ""))) != null) return null
-        }
+        // Any page or app on this phone can call here. Before the state is right, nothing may end the sign-in.
+        try {
+            for (pair in target.substringAfter('?', "").split('&')) {
+                val name = decode(pair.substringBefore('='))
+                if (args.put(name, decode(pair.substringAfter('=', ""))) != null) return null
+            }
+        } catch (_: IllegalArgumentException) { return null }
         if (args["state"] != state) return null
         require("error" !in args && (args["iss"] ?: issuer) == issuer)
         val id = requireNotNull(args["client_id"] ?: client)
@@ -97,7 +100,9 @@ internal class PlanLogin(private val host: String, private val client: String?) 
     private suspend fun request(socket: Socket, port: Int): String? {
         val input = socket.getInputStream().buffered()
         val header = StringBuilder()
-        while (header.length < 16384) {
+        // One connection at a time: a caller that sends a byte now and then must not keep the browser out.
+        val end = System.nanoTime() + 2_000_000_000
+        while (header.length < 16384 && System.nanoTime() < end) {
             currentCoroutineContext().ensureActive()
             val b = input.read()
             if (b < 0) return null
@@ -137,6 +142,7 @@ internal fun identity(token: String, keys: JsonObject, client: String, nonce: St
     require("azp" !in claims || claims.field("azp") == client)
     require(claims.field("iss") == issuer && claims.field("nonce") == nonce)
     require(claims.getValue("exp").jsonPrimitive.long > now)
-    if ("nbf" in claims) require(claims.getValue("nbf").jsonPrimitive.long <= now)
+    // The clock of a phone can be a little slow.
+    if ("nbf" in claims) require(claims.getValue("nbf").jsonPrimitive.long <= now + 60)
     return claims.field("sub").also { require(it.isNotBlank()) }
 }

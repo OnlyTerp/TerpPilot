@@ -87,7 +87,7 @@ For longer requests you can use your own server, or a provider such as OpenAI, O
 
 An address without encryption only works in your own network, and a key only goes over an encrypted connection or to a server on the phone itself. A redirect to a different server is refused.
 
-The core also supports [using a ChatGPT plan](https://developers.openai.com/siwc/token-sharing-open-source) for eligible text requests. An app supplies encrypted key storage and opens the system browser for sign-in. The local callback listens only on this device. Choose a model from the account’s catalog. The model gets the request, screen description and recent turns, without screenshots. This connection uses the plan or credits and never falls back to a separate API key. Before signing out, stop active requests. If the server could not confirm sign-out, disconnect the app in ChatGPT settings.
+The core also supports [using a ChatGPT plan](https://developers.openai.com/siwc/token-sharing-open-source) for eligible text requests. An app supplies encrypted key storage and opens the system browser for sign-in. The local callback listens only on this device. Choose a model from the account’s catalog. The model gets your request, what is on the screen as text, the talk so far and the results of earlier steps, but never a picture. Signing in also hands the app your name and email address. The core doesn't keep them. This connection uses the plan or credits and never falls back to a separate API key. Before signing out, stop active requests. If the server could not confirm sign-out, disconnect the app in ChatGPT settings.
 
 ## Following the conversation
 

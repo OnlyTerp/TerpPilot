@@ -5,6 +5,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import terp.core.*
+import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
@@ -14,7 +16,25 @@ internal const val tokenPath = "/api/accounts/oauth/token"
 internal const val revokePath = "/api/accounts/oauth/revoke"
 private const val keysPath = "/.well-known/jwks.json"
 
-internal class Reauthorize : Exception()
+/** [spent]: these tokens will never work again. Any other refusal keeps them. */
+internal class Reauthorize(val spent: Boolean) : Exception()
+
+private val spentCodes = setOf("invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
+    "refresh_token_invalidated", "refresh_token_reused")
+
+private val signInAgain get() = Down(Line(Line.Key.BRAIN_PLAN_SIGN_IN))
+
+private fun bounded(input: InputStream, limit: Int): String = input.bufferedReader().use { reader ->
+    val content = StringBuilder()
+    val buffer = CharArray(4096)
+    while (true) {
+        val n = reader.read(buffer)
+        if (n == -1) break
+        if (content.length + n > limit) throw IOException()
+        content.append(buffer, 0, n)
+    }
+    content.toString()
+}
 
 /** The only network destinations for a browser grant. Never pass a provider address here. */
 private fun accountRequest(path: String, fields: Map<String, String>): JsonObject {
@@ -35,20 +55,17 @@ internal fun accountReply(conn: HttpURLConnection, path: String, fields: Map<Str
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             conn.outputStream.use { it.write(body) }
         }
-        if (conn.responseCode == 400 && path == tokenPath) throw Reauthorize()
-        require(conn.responseCode == 200)
-        if (path == revokePath) return JsonObject(emptyMap())
-        return conn.inputStream.bufferedReader().use { input ->
-            val content = StringBuilder()
-            val buffer = CharArray(4096)
-            while (true) {
-                val n = input.read(buffer)
-                if (n == -1) break
-                require(content.length + n <= 256 * 1024)
-                content.append(buffer, 0, n)
+        val status = conn.responseCode
+        if (status != 200) {
+            if (path == tokenPath && status in 400..499 && status != 408 && status != 429) {
+                val why = try { conn.errorStream?.let { bounded(it, 16 * 1024) } } catch (_: IOException) { null }
+                // Java hides the text of a 401 after a streamed request. Without one, the token counts as refused.
+                throw Reauthorize(spent = if (why == null) status == 401 else planError(why).code in spentCodes)
             }
-            Json.parseToJsonElement(content.toString()).jsonObject
+            throw IOException("HTTP $status")
         }
+        if (path == revokePath) return JsonObject(emptyMap())
+        return Json.parseToJsonElement(bounded(conn.inputStream, 256 * 1024)).jsonObject
     } finally { conn.disconnect() }
 }
 
@@ -59,8 +76,17 @@ class ChatGptPlan internal constructor(
     private val now: () -> Long,
 ) {
     constructor(keys: Keys) : this(keys, ::accountRequest, { System.currentTimeMillis() / 1000 })
+    /** Of the saved record. Never held while a browser is open. */
     private val lock = Mutex()
-    private fun read() = keys.get(slot)?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
+    private val signing = Mutex()
+    private var signOuts = 0
+    // A stop must not wait for the network, and must not lose the replacement of a token that is already used up.
+    private val renewals = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // A parser quotes what it could not read, and here that would be the tokens. A damaged record counts as none.
+    private fun read(): JsonObject = keys.get(slot)?.let {
+        try { Json.parseToJsonElement(it) as? JsonObject } catch (_: IllegalArgumentException) { null }
+    } ?: JsonObject(emptyMap())
     private fun save(record: JsonObject) = keys.set(slot, record.toString())
     private fun registration(record: JsonObject) = JsonObject(record.filterKeys { it in listOf("host", "client", "subject", "welcomed") })
 
@@ -79,35 +105,52 @@ class ChatGptPlan internal constructor(
         }
     }
 
-    /** Open the system browser, never a WebView. No secret leaves the encrypted key store for the UI. */
+    /**
+     * Open the system browser, never a WebView. No secret leaves the encrypted key store for the UI.
+     * Throws [Down] without a cause: a cause could quote a token or the address of the sign-in page.
+     */
     suspend fun signIn(another: Boolean = false, open: suspend (String) -> Unit) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            val before = read()
-            require(!another || "refresh" !in before)
-            val host = before.field("host").ifEmpty { "urn:uuid:" + UUID.randomUUID() }
-            if ("host" !in before) save(buildJsonObject { put("host", host) })
+        signing.withLock {
+            val (before, signOutsBefore) = lock.withLock {
+                val saved = read()
+                require(!another || "refresh" !in saved)
+                val named = if ("host" in saved) saved else JsonObject(saved + ("host" to JsonPrimitive("urn:uuid:" + UUID.randomUUID())))
+                if (named !== saved) save(named)
+                named to signOuts
+            }
+            val host = before.field("host")
             val returning = before.field("client").takeIf { !another && it.isNotEmpty() }
             val login = PlanLogin(host, returning)
-            val fields = withTimeout(300_000) { login.receive(open) }
-            val client = fields.getValue("client_id")
-            val response = request(tokenPath, fields)
-            val subject = identity(response.field("id_token"), request(keysPath, emptyMap()), client, login.nonce, now())
-            if (returning != null) require(subject == before.field("subject"))
-            val info = buildJsonObject {
-                put("client", client)
-                put("subject", subject)
-                put("host", host)
-                if ("welcomed" in before) put("welcomed", true)
-            }
-            ensureActive()
-            save(tokens(info, response))
+            try {
+                val fields = withTimeoutOrNull(300_000) { login.receive(open) } ?: throw IOException()
+                lock.withLock {
+                    if (signOuts != signOutsBefore) throw IOException()
+                    val client = fields.getValue("client_id")
+                    // Registered from here on. If the rest fails, the next try must not register TerpPilot a second time.
+                    if ("client" !in before) save(JsonObject(before + ("client" to JsonPrimitive(client))))
+                    val response = request(tokenPath, fields)
+                    val subject = identity(response.field("id_token"), request(keysPath, emptyMap()), client, login.nonce, now())
+                    if (returning != null && "subject" in before && subject != before.field("subject"))
+                        throw Down(Line(Line.Key.BRAIN_PLAN_ACCOUNT))
+                    val info = buildJsonObject {
+                        put("client", client)
+                        put("subject", subject)
+                        put("host", host)
+                        if ("welcomed" in before) put("welcomed", true)
+                    }
+                    ensureActive()
+                    save(tokens(info, response))
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Down) { throw e }
+            catch (_: Exception) { throw Down(Line(Line.Key.BRAIN_PLAN_SIGN_IN_FAILED)) }
         }
     }
 
     private fun tokens(previous: JsonObject, received: JsonObject): JsonObject {
-        require(received.field("token_type").equals("Bearer", true))
         val scope = if ("scope" in received) received.field("scope") else previous.field("scope")
-        require(grant in scope.split(' '))
+        if (grant !in scope.split(' ')) throw Down(Line(Line.Key.BRAIN_PLAN_NOT_ALLOWED))
+        require(received.field("token_type").equals("Bearer", true))
         val expires = received.getValue("expires_in").jsonPrimitive.long
         require(expires in 1..Int.MAX_VALUE.toLong())
         return buildJsonObject {
@@ -120,32 +163,40 @@ class ChatGptPlan internal constructor(
     }
 
     /** Serialize rotating refresh tokens. Keep no usable credentials in the settings file. */
-    internal suspend fun access() = withContext(Dispatchers.IO) {
-        lock.withLock {
-            val old = read()
-            if ("refresh" !in old) throw Down(Line(Line.Key.BRAIN_CHECK_KEY))
-            if (old.getValue("expires").jsonPrimitive.long > now() + 90) return@withLock old.field("access")
-            try {
-                val renewed = request(tokenPath, mapOf("grant_type" to "refresh_token", "resource" to resource,
-                    "client_id" to old.field("client"), "refresh_token" to old.field("refresh")))
-                val next = tokens(old, renewed)
-                save(next)
-                next.field("access")
-            } catch (_: Reauthorize) {
-                save(registration(old))
-                throw Down(Line(Line.Key.BRAIN_CHECK_KEY))
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { throw Down(Line(Line.Key.BRAIN_TIMEOUT)) }
+    internal suspend fun access(): String = renewals.async { lock.withLock { usable() } }.await()
+
+    private fun usable(): String {
+        val old = try { read() } catch (_: Exception) { throw signInAgain }
+        if ("refresh" !in old) throw signInAgain
+        val until = (old["expires"] as? JsonPrimitive)?.longOrNull ?: 0
+        if (until > now() + 90) return old.field("access")
+        val renewed = try {
+            request(tokenPath, mapOf("grant_type" to "refresh_token", "resource" to resource,
+                "client_id" to old.field("client"), "refresh_token" to old.field("refresh")))
+        } catch (e: Reauthorize) {
+            if (e.spent) save(registration(old))
+            throw signInAgain
+        } catch (_: Exception) {
+            if (until > now()) return old.field("access")
+            throw Down(Line(Line.Key.BRAIN_TIMEOUT))
         }
+        return try {
+            tokens(old, renewed).also(::save).field("access")
+        } catch (e: Down) {
+            // The plan was switched off for TerpPilot. The old refresh token is used up either way.
+            save(registration(old))
+            throw e
+        } catch (_: Exception) { throw Down(Line(Line.Key.BRAIN_SERVER_PROBLEM)) }
     }
 
-    suspend fun models(): List<Model> = call(resource, "/models", access()) { reader, _ ->
+    suspend fun models(): List<Model> = call(resource, "/models", access(), plan = true) { reader, _ ->
         catalog(Json.parseToJsonElement(reader.readText()).jsonObject)
     }
 
     /** The caller stops active requests first. A network failure must not keep a signed-in session. */
     suspend fun signOut(): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
+            signOuts++
             val old = read()
             if ("refresh" !in old) return@withLock true
             save(registration(old))

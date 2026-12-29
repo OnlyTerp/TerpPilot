@@ -82,7 +82,7 @@ internal class Conversation(
                         throw Down(Line(Line.Key.BRAIN_SLOW_START))
                     }
                     try {
-                        call(address, path, secret, body.toString().encodeToByteArray(), anthropic) { input, check ->
+                        call(address, path, secret, body.toString().encodeToByteArray(), anthropic, plan != null) { input, check ->
                             val emit: (String) -> Unit = { piece ->
                                 if (piece.hasAnswerText()) timer.cancel()
                                 onText(piece)
