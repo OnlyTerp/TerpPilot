@@ -370,6 +370,20 @@ class ReflexQuickTest {
         assertEquals("Saturday, 1 January 1583", ReflexDates.read("what day is new year's day 1583", today))
     }
 
+    @Test fun calendarLengths() {
+        val today = LocalDate.of(2028, 2, 1)
+        assertEquals(Move.Tell("29 days in February 2028."), Reflexes.read("How many days are there in February 2028?", null, emptyList()))
+        assertEquals("28 days in February 2100.", ReflexDates.read("days in february 2100", today))
+        assertEquals("29 days in February 2000.", ReflexDates.read("days in february 2000", today))
+        assertEquals("30 days in April 2028.", ReflexDates.read("how many days are in april this year", today))
+        assertEquals("29 days in February 2028.", ReflexDates.read("days in this month", today))
+        assertEquals("366 days in 2028.", ReflexDates.read("days in this year", today))
+        assertEquals("365 days in 2100.", ReflexDates.read("days in 2100", today))
+        for (s in listOf("days in 1582", "days in february 28", "days in march this month", "days in 2028 and open maps")) {
+            assertNull(s, ReflexDates.read(s, today))
+        }
+    }
+
     @Test fun isoCalendarQuestions() {
         val today = LocalDate.of(2025, 12, 31)
         for (s in listOf("what day is 2028-02-29", "what weekday is 2028-02-29", "what day does 2028-02-29 fall on")) {
