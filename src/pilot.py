@@ -454,7 +454,7 @@ class Window(Fresh):
             return False
         if not mark or fresh.changes.mark(hwnd) != mark:
             return True
-        return time.perf_counter() - begun > .3 and not knobs.children(hwnd)       # what has no windows inside, such as WPF, draws its controls itself and announces little
+        return time.perf_counter() - begun > .1 and not knobs.children(hwnd)       # what has no windows inside, such as WPF, draws its controls itself and announces little
 
     def read(self):
         begun, self.cut = self.now(), (0, 0, False)
