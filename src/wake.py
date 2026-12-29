@@ -249,10 +249,11 @@ class Called:
         return bool(HEYISH.match(wrote)) or any(one.near(x)[0] <= ALIKE_WRITTEN for one in self.names for x in some)
 
     def __call__(self, model, sound, text):
-        """The words, with the address in its usual spelling if there is one for certain. And if there may be one, what they would be then."""
+        """The words, with the address in its usual spelling if there is one for certain. And if there may be one, what they would be then.
+        No words: what the model wrote was too uncertain to count. With an address it does, and otherwise it stays nothing."""
         kept = getattr(model, "kept", None)
         taken, wrote = getattr(kept, "sound", None), getattr(kept, "wrote", None)
-        if taken is None or not wrote or addressed.wake_target(text) or addressed.mine(self.s, text) or turns.settled(text) or not self.like(wrote):
+        if taken is None or not wrote or addressed.wake_target(text) or addressed.mine(self.s, text or wrote) or turns.settled(text or wrote) or not self.like(wrote):
             return text, ""
         own = getattr(self.s.wake, "own_phrase", "") or Wake.own_phrase
         if not self.judge or self.judge.model is not model or self.judge.phrase != own:
@@ -260,17 +261,19 @@ class Called:
         app, certain = self.judge.called(taken, wrote)
         if app and (written := addressed.wake_target(addressed.loosely(wrote))) and written != app:         # the name itself was understood
             app, certain = written, False
-        if not app or not certain and not re.match(r"(?i)\W*he\b", wrote) and not HEYISH.match(wrote) and addressed.mentions(text):         # "Hermes was a Greek god": that he said it is known
+        if not app or not certain and not re.match(r"(?i)\W*he\b", wrote) and not HEYISH.match(wrote) and addressed.mentions(text or wrote):         # "Hermes was a Greek god": that he said it is known
             return text, ""
         head = self.judge.head = addressed.HEADS[app][0]
         body = addressed.parts(self.judge.request(sound, sound[:5 * RATE // 2]))[1]
         if len(sound) / RATE < SHORTEST + ears.READ * FRAME / RATE:
-            if words.clean(body) == words.clean(wrote) or not set(words.clean(body)[-1:]) & set(words.clean(wrote)):
+            if words.clean(body) == words.clean(wrote):
                 body = ""                       # only the name
+            elif body and words.clean(body)[-1] not in words.clean(wrote):
+                certain = False                 # a word behind the name, or it made one up
         elif not body:                          # his words behind it do not read well: he is asked, and they are not lost
             body, certain = behind(wrote, head), False
         full = addressed.plain(f"{head}, {body}" if body else head)
-        return (full, "") if certain else (text, full)
+        return (full, "") if certain else (text or full, full)
 
 
 class Wake:
@@ -592,6 +595,7 @@ class Wake:
         self.address = getattr(self.judge, "address", "")
         self.since, self.first, self.quiet, self.loud = time.monotonic(), True, min(self.quiet, REST), 0
         self.guess, self.ahead = None, False
+        self.spare = 1.0                        # that was no television. On a slow PC the looks at a few requests in a row would else make it deaf for the next one
         self.s.brief()
         self.s.push(t="woke")
 
@@ -694,6 +698,10 @@ class Wake:
             text = self.read() if self.parts else self.surest(self.read())
             if self.first and not self.address:
                 text = behind(text, self.called)
+            if not text and not self.first and (wrote := ears.vague(self.s.ears.model)):       # behind the request, and no call is up yet
+                text = wrote if self.s.unsure(wrote) else self.s.unclear_words(wrote, self.began) or ""
+            if not text:
+                self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset, self.former = False, self.kept[-8:], 0, None, [], [], None, ""
             self.stale = False
             if addressed.parts(text)[1] if addressed.wake_target(text) else text:
@@ -714,12 +722,14 @@ class Wake:
         text = addressed.plain(text)
         if at > self.hung_up and not s.played(text, began, at) and recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
             return True
-        text = addressed.joined(s, text, not s.pending)
+        text = addressed.joined(s, recall.of(s).opening() or text, not s.pending)
         if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
+            s.log("lost", why="from before, no words, or its own voice")
             return False
         checked = self.mode == "said" or addressed.candidate(s, text)
         monitor = s.speakers if checked else None
         if checked and not clear_source(monitor, began, at):
+            s.log("lost", why="something played at the same time")
             return False
         # Releasing Talk can close an already verified capture. A restart invalidates it.
         held, recheck = self.mode == "held", checked and not words.is_stop(text)
@@ -727,6 +737,7 @@ class Wake:
             return at > self.hung_up and (not recheck or (
                 monitor is s.speakers and monitor_ready(monitor, began, verified_hold=held)))
         if not still():
+            s.log("lost", why="what this PC plays could not be told any more")
             return False
         p = s.pending
         if p and words.only_answer(text) and not words.is_stop(text):

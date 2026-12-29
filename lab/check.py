@@ -39,7 +39,7 @@ TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
-TESTS += ["recall_test.py meaning session senders", *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
+TESTS += ["recall_test.py meaning senders", "recall_test.py session", "recall_test.py name_first", *(f"recall_test.py pieces {n} 6" for n in range(6)), *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
 TESTS.append("scrub_test.py")
 TESTS.append("crewmind_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
@@ -230,7 +230,7 @@ TESTS.append("spare_test.py")
 TESTS.append("verified_test.py"); STRICT.add("verified")          # when a picture may go to TrustedRouter, and when not
 TESTS.append("madeup_test.py")
 TESTS.insert(12, "addon_escape_test.py"); STRICT.add("addon_escape")
-TESTS.insert(12, "incall_test.py"); TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
+TESTS.insert(12, "incall_test.py"); TESTS.insert(12, "unclear_test.py"); TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
 ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short` takes five minutes, the whole day an hour"
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"

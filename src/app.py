@@ -339,6 +339,7 @@ class Head:
             due = meanwhile()
 
 
+MORE_COMES = 2.0        # seconds behind words that could not be read in which the rest of the sentence may still come
 ECHO = 5            # seconds in which the second listener may still write down what the first one heard
 # "Who is it to?", "which one?" about the card: it is put again
 ABOUT_CARD = re.compile(r"(?:(?:um|uh|oh|sorry|hey|and|to|for|wait) )*(?:who|whom|which|what|where|huh|pardon)(?: (?:is|are|was|it|that|this|one|to|for|going|does|say|says|did|you|again|the|message|recipient|goes|sorry))*")
@@ -360,6 +361,8 @@ def too_long(n):
 FREE = {"look", "scroll", "roll", "pace", "window", "peek", "tab", "next tab", "far tab"}       # steps that change nothing and need not wait until he is surely done
 
 SOUNDS = re.compile(r"\b(?:play(?:s|ing|list)?|resume|unpause|music|songs?|tracks?|sounds?|volume|(?:un)?mute|loud(?:er)?|quiet(?:er)?|turn (?:it|this|that) (?:up|down)|videos?|listen|streams?|spotify|youtube)\b")
+
+SAYS_AGAIN = 4          # seconds for "Say that again?" and until he has begun to
 
 class Errand(queue.Queue):
     """A request that somebody waits for, and the way back for what comes of it."""
@@ -442,6 +445,10 @@ class Session:
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
     leaving = None                              # the call that he said goodbye to
+    spoke = broke_off = 0.0     # when its own voice last began to talk; when the window made it quiet because he does
+    lost = 0.0              # when he had last said something that could not be read, if that may have been for an app
+    unclear = -99.0         # when he was last told that a request may have come out of this PC
+    address_maybe = None    # the request that is being said now may be for an app: with that address, and as the beginning of it was written
     address_open = address_sent = address_doubt = None      # an app that he named without a request, and until when; the last request to one, see addressed.Sent; words that may be for it, and he was asked
     transcript_revision = 0                 # every replacement, even another copy of the same words
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
@@ -669,7 +676,13 @@ class Session:
         if local:                               # behind a voice service what he said is not written down by these ears
             called = wake.Called(self)
             ears.address = lambda model, sound, said: (said, "") if self.mode in ("hold", "dictate", "count") or self.pending or self.state != "live" else called(model, sound, said)
-        ears.unheard = lambda began: self.unheard_title(ears, began)
+        ears.unsure = self.unsure
+
+        def unheard(began, sure):
+            """sure: he said more than a word."""
+            if not (sure and self.unheard_title(ears, began) or self.unclear_words(ears.vague, began)) and sure:
+                self.unheard_request(ears, began)
+        ears.unheard = unheard
         return ears
 
     def voice_capture(self, ears=None):
@@ -2025,6 +2038,10 @@ class Session:
             return True
         if not wake.clear_source(self.speakers, began, ended):
             self.push(t="note", text="I couldn't tell whether you or this PC said that, so nothing was sent. You can type it")
+            self.log("unclear", ready=wake.monitor_ready(self.speakers, began), on=self.speakers.on, theirs=(theirs := self.speakers.theirs(began, ended)), failed=bool(self.speakers.failed))
+            if self.alone and not theirs and time.monotonic() - self.unclear > 20:       # he may not look at the bar
+                self.unclear = time.monotonic()
+                self.speak("I couldn't tell whether that was you. Please say it again.")
             return True
         return False
 
@@ -2447,6 +2464,8 @@ class Session:
             if (not change or new == active or line == active
                     or re.match(r"^(?:open|play|start|resume|pause|go to|switch to) (?:it|that|this|the other one|home|the (?:next|previous) (?:page|tab|step))$", new)):
                 return False
+            if addressed.wake_target(addressed.plain(self.active)) or recall.asked(self.active):
+                return False                    # a request on its way to an agent needs neither his hands nor his screen: this one is done behind it, and only his "stop" ends that
             # If an earlier audio request blocked a side command, leave it in order.
             if SOUNDS.search(new) and self.sound_step(text) and horizon.chess(self.active, None, ()):
                 return False
@@ -2593,6 +2612,61 @@ class Session:
             self.piece = ("", 0.)
             self.no_head()
         self.speak("I missed the rest of the name. Please repeat the full open command.")
+        return True
+
+    def unsent(self):
+        """Is a request of his to Hermes, OMP or T3 Code still here?"""
+        line = recall.of(self)
+        with line.lock:
+            f = line.newest()
+        return bool(f and not (f.left or f.over or f.withdrawn))
+
+    def unsure(self, said):
+        """The speech model is not sure of these words. A stop or a "No, wait" counts all the same while the request before it is still here: that is mended by asking again, and a message that went out is not."""
+        return bool((words.is_stop(said) or recall.takes_back(said)) and not self.far() and self.unsent())
+
+    def unclear_words(self, wrote, began):
+        """He said something behind a request to an app, and nobody can read it. It may have been a stop, so he is told, and the request waits until he has said it again. Anywhere else it may be a cough or a television."""
+        if not wrote:
+            return
+        self.log("unclear", text=wrote)
+        if self.mode or self.pending or self.speaking or self.far() or not self.unsent() or not wake.clear_source(self.speakers, began, time.perf_counter()):
+            return
+        if last := self.address_sent:
+            last.until = time.perf_counter() + SAYS_AGAIN
+        self.voice.hush()
+        self.speak("Say that again?")
+        return True
+
+    def unheard_request(self, source, began):
+        """He talked, not long after a request to an app, and there is not one word that can be trusted: he may take it for sent. If more comes, its beginning is missing, see beginless().
+        Else he is asked, once for each request, as it may have been the room."""
+        with addressed._LOCK:
+            last = self.address_sent
+        if (not last or not self.alone or self.state != "live" or self.mode or self.pending or self.piece[0] or self.far() or self.choosing() or self.address_doubt
+                or self.ears is not source or source.since <= source.hung_up or not 0 <= began - last.ended < addressed.TALKS_TO or self.playing and began >= self.spoke
+                or not wake.clear_source(self.speakers, began, source.at)):
+            return
+        self.lost = source.at
+        if not last.missed:
+            self.again_please(last)
+
+    def again_please(self, last):
+        """Asks him to say it again, once he has said all of it."""
+        def ask():
+            until = time.perf_counter() + 15
+            while self.lost == at and time.perf_counter() < until:
+                talks, heard = self.hears_now()
+                if not talks and heard >= at + MORE_COMES:
+                    break
+                time.sleep(.05)
+            if self.lost != at or self.state != "live" or self.mode or self.pending or self.address_sent is not last:
+                return
+            self.lost, last.missed = 0.0, True
+            self.log("missed")
+            self.speak("Say that again?")
+        at = self.lost
+        threading.Thread(target=ask, daemon=True).start()
 
     def nothing(self):
         """It was a cough or a door."""
@@ -2644,25 +2718,47 @@ class Session:
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
-        if not self.piece[0] and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+        if (not self.piece[0] or recall.of(self).began[0] and addressed.salutation(self.piece[0])) and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+            self.piece = ("", 0.0)
             self.voice.hush()                   # "No, wait": about what he has just asked of an app, see recall.py
             return self.no_head()
+        text = recall.of(self).opening() or text
         if self.pause_doubt(text, began, ended):
             return True
         if self.rung(text, began, not self.far()):
             self.piece = ("", 0.0)
             self.voice.hush()
             return self.no_head()
-        if perhaps:                             # before anything else is made of it: an order for the wrong one is worse than a question
-            if self.far():
-                return self.log("far", text=kept)
+        lost, self.lost = self.lost, 0.0
+        if not perhaps and self.beginless(text, began, lost):
             self.voice.hush()
             self.no_head()
+            self.piece = ("", 0.0)
             self.push(t="heard", text=text, final=True)
-            self.log("heard", text=text, perhaps=perhaps)
-            self.speak(addressed.unsure(self, text, perhaps))
+            self.log("beginless", text=kept)
+            self.lost = ended
+            self.again_please(self.address_sent)
             return True
+        if perhaps and self.far():
+            return self.log("far", text=kept)
+        opening = addressed.salutation(self.piece[0])
+        if perhaps and self.piece[0] and not opening:       # it stands behind something else: that goes its way
+            self.voice.hush()
+            self.log("heard", text=text, perhaps=perhaps)
+            self.speak(addressed.unsure(self, text, perhaps, ended))
+            return True
+        if not self.piece[0]:
+            self.address_maybe = (perhaps, "" if heard == perhaps else text) if perhaps else None      # he is asked once he has said all of it
+            text = perhaps or text
+        elif perhaps and addressed.wake_target(perhaps) == addressed.wake_target(opening) and addressed.parts(perhaps)[1]:
+            text = addressed.parts(perhaps)[1]  # he said the name twice
         if self.alone and not self.piece[0] and not self.mode and not self.pending:
+            if addressed.goes_on(self, text, began, ended):         # he had not finished when he was asked
+                self.voice.hush()
+                self.push(t="heard", text=text, final=True)
+                self.log("heard", text=text)
+                self.speak(addressed.asked(self))
+                return True
             text = addressed.told(self, text)
             rest = addressed.follows(self, text, began)
             if rest == "":                      # it goes to that app with the beginning, which has not left yet
@@ -2846,6 +2942,19 @@ class Session:
         said = read(began) if read else ""
         return turns.one(glued, words.names(said)) if said else glued
 
+    def beginless(self, text, began, lost=0.0):
+        """May the beginning of this be missing, and with it the name of the app it is for? The window takes its own voice out of the microphone, and with that whatever he says over it, until it is quiet.
+        If he was first, it stops at once and nothing is lost. Only while he talks to such apps: anybody else may cut in as he likes, and so may a stop, a yes, a no or a short command."""
+        with addressed._LOCK:
+            last = self.address_sent
+        until = self.broke_off if self.broke_off > self.spoke else None if self.speaking else self.stilled         # None: it still talks
+        over = self.spoke <= began and (until is None or began < until + .25)
+        rest = lost and began - lost < MORE_COMES           # lost: when he had said what could not be read
+        if self.piece[0] and addressed.wake_target(self.piece[0]) and 0 <= began - self.piece[1] + .2 < addressed.OPENING_WAIT:
+            return False                        # "Hey T3 Code!", a breath, and the task: the beginning was heard
+        return bool((over or rest) and self.alone and last and began - last.ended < addressed.TALKS_TO and not (self.mode or self.pending or self.far() or self.choosing() or self.address_doubt or self.address_open and not self.speaking)
+                    and not (addressed.wake_target(text) or addressed.mine(self, text) or turns.settled(text) or words.is_um(text) or words.is_nod(text, True) or words.mode(text) or not rest and reflex.shaped(reflex.gist(text))))
+
     def for_app(self, text, began, talked=False):
         """May these words go to the app that he named just before? Never while a question is open, from over there, or out of what was read to him."""
         return not (self.mode or self.pending or talked or self.far() or self.quoting(began)) and addressed.belongs(text)
@@ -3026,6 +3135,12 @@ class Session:
         entered: int
 
     def deliver_turn(self, text, ended, epoch, cut, head):
+        maybe, self.address_maybe = self.address_maybe, None
+        if self.alone and maybe and addressed.parts(text)[0] == addressed.parts(maybe[0])[0]:
+            head and head.over(None)            # an order for the wrong one is worse than a question
+            self.push(t="heard", text=text, final=True)
+            self.log("heard", text=maybe[1], perhaps=text)
+            return self.speak(addressed.unsure(self, addressed.written(*maybe, text), text, ended))
         if self.alone and (opening := addressed.salutation(text)):
             head and head.over(None)
             return self.speak(addressed.opened(self, opening))
@@ -3068,7 +3183,7 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and words.SHUT_IT.fullmatch(text) and not self.quoting(self.onset)
-            if on and not separate and not self.terppilot.halted and not (on.begun and addressed.wake_target(text)) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():
@@ -4516,7 +4631,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
-            self.wake_result = self.last = self.address_open = self.address_sent = self.address_doubt = None
+            self.wake_result = self.last = self.address_maybe = self.address_open = self.address_sent = self.address_doubt = None
             if p := self.pending:
                 # On reconnect even the first syllable must be from the new reading of the question.
                 p.update(put=None, begun=None, heard=None, anew=kept, stopped=not kept)
@@ -7120,9 +7235,11 @@ class Server:
                 else:
                     player.spoke(d.get("n"), bool(d.get("over")))
             elif d["t"] == "paused":        # he cut in, or something made a noise, in the middle of one
+                s.broke_off = time.perf_counter()
                 (not s.alone and s.mouth or s.voice).paused(d.get("n"), d.get("heard"))
             elif d["t"] == "cough":         # that voice went quiet for a noise, and nothing has come of it
                 if not s.ears.talking:      # they may still be reading what he said
+                    s.broke_off = 0.0
                     s.voice.go_on()
             elif d["t"] == "dictate":       # its button, or no microphone
                 s.dictation.end() if d.get("do") == "end" else s.dictation.drop(str(d.get("why") or "")[:140])

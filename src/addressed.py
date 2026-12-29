@@ -55,6 +55,7 @@ REPLY_WAIT = 30         # seconds he has to say what the app should do, once he 
 REPLY = re.compile(r"(?i)yes[, ]+(?:please )?do that(?: please)?[.!? ]*")
 HOLD = 1.6              # seconds of quiet behind his last word before a request leaves for an app. Until then what he adds goes with it
 RIGHT_BEHIND = 3.0      # what he says so soon after a request is part of it, whatever it is
+TALKS_TO = 60          # so long after a request to an app what he says next may well be another one
 PERHAPS = 6.0           # and up to here it may be: "and the notes beside it" is. For anything else he is asked, unless it is plainly for this PC
 BREAK = .6               # seconds of pause that a command for this PC needs before it. Without one it is part of the task
 _JOINS = re.compile(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b")
@@ -138,7 +139,10 @@ class Sent:
         self.failed = False                     # it could not be sent, or nobody knows, and he was told
         self.rest = ""                          # the words that go after it, as they were passed on
         self.chat = None                        # where it went
+        self.missed = False                     # something was said after it that could not be read, and he was asked once
+        self.asked = 0.0                        # when he was asked whether it is for that app at all
         self.flight = None                      # what recall.py takes back or moves to another app: all of it
+        self.until = 0.0                        # he was asked to say something again: it does not leave before that
         self.after = None                       # the request that this is an addition to. What came of that is only known when it is over
 
     @property
@@ -222,11 +226,37 @@ def doubt(session, text):
     return f"For {NAMES[wake_target(last.head)]}?"
 
 
-def unsure(session, text, perhaps):
+def unsure(session, text, perhaps, ended):
     """The same, when it sounded like "Hey Hermes" and that is not what was written. perhaps: the request, if it was one."""
     head, body = parts(perhaps)
-    session.address_doubt = Sent(head, "", 0.0), body, time.monotonic() + REPLY_WAIT, text
-    return f"For {NAMES[wake_target(head)]}?"
+    session.address_doubt = Sent(head, "", ended), body, time.monotonic() + REPLY_WAIT, text
+    return asked(session)
+
+
+def asked(session):
+    session.address_doubt[0].asked = time.perf_counter()
+    return f"For {NAMES[wake_target(session.address_doubt[0].head)]}?"
+
+
+def written(perhaps, began, whole):
+    """What the speech model wrote, now that he has said more. began: as it wrote the beginning; perhaps: what that became; whole: that and the rest."""
+    if not began:
+        return ""                               # it was too uncertain of these words to count them at all
+    first, all_ = parts(perhaps)[1], parts(whole)[1]
+    return f"{began} {all_[len(first):] if all_.startswith(first) else all_}".strip()
+
+
+def goes_on(session, text, began, ended):
+    """He was asked "For Hermes?" and had not said all of it: that belongs to what is kept, and is no answer."""
+    if not session.address_doubt:
+        return False
+    import turns            # it needs numpy, and setup reads this file before any package is there
+    last, body, until, plainly = session.address_doubt
+    if last.body or not 0 <= began - last.ended + .2 < RIGHT_BEHIND or not belongs(text) or turns.settled(text) or began > last.asked + .3 and reflex.shaped(reflex.gist(text)):
+        return False
+    last.ended = ended
+    session.address_doubt = last, f"{body} {text}".strip(), time.monotonic() + REPLY_WAIT, plainly and f"{plainly} {text}"
+    return True
 
 
 def told(session, text):
@@ -237,7 +267,7 @@ def told(session, text):
         return text
     if not yes:
         session.address_sent = None
-        return kept[3]
+        return kept[3] or text
     last = session.address_sent = kept[0]
     last.rest, last.left = kept[1], True
     return f"{last.head}, {kept[1]}" if kept[1] else last.head
@@ -255,7 +285,7 @@ def whole(session, goal, gone, joins=lambda last: False):
             if last.ended != until:
                 until, start = last.ended, time.perf_counter()
             talks, heard = session.hears_now()
-            if not talks and heard >= last.ended + HOLD + words.extra() or time.perf_counter() - start > 15:       # that long only somebody else goes on, or a television
+            if not talks and heard >= max(last.ended + HOLD + words.extra(), last.until) or time.perf_counter() - start > 15:       # that long only somebody else goes on, or a television
                 last.left = not joins(last)
                 break
         time.sleep(.02)

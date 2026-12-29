@@ -41,10 +41,13 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Setup asks once whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC and what leaves it, and Enter is no.
 - To switch it on later, search Settings for "wake", "hey Hermes" or "hands-free". After your first call that worked, the bar tells you about it once, with a button to the switch.
 - You can take a breath after "Hey", after the name or in the middle of the request, and far more voices wake it. Say only the name, and it asks what the app should do.
-- In the middle of a call, the name of an agent is also found by its sound when the speech model writes down something else for it. If it only may have been one, you are asked "For OMP?" before anything happens. That is for the voice on your PC, in English.
+- In the middle of a call, the name of an agent is also found by its sound when the speech model writes down something else for it. If it only may have been one, you are asked "For OMP?" once you have finished, before anything happens. That is for the voice on your PC, in English.
+- If you begin while TerpPilot itself is talking, the first words can be lost. After a request to an agent it then asks "Say that again?" and sends nothing.
 - With the voice on your PC, a second voice in the room could make TerpPilot deaf for the rest of a call. That is over.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
 - With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
+- When TerpPilot can't make out what you say right after a request to an agent, it says "Say that again?" and holds the request for a few seconds if it has not gone out. Before, those words were dropped without a sound. An unclear "Cancel that" or "No, wait" still stops a request that has not gone out. That is for the voice on your PC.
+- Without a graphics card, a few calls in a row by name could make it deaf to the next one for up to half a minute. That is over.
 - Right after a request to an agent you can still speak to your PC. Try this: "Hey Hermes, draft a test plan." Take a breath, then: "Pause the music." or "Set a timer for ten minutes." If your request was about music or time itself, the words go to the agent.
 - A short request in one breath is heard to its end on a PC without a graphics card too. Try this: "Hey OMP, check the build." or "Hey Hermes, stop."
 - Pause in the middle, and the rest still goes to the same agent. Try this: "Hey Hermes, write a summary", take a breath, "of the meeting notes from Tuesday." If you go on within a second and a half it arrives as one message, later as an addition in the same chat, also on a PC without a graphics card. After three seconds it asks "For Hermes?" when it cannot tell.
@@ -82,6 +85,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 
 **Safety**
 
+- When the buttons in a program change while your model is thinking, it looks again before it presses, so "Save" is not pressed where "Delete" stands by now. Try this: "Press Save."
 - Shutting down, restarting, signing out, paying and security changes now need a click or a key. A spoken yes is not enough.
 - Saving a password or a payment method, confirming your age and medical requests such as a prescription refill wait for your yes, in English, German and Spanish. Going on past a browser's safety warning and finishing a password change stay yours to do.
 - A public like or follow asks first, unless you clearly asked for that one action and only one thing on the screen fits.

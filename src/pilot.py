@@ -330,6 +330,10 @@ class AppChanged(Stop):
     """The selected app changed. Ask the user instead of retrying a different target."""
 
 
+class NotYet(Stop):
+    """A step was held back once so that something else is put right first. It did not fail, so the same one may come again."""
+
+
 class Hint(Stop):
     """A second look held a step back. The text is for the brain, so he never hears it."""
 
@@ -407,6 +411,12 @@ class BoardChanged(Stop):
 
 class CountChanged(Stop):
     """The planner's batch evidence no longer permits this press."""
+
+
+def unproven(extra):
+    """What an add-on says of its last step when nobody could see whether that worked. Of somebody else's add-on the word can mean anything."""
+    said = getattr(extra, "unproven", "")
+    return said if isinstance(said, str) and not isinstance(extra, extras.Extra) else ""
 
 
 class Unsure(Stop):
@@ -3806,7 +3816,7 @@ class TerpPilot:
         self.emit("step", step=step, ok=True, ms=ms, name=None)
         self.steps.append(dict(step, ms=ms))
         self.even = self.past.count
-        self.served += not (step["do"] == "page" and step.get("find"))        # that was only a look, and proves nothing
+        self.served += not (step["do"] == "page" and step.get("find") or bool(unproven(extra)))        # that was only a look, or nobody saw whether it worked, and proves nothing
 
     def midway(self):
         """He said stop in the middle of a step. Gives whether something of it may be there, and whether "undo that" can take it away."""
@@ -5341,7 +5351,7 @@ class TerpPilot:
                                 return finish("unproven", "I couldn't identify the checkbox before refreshing the form.")
                         verify_save = native_edit_save(self.window, step, self.form, self.filled)
                         if why := self.form.before(step, self.window, meant, self.keeps(step, self.window, meant)):
-                            raise Stop(why)
+                            raise NotYet(why)
                         if before_box and (before_target != horizon.target(self.window)
                                            or not same_checkbox_form(self.window, step.get("id"), before_box, self.filled)):
                             return finish("unproven", "The checkbox changed when I refreshed the form.")
@@ -5760,7 +5770,7 @@ class TerpPilot:
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
                     slip = isinstance(e, (Stop, Aside)) and not pressed_already     # not a step that was only written wrong
-                    if recovery and slip and not isinstance(e, (His, Hint)):
+                    if recovery and slip and not isinstance(e, (His, Hint, NotYet)):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
@@ -6383,6 +6393,8 @@ class TerpPilot:
     def honest(self):
         """What can be said about the last press when nobody knows whether it worked."""
         press = self.pressed
+        if self.steps and self.host and (hazy := unproven(self.host.owner(self.steps[-1]["do"]))):
+            return hazy
         if (kept := self.unsaved()) and kept.press is press and kept.state != "asks":
             return kept.say()
         if press and press.no:

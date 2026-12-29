@@ -74,13 +74,96 @@ function bar(voice = 'chatgpt', firstOffer) {
     ctx={createMediaStreamDestination:()=>({stream:{}}),close:none};
     stir();say('Waking up'`))
   const push = message => context.window.preview(message)
-  push({t: 'ready', voice})
-  function enter() {
-    events.keydown({target: $('box'), code: 'Enter', key: 'Enter', preventDefault: noop})
-    events.keyup({code: 'Enter'})
+  if (voice !== null) push({t: 'ready', voice})
+  function key(code) {
+    events.keydown({target: $('box'), code, key: code, preventDefault: noop})
+    events.keyup({code})
   }
-  return { $, run, mics, peers, push, enter, later: ms => clock += ms, sent: type => sent.filter(m => m.t === type) }
+  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => m.t === type) }
 }
+function warming() {
+  const b = bar(null)
+  b.$('told').children = [element(), element()]
+  b.run('above=captureAbove')
+  b.push({t:'warming'})
+  b.push({t:'write'})
+  const input = text => { b.$('box').value = text; b.$('box').oninput() }
+  input('Hey Hermes, check the build.')
+  b.enter()
+  return {...b, input, notice: () => b.$('told').children.map(c => c.textContent).join(' ')}
+}
+test('Enter during startup keeps the draft visible and submits it exactly once', () => {
+  const { $, push, enter, later, sent, notice } = warming()
+  enter()
+  push({t:'warming', local:true})
+  assert.equal($('box').value, 'Hey Hermes, check the build.')
+  assert.equal($('type').hidden, false)
+  assert.match(notice(), /as soon as I am ready/)
+  assert.equal($('main').textContent, 'Stop')
+  assert.deepEqual(sent('type'), [])
+  later(29999)
+  push({t:'ready',voice:'none'})
+  push({t:'ready',voice:'none'})
+  assert.deepEqual(sent('type'), [{t:'type',text:'Hey Hermes, check the build.'}])
+  assert.equal($('box').value, '')
+  assert.equal($('type').hidden, true)
+})
+test('edits stop automatic sending until the replacement is submitted', () => {
+  const { input, enter, sent, push, notice } = warming()
+  input('Hey OMP, check the tests')
+  assert.doesNotMatch(notice(), /as soon as I am ready/)
+  push({t:'ready'})
+  assert.deepEqual(sent('type'), [])
+  enter()
+  assert.deepEqual(sent('type'), [{t:'type',text:'Hey OMP, check the tests'}])
+})
+test('only the replacement still waiting on Enter is sent', () => {
+  const { input, enter, push, sent } = warming()
+  input('Hey OMP, review this')
+  enter()
+  push({t:'ready'})
+  assert.deepEqual(sent('type'), [{t:'type',text:'Hey OMP, review this'}])
+})
+for (const [name, cancel, draft='Hey Hermes, check the build.'] of [
+  ['Escape', b => b.key('Escape')],
+  ['Stop button', b => b.$('main').click()],
+  ['a typed stop', b => { b.input('Stop.'); b.enter() }, 'Stop.'],
+  ['closing the box', b => b.$('write').click()],
+  ['a disconnected socket', b => b.run('wire.readyState=3')],
+  ['an intervening approval card', b => {
+    b.push({t:'hold',what:'Allow access',of:'q'})
+    b.push({t:'held',yes:false})
+  }],
+  ['Stop from the session', b => b.push({t:'stopping'})],
+  ['lock', b => b.push({t:'ready',shut:true})],
+  ['elapsed deadline even after repeated Enter', b => { b.later(20000); b.enter(); b.later(10000) }],
+  ['a startup error', b => {
+    b.push({t:'broken',head:'Sign in',why:'Finish sign-in in your browser',fix:'claude'})
+    assert.match(b.notice(), /Finish sign-in in your browser/)
+  }],
+  ['switching to a history entry', b => {
+    b.push({t:'history', rows:[{goal:'earlier'}]})
+    b.$('box').setSelectionRange=noop
+    b.key('ArrowUp')
+  }, 'earlier'],
+]) {
+  test(name + ' withdraws the early submission without losing the text', () => {
+    const b = warming()
+    cancel(b)
+    b.push({t:'ready'})
+    assert.deepEqual(b.sent('type'), [])
+    assert.deepEqual(b.sent('answer'), [])
+    assert.equal(b.$('box').value, draft)
+  })
+}
+test('the start phrase does not open the microphone before readiness', () => {
+  const { push, mics } = bar(null)
+  push({t:'warming'})
+  push({t:'wait', phrase:'Hey Hermes'})
+  assert.equal(mics.length, 0)
+  push({t:'ready', voice:'local'})
+  assert.equal(mics.length, 1)
+})
 test('wake check needs a fresh enabled idle frame on the same stream', async () => {
   const {push, run, sent, mics} = bar('local')
   run(`
