@@ -227,6 +227,8 @@ def action_kind(step, row, press, save):
     if step['do'] not in ('click', 'point', 'menu', 'key') or (row or {}).get('role') == 'Edit':
         return
     name = press.name if press else ledger.label(step, row)
+    if press and press.picks:
+        return
     if save or saves.names(name) or re.match(r'keep draft\b', name, re.I):
         return 'save'
     if kind := effects.effect(name):
@@ -250,6 +252,50 @@ RECEIPTS = {
 }
 
 
+def confirms(kind, press, window):
+    """Match a new, affirmative receipt to the data at the time of this press."""
+    new = press.new(window)
+    if not new or any(proof.bad(raw) or proof.UNSENT.fullmatch(raw) or proof.BUSY.fullmatch(raw)
+                      or proof.WAITS.search(raw) for k, raw in new.items() if k not in press.typed):
+        return False
+    if press.chat and press.unconfirmed(window):
+        return False
+    if kind == 'press':
+        return (bool(press.filled) and bool(new.keys() & {'entry recorded', 'submitted', 'submission received'})
+                and all(any(proof.within(value, line) for line in new) for value in press.filled.values()))
+    for line, raw in new.items():
+        match = re.match(RECEIPTS[kind], raw, re.I)
+        if not match or line in press.typed:
+            continue
+        item = proof.flat(raw[match.end():])
+        if not item:
+            continue
+        if kind == 'send':
+            if press.chat:
+                if (item in press.words and press.emptied(window) and
+                        all(any(proof.within(value, text) for text in new if text != line)
+                            for value in press.filled.values())):
+                    return True
+            elif any(item == value or item.startswith(value + ': ') for i, value in press.filled.items()
+                     if effects.TO.fullmatch(press.rows[i].get('label') or '')):
+                return True
+        elif kind == 'buy':
+            order = re.split(r',\s*', item)
+            if order and all((pair := re.fullmatch(r'(\d+)\s*[x×]\s*(.+)', entry))
+                             and any(proof.flat(row.get('label')) == pair[2] and proof.flat(row.get('value')) == pair[1]
+                                     for row in press.rows.values()) for entry in order):
+                return True
+        elif kind in ('delete', 'archive', 'move'):
+            if item in press.words and item not in map(proof.flat, proof.said(window)):
+                return True
+        elif kind == 'post':
+            if item in press.filled.values() or item in press.typed:
+                return True
+        elif kind == 'save' and (item in press.words or item in press.typed or item in press.filled.values()):
+            return True
+    return False
+
+
 def receipt(mate, window):
     """Only a subsequent read of the very same press can confirm it. Never use a mate's prose."""
     if not mate.receipt:
@@ -258,26 +304,15 @@ def receipt(mate, window):
     if not action['acknowledged'] or not press or mate.core.pressed is not press:
         return
     kind = action['kind']
-    if press.no or press.pending:
+    if press.no or press.pending or save and save.state in ('no', 'asks'):
         return
     reason = None
     if save and save.state == 'yes' and save.how != 'closed':
-        reason = 'Save verified: ' + save.how
-    elif press.chat:
-        if press.answered and not press.unconfirmed(window):
-            reason = 'New copy in the same conversation'
-    elif kind in RECEIPTS:
-        for line, raw in press.new(window).items():
-            match = re.match(RECEIPTS[kind], raw, re.I)
-            if not match or line in press.typed or proof.bad(raw):
-                continue
-            item = proof.flat(raw[match.end():])
-            # A completely unrelated notification is not a receipt for this form.
-            if item and (item in press.words or item in press.typed or item in press.filled.values()
-                         or item in proof.flat(press.text) or kind == 'buy' and all(
-                             proof.within(v, line) for v in press.filled.values())):
-                reason = kind + ' confirmation in the assigned window'
-                break
+        reason = 'Save verified'
+    elif press.chat and press.answered and not press.unconfirmed(window):
+        reason = 'New copy in the same conversation'
+    elif not save and confirms(kind, press, window):
+        reason = kind + ' confirmation in the assigned window'
     if reason:
         action.update(status='done', proof=reason, when=time.time())
         mate.receipt = None
@@ -979,7 +1014,11 @@ class Crew:
         if not mate.brain:
             hands.call('set_agent_cursor_enabled', enabled=False)
         view = mate.desktop = View(hands, target, self.s.desktop.eyes)
-        view.record = lambda w: self.record(mate, w)
+        def observe(w):
+            self.record(mate, w)
+            if key not in job.before and not job.ledger[key]:
+                job.before[key] = mate.readings[-1]['text']
+        view.record = observe
         window = view.current()
         core = mate.core = Core(hands, None, self.approve(mate), self.emit(mate))
         core.mate, core.look, core.guest, core.been = mate, job.look, Boundary(), []
@@ -1075,12 +1114,14 @@ class Crew:
         mate.request = sent.BOOK.branch(order, mate.name, job.request)
         with sent.BOOK.for_mate(mate.request, core, view):
             try:
-                before = self.read(core, window)
-                if key in job.interrupted and (key not in job.before or before != job.before[key] or before != window.text):
-                    # Never send his changed document to the old task, even to ask how to recover.
-                    raise pilot.Stop('You changed this window. I left your work alone.')
-                original = job.before.setdefault(key, before)
                 recovery = bool(job.ledger[key])
+                # A normal worker reads for its first prompt; observe that read rather
+                # than fetching a second snapshot. Rejoins need the check before run.
+                if recovery or key in job.interrupted or not isinstance(window, Observed):
+                    original = job.before.get(key)
+                    before = self.read(core, window)
+                    if key in job.interrupted and (original != before or before != window.text):
+                        raise pilot.Stop('You changed this window. I left your work alone.')
                 instruction = order
                 if not recovery:
                     core.check()
@@ -1104,7 +1145,7 @@ class Crew:
                         mate.saved_at = job.saved[key] = time.time()
                     after = self.read(core, window)
                     # A refresh alone doesn't prove that this job typed anything.
-                    changed = original != after and any(e['step'] in ('type', 'set') for e in job.ledger[key])
+                    changed = job.before.get(key, after) != after and any(e['step'] in ('type', 'set') for e in job.ledger[key])
                     evidence = dict(where=part.where, readback=after, changed=changed, read_back=True,
                                     readings=mate.readings, steps=len(job.ledger[key]), actions=job.actions[key],
                                     inputs={k: report['claim'] for k, report in inputs.items()})

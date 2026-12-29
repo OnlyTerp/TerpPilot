@@ -390,6 +390,8 @@ def moments():
         check("he is back at the keyboard right then: it waits again", said(a.does(moment), "typing"))
         it[0], t.touched = Watch(), -99
         inside = a.does(lambda: front.Turn(1))
+        if isinstance(inside, Exception):
+            raise inside
         check("one at a time", said(b.does(moment), "Blue"))
         it[0].broke.set()
         a.does(inside.over)

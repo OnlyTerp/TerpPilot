@@ -281,6 +281,51 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_effect_receipts_require_the_right_record_and_a_new_copy(self):
+        def press(key, row, labels, *, chat=False, sent='ciao', already=()):
+            initial = {1: dict(role='Button', label='Send', id=1),
+                       2: dict(role='Edit', label='Message' if chat else 'To', value=sent, id=2)}
+            w = Box(at=dict(window_id=1), title='Mail', rows=initial, text='Mail', labels=list(already),
+                    body=list(initial.values()), tap=True, url='https://example.test/mail')
+            p = crew.proof.Press(dict(do='click', id=1), 'Send' if chat else 'Submit', w,
+                                 [dict(do='set', id=2, value=sent)])
+            w.rows = {**initial, 2: dict(initial[2], value='')}
+            w.body = [*w.rows.values(), *(dict(role='Text', label=t, id=i) for i, t in enumerate(labels, 3))]
+            a = dict(kind=key, acknowledged=True, status='unproven')
+            mate = Box(receipt=(a, p, None), core=Box(pressed=p))
+            crew.receipt(mate, w)
+            self.assertEqual(a['status'], row, (key, labels))
+
+        address = 'jules@example.test'
+        press('send', 'done', ['Sent: ' + address + ': Subject'], sent=address)
+        press('send', 'unproven', ['Sent: other@example.test'], sent=address, already=['other@example.test'])
+        press('send', 'unproven', ['Sent: ' + address], sent=address, already=['Sent: ' + address])
+        press('send', 'unproven', ['Sent to Jules'], chat=True, already=['Jules'])
+        press('send', 'done', ['Sent to Jules', 'Me: hello there'], chat=True, sent='hello there', already=['Jules'])
+        press('send', 'unproven', ['Sent to Jules', 'Me: hello there', 'Sending...'], chat=True, sent='hello there', already=['Jules'])
+        press('press', 'done', ['Entry recorded', '10:03 ciao'])
+        press('press', 'unproven', ['Entry recorded', '10:03 other'])
+
+    def test_acknowledged_send_without_copy_is_not_done_or_safe_to_replay(self):
+        with Practice(2, 'normal', 0).use() as p:
+            part = p.plan.parts[0]
+            part.mode, part.fields, part.order = 'write', ['result'], 'In Mail, send the note.'
+            ordinary = p.run
+            def work(core, goal, window, turns, desktop):
+                if core.mate.part is not part:
+                    return ordinary(core, goal, window, turns, desktop)
+                step = dict(do='click', id=1)
+                core.crew_dispatch(step, window, dict(role='Button', label='Send'), approved=True)
+                core.emit('step', step=step, ok=True, ms=1)
+                return dict(status='done', say='Sent and delivered.')
+            p.run = work
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(2), p.logs)
+            self.assertIn('Sent, but the program shows no copy', job.speech)
+            self.assertNotIn('1', job.claims)
+            self.assertIn('maybe', job.ledger['1'][0])
+            self.assertTrue(job.actions['1'][0]['approved'])
+
     def test_stream_works_before_last_token_and_never_falls_back(self):
         for broken in (False, True):
             with self.subTest(broken=broken), Practice(2, 'normal', 0).use() as p:
