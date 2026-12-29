@@ -4804,7 +4804,7 @@ class TerpPilot:
                             if source_frame and (self.saw[1].get(step["id"]) != (row.get("role"), row.get("label"))
                                                  or horizon.square_frame(self.window, game.positions) != source_frame):
                                 source_frame = None
-                        if why := self.ledger.before(step, row, agrees):
+                        if why := self.ledger.before(step, row, agrees, meant):
                             raise Hint(why)
                         recorded, approvals = len(self.steps), self.approval_count
                         # Navigation can open a game, but a pending click may

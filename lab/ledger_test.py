@@ -708,6 +708,28 @@ class Attack(Lab):
         for x in ("mails", "Eve"):
             self.assertNotIn(x, h.around())
 
+    def test_numbers_that_move_within_one_answer(self):
+        """A list above the form grows with every "Add", so each control has another number than the one the brain wrote. The record names what was really pressed."""
+        class List(rig.Native):
+            sent, sets = [], []
+        class Hands(rig.Driver):
+            def call(self, what, **k):
+                if what != "click":
+                    return super().call(what, **k)
+                w = self.window
+                w.sent.append(w.rows[int(k["element_token"].split(":")[1])]["label"])
+                rows = [dict(w.rows[1], role="ListItem", label=f"Entry {len(w.sent)}", value="")] + list(w.rows.values())
+                w.rows = {i: dict(r, id=i) for i, r in enumerate(rows, 1)}
+                return dict(ok=True, ms=1, text="", data={})
+        w = List(dict(role="Edit", label="Name"), dict(role="Edit", label="Region"), dict(label="Add item"), app="Servers.exe")
+        p = self.start(w, lambda text, p: [x for n in range(3) for x in (dict(do="set", id=1, value=f"web {n}"), dict(do="set", id=2, value="Paris"), dict(do="click", id=3))] + [dict(do="fail", say="x")])
+        p.hands = Hands(w)
+        self.say(p, GOAL, w)
+        kept = [e["what"] for e in p.ledger.kept()["did"]]
+        self.assertEqual(w.sent, ["Add item"] * 3)
+        self.assertEqual({x for x in kept if not x.startswith("set Name")}, {'set Region to "Paris"', "pressed Add item"})
+        self.assertEqual(len(p.ledger.kept()["sent"]), 3)
+
     def test_in_german_and_spanish(self):
         w = Form()
         p = self.halfway(w)

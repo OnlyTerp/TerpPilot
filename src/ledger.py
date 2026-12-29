@@ -317,13 +317,17 @@ class Ledger:
             job.goal, job.private = goal, job.private or privacy.secret(goal)
 
     # ---- one step ------------------------------------------------------------------
-    def before(self, step, row, agrees):
-        """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done"."""
+    def before(self, step, row, agrees, meant=None):
+        """What speaks against this step, for the brain, or nothing. What cannot be taken back is noted before it is done: if the PC goes off in the middle, it counts as "maybe done".
+        meant: role and name of the control as the brain saw it. In a list that grew since, its number belongs to another one by now, and pilot.py finds the right one only when it presses."""
         job, p = self.job, self.pilot
         if not job or step["do"] in NONE:
             return ""
         self.heard(job)
         job.absorb(p.steps)
+        if row is not None and meant and (row.get("role"), row.get("label")) != tuple(meant):
+            same = [r for r in p.window.rows.values() if (r.get("role"), r.get("label")) == tuple(meant)]
+            row = same[0] if len(same) == 1 else dict(role=meant[0], label=meant[1])
         if step["do"] == "type" and row is not None and not label(step, row) and hasattr(p.window, "cursor"):
             row = p.window.cursor() or row      # the box that it goes into
         if row is not None and not job.placed:
