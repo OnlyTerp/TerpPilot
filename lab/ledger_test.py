@@ -153,6 +153,18 @@ class GoalLoss(Lab):
             self.say(p, "yes", w, ["user: " + horizon_test.WORK, "assistant: " + r["say"], "user: yes"])
         self.assertIn(horizon_test.WORK, p.brain.prompts[0])
 
+    def test_a_busy_wait_question_takes_a_yes(self):
+        w = rig.Page(dict(role="Button", label="Adjust"), dict(role="Text", label="Exporting..."), title="Practice", url="https://practice.invalid/board")
+        p = self.start(w, lambda text, p: [dict(do="click", id=1), dict(do="look")] if not w.did else [dict(do="look")])
+        with patch.object(horizon_test.horizon, "WAIT_SECONDS", 0):
+            r = self.say(p, "Finish rendering all the layers", w)
+        self.assertIn("Should I keep waiting?", r["say"])
+        self.assertEqual(w.did, ["click Adjust"])
+        p.brain.prompts, p.brain.plan = [], lambda text: [dict(do="fail", say="Enough.")]
+        self.say(p, "yes", w, ["user: Finish rendering all the layers", "assistant: " + r["say"], "user: yes"])
+        self.assertIn("Finish rendering all the layers", p.brain.prompts[0])
+        self.assertIn("Do not start over", p.brain.prompts[0])
+
     def test_where_did_you_stop(self):
         w = Form()
         h = self.halfway(w).host.addons["habits"]
