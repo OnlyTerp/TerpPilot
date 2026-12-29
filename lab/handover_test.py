@@ -207,6 +207,7 @@ def resumed():
     s.speech_cut, s.voice_app = 0, None
     s.chess_revision, s.chess_report = 0, ""
     s.resumed_scope, s.status_visible = None, lambda scope, **k: app.Session.status_visible(s, scope, **k)
+    s.planner_talk = lambda talk: app.Session.planner_talk(s, talk)
     s.go_on = lambda turn, back: app.Session.go_on(s, turn, back)
     a = h.Handover(Fake(s=s, push=noop))
     a.watch = noop
@@ -217,7 +218,7 @@ def resumed():
         a.wait(h.Turn(job, "other", "", {}, "", []), goal, [], back, s.epoch)
         a.go()
         replies.append(back)
-    with patch.object(app.sent, "BOOK", Fake(begin=noop, over=noop, here=lambda: False)):
+    with patch.object(app.sent, "BOOK", Fake(begin=noop, over=noop, note=noop, here=lambda: False)):
         try: app.Session.carry_out(s)
         except queue.Empty: pass
     results = [back.get_nowait() for back in replies]

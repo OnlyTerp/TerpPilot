@@ -37,6 +37,7 @@ class Physical(unittest.TestCase):
                     for code in ("en", *tongue.ALL):
                         tongue.use(code)
                         yeses = ["Yes"] if code == "en" else [p for x in tongue.ALL[code]["yes"] for p in tongue.spread(x)]
+                        p["again"] = True               # the question goes on: unanswered it ends by itself after a while, and a slow PC needs longer for all these languages
                         for yes in yeses:
                             s.settled(yes, time.perf_counter())
                             self.assertFalse(p["done"].is_set(), (what, code, yes))

@@ -97,7 +97,7 @@ check("something else than he asked for: asked once more", did == [True] and [(m
 # quiet mode: the card alone asks, so nothing is read out that a spoken yes has to wait for
 def quiet_card(alone=False):
     s.alone, s.state, s.mode, s.ear, s.agreed = alone, "live", "hush", None, (-9.0, -1); soak.seen.clear(); out = []
-    threading.Thread(target=lambda: [out.append(s.approve(x)) for x in (PHOTOS, "Sign out")], daemon=True).start(); soak.until(lambda: s.pending and holds()); return out
+    threading.Thread(target=lambda: [out.append(s.approve(x)) for x in (PHOTOS, "Post it")], daemon=True).start(); soak.until(lambda: s.pending and holds()); return out
 def wrote(text, final=False):
     # The microphone hears each answer once. A service revision of the
     # same phrase is not another spoken answer to the next question.

@@ -7584,8 +7584,9 @@ class Calls(unittest.TestCase):
         s.host.said = s.host.order = goal
         s.host.stop = lambda *a, **k: None
         agent = agents.Agents.__new__(agents.Agents)
+        agent._direct_choice, agent._direct_generation = None, 0
         agent.host = s.host
-        part = Fake(known=[], fresh=0., DO={"agent"}, look=look, serve=serve)
+        part = Fake(known=[], fresh=0., DO={"agent"}, look=look, serve=serve, session_rules=lambda: (1, 1))
         s.host.addons["agents"] = part
         s.host.owner = lambda do: part if do == "agent" else None
         s.host.quick = lambda text, window: reply("Billing") if once else None
@@ -7967,6 +7968,7 @@ class Calls(unittest.TestCase):
                 w, heard, changed, woken = Stage(), [], threading.Event(), []
                 row = dict(app="codex", id="local", state="working", title="Editor", updated=1)
                 part = agents.Agents.__new__(agents.Agents)
+                part._direct_choice, part._direct_generation = None, 0
                 part.hub = Fake(apps=["codex"], list=lambda **kw: [dict(app="codex", ok=True, rows=[dict(row)])])
                 part.private, part.veiled = lambda *args: False, lambda r: False
                 part.known, part.fresh = [], 0.
@@ -8905,6 +8907,7 @@ class Calls(unittest.TestCase):
                     # detection by the watch and the planner's own read.
                     return results(online=len(heard) not in (1, 2))
                 part = agents.Agents.__new__(agents.Agents)
+                part._direct_choice, part._direct_generation = None, 0
                 part.hub = Fake(apps=["codex", "claude"], list=request)
                 part.private, part.veiled = lambda *args: False, lambda r: False
                 part.known, part.fresh = [], 0.

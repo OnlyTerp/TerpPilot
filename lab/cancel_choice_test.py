@@ -15,7 +15,7 @@ class Cancellation(Check):
         s.speaking=s.ringing=s.playing=False
         s.showing=threading.RLock()
         s.ears.level=s.ears.peak=.1
-        s.traced=[]; s.handed=[]; s.since=[]; s.turn=[]
+        s.traced=[]; s.handed=[]; s.since=[]; s.turn=[]; s.taken=0
         s.terppilot.roll=SimpleNamespace(on=False,stop=Mock())
         s.terppilot.clear=threading.Event()
         s.terppilot.brain=s.terppilot.serving=None
