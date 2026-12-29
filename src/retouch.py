@@ -37,7 +37,7 @@ SIGNS = {"comma": ",", "full stop": ".", "period": ".", "dot": ".", "question ma
 BREAKS = {"new line": "\n", "line break": "\n", "newline": "\n", "new paragraph": "\n\n", "paragraph break": "\n\n", "blank line": "\n\n"}
 CLOSE = set(",.;:!?")
 N, ORD = r"\d{1,2}|(?:a )?couple(?: of)?|(?:a )?few|" + "|".join(w for w in COUNT if len(w) > 2 and w not in ("couple", "few")), "|".join(ORDER)
-ONE = r"(word|sentence|paragraph|line|character|letter)"
+ONE = r"(word|sentence|paragraph|line|character|letter|clause|heading|list item|bullet point|number)"
 SIGN = "|".join(SIGNS)
 LAST = re.compile(rf"(?:the |my )?(last|previous|next|first)(?: ({N}))? {ONE}s?", re.I)
 THIS = re.compile(rf"(?:(?:the|this|that)(?: (?:current|whole|entire))? |(?:current|whole) )?{ONE}", re.I)
@@ -231,7 +231,23 @@ def spans(text, unit, hard=False):
         return [m.span() for m in WORD.finditer(text)]
     if unit == "paragraph" and not hard and re.search(r"\n[ \t]*\n", text):
         return [m.span() for m in re.finditer(r"\S(?:.*?\S)??(?=\s*(?:\n[ \t]*\n|\Z))", text, re.S)]
+    if unit == "heading":
+        return [m.span() for m in re.finditer(r"(?m)^[ \t]*#{1,6}[ \t]+\S(?:[^\n]*\S)?", text)]
+    if unit == "list item" or unit == "bullet point":
+        return [m.span() for m in re.finditer(r"(?m)^[ \t]*(?:[-*\u2022]|\d+[.)])[ \t]+\S(?:[^\n]*\S)?", text)]
+    if unit == "number":
+        return [m.span() for m in re.finditer(r"(?<![\w])[\u0024\u20ac\u00a3]?\d[\d,]*(?:[.:/-]\d+)*%?(?![\w])", text)]
     lines = [m.span() for m in re.finditer(r"[^\s](?:[^\n]*[^\s])?", text)]
+    if unit == "clause":
+        out = []
+        for a, b in spans(text, "sentence", hard):
+            at = a
+            for m in re.finditer(r"[,;]\s+", text[a:b]):
+                if text[a + m.end():b].strip():
+                    out.append((at, a + m.start()))
+                    at = a + m.end()
+            out.append((at, b))
+        return out
     if unit != "sentence":
         return lines
     out = []
@@ -480,7 +496,9 @@ def plan(step, st, home=None, keep=False):
         return Plan(a=a, b=b, new=None, said=said_so(old) + more, far="", key=step["key"])
     stays = keep and marked and (a, b) == (st.a, st.b)
     if act == "delete" or act == "replace" and not step["to"]:
-        x, y = without(st, a, b, what[0] == "unit" and what[1] in ("line", "paragraph"))
+        x, y = without(st, a, b, what[0] == "unit" and what[1] in ("line", "paragraph", "heading", "list item", "bullet point", "number"))
+        if what[0] == "unit" and what[1] == "clause" and (cut := re.search(r"[ \t]*[,;][ \t]*$", text[:x])):
+            x = cut.start()
         return changed(st, x, y, "", caret, f"Deleted {said_so(old)}{more}")
     if act == "case":
         new = cased(old, step["how"], what[0] == "unit" and what[1] not in ("word", "character"))
@@ -1057,3 +1075,30 @@ def unread(d, steps):
     become(now, p.said)
     d.amend = (now, lambda: become(was, "Your old text is back")) if d.text == now else None
     return True
+
+
+# ---- an order about the text that this program does not know -----------------------
+EDIT_VERB = re.compile(r"^(?:(?:please|okay|ok|now|and|then|just|hey|terp ?pilot|terp) )*(?P<verb>spell|change|swap|replace|substitute|delete|remove|erase|drop|cut|clear|take off|take out|select|deselect|unselect|mark|highlight|undo|redo|capitali[sz]e|uppercase|lowercase|unbold|unitalic|bold|italici[sz]e|underline|rewrite|rephrase|paraphrase|reformat|proofread|correct|split|merge|combine|join|reverse|sort|number|indent|outdent|edit|modify|update|convert|reorder|rearrange|paste|insert|append|prepend|trim|shorten|lengthen|expand|translate|summari[sz]e)\b", re.I)
+UNITS = r"(?:words?|sentences?|paragraphs?|lines?|characters?|letters?|clauses?|headings?|list items?|bullets?|bullet points?|commas?|periods?|full stops?|question marks?|exclamation marks?|numbers?|phrases?|parts?|sections?)"
+TARGET = rf"(?:that|this|it|them|those|these|the (?:last|first|previous|next|selected|marked|highlighted|above|whole|entire) (?:[a-z']+ )?{UNITS}|the (?:selected|marked|highlighted) (?:text|words?|part|bits?|selection))"
+REPLACE_VERBS = {"change", "swap", "replace", "substitute", "rewrite", "rephrase", "translate"}
+
+
+def unhandled(text, written=False):
+    """Does this clearly ask to change the text that stands there, in words this program does not do? Then say so and type nothing."""
+    if not written:
+        return False
+    said = " ".join(str(text or "").replace("\u2019", "'").split())
+    said = re.sub(r"[.!?]+$", "", said)
+    if re.fullmatch(r"(?i)(?:go |get )?back to (?:the )?(?:original|first version|previous version|start|beginning)|(?:the )?(?:first|original) version", said):
+        return True
+    m = EDIT_VERB.match(said)
+    if not m:
+        return False
+    verb, rest = m["verb"].casefold(), said[m.end():].strip(" ,")
+    rest = re.sub(r"\s+(?:please|now|for me|thanks)$", "", rest, flags=re.I)
+    if not rest:
+        return False
+    if re.fullmatch(TARGET, rest, re.I):
+        return True
+    return verb in REPLACE_VERBS and bool(re.fullmatch(rf"{TARGET} (?:with|to|into|as|by|for) \S.+", rest, re.I))

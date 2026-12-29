@@ -329,6 +329,10 @@ class Head:
             due = meanwhile()
 
 
+# "Who is it to?", "which one?" about the card: it is put again
+ABOUT_CARD = re.compile(r"(?:(?:um|uh|oh|sorry|hey|and|to|for|wait) )*(?:who|whom|which|what|where|huh|pardon)(?: (?:is|are|was|it|that|this|one|to|for|going|does|say|says|did|you|again|the|message|recipient|goes|sorry))*")
+
+
 def too_long(n):
     return f"That took too long, so I stopped it{f' after {n} step' + 's' * (n != 1) if n else ''}."
 
@@ -2643,7 +2647,7 @@ class Session:
                     if self.repeating(p, again=True, back=p.get("back", 0) + 1):    # "You sure?": he hears once more what it is about. No third time, in case that was the room
                         self.speak(p["question"])
                     return
-                if not p["done"].is_set() or p["yes"] or not words.instead(text):
+                if not p["done"].is_set() or p["yes"] or not (p.get("overtaken") or words.instead(text)):
                     return                      # "No, just open the folder" is a no and a new request
             else:
                 self.answer(False, "later")         # nobody of his own work waits for this one, and what he wants himself comes first
@@ -2788,6 +2792,8 @@ class Session:
             if self.pending and self.state == "live" and time.perf_counter() - ended < 60 and not words.only_answer(text):
                 if self.wants_else(text):
                     self.answer(False, "later")     # nobody of his own work waits for that question, as in takes_turn()
+                else:
+                    self.overtaken(self.pending, text, self.onset)
                 return self.later(.3)           # a question of the job before it came up while he was talking. That goes first, and his words are not lost
             head, self.head = self.head, None
             if self.state != "live" or self.pending:
@@ -2855,6 +2861,7 @@ class Session:
                 return
             if head:
                 self.going, head.ended = head, ended
+        self.takes_back(text)
         self.push(t="job", text=text)
         self.asked = (ended, time.perf_counter())
         if head and head.over(text):
@@ -3345,6 +3352,8 @@ class Session:
         if self.in_line(text) or self.beside(text):
             return
         text = self.meant(text)
+        self.overtaken(self.pending, text, since=getattr(self, "heard_from", None))
+        self.takes_back(text)
         self.push(t="job", text=text)
         self.asked = (self.ear - .3 if self.ear else now, now)      # when he stopped talking (noticed .3 s later) and when it got here
         self.goes(text, data["talk"] + self.onto(text, self.asked[0]), None, True)
@@ -3584,12 +3593,82 @@ class Session:
             p.pop("captured_yes", None)
             return True
 
+    @staticmethod
+    def goes_out(p):
+        """Does a yes to this send, post or pay something of his, or hand a message to an agent? What another program wants is not his request."""
+        what, card = " ".join(words.waiting(p.get("what") or "").split()), p.get("card") or {}
+        return not p.get("who") and (card.get("does") in {effects.DOES[k] for k in ("send", "post", "buy", "pay", "hand")}
+                                     or "does" not in card and bool(re.match(r"Send\b|Start a (?:Hermes thread|chat in Hermes)\b", what) or effects.effect(what[:80]) in ("send", "post", "buy")))
+
+    def no_news(self, p, text):
+        """Nothing in it but a hesitation, a yes that is not clear enough, or a question about the question. The card stays as it is, and none of these approves it."""
+        to = (p.get("card") or {}).get("to") or p.get("item") or ""
+        plain = re.sub(rf"(?i)\s+(?:to|for) {re.escape(to)}(?!\w)", "", text) if to else text        # "yes, send it to Alex"
+        plain = re.sub(r"[^\w\s'\u2019-]", " ", plain)       # "yes?", "yes..."
+        return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
+                    or self.verdict(p, plain) or self.verdict(p, words.steadied(plain)) or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
+                    or door.ask(self.host, "narrate", "again", text) or self.side_question(text, preview=True))
+
+    def overtaken(self, p, text, began=None, since=None):
+        """He says something else while a message, a post or a payment waits for his yes. It may be about that, "I mean Sam", and a later yes would still send the old one. So the card is over, as with a no.
+        began: when he began to say it; None: a new request, or typed. since: the same for a new request.
+        An order of its own that he gave before the card came up waits behind it, as ever."""
+        if not p or p["done"].is_set() or p.get("stopped") or not self.goes_out(p):
+            return False
+        if began is not None:
+            if began <= getattr(self, "asked", (0.0,))[0]:
+                return False                    # the slower listener still writes down the request itself
+        yes = self.verdict(p, text)
+        if own := yes is None and began is not None and (self.speaking or began < self.stilled + .3):
+            close = self.ears.peak > .7 * self.near
+            text = words.not_own(text, self.saying, close)
+            yes = self.verdict(p, text)
+        if yes or yes is None and self.no_news(p, text) or words.clean(text) == words.clean(self.active or ""):        # the same request once more changes nothing
+            return False
+        since = began if since is None else since
+        if (since is not None and since < p.get("at", 0) and words.has_order(text) or began is not None and yes is None and (p.get("aside") or self.far() or own and not close)) and not (words.corrects(text) or dictate.replaced(self.active or "", text)):
+            return False                        # or said to somebody else, by somebody else, or by this PC
+        with self.showing:
+            if self.pending is not p or p["done"].is_set() or p.get("stopped"):
+                return False
+            p["overtaken"] = yes is None or bool(dictate.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
+            self.answer(False, "typed" if began is None else "voice", p)
+        return True
+
+    def takes_back(self, text):
+        """"Make that Sam", while "send this to Alex" is in line or at work: that one ends, before it can ask or send. Only when these words replace something in his last request that has such a thing in it."""
+        with self.lane:
+            with self.jobs.mutex:
+                mine = [j for j in self.jobs.queue if j[0] == self.epoch and j[1] and not getattr(j[3], "waits", False) and not isinstance(j[3], (outside.Job, horizon.Watch, begun.Part))]
+            now = getattr(self, "job", None)
+            if (self.active or self.taking_request()) and now and now[0] == self.epoch and now[1] and not getattr(now[3], "waits", False) and not isinstance(now[3], (outside.Job, horizon.Watch)):
+                mine.insert(0, now)
+            job = next((j for j in reversed(mine) if dictate.replaced(j is now and self.active or j[1], text)), None)
+            if not job:
+                return
+            self.log("replaced", text=text)
+            if isinstance(job[3], Errand):
+                return self.call_off(job[3])
+            if job is not now:
+                with self.jobs.mutex:
+                    if job in self.jobs.queue:
+                        self.jobs.queue.remove(job)
+                return
+            if task := getattr(self.terppilot, "live_task", None):
+                task.switched = True
+            self.terppilot.halted, self.going = True, None
+            if self.pending and self.pending["job"]:
+                self.answer(False, "called off")
+            self.unasked()
+            if serving := getattr(self.terppilot, "serving", None):
+                self.host.stop(serving)
+
     def captured_answer(self, text, began, capture=None):
         """The PC knows when he spoke. The live service only tells when it wrote the words.
         Either can finish first. Both must hear a yes to this reading, in any supported wording."""
         capture = capture or self.voice_capture()
         p = self.pending
-        if not p or not (put := p.get("put")) or began <= put:
+        if self.overtaken(p, text, began) or not p or not (put := p.get("put")) or began <= put:
             return False
         yes = self.verdict(p, text)
         with self.showing:
@@ -3661,7 +3740,7 @@ class Session:
             return
         # A pause is enough to stop or decline. It is never a final yes,
         # even when this PC heard "yes" in the same microphone capture.
-        if preview and yes is not False:
+        if preview and yes is not False or self.overtaken(p, text, began if revision is None else getattr(self, "heard_from", began)):
             return
         if revision is not None and not yes:
             # A continuation can turn "yes" into "yes, but ...". A later
@@ -4480,6 +4559,8 @@ class Session:
             still = spoken
         if submitted != self.epoch:
             return
+        self.overtaken(self.pending, text)
+        self.takes_back(text)
         request = Errand()
         request.here = True
         request.entered = entered

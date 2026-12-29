@@ -41,6 +41,9 @@ class PlanPreview(unittest.TestCase):
         self.assertFalse(course.plan_for("Fill in this form", few))
         self.assertFalse(course.plan_for("Read this form", many))
         self.assertFalse(course.plan_for("Write 'update all 12 rows' in the title", many))
+        self.assertTrue(course.plan_for("Go through all 40 rows in budget.xlsx and update the status column.", many))
+        self.assertTrue(course.plan_for("Complete the entire travel request using the details in my resume.", many))
+        self.assertFalse(course.plan_for("Find the cheapest flight to Berlin across 5 pages.", many))
 
     def test_stopping_during_preview_prevents_action(self):
         def say(host, text, **kwargs):

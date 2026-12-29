@@ -666,3 +666,29 @@ def settled(text, correct, names=(), on=True):
             break
         text = figures(now, names)
     return text
+
+NUMERIC = re.compile(r"^(?:(?:please|okay|ok|now|and|then|just|hey)\s+)*(?:write|type|put|say|convert|turn)\s+(?P<what>.+?)\s+(?:in(?:to)? digits|as (?:numbers?|digits|numerals?|figures)|in numerals?|to numbers?)(?:\s+please)?[.!?]*$", re.I)
+
+
+def command(text):
+    """The value alone, for "write twelve dollars fifty in digits" or "type noon as numbers", or None."""
+    m = NUMERIC.match(" ".join(str(text or "").split()))
+    if not m:
+        return None
+    what = m["what"].strip(" ,")
+    out = figures(what)
+    if out == what:
+        out = amount(what)
+    if out is None or out == what:
+        y = figures("in " + what)
+        out = y[3:] if y.startswith("in ") and y != "in " + what else None
+    if not out:
+        try:
+            import when
+            got = when.read(what)
+            if got and got.get("time") and got["time"].end() == len(what):
+                t = when.of_time(got["time"])
+                out = f"{t[0]}:{t[1]:02d}" if t else None
+        except Exception:
+            out = None
+    return out or None
