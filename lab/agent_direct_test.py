@@ -250,6 +250,7 @@ class Direct(unittest.TestCase):
 
     def test_addressed_stop_retires_only_the_named_live_receipt(self):
         import threading
+        import agentlog
         from unittest.mock import Mock
         for app in ("omp", "t3"):
             with self.subTest(app=app):
@@ -258,14 +259,17 @@ class Direct(unittest.TestCase):
                 ad.abort = Mock()
                 def watch(ref):
                     return dict(conv=ad.chats[0], what="answer", receipt=dict(id=ref, runId=ref),
-                                gone=threading.Event(), turn=Mock(shut=True), later=False)
+                                gone=threading.Event(), turn=agentlog.Turn(windows=({}, {})), later=False, since=0, team=None)
                 first, queued = watch("ours"), watch("queued")
                 self.a.open[app, "abc", 1] = first
                 self.a.open[app, "abc", 2] = queued
                 result = self.say(f"Hey {agents.APPS[app]}, stop")
-                self.assertTrue(first["gone"].is_set(), result)
+                with patch.object(ad, "answer", return_value=dict(seen=True, done=True, text="the delayed answer")), \
+                        patch.object(first["gone"], "wait", side_effect=[False, False, True]):
+                    self.a.stay(first, True, "landed")
+                self.assertEqual(agentlog.shown(first["turn"])["answer"], "the delayed answer", result)
                 self.assertFalse(queued["gone"].is_set())
-                self.a.answered(first, "the delayed answer")
+                self.assertEqual(queued["what"], "answer")
                 self.assertFalse(self.a.answers)
                 self.assertFalse(self.sink or self.h.spoken or self.h.asked)
                 if app == "omp":

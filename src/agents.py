@@ -3026,8 +3026,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if len(waits) != 1:
                 waits = []
             if waits:
-                waits[0]["gone"].set()
-                self.save()
+                waits[0]["what"] = "history"
+                self.save()     # history-only polls never resume across a restart
         if waits and not waits[0]["later"]:
             self.push("dropped", current)
         if app == "omp" and waits and ref and not stopped():
@@ -5598,6 +5598,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     self.push("dropped", conv)
                     return self.settle(mine["team"], key, lost="it is private now")
                 try:
+                    if mine.get("what") == "history":
+                        # No nudges, follow-ups or voice queue. The same receipt
+                        # may still complete and belong on the Agents page.
+                        late = ad.answer(conv, receipt)
+                        if mine["gone"].is_set() or self.veiled(conv):
+                            return
+                        if late["done"] or age > KEEP:
+                            return mine["turn"].end(bare(late["text"]) if late["done"] else "", "Stop requested")
+                        continue
                     if receipt.get("trouble"):
                         raise ConnectError(receipt["trouble"])
                     if got != "landed":
@@ -5627,7 +5636,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     quiet = quiet + 1 if a["done"] else 0
                     if mine["gone"].is_set():
                         return                  # he let go of it while it was being read
-                    if self.veiled(conv):       # or made it private in that moment: the next round ends it
+                    if mine.get("what") == "history" or self.veiled(conv):  # silenced or made private during the poll
                         continue
                     # A standalone ACP end_turn closes its helper. It cannot
                     # supply another answer later without a new user request.
@@ -5667,6 +5676,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                             still=lambda: not gone() and not self.veiled(replacement))
                     return
                 except NotOpen:                 # restarting or closed; its chats come back with it, under another address
+                    if mine.get("what") == "history":
+                        return
                     away, quiet, start = away + 1, 0, max(start, time.time() - 30)
                     if key[0] == "omp":
                         conv = mine["conv"] = self.omp_again(conv) or conv
@@ -5677,12 +5688,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     if time.time() - mine["since"] > KEEP:
                         raise
         except HermesStopRequested as stopped:
-            mine["turn"].end(why="Stop requested")
+            if mine["gone"].is_set() or self.veiled(conv):
+                return
+            mine["turn"].end(bare(stopped.answer), "Stop requested")
             if stopped.latest and not mine["later"]:  # The bar is keyed by chat, not receipt.
                 self.push("dropped", conv)
             return self.settle(mine["team"], key, lost="Stop requested")
         except (ConnectError, pc.Trouble) as e:
-            if mine["gone"].is_set():
+            if mine["gone"].is_set() or mine.get("what") == "history":
                 return
             mine["turn"].end(why=plain(e))
             self.push("sent", conv, ok=False, why=plain(e), waiting=False)
@@ -5691,7 +5704,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             pc.news(self.host, f"{self.name(conv)}: {plain(e).rstrip('.')}.")
         except Exception as e:                  # never die without a word: he is waiting for this
             self.host.log("note", text=f"agents.stay: {type(e).__name__}")
-            if self.off.is_set() or mine["gone"].is_set() or (answer and mine["turn"].over is not None):
+            if self.off.is_set() or mine["gone"].is_set() or mine.get("what") == "history" or (answer and mine["turn"].over is not None):
                 return
             why = "I couldn't verify the reply" if answer and got == "landed" else "I couldn't verify delivery"
             mine["turn"].end(mine["turn"].answer, why)
@@ -5753,7 +5766,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         conv, key = mine["conv"], (mine["conv"]["app"], mine["conv"]["id"])
         gone = mine.get("gone")        # Stop everything or Forget can still retire this wait after the final poll.
         mine["turn"].end(text, "" if text else "It is done, but wrote nothing back")
-        if gone and gone.is_set():
+        if gone and gone.is_set() or mine.get("what") == "history":
             return
         with self.lock:
             before = self.answers.get(key)
@@ -6336,7 +6349,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
     def stop_notice(self):
         """Only known, accepted work; stopping our wait is not a remote abort."""
         with self.lock:
-            apps = {x["conv"]["app"] for x in self.open.values() if not x["gone"].is_set()}
+            apps = {x["conv"]["app"] for x in self.open.values() if x.get("what") != "history" and not x["gone"].is_set()}
         names = ", ".join(APPS[a] for a in sorted(apps) if a in APPS)
         control = "press Escape there" if apps == {"omp"} else "use Stop in that app" if len(apps) == 1 else "use Stop in those apps"
         return f"I stopped listening for it; {names} may still be working: {control}." if names else ""
@@ -6346,7 +6359,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         with self.lock:
             return bool(self.summing() or self.writing or self.kept or self.eyes
                         or self.was and (self.was["kept"] or self.was["open"])
-                        or any(not x["gone"].is_set() for x in self.open.values()))
+                        or any(x.get("what") != "history" and not x["gone"].is_set() for x in self.open.values()))
 
     def stop(self):
         """Waiting ends; what the agents are doing goes on."""
