@@ -1,4 +1,5 @@
 """Offline voice-to-adapter boundary. No external apps, accounts, models or desktop."""
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,6 +79,84 @@ class Direct(unittest.TestCase):
         self.assertIsNotNone(step, raw)
         return self.a.direct_run(step, cancelled=kw.get("cancelled", lambda: False))
 
+    def test_default_and_explicit_switch_survive_restart(self):
+        path = self.a.file = self.h.data / "agents_open.json"
+        for app, ad in self.apps.items():
+            older, newer = ad.row("a", "Chat 1"), dict(ad.row("b", "Chat 2"), updated=10)
+            ad.chats = [older, newer]
+            address = "Hey " + agents.APPS[app] + ", "
+            with self.subTest(app=app):
+                result = self.say(address + "check the build")
+                self.assertEqual(self.sink.pop(), (app, "b", "check the build"))
+                self.assertIn("Chat 2", result["say"])
+                self.say(address + "the other chat, check the tests")
+                self.assertEqual(self.sink.pop(), (app, "a", "check the tests"))
+        self.a.close()
+        self.a = agents.Agents(self.h, Hub(self.apps), file=path)
+        self.addCleanup(self.a.close)
+        for method in ("book", "follow", "seen"):
+            self.enterContext(patch.object(self.a, method, return_value="landed" if method == "seen" else SimpleNamespace(shut=True)))
+        for app, ad in self.apps.items():
+            with self.subTest(app=app):
+                address = "Hey " + agents.APPS[app] + ", "
+                self.say(address + "fix the build")
+                self.assertEqual(self.sink.pop(), (app, "a", "fix the build"))
+                self.say(address + "switch to the other chat")
+                self.say(address + "run the tests")
+                self.assertEqual(self.sink, [(app, "b", "run the tests")])
+                self.sink.clear()
+                self.say("Ask the Chat 1 chat in " + agents.APPS[app] + " to check the build")
+                self.assertEqual(self.sink.pop(), (app, "a", "check the build"))
+                self.say(address + "switch to Chat two")
+                self.say(address + "check the build")
+                self.assertEqual(self.sink, [(app, "b", "check the build")])
+                self.sink.clear()
+        self.assertTrue(self.a.forget(0)[1])
+        self.assertFalse(path.exists())
+
+    def test_old_answer_never_moves_the_default_and_offline_forget_removes_it(self):
+        path = self.a.file = self.h.data / "agents_open.json"
+        ad = self.apps["hermes"]
+        ad.chats = [ad.row("a", "Invoices"), dict(ad.row("b", "Billing"), updated=agents.time.time())]
+        self.say("Ask the Invoices chat in Hermes to test the build")
+        self.a._last_contact(ad.chats[1], reply=True)
+        self.say("Hey Hermes, run the tests")
+        self.assertEqual(self.sink, [("hermes", "a", "test the build"), ("hermes", "a", "run the tests")])
+        self.a.close()
+        self.assertNotIn("Invoices", path.read_text("utf-8"))
+        self.assertTrue(agents.privacy.Privacy._forget_queue(path, 0))
+        self.assertFalse(path.exists())
+
+    def test_dead_chat_falls_back_only_within_project(self):
+        for app, ad in self.apps.items():
+            with self.subTest(app=app):
+                old = dict(ad.row(), place="North", updated=300)
+                ad.chats = [old]
+                address = "Hey " + agents.APPS[app] + ", "
+                self.say(address + "review the tests")
+                self.sink.clear()
+                dead = dict(old, _superseded=True) if app == "hermes" else dict(old, status="closed")
+                ad.chats = [dead, dict(ad.row("south"), place="South", updated=200),
+                            dict(ad.row("other", "Other"), place="North", updated=40)]
+                self.say(address + "check the build")
+                self.assertEqual(self.sink, [(app, "other", "check the build")])
+                self.sink.clear()
+
+    def test_named_match_asks_with_context_then_sends_only_to_numbered_chat(self):
+        for app, ad in self.apps.items():
+            with self.subTest(app=app):
+                ad.chats = [dict(ad.row(k, "Login"), place=place, updated=agents.time.time() - age)
+                            for k, place, age in (("a", "North", 120), ("b", "South", 3600))]
+                result = self.say("Ask the Login chat in " + agents.APPS[app] + " to run tests")
+                self.assertEqual(result["status"], "ask", result)
+                self.assertIn("North", result["say"])
+                self.assertIn("South", result["say"])
+                self.assertIn("ago", result["say"])
+                self.assertFalse(self.sink)
+                ad.chats.reverse()
+                self.say("second one")
+                self.assertEqual(self.sink.pop(), (app, "b", "run tests"))
+
     def test_fresh(self):
         for app, raw, body in [
             ("hermes", "Hey Hermes, draft a test plan.", "draft a test plan."),
@@ -90,6 +169,7 @@ class Direct(unittest.TestCase):
                 self.assertEqual(self.sink, [(app, "a" if app == "t3" else "new", body)])
                 self.sink.clear()
                 self.a.last.clear()
+                self.a.contacts.clear()
         self.assertFalse(self.h.asked)
         self.assertEqual(self.follow.call_count, 4)
 
@@ -240,6 +320,29 @@ class Direct(unittest.TestCase):
             if step := self.a.direct_request(raw):
                 self.a.direct_run(step, cancelled=lambda: False)
         self.assertFalse(self.sink or self.h.asked)
+
+    def test_rest_for_a_busy_hermes(self):
+        """The end of his sentence comes while Hermes is at work on its beginning: no question, and it follows in one piece."""
+        ad, free, sent = self.apps["hermes"], threading.Event(), threading.Event()
+        ad.chats = [ad.row(turn="running")]
+        ad.after_turn = lambda conv, cancelled: free.wait(5) and (ad.chats.__setitem__(0, ad.row()) or ad.chats[0])
+        deliver = self.a.deliver
+        def watched(*a, **k):
+            try:
+                return deliver(*a, **k)
+            finally:
+                sent.set()
+        self.enterContext(patch.object(self.a, "deliver", watched))
+        whole = "Hey Hermes, find out who wrote this file"
+        for text in ("and when it was last changed", "and why"):
+            whole += " " + text
+            step = self.a.direct_addition(whole, text, ("hermes", "abc"))
+            self.assertEqual(self.a.direct_run(step, cancelled=lambda: False)["status"], "done")
+        self.assertFalse(self.sink or self.h.asked)
+        free.set()
+        self.assertTrue(sent.wait(5))
+        self.assertEqual(self.sink, [("hermes", "abc", "and when it was last changed and why")])
+        self.assertFalse(self.h.asked)
 
     def test_stop(self):
         ad = self.apps["hermes"]
@@ -536,6 +639,8 @@ class Direct(unittest.TestCase):
         self.assertIn("busy", result["say"].lower())
         self.assertIn("not sent", result["say"].lower())
         self.assertTrue(any("when" in question and "list the open bugs" in question for question in self.h.asked))
+        self.assertIn("Chat 1", self.h.asked[0])
+        self.assertNotIn(str(self.work), self.h.asked[0])
 
     def test_hermes_busy_approved_request_waits_for_the_same_turn(self):
         from unittest.mock import patch
@@ -550,7 +655,7 @@ class Direct(unittest.TestCase):
             self.mode = "ok"
             self.wires[0].release.set()
             import threading
-            wait.call_args.args[2](dict(gone=threading.Event()))
+            wait.call_args.args[2](dict(wait.call_args.kwargs, gone=threading.Event()))
             self.assertTrue(self.wires[-1].started.wait(2))
             self.assertEqual(len(self.prompts), 2)
             self.assertIn("list the open bugs", self.prompts[-1][0]["text"])
@@ -565,6 +670,7 @@ class Direct(unittest.TestCase):
         self.say("Hey Hermes, list the open bugs")
         conv, receipt = self.follow.call_args.args[:2]
         self.assertTrue(ad._chats[row["id"]].recent[-1].finished.wait(2))
+        self.assertTrue(ad.list()[0]["_superseded"], "the gateway has already declared the session lost")
         self.mode = "ok"
         gone = Mock()
         gone.wait.return_value = gone.is_set.return_value = False
@@ -577,6 +683,7 @@ class Direct(unittest.TestCase):
         self.assertTrue(self.wires[-1].started.wait(2))
         self.assertEqual(len(self.prompts), 3)
         self.assertEqual(self.prompts[1], self.prompts[2])
+        self.assertTrue(next(c for c in ad.list() if c["id"] == row["id"])["_superseded"])
         self.assertIn("list the open bugs", self.prompts[2][0]["text"])
         self.assertNotIn("the old input", self.prompts[2][0]["text"])
         self.assertNotEqual(self.wires[-1].session, row["id"])
@@ -751,11 +858,15 @@ class Direct(unittest.TestCase):
                     ad.workspaces = [] if chat else rows
                     if not late:
                         rows.append(row(4, "BEACON"))
-                    first = self.say("Hey use T3 Code and check the build")
+                    if chat:
+                        rows[1]["title"] = "Beacon"
+                        rows[1]["place"] = "Moon"
+                    first = self.say("Ask the Beacon chat in T3 Code to check the build" if chat else
+                                     "Hey use T3 Code and check the build")
                     if late:
                         self.assertEqual(first["status"], "ask")
                         rows.append(row(4, "BEACON"))
-                    if step := self.a.direct_request("Beacon"):
+                    if step := self.a.direct_request("first one" if chat and late else "Beacon"):
                         self.a.direct_run(step, cancelled=lambda: False)
                     self.assertFalse(self.sink or self.h.asked)
                     self.assertFalse(self.a.direct_pending())
@@ -763,10 +874,10 @@ class Direct(unittest.TestCase):
 
     def test_choice_runtime_changes(self):
         ad = self.apps["t3"]
-        ad.chats = [ad.row("1", "Beacon"), ad.row("2", "Moon")]
-        self.assertEqual(self.say("Hey use T3 Code and check the build")["status"], "ask")
+        ad.chats = [ad.row("1", "Beacon"), dict(ad.row("2", "Beacon"), place="Moon")]
+        self.assertEqual(self.say("Ask the Beacon chat in T3 Code to check the build")["status"], "ask")
         ad.key = "restarted"
-        self.assertEqual(self.say("Beacon")["status"], "fail")
+        self.assertEqual(self.say("first one")["status"], "fail")
         self.assertFalse(self.sink or self.h.asked)
 
     def test_late_reply(self):

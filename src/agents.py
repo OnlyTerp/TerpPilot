@@ -679,12 +679,18 @@ class _Direct(dict):
         self.original = dict(self)
         self.title, self.project, self.selected = title, project, selected
         self.follows = None                     # the chat that it is an addition to
+        self.namesakes = None                  # IDs sharing the chosen title at selection time
+        self.connected = None                  # complete set of advertised OMP destinations
 
     def check_omp_target(self, adapter, ident=None):
         if self["act"] == "ask" and hasattr(adapter, "implicit_target"):
             title = self.title or (self.selected and self.selected[1]["title"])
             matches = (lambda other: _choice_name(other) == _choice_name(title)) if title else None
-            if not adapter.implicit_target(ident, same_title=matches):
+            if self.connected is not None:
+                valid = adapter.implicit_target(ident, connected=self.connected)
+            else:
+                valid = adapter.implicit_target(ident, same_title=matches)
+            if not valid:
                 raise pc.Trouble("I can't verify a single OMP destination. Name a connected chat or ask for a new OMP chat.")
 
 
@@ -823,6 +829,20 @@ def _addressed(raw):
         start, body = fresh, fresh[1].strip()
     if re.search(r"""(?<!\w)["“‘'«„「『＂](?=\S)""", reflex.LITERAL.sub(" ", line)):
         return app, "clarify", "broken", "", ""
+    if implicit and not start and not named:
+        # A selector is a local address, never part of the agent's task.
+        selector = r"(?P<title>[\w.-]+(?: [\w.-]+){0,5}) (?:chat|thread|session)"
+        number = rf"(?P<title>chat (?:\d+|{'|'.join(_NUMBERS)}))"
+        if numbered := re.fullmatch(rf"(?i)(?:(?:switch to|use) )?{number}(?:[,:] +(?P<body>.+)|[.!]?)", body):
+            if not numbered["body"]:
+                return app, "select", "", numbered["title"], ""
+            named, body = numbered, numbered["body"].strip()
+        elif switch := re.fullmatch(rf"(?i)(?:(?:switch to|use) (?:the )?|the ){selector}[.!]?", body):
+            return app, "select", "", switch["title"], ""
+        elif lead := re.fullmatch(rf"(?i)(?:in |use )?the {selector}(?:[,:] +| (?:and|to) )(?P<body>.+)", body):
+            named, body = lead, lead["body"].strip()
+        elif one := re.fullmatch(r"(?i)the ([\w.-]+(?: [\w.-]+){0,5}) one[.!]?", body):
+            return app, "select", "", one[1], ""
     if implicit and _local_agent_control(body):
         return
     where = m.groupdict().get("project") or ""
@@ -926,6 +946,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.kept, self.partly = [], None       # messages for chats that are closed; what a send that worked only in part has delivered
         self.file = file or (None if hub else Path(host.data) / "agents_open.json")      # what is not finished outlives this program
         self.was = self.left()                  # what the last run left open. Read now: later the file also holds what he asked since the start, and that would be waited for twice
+        self.contacts = {c["app"]: c for c in (self.was or {}).pop("contacts", [])}
         self.can_resume = self.was is not None  # a later Forget can read the file, but must never activate its messages
         self.lock, self.number, self.keeper = threading.RLock(), 0, None
         self.destination_reads = collections.defaultdict(threading.Lock)
@@ -2424,15 +2445,52 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.book(now, text, False, agentlog.wish(self.host), asked)
         return f"Message submitted to {self.name(now)}. Check the session for delivery."
 
-    def _last_contact(self, conv):
-        """Track when the Hermes destination changed, not every new reply."""
+    @staticmethod
+    def _contact_project(row):
+        # Persist equality checks, not chat names, paths, message text or receipts.
+        project = row.get("_project") or (row.get("extra"), row.get("place"))
+        return hashlib.sha256(json.dumps((row["app"], project)).encode()).hexdigest()
+
+    @staticmethod
+    def _contact_chat(row):
+        binding = row.get("_binding")
+        if row["app"] == "t3" and binding:
+            binding = binding[0]               # a pending question isn't a different destination
+        fields = (row["app"], row["id"], binding, row.get("_connection"), row.get("_file"), row.get("by"))
+        return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+
+    def _default_chat(self, rows, contact):
+        if not rows:
+            return None
+        if contact:
+            rows = [r for r in rows if self._contact_project(r) == contact["project"]]
+            if not rows:
+                raise pc.Trouble("That project has no open chat. Name a chat or start a new one.")
+            for row in rows:
+                if self._contact_chat(row) == contact["chat"]:
+                    return row
+        return max(rows, key=lambda r: r.get("updated") or 0)
+
+    @staticmethod
+    def _chat_label(row):
+        title = short(approval_label(row["title"]), 6)
+        project = approval_label(row.get("place") or "")
+        return ", ".join(filter(None, (title, project, ago(row.get("updated")))))
+
+    def _last_contact(self, conv, *, reply=False):
+        """Only an outgoing request or explicit switch changes the durable default."""
         app = conv["app"]
         with self.lock:
             if app == "hermes":
                 prior = self.last.get(app)
                 if not prior or self.digest_identity(prior[0]) != self.digest_identity(conv):
                     self._hermes_changed_at = time.perf_counter_ns()
-            self.last[app] = conv, time.time()
+            now = time.time()
+            self.last[app] = conv, now
+            if not reply and app in _DIRECT_NAMES and not self.veiled(conv):
+                self.contacts[app] = dict(app=app, at=now, project=self._contact_project(conv), chat=self._contact_chat(conv))
+                if self.file:
+                    self.save(prune=False)
             return self.last[app]
 
     def direct_clear(self, step=None):
@@ -2445,6 +2503,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
     def direct_pending(self):
         with self.lock:
             return bool(self._direct_choice and self._direct_choice[0] > time.monotonic())
+
+    def choice_reply(self, text):
+        with self.lock:
+            return self._direct_parse(text, self._direct_choice) is not None
 
     def before_choice(self, entered):
         """A delayed answer or withdrawal cannot belong to a newer question."""
@@ -2518,7 +2580,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return _Direct(self, pending[1]["app"], "clarify")
         if parsed and valid and parsed[1] == pending[1]["act"] == "cancel" and parsed[3]:
             raw = parsed[3]                     # still bound to the offered turn
-        elif (parsed and valid and parsed[0] == pending[1]["app"] and parsed[1] in ("ask", "clarify") and not any(parsed[3:])
+        elif (parsed and valid and parsed[0] == pending[1]["app"]
+              and (parsed[1] == "select" or parsed[1] in ("ask", "clarify") and not any(parsed[3:]))
               and (answer := _choice_answer(raw, parsed[0], [r["title"] for r in pending[2]])) is not None):
             step = self._direct_parse(answer, pending) if answer else None      # the address precedes a choice, not a replacement task
             return step if step and step.selected else _Direct(self, parsed[0], "which_choice")
@@ -2558,13 +2621,17 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or kind == "chat" and reply == f"the {key} thread"):
                 matched.append(r)
         if len(matched) == 1 and matched[0] in choices[:4]:
-            return _Direct(self, app, old["act"], old["text"], selected=(kind, matched[0], runtime))
+            step = _Direct(self, app, old["act"], old["text"], selected=(kind, matched[0], runtime))
+            if kind == "chat":
+                step.namesakes = old.namesakes[_choice_name(matched[0]["title"])]
+            return step
         if matched or position:
             return _Direct(self, app, "clarify")
 
     def _direct_which(self, step, choices, kind, stopped, runtime=None):
-        labels = [approval_label(r["title"]) for r in choices[:4]]
-        all_labels = [approval_label(r["title"]).casefold() for r in choices]
+        label = self._chat_label if kind == "chat" else lambda r: approval_label(r["title"])
+        labels = [label(r) for r in choices[:4]]
+        all_labels = [label(r).casefold() for r in choices]
         if not labels or not all(labels) or any(all_labels.count(name.casefold()) != 1 for name in labels):
             raise pc.Trouble("I can't distinguish those destinations. Name a unique one.")
         with self.lock:
@@ -2744,10 +2811,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 raise pc.Trouble("I can't verify a unique visible chat. Start a new one by name.")
             if act == "cancel":
                 rows = [r for r in rows if (r.get("_live_turn") if app == "hermes" else r["state"] == WORKING)]
-            if app == "omp" and not step.title:
-                rows = [r for r in rows if r.get("status") != "closed"]
-            if app == "hermes" and not step.title and not step.selected and act == "ask":
-                rows = [r for r in rows if not r.get("_superseded")]
+            with self.lock:
+                last, contact = self.last.get(app), self.contacts.get(app)
+                changed_at = self._hermes_changed_at
+            dead = {r["id"] for r in rows if r.get("_superseded") or r.get("status") == "closed"}
+            rows = [r for r in rows if r["id"] not in dead]
+            if len({r["id"] for r in rows}) != len(rows):
+                raise ChangedThread()
+            inventory = rows
+            multiple = len(rows) > 1
             if t3 and act != "cancel" and rows and not step.title and not step.selected:
                 # A single open chat is not proof of the project named in the task.
                 projects = deepcopy(t3.projects(fresh=True))
@@ -2762,20 +2834,34 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                         raise ChangedThread()
                     if len(names) != 1 or any(r.get("place") not in names for r in rows):
                         return self._direct_which(step, visible, "project", stopped, runtime)
-            if step.title:
-                rows = [r for r in rows if _choice_name(r["title"]) == _choice_name(step.title)]
+            def namesakes(row):
+                return frozenset(r["id"] for r in inventory if _choice_name(r["title"]) == _choice_name(row["title"]))
+
             if step.selected:
                 selected = step.selected[1]
-                label = _choice_name(approval_label(selected["title"]))
-                if (sum(r["id"] == selected["id"] for r in rows) != 1
-                        or sum(_choice_name(approval_label(r["title"])) == label for r in rows) != 1):
+                if selected["id"] not in step.namesakes or namesakes(selected) != step.namesakes:
                     raise ChangedThread()
                 rows = [selected]  # still_open compares the original binding, including the live turn.
+            elif step.title:
+                if _choice_name(step.title) == "other" and act != "cancel":
+                    current = self._default_chat(rows, contact)
+                    rows = [r for r in rows if r is not current and r.get("status") != "not connected"]
+                else:
+                    rows = [r for r in rows if _choice_name(r["title"]) == _choice_name(step.title)]
+            elif act == "ask" and not step.follows and rows:
+                if any(r.get("status") == "not connected" for r in rows):
+                    raise pc.Trouble("Name a connected OMP chat or start a new one.")
+                if step.generation != self._direct_generation:
+                    raise ChangedThread()
+                rows = [self._default_chat(rows, contact)]
             if step.follows:
                 rows = [r for r in rows if (r["app"], r["id"]) == step.follows]
                 if len(rows) != 1:
                     raise pc.Trouble(f"I could not send the end of your request. That {APPS[app]} chat is not there any more.")
             if len(rows) > 1:
+                step.namesakes = collections.defaultdict(set)
+                for r in inventory:
+                    step.namesakes[_choice_name(r["title"])].add(r["id"])
                 return self._direct_which(step, rows, "chat", stopped, runtime)
             if act == "cancel":
                 if not rows:
@@ -2783,29 +2869,39 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 if app == "hermes":
                     return dict(status="done", say=self.cancel_hermes(rows[0], cancelled=stopped))
                 return self._stop_reply(rows[0], stopped)
-            with self.lock:
-                last = self.last.get(app)
-                changed_at = self._hermes_changed_at
             if not step.selected and not step.follows:
-                continuing = (app == "hermes" and re.match(
+                continuing = re.match(
                     rf"(?i){KINDLY}(?:continue|resume|go on|keep going|pick up where|"
                     r"(?:keep working on|finish|do|make|wrap(?: up)?|use|go with) (?:it|that|this)|"
-                    r"(?:use|go with|choose|pick) (?:the )?(?:first|second|third|last|other) (?:one|option))\b",
-                    text))
+                    r"(?:use|go with|choose|pick) (?:the )?(?:first|second|third|last|other) (?:one|option)|also|and then)\b",
+                    text)
                 # An intervening reply can replace last before the queue drains,
                 # even with the same title. Only a fresh, explicitly named task
                 # can address the replacement without choosing it again.
                 if (app == "hermes" and (not step.title or continuing)
                         and step.entered is not None and step.entered <= changed_at):
                     raise ChangedThread()
+                if not step.title and contact and continuing and (not rows or self._contact_chat(rows[0]) != contact["chat"]):
+                    raise ChangedThread()
                 if (last and time.time() - last[1] < 1800
                         and (not step.title or continuing and _choice_name(step.title) == _choice_name(last[0]["title"]))
-                        and (not rows or self.digest_identity(last[0]) != self.digest_identity(rows[0]))):
+                        and (not rows or self.digest_identity(last[0]) != self.digest_identity(rows[0]))
+                        and not (not continuing and rows and (last[0]["id"] in dead or
+                                 contact and self._contact_chat(rows[0]) == contact["chat"]))):
                     raise ChangedThread()
             if rows:
                 row = rows[0]
                 if app == "omp" and row.get("status") == "not connected":
                     raise pc.Trouble("Nothing was sent. To keep that OMP chat open and work separately, say Hey OMP, start a new chat to, then your task.")
+                step.namesakes = namesakes(row)
+                if app == "omp" and multiple and (not step.title and not step.selected or len(step.namesakes) > 1
+                                                  or _choice_name(step.title) == "other"):
+                    step.connected = frozenset(r["id"] for r in inventory)
+                if act == "select":
+                    if not self.still_open(row, unique=True, namesakes=step.namesakes) or stopped():
+                        raise ChangedThread()
+                    self._last_contact(row)
+                    return dict(status="answer", say=f"Using {self._chat_label(row)} in {APPS[app]}.", activity="Chat selected")
                 if self.pending_input(row):
                     separate = f"Say Hey {APPS[app]}, start a new chat to, then your task."
                     if row.get("_stopping"):
@@ -2822,8 +2918,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
                 state = self.deliver(row, text, True, said=text, keep_closed=False, dispatch_turn=step.turn,
                                      cancelled=leaving.carry(changed, stopped), direct=step)
-                return dict(status="done", say=f"{APPS[app]} {state}.")
-            if step.title:
+                label = short(approval_label(row["title"]), 5) if multiple and not self.veiled(row) else ""
+                return dict(status="done", say=f"{APPS[app]} {state}." + (f" {label}." if label else ""), chat=label)
+            if step.title or act == "select":
                 raise ChangedThread()
         if addressed.REPLY.fullmatch(text):
             raise pc.Trouble(f"I have no finished answer in {APPS[app]} to reply to; say the full task instead.")
@@ -2868,8 +2965,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         busy = "Hermes is still busy. Your new request was not sent."
         if not hasattr(ad, "after_turn") or stopped():
             raise pc.Trouble(busy)
-        if not self.host.approve(busy + " Send it when Hermes is free?",
-                                 many=[approval_label(row["title"]), approval_path(row["extra"]), text], literal_lines=True):
+        if step.follows:                        # the end of a sentence that Hermes is at work on already: there is nothing to ask
+            with self.lock:
+                for x in self.open.values():
+                    if x.get("rest") and not x["gone"].is_set() and (x["conv"]["app"], x["conv"]["id"]) == step.follows:
+                        x["rest"].append(text)
+                        leaving.join(stopped, x["asked"], text)     # "No, wait" is about all of it now
+                        return dict(status="done", say="That goes along with it.")
+        elif not self.host.approve(busy + " Send it to the same chat when Hermes is free?",
+                                   many=[approval_label(row["title"]), text], literal_lines=True):
             raise pc.Trouble(busy)
         revoked = self.local_cancellation()
         if stopped() or self.veiled(row):
@@ -2884,14 +2988,16 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 ready = ad.after_turn(row, gone)
                 if gone():
                     return
-                self.deliver(ready, text, True, said=text, keep_closed=False, dispatch_turn=step.turn,
+                with self.lock:
+                    said, mine["rest"] = " ".join(mine["rest"]), None
+                self.deliver(ready, said, True, said=said, keep_closed=False, dispatch_turn=step.turn,
                              cancelled=leaving.carry(gone, stopped), direct=step)
             except (ConnectError, pc.Trouble):
                 if not gone():
                     pc.news(self.host, "I couldn't verify the queued Hermes request. I haven't retried.", still=lambda: not gone())
 
-        self.wait_for(row, "Hermes free", send)
-        return dict(status="done", say="I'll send it when Hermes is free.")
+        self.wait_for(row, "Hermes free", send, rest=[text], asked=stopped)
+        return dict(status="done", say="Hermes gets the rest as soon as it is free." if step.follows else "I'll send it when Hermes is free.")
 
     def answer_there(self, row, stopped, separate=""):
         question = self.asks(row)
@@ -3815,7 +3921,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     if stopped() or self.veiled(conv):
                         raise ChangedThread()
                     before = conv
-                    conv = (self.verified_thread(conv) if bound else self.still_open(conv, allow_closed=True, unique=True)
+                    conv = (self.verified_thread(conv) if bound else self.still_open(conv, allow_closed=True, unique=True,
+                            namesakes=getattr(direct, "namesakes", None))
                             if direct else self.still_open(conv, allow_closed=True))
                     if direct and (not conv or self.pending_input(conv) or self.digest_identity(before) != self.digest_identity(conv)):
                         raise ChangedThread()
@@ -5000,6 +5107,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                        and not self.veiled(a["conv"]) and time.time() - a["at"] < KEEP]
             if answers:
                 now["answers"] = sorted(answers, key=lambda a: a["at"])[-20:]
+            if self.contacts:
+                now["contacts"] = list(self.contacts.values())
             if self.eyes:                       # without any, a version from before can still read the file
                 now["eyes"] = self.eyes
             if adding is not None:
@@ -5040,7 +5149,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         try:
             raw = pc.bytes_of(path) if path else None
             was = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
-            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes", "answers"} or not isinstance(was.get("eyes", []), list):
+            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes", "answers", "contacts"} or not isinstance(was.get("eyes", []), list):
                 return None
             for key, at in (("kept", "at"), ("open", "since")):
                 if not isinstance(was.get(key, []), list):
@@ -5073,8 +5182,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     and x["until"] in pulls.WAITS_FOR and type(x.get("n")) is int and x["n"] > 0
                     and type(x.get("at")) in (float, int) and 0 < x["at"] <= now
                     and type(x.get("seen", 0)) in (float, int) and 0 <= x.get("seen", 0) <= now]
-            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes, answers=answers)
-        except (pc.Trouble, OSError, ValueError, OverflowError, RecursionError):
+            contacts = was.get("contacts", [])
+            if not isinstance(contacts, list) or any(
+                    not isinstance(c, dict) or set(c) != {"app", "at", "project", "chat"} or c["app"] not in _DIRECT_NAMES
+                    or type(c["at"]) not in (int, float) or not math.isfinite(c["at"])
+                    or any(not re.fullmatch("[0-9a-f]{64}", c[k]) for k in ("project", "chat")) for c in contacts):
+                return None
+            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes, answers=answers, contacts=contacts)
+        except (pc.Trouble, OSError, ValueError, TypeError, OverflowError, RecursionError):
             return None
 
     def restore_answers(self, groups):
@@ -5225,7 +5340,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return None
         return matches[0]
 
-    def still_open(self, conv, allow_closed=False, *, unique=False):
+    def still_open(self, conv, allow_closed=False, *, unique=False, namesakes=None):
         """His yes belongs to the chat and project he saw. Use its current connection.
         An immediate send can still queue a known closed chat, never a missing one."""
         if self.veiled(conv):
@@ -5238,9 +5353,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         got = next(a for a in lists if a["app"] == conv["app"])
         if unique:
             peers = got["rows"]
-            if conv["app"] == "omp":
-                peers = [r for r in peers if r.get("status") != "closed"]
-            if got.get("hidden") or sum(_choice_name(r["title"]) == _choice_name(conv["title"]) for r in peers) != 1:
+            matches = [r["id"] for r in peers if r.get("status") != "closed" and not r.get("_superseded")
+                       and _choice_name(r["title"]) == _choice_name(conv["title"])]
+            if got.get("hidden") or len(matches) != len(set(matches)) or set(matches) != (namesakes or {conv["id"]}):
                 return None
         rows = [r for r in got["rows"] if r["id"] == conv["id"]]
         if len(rows) != 1 or not allow_closed and rows[0]["status"] == "closed":
@@ -5722,7 +5837,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.push("answer", conv, text=text)
         if gone and gone.is_set():
             return
-        self._last_contact(conv)
+        self._last_contact(conv, reply=True)
         if mine["team"]:                        # only what came of all of them is said
             self.answers[key] = dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids))
             return self.settle(mine["team"], key, text)
@@ -6278,6 +6393,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         """Only known, accepted work; stopping our wait is not a remote abort."""
         with self.lock:
             apps = {x["conv"]["app"] for x in self.open.values() if x.get("what") != "history" and not x["gone"].is_set()}
+        if apps == {"hermes"}:
+            return 'I stopped listening. Hermes may still be working. Say “Hey Hermes, stop”.'
+        # OMP abort needs the live wait's receipt, which a general Stop drops.
         names = ", ".join(APPS[a] for a in sorted(apps) if a in APPS)
         control = "press Escape there" if apps == {"omp"} else "use Stop in that app" if len(apps) == 1 else "use Stop in those apps"
         return f"I stopped listening for it; {names} may still be working: {control}." if names else ""
@@ -6334,6 +6452,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 self.was = dict(open=[x for x in self.was["open"] if x["since"] < since], kept=[k for k in self.was["kept"] if k["at"] < since],
                                 answers=[a for a in self.was.get("answers", []) if a["at"] < since])
             self.answers = {k: a for k, a in self.answers.items() if a["at"] < since}
+            self.contacts = {k: c for k, c in self.contacts.items() if c["at"] < since}
+            self.last = {k: v for k, v in self.last.items() if v[1] < since}
             self._omp_prompt_chat = None
             self.eyes, self.pull = [x for x in self.eyes if x["at"] < since], None
             self.latest, self.offered, self.partly = self.latest if self.latest in self.answers.values() else None, [], None

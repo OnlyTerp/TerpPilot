@@ -36,6 +36,13 @@ def kept(cancelled):
     return bool(flight and flight.withdrawn)
 
 
+def join(cancelled, first, text):
+    """This message goes out as the end of another one that still waits here. From now on they are one."""
+    flight, whole = getattr(cancelled, "flight", None), getattr(first, "flight", None)
+    if flight and whole:
+        whole.body, flight.along = f"{whole.body} {text}", whole
+
+
 def wanted_back(cancelled):
     """He took it back after the last look. Only of use where a message can still be fetched back."""
     flight = getattr(cancelled, "flight", None)

@@ -172,7 +172,7 @@ def session():
     t.hear("No, wait.")
     t.wait()
     check(t.apps_got() == ["omp"], "of two requests only the newer one is taken back", t.seen())
-    for back in (True, False):      # Hermes is busy: he says yes to sending it later, and takes it back while it waits
+    for back in (True, False, "and more"):      # Hermes is busy: he says yes to sending it later, and takes it back while it waits
         t = Talk()
         ad, free = t.apps["hermes"], threading.Event()
         ad.chats = [ad.row(turn="one")]
@@ -186,14 +186,18 @@ def session():
         t.s.host.approve = lambda *a, **k: True
         t.a._unlocked_for_reply = lambda: True
         t.hear("Hey Hermes, check the build.")
+        t.a.last["hermes"] = ad.chats[0], time.time()
         t.until(lambda: t.s.recalls.flight and t.s.recalls.flight.over)
+        if back == "and more":      # he goes on, and that goes along with what is waiting
+            t.hear("and list the risks.")
+            t.until(lambda: "That goes along with it." in t.said)
         if back:
             t.hear("No, wait.")
         ad.chats = [ad.row()]
         free.set()
         t.wait()
         if back:
-            check(t.s.recalls.flight.sent and not t.sink and t.said[-1] == "I have not sent it to Hermes.", "taken back while it waits until Hermes is free", t.seen())
+            check(t.s.recalls.flight.sent and (back is True or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
         else:
             check(t.apps_got() == ["hermes"], "and it goes out when he does not take it back", t.seen())
     t = Talk()                      # what he adds goes along when it is moved

@@ -37,7 +37,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Finished answers survive a restart of TerpPilot, and if your last chat is gone, a follow-up is not sent to another one. Try this: "Tell Codex to also add tests", then "What did Codex say?"
 - Install Hermes, OMP or T3 Code while TerpPilot runs, and it finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
 - A failed Hermes turn no longer blocks every later request as though it asked a question. If a chat really needs your reply, TerpPilot reads its question and tells you how to start a separate chat by voice.
-- If Hermes is busy, you can ask it to take your next request when it is free. If a crash leaves a chat unusable and Hermes confirms it did not take the new request, TerpPilot starts a new chat for that request without repeating the old one.
+- If Hermes is busy, you can ask it to take your next request when it is free. The end of a sentence you have just begun follows by itself, without a question. If a crash leaves a chat unusable and Hermes confirms it did not take the new request, TerpPilot starts a new chat for that request without repeating the old one.
 - The Agents page shows which of the three are not on this PC, with a button to get them, and the words that call the others.
 - When the connection to your model drops for a moment while it looks after agents, it recovers without an unrelated error.
 - "Sent", "Checking" and the other delivery labels on the bar follow the language you chose.
@@ -90,7 +90,8 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 **Mac** (version 0.2.1 of the Mac app, which comes out on its own)
 
 - Stop a long job, restart TerpPilot and say "continue" in the same, unchanged window. The request and the attempted steps are still there, and only checked progress earns it more turns.
-- Longer requests wait up to two seconds for the last words, so a short pause or a soft last word cuts them short less often. Short commands are as quick as before. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
+- Longer requests wait up to two seconds for the last words, so a short pause or a soft last word cuts them short less often. They start about half a second later for that. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
+- A spoken "yes" counts more reliably when you said something else in the same call before it. Try this: ask for a message, listen to the question, and say "Yes."
 - Test Model works with your own server over Tailscale without a key, at an address like `http://machine.tailnet.ts.net:port/v1`. Other remote HTTP addresses, and sending keys without HTTPS, stay blocked.
 
 **Linux**
@@ -121,7 +122,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - In an ordinary Windows program, dragging something that is a control of its own, such as a card on some boards, can put it in the wrong place although TerpPilot says it is done. Look at it, or say "use my mouse".
 - Drawing in the Paint of Windows Server did not work in the background. Paint on Windows 11 was not tried.
 - On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
-- The new Mac version has passed its automatic tests, but nobody has talked to it on a real Mac yet.
+- The new Mac version was tried on one real Mac with voices from files. Nobody has talked to it through a microphone yet.
 - Most words on the bar and in Settings are still in English.
 
 ### Thanks

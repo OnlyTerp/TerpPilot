@@ -144,8 +144,11 @@ def follows(session, text, began):
         last = session.address_sent
         if not last or not 0 <= began - last.ended + .2 < PERHAPS or not belongs(text) or mine(session, text):
             return None
-        if last.refused and began >= last.refused and choosing(session):
-            return None                         # an answer to "Which chat?"
+        if last.refused and choosing(session):
+            # A quick "second one" can begin before the menu was spoken.
+            # Let the choice handler check capture time; never append it to a task.
+            if began >= last.refused or session.host.addons["agents"].choice_reply(text):
+                return None
         if began - last.ended >= RIGHT_BEHIND and not re.match(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b", text):
             return None if reflex.shaped(reflex.gist(text)) else False
         if last.failed:
@@ -177,6 +180,10 @@ def sent(session, text, ended):
         last, session.address_sent = session.address_sent, None
         if head and body:
             more = last and last.rest and wake_target(last.head) == wake_target(head) and words.clean(body)[:len(words.clean(last.rest))] == words.clean(last.rest)
+            if not more:
+                from agents import _addressed
+                if (intent := _addressed(text)) and intent[1] in ("cancel", "status", "select", "clarify"):
+                    return                      # never extend a control or withdrawal into a prompt
             session.address_sent = Sent(head, f"{last.body} {body}" if more and last.refused else body, ended, last.all if more and not last.refused else "")
             session.address_sent.said = words.clean(body)
             session.address_sent.chat = last.chat if more else None
@@ -408,6 +415,8 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
         getattr(step, "receipt_state", None), "Checking delivery")
     summary = {"ask": "Which one?", "answer": result.get("activity", "Status checked"),
                "done": "Stop requested" if action == "cancel" else handoff}.get(status, result.get("activity", "Couldn’t verify"))
+    if status == "done" and result.get("chat"):
+        summary += " · " + result["chat"]
     session.push(**event, do="status", state=status, step=summary, ok=status in ("answer", "done"))
     if wake_request is not None and (row := getattr(step, "status_row", None)):
         # Keep this local. A connection can take long enough for a session

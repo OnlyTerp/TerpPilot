@@ -193,15 +193,22 @@ class Binding(unittest.TestCase):
         self.assertEqual([m["text"] for m in self.sink], ["next"])
         self.assertNotIn("requireReady", self.sink[0])
 
+    def test_newest_connected_session_is_the_default(self):
+        self.write(id="01234567-1111-2222-3333-000000000000", pid=43, changed=1000800, title="Other", target="d"*32)
+        self.assertEqual(self.say()["status"], "done")
+        self.assertEqual([m["target"] for m in self.sink], ["d"*32])
+
     def test_changed_during_clarification(self):
         for changes in [dict(pid=42), dict(began=1000100), dict(target="c"*32), dict(state="waiting", changed=1000200)]:
             with self.subTest(changes=changes):
                 self.write()
-                self.write(id="01234567-1111-2222-3333-000000000000", pid=43, title="Other", target="d"*32)
-                self.assertEqual(self.say()["status"], "ask")
+                self.write(id="01234567-1111-2222-3333-000000000000", pid=43, cwd=str(self.home / "Other"), target="d"*32)
+                self.assertEqual(self.say("Ask the Login chat in OMP to check the build")["status"], "ask")
                 (self.mail/f"{self.original['id']}.41.json").unlink()
                 self.write(**changes)
-                self.assertEqual(self.say("Login")["status"], "fail")
+                options = self.a._direct_choice[2]
+                rank = next(i for i, r in enumerate(options, 1) if r["id"] == self.original["id"])
+                self.assertEqual(self.say(str(rank))["status"], "fail")
                 self.assertFalse(self.sink)
                 for path in self.mail.glob("*.json"):
                     path.unlink()

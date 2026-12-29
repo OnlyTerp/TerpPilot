@@ -89,6 +89,7 @@ class Flight:
         self.withdrawn = self.late = ""         # what he said before it left, and after
         self.left, self.sent, self.over = False, False, 0.0     # over: when we were done with it
         self.at = 0.0                           # when he took it back
+        self.along = None                       # the request it goes out with, as the end of it
         self.turn = None                        # what Hermes calls it, to stop that and nothing else
 
     @property
@@ -194,6 +195,7 @@ class Recall:
             if self.offer and self.answered(text, began, far):
                 return self.mark(text)
             f = self.newest()
+            f = f and f.along or f
             if head and f and addressed.wake_target(head) == f.app and body:
                 text = body                     # "Hey Hermes, no, wait"
             elif head:

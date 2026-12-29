@@ -318,11 +318,13 @@ class OmpAdapter(Adapter):
         self._held = time.time(), frozenset(ids), held
         return held
 
-    def implicit_target(self, ident=None, *, same_title=None) -> bool:
-        """Require one destination across active sessions, including those opened before setup."""
+    def implicit_target(self, ident=None, *, same_title=None, connected=None) -> bool:
+        """Match the complete advertised set for a default, or a unique spoken name."""
         link = self.connection()
         cards = self._cards(link)
-        expected = {ident} if ident else set()
+        if connected is not None and ident not in connected:
+            return False
+        expected = connected if connected is not None else {ident} if ident else set()
 
         def unique():
             return not cards.partial and {i for i, c in cards.items()
