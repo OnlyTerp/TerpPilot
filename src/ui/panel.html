@@ -889,7 +889,7 @@ function hired(s){if(!s||!(s.agents||[]).length)return[];const n=x=>x.toLocaleSt
   else{if(all.left)d.append(el('p','o',n(all.left)+' older messages are not kept.'));for(const x of all.rows)d.append(el('div','bit',el('b','',KIND[x.kind]+' ',el('span','',n(x.chars)+' characters')),el('p','',x.text+(x.text!=='(private)'&&x.chars>12000?'\n('+n(x.chars-12000)+' more characters are not kept)':''))))}
   return d})]}
 /* Why others can see his screen now, or nothing. Then what is private waits behind a click. */
-let air='';const SHY={history:'History',last:'Last request',agents:'Agents',memory:'Memory',lists:'Lists',routines:'Routines'};
+let air='';const SHY={history:'History',last:'Last request',crew:'Crew',agents:'Agents',memory:'Memory',lists:'Lists',routines:'Routines'};
 const shy=()=>el('div','page',head(SHY[page]),empty('Hidden while '+air,'Whoever sees your screen would see this too. It comes back by itself.'),btn('Show it anyway',()=>{open.add('shown');draw()}));
 function look(){send({t:'sent',n:back,when:(back||open.has('report'))&&sees?sees.when:0})}
 function came(m){if(m.agent){whole.set(m.agent.id,m.agent);if(page==='last')soon();return}if(page!=='last')return;for(const a of m.agents||[])if(open.has('agent/'+a.id)&&(!a.live||Date.now()-(fetched.get(a.id)||0)>5000)){fetched.set(a.id,Date.now());send({t:'sent',agent:a.id})}if(sees&&sees.when!==m.when){typed.delete('report');open.delete('report')}sees=m;back=m.n;draw()}
@@ -899,7 +899,7 @@ function copyReport(){open.add('report');draw();const a=$('report');a.focus();a.
 const CREWED=['done','failed','stopped'],CREW_WORD={asks:'Asks you',waiting:'Waits',blocked:'Waits for another one',checking:'Checks what it did',done:'Done',failed:'Did not work',stopped:'Stopped'},
  CREW_SIGN={working:'M1.5 1l0 11 2.9-2.5 4.7-.3z',waiting:'M4.5 3v8M9.5 3v8',blocked:'M4.5 3v8M9.5 3v8',asks:'M4 4.5a3 3 0 1 1 4.5 2.6C7.4 7.7 7 8.2 7 9.2M7 12.3h.01',checking:'M9.5 9.5l3 3M6 10.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',done:'M2 7.5l3.3 3.3L12 3.5',failed:'M3 3l8 8M11 3l-8 8',stopped:'M3.5 3.5h7v7h-7z'};
 let team=null,crewShots=new Map(),watched=false;
-function watchCrew(){const on=page==='crew'&&!document.hidden;if(on!==watched&&ws?.readyState===1)send({t:'crew',do:'look',on:watched=on})}
+function watchCrew(){const on=page==='crew'&&!document.hidden&&(!air||open.has('shown'));if(on!==watched&&ws?.readyState===1)send({t:'crew',do:'look',on:watched=on})}
 function crewed(m){if(!team||team.over&&!m.over)crewShots=new Map();for(const r of m.rows)if(r.thumb!==undefined)crewShots.set(r.id,r.thumb);const was=team;team=m.rows.length||m.over?{...m,began:Date.now()-(m.took||0)}:null;
  const n=team?team.rows.filter(r=>!CREWED.includes(r.state)).length:0,a=team&&team.rows.some(r=>r.state==='asks'),e=$('n-crew');$('to-crew').hidden=!team;e.textContent=a?'asks you':n||'';e.className=a?'ask':'on';if(page==='crew'){if(was&&crewSame(was,team))crewShown();else soon()}}
 /* Only pictures are new: the page is not drawn anew for them, so nothing is lost under the mouse or the keyboard */
@@ -916,7 +916,7 @@ let goal='';for(const x of['keydown','pointerdown'])addEventListener(x,()=>{goal
    What he took away himself hands it on (onward). What went by itself, or cannot be pressed now, leaves it on its row, or on the row that is there now, and not on a button: a second Enter does nothing. */
 let drawn='';const ROWS='#main :is(.item,.row,.set)',title=e=>e?.querySelector('.t')?.textContent;
 function keys(){const n=new Map();for(const e of document.querySelectorAll('#main :is(button,summary,input,select,textarea):not([data-k])')){const k='= '+(e.ariaLabel||e.textContent);n.set(k,(n.get(k)||0)+1);keyed(e,k+' '+n.get(k))}}
-function draw(){const main=$('main'),top=main.scrollTop,was=document.activeElement,inside=was!==main&&main.contains(was),k=was?.dataset?.k,at=k&&/INPUT|TEXTAREA/.test(was.tagName)?[was.selectionStart,was.selectionEnd]:null,row=was?.closest?.(ROWS),n=[...document.querySelectorAll(ROWS)].indexOf(row),name=title(row),same=drawn===page;drawn=page;
+function draw(){watchCrew();const main=$('main'),top=main.scrollTop,was=document.activeElement,inside=was!==main&&main.contains(was),k=was?.dataset?.k,at=k&&/INPUT|TEXTAREA/.test(was.tagName)?[was.selectionStart,was.selectionEnd]:null,row=was?.closest?.(ROWS),n=[...document.querySelectorAll(ROWS)].indexOf(row),name=title(row),same=drawn===page;drawn=page;
  main.replaceChildren(air&&SHY[page]&&!open.has('shown')?shy():V[page]());keys();main.scrollTop=top;count();
  // An explicit Settings link takes precedence over restoring focus to the search box.
  if(goal&&page==='settings'){const e=[...main.querySelectorAll('[data-k]')].find(e=>e.dataset.k===goal);if(e&&!e.disabled&&e.offsetWidth){goal='';e.focus({preventScroll:true});e.closest('.set')?.scrollIntoView();return}}
