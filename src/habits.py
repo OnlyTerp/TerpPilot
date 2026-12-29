@@ -721,7 +721,7 @@ After these, end with done and no expect.'''
                 out.append("The schedule step also works while you are closed, if he says so as he did now: it sees to that itself. Leave those words out of the request")
             for run in (s["course"], self.aside):
                 if course.open(run) and not run.get("private") and not (self.leading and run.get("led")):
-                    out.append(course.tell(run, run is s["course"] and self.on_way()))
+                    out.append(course.led(course.look(run), False) if run.get("led") else course.tell(run, run is s["course"] and self.on_way()))
             if self.lesson.open():
                 out.append("He is teaching you a routine step by step. Do each request as usual; it is noted by itself, so save nothing")
             missed = [t for at, t in s["missed"] if time.time() - at < 12 * 3600]

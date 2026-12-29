@@ -256,13 +256,13 @@ def tell(run, going=False):
     return text + " Say " + either([("try again" if at in bad else "go on") if fresh else f"go on with {name}", "skip it" if fresh else f"skip step {at + 1}", "start over" if fresh else f"start {name} over"]) + "."
 
 
-def led(s):
-    """The same for one long request. Its last step stands for all that is still to do."""
+def led(s, him=True):
+    """The same for one long request. Its last step stands for all that is still to do. him: only he hears what stood on a button and what the last answer was. That can be a page's words."""
     n, at, old, why = s["state"].count("done"), s["at"], age(s), short(s["why"], 120)
     text = f"Your request \"{short(str(s.get('goal') or ''), 80)}\" " + ("was not finished when I was closed" if s["how"] in ("closed", "") else "stopped before it was finished") + f". {n} step{'s are' if n != 1 else ' is'} done and checked."
-    if at < len(s["steps"]) - 1:
+    if him and at < len(s["steps"]) - 1:
         text += f" I could not check this one: {short(s['steps'][at], 60)}."
-    if why and s["how"] == "failed":
+    if him and why and s["how"] == "failed":
         text += f" The last thing I said was: {why}."
     return text + ("" if old >= LONG else " Say go on." if old < SOON else " Say go on with the task.")
 

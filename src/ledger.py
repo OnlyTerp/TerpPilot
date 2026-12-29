@@ -280,8 +280,11 @@ class Ledger:
         talk: if the last thing he heard is a question from somebody else, "yes" and "continue" are the answer to that."""
         if self.pilot.guest or not isinstance(said, str) or not (run := self.kept()):
             return None
-        heard = next((t.partition(": ")[2] for t in reversed(talk) if not t.startswith("user:")), "").strip()
         flat = lambda x: " ".join(words.clean(x))
+        lines = [t for t in talk if t]
+        if lines and lines[-1].startswith("user:") and flat(lines[-1].partition(":")[2]) == flat(said):
+            lines.pop()
+        heard = lines[-1].partition(":")[2].strip() if lines and not lines[-1].startswith("user:") else ""        # what was asked before his last words is answered
         ours = bool(flat(self.said)) and any(flat(x) in flat(heard) for x in (self.said, tongue.say(self.said)))
         other = heard.endswith("?") and not ours
         if self.habits():
