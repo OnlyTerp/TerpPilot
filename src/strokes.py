@@ -1444,7 +1444,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if not guard and leaf:
                 moved = []
                 def half_way():
-                    """Does it come along? A program that looks at the mouse only now and then is not there yet."""
+                    """Is it a control of its own that comes along? Then its place can be read before it is let go. Of something painted nobody can tell whether it is there yet, so that gets the old pace."""
                     if child and child_was:
                         try:
                             box = knobs.rect(child)
@@ -1461,7 +1461,6 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                                 other = cv2.absdiff(now, base).max(2) > 24
                                 if np.count_nonzero(other) > 12 and np.ptp(np.nonzero(other)[1]) > 4:
                                     moved.append(True)
-                                return self.near_way(other, r, points)
                         except Exception:
                             pass
                     return False
@@ -1736,7 +1735,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             end, itself = time.perf_counter() + .8, False
             while time.perf_counter() < end:
                 time.sleep(.04)
-                now = picture(window.at["window_id"])[0]        # first, because reading the words of a normal window takes ten times as long
+                now = same.now = picture(window.at["window_id"])[0]        # first, because reading the words of a normal window takes ten times as long
                 if now.shape != look[0].shape:
                     return False
                 other = cv2.absdiff(now, look[0]).max(2) > 24
@@ -2003,12 +2002,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
 
     def told_apart(self, window, same, r, points):
         """Something changed in the window, but what was dragged is only painted, so no control tells where it is. Nothing if it can be seen to have done something on its way. Else neither done nor failed."""
-        try:
-            now, was = picture(window.at["window_id"])[0], same.look
-            if now.shape == was.shape and self.near_way(cv2.absdiff(now, was).max(2) > 24, r, points):
-                return None
-        except (AttributeError, Trouble):
-            pass
+        was, now = getattr(same, "look", None), getattr(same, "now", None)
+        if was is not None and now is not None and now.shape == was.shape and self.near_way(cv2.absdiff(now, was).max(2) > 24, r, points):
+            return None
         self.unproven, self.hazy = HAZY, (getattr(getattr(self.host, "terppilot", None), "steps", None), window.at["window_id"], points[0])
         return HAZY + " Look at the window for what it should have changed, or ask him. Do not drag it again by yourself"
 

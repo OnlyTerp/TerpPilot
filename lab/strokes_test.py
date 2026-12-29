@@ -565,7 +565,9 @@ def rules():
         strokes.picture = lambda h: (now, (0, 0))
         try: return do()
         finally: strokes.picture = was
-    def differs(changes=True): same = lambda: not changes; same.look = np.zeros((500, 600, 3), np.uint8); return same
+    def differs(changes=True):
+        def same(): same.now = strokes.picture(0)[0]; return not changes
+        same.look = np.zeros((500, 600, 3), np.uint8); return same
     def dragged(changes):
         s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
         s.meant, s.held, s.find, s.rect = lambda *a: None, lambda *a: "", lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=500, bottom=500)
@@ -603,7 +605,7 @@ def rules():
     r = stopped(lost=True); check("without a yes it is tried again", len(r[0]) == 3, r); r = stopped("Drop that on Bin", slow=.3); check("a page that is behind gets the time to see that it has left the bin", r[0] == [(100, 100)] and r[1] > .5, r)
     r = looked_at(lambda: dragged(True), "way"); check("a normal window took the drag", r is None, r)
     for trace in ("far", ""): r = looked_at(lambda: dragged(True), trace); check(f"something painted was dragged, and what changed is {'elsewhere' if trace else 'nothing to be seen'}: neither done nor failed", str(r).startswith("I dragged it, but I can't see whether it landed.") and "Do not drag it again" in r, r)
-    r = dragged(False); check("a normal window did nothing with it: it says so", "nothing in the window changed" in str(r), r)
+    r = looked_at(lambda: dragged(False), ""); check("a normal window did nothing with it: it says so", "nothing in the window changed" in str(r), r)
     def screened(drag_answer=None, shots=True):
         """A driver like 0.85.0, which refuses a drag unless the window's latest read had a screenshot, and drops the frame when it moved."""
         box, state, calls, notes = [N(left=10, top=20, right=410, bottom=320)], {}, [], []
@@ -826,6 +828,17 @@ def rules():
             strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
     got, calls = twice(True)
     check("a window that moved it and put it back is told, and it is not dragged a second time", "put it back" in str(got) and "did not land there" in str(got) and calls == {"drive": 0, "probe": 1, "drag": 0}, (got, calls))
+    def comes_along(moves):
+        """Half way, the picture shows it further on. moves: is it a control of its own, whose place says so too?"""
+        s, at, seen = object.__new__(strokes.Strokes), [(100, 100, 180, 160)], []; s.host, s.halt = N(said=""), False; s.asked = s.meant = s.held = lambda *a: None
+        s.find, s.rect, s.unchanged, s.landed_native = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: differs(), lambda *a: True
+        def stroke(leaf, points, button, probe): at[0] = (230, 135, 310, 195) if moves else at[0]; seen.append(probe())
+        s.child_stroke = stroke; was = strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow
+        strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = lambda hwnd, x, y: 888, lambda h: at[0], lambda h: True
+        try: looked_at(lambda: s.drag({"points": [(140, 130), (400, 200)]}, N(at=dict(window_id=777), rows={})), "way")
+        finally: strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = was
+        return seen
+    check("only a control whose place can be read is dragged quickly: something painted half way could be let go there", (comes_along(True), comes_along(False)) == ([True], [False]), (comes_along(True), comes_along(False)))
     got, calls = twice(False)
     check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
     def looks(new, words="a"):
