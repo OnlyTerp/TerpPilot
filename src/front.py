@@ -84,8 +84,8 @@ class Helper:
                     self.probed = time.perf_counter()
                     return 1                    # nobody else sees it
             elif not e.flags & 0x10 or self.also and e.extra == self.also:
-                if self.after and self.sent == self.n and not (self.his and self.u.GetForegroundWindow() == self.other):
-                    return self.u.CallNextHookEx(None, code, message, at)           # his window is back
+                if self.after and self.sent == self.n and not (self.his and self.u.GetForegroundWindow() in (self.other, None)):
+                    return self.u.CallNextHookEx(None, code, message, at)           # his window is back. None: just now it is neither
                 if self.n < ROOM:
                     unicode = e.vk == 0xE7
                     self.kept[self.n] = Input(1, Payload(key=Key(0 if unicode else e.vk, e.scan, e.flags & 1 | (2 if e.flags & 0x80 else 0) | 4 * unicode, 0, MARK)))
