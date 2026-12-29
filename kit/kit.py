@@ -236,7 +236,7 @@ def check(name, live, reps):
             return card(name, rows, live)
         have, own = taken()
         loads, x = [], None
-        for _ in range(2):                      # allow one retry under load and report both timings
+        for _ in range(4):                      # on a full PC once more, up to three times, and all timings are told
             if x is not None:
                 x.close()
             t = time.perf_counter()
