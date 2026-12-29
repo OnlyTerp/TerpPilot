@@ -445,6 +445,38 @@ class Parallel(unittest.TestCase):
             self.assertFalse(job.ledger['1'])
             self.assertFalse(job.claims)
 
+    def test_one_correction_requires_an_unchanged_confirmed_save(self):
+        for deny in ('', 'changed', 'lost save', 'again'):
+            with self.subTest(deny=deny), tempfile.TemporaryDirectory() as tmp, Practice(1, 'normal', 1).use() as p:
+                path = Path(tmp) / 'results.tsv'
+                p.rows[0]['title'] = 'results.tsv - Notepad'
+                p.plan.parts[0].gives = p.plan.parts[0].mode = 'table'
+                orders, checks = [], []
+                def write(core, order, window, turns, desktop):
+                    orders.append(order)
+                    value = 'B\t2\nA\t1' if len(orders) == 1 else 'A\t1\nB\t2'
+                    core.crew_dispatch(dict(do='set', id=1, value=value), window, dict(role='Edit'))
+                    p.values[1] = value
+                    path.write_text(value, encoding='utf-8')
+                    core.saves[1] = Box(state='no' if deny == 'lost save' else 'yes', how='disk', file=str(path))
+                    return dict(status='done', say='Done.')
+                def check(part, claim, proof, brain=None):
+                    checks.append(proof.get('file_readback'))
+                    if deny == 'changed':
+                        path.write_text('his own work', encoding='utf-8')
+                    return 'redo(lowest first)' if len(orders) == 1 or deny == 'again' else 'ok'
+                with patch.object(crew.Core, 'run', write), patch.object(crew.saves, 'of_title', return_value=str(path)), \
+                        patch.object(crewmind, 'judge', check):
+                    job = p.c.start(p.goal, p.plan)
+                    self.assertTrue(job.done.wait(3))
+                    if deny in ('changed', 'lost save'):
+                        self.assertEqual(len(orders), 1)
+                    else:
+                        self.assertEqual(len(orders), 2)
+                        self.assertIn('lowest first', orders[1])
+                        self.assertEqual(checks[:2], ['B\t2\nA\t1', 'A\t1\nB\t2'])
+                    self.assertEqual(bool(job.claims), not deny)
+
     def test_recovery_uses_original_window_even_after_title_change(self):
         with Practice(1, 'lost receipt', 4).use() as p:
             p.plan.parts[0].where = 'Practice 1'
@@ -657,6 +689,9 @@ class HotelPlanner:
         self.calls = 0
 
     def ask(self, text):
+        if text.startswith('Check the final saved result'):
+            rows = ('Hotel Verde', 'Hotel Sol', 'Hotel Azul')
+            return dict(text=json.dumps(dict(ok=all(name in text for name in rows))))
         self.calls += 1
         if self.calls != 1 or 'Lisbon' not in text:
             raise AssertionError('unexpected planner question')
@@ -680,9 +715,7 @@ class HotelWorker(Script):
             row = dict(name=found[1], price=found[2], seen=found[0])
             send(do='answer', say=json.dumps(row))
         else:
-            data = json.loads(core.goal.splitlines()[-1])
-            rows = sorted(data.values(), key=lambda r: int(r['price'].split()[1]))
-            value = '\r\n'.join(r['name'] + '\t' + r['price'] for r in rows)
+            value = json.loads(core.goal.splitlines()[-1])['text'].replace('\n', '\r\n')
             edit = next(n for n, r in core.window.rows.items() if r.get('role') in ('Edit', 'Document'))
             if not core.steps:
                 send(do='set', id=edit, value=value)
