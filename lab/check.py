@@ -98,6 +98,8 @@ ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit b
 TESTS.append("stopping_test.py")
 TESTS.append("hold_test.py"); STRICT.add("hold")
 TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
+TESTS.append("doubt_test.py"); STRICT.add("doubt")
+ELSEWHERE["doubt_corpus"] = "one-shot post-freeze qualification: --output must name a new receipt directory"
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"

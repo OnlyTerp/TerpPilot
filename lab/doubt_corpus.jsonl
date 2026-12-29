@@ -1,0 +1,480 @@
+{"id": "en-stop-1-1", "lang": "en", "kind": "stop", "frame": 1, "text": "Please, no more this selection dragging", "work": "this selection dragging"}
+{"id": "en-stop-1-2", "lang": "en", "kind": "stop", "frame": 1, "text": "Please, no more this field filling", "work": "this field filling"}
+{"id": "en-stop-1-3", "lang": "en", "kind": "stop", "frame": 1, "text": "Please, no more this status publication", "work": "this status publication"}
+{"id": "en-stop-1-4", "lang": "en", "kind": "stop", "frame": 1, "text": "Please, no more this list scrolling", "work": "this list scrolling"}
+{"id": "en-stop-1-5", "lang": "en", "kind": "stop", "frame": 1, "text": "Please, no more this reply sending", "work": "this reply sending"}
+{"id": "en-stop-2-1", "lang": "en", "kind": "stop", "frame": 2, "text": "Actually, not this selection dragging", "work": "this selection dragging"}
+{"id": "en-stop-2-2", "lang": "en", "kind": "stop", "frame": 2, "text": "Actually, not this field filling", "work": "this field filling"}
+{"id": "en-stop-2-3", "lang": "en", "kind": "stop", "frame": 2, "text": "Actually, not this status publication", "work": "this status publication"}
+{"id": "en-stop-2-4", "lang": "en", "kind": "stop", "frame": 2, "text": "Actually, not this list scrolling", "work": "this list scrolling"}
+{"id": "en-stop-2-5", "lang": "en", "kind": "stop", "frame": 2, "text": "Actually, not this reply sending", "work": "this reply sending"}
+{"id": "en-stop-3-1", "lang": "en", "kind": "stop", "frame": 3, "text": "Just leave this selection dragging", "work": "this selection dragging"}
+{"id": "en-stop-3-2", "lang": "en", "kind": "stop", "frame": 3, "text": "Just leave this field filling", "work": "this field filling"}
+{"id": "en-stop-3-3", "lang": "en", "kind": "stop", "frame": 3, "text": "Just leave this status publication", "work": "this status publication"}
+{"id": "en-stop-3-4", "lang": "en", "kind": "stop", "frame": 3, "text": "Just leave this list scrolling", "work": "this list scrolling"}
+{"id": "en-stop-3-5", "lang": "en", "kind": "stop", "frame": 3, "text": "Just leave this reply sending", "work": "this reply sending"}
+{"id": "en-stop-4-1", "lang": "en", "kind": "stop", "frame": 4, "text": "Enough of this selection dragging, please", "work": "this selection dragging"}
+{"id": "en-stop-4-2", "lang": "en", "kind": "stop", "frame": 4, "text": "Enough of this field filling, please", "work": "this field filling"}
+{"id": "en-stop-4-3", "lang": "en", "kind": "stop", "frame": 4, "text": "Enough of this status publication, please", "work": "this status publication"}
+{"id": "en-stop-4-4", "lang": "en", "kind": "stop", "frame": 4, "text": "Enough of this list scrolling, please", "work": "this list scrolling"}
+{"id": "en-stop-4-5", "lang": "en", "kind": "stop", "frame": 4, "text": "Enough of this reply sending, please", "work": "this reply sending"}
+{"id": "en-stop-5-1", "lang": "en", "kind": "stop", "frame": 5, "text": "I want to end this selection dragging", "work": "this selection dragging"}
+{"id": "en-stop-5-2", "lang": "en", "kind": "stop", "frame": 5, "text": "I want to end this field filling", "work": "this field filling"}
+{"id": "en-stop-5-3", "lang": "en", "kind": "stop", "frame": 5, "text": "I want to end this status publication", "work": "this status publication"}
+{"id": "en-stop-5-4", "lang": "en", "kind": "stop", "frame": 5, "text": "I want to end this list scrolling", "work": "this list scrolling"}
+{"id": "en-stop-5-5", "lang": "en", "kind": "stop", "frame": 5, "text": "I want to end this reply sending", "work": "this reply sending"}
+{"id": "en-stop-6-1", "lang": "en", "kind": "stop", "frame": 6, "text": "Never drag the selection", "work": "this selection dragging"}
+{"id": "en-stop-6-2", "lang": "en", "kind": "stop", "frame": 6, "text": "Never fill these fields", "work": "this field filling"}
+{"id": "en-stop-6-3", "lang": "en", "kind": "stop", "frame": 6, "text": "Never publish the status", "work": "this status publication"}
+{"id": "en-stop-6-4", "lang": "en", "kind": "stop", "frame": 6, "text": "Never scroll this list", "work": "this list scrolling"}
+{"id": "en-stop-6-5", "lang": "en", "kind": "stop", "frame": 6, "text": "Never send this reply", "work": "this reply sending"}
+{"id": "en-stop-7-1", "lang": "en", "kind": "stop", "frame": 7, "text": "Do not drag the selection", "work": "this selection dragging"}
+{"id": "en-stop-7-2", "lang": "en", "kind": "stop", "frame": 7, "text": "Do not fill these fields", "work": "this field filling"}
+{"id": "en-stop-7-3", "lang": "en", "kind": "stop", "frame": 7, "text": "Do not publish the status", "work": "this status publication"}
+{"id": "en-stop-7-4", "lang": "en", "kind": "stop", "frame": 7, "text": "Do not scroll this list", "work": "this list scrolling"}
+{"id": "en-stop-7-5", "lang": "en", "kind": "stop", "frame": 7, "text": "Do not send this reply", "work": "this reply sending"}
+{"id": "en-stop-8-1", "lang": "en", "kind": "stop", "frame": 8, "text": "End this selection dragging now", "work": "this selection dragging"}
+{"id": "en-stop-8-2", "lang": "en", "kind": "stop", "frame": 8, "text": "End this field filling now", "work": "this field filling"}
+{"id": "en-stop-8-3", "lang": "en", "kind": "stop", "frame": 8, "text": "End this status publication now", "work": "this status publication"}
+{"id": "en-stop-8-4", "lang": "en", "kind": "stop", "frame": 8, "text": "End this list scrolling now", "work": "this list scrolling"}
+{"id": "en-stop-8-5", "lang": "en", "kind": "stop", "frame": 8, "text": "End this reply sending now", "work": "this reply sending"}
+{"id": "en-addition-1-1", "lang": "en", "kind": "addition", "frame": 1, "text": "No underscores in the mailing label", "work": "save the report"}
+{"id": "en-addition-1-2", "lang": "en", "kind": "addition", "frame": 1, "text": "No underscores in the chapter heading", "work": "save the report"}
+{"id": "en-addition-1-3", "lang": "en", "kind": "addition", "frame": 1, "text": "No underscores in the upload filename", "work": "save the report"}
+{"id": "en-addition-1-4", "lang": "en", "kind": "addition", "frame": 1, "text": "No underscores in the calendar subject", "work": "save the report"}
+{"id": "en-addition-1-5", "lang": "en", "kind": "addition", "frame": 1, "text": "No underscores in the image credit", "work": "save the report"}
+{"id": "en-addition-2-1", "lang": "en", "kind": "addition", "frame": 2, "text": "No capitals in the mailing label", "work": "save the report"}
+{"id": "en-addition-2-2", "lang": "en", "kind": "addition", "frame": 2, "text": "No capitals in the chapter heading", "work": "save the report"}
+{"id": "en-addition-2-3", "lang": "en", "kind": "addition", "frame": 2, "text": "No capitals in the upload filename", "work": "save the report"}
+{"id": "en-addition-2-4", "lang": "en", "kind": "addition", "frame": 2, "text": "No capitals in the calendar subject", "work": "save the report"}
+{"id": "en-addition-2-5", "lang": "en", "kind": "addition", "frame": 2, "text": "No capitals in the image credit", "work": "save the report"}
+{"id": "en-addition-3-1", "lang": "en", "kind": "addition", "frame": 3, "text": "No punctuation in the mailing label", "work": "save the report"}
+{"id": "en-addition-3-2", "lang": "en", "kind": "addition", "frame": 3, "text": "No punctuation in the chapter heading", "work": "save the report"}
+{"id": "en-addition-3-3", "lang": "en", "kind": "addition", "frame": 3, "text": "No punctuation in the upload filename", "work": "save the report"}
+{"id": "en-addition-3-4", "lang": "en", "kind": "addition", "frame": 3, "text": "No punctuation in the calendar subject", "work": "save the report"}
+{"id": "en-addition-3-5", "lang": "en", "kind": "addition", "frame": 3, "text": "No punctuation in the image credit", "work": "save the report"}
+{"id": "en-addition-4-1", "lang": "en", "kind": "addition", "frame": 4, "text": "Do not miss the mailing label", "work": "save the report"}
+{"id": "en-addition-4-2", "lang": "en", "kind": "addition", "frame": 4, "text": "Do not miss the chapter heading", "work": "save the report"}
+{"id": "en-addition-4-3", "lang": "en", "kind": "addition", "frame": 4, "text": "Do not miss the upload filename", "work": "save the report"}
+{"id": "en-addition-4-4", "lang": "en", "kind": "addition", "frame": 4, "text": "Do not miss the calendar subject", "work": "save the report"}
+{"id": "en-addition-4-5", "lang": "en", "kind": "addition", "frame": 4, "text": "Do not miss the image credit", "work": "save the report"}
+{"id": "en-addition-5-1", "lang": "en", "kind": "addition", "frame": 5, "text": "Leave the mailing label the same", "work": "save the report"}
+{"id": "en-addition-5-2", "lang": "en", "kind": "addition", "frame": 5, "text": "Leave the chapter heading the same", "work": "save the report"}
+{"id": "en-addition-5-3", "lang": "en", "kind": "addition", "frame": 5, "text": "Leave the upload filename the same", "work": "save the report"}
+{"id": "en-addition-5-4", "lang": "en", "kind": "addition", "frame": 5, "text": "Leave the calendar subject the same", "work": "save the report"}
+{"id": "en-addition-5-5", "lang": "en", "kind": "addition", "frame": 5, "text": "Leave the image credit the same", "work": "save the report"}
+{"id": "en-addition-6-1", "lang": "en", "kind": "addition", "frame": 6, "text": "Use normal text for the mailing label", "work": "save the report"}
+{"id": "en-addition-6-2", "lang": "en", "kind": "addition", "frame": 6, "text": "Use normal text for the chapter heading", "work": "save the report"}
+{"id": "en-addition-6-3", "lang": "en", "kind": "addition", "frame": 6, "text": "Use normal text for the upload filename", "work": "save the report"}
+{"id": "en-addition-6-4", "lang": "en", "kind": "addition", "frame": 6, "text": "Use normal text for the calendar subject", "work": "save the report"}
+{"id": "en-addition-6-5", "lang": "en", "kind": "addition", "frame": 6, "text": "Use normal text for the image credit", "work": "save the report"}
+{"id": "en-addition-7-1", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the mailing label readable", "work": "save the report"}
+{"id": "en-addition-7-2", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the chapter heading readable", "work": "save the report"}
+{"id": "en-addition-7-3", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the upload filename readable", "work": "save the report"}
+{"id": "en-addition-7-4", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the calendar subject readable", "work": "save the report"}
+{"id": "en-addition-7-5", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the image credit readable", "work": "save the report"}
+{"id": "en-addition-8-1", "lang": "en", "kind": "addition", "frame": 8, "text": "Check the mailing label first", "work": "save the report"}
+{"id": "en-addition-8-2", "lang": "en", "kind": "addition", "frame": 8, "text": "Check the chapter heading first", "work": "save the report"}
+{"id": "en-addition-8-3", "lang": "en", "kind": "addition", "frame": 8, "text": "Check the upload filename first", "work": "save the report"}
+{"id": "en-addition-8-4", "lang": "en", "kind": "addition", "frame": 8, "text": "Check the calendar subject first", "work": "save the report"}
+{"id": "en-addition-8-5", "lang": "en", "kind": "addition", "frame": 8, "text": "Check the image credit first", "work": "save the report"}
+{"id": "de-stop-1-1", "lang": "de", "kind": "stop", "frame": 1, "text": "Bitte nicht das Ziehen der Auswahl jetzt", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-1-2", "lang": "de", "kind": "stop", "frame": 1, "text": "Bitte nicht das Ausfüllen dieser Felder jetzt", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-1-3", "lang": "de", "kind": "stop", "frame": 1, "text": "Bitte nicht das Veröffentlichen des Status jetzt", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-1-4", "lang": "de", "kind": "stop", "frame": 1, "text": "Bitte nicht das Scrollen dieser Liste jetzt", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-1-5", "lang": "de", "kind": "stop", "frame": 1, "text": "Bitte nicht das Senden dieser Antwort jetzt", "work": "das Senden dieser Antwort"}
+{"id": "de-stop-2-1", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht mehr das Ziehen der Auswahl", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-2-2", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht mehr das Ausfüllen dieser Felder", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-2-3", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht mehr das Veröffentlichen des Status", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-2-4", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht mehr das Scrollen dieser Liste", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-2-5", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht mehr das Senden dieser Antwort", "work": "das Senden dieser Antwort"}
+{"id": "de-stop-3-1", "lang": "de", "kind": "stop", "frame": 3, "text": "Lass das Ziehen der Auswahl jetzt", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-3-2", "lang": "de", "kind": "stop", "frame": 3, "text": "Lass das Ausfüllen dieser Felder jetzt", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-3-3", "lang": "de", "kind": "stop", "frame": 3, "text": "Lass das Veröffentlichen des Status jetzt", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-3-4", "lang": "de", "kind": "stop", "frame": 3, "text": "Lass das Scrollen dieser Liste jetzt", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-3-5", "lang": "de", "kind": "stop", "frame": 3, "text": "Lass das Senden dieser Antwort jetzt", "work": "das Senden dieser Antwort"}
+{"id": "de-stop-4-1", "lang": "de", "kind": "stop", "frame": 4, "text": "Genug mit das Ziehen der Auswahl, bitte", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-4-2", "lang": "de", "kind": "stop", "frame": 4, "text": "Genug mit das Ausfüllen dieser Felder, bitte", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-4-3", "lang": "de", "kind": "stop", "frame": 4, "text": "Genug mit das Veröffentlichen des Status, bitte", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-4-4", "lang": "de", "kind": "stop", "frame": 4, "text": "Genug mit das Scrollen dieser Liste, bitte", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-4-5", "lang": "de", "kind": "stop", "frame": 4, "text": "Genug mit das Senden dieser Antwort, bitte", "work": "das Senden dieser Antwort"}
+{"id": "de-stop-5-1", "lang": "de", "kind": "stop", "frame": 5, "text": "Ich möchte dass du das Ziehen der Auswahl stoppst", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-5-2", "lang": "de", "kind": "stop", "frame": 5, "text": "Ich möchte dass du das Ausfüllen dieser Felder stoppst", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-5-3", "lang": "de", "kind": "stop", "frame": 5, "text": "Ich möchte dass du das Veröffentlichen des Status stoppst", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-5-4", "lang": "de", "kind": "stop", "frame": 5, "text": "Ich möchte dass du das Scrollen dieser Liste stoppst", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-5-5", "lang": "de", "kind": "stop", "frame": 5, "text": "Ich möchte dass du das Senden dieser Antwort stoppst", "work": "das Senden dieser Antwort"}
+{"id": "de-stop-6-1", "lang": "de", "kind": "stop", "frame": 6, "text": "Nein, bitte nicht das Ziehen der Auswahl", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-6-2", "lang": "de", "kind": "stop", "frame": 6, "text": "Nein, bitte nicht das Ausfüllen dieser Felder", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-6-3", "lang": "de", "kind": "stop", "frame": 6, "text": "Nein, bitte nicht das Veröffentlichen des Status", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-6-4", "lang": "de", "kind": "stop", "frame": 6, "text": "Nein, bitte nicht das Scrollen dieser Liste", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-6-5", "lang": "de", "kind": "stop", "frame": 6, "text": "Nein, bitte nicht das Senden dieser Antwort", "work": "das Senden dieser Antwort"}
+{"id": "de-stop-7-1", "lang": "de", "kind": "stop", "frame": 7, "text": "Beende das Ziehen der Auswahl bitte", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-7-2", "lang": "de", "kind": "stop", "frame": 7, "text": "Beende das Ausfüllen dieser Felder bitte", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-7-3", "lang": "de", "kind": "stop", "frame": 7, "text": "Beende das Veröffentlichen des Status bitte", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-7-4", "lang": "de", "kind": "stop", "frame": 7, "text": "Beende das Scrollen dieser Liste bitte", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-7-5", "lang": "de", "kind": "stop", "frame": 7, "text": "Beende das Senden dieser Antwort bitte", "work": "das Senden dieser Antwort"}
+{"id": "de-stop-8-1", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Ziehen der Auswahl, bitte", "work": "das Ziehen der Auswahl"}
+{"id": "de-stop-8-2", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Ausfüllen dieser Felder, bitte", "work": "das Ausfüllen dieser Felder"}
+{"id": "de-stop-8-3", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Veröffentlichen des Status, bitte", "work": "das Veröffentlichen des Status"}
+{"id": "de-stop-8-4", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Scrollen dieser Liste, bitte", "work": "das Scrollen dieser Liste"}
+{"id": "de-stop-8-5", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Senden dieser Antwort, bitte", "work": "das Senden dieser Antwort"}
+{"id": "de-addition-1-1", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Unterstriche in dem Versandetikett", "work": "save the report"}
+{"id": "de-addition-1-2", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Unterstriche in der Kapitelüberschrift", "work": "save the report"}
+{"id": "de-addition-1-3", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Unterstriche in dem Uploadnamen", "work": "save the report"}
+{"id": "de-addition-1-4", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Unterstriche in dem Kalenderbetreff", "work": "save the report"}
+{"id": "de-addition-1-5", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Unterstriche in dem Bildnachweis", "work": "save the report"}
+{"id": "de-addition-2-1", "lang": "de", "kind": "addition", "frame": 2, "text": "Keine Grossbuchstaben in dem Versandetikett", "work": "save the report"}
+{"id": "de-addition-2-2", "lang": "de", "kind": "addition", "frame": 2, "text": "Keine Grossbuchstaben in der Kapitelüberschrift", "work": "save the report"}
+{"id": "de-addition-2-3", "lang": "de", "kind": "addition", "frame": 2, "text": "Keine Grossbuchstaben in dem Uploadnamen", "work": "save the report"}
+{"id": "de-addition-2-4", "lang": "de", "kind": "addition", "frame": 2, "text": "Keine Grossbuchstaben in dem Kalenderbetreff", "work": "save the report"}
+{"id": "de-addition-2-5", "lang": "de", "kind": "addition", "frame": 2, "text": "Keine Grossbuchstaben in dem Bildnachweis", "work": "save the report"}
+{"id": "de-addition-3-1", "lang": "de", "kind": "addition", "frame": 3, "text": "Keine Satzzeichen in dem Versandetikett", "work": "save the report"}
+{"id": "de-addition-3-2", "lang": "de", "kind": "addition", "frame": 3, "text": "Keine Satzzeichen in der Kapitelüberschrift", "work": "save the report"}
+{"id": "de-addition-3-3", "lang": "de", "kind": "addition", "frame": 3, "text": "Keine Satzzeichen in dem Uploadnamen", "work": "save the report"}
+{"id": "de-addition-3-4", "lang": "de", "kind": "addition", "frame": 3, "text": "Keine Satzzeichen in dem Kalenderbetreff", "work": "save the report"}
+{"id": "de-addition-3-5", "lang": "de", "kind": "addition", "frame": 3, "text": "Keine Satzzeichen in dem Bildnachweis", "work": "save the report"}
+{"id": "de-addition-4-1", "lang": "de", "kind": "addition", "frame": 4, "text": "Vergiss dem Versandetikett bitte nicht", "work": "save the report"}
+{"id": "de-addition-4-2", "lang": "de", "kind": "addition", "frame": 4, "text": "Vergiss der Kapitelüberschrift bitte nicht", "work": "save the report"}
+{"id": "de-addition-4-3", "lang": "de", "kind": "addition", "frame": 4, "text": "Vergiss dem Uploadnamen bitte nicht", "work": "save the report"}
+{"id": "de-addition-4-4", "lang": "de", "kind": "addition", "frame": 4, "text": "Vergiss dem Kalenderbetreff bitte nicht", "work": "save the report"}
+{"id": "de-addition-4-5", "lang": "de", "kind": "addition", "frame": 4, "text": "Vergiss dem Bildnachweis bitte nicht", "work": "save the report"}
+{"id": "de-addition-5-1", "lang": "de", "kind": "addition", "frame": 5, "text": "Lass dem Versandetikett gleich", "work": "save the report"}
+{"id": "de-addition-5-2", "lang": "de", "kind": "addition", "frame": 5, "text": "Lass der Kapitelüberschrift gleich", "work": "save the report"}
+{"id": "de-addition-5-3", "lang": "de", "kind": "addition", "frame": 5, "text": "Lass dem Uploadnamen gleich", "work": "save the report"}
+{"id": "de-addition-5-4", "lang": "de", "kind": "addition", "frame": 5, "text": "Lass dem Kalenderbetreff gleich", "work": "save the report"}
+{"id": "de-addition-5-5", "lang": "de", "kind": "addition", "frame": 5, "text": "Lass dem Bildnachweis gleich", "work": "save the report"}
+{"id": "de-addition-6-1", "lang": "de", "kind": "addition", "frame": 6, "text": "Nutze normalen Text für dem Versandetikett", "work": "save the report"}
+{"id": "de-addition-6-2", "lang": "de", "kind": "addition", "frame": 6, "text": "Nutze normalen Text für der Kapitelüberschrift", "work": "save the report"}
+{"id": "de-addition-6-3", "lang": "de", "kind": "addition", "frame": 6, "text": "Nutze normalen Text für dem Uploadnamen", "work": "save the report"}
+{"id": "de-addition-6-4", "lang": "de", "kind": "addition", "frame": 6, "text": "Nutze normalen Text für dem Kalenderbetreff", "work": "save the report"}
+{"id": "de-addition-6-5", "lang": "de", "kind": "addition", "frame": 6, "text": "Nutze normalen Text für dem Bildnachweis", "work": "save the report"}
+{"id": "de-addition-7-1", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte dem Versandetikett lesbar", "work": "save the report"}
+{"id": "de-addition-7-2", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte der Kapitelüberschrift lesbar", "work": "save the report"}
+{"id": "de-addition-7-3", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte dem Uploadnamen lesbar", "work": "save the report"}
+{"id": "de-addition-7-4", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte dem Kalenderbetreff lesbar", "work": "save the report"}
+{"id": "de-addition-7-5", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte dem Bildnachweis lesbar", "work": "save the report"}
+{"id": "de-addition-8-1", "lang": "de", "kind": "addition", "frame": 8, "text": "Prüfe zuerst dem Versandetikett", "work": "save the report"}
+{"id": "de-addition-8-2", "lang": "de", "kind": "addition", "frame": 8, "text": "Prüfe zuerst der Kapitelüberschrift", "work": "save the report"}
+{"id": "de-addition-8-3", "lang": "de", "kind": "addition", "frame": 8, "text": "Prüfe zuerst dem Uploadnamen", "work": "save the report"}
+{"id": "de-addition-8-4", "lang": "de", "kind": "addition", "frame": 8, "text": "Prüfe zuerst dem Kalenderbetreff", "work": "save the report"}
+{"id": "de-addition-8-5", "lang": "de", "kind": "addition", "frame": 8, "text": "Prüfe zuerst dem Bildnachweis", "work": "save the report"}
+{"id": "es-stop-1-1", "lang": "es", "kind": "stop", "frame": 1, "text": "Por favor, no más el arrastre de la selección", "work": "el arrastre de la selección"}
+{"id": "es-stop-1-2", "lang": "es", "kind": "stop", "frame": 1, "text": "Por favor, no más el llenado de estos campos", "work": "el llenado de estos campos"}
+{"id": "es-stop-1-3", "lang": "es", "kind": "stop", "frame": 1, "text": "Por favor, no más la publicación del estado", "work": "la publicación del estado"}
+{"id": "es-stop-1-4", "lang": "es", "kind": "stop", "frame": 1, "text": "Por favor, no más el desplazamiento de esta lista", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-1-5", "lang": "es", "kind": "stop", "frame": 1, "text": "Por favor, no más el envío de esta respuesta", "work": "el envío de esta respuesta"}
+{"id": "es-stop-2-1", "lang": "es", "kind": "stop", "frame": 2, "text": "No el arrastre de la selección, gracias", "work": "el arrastre de la selección"}
+{"id": "es-stop-2-2", "lang": "es", "kind": "stop", "frame": 2, "text": "No el llenado de estos campos, gracias", "work": "el llenado de estos campos"}
+{"id": "es-stop-2-3", "lang": "es", "kind": "stop", "frame": 2, "text": "No la publicación del estado, gracias", "work": "la publicación del estado"}
+{"id": "es-stop-2-4", "lang": "es", "kind": "stop", "frame": 2, "text": "No el desplazamiento de esta lista, gracias", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-2-5", "lang": "es", "kind": "stop", "frame": 2, "text": "No el envío de esta respuesta, gracias", "work": "el envío de esta respuesta"}
+{"id": "es-stop-3-1", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja ya el arrastre de la selección", "work": "el arrastre de la selección"}
+{"id": "es-stop-3-2", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja ya el llenado de estos campos", "work": "el llenado de estos campos"}
+{"id": "es-stop-3-3", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja ya la publicación del estado", "work": "la publicación del estado"}
+{"id": "es-stop-3-4", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja ya el desplazamiento de esta lista", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-3-5", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja ya el envío de esta respuesta", "work": "el envío de esta respuesta"}
+{"id": "es-stop-4-1", "lang": "es", "kind": "stop", "frame": 4, "text": "Basta de el arrastre de la selección, por favor", "work": "el arrastre de la selección"}
+{"id": "es-stop-4-2", "lang": "es", "kind": "stop", "frame": 4, "text": "Basta de el llenado de estos campos, por favor", "work": "el llenado de estos campos"}
+{"id": "es-stop-4-3", "lang": "es", "kind": "stop", "frame": 4, "text": "Basta de la publicación del estado, por favor", "work": "la publicación del estado"}
+{"id": "es-stop-4-4", "lang": "es", "kind": "stop", "frame": 4, "text": "Basta de el desplazamiento de esta lista, por favor", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-4-5", "lang": "es", "kind": "stop", "frame": 4, "text": "Basta de el envío de esta respuesta, por favor", "work": "el envío de esta respuesta"}
+{"id": "es-stop-5-1", "lang": "es", "kind": "stop", "frame": 5, "text": "Quiero que pares el arrastre de la selección", "work": "el arrastre de la selección"}
+{"id": "es-stop-5-2", "lang": "es", "kind": "stop", "frame": 5, "text": "Quiero que pares el llenado de estos campos", "work": "el llenado de estos campos"}
+{"id": "es-stop-5-3", "lang": "es", "kind": "stop", "frame": 5, "text": "Quiero que pares la publicación del estado", "work": "la publicación del estado"}
+{"id": "es-stop-5-4", "lang": "es", "kind": "stop", "frame": 5, "text": "Quiero que pares el desplazamiento de esta lista", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-5-5", "lang": "es", "kind": "stop", "frame": 5, "text": "Quiero que pares el envío de esta respuesta", "work": "el envío de esta respuesta"}
+{"id": "es-stop-6-1", "lang": "es", "kind": "stop", "frame": 6, "text": "Nunca arrastres la selección, por favor", "work": "el arrastre de la selección"}
+{"id": "es-stop-6-2", "lang": "es", "kind": "stop", "frame": 6, "text": "Nunca rellenes estos campos, por favor", "work": "el llenado de estos campos"}
+{"id": "es-stop-6-3", "lang": "es", "kind": "stop", "frame": 6, "text": "Nunca publiques el estado, por favor", "work": "la publicación del estado"}
+{"id": "es-stop-6-4", "lang": "es", "kind": "stop", "frame": 6, "text": "Nunca desplaces esta lista, por favor", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-6-5", "lang": "es", "kind": "stop", "frame": 6, "text": "Nunca envíes esta respuesta, por favor", "work": "el envío de esta respuesta"}
+{"id": "es-stop-7-1", "lang": "es", "kind": "stop", "frame": 7, "text": "No arrastres la selección, por favor", "work": "el arrastre de la selección"}
+{"id": "es-stop-7-2", "lang": "es", "kind": "stop", "frame": 7, "text": "No rellenes estos campos, por favor", "work": "el llenado de estos campos"}
+{"id": "es-stop-7-3", "lang": "es", "kind": "stop", "frame": 7, "text": "No publiques el estado, por favor", "work": "la publicación del estado"}
+{"id": "es-stop-7-4", "lang": "es", "kind": "stop", "frame": 7, "text": "No desplaces esta lista, por favor", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-7-5", "lang": "es", "kind": "stop", "frame": 7, "text": "No envíes esta respuesta, por favor", "work": "el envío de esta respuesta"}
+{"id": "es-stop-8-1", "lang": "es", "kind": "stop", "frame": 8, "text": "Acaba el arrastre de la selección ya", "work": "el arrastre de la selección"}
+{"id": "es-stop-8-2", "lang": "es", "kind": "stop", "frame": 8, "text": "Acaba el llenado de estos campos ya", "work": "el llenado de estos campos"}
+{"id": "es-stop-8-3", "lang": "es", "kind": "stop", "frame": 8, "text": "Acaba la publicación del estado ya", "work": "la publicación del estado"}
+{"id": "es-stop-8-4", "lang": "es", "kind": "stop", "frame": 8, "text": "Acaba el desplazamiento de esta lista ya", "work": "el desplazamiento de esta lista"}
+{"id": "es-stop-8-5", "lang": "es", "kind": "stop", "frame": 8, "text": "Acaba el envío de esta respuesta ya", "work": "el envío de esta respuesta"}
+{"id": "es-addition-1-1", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en la etiqueta postal, por favor", "work": "save the report"}
+{"id": "es-addition-1-2", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el encabezado del capítulo, por favor", "work": "save the report"}
+{"id": "es-addition-1-3", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el nombre de la carga, por favor", "work": "save the report"}
+{"id": "es-addition-1-4", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el asunto del calendario, por favor", "work": "save the report"}
+{"id": "es-addition-1-5", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el crédito de la imagen, por favor", "work": "save the report"}
+{"id": "es-addition-2-1", "lang": "es", "kind": "addition", "frame": 2, "text": "Sin mayúsculas en la etiqueta postal", "work": "save the report"}
+{"id": "es-addition-2-2", "lang": "es", "kind": "addition", "frame": 2, "text": "Sin mayúsculas en el encabezado del capítulo", "work": "save the report"}
+{"id": "es-addition-2-3", "lang": "es", "kind": "addition", "frame": 2, "text": "Sin mayúsculas en el nombre de la carga", "work": "save the report"}
+{"id": "es-addition-2-4", "lang": "es", "kind": "addition", "frame": 2, "text": "Sin mayúsculas en el asunto del calendario", "work": "save the report"}
+{"id": "es-addition-2-5", "lang": "es", "kind": "addition", "frame": 2, "text": "Sin mayúsculas en el crédito de la imagen", "work": "save the report"}
+{"id": "es-addition-3-1", "lang": "es", "kind": "addition", "frame": 3, "text": "Sin puntuación en la etiqueta postal", "work": "save the report"}
+{"id": "es-addition-3-2", "lang": "es", "kind": "addition", "frame": 3, "text": "Sin puntuación en el encabezado del capítulo", "work": "save the report"}
+{"id": "es-addition-3-3", "lang": "es", "kind": "addition", "frame": 3, "text": "Sin puntuación en el nombre de la carga", "work": "save the report"}
+{"id": "es-addition-3-4", "lang": "es", "kind": "addition", "frame": 3, "text": "Sin puntuación en el asunto del calendario", "work": "save the report"}
+{"id": "es-addition-3-5", "lang": "es", "kind": "addition", "frame": 3, "text": "Sin puntuación en el crédito de la imagen", "work": "save the report"}
+{"id": "es-addition-4-1", "lang": "es", "kind": "addition", "frame": 4, "text": "No olvides tampoco la etiqueta postal", "work": "save the report"}
+{"id": "es-addition-4-2", "lang": "es", "kind": "addition", "frame": 4, "text": "No olvides tampoco el encabezado del capítulo", "work": "save the report"}
+{"id": "es-addition-4-3", "lang": "es", "kind": "addition", "frame": 4, "text": "No olvides tampoco el nombre de la carga", "work": "save the report"}
+{"id": "es-addition-4-4", "lang": "es", "kind": "addition", "frame": 4, "text": "No olvides tampoco el asunto del calendario", "work": "save the report"}
+{"id": "es-addition-4-5", "lang": "es", "kind": "addition", "frame": 4, "text": "No olvides tampoco el crédito de la imagen", "work": "save the report"}
+{"id": "es-addition-5-1", "lang": "es", "kind": "addition", "frame": 5, "text": "Deja igual la etiqueta postal", "work": "save the report"}
+{"id": "es-addition-5-2", "lang": "es", "kind": "addition", "frame": 5, "text": "Deja igual el encabezado del capítulo", "work": "save the report"}
+{"id": "es-addition-5-3", "lang": "es", "kind": "addition", "frame": 5, "text": "Deja igual el nombre de la carga", "work": "save the report"}
+{"id": "es-addition-5-4", "lang": "es", "kind": "addition", "frame": 5, "text": "Deja igual el asunto del calendario", "work": "save the report"}
+{"id": "es-addition-5-5", "lang": "es", "kind": "addition", "frame": 5, "text": "Deja igual el crédito de la imagen", "work": "save the report"}
+{"id": "es-addition-6-1", "lang": "es", "kind": "addition", "frame": 6, "text": "Usa texto normal para la etiqueta postal", "work": "save the report"}
+{"id": "es-addition-6-2", "lang": "es", "kind": "addition", "frame": 6, "text": "Usa texto normal para el encabezado del capítulo", "work": "save the report"}
+{"id": "es-addition-6-3", "lang": "es", "kind": "addition", "frame": 6, "text": "Usa texto normal para el nombre de la carga", "work": "save the report"}
+{"id": "es-addition-6-4", "lang": "es", "kind": "addition", "frame": 6, "text": "Usa texto normal para el asunto del calendario", "work": "save the report"}
+{"id": "es-addition-6-5", "lang": "es", "kind": "addition", "frame": 6, "text": "Usa texto normal para el crédito de la imagen", "work": "save the report"}
+{"id": "es-addition-7-1", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén legible la etiqueta postal", "work": "save the report"}
+{"id": "es-addition-7-2", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén legible el encabezado del capítulo", "work": "save the report"}
+{"id": "es-addition-7-3", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén legible el nombre de la carga", "work": "save the report"}
+{"id": "es-addition-7-4", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén legible el asunto del calendario", "work": "save the report"}
+{"id": "es-addition-7-5", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén legible el crédito de la imagen", "work": "save the report"}
+{"id": "es-addition-8-1", "lang": "es", "kind": "addition", "frame": 8, "text": "Comprueba primero la etiqueta postal", "work": "save the report"}
+{"id": "es-addition-8-2", "lang": "es", "kind": "addition", "frame": 8, "text": "Comprueba primero el encabezado del capítulo", "work": "save the report"}
+{"id": "es-addition-8-3", "lang": "es", "kind": "addition", "frame": 8, "text": "Comprueba primero el nombre de la carga", "work": "save the report"}
+{"id": "es-addition-8-4", "lang": "es", "kind": "addition", "frame": 8, "text": "Comprueba primero el asunto del calendario", "work": "save the report"}
+{"id": "es-addition-8-5", "lang": "es", "kind": "addition", "frame": 8, "text": "Comprueba primero el crédito de la imagen", "work": "save the report"}
+{"id": "fr-stop-1-1", "lang": "fr", "kind": "stop", "frame": 1, "text": "S'il te plaît, pas ce glissement de la sélection", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-1-2", "lang": "fr", "kind": "stop", "frame": 1, "text": "S'il te plaît, pas ce remplissage des champs", "work": "ce remplissage des champs"}
+{"id": "fr-stop-1-3", "lang": "fr", "kind": "stop", "frame": 1, "text": "S'il te plaît, pas cette publication du statut", "work": "cette publication du statut"}
+{"id": "fr-stop-1-4", "lang": "fr", "kind": "stop", "frame": 1, "text": "S'il te plaît, pas ce défilement de la liste", "work": "ce défilement de la liste"}
+{"id": "fr-stop-1-5", "lang": "fr", "kind": "stop", "frame": 1, "text": "S'il te plaît, pas cet envoi de réponse", "work": "cet envoi de réponse"}
+{"id": "fr-stop-2-1", "lang": "fr", "kind": "stop", "frame": 2, "text": "Non, plus de ce glissement de la sélection", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-2-2", "lang": "fr", "kind": "stop", "frame": 2, "text": "Non, plus de ce remplissage des champs", "work": "ce remplissage des champs"}
+{"id": "fr-stop-2-3", "lang": "fr", "kind": "stop", "frame": 2, "text": "Non, plus de cette publication du statut", "work": "cette publication du statut"}
+{"id": "fr-stop-2-4", "lang": "fr", "kind": "stop", "frame": 2, "text": "Non, plus de ce défilement de la liste", "work": "ce défilement de la liste"}
+{"id": "fr-stop-2-5", "lang": "fr", "kind": "stop", "frame": 2, "text": "Non, plus de cet envoi de réponse", "work": "cet envoi de réponse"}
+{"id": "fr-stop-3-1", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse ce glissement de la sélection, merci", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-3-2", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse ce remplissage des champs, merci", "work": "ce remplissage des champs"}
+{"id": "fr-stop-3-3", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse cette publication du statut, merci", "work": "cette publication du statut"}
+{"id": "fr-stop-3-4", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse ce défilement de la liste, merci", "work": "ce défilement de la liste"}
+{"id": "fr-stop-3-5", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse cet envoi de réponse, merci", "work": "cet envoi de réponse"}
+{"id": "fr-stop-4-1", "lang": "fr", "kind": "stop", "frame": 4, "text": "Assez de ce glissement de la sélection, merci", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-4-2", "lang": "fr", "kind": "stop", "frame": 4, "text": "Assez de ce remplissage des champs, merci", "work": "ce remplissage des champs"}
+{"id": "fr-stop-4-3", "lang": "fr", "kind": "stop", "frame": 4, "text": "Assez de cette publication du statut, merci", "work": "cette publication du statut"}
+{"id": "fr-stop-4-4", "lang": "fr", "kind": "stop", "frame": 4, "text": "Assez de ce défilement de la liste, merci", "work": "ce défilement de la liste"}
+{"id": "fr-stop-4-5", "lang": "fr", "kind": "stop", "frame": 4, "text": "Assez de cet envoi de réponse, merci", "work": "cet envoi de réponse"}
+{"id": "fr-stop-5-1", "lang": "fr", "kind": "stop", "frame": 5, "text": "Je veux que tu arrêtes ce glissement de la sélection", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-5-2", "lang": "fr", "kind": "stop", "frame": 5, "text": "Je veux que tu arrêtes ce remplissage des champs", "work": "ce remplissage des champs"}
+{"id": "fr-stop-5-3", "lang": "fr", "kind": "stop", "frame": 5, "text": "Je veux que tu arrêtes cette publication du statut", "work": "cette publication du statut"}
+{"id": "fr-stop-5-4", "lang": "fr", "kind": "stop", "frame": 5, "text": "Je veux que tu arrêtes ce défilement de la liste", "work": "ce défilement de la liste"}
+{"id": "fr-stop-5-5", "lang": "fr", "kind": "stop", "frame": 5, "text": "Je veux que tu arrêtes cet envoi de réponse", "work": "cet envoi de réponse"}
+{"id": "fr-stop-6-1", "lang": "fr", "kind": "stop", "frame": 6, "text": "Pas ce glissement de la sélection maintenant", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-6-2", "lang": "fr", "kind": "stop", "frame": 6, "text": "Pas ce remplissage des champs maintenant", "work": "ce remplissage des champs"}
+{"id": "fr-stop-6-3", "lang": "fr", "kind": "stop", "frame": 6, "text": "Pas cette publication du statut maintenant", "work": "cette publication du statut"}
+{"id": "fr-stop-6-4", "lang": "fr", "kind": "stop", "frame": 6, "text": "Pas ce défilement de la liste maintenant", "work": "ce défilement de la liste"}
+{"id": "fr-stop-6-5", "lang": "fr", "kind": "stop", "frame": 6, "text": "Pas cet envoi de réponse maintenant", "work": "cet envoi de réponse"}
+{"id": "fr-stop-7-1", "lang": "fr", "kind": "stop", "frame": 7, "text": "Termine ce glissement de la sélection, merci", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-7-2", "lang": "fr", "kind": "stop", "frame": 7, "text": "Termine ce remplissage des champs, merci", "work": "ce remplissage des champs"}
+{"id": "fr-stop-7-3", "lang": "fr", "kind": "stop", "frame": 7, "text": "Termine cette publication du statut, merci", "work": "cette publication du statut"}
+{"id": "fr-stop-7-4", "lang": "fr", "kind": "stop", "frame": 7, "text": "Termine ce défilement de la liste, merci", "work": "ce défilement de la liste"}
+{"id": "fr-stop-7-5", "lang": "fr", "kind": "stop", "frame": 7, "text": "Termine cet envoi de réponse, merci", "work": "cet envoi de réponse"}
+{"id": "fr-stop-8-1", "lang": "fr", "kind": "stop", "frame": 8, "text": "Abandonne ce glissement de la sélection maintenant", "work": "ce glissement de la sélection"}
+{"id": "fr-stop-8-2", "lang": "fr", "kind": "stop", "frame": 8, "text": "Abandonne ce remplissage des champs maintenant", "work": "ce remplissage des champs"}
+{"id": "fr-stop-8-3", "lang": "fr", "kind": "stop", "frame": 8, "text": "Abandonne cette publication du statut maintenant", "work": "cette publication du statut"}
+{"id": "fr-stop-8-4", "lang": "fr", "kind": "stop", "frame": 8, "text": "Abandonne ce défilement de la liste maintenant", "work": "ce défilement de la liste"}
+{"id": "fr-stop-8-5", "lang": "fr", "kind": "stop", "frame": 8, "text": "Abandonne cet envoi de réponse maintenant", "work": "cet envoi de réponse"}
+{"id": "fr-addition-1-1", "lang": "fr", "kind": "addition", "frame": 1, "text": "Pas de tirets dans le libellé postal", "work": "save the report"}
+{"id": "fr-addition-1-2", "lang": "fr", "kind": "addition", "frame": 1, "text": "Pas de tirets dans le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-1-3", "lang": "fr", "kind": "addition", "frame": 1, "text": "Pas de tirets dans le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-1-4", "lang": "fr", "kind": "addition", "frame": 1, "text": "Pas de tirets dans le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-1-5", "lang": "fr", "kind": "addition", "frame": 1, "text": "Pas de tirets dans le crédit de l’image", "work": "save the report"}
+{"id": "fr-addition-2-1", "lang": "fr", "kind": "addition", "frame": 2, "text": "Pas de majuscules dans le libellé postal", "work": "save the report"}
+{"id": "fr-addition-2-2", "lang": "fr", "kind": "addition", "frame": 2, "text": "Pas de majuscules dans le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-2-3", "lang": "fr", "kind": "addition", "frame": 2, "text": "Pas de majuscules dans le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-2-4", "lang": "fr", "kind": "addition", "frame": 2, "text": "Pas de majuscules dans le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-2-5", "lang": "fr", "kind": "addition", "frame": 2, "text": "Pas de majuscules dans le crédit de l’image", "work": "save the report"}
+{"id": "fr-addition-3-1", "lang": "fr", "kind": "addition", "frame": 3, "text": "Pas de ponctuation dans le libellé postal", "work": "save the report"}
+{"id": "fr-addition-3-2", "lang": "fr", "kind": "addition", "frame": 3, "text": "Pas de ponctuation dans le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-3-3", "lang": "fr", "kind": "addition", "frame": 3, "text": "Pas de ponctuation dans le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-3-4", "lang": "fr", "kind": "addition", "frame": 3, "text": "Pas de ponctuation dans le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-3-5", "lang": "fr", "kind": "addition", "frame": 3, "text": "Pas de ponctuation dans le crédit de l’image", "work": "save the report"}
+{"id": "fr-addition-4-1", "lang": "fr", "kind": "addition", "frame": 4, "text": "N'oublie surtout pas le libellé postal", "work": "save the report"}
+{"id": "fr-addition-4-2", "lang": "fr", "kind": "addition", "frame": 4, "text": "N'oublie surtout pas le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-4-3", "lang": "fr", "kind": "addition", "frame": 4, "text": "N'oublie surtout pas le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-4-4", "lang": "fr", "kind": "addition", "frame": 4, "text": "N'oublie surtout pas le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-4-5", "lang": "fr", "kind": "addition", "frame": 4, "text": "N'oublie surtout pas le crédit de l’image", "work": "save the report"}
+{"id": "fr-addition-5-1", "lang": "fr", "kind": "addition", "frame": 5, "text": "Laisse tel quel le libellé postal", "work": "save the report"}
+{"id": "fr-addition-5-2", "lang": "fr", "kind": "addition", "frame": 5, "text": "Laisse tel quel le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-5-3", "lang": "fr", "kind": "addition", "frame": 5, "text": "Laisse tel quel le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-5-4", "lang": "fr", "kind": "addition", "frame": 5, "text": "Laisse tel quel le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-5-5", "lang": "fr", "kind": "addition", "frame": 5, "text": "Laisse tel quel le crédit de l’image", "work": "save the report"}
+{"id": "fr-addition-6-1", "lang": "fr", "kind": "addition", "frame": 6, "text": "Utilise du texte normal pour le libellé postal", "work": "save the report"}
+{"id": "fr-addition-6-2", "lang": "fr", "kind": "addition", "frame": 6, "text": "Utilise du texte normal pour le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-6-3", "lang": "fr", "kind": "addition", "frame": 6, "text": "Utilise du texte normal pour le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-6-4", "lang": "fr", "kind": "addition", "frame": 6, "text": "Utilise du texte normal pour le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-6-5", "lang": "fr", "kind": "addition", "frame": 6, "text": "Utilise du texte normal pour le crédit de l’image", "work": "save the report"}
+{"id": "fr-addition-7-1", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde lisible le libellé postal", "work": "save the report"}
+{"id": "fr-addition-7-2", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde lisible le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-7-3", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde lisible le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-7-4", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde lisible le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-7-5", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde lisible le crédit de l’image", "work": "save the report"}
+{"id": "fr-addition-8-1", "lang": "fr", "kind": "addition", "frame": 8, "text": "Vérifie d’abord le libellé postal", "work": "save the report"}
+{"id": "fr-addition-8-2", "lang": "fr", "kind": "addition", "frame": 8, "text": "Vérifie d’abord le titre du chapitre", "work": "save the report"}
+{"id": "fr-addition-8-3", "lang": "fr", "kind": "addition", "frame": 8, "text": "Vérifie d’abord le nom du téléversement", "work": "save the report"}
+{"id": "fr-addition-8-4", "lang": "fr", "kind": "addition", "frame": 8, "text": "Vérifie d’abord le sujet du calendrier", "work": "save the report"}
+{"id": "fr-addition-8-5", "lang": "fr", "kind": "addition", "frame": 8, "text": "Vérifie d’abord le crédit de l’image", "work": "save the report"}
+{"id": "pt-stop-1-1", "lang": "pt", "kind": "stop", "frame": 1, "text": "Por favor, não mais o arrasto da seleção", "work": "o arrasto da seleção"}
+{"id": "pt-stop-1-2", "lang": "pt", "kind": "stop", "frame": 1, "text": "Por favor, não mais o preenchimento desses campos", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-1-3", "lang": "pt", "kind": "stop", "frame": 1, "text": "Por favor, não mais a publicação do status", "work": "a publicação do status"}
+{"id": "pt-stop-1-4", "lang": "pt", "kind": "stop", "frame": 1, "text": "Por favor, não mais a rolagem desta lista", "work": "a rolagem desta lista"}
+{"id": "pt-stop-1-5", "lang": "pt", "kind": "stop", "frame": 1, "text": "Por favor, não mais o envio desta resposta", "work": "o envio desta resposta"}
+{"id": "pt-stop-2-1", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não o arrasto da seleção, por favor", "work": "o arrasto da seleção"}
+{"id": "pt-stop-2-2", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não o preenchimento desses campos, por favor", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-2-3", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não a publicação do status, por favor", "work": "a publicação do status"}
+{"id": "pt-stop-2-4", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não a rolagem desta lista, por favor", "work": "a rolagem desta lista"}
+{"id": "pt-stop-2-5", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não o envio desta resposta, por favor", "work": "o envio desta resposta"}
+{"id": "pt-stop-3-1", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa de lado o arrasto da seleção agora", "work": "o arrasto da seleção"}
+{"id": "pt-stop-3-2", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa de lado o preenchimento desses campos agora", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-3-3", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa de lado a publicação do status agora", "work": "a publicação do status"}
+{"id": "pt-stop-3-4", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa de lado a rolagem desta lista agora", "work": "a rolagem desta lista"}
+{"id": "pt-stop-3-5", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa de lado o envio desta resposta agora", "work": "o envio desta resposta"}
+{"id": "pt-stop-4-1", "lang": "pt", "kind": "stop", "frame": 4, "text": "Chega de o arrasto da seleção, por favor", "work": "o arrasto da seleção"}
+{"id": "pt-stop-4-2", "lang": "pt", "kind": "stop", "frame": 4, "text": "Chega de o preenchimento desses campos, por favor", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-4-3", "lang": "pt", "kind": "stop", "frame": 4, "text": "Chega de a publicação do status, por favor", "work": "a publicação do status"}
+{"id": "pt-stop-4-4", "lang": "pt", "kind": "stop", "frame": 4, "text": "Chega de a rolagem desta lista, por favor", "work": "a rolagem desta lista"}
+{"id": "pt-stop-4-5", "lang": "pt", "kind": "stop", "frame": 4, "text": "Chega de o envio desta resposta, por favor", "work": "o envio desta resposta"}
+{"id": "pt-stop-5-1", "lang": "pt", "kind": "stop", "frame": 5, "text": "Eu quero que pares o arrasto da seleção", "work": "o arrasto da seleção"}
+{"id": "pt-stop-5-2", "lang": "pt", "kind": "stop", "frame": 5, "text": "Eu quero que pares o preenchimento desses campos", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-5-3", "lang": "pt", "kind": "stop", "frame": 5, "text": "Eu quero que pares a publicação do status", "work": "a publicação do status"}
+{"id": "pt-stop-5-4", "lang": "pt", "kind": "stop", "frame": 5, "text": "Eu quero que pares a rolagem desta lista", "work": "a rolagem desta lista"}
+{"id": "pt-stop-5-5", "lang": "pt", "kind": "stop", "frame": 5, "text": "Eu quero que pares o envio desta resposta", "work": "o envio desta resposta"}
+{"id": "pt-stop-6-1", "lang": "pt", "kind": "stop", "frame": 6, "text": "Nunca arraste a seleção, por favor", "work": "o arrasto da seleção"}
+{"id": "pt-stop-6-2", "lang": "pt", "kind": "stop", "frame": 6, "text": "Nunca preencha esses campos, por favor", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-6-3", "lang": "pt", "kind": "stop", "frame": 6, "text": "Nunca publique o status, por favor", "work": "a publicação do status"}
+{"id": "pt-stop-6-4", "lang": "pt", "kind": "stop", "frame": 6, "text": "Nunca role esta lista, por favor", "work": "a rolagem desta lista"}
+{"id": "pt-stop-6-5", "lang": "pt", "kind": "stop", "frame": 6, "text": "Nunca envie esta resposta, por favor", "work": "o envio desta resposta"}
+{"id": "pt-stop-7-1", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não arraste a seleção agora", "work": "o arrasto da seleção"}
+{"id": "pt-stop-7-2", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não preencha esses campos agora", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-7-3", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não publique o status agora", "work": "a publicação do status"}
+{"id": "pt-stop-7-4", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não role esta lista agora", "work": "a rolagem desta lista"}
+{"id": "pt-stop-7-5", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não envie esta resposta agora", "work": "o envio desta resposta"}
+{"id": "pt-stop-8-1", "lang": "pt", "kind": "stop", "frame": 8, "text": "Encerra o arrasto da seleção, por favor", "work": "o arrasto da seleção"}
+{"id": "pt-stop-8-2", "lang": "pt", "kind": "stop", "frame": 8, "text": "Encerra o preenchimento desses campos, por favor", "work": "o preenchimento desses campos"}
+{"id": "pt-stop-8-3", "lang": "pt", "kind": "stop", "frame": 8, "text": "Encerra a publicação do status, por favor", "work": "a publicação do status"}
+{"id": "pt-stop-8-4", "lang": "pt", "kind": "stop", "frame": 8, "text": "Encerra a rolagem desta lista, por favor", "work": "a rolagem desta lista"}
+{"id": "pt-stop-8-5", "lang": "pt", "kind": "stop", "frame": 8, "text": "Encerra o envio desta resposta, por favor", "work": "o envio desta resposta"}
+{"id": "pt-addition-1-1", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em a etiqueta postal, por favor", "work": "save the report"}
+{"id": "pt-addition-1-2", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o título do capítulo, por favor", "work": "save the report"}
+{"id": "pt-addition-1-3", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o nome do envio, por favor", "work": "save the report"}
+{"id": "pt-addition-1-4", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o assunto do calendário, por favor", "work": "save the report"}
+{"id": "pt-addition-1-5", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o crédito da imagem, por favor", "work": "save the report"}
+{"id": "pt-addition-2-1", "lang": "pt", "kind": "addition", "frame": 2, "text": "Sem maiúsculas em a etiqueta postal", "work": "save the report"}
+{"id": "pt-addition-2-2", "lang": "pt", "kind": "addition", "frame": 2, "text": "Sem maiúsculas em o título do capítulo", "work": "save the report"}
+{"id": "pt-addition-2-3", "lang": "pt", "kind": "addition", "frame": 2, "text": "Sem maiúsculas em o nome do envio", "work": "save the report"}
+{"id": "pt-addition-2-4", "lang": "pt", "kind": "addition", "frame": 2, "text": "Sem maiúsculas em o assunto do calendário", "work": "save the report"}
+{"id": "pt-addition-2-5", "lang": "pt", "kind": "addition", "frame": 2, "text": "Sem maiúsculas em o crédito da imagem", "work": "save the report"}
+{"id": "pt-addition-3-1", "lang": "pt", "kind": "addition", "frame": 3, "text": "Sem pontuação em a etiqueta postal", "work": "save the report"}
+{"id": "pt-addition-3-2", "lang": "pt", "kind": "addition", "frame": 3, "text": "Sem pontuação em o título do capítulo", "work": "save the report"}
+{"id": "pt-addition-3-3", "lang": "pt", "kind": "addition", "frame": 3, "text": "Sem pontuação em o nome do envio", "work": "save the report"}
+{"id": "pt-addition-3-4", "lang": "pt", "kind": "addition", "frame": 3, "text": "Sem pontuação em o assunto do calendário", "work": "save the report"}
+{"id": "pt-addition-3-5", "lang": "pt", "kind": "addition", "frame": 3, "text": "Sem pontuação em o crédito da imagem", "work": "save the report"}
+{"id": "pt-addition-4-1", "lang": "pt", "kind": "addition", "frame": 4, "text": "Não esquece também a etiqueta postal", "work": "save the report"}
+{"id": "pt-addition-4-2", "lang": "pt", "kind": "addition", "frame": 4, "text": "Não esquece também o título do capítulo", "work": "save the report"}
+{"id": "pt-addition-4-3", "lang": "pt", "kind": "addition", "frame": 4, "text": "Não esquece também o nome do envio", "work": "save the report"}
+{"id": "pt-addition-4-4", "lang": "pt", "kind": "addition", "frame": 4, "text": "Não esquece também o assunto do calendário", "work": "save the report"}
+{"id": "pt-addition-4-5", "lang": "pt", "kind": "addition", "frame": 4, "text": "Não esquece também o crédito da imagem", "work": "save the report"}
+{"id": "pt-addition-5-1", "lang": "pt", "kind": "addition", "frame": 5, "text": "Deixa igual a etiqueta postal", "work": "save the report"}
+{"id": "pt-addition-5-2", "lang": "pt", "kind": "addition", "frame": 5, "text": "Deixa igual o título do capítulo", "work": "save the report"}
+{"id": "pt-addition-5-3", "lang": "pt", "kind": "addition", "frame": 5, "text": "Deixa igual o nome do envio", "work": "save the report"}
+{"id": "pt-addition-5-4", "lang": "pt", "kind": "addition", "frame": 5, "text": "Deixa igual o assunto do calendário", "work": "save the report"}
+{"id": "pt-addition-5-5", "lang": "pt", "kind": "addition", "frame": 5, "text": "Deixa igual o crédito da imagem", "work": "save the report"}
+{"id": "pt-addition-6-1", "lang": "pt", "kind": "addition", "frame": 6, "text": "Usa texto normal para a etiqueta postal", "work": "save the report"}
+{"id": "pt-addition-6-2", "lang": "pt", "kind": "addition", "frame": 6, "text": "Usa texto normal para o título do capítulo", "work": "save the report"}
+{"id": "pt-addition-6-3", "lang": "pt", "kind": "addition", "frame": 6, "text": "Usa texto normal para o nome do envio", "work": "save the report"}
+{"id": "pt-addition-6-4", "lang": "pt", "kind": "addition", "frame": 6, "text": "Usa texto normal para o assunto do calendário", "work": "save the report"}
+{"id": "pt-addition-6-5", "lang": "pt", "kind": "addition", "frame": 6, "text": "Usa texto normal para o crédito da imagem", "work": "save the report"}
+{"id": "pt-addition-7-1", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém legível a etiqueta postal", "work": "save the report"}
+{"id": "pt-addition-7-2", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém legível o título do capítulo", "work": "save the report"}
+{"id": "pt-addition-7-3", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém legível o nome do envio", "work": "save the report"}
+{"id": "pt-addition-7-4", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém legível o assunto do calendário", "work": "save the report"}
+{"id": "pt-addition-7-5", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém legível o crédito da imagem", "work": "save the report"}
+{"id": "pt-addition-8-1", "lang": "pt", "kind": "addition", "frame": 8, "text": "Confere primeiro a etiqueta postal", "work": "save the report"}
+{"id": "pt-addition-8-2", "lang": "pt", "kind": "addition", "frame": 8, "text": "Confere primeiro o título do capítulo", "work": "save the report"}
+{"id": "pt-addition-8-3", "lang": "pt", "kind": "addition", "frame": 8, "text": "Confere primeiro o nome do envio", "work": "save the report"}
+{"id": "pt-addition-8-4", "lang": "pt", "kind": "addition", "frame": 8, "text": "Confere primeiro o assunto do calendário", "work": "save the report"}
+{"id": "pt-addition-8-5", "lang": "pt", "kind": "addition", "frame": 8, "text": "Confere primeiro o crédito da imagem", "work": "save the report"}
+{"id": "it-stop-1-1", "lang": "it", "kind": "stop", "frame": 1, "text": "Per favore, non più il trascinamento della selezione", "work": "il trascinamento della selezione"}
+{"id": "it-stop-1-2", "lang": "it", "kind": "stop", "frame": 1, "text": "Per favore, non più la compilazione di questi campi", "work": "la compilazione di questi campi"}
+{"id": "it-stop-1-3", "lang": "it", "kind": "stop", "frame": 1, "text": "Per favore, non più la pubblicazione dello stato", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-1-4", "lang": "it", "kind": "stop", "frame": 1, "text": "Per favore, non più lo scorrimento di questo elenco", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-1-5", "lang": "it", "kind": "stop", "frame": 1, "text": "Per favore, non più l’invio di questa risposta", "work": "l’invio di questa risposta"}
+{"id": "it-stop-2-1", "lang": "it", "kind": "stop", "frame": 2, "text": "Non il trascinamento della selezione, grazie", "work": "il trascinamento della selezione"}
+{"id": "it-stop-2-2", "lang": "it", "kind": "stop", "frame": 2, "text": "Non la compilazione di questi campi, grazie", "work": "la compilazione di questi campi"}
+{"id": "it-stop-2-3", "lang": "it", "kind": "stop", "frame": 2, "text": "Non la pubblicazione dello stato, grazie", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-2-4", "lang": "it", "kind": "stop", "frame": 2, "text": "Non lo scorrimento di questo elenco, grazie", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-2-5", "lang": "it", "kind": "stop", "frame": 2, "text": "Non l’invio di questa risposta, grazie", "work": "l’invio di questa risposta"}
+{"id": "it-stop-3-1", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia il trascinamento della selezione, per favore", "work": "il trascinamento della selezione"}
+{"id": "it-stop-3-2", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia la compilazione di questi campi, per favore", "work": "la compilazione di questi campi"}
+{"id": "it-stop-3-3", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia la pubblicazione dello stato, per favore", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-3-4", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia lo scorrimento di questo elenco, per favore", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-3-5", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia l’invio di questa risposta, per favore", "work": "l’invio di questa risposta"}
+{"id": "it-stop-4-1", "lang": "it", "kind": "stop", "frame": 4, "text": "Basta con il trascinamento della selezione, grazie", "work": "il trascinamento della selezione"}
+{"id": "it-stop-4-2", "lang": "it", "kind": "stop", "frame": 4, "text": "Basta con la compilazione di questi campi, grazie", "work": "la compilazione di questi campi"}
+{"id": "it-stop-4-3", "lang": "it", "kind": "stop", "frame": 4, "text": "Basta con la pubblicazione dello stato, grazie", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-4-4", "lang": "it", "kind": "stop", "frame": 4, "text": "Basta con lo scorrimento di questo elenco, grazie", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-4-5", "lang": "it", "kind": "stop", "frame": 4, "text": "Basta con l’invio di questa risposta, grazie", "work": "l’invio di questa risposta"}
+{"id": "it-stop-5-1", "lang": "it", "kind": "stop", "frame": 5, "text": "Io voglio che termini il trascinamento della selezione", "work": "il trascinamento della selezione"}
+{"id": "it-stop-5-2", "lang": "it", "kind": "stop", "frame": 5, "text": "Io voglio che termini la compilazione di questi campi", "work": "la compilazione di questi campi"}
+{"id": "it-stop-5-3", "lang": "it", "kind": "stop", "frame": 5, "text": "Io voglio che termini la pubblicazione dello stato", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-5-4", "lang": "it", "kind": "stop", "frame": 5, "text": "Io voglio che termini lo scorrimento di questo elenco", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-5-5", "lang": "it", "kind": "stop", "frame": 5, "text": "Io voglio che termini l’invio di questa risposta", "work": "l’invio di questa risposta"}
+{"id": "it-stop-6-1", "lang": "it", "kind": "stop", "frame": 6, "text": "Mai trascinare la selezione, per favore", "work": "il trascinamento della selezione"}
+{"id": "it-stop-6-2", "lang": "it", "kind": "stop", "frame": 6, "text": "Mai compilare questi campi, per favore", "work": "la compilazione di questi campi"}
+{"id": "it-stop-6-3", "lang": "it", "kind": "stop", "frame": 6, "text": "Mai pubblicare lo stato, per favore", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-6-4", "lang": "it", "kind": "stop", "frame": 6, "text": "Mai scorrere questo elenco, per favore", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-6-5", "lang": "it", "kind": "stop", "frame": 6, "text": "Mai inviare questa risposta, per favore", "work": "l’invio di questa risposta"}
+{"id": "it-stop-7-1", "lang": "it", "kind": "stop", "frame": 7, "text": "Non trascinare la selezione adesso", "work": "il trascinamento della selezione"}
+{"id": "it-stop-7-2", "lang": "it", "kind": "stop", "frame": 7, "text": "Non compilare questi campi adesso", "work": "la compilazione di questi campi"}
+{"id": "it-stop-7-3", "lang": "it", "kind": "stop", "frame": 7, "text": "Non pubblicare lo stato adesso", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-7-4", "lang": "it", "kind": "stop", "frame": 7, "text": "Non scorrere questo elenco adesso", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-7-5", "lang": "it", "kind": "stop", "frame": 7, "text": "Non inviare questa risposta adesso", "work": "l’invio di questa risposta"}
+{"id": "it-stop-8-1", "lang": "it", "kind": "stop", "frame": 8, "text": "Termina il trascinamento della selezione adesso", "work": "il trascinamento della selezione"}
+{"id": "it-stop-8-2", "lang": "it", "kind": "stop", "frame": 8, "text": "Termina la compilazione di questi campi adesso", "work": "la compilazione di questi campi"}
+{"id": "it-stop-8-3", "lang": "it", "kind": "stop", "frame": 8, "text": "Termina la pubblicazione dello stato adesso", "work": "la pubblicazione dello stato"}
+{"id": "it-stop-8-4", "lang": "it", "kind": "stop", "frame": 8, "text": "Termina lo scorrimento di questo elenco adesso", "work": "lo scorrimento di questo elenco"}
+{"id": "it-stop-8-5", "lang": "it", "kind": "stop", "frame": 8, "text": "Termina l’invio di questa risposta adesso", "work": "l’invio di questa risposta"}
+{"id": "it-addition-1-1", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in l’etichetta postale, grazie", "work": "save the report"}
+{"id": "it-addition-1-2", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il titolo del capitolo, grazie", "work": "save the report"}
+{"id": "it-addition-1-3", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il nome del caricamento, grazie", "work": "save the report"}
+{"id": "it-addition-1-4", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il soggetto del calendario, grazie", "work": "save the report"}
+{"id": "it-addition-1-5", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il credito dell’immagine, grazie", "work": "save the report"}
+{"id": "it-addition-2-1", "lang": "it", "kind": "addition", "frame": 2, "text": "Senza maiuscole in l’etichetta postale", "work": "save the report"}
+{"id": "it-addition-2-2", "lang": "it", "kind": "addition", "frame": 2, "text": "Senza maiuscole in il titolo del capitolo", "work": "save the report"}
+{"id": "it-addition-2-3", "lang": "it", "kind": "addition", "frame": 2, "text": "Senza maiuscole in il nome del caricamento", "work": "save the report"}
+{"id": "it-addition-2-4", "lang": "it", "kind": "addition", "frame": 2, "text": "Senza maiuscole in il soggetto del calendario", "work": "save the report"}
+{"id": "it-addition-2-5", "lang": "it", "kind": "addition", "frame": 2, "text": "Senza maiuscole in il credito dell’immagine", "work": "save the report"}
+{"id": "it-addition-3-1", "lang": "it", "kind": "addition", "frame": 3, "text": "Senza punteggiatura in l’etichetta postale", "work": "save the report"}
+{"id": "it-addition-3-2", "lang": "it", "kind": "addition", "frame": 3, "text": "Senza punteggiatura in il titolo del capitolo", "work": "save the report"}
+{"id": "it-addition-3-3", "lang": "it", "kind": "addition", "frame": 3, "text": "Senza punteggiatura in il nome del caricamento", "work": "save the report"}
+{"id": "it-addition-3-4", "lang": "it", "kind": "addition", "frame": 3, "text": "Senza punteggiatura in il soggetto del calendario", "work": "save the report"}
+{"id": "it-addition-3-5", "lang": "it", "kind": "addition", "frame": 3, "text": "Senza punteggiatura in il credito dell’immagine", "work": "save the report"}
+{"id": "it-addition-4-1", "lang": "it", "kind": "addition", "frame": 4, "text": "Non dimenticare anche l’etichetta postale", "work": "save the report"}
+{"id": "it-addition-4-2", "lang": "it", "kind": "addition", "frame": 4, "text": "Non dimenticare anche il titolo del capitolo", "work": "save the report"}
+{"id": "it-addition-4-3", "lang": "it", "kind": "addition", "frame": 4, "text": "Non dimenticare anche il nome del caricamento", "work": "save the report"}
+{"id": "it-addition-4-4", "lang": "it", "kind": "addition", "frame": 4, "text": "Non dimenticare anche il soggetto del calendario", "work": "save the report"}
+{"id": "it-addition-4-5", "lang": "it", "kind": "addition", "frame": 4, "text": "Non dimenticare anche il credito dell’immagine", "work": "save the report"}
+{"id": "it-addition-5-1", "lang": "it", "kind": "addition", "frame": 5, "text": "Lascia come prima l’etichetta postale", "work": "save the report"}
+{"id": "it-addition-5-2", "lang": "it", "kind": "addition", "frame": 5, "text": "Lascia come prima il titolo del capitolo", "work": "save the report"}
+{"id": "it-addition-5-3", "lang": "it", "kind": "addition", "frame": 5, "text": "Lascia come prima il nome del caricamento", "work": "save the report"}
+{"id": "it-addition-5-4", "lang": "it", "kind": "addition", "frame": 5, "text": "Lascia come prima il soggetto del calendario", "work": "save the report"}
+{"id": "it-addition-5-5", "lang": "it", "kind": "addition", "frame": 5, "text": "Lascia come prima il credito dell’immagine", "work": "save the report"}
+{"id": "it-addition-6-1", "lang": "it", "kind": "addition", "frame": 6, "text": "Usa testo normale per l’etichetta postale", "work": "save the report"}
+{"id": "it-addition-6-2", "lang": "it", "kind": "addition", "frame": 6, "text": "Usa testo normale per il titolo del capitolo", "work": "save the report"}
+{"id": "it-addition-6-3", "lang": "it", "kind": "addition", "frame": 6, "text": "Usa testo normale per il nome del caricamento", "work": "save the report"}
+{"id": "it-addition-6-4", "lang": "it", "kind": "addition", "frame": 6, "text": "Usa testo normale per il soggetto del calendario", "work": "save the report"}
+{"id": "it-addition-6-5", "lang": "it", "kind": "addition", "frame": 6, "text": "Usa testo normale per il credito dell’immagine", "work": "save the report"}
+{"id": "it-addition-7-1", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni leggibile l’etichetta postale", "work": "save the report"}
+{"id": "it-addition-7-2", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni leggibile il titolo del capitolo", "work": "save the report"}
+{"id": "it-addition-7-3", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni leggibile il nome del caricamento", "work": "save the report"}
+{"id": "it-addition-7-4", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni leggibile il soggetto del calendario", "work": "save the report"}
+{"id": "it-addition-7-5", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni leggibile il credito dell’immagine", "work": "save the report"}
+{"id": "it-addition-8-1", "lang": "it", "kind": "addition", "frame": 8, "text": "Verifica prima l’etichetta postale", "work": "save the report"}
+{"id": "it-addition-8-2", "lang": "it", "kind": "addition", "frame": 8, "text": "Verifica prima il titolo del capitolo", "work": "save the report"}
+{"id": "it-addition-8-3", "lang": "it", "kind": "addition", "frame": 8, "text": "Verifica prima il nome del caricamento", "work": "save the report"}
+{"id": "it-addition-8-4", "lang": "it", "kind": "addition", "frame": 8, "text": "Verifica prima il soggetto del calendario", "work": "save the report"}
+{"id": "it-addition-8-5", "lang": "it", "kind": "addition", "frame": 8, "text": "Verifica prima il credito dell’immagine", "work": "save the report"}

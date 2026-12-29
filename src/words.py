@@ -2091,6 +2091,100 @@ def _taken_back(code, text, doing, asked, amiss):
     return rest if has_order(rest) else None
 
 
+# Lexical roles, not utterance templates: a negated parameter adds a constraint;
+# a negated operation or rejected object may withdraw the running request.
+_DOUBT = {
+    "en": (r"no(?: more)?|not|don't|dont|do not|never", r"enough|end|finish|leave|abandon|cease|quit|halt",
+           r"forget|omit|miss|mind", r"stop|cancel|pause|quit|halt",
+           r"spaces?|underscores?|hyphens?|capitals?|punctuation|bold|italics?|commas?|attachment|format|filename|extensions?"),
+    "de": (r"nein|nicht|kein(?:e|en|er)?", r"genug|beende|ende|lass|lassen|aufhoren|abbrechen",
+           r"vergiss|vergessen|auslassen", r"stoppen|aufhoren|abbrechen|anhalten",
+           r"leerzeichen|unterstriche|bindestriche|grossbuchstaben|satzzeichen|fett|kursiv|kommas|anhang|format|dateiname"),
+    "es": (r"no|sin|nunca", r"basta|termina|acaba|deja|dejalo|abandona|suficiente",
+           r"olvides|olvidar|omitas", r"pares|parar|detengas|canceles",
+           r"espacios?|guiones|mayusculas|puntuacion|negrita|cursiva|comas|adjunto|formato|nombre"),
+    "fr": (r"non|ne|n'|pas|sans|plus", r"assez|termine|finis|laisse|abandonne|cesse",
+           r"oublie|oubliez|oublier|omettre", r"arrete|arretez|arreter|annule",
+           r"espaces?|tirets|majuscules|ponctuation|gras|italique|virgules|piece|format|nom"),
+    "pt": (r"nao|sem|nunca", r"chega|basta|termina|acaba|deixa|abandona|encerra",
+           r"esquece|esqueca|esquecer|omita", r"pares|parar|pare|cancele",
+           r"espacos?|tracos|maiusculas|pontuacao|negrito|italico|virgulas|anexo|formato|nome"),
+    "it": (r"no|non|senza|mai", r"basta|finisci|termina|lascia|abbandona|cessa",
+           r"dimenticare|dimentica|omettere", r"fermarti|fermare|fermati|smettere|interrompere",
+           r"spazi|trattini|maiuscole|punteggiatura|grassetto|corsivo|virgole|allegato|formato|nome"),
+}
+
+
+_DOUBT_WANT = dict(en=r"i (?:want|need|would like) (?:you )?to",
+                   de=r"ich (?:will|mochte) dass du",
+                   es=r"(?:yo )?quiero que",
+                   fr=r"je (?:veux|voudrais) que tu",
+                   pt=r"(?:eu )?quero que",
+                   it=r"(?:io )?voglio che")
+_DOUBT_KEEP = dict(en=r"unchanged|as is|the same", de=r"unverandert|gleich|wie bisher",
+                   es=r"sin cambios|igual", fr=r"inchange|tel quel|telle quelle",
+                   pt=r"sem alteracoes|igual", it=r"invariato|invariata|come prima")
+_DOUBT_ENDING = dict(en=r"stop|cancel", de=r"beendest|stoppst|aufhorst",
+                     es=r"dejes|termines|detengas|pares",
+                     fr=r"cesses|termines|arretes",
+                     pt=r"termines|pares|deixes",
+                     it=r"termini|interrompi|smetti")
+
+def stop_doubt(text):
+    """A short owner interruption worth holding, but never permission to act."""
+    if len(text) > 180 or tongue.QUOTATION.search(text):
+        return False
+    said = stop_text(text).replace("’", "'")
+    if not said or len(said.split()) > 18:
+        return False
+    lang = tongue.code if tongue.code in _DOUBT else "en"
+    no, end, remember, protect, parameter = _DOUBT[lang]
+    said = re.sub(r"^(?:(?:please|just|actually|bitte|por favor|per favore|s'il te plait|s'il vous plait)\s+)+", "", said)
+    want = re.match(rf"^(?:{_DOUBT_WANT[lang]})\s+", said)
+    if want:
+        said = said[want.end():]
+    # A reminder and a refusal to stop both preserve the job, in either word order.
+    if re.search(rf"\b(?:{remember})\b", said):
+        return False
+    if re.search(rf"\b(?:{no})\s*(?:to\s+)?(?:{protect})\b", said):
+        return False
+    if re.match(r"^(?:leave|lass|lassen|deja|dejes|laisse|deixa|deixes|lascia)\b", said) and re.search(rf"\b(?:{_DOUBT_KEEP[lang]})\b", said):
+        return False
+    if want and re.search(rf"\b(?:{end}|{_STOP_VERBS[lang]}|{_DOUBT_ENDING[lang]})\b", said):
+        return True
+    if re.match(rf"^(?:{end})\b", said):
+        return True
+    negative = re.match(rf"^(?:{no})(?:\s+|(?<=')|$)", said)
+    if not negative:
+        return False
+    rest = said[negative.end():]
+    # A comma separates a discourse correction from its positive imperative.
+    # The existing order grammar excludes negated commands and rejected objects.
+    if lang == "en" and re.match(r"(?i)^\s*no\s*,", text) and has_order(rest):
+        return False
+    partitive = r"(?:(?:de|du|des)\s+|d')?" if lang == "fr" else ""
+    if re.match(rf"^{partitive}(?:{parameter})\b", rest):
+        return False
+    # Describing a parameter is different from withdrawing an operation:
+    # "not in capitals" / "no spaces in ..." never needs a stop question.
+    if re.match(r"^(?:in|with|en|con|dans|avec|em|com|im|mit|nel)\b", rest):
+        return False
+    return True
+
+
+def doubt_continue(text):
+    """Only an explicit continuation releases the doubt owner, never an approval."""
+    said = stop_text(text)
+    no = r"no|nein|non|nao"
+    go = dict(en=r"go on|continue|keep going|carry on",
+              de=r"weiter|mach weiter|weiter machen",
+              es=r"sigue|continua|seguir",
+              fr=r"continue|continuez|poursuis",
+              pt=r"continua|continue|pode continuar",
+              it=r"continua|prosegui")
+    return bool(re.fullmatch(rf"(?:(?:{no})\s+)?(?:{go.get(tongue.code, go['en'])})(?:\s+(?:please|bitte|por favor|per favore))?", said))
+
+
 def stops_all(text):
     """Not only the job on the PC, also who works on beside it: "stop, everybody". Whatever stands behind what he takes back is not looked at."""
     rest, said = called_off(text), clean(text)

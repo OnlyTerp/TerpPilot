@@ -20,7 +20,7 @@ def fresh(voice=Voice):
     s.pushed, s.told = [], []
     s.push = lambda **m: s.pushed.append(m)
     # Session.tell's delayed check uses the voice's delivery guarantee.
-    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure)
+    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure, hush=lambda: None, go_on=lambda: None)
     from pilot import TerpPilot
     s.terppilot = TerpPilot(Fake(), Fake(long=10 ** 9, drop=lambda: False, slow=False), lambda *a: False)
     s.terppilot.coming, s.terppilot.roll = lambda: None, Rolling()
@@ -204,7 +204,7 @@ def the_whole_answer_survives_a_pause():
             s.speakers = Fake(others=lambda: False, theirs=lambda *a: None)
             s.whose = Fake(doubt=lambda *_: "")
             onset = time.perf_counter() - .5
-            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True)):
+            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True, level=.08, peak=.08)):
                 s.ears = s.new_ears(dict(voice=dict(use="chatgpt"), ears={}))
             def pc():
                 s.ears.heard("Yes.", onset, onset + .4)
@@ -1803,10 +1803,13 @@ def live_switches_and_side_commands():
         s = steer_game()
         part(s, command); hand(s, command); hear(s, command)
         if not s.terppilot.halted or [j[1] for j in s.jobs.queue] != [command]: return False
-    s = steer_game()                            # the time is told beside the game
-    text = "Quick question, what time is it?"
-    part(s, text); hand(s, text); hear(s, text)
-    if s.terppilot.halted or not s.jobs.empty() or len(s.told) != 1: return False
+    # A read-only side question answers locally without replacing the live job.
+    s = steer_game()
+    original, answered = s.active, []
+    s.speak = answered.append
+    command = "Quick question, what time is it?"
+    part(s, command); hand(s, command); hear(s, command)
+    if s.terppilot.halted or not s.jobs.empty() or s.active != original or not answered: return False
     s = steer_game()
     for text in ("Please next open Calculator", "Actually make it blue", "Instead don't send it",
                  "When you're done, summarize the quarterly report.", "Switch gears after this."):
