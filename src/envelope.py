@@ -153,6 +153,31 @@ def wants_in(text):
     return "" if US.match(who) else who
 
 
+# "Save draft" as programs write it, all of the name and nothing beside it: "Save draft and notify" and "Save" are others
+DRAFT = dict(en=r"(?:save|keep)(?: (?:it|this))?(?: (?:as|to))?(?: (?:an?|the|my|your))? drafts?", de=r"(?:als |den |in )?entw[uü]rfe?n? (?:speichern|sichern|behalten)", fr=r"(?:enregistrer|sauvegarder)(?: (?:comme|en|le|un))* brouillons?",
+             es=r"guardar(?: (?:como|el|un))* borrador(?:es)?", pt=r"(?:salvar|guardar)(?: (?:como|o|um))* rascunhos?", it=r"salva(?: (?:come|la|una|nelle))* bozz[ae]", nl=r"(?:(?:als )?concept (?:opslaan|bewaren)|opslaan als concept)")
+KEEPS_DRAFT = re.compile("|".join(DRAFT.values()))
+A_DRAFT = r"(?:drafts?|entw[uü]rfe?n?|brouillons?|borrador(?:es)?|rascunhos?|bozz[ae]|concept(?:en)?)"
+WANTS_DRAFT = re.compile(rf"\b(?:as|to|into|als|comme|como|come|only|just) (?:(?:my|the|a|an|your|mail|e-?mail|reply|einen?|un|una|um) )*{A_DRAFT}\b|\bdraft (?:an?|the|my|his|her|their|some|all|repl\w+|answers?|mails?|e-?mails?|messages?|responses?)\b|"
+                         rf"\b(?:sav(?:e|ing)|keep|leave|put|store|make|create|write|prepare|speicher\w*|leg\w*|enregistre\w*|laisse\w*|guard\w*|deja\w*|salv\w*|lasci\w*|bewaar|zet)\b[^.!?]{{0,60}}\b{A_DRAFT}\b|\bprepare\b(?!.*\bsend (?:it|them)\b)", re.I)
+NO_DRAFT = re.compile(rf"\b(?:no|not|never|don't|do not|without|kein\w*|nicht|pas|sin|sem|senza|geen|instead of)\b(?: \w+){{0,4}} {A_DRAFT}\b", re.I)
+AWAY = re.compile(r"\b(?:publish|schedul|notif|send|share|post|tweet|broadcast|veröffentlich|senden|planen|teilen|publier|envoyer|programmer|partager|publicar|enviar|programar|compartir|agendar|pubblica|invia|condividi|publice|verzend|versturen|delen)", re.I)
+GONE_OUT = re.compile(r"\b(?:sent|published|posted|scheduled|submitted|live|shared|delivered|gesendet|verschickt|veröffentlicht|geteilt|envoyée?|publiée?|programmée?|enviad[oa]|publicad[oa]|inviat[oa]|pubblicat[oa]|verzonden|gepubliceerd|geplaatst)\b", re.I)
+
+
+def keeps_draft(name, said, rows):
+    """He asked for a draft, and this is the control that saves one and does nothing else: that leaves this PC to nobody, so it needs no yes. rows: what stands around it. A tick there such as
+    "Notify everybody" goes along with the press, and then it is asked about as ever."""
+    said = " ".join((said or "").replace("\u2019", "'").split())
+    return bool(WANTS_DRAFT.search(said) and not NO_DRAFT.search(said) and all(KEEPS_DRAFT.fullmatch(" ".join(x.casefold().split()).strip(" .\u2026")) for x in words.readings(name))
+                and not any(r.get("selected") and r.get("role") in ("CheckBox", "RadioButton", "Button", "ComboBox") and AWAY.search(f"{r.get('label')} {r.get('value')}") for r in rows))
+
+
+def went_out(had, now):
+    """The line of a page that says that something was sent or published, if there was none like it before. "Not sent" and "Draft saved" say nothing of the kind."""
+    return next((x for x in now if x not in had and len(x) < 120 and GONE_OUT.search(x) and not re.search(rf"(?i)\b(?:not|never|un\w+|won't|isn't|nicht|kein\w*|pas|no|n[aã]o|non|niet|be|will|before|until|when|once)\b|\b{A_DRAFT}\b", x)), "")
+
+
 def commits(name):
     """Does this button put to use what stands in the form, or let somebody in?"""
     return effects.vague(name) == "yes" or bool(COMMITS.match(name) or effects.KEEPS.search(name) and len(name.split()) <= 5)

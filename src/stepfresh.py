@@ -53,6 +53,15 @@ def same_words(was, now, strict):
     return pilot.wording(dict(role="", label=was)) == pilot.wording(dict(role="", label=now)) and (bool(quote) or count or not pilot.renumbered(was, now, strict))
 
 
+MARK = re.compile(r"\s*(?:[(\[][^()\[\]]{1,20}[)\]]|[\u2022\u25cf\u25cb\u2709*])\s*")
+
+
+def same_chosen(was, now, there):
+    """Are the same rows selected? A mail that was opened loses its "(unread)" a moment later, and Reply was not pressed because of that. there: all that the rows say now. If the old name still stands in
+    the list, it is another row."""
+    return len(was) == len(now) and all(a == b or b and a.endswith(b) and a not in there and MARK.fullmatch(a[:-len(b)]) for a, b in zip(was, now))
+
+
 TEXT = re.compile(r'^\s*- Text "(.*?)" \[id=(\d+)\b', re.M)
 
 
@@ -320,7 +329,7 @@ class Step:
             return True
         if not self.page:
             (chosen, words), (still, now) = self.about(self.then, self.step.get("id")), self.about(window, id)
-            return chosen == still and self.titled() and self.near(self.then, self.step.get("id")) == self.near(window, id) and not Counter(lines(words)) - Counter(lines(now))
+            return same_chosen(chosen, still, {flat(r.get("label")) for r in window.rows.values()}) and self.titled() and self.near(self.then, self.step.get("id")) == self.near(window, id) and not Counter(lines(words)) - Counter(lines(now))
         edits = lambda body: [(r.get("label"), r.get("value")) for r in body if r["role"] == "Edit"]
         if self.full and (self.then.url != window.url or edits(self.then.body) != edits(window.body)):
             return False

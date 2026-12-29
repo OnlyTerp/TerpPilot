@@ -102,6 +102,15 @@ class Rules(unittest.TestCase):
         self.refused(title="Receipts")
         self.assertEqual(self.after(label="Open", full=False, title="Receipts"), 2)
 
+    def test_a_mail_that_was_opened_is_the_same_row(self):
+        """It lost its "(unread)", and Reply was not pressed, again and again."""
+        same = stepfresh.same_chosen
+        self.assertTrue(same(["(unread) Nora: Lunch"], ["Nora: Lunch"], {"Nora: Lunch", "Ben: Boat"}))
+        self.assertTrue(same(["\u25cf Nora: Lunch"], ["Nora: Lunch"], {"Nora: Lunch"}))
+        for was, now, there in ((["(unread) Nora: Lunch"], ["Nora: Lunch"], {"Nora: Lunch", "(unread) Nora: Lunch"}), (["(unread) Nora: Lunch"], ["Ben: Boat"], {"Ben: Boat"}), (["Pay Nora"], ["Nora"], {"Nora"}),
+                                (["Nora: Lunch"], ["(unread) Nora: Lunch"], {"(unread) Nora: Lunch"}), (["(unread) Nora"], [], set()), (["(unread) Nora"], [""], {""}), (["(1) (2) Nora"], ["Nora"], {"Nora"})):
+            self.assertFalse(same(was, now, there), (was, now))
+
     def test_off_by_now(self):
         self.refused(off=[(1, "Delete")])
 
