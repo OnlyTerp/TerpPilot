@@ -536,6 +536,9 @@ def age(m):
     said, before, after = m[0].casefold(), m.string[:m.start()], m.string[m.end():]
     if starts(m) or name(m) or BEHIND.match(after) or NO_YEAR.match(after) or re.match(rf" slash\b|[- ]by[- ]{ANY}", after, re.I):
         return None
+    mo = re.search(rf"\b({MONTHS}) (?:the )?(?:{ORD}) ?,? ?$", before, re.I)
+    if mo and not real_day(mo[1], nth(mo[2]), year(said)):
+        return None                                 # "February twenty ninth twenty twenty six" is no date, so it is no year either
     cue = YEAR_CUE.search(before[-20:]) and not (said == "two thousand" and re.search(r"\bfrom $", before, re.I))          # "from two thousand to three thousand people"
     if said.startswith("two "):
         return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
@@ -570,8 +573,10 @@ def ordinal(m):
     if n < 13 or starts(m) or name(m) or re.search(r"\b(?:a|one) $", before, re.I) and re.match(r" of\b", after):
         return None
     month = re.search(rf"\b({MONTHS}) (?:the )?$", before, re.I) or re.match(rf" (?:of )?({MONTHS})\b", after, re.I)
-    if month and not real_day(month[1], n):
-        return None                                 # "February thirty first" is no date and makes no "31st" either
+    if month:
+        y = re.match(rf",? ?({YEAR})\b", after.strip(), re.I)
+        if not real_day(month[1], n, year(y[1]) if y else None):
+            return None                             # "February thirty first" is no date and makes no "31st" either
     if " " in m[0] and re.match(r" (?:graders|[a-z]+ers|cousins|editions|prizes|graves|copies|houses|homes|dates|drafts|kisses|loves|impressions|names)\b", after) and not re.search(r"\bthe $", before, re.I):
         return None                                 # twenty of the first graders
     if re.search(r"[ -]second$", m[0], re.I):       # "the twenty second of June", and "a twenty second video"
