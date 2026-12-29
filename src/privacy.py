@@ -764,6 +764,10 @@ class Privacy:
             past.done = [d for d in past.done if d.at < since]
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
         s.truth = ("", -99.0)
+        if habit := getattr(s, "habit", None):
+            habit.forget(since)                 # how long he pauses
+        if heard := getattr(getattr(s, "ears", None), "said", None):
+            heard.clear()                       # and the sound of his last sentence
         if getattr(s, "traced", None):
             s.traced.clear()                    # neither the next request nor the echo check gets those words
         for name, a in self.host.addons.items():

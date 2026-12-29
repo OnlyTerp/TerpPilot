@@ -4,7 +4,9 @@ People often say the last word or two far more softly than the rest. ears.py kee
 "to Karen", is often nothing to the speech model by itself, so it is read once more behind the words before it.
 A stop, a no, a yes and any other answer are never held up for that, and nothing here can make one.
 """
+import collections
 import difflib
+import time
 
 import numpy as np
 
@@ -12,6 +14,46 @@ import words
 
 RATE = 16000
 JOINS = 2.5                     # so many seconds after his last words he may still be in the same sentence, as in app.py
+
+
+DAY = 16 * 3600                 # after so many seconds a pause of his says nothing any more
+
+
+class Habit:
+    """How long he stops to think in the middle of a sentence. Only lengths and when they were, in memory: nothing is written down, and Forget or a new start empties it.
+    It can only give him more time than everybody gets, never less, and never more than MOST."""
+    LEAST, MOST = words.QUIET, 1.9
+
+    def __init__(self):
+        self.kept = collections.deque(maxlen=24)
+
+    def went_on(self, pause):
+        """He paused that long and went on with the same request."""
+        if .3 < pause < 4:
+            self.kept.append((time.time(), pause))
+
+    def whole(self):
+        """One request was said in one go."""
+        self.kept.append((time.time(), 0.0))
+
+    def rest(self):
+        """Seconds of quiet after which he has nearly always been done. One long pause proves nothing, and neither do those of yesterday."""
+        now = time.time()
+        while self.kept and not 0 <= now - self.kept[0][0] < DAY:
+            self.kept.popleft()
+        longer = sorted((p for _, p in list(self.kept) if p > self.LEAST - .15), reverse=True)
+        return max(self.LEAST, min(self.MOST, longer[len(self.kept) // 8] + .15)) if len(longer) > max(2, len(self.kept) // 8) else self.LEAST
+
+    def forget(self, since=0):
+        self.kept = collections.deque((x for x in list(self.kept) if x[0] < since), maxlen=self.kept.maxlen)
+
+
+def one(glued, said):
+    """The same sound read in one piece, if that is the same request: nothing missing at its front or its end, and no stop, yes or no made out of it. Else the pieces, put together."""
+    a, b = words.clean(glued), words.clean(said)
+    alike = lambda x, y: difflib.SequenceMatcher(None, "".join(x), "".join(y), autojunk=False).ratio()
+    n = max(2, len(a) // 3)
+    return said if b and .6 * len(a) <= len(b) <= 1.3 * len(a) + 1 and not settled(said) and alike(a, b) > .7 and alike(a[-n:], b[-n:]) > .55 and alike(a[:n], b[:n]) > .55 else glued
 
 
 def settled(text):

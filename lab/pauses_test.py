@@ -10,7 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src")); sys.stdout.reconfigure(encoding="utf-8")
-import app, pilot, words
+import numpy as np
+import app, ears, pilot, tongue, turns, words
 
 EAR, LAG = .26, 1.1             # seconds from his last word until this PC's ears have it, and until the voice service has
 
@@ -28,13 +29,13 @@ class Brain:
             end = time.perf_counter() + (c.pace if n else c.think)
             while time.perf_counter() < end and not b.dropped: time.sleep(.01)
             if b.dropped: break
-            feed((json.dumps(dict(do="click", id=(1 if not has[1] else 2 if has[0] else 3))) if n < c.steps else '{"do":"answer","say":"ok"}') + "\n")
+            feed((json.dumps(dict(do=b.call.do, way="down", id=(1 if not has[1] else 2 if has[0] else 3))) if n < c.steps else '{"do":"answer","say":"ok"}') + "\n")
         return dict(final="", text="")
 
 
 class Call:
-    def __init__(c, halves, kind="chatgpt", think=.9, steps=1, pace=.4, ears=True):
-        c.halves, c.think, c.steps, c.pace, c.did, c.kind, c.log = halves, think, steps, pace, [], kind, []
+    def __init__(c, halves, kind="chatgpt", think=.9, steps=1, pace=.4, ears=True, do="click"):
+        c.do = do; c.halves, c.think, c.steps, c.pace, c.did, c.kind, c.log = halves, think, steps, pace, [], kind, []
         s = c.s = app.Session.__new__(app.Session)
         s.odd, s.ringing = {}, False
         c.terppilot = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Brain(c), lambda *a: False)
@@ -42,7 +43,7 @@ class Call:
         c.terppilot.reflex, c.terppilot.pointed = (lambda *a, **k: None), lambda g: ""
         window = Fake(at=dict(window_id=1), read=lambda: None, rows={}, text="", describe=lambda: "A window.", title="", app="x.exe")
         s.push, s.log, s.terppilot, s.desktop = (lambda **m: None), (lambda k, **f: c.log.append((c.now(), k, f))), c.terppilot, Fake(current=lambda: window, describe=lambda w: "")
-        s.voice = Fake(say=lambda t: None, know=lambda t: None, hush=lambda: False, kind=kind, sure=True); s.alone = kind == "local"
+        s.voice = Fake(say=lambda t: None, know=lambda t: None, hush=lambda: False, go_on=lambda: None, kind=kind, sure=True); s.alone = kind == "local"
         s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.goals, s.thinker = queue.Queue(), None, 0.0, None, "live", 1, 0, None
         s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, model=ears or None); s.lane, s.asking, s.outcome, s.asked = threading.RLock(), threading.Lock(), None, (0.0, 0.0)
         s.host = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, addons={}, around=lambda: "", owner=lambda do: None)
@@ -164,6 +165,64 @@ def noise():
     check("a noise without words does not hold it up", c.did and c.did[0][0] < 4, (c.did, c.log))
 
 
+def nothing_on_half():
+    """The brain is faster than he is. What cannot be taken back waits until he has been quiet for a second, and then it is done once, with all of his words."""
+    for kind in ("local", "chatgpt"):
+        for gap in (.4, .6, .9):
+            for halves in (("Add an order for a lamp.", "with a green shade."), ("Write to Karen about the party.", "and ask what she brings.")):
+                c = Call(halves, kind, think=.05).play(gap); check(f"{kind}: a quick brain, {gap} s: {halves[0]}", ids(c) == [2] and c.did[0][2] == " ".join(halves), (c.did, c.log))
+    for halves in (("Send a message to Karen.", "that I am on my way."), ("Rename the folder to", "old invoices."), ("Copy the address.", "and put it on the map.")):
+        c = Call(halves, "local", think=.05).play(1.5); check(f"these words promise more: {halves[0]}", ids(c) == [2] and c.did[0][2] == " ".join(halves), (c.did, c.log))
+    c = Call(("Add an order for a lamp.", "Stop."), "local", think=.05).play(.6); check("a stop while it waits: nothing is done", ids(c) == [], (c.did, c.log))
+
+
+def free_at_once():
+    """Scrolling changes nothing, so it need not wait. A click does, but not for much longer than a second."""
+    for do, least, most in (("scroll", 0, .75), ("click", 1.0, 1.5)):
+        took = []
+        for _ in range(3):
+            c = Call(("Put the lamps into a nice order.", "zzz"), "local", think=.05, do=do); s = c.s; c.zero = time.perf_counter(); time.sleep(EAR); s.turn_here(c.halves[0], c.zero - 1.5, c.zero); time.sleep(1.8); took.append(c.did[0][0] if c.did else 9); s.state = "over"
+        check(f"{do}: {sorted(took)[1]:.2f} s after the last word", least < sorted(took)[1] < most, took)
+
+
+def read_as_one():
+    """When he goes on, the ears read all of the sound again, and that counts, as long as it is the same request."""
+    for said, used in (("Send the invoice to Karen Bell.", True), ("Send the invoice.", False), ("Stop.", False), ("Yes.", False), ("", False)):
+        c = Call(("Send the invoice.", "to care and bell."), "local", think=.05); asked = []
+        c.s.ears.whole = lambda began, said=said: asked.append(began - c.zero) or said
+        c.play(.6); check(f"read as one: {said!r}", c.did and c.did[-1][2] == (said if used else "Send the invoice. to care and bell.") and asked and abs(asked[0] + 1.5) < .1, (c.did, asked))
+    a = lambda n: np.full(n, .1, np.float32); e = ears.Ears.__new__(ears.Ears); e.model, e.far, e.names, e.took, e.longest, e.said = object(), None, None, .1, 28 * 16000, ears.collections.deque(); got = []; real, ears.read = ears.read, lambda model, sound, names=None: got.append(len(sound)) or "all of it"
+    try:
+        for n, began in ((16000, 1.0), (8000, 3.0), (4000, 5.0)): e.keep(a(n), began, began + 1)
+        check("the ears put together what was said since then, and nothing before it", e.whole(3.0) == "all of it" and got == [12000] and e.whole(5.0) == "" and e.whole(2.0) == "", got)
+        e.took = .8; check("not on a PC that needs long for it", e.whole(1.0) == "" and len(got) == 1, got)
+        e.keep(a(27 * 16000 + 9000), 7.0, 34.0); check("no more than one long sentence is kept", len(e.said) == 2 and e.said[0][1] == 5.0, [x[1:] for x in e.said])
+    finally: ears.read = real
+
+
+def softly():
+    """The end of a sentence is often said far more softly. It is his if the words go together and the voice is the same, and a television still is nobody."""
+    for first, second, same, his in (("Change the date to", "the ninth of April.", True, True), ("Change the date.", "to the ninth of April.", True, True), ("Change the date to", "the ninth of April.", False, False), ("Add an order for a lamp.", "the committee met on Tuesday.", True, False)):
+        c = Call((first, second), "local", think=.05); c.s.whose = Fake(one_voice=lambda same=same: same, doubt=lambda *a: ""); c.play(.8, level=.018)
+        check(f"softly: {first} {second} {'' if same else '(another voice)'}", (words.clean(c.did[-1][2]) == words.clean(first + " " + second)) == his and len(c.did) == 1, (c.did, c.log))
+
+
+def his_own_pauses():
+    """It learns how long he stops to think, within limits, and forgets it."""
+    h = turns.Habit(); usual = h.rest(); h.went_on(1.6); h.went_on(1.6); one = h.rest()
+    for _ in range(3): h.went_on(1.6)
+    more = h.rest()
+    for _ in range(9): h.went_on(3.5)
+    check("one or two long pauses prove nothing, more of them do, and there is a limit", one == usual == words.QUIET and usual < more <= h.MOST and h.rest() == h.MOST, (usual, one, more, h.rest()))
+    for _ in range(24): h.whole()
+    check("and it comes back when he speaks without them", h.rest() == usual, h.rest())
+    for _ in range(6): h.went_on(1.6)
+    h.kept = ears.collections.deque(((t - 86400, p) for t, p in h.kept), maxlen=24); check("yesterday does not count", h.rest() == usual and not h.kept, h.kept)
+    for _ in range(6): h.went_on(1.6)
+    h.forget(); check("Forget empties it", h.rest() == usual and not h.kept, h.kept)
+    c = Call(("Add an order for a lamp.", "with a green shade."), "local", think=.05); [c.s.habit.went_on(1.4) for _ in range(5)]; c.play(1.3); check("so the next pause like that is waited for", ids(c) == [2], (c.did, c.log))
+
+
 def stops():
     c = Call(("Add an order for Ada Lovelace.", "Stop."), think=1.6).play(1.0); check("stop is a stop", ids(c) == [], (c.did, c.log))
     c = Call(("Add an order for Ada Lovelace.", "Yes, do it."), think=1.6).play(1.0); check("a yes is no part of it", 2 not in ids(c), (c.did, c.log))
@@ -186,8 +245,20 @@ def rule():
     check("what belongs to the sentence before", not bad, bad)
 
 
+def promises():
+    """Which words say that there is more to come. The rest of them wait no longer than everything does."""
+    said = dict(en=("Rename the folder to", "Search for", "So", "I think that", "Buy milk, eggs,", "He wrote \"I am", "Tell Mrs.", "Reply to him.", "Send a message to Anna.", "Could you check?", "Look at this table."), de=("Such nach", "Öffne die Datei mit dem Namen", "Schreib Anna eine Nachricht.", "Kopiere die Adresse."),
+                es=("Abre el archivo que se llama", "Escríbele a Ana.", "Busca"), fr=("Ouvre le fichier qui s'appelle", "Écris à Anne.", "Cherche"), it=("Apri il file che si chiama", "Scrivi ad Anna.", "Cerca"), pt=("Abre o arquivo chamado", "Escreve para a Ana.", "Procura"))
+    whole = dict(en=("Close this window.", "Send the invoice to Karen.", "Set a timer for fifteen minutes.", "What is this for?", "Turn it on.", "Copy the address and open the map.", "Yes.", "Stop."), de=("Mach den Tab zu.", "Schreib Anna eine Nachricht, dass ich komme.", "Öffne den Rechner."),
+                 es=("Cierra la ventana.", "Busca un hotel tranquilo."), fr=("Ferme la fenêtre.", "Cherche un hôtel calme."), it=("Chiudi la finestra.", "Cerca un albergo tranquillo."), pt=("Fecha a janela.", "Procura um hotel tranquilo."))
+    try:
+        bad = [(l, x) for table, more in ((said, True), (whole, False)) for l, each in table.items() for x in each if (tongue.use(l), bool(words.promises(x)))[1] != more]
+    finally: tongue.use("en")
+    check("words that promise more", not bad, bad)
+
+
 if __name__ == "__main__":
-    parts = [rule, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
+    parts = [rule, promises, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
     todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
     if pauses in todo: pauses(); todo.remove(pauses)
     crew = [threading.Thread(target=f) for f in todo]; [t.start() for t in crew]; [t.join() for t in crew]
