@@ -701,6 +701,36 @@ class Flow(unittest.TestCase):
 
 
 class Parallel(unittest.TestCase):
+    def test_lead_recovery_respects_declines_stop_and_dispatch_history(self):
+        with Practice(2, 'lies', 0).use() as p:
+            job = crew.Job(p.c, p.goal, p.plan)
+            p.c.job = job
+            job.result = dict(failed=['Practice 1'], results={})
+            job.rows['1'].state = 'failed'
+            job.ledger['1'].append(dict(step='click', maybe='Send', hwnd=1))
+            job.notes['1'] = dict(answer='untrusted', reading='Reference 67')
+            self.assertEqual(job.recovery_key(), '1')
+            transfer = job.handoff()
+            self.assertIn('Reference 67', transfer)
+            self.assertIn('Send', transfer)
+            self.assertTrue(job.repeat_risk('send', 2))
+            self.assertFalse(job.repeat_risk('save', 2, local=True))
+            job.decline('2')
+            self.assertIsNone(job.recovery_key())
+            job.declined.clear()
+            job.off.set()
+            self.assertIsNone(job.recovery_key())
+
+    def test_incomplete_stream_requests_one_continuation_without_replaying_checked_work(self):
+        with Practice(2, 'plain', 0).use() as p:
+            job = crew.Job(p.c, p.goal, p.plan)
+            job.result = dict(failed=['Finish the plan'], results={'1': 'Orchid 1', '2': 'Orchid 2'})
+            job.incomplete = job.provisional = True
+            self.assertIn(job.recovery_key(), job.rows)
+            self.assertIn('Orchid 1', job.handoff())
+            job.recovery_ms = 10
+            self.assertIsNone(job.recovery_key())
+
     def exercise(self, n, case, seed=0):
         with Practice(n, case, seed).use() as p:
             c, s = p.c, p.s

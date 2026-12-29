@@ -420,7 +420,7 @@ class CrewRecord:
                        why=why, crew=self.graph, checked=checked, trail=trail, asks=job.limited,
                        private=self.private, brief=not self.long, provisional=provisional,
                        anchors=self.anchors, joining=joining, planning=False)
-            h.crew_progress(run, self.new, not left, final)
+            h.crew_progress(run, self.new, not left or final and job.recovered, final)
             self.new = False
 
 
