@@ -91,6 +91,17 @@ class CountdownTest {
         assertTrue("one of two runs", runs(arrayOf("10:00", "9:58"), arrayOf("10:00", "9:57")))
     }
 
+    @Test fun labelsMustBeInOrder() {
+        for (s in listOf("1 hour, 2 minutes and 3 seconds remaining", "1h 2m 3s", "1 heure, 2 minutes et 3 secondes")) {
+            assertEquals(s, setOf(3723), Countdown.times(rows(s)))
+        }
+        for (s in listOf("1 hour, 2 hours", "1h 2 hours 3s", "2 minutes and 1 hour",
+            "1 hour, 2 minutes and 3 minutes remaining", "3 seconds 2 minutes 1 hour")) {
+            assertTrue(s, Countdown.times(rows(s)).isEmpty())
+        }
+        assertFalse(runs(arrayOf("1h 2m 3m"), arrayOf("1h 2m 2m"), length = 3723))
+    }
+
     @Test fun omittedCountdownUnits() {
         for ((text, expected) in listOf("2 minutes remaining" to 120, "1 min. remaining" to 60,
             "1 hour, 20 minutes" to 4800, "1 hour and 5 seconds" to 3605, "٢ minutes remaining" to 120)) {
