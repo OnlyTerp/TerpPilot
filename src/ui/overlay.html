@@ -42,6 +42,7 @@
   #touch .pointer.off { opacity: 0; transition: transform 60ms linear, opacity .3s cubic-bezier(.6, 0, .8, .7); }     /* hardly dims in the short gap between two strokes */
   /* Several at work at once, each with its name. Only transform and opacity move, so the graphics side does it alone and this page sleeps in between. */
   #mates { position: fixed; inset: 0; overflow: hidden; contain: strict; }
+  :is(#mates, #holds):empty { display: none; }          /* and while only one is at work, this page is what it always was */
   .mate { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
   .mate .arrow { position: absolute; left: -3px; top: -3px; width: 26px; height: 30px; overflow: visible; transform-origin: 3px 3px; }
   .mate .arrow path { fill: var(--tone); stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
