@@ -106,7 +106,7 @@ def clock_time(text: Any) -> tuple[int, int, int]:
         h = h % 12 + 12 * m[4].startswith("p") if 1 <= h <= 12 else 99
     elif m and not m[2]:
         h = 99                                  # "7" may be morning or evening
-    if h == 24 and not mi:
+    if h == 24 and not mi and not s:
         h = 0
     if h > 23 or mi > 59 or s > 59:
         raise Trouble(f"{quote(cut(str(text), 40))} is no clock time I know. Write it like 07:00 or 7 pm")
