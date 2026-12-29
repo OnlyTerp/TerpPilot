@@ -1420,6 +1420,12 @@ class Crew:
             return
         entry = dict(where=where, text=text, hwnd=hwnd, when=time.time())
         controls = getattr(window, 'rows', {}).values()
+        if url and mate.part.mode == 'read':
+            queries = [value for r in controls if r.get('role') == 'Edit' and not r.get('is_password')
+                       and (value := r.get('value')) and isinstance(value, str) and len(value) <= 100
+                       and value in mate.part.order and value in text]
+            if queries:
+                entry['queries'] = queries
         if not url:
             boxes = [r for r in controls if r.get('role') in ('Edit', 'Document')]
             if len(boxes) == 1 and not boxes[0].get('is_password'):

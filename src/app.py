@@ -5526,7 +5526,14 @@ class Session:
             return True
         if len(goal) < 8:
             return False
+        # A standing watch has one continuing conversation. A named note
+        # source must be resolved by Across before any planning or warmup.
+        if session_words(goal) or horizon.watching(goal):
+            return False
+        import across
         import crewmind
+        if not crewmind.LIST.search(goal) and not re.search(r'[.!?]\s+\S', goal) and len(across.note_apps(goal)) == 1:
+            return False
         return crewmind.candidate(goal)
 
     def start_crew(self, goal, epoch, entered=None):

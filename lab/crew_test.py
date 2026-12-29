@@ -999,6 +999,9 @@ class Parallel(unittest.TestCase):
             self.assertFalse(s.crew_candidate(goal))
             s.crew_mode = 'auto'
             self.assertTrue(s.crew_candidate(goal))
+            self.assertFalse(s.crew_candidate('Manage my sessions while I am away'))
+            self.assertFalse(s.crew_candidate('Use my Obsidian notes to answer this'))
+            self.assertTrue(s.crew_candidate('Read the readings in A and B, then save the table in Notepad.'))
             with patch.object(crewmind, 'plan', return_value=p.plan) as split, self.assertRaises(Over):
                 s.carry_out()
             self.assertEqual(split.call_count, 1)

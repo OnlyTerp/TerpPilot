@@ -279,6 +279,15 @@ class OpenPlans(unittest.TestCase):
         stale = dict(readings=[dict(where=a.where, when=1, text='Sent')])
         self.assertNotEqual(judge(a, dict(result='Sent', where=a.where, when=1, seen='Sent'), stale), 'ok')
 
+    def test_sibling_verb_does_not_override_a_local_receipt(self):
+        p = Part('2', 'Index', 'Complete only the requested changes in Index. Ignore tasks for other destinations. '
+                 'Owner text: Archive the old notes in Filebox, remove the outdated names from Index.',
+                 'Index', mode='write')
+        action = dict(kind='delete', status='done', when=2, where='Index', dispatched=True, proof='Removed')
+        self.assertEqual(judge(p, None, dict(actions=[action])), 'ok')
+        p.order = p.order.replace('remove the outdated names from Index', 'send the list from Index')
+        self.assertEqual(judge(p, None, dict(actions=[action])), 'unproven')
+
     def test_action_words_are_not_receipts(self):
         p = Part('1', 'Draft', 'In Postbox, write to jane@post.example. Save the draft, do not send it.',
                  'Postbox', gives='row', fields=['result'], mode='write')
@@ -685,6 +694,14 @@ class OpenPlans(unittest.TestCase):
             altered = dict(proof, readings=[dict(text=bad, where='file', when=3)], file_readback=bad)
             self.assertNotEqual(judge(part, None, altered, Planner(dict(ok=True))), 'ok', bad)
         self.assertNotEqual(judge(part, None, dict(proof, file_readback='Wrong file'), Planner(dict(ok=True))), 'ok')
+        prose = text + '\n\nMein Rat: Buy Lamp at Oak; pick Fan at Elm.'
+        with_note = dict(proof, file_readback=prose, readings=[dict(text=prose, where='file', when=3)])
+        self.assertEqual(judge(part, None, with_note, Planner(dict(ok=True))), 'ok')
+        pivot = 'Article\tOak\tElm\nLamp\t$7.52\t$10.20\nFan\t$4.75\t$3.00'
+        before = 'Article\tOak\tElm\nLamp\t\t\nFan\t\t\n'
+        for actual in (pivot, pivot.replace('$7.52\t$10.20', '$10.20\t$7.52'), pivot.replace('Lamp', 'Wick')):
+            filled = dict(proof, before=before, file_readback=actual, readings=[dict(text=actual, where='file', when=3)])
+            self.assertEqual(judge(part, None, filled, Planner(dict(ok=True))) == 'ok', actual == pivot)
 
     def test_extra_metadata_cannot_be_voted_into_a_cell(self):
         p = Part('2', 'Table', 'Save names and colours', 'Notes', ['1'], mode='write',
@@ -703,6 +720,39 @@ class OpenPlans(unittest.TestCase):
             else:
                 self.assertTrue(result.startswith('redo('), result)
                 self.assertFalse(lead.prompts)
+
+    def test_inline_label_is_not_part_of_a_value(self):
+        part = Part('2', 'Memo', 'Save the results', 'Memo', ['1'], mode='write', request='Save the colour of Larch.')
+        for quote in ('Larch Colour: Purple Batch: Fresh', 'Larch | Colour: Purple | Batch: Fresh'):
+            proof = dict(inputs={'1': dict(answer=quote, where='List', when=1, seen=quote)}, before='Name\tColour')
+            for cell in ['Purple Batch: Fresh', 'Purple | Batch: Fresh', 'Fresh']:
+                self.assertTrue(mind._saved_fault(part, 'Name\tColour\nLarch\t' + cell, proof), cell)
+            self.assertIsNone(mind._saved_fault(part, 'Name\tColour\nLarch\tPurple', proof))
+
+    def test_manual_lookups_keep_all_views_even_when_accessibility_joins_text_nodes(self):
+        p = Part('1', 'Inventory', 'Read Amber A2 and Azure X3', 'Inventory', gives='row', fields=['result'])
+        proof = dict(readings=[dict(where='Inventory', when=i, queries=[name], text=f'{name}\n{name}{v} - extras')
+                               for i, (name, v) in enumerate([('Amber A2', '€1.20'), ('Azure X3', '€2.10')], 1)])
+        answer = 'Amber A2 costs €1.20; Azure X3 costs €2.10.'
+        note = mind.report(p, answer, proof)
+        self.assertEqual(judge(p, note, proof), 'ok')
+        self.assertNotEqual(judge(p, note, dict(proof, readings=proof['readings'][1:])), 'ok')
+        summary = mind.report(p, 'I read the entries.', proof)
+        self.assertEqual(judge(p, summary, proof), 'ok')
+        self.assertEqual([q['item'] for q in summary['seen']], ['Amber A2', 'Azure X3'])
+        self.assertNotEqual(judge(p, dict(note, answer=answer.replace('€2.10', '€1.20')), proof), 'ok')
+
+    def test_duplicate_accessibility_summary_is_not_a_second_result(self):
+        p = Part('1', 'Inventory', 'Read the costs', 'Inventory', gives='row', fields=['result'])
+        proof = dict(items=['Amber A2', 'Azure X3'], observed=('€1.20', '€2.10'), readings=[
+            dict(where='Inventory', when=i, text=f'{label}\n\n{value} - note\n{label}\n{value} - note')
+            for i, (label, value) in enumerate([('Amber A2', '€1.20'), ('Azure X3', '€2.10')], 1)])
+        answer = 'For Amber A2: Amber A2 costs €1.20; Azure X3 costs €2.10.'
+        claim = mind.report(p, answer, proof)
+        self.assertEqual(judge(p, claim, proof), 'ok')
+        self.assertNotEqual(judge(p, dict(claim, answer=answer.replace('€2.10', '€1.20')), proof), 'ok')
+        self.assertNotEqual(judge(p, claim, dict(proof, readings=proof['readings'][:1])), 'ok')
+        self.assertNotEqual(judge(p, claim, dict(proof, observed=('€1.20', '€3.30'))), 'ok')
 
     def test_quote_keeps_contiguous_source_whitespace(self):
         p = Part('1', 'Lamp', 'Read price', 'page 1', gives='row', fields=['shop', 'price'])
