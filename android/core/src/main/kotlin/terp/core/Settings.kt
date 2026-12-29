@@ -6,7 +6,7 @@ import terp.core.brains.AddressBrain
 
 /** What the user chose. A key is never in here: only [Keys] has it. */
 class Settings(private val store: Store) {
-    enum class BrainKind { NONE, ADDRESS, ANTHROPIC }
+    enum class BrainKind { NONE, ADDRESS, ANTHROPIC, CHATGPT }
     data class All(
         val brain: BrainKind = BrainKind.NONE,
         /** Of a server that speaks like OpenAI's: "http://192.168.1.20:8080/v1". */
