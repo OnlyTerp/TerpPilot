@@ -3099,9 +3099,9 @@ class Session:
                 else:
                     return True                  # never route a reply to a different approval
             else:
-                doing = (self.active or self.his_part() or ("scroll" if self.terppilot.roll.on else
-                         "move mouse" if glide.on() else "hold key" if held.on() else ""))
-                if not doubtful or not doing or self.terppilot.halted:
+                background = ("scroll" if self.terppilot.roll.on else "move mouse" if glide.on() else "hold key" if held.on() else "")
+                doing = self.active or self.his_part() or background
+                if not doubtful or not doing or self.terppilot.halted and not background:
                     return False
                 # Established scoped stops keep their owner; this is the uncertain path only.
                 if words.is_stop(text) or words.named_stop(text) or self.cancellation(text, doing, bool(self.pending)) is not None:

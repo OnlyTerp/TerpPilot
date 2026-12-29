@@ -80,12 +80,15 @@ class Doubt(unittest.TestCase):
 
     def test_independent_scroll_is_held_without_a_planner_job(self):
         s = session()
+        s.terppilot.halted = True
+        gate = s.terppilot.background()
         s.terppilot.roll.on = True
         self.say(s, "not that one")
         self.assertFalse(s.terppilot.clear.is_set())
         self.assertEqual(s.told[-1], "Stop it?")
         self.say(s, "yes", 1)
         self.assertFalse(s.terppilot.roll.on)
+        self.assertFalse(gate())
 
     def test_late_doubt_callback_cannot_stop_replacement(self):
         s = session("edit the document")
@@ -96,6 +99,20 @@ class Doubt(unittest.TestCase):
         s.active = "new work"
         s.expire_doubt(old)
         self.assertFalse(s.terppilot.halted)
+
+    def test_desired_withdrawal_and_preserved_parameters(self):
+        samples = dict(
+            en=("I would like you to end this copying", "leave the indentation unchanged"),
+            de=("Ich will dass du das Kopieren beendest", "lass die Einrückung unverändert"),
+            es=("Quiero que dejes esta copia", "deja la sangría sin cambios"),
+            fr=("Je veux que tu cesses cette copie", "laisse le retrait inchangé"),
+            pt=("Quero que termines esta cópia", "deixa o recuo sem alterações"),
+            it=("Voglio che termini questa copia", "lascia il rientro invariato"))
+        for lang, (withdrawal, addition) in samples.items():
+            tongue.use(lang)
+            with self.subTest(lang=lang):
+                self.assertTrue(words.stop_doubt(withdrawal))
+                self.assertFalse(words.stop_doubt(addition))
 
     def test_additions_do_not_ask(self):
         samples = dict(en=("no spaces in the file name", "don't forget the attachment"),

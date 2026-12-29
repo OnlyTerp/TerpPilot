@@ -2092,6 +2092,21 @@ _DOUBT = {
 }
 
 
+_DOUBT_WANT = dict(en=r"i (?:want|need|would like) (?:you )?to",
+                   de=r"ich (?:will|mochte) dass du",
+                   es=r"(?:yo )?quiero que",
+                   fr=r"je (?:veux|voudrais) que tu",
+                   pt=r"(?:eu )?quero que",
+                   it=r"(?:io )?voglio che")
+_DOUBT_KEEP = dict(en=r"unchanged|as is|the same", de=r"unverandert|gleich|wie bisher",
+                   es=r"sin cambios|igual", fr=r"inchange|tel quel|telle quelle",
+                   pt=r"sem alteracoes|igual", it=r"invariato|invariata|come prima")
+_DOUBT_ENDING = dict(en=r"stop|cancel", de=r"beendest|stoppst|aufhorst",
+                     es=r"dejes|termines|detengas|pares",
+                     fr=r"cesses|termines|arretes",
+                     pt=r"termines|pares|deixes",
+                     it=r"termini|interrompi|smetti")
+
 def stop_doubt(text):
     """A short owner interruption worth holding, but never permission to act."""
     if len(text) > 180 or tongue.QUOTATION.search(text):
@@ -2099,13 +2114,21 @@ def stop_doubt(text):
     said = stop_text(text).replace("’", "'")
     if not said or len(said.split()) > 18:
         return False
-    no, end, remember, protect, parameter = _DOUBT.get(tongue.code, _DOUBT["en"])
+    lang = tongue.code if tongue.code in _DOUBT else "en"
+    no, end, remember, protect, parameter = _DOUBT[lang]
     said = re.sub(r"^(?:(?:please|just|actually|bitte|por favor|per favore|s'il te plait|s'il vous plait)\s+)+", "", said)
+    want = re.match(rf"^(?:{_DOUBT_WANT[lang]})\s+", said)
+    if want:
+        said = said[want.end():]
     # A reminder and a refusal to stop both preserve the job, in either word order.
     if re.search(rf"\b(?:{remember})\b", said):
         return False
-    if re.match(rf"^(?:{no})\s*(?:{protect})\b", said):
+    if re.search(rf"\b(?:{no})\s*(?:to\s+)?(?:{protect})\b", said):
         return False
+    if re.match(r"^(?:leave|lass|lassen|deja|dejes|laisse|deixa|deixes|lascia)\b", said) and re.search(rf"\b(?:{_DOUBT_KEEP[lang]})\b", said):
+        return False
+    if want and re.search(rf"\b(?:{end}|{_STOP_VERBS[lang]}|{_DOUBT_ENDING[lang]})\b", said):
+        return True
     if re.match(rf"^(?:{end})\b", said):
         return True
     negative = re.match(rf"^(?:{no})(?:\s+|(?<=')|$)", said)
