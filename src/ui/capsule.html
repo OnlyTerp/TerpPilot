@@ -807,7 +807,7 @@ let soon=0;function soonOff(){clearInterval(soon);soon=0}
 function early(){if(mood==='broken')return need();const [line]=text,on=!soon;soonOff();say(line,on?'I start as soon as I am ready':'','quiet');if(!on)return;const end=now()+30000;
  soon=setInterval(()=>{const go=ready&&!pc&&now()<end;if(!ready&&mood!=='broken'&&now()<end)return;soonOff();if(go)call();else if(mood==='warming')say(line,'','quiet')},100)}
 /* The microphone Windows uses. When it is unplugged, or he plugs in another one, the call goes on with the one that is there now. */
-const mike=async()=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();const s=await(test?pretend():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();return s};
+const mike=async raw=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();const s=await(test?raw?pretend.rough():pretend():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();return s};
 /* Silent begins or ends. A call that is just coming up is over too: whatever still waits for the microphone gets none */
 function silence(m){const was=resting();quiet=m.on;if(quiet){armEpoch++;if(ready)fix='';replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
@@ -857,7 +857,7 @@ function hushed(){round++;line=Promise.resolve();fade();if(held)fooled=0;play=nu
 let rough=null,heldAt=0,ratio=0;
 function smoothly(){const r=rough;rough=null;if(r&&r.s){r.s.getTracks().forEach(t=>t.stop());r.c.close().catch(none)}}
 function roughly(){if(rough||test&&!pretend.rough||!mic||!out||!pc||!pc.here)return;const mine=rough={},of=mic;
- (test?pretend.rough():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})).then(s=>{if(rough!==mine||of!==mic||!out)return s.getTracks().forEach(t=>t.stop());
+ mike(true).then(s=>{if(rough!==mine||of!==mic||!out)return s.getTracks().forEach(t=>t.stop());
   const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),m=c.createChannelMerger(2),n=c.createScriptProcessor(512,2,1),last=[];let till=0;mine.s=s;mine.c=c;hear();
   c.createMediaStreamSource(s).connect(m,0,0);c.createMediaStreamSource(out.stream).connect(m,0,1);m.connect(n);n.connect(c.destination);
   n.onaudioprocess=e=>{if(rough!==mine)return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
