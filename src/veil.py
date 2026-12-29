@@ -45,6 +45,8 @@ def taking():
     """The calls that take a picture of a window or of the screen now, as Windows has it. A program that crashed stays on that list, so one has to run that was there when it began."""
     import psutil
     found = {(CALLS[stem(path)], stem(path), since) for what in TAKES for path, since in pulse.using(what).items() if stem(path) in CALLS}
+    if found:
+        psutil.process_iter.cache_clear()       # names and ages belong to this process, not an earlier user of its PID
     alive = [(stem(p.info["name"] or ""), p.info["create_time"] or 0) for p in psutil.process_iter(["name", "create_time"])] if found else []
     return [app for app, name, since in found if any(name == n and began <= since + 2 for n, began in alive)]
 

@@ -809,7 +809,7 @@ class Outside:
             if job.halted:
                 return dict(status="stopped", say="Stopped before it began.")
             g.brain, self.goals = self.brain, self.goals + 1
-            r = g.run(job.text, w, 8, self.s.desktop)
+            r = g.run(job.text, w, pilot.LOCAL_TURNS, self.s.desktop)
             if not r.get("broke"):
                 break
             self.goals = 99                     # a broken session never gets a second question

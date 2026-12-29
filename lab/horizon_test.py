@@ -3313,8 +3313,12 @@ class Turns(unittest.TestCase):
             clock = Fake(monotonic=lambda: ticks.now, sleep=advance)
             with patch.object(horizon, "time", clock):
                 got = progress.still(w, lambda: ticks.now > 610, read, True, game, marks.append)
-            self.assertEqual(got, "Finished")
-            self.assertGreater(ticks.now, 600)
+            if game:
+                self.assertEqual(got, "Finished")
+                self.assertGreater(ticks.now, 600)
+            else:
+                self.assertTrue(progress.wait_expired)
+                self.assertAlmostEqual(ticks.now, horizon.WAIT_SECONDS, delta=.1)
         self.assertEqual(len(marks), 2)
         for ready in ("Your turn", "Playing White. Your turn. Click a piece.", "It's your move!", "White won by checkmate"):
             w.mark(ready)
