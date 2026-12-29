@@ -137,7 +137,7 @@ internal object ReflexTimes {
         }.flat.replace(dash, " ").replace("half an hour", "half hour")
             .replace("half a minute", "half minute").replace("a half hour", "half hour")
             .replace("a quarter of an hour", "quarter hour")
-            .replace("three quarters of an hour", "45 minutes")
+            .replace("three quarters of an hour", "three quarters hour")
         when (rest) {
             "quarter of an hour", "one quarter of an hour", "one-quarter of an hour", "one quarter hour", "one-quarter hour" -> return 900
             "three-quarters of an hour", "three-quarter hour" -> return 2700
@@ -168,6 +168,7 @@ internal object ReflexTimes {
                 (whole == "a" || whole == "an") && mixed == null -> BigDecimal.ONE
                 (whole == "half" || whole == "a half") && extra == null -> "0.5".toBigDecimal()
                 (whole == "quarter" || whole == "a quarter") && extra == null -> "0.25".toBigDecimal()
+                whole == "three quarters" && scale == 3600 && extra == null -> "0.75".toBigDecimal()
                 decimal.matches(whole) -> whole.toBigDecimal()
                 else -> spokenInt(whole)?.toBigDecimal() ?: return null
             }
