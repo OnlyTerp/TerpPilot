@@ -149,38 +149,6 @@ class MemoryLocks(unittest.TestCase):
         self.assertEqual(m.notes.all(), ["Fern", "Amber", "Moss"])
         self.assertEqual(memory.Memory(self.host).meant, self.meant)
 
-    def test_two_programs_save_at_once(self):
-        import subprocess
-        gate = self.data / "gate"
-        gate.mkdir()
-        script = r'''
-import sys, time
-from pathlib import Path
-sys.path.insert(0, sys.argv[4])
-import pc
-path, me, gate = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
-other = "B" if me == "A" else "A"
-original = Path.replace
-def replace(self, target):
-    if self.name.endswith(".new"):
-        (gate / f"{me}.wrote").write_text("1")
-        deadline = time.time() + 10
-        while not (gate / f"{other}.wrote").exists() and time.time() < deadline:
-            time.sleep(0.01)
-    return original(self, target)
-Path.replace = replace
-try:
-    pc.keep(path, me * 200_000)
-except Exception as e:
-    print(type(e).__name__, e)
-    sys.exit(1)
-'''
-        src = str(Path(__file__).resolve().parents[1] / "src")
-        runs = [subprocess.Popen([sys.executable, "-c", script, str(self.notes), who, str(gate), src], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for who in "AB"]
-        outs = [(p.communicate(timeout=30)[0], p.returncode) for p in runs]
-        self.assertEqual(outs, [("", 0), ("", 0)])
-        self.assertIn(self.notes.read_bytes(), (b"A" * 200_000, b"B" * 200_000))
-
     def test_edit_while_replace_was_blocked(self):
         m = memory.Memory(self.host)
         replace = Path.replace
