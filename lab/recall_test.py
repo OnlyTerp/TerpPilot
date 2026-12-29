@@ -4,6 +4,7 @@
     python lab/recall_test.py meaning     which words take a request back
     python lab/recall_test.py session     the real Session and Agents, with a program that is reached slowly or at once
     python lab/recall_test.py senders     the last look in the real senders for the three programs
+    python lab/recall_test.py pieces [K N] a correction in one to three pieces, in six languages; or every N-th of them, from K
     python lab/recall_test.py race [A B]  the same with every step slowed down at random, 320 times, or only the runs from A to B
 
 Made up: the three programs, the sound, the microphone and the clock of his words. Nothing on this PC is opened or sent.
@@ -331,6 +332,40 @@ def senders():
     check(not out and got == "Stopped before sending to Hermes.", "Hermes' line: nothing is written after he took it back", (out, got))
 
 
+SENTENCES = dict(en=("No, not Hermes, T3 Code.", "T3 Code, not Hermes.", "No, I said T3 Code, not Hermes.", "No, T3 Code."), de=("Nein, nicht Hermes, sondern T3 Code.", "Ich meinte T3 Code, nicht Hermes."),
+                 es=("No, no a Hermes, a T3 Code.", "T3 Code, no Hermes."), fr=("Non, pas Hermes, T3 Code.", "Non, je voulais dire T3 Code."), pt=("N\u00e3o, n\u00e3o Hermes, T3 Code.",), it=("No, non Hermes, T3 Code.", "Volevo dire T3 Code, non Hermes."))
+
+
+def splits(text):
+    """All ways to say it in one, two or three pieces, as the speech model writes them: each with a full stop. A name stays whole."""
+    parts = text.replace("T3 Code", "T3_Code").split()
+    for cuts in [()] + [(a,) for a in range(1, len(parts))] + [(a, b) for a in range(1, len(parts)) for b in range(a + 1, len(parts))]:
+        ends = [0, *cuts, len(parts)]
+        yield [(lambda x: x[0].upper() + x[1:])(" ".join(parts[a:b]).replace("_", " ").rstrip(",.") + ".") for a, b in zip(ends, ends[1:])]
+
+
+def pieces(only=0, of=1):
+    """However he breaks it up: never the one he ruled out, never both, never to the brain. It goes to the right one, or he is told that it has not gone."""
+    import recall
+    cases = [(code, x, gap) for code, texts in SENTENCES.items() for text in texts for n, x in enumerate(splits(text)) for gap in ((.4, 1.0, 1.7, 2.5) if n < 8 else ((.4, 1.0, 1.7, 2.5)[n % 4],))][only::of]
+    tongue.code = "de"                      # one for all threads: the names and the words of a correction are known in each of the six
+    asked, wrong, right = [], [], []
+
+    def one(case):
+        code, said, gap = case
+        t = talk("Hey Hermes, draft a test plan.", *said, wait=4, gap=gap)
+        got, told = t.apps_got(), " ".join(t.said)
+        starts = recall.marked(said[0]) or "T3" in said[0]
+        if "hermes" in got or len(got) > 1 or starts and t.c.brain.goals or not got and "have not sent it" not in told and starts:
+            wrong.append((case, t.seen()))
+        elif starts:
+            (right if got == ["t3"] and t.sink[0][2] == "draft a test plan." else asked).append((case, t.seen()))
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(one, cases))
+    check(not wrong, f"{len(cases)} ways to say it in pieces: {len(right)} moved, {len(asked)} held and asked", (len(wrong), wrong[:8]))
+    check(len(right) > 9 * len(asked), "and nearly always it goes to the one he named", (len(asked), [(x[0], x[1]["said"], x[1]["sent"]) for x in asked[:12]]))
+
+
 def race(first=0, last=320):
     """At every step a delay, each time another. Never both, never one that he had taken back before it left, and he is always told."""
     tongue.code = "de"
@@ -374,9 +409,9 @@ def race(first=0, last=320):
 if __name__ == "__main__":
     asked = sys.argv[1:]
     n = [int(x) for x in asked if x.isdigit()]
-    for part in (meaning, session, senders, race):
+    for part in (meaning, session, senders, pieces, race):
         if part.__name__ in asked or not set(asked) - {str(x) for x in n}:
-            part(*n) if part is race else part()
+            part(*n) if part in (pieces, race) else part()
     print(f"{sum(R.good)}/{len(R.good)}")
     import os
     sys.stdout.flush()
