@@ -127,7 +127,7 @@ with sync_playwright() as p:
     g.wait_for_timeout(200)
     g.evaluate("m => take(m)", dict(t="draw", k="cursor", who="read-1-2", gone=True, slowly=True))
     g.wait_for_timeout(150)
-    pale = g.evaluate("+getComputedStyle(stand_in.firstChild).opacity")
+    pale = g.evaluate("stand_in.firstChild ? +getComputedStyle(stand_in.firstChild).opacity : 0")
     ok("read: it fades and does not vanish", 0 < pale < 1, pale)
     g.wait_for_timeout(300)
     ok("and then nothing of it is left", g.evaluate("[mates.size, stand_in.childElementCount, held.childElementCount].join()") == "0,0,0")
