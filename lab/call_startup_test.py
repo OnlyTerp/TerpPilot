@@ -113,7 +113,7 @@ app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functo
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
            helps=helps, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
            door=door, dictate=dictate, held=held, glide=glide, extras=extras, outside=outside,
-           begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends)
+           begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
 
@@ -191,13 +191,14 @@ async def case(kind):
     s.voice = NS(start=voice_start, hush=noop, hang_up=noop)
     s.whose = NS(forget=noop)
     s.desktop = NS(eager=False)
+    s.listening = None
     s.ears = NS(feed=lambda b: packets.append(b) if b else None, model=True)
     s.speakers = NS(clean=identity)
     s.line = NS(shown=False)
     s.alone = True
     s.jobs = Drain()
     s.before = s.back_again = s.rings = s.rests = s.log = s.full = s.takes = s.called_off = noop
-    s.takes_back = s.overtaken = s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = off
+    s.takes_back = s.overtaken = s.taking_request = s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = off
     s.push = push
     s.forget()
 
