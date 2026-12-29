@@ -617,11 +617,17 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual([(p.where, p.mode, p.needs) for p in graph.parts], [
             ('East', 'write', []), ('West', 'write', []), ('Log', 'read', []), ('Notes', 'write', ['3'])])
 
+    def test_upcoming_named_dates_respect_weekday_and_explicit_year(self):
+        today = mind.date(2026, 12, 29)
+        self.assertEqual(mind.upcoming_dates('Friday May 14 to Sunday May 16', today),
+                         'Friday May 14 = 2027-05-14; Sunday May 16 = 2027-05-16')
+        self.assertFalse(mind.upcoming_dates('Monday May 14 and Friday May 14, 2032', today))
+
     def test_checked_comparison_respects_header_source_units_and_sort_order(self):
         part = Part('3', 'Table', 'Save the table cheapest first, add a recommendation', 'Editor', ['1', '2'],
                     mode='write', request='Compare prices for Lamp and Fan from Elm and Oak. Save the table.')
-        reports = {'1': dict(claim=dict(where='elm.example', result={'Lamp': '$10.20', 'Fan': '$3.00'})),
-                   '2': dict(claim=dict(where='oak.example', result={'Fan': '$4.75', 'Lamp': '$7.52'}))}
+        reports = {'1': dict(where='elm.example', result={'Lamp': '$10.20', 'Fan': '$3.00'}),
+                   '2': dict(where='oak.example', result={'Fan': '$4.75', 'Lamp': '$7.52'})}
         header = 'Item\tStore\tCost'
         text = mind.comparison(part, reports, header)
         self.assertEqual(text.splitlines()[:-1], [header, 'Fan\tElm\t$3.00', 'Fan\tOak\t$4.75',
@@ -629,9 +635,14 @@ class OpenPlans(unittest.TestCase):
         self.assertIn('Oak', text.splitlines()[-1])
         self.assertIn('$12.27', text.splitlines()[-1])
         self.assertIsNone(mind.comparison(part, reports, header + '\nMy notes'))
-        reports['1']['claim']['result']['Lamp'] = '£4.90'
+        proof = dict(actions=[dict(kind='save', dispatched=True, status='done', proof='Saved', where='file', when=1)],
+                     readings=[dict(text=text, where='file', when=3)], saved_at=2, file_readback=text,
+                     inputs=reports, comparison_header=header)
+        self.assertEqual(judge(part, None, proof), 'ok')
+        self.assertNotEqual(judge(part, None, dict(proof, file_readback=text.replace('$12.27', '$12.17'))), 'ok')
+        reports['1']['result']['Lamp'] = '£4.90'
         self.assertIsNone(mind.comparison(part, reports, header))
-        del reports['1']['claim']['result']['Lamp']
+        del reports['1']['result']['Lamp']
         self.assertIsNone(mind.comparison(part, reports, header))
 
     def test_offscreen_price_rows_keep_their_own_names_and_amounts(self):

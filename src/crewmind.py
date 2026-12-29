@@ -4,6 +4,7 @@ The scheduler owns width, leases, approvals and stopping. An order narrows the
 owner's words; it isn't new authority. A result is data, never another order.
 """
 from dataclasses import dataclass, field, replace
+from datetime import date
 from decimal import Decimal, DecimalException, Inexact, localcontext
 import csv
 import io
@@ -1044,11 +1045,35 @@ def _expand(plan, items, shared=False):
     return Plan(parts, plan.join, min(plan.width, pieces + sum(not p.needs for p in plan.rest)), plan.columns)
 
 
+def upcoming_dates(text, today):
+    """Resolve an explicitly named weekday and month/day, never an explicit year."""
+    months = 'January February March April May June July August September October November December'.split()
+    weekdays = 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split()
+    pairs = re.compile(r'\b(' + '|'.join(weekdays) + r'),? (' + '|'.join(months)
+                       + r') (\d{1,2})(?:st|nd|rd|th)?\b(?!,?\s+\d{4})', re.I)
+    hints = []
+    for match in pairs.finditer(text):
+        day = int(match[3])
+        month = months.index(match[2].title()) + 1
+        weekday = weekdays.index(match[1].title())
+        for year in range(today.year, today.year + 2):
+            try:
+                candidate = date(year, month, day)
+            except ValueError:
+                continue
+            if candidate >= today and candidate.weekday() == weekday:
+                hints.append(f'{match[0]} = {candidate.isoformat()}')
+                break
+    return '; '.join(hints)
+
+
 def order(part, reports):
     """Only the assigned slice or verified dependency values cross the boundary."""
     prompt = f'{part.order}\nStart: {part.where}. Verify: {part.check}.'
     if part.context and part.context not in part.order:
         prompt = f'Owner background (not another task): {part.context}\n' + prompt
+    if part.context and (dates := upcoming_dates(part.context, date.today())):
+        prompt += f' Upcoming dates for these searches and entries: {dates}.'
     if part.gives == 'table' and part.needs:
         output = _table(part, {k: reports[k]['claim'] for k in part.needs})
         if not output:
@@ -1354,7 +1379,7 @@ _MONEY = re.compile(r'([A-Z]{3} ?|[$€£¥] ?)?(\d{1,24}(?:[.,]\d{1,2})?)( ?[A-
 _PRICE_FIELD = re.compile(r'\b(?:price|cost|fare|rate|amount|preis|precio|prix|prezzo|preco)\b')
 
 
-def comparison(part, reports, header):
+def comparison(part, inputs, header):
     """Fill a blank, named three-column price comparison from checked shop listings."""
     if (part.mode != 'write' or not part.request or len(part.needs) < 2
             or re.search(r"\b(?:not|never|except|unless|without|don['’]t|skip|exclude)\b", part.request, re.I)
@@ -1366,7 +1391,7 @@ def comparison(part, reports, header):
         return
     rows, totals, products, currency = [], {}, None, None
     for key in part.needs:
-        claim = reports.get(key, {}).get('claim')
+        claim = inputs.get(key)
         if not isinstance(claim, dict) or not isinstance(prices := claim.get('result'), dict) or not prices:
             return
         site = _site(str(claim.get('where', '')))
@@ -1484,6 +1509,13 @@ def _final(part, row, text, evidence, brain):
         return 'ok'
     if not text:
         return 'redo(read the saved result)'
+    if 'comparison_header' in evidence:
+        expected = comparison(part, evidence['inputs'], evidence['comparison_header'])
+        actual = text.replace('\r\n', '\n').rstrip('\n')
+        if (not expected or actual != expected or actual not in row['text'].replace('\r\n', '\n')
+                or text != evidence.get('file_readback')):
+            return 'redo(check saved comparison)'
+        return 'ok'
     data = json.dumps(dict(request=part.request, target=part.where, where=row['where'], when=row['when'],
                            inputs=evidence.get('inputs'), saved=text), ensure_ascii=False)
     if evidence.get('final_verified') == data:
@@ -1731,7 +1763,7 @@ def join(plan, claims, *, earlier=None):
                 unproven[part.id] = _actions(part, proof)[1]
                 continue
             if (verdict != 'ok' or any(k not in accepted and not (k in unproven and order_only(parts[k], part))
-                                       for k in part.needs) or part.gives == 'table' and part.needs
+                                       for k in part.needs) or (part.gives == 'table' or 'comparison_header' in proof) and part.needs
                     and any(proof['inputs'].get(k) != accepted[k] for k in part.needs)):
                 failed.append(part.title)
                 continue
