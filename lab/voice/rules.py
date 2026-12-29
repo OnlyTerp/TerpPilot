@@ -2736,6 +2736,7 @@ def project_reply(answer, *, changed=False):
     sent, booked, outcome = [], [], []
     a = agents.Agents.__new__(agents.Agents)
     a.host, a.off, a.turn = s.host, threading.Event(), 0
+    a.lock, a._direct_choice, a._direct_generation = threading.RLock(), None, 0
     s.host.addons["agents"] = a
     a.private, a.session_rules = lambda *args: False, lambda: (1, 1)
     a.hub = agents.Hub.__new__(agents.Hub)
@@ -2819,6 +2820,11 @@ def takeover_is_never_a_yes():
                for what in ("Send the report", "Let me do it", "I'll take over")
                for text in ("let me do it", "I'll take over", "I’ll take over", "Please, let me do it."))
 
+def power_and_money_need_a_physical_answer():
+    from physical_test import Physical
+    Physical().test_every_language_waits_for_a_physical_answer()
+    return True
+
 bad = 0
 came = {}
 CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn)
@@ -2849,6 +2855,7 @@ TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
 TESTS += (a_project_yes_is_for_one_waiting_question, a_project_reply_waits_for_a_clear_yes)
+TESTS += (power_and_money_need_a_physical_answer,)
 TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
 TESTS += (a_spent_command_can_be_spoken_again, an_undo_from_before_puts_no_file_back)

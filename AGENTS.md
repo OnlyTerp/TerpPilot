@@ -1,5 +1,13 @@
 # For coding agents
 
+## Windows voice interaction
+
+Make a clear request from the local user work by voice, including the follow-up and result. A button may offer the same action. Never make a click or a repeated confirmation the only way to finish an ordinary direct handoff. Keep sensitive actions and permissions under their existing controls. A service suggestion, screen, agent reply or inbound tool call cannot stand in for the user.
+
+For direct harness work, ask only for missing or ambiguous details. Bind a short answer to the question already presented and recheck the target before dispatch. Stop, lock, private scope and cancellation take precedence. Report the actual state. Sent means the harness accepted the request, and only a verified answer is a result. Keep the chip brief and free of request and reply text.
+
+Exercise the production Session path with an isolated profile, including an ambiguous target, Stop, delayed delivery and a failed handoff. Assert one delivery and spoken readback on success, zero unintended deliveries and no false success. Run lab/agent_voice_test.py and the bar startup checks for changes to this path.
+
 TerpPilot is a voice assistant for Windows that works in the user's own apps. Python runs it (`src/app.py`), and an Electron window shows a small bar. People: see [README.md](README.md).
 
 ## Set it up for someone
@@ -40,6 +48,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
 - Never ask for, print or store an API key or password. `-Key` and `key =` take the **name** of an environment variable.
 - Never turn on "Let other agents use this PC" for them, or edit `data/settings.json` to do it. That switch is theirs.
 - Never turn on "Use it from your phone" for them, and never pair a phone or press Allow for one. That is theirs too: [docs/PHONE.md](docs/PHONE.md).
+- Never turn on "Start with a phrase" or "Start with Windows" for them, and never write either into `data/settings.json`: the first keeps the microphone open between calls. Setup asks them, and with `-Yes` it leaves both off.
 - Never answer an approval for them, and never weaken the approval rules to make something pass.
 - Never commit `data/`. It holds their calls and memory.
 
@@ -56,7 +65,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | | |
 |---|---|
 | `src/app.py` | the program: calls, window, timers |
-| `src/start.py`, `src/stage.py` | starting the program, and starting its Electron windows |
+| `src/start.py`, `src/stage.py`, `src/atlogin.py` | starting the program, starting its Electron windows, and starting when the user signs in to Windows |
 | `src/pilot.py` | runs a request: plan, act, check. The approval rules are here |
 | `src/accounts.py`, `src/chatgpt.py` | whether Claude Code and Codex are signed in, and starting their own sign-in |
 | `src/brain.py`, `src/parts.py` | the models, and which part is used |

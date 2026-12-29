@@ -29,6 +29,9 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+TESTS.append("physical_test.py"); STRICT.add("physical")
+TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
+TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS.append("scrub_test.py")
@@ -387,9 +390,10 @@ def scripts(path, text):
 
 
 TESTS.append("connect_test.py")
-for _native in ("acp", "hermes", "hermes_tools", "t3_tools", "native_agents", "native_panel", "link_files", "links"):
+for _native in ("acp", "hermes", "hermes_tools", "t3_tools", "native_agents", "native_panel", "link_files", "links", "handsfree_panel"):
     TESTS.append(f"{_native}_test.py")
     STRICT.add(_native)
+TESTS.append("atlogin_test.py"); STRICT.add("atlogin")
 TESTS.append("digits_test.py")
 TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said yes and no to
 TESTS.append("glyphs_test.py")
@@ -717,6 +721,36 @@ TESTS.append("pc_kbd_test.py")
 TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
 STRICT.add("delivery")
+TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
+          "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
+STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
+TESTS += ["agent_end_test.py", "agent_watch_failure_test.py", "speech_delivery_test.py"]
+STRICT |= {"agent_end", "agent_watch_failure", "speech_delivery"}
+TESTS += ["queued_choice_test.py", "omp_speaker_test.py", "speech_origin_test.py"]
+STRICT |= {"queued_choice", "omp_speaker", "speech_origin"}
+TESTS.append("hermes_stop_flush_test.py")
+STRICT.add("hermes_stop_flush")
+TESTS.append("agent_self_status_test.py")
+STRICT.add("agent_self_status")
+TESTS.append("cancel_choice_test.py")
+STRICT.add("cancel_choice")
+TESTS.append("affirm_choice_test.py")
+STRICT.add("affirm_choice")
+TESTS.append("queued_hermes_test.py")
+STRICT.add("queued_hermes")
+TESTS.append("service_choice_test.py")
+STRICT.add("service_choice")
+TESTS.append("omp_old_lease_test.py")
+STRICT.add("omp_old_lease")
+TESTS.append("t3_standalone_test.py")
+STRICT.add("t3_standalone")
+TESTS.append("agent_whole_request_test.py")
+STRICT.add("agent_whole_request")
+for name in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):
+    TESTS.append(name + "_test.py")
+    STRICT.add(name)
+ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
+                           "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 
 
 def failures(text):

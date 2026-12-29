@@ -21,6 +21,26 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
 - Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
 - Try this: "Arrange this window." If it cannot find the way, it looks through the app's notes, menus and help before it gives up. A public web lookup needs your yes, and words from your window stay out of it. If a message may have gone out already, it is not sent again in another way.
+- **Talk directly to your coding agents.** Name Hermes, OMP or T3 Code and say what to send. If a destination is unclear, answer the spoken question with its name or number. Desktop access can stay off. Try this: "Hey Hermes, draft a test plan."
+- Finished agent replies survive restarting TerpPilot, and spoken results skip Markdown headings. If the last chat disappears, naming Hermes, OMP, T3 Code, Codex or Claude alone no longer sends a follow-up to another chat. Try this: "Tell Codex to also add tests", then "What did Codex say?"
+- Direct agent replies are read back only for the current request. Stop, locking Windows or turning listening off cancels pending voice work. Work an agent already accepted may continue. Try this: "Hey OMP, what's your status?"
+- More ordinary multi-part requests stay together, and more requests meant for another recipient ask for clarification. You can name the agent again when answering a destination question. Try this: "Hey Hermes, run the tests and tell me what failed."
+- When an agent answers two pending questions together, overlapping reply checks no longer read the same answer twice. Try this: "Ask Codex whether the tests pass."
+- A temporary model connection failure while managing sessions no longer interrupts recovery with an unrelated error.
+- The hands-free delivery labels now follow the Spanish, German, French, Portuguese and Italian interface language.
+- Install Hermes, OMP or T3 Code while TerpPilot runs, then try this: "Hey Hermes, draft a test plan." It finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
+- Try this in a call: "Hey, use T3 Code and review the tests." It goes straight to T3 Code, also with a breath after "Hey".
+- Try this: ask to shut down or pay, then say yes. It waits for a click or key; restarting, signing out and security changes do too.
+- Try this while a job runs: "What time is it?" or "How far are you?" The answer leaves the job and any waiting confirmation alone.
+- Try this: speak while music plays. Media gets quieter and returns afterwards; a disconnected or digitally silent microphone gets a spoken warning.
+- Press Ctrl+Alt+L on a PC without a microphone: it says that there is none, and does not just open the box to type in.
+- If Windows keeps the microphone from TerpPilot, setup and the health check name the switches that are off, in their order. Setup offers to open that page.
+- Search Settings for "wake", "hey Hermes" or "hands-free": you find **Start with a phrase**. It names every phrase that works, and so does the bar when you switch it on. It is off until you do.
+- After the first call in which something worked, the bar tells you once that you can start the next one without a key, with a button to that switch.
+- Try this: switch on **Start with Windows** in Settings, under Keys. TerpPilot then opens when you sign in, for you alone and without an administrator. It is off until you choose it, and `remove.cmd` takes it away.
+- Setup asks one new question: whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC, and what leaves it. Enter is no.
+- The Agents page says which of Hermes Agent, T3 Code and OMP are not on this PC, with a button to get them, and shows the words that call the others.
+- Setup's first page has a card for a model of your own. It says which model server is running, and with one model there is nothing more to answer.
 
 ### Known gaps
 

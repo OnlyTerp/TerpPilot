@@ -19,10 +19,10 @@ function element() {
   const handlers = {}
   return {
     dataset: {}, children: [], childNodes: [], firstChild: { setAttribute: noop },
-    lastChild: {}, lastElementChild: {}, value: '', textContent: '', offsetWidth: 60,
+    lastChild: { replaceChildren(...nodes) { this.childNodes = nodes } }, lastElementChild: {}, value: '', textContent: '', offsetWidth: 60,
     style: { setProperty: noop }, classList: { toggle: noop, add: noop, remove: noop, contains: () => false },
     getContext: () => ({ measureText: text => ({ width: 6 * text.length }) }),
-    setAttribute: noop, append: noop, remove: noop, focus: noop, querySelector: x => x === 'kbd' ? {textContent:'Alt'} : null,
+    setAttribute(k,v) { if(k==='role') this.role=v }, append: noop, remove: noop, focus: noop, querySelector: x => x === 'kbd' ? {textContent:'Alt'} : null,
     appendChild(child) { this.childNodes.push(child); return child },
     replaceChildren() { this.childNodes = [] },
     addEventListener(event, fn) { handlers[event] = fn },
@@ -63,14 +63,14 @@ function bar(voice = 'chatgpt', firstOffer) {
     matchMedia: () => ({ matches: true }), ResizeObserver: class { observe() {} },
     setTimeout: noop, setInterval: noop, clearTimeout: noop, clearInterval: noop,
     localStorage: {}, RTCPeerConnection: Peer, addEventListener: (name, fn) => { events[name] = fn },
-    wire: { readyState: 1, send(data) { sent.push(JSON.parse(data)) } }
+    wire: { readyState: 1, send(data) { if (typeof data === 'string') sent.push(JSON.parse(data)) } }
   })
   const run = text => vm.runInContext(text, context)
   // Keep paint, call, hang, the message dispatcher, form and click handlers intact.
   run(script.replace("stir();say('Waking up'", `
-    ws=wire; more=grow=above=far=fit=weigh=steps=roomy=none;
+    ws=wire; globalThis.captureAbove=above; more=grow=above=far=fit=weigh=steps=roomy=none;
     sound=async()=>{}; listen=cue=blip=none;
-    meter=()=>({}); tap=()=>({close:none});
+    meter=()=>({}); globalThis.captureTap=tap; tap=()=>({close:none});
     ctx={createMediaStreamDestination:()=>({stream:{}}),close:none};
     stir();say('Waking up'`))
   const push = message => context.window.preview(message)
@@ -81,6 +81,551 @@ function bar(voice = 'chatgpt', firstOffer) {
   }
   return { $, run, mics, peers, push, enter, later: ms => clock += ms, sent: type => sent.filter(m => m.t === type) }
 }
+test('wake check needs a fresh enabled idle frame on the same stream', async () => {
+  const {push, run, sent, mics} = bar('local')
+  run(`
+    tap=captureTap
+    globalThis.AudioContext=class {
+      createScriptProcessor() { return globalThis.processor={connect:none} }
+      createMediaStreamSource() { return {connect:none} }
+      close() { return Promise.resolve() }
+    }
+    globalThis.packet={inputBuffer:{getChannelData:()=>new Float32Array(512)}}
+  `)
+  const check = of => push({t:'wake check', of})
+  const frame = () => run('processor.onaudioprocess(packet)')
+  const s = stream()
+  Object.assign(s.track, {enabled:true, readyState:'live'})
+  push({t:'wait', phrase:'Example'})
+  check(1)
+  mics[0].resolve(s)
+  await drain()
+  frame()
+  assert.deepEqual(sent('wake checked'), [])
+  check(2)
+  assert.deepEqual(sent('wake checked'), [])
+  frame()
+  frame()
+  for (const change of [{enabled:false}, {muted:true}, {readyState:'ended'}]) {
+    Object.assign(s.track, {enabled:true, muted:false, readyState:'live'}, change)
+    check(3)
+    frame()
+  }
+  s.track.readyState='live'
+  check(4)
+  frame()
+  check(5)
+  push({t:'wait', phrase:'', on:false})
+  frame()
+  assert.deepEqual(sent('wake checked'), [{t:'wake checked', of:2},{t:'wake checked', of:4}])
+})
+
+function player() {
+  const ui = bar('local')
+  ui.run(`globalThis.atob = s => s
+    pc = {}
+    ctx = {currentTime: 0, destination: {},
+      decodeAudioData: async bytes => ({duration: 4}),
+      createGain: () => ({connect(){}, gain:{setTargetAtTime(){}}}),
+      createBufferSource: () => ({connect(){}, start(){}, stop(){this.onended()}})}`)
+  return ui
+}
+test('playback failure drops only the broken sentence and never reports it as heard', async () => {
+  for (const fail of ['ctx.decodeAudioData=async()=>{throw Error()}', 'ctx.decodeAudioData=()=>{throw Error()}',
+                      'ctx.createBufferSource=()=>({connect(){},start(){throw Error()}})']) {
+    const {push,run,sent} = player()
+    run('const saved={...ctx};'+fail)
+    push({t:'speak',n:1,wav:'A'})
+    await drain()
+    assert.deepEqual(sent('spoke'), [{t:'spoke',n:1,failed:true}])
+    assert.ok(run('!play'))
+    run('Object.assign(ctx,saved)')
+    push({t:'speak',n:2,wav:'B'})
+    await drain()
+    run('play.s.onended()')
+    await drain()
+    assert.deepEqual(sent('spoke').slice(1), [{t:'spoke',n:2},{t:'spoke',n:2,over:true}])
+  }
+})
+test('playback failure after Stop cannot acknowledge a later call', async () => {
+  const {push,run,sent} = player()
+  run('ctx.decodeAudioData=()=>new Promise((resolve,reject)=>{globalThis.rejectOld=reject})')
+  push({t:'speak',n:1,wav:'A'})
+  await drain()
+  push({t:'speak',stop:true})
+  run('ctx.decodeAudioData=async()=>({duration:4})')
+  push({t:'speak',n:1,wav:'B'})
+  await drain()
+  run('rejectOld(Error())')
+  await drain()
+  assert.deepEqual(sent('spoke'), [{t:'spoke',n:1}])
+  run('play.s.onended()')
+  await drain()
+  assert.deepEqual(sent('spoke').at(-1), {t:'spoke',n:1,over:true})
+})
+test('playback interruption preserves progress and permits a genuine finish on resume', async () => {
+  const {push,run,sent} = player()
+  push({t:'speak',n:1,wav:'A'})
+  await drain()
+  run('ctx.currentTime=1;hold()')
+  await drain()
+  assert.deepEqual(sent('paused'), [{t:'paused',n:1,heard:0.25}])
+  assert.deepEqual(sent('spoke'), [{t:'spoke',n:1}])
+  push({t:'speak',go:true})
+  run('play.s.onended()')
+  await drain()
+  assert.deepEqual(sent('spoke'), [{t:'spoke',n:1},{t:'spoke',n:1,over:true}])
+})
+test('direct requests show the harness and its receipt without a reply target or an extra send', () => {
+  const { push, run, sent, later } = bar('none')
+  const request = {t:'agent', app:'Hermes Agent', id:'request-1'}
+  push({...request, do:'progress', step:'Checking status'})
+  assert.equal(run("glance.ariaLabel"), 'Hermes Agent: Checking status')
+  push({...request, do:'status', ok:true, step:'2 sessions active', text:'Private details for speech'})
+  assert.equal(run("glance.ariaLabel"), 'Hermes Agent: 2 sessions active')
+  assert.equal(run('crew.size'), 0)
+  assert.equal(sent('agent').length, 0)
+  later(5100)
+  run('expireGlance()')
+  assert.ok(run('!direct && !glance.ariaLabel'))
+})
+test('one handoff advances in order and late stages cannot revive it', () => {
+  const { push, run } = bar('none')
+  const first = {t:'agent',app:'Hermes',id:'one',do:'progress',phase:1,step:'Finding chat'}
+  const second = {...first,phase:2,step:'Sending'}
+  const end = {...first,do:'status',ok:true,step:'Sent'}
+  push(first)
+  assert.equal(run('glance.ariaLabel'), 'Hermes: Finding chat')
+  push(second)
+  push(first)
+  assert.equal(run('glance.ariaLabel'), 'Hermes: Sending')
+  push(end)
+  push(second)
+  assert.equal(run('glance.ariaLabel'), 'Hermes: Sent')
+  push({...first,id:'two'})
+  push(second)
+  push(end)
+  assert.equal(run('glance.ariaLabel'), 'Hermes: Finding chat')
+})
+test('a late result cannot repaint a new request or a stopped one', () => {
+  const { push, run } = bar('none')
+  const a = {t:'agent', app:'T3 Code', id:'first', do:'progress', step:'Checking'}
+  const b = {...a, id:'second', step:'Sending'}
+  push(a)
+  push(b)
+  push({...a, do:'status', ok:true, step:'Sent'})
+  assert.equal(run('glance.ariaLabel'), 'T3 Code: Sending')
+  push({...b, do:'status', ok:false, step:'Project unavailable'})
+  assert.equal(run('glance.ariaLabel'), 'T3 Code: Project unavailable')
+  push({...b, do:'progress'})
+  assert.equal(run('glance.ariaLabel'), 'T3 Code: Project unavailable')
+  push({...a, id:'third'})
+  push({t:'stopping'})
+  push({...a, id:'third', do:'status', ok:true, step:'Sent'})
+  assert.ok(run('!direct && !glance.ariaLabel'))
+})
+test('same-named conversations identify their own harness on the chip and keep their own replies', () => {
+  const { push, run, sent } = bar('none')
+  run('sized=none; card=key=>{cur=key}')
+  const apps = [['OMP','OMP'], ['Hermes Agent','Hermes'], ['T3 Code','T3 Code']]
+  for (const [app] of apps) {
+    const chat = {t:'agent',app,id:'same',name:'Work'}
+    push({...chat,do:'sent',ok:true,waiting:true})
+    push({...chat,do:'answer',text:'Private reply from '+app})
+  }
+  assert.equal(run('boxes.size'), 3)
+  for (const [app,label] of apps) {
+    const key = JSON.stringify(app+'/same')
+    assert.equal(run('boxes.get('+key+').lastChild.childNodes.map(n=>n.textContent).join(" ")'), label+' replied')
+    assert.equal(run('boxes.get('+key+').title'), label+': replied')
+    run('boxes.get('+key+').onclick()')
+    assert.equal(run('cur'), app+'/same')
+    assert.equal(run('crew.get(cur).name'), 'Work')
+    assert.equal(run('crew.get(cur).log.at(-1).text'), 'Private reply from '+app)
+  }
+  assert.deepEqual(sent('agent'), [])
+})
+test('a conversation title cannot attribute a reply to a different harness', () => {
+  const { push, run, sent } = bar('none')
+  run("sized=none; A.mode='text'; tellReader=t=>{window.readBack=t}")
+  for (const [app,name] of [['Codex','OMP'],['Claude','  Hermes Agent  '],['Tern','T3 Code'],
+      ['Antigravity','My OMP'],['Grok Bot','ＯＭＰ'],['Claude','o. m. p.'],['Codex','T3-Code'],
+      ['Grok Bot','O\u200bMP'],['Codex','Hermes'],['OMP',' OMP '],['OMP','My OMP']]) {
+    push({t:'agent',app,name,id:name,do:'answer',text:'Private result'})
+    const b = run('boxes.get('+JSON.stringify(app+'/'+name)+')')
+    assert.equal(b.lastChild.childNodes.map(n=>n.textContent).join(' '), app+' replied')
+    assert.equal(b.title, app+': replied')
+    assert.equal(run('window.readBack'), app+' replied')
+  }
+  assert.deepEqual(sent('agent'), [])
+})
+test('compact harness status keeps the workspace and reply out of announcements and the dot', () => {
+  const { push, run, later } = bar('none')
+  run("sized=none; A.mode='text'; tellReader=t=>{window.readBack=t}")
+  push({t:'agent',app:'OMP',id:'x',name:'Private workspace',do:'answer',text:'Private result'})
+  assert.equal(run("window.readBack"), 'OMP replied')
+  later(31000)
+  run('crews()')
+  assert.equal(run("$('dot').ariaLabel"), 'OMP replied')
+  push({t:'agent',app:'Grok Bot',id:'legacy',name:'Research',do:'answer',text:'Another result'})
+  assert.equal(run("boxes.get('Grok Bot/legacy').title"), 'Research: replied')
+  assert.equal(run("boxes.get('Grok Bot/legacy').lastChild.childNodes[0].textContent"), 'Research')
+  assert.equal(run("boxes.get('Grok Bot/legacy').ariaLabel"), 'Grok Bot · Research: replied')
+  push({t:'agent',app:'Codex',id:'work',name:'Compose',do:'answer',text:'Private result'})
+  assert.equal(run("boxes.get('Codex/work').title"), 'Compose: replied')
+  assert.equal(run('window.readBack'), 'Codex · Compose replied')
+})
+test('one foreground line, a real reply wins, and a send alone is not completion', () => {
+  const { push, run, sent } = bar('none')
+  run('sized=none')
+  const q = {t:'agent',app:'Hermes',id:'op',do:'progress',step:'Checking Hermes'}
+  const receipt = {t:'agent',app:'Hermes Agent',id:'chat',name:'Studio',do:'sent',waiting:true,ok:true}
+  push(q)
+  push(receipt)
+  assert.ok(run("glance.ariaLabel==='Hermes: Checking' && boxes.size===0 && !$('dot').hidden"))
+  push({...receipt,do:'answer',text:'Private reply'})
+  push({...q,do:'status',step:'Sent',ok:true})
+  assert.ok(run("!direct && boxes.size===1 && crew.get('Hermes Agent/chat').step==='replied'"))
+  push({...receipt,app:'OMP',id:'oneway',waiting:false,text:'Private message'})
+  assert.equal(run('glance.ariaLabel'), 'OMP: Sent')
+  assert.equal(sent('agent').length, 0)
+})
+test('a question, a cancelled request and a disconnection never turn into success', () => {
+  const { push, run } = bar('none')
+  const p = {t:'agent',do:'progress',app:'OMP',id:'op',step:'Checking OMP'}
+  push(p)
+  push({...p,do:'status',step:'Which one?',state:'ask',ok:false})
+  assert.equal(run('glance.ariaLabel'), 'OMP: Which one?')
+  push({...p,id:'next'})
+  push({...p,id:'next',do:'status',state:'stopped',ok:false})
+  assert.ok(run('!direct'))
+  push({...p,id:'last'})
+  run('hang()')
+  assert.ok(run('!direct'))
+})
+test('other harness replies stay behind the dot during a foreground choice', () => {
+  const { push, run, sent, later } = bar('none')
+  run('sized=none')
+  const h = {t:'agent', app:'Hermes', id:'first', do:'progress', phase:1, step:'Finding chat'}
+  const chat = {t:'agent', app:'Hermes Agent', id:'old', name:'Old', do:'sent', waiting:true, ok:true}
+  const o = {...h, app:'OMP', id:'second'}
+  push(h)
+  push(chat)
+  push(o)
+  push({...h, do:'status', state:'done', step:'Sent', ok:true})
+  push({...chat, do:'answer', text:'The first reply'})
+  assert.equal(run('glance.ariaLabel'), 'OMP: Finding chat')
+  push({...o, do:'status', state:'ask', step:'Which one?', ok:false})
+  later(1000)
+  push({...chat, do:'needs', step:'needs you'})
+  assert.equal(run('glance.ariaLabel'), 'OMP: Which one?')
+  assert.ok(run("!boxes.size && !$('dot').hidden && $('dot').className==='needs'"))
+  later(4100)
+  run('crews()')
+  assert.ok(run("!direct && boxes.get('Hermes Agent/old').title==='Hermes: needs you'"))
+  assert.equal(sent('agent').length, 0)
+})
+test('switching back to a harness keeps a new choice visible when its older chat replies', () => {
+  const { push, run, sent } = bar('none')
+  run('sized=none')
+  const h = {t:'agent', app:'Hermes', id:'first', do:'progress', phase:1, step:'Finding chat'}
+  const chat = {t:'agent', app:'Hermes Agent', id:'old', name:'Old', do:'sent', waiting:true, ok:true}
+  push(h)
+  push(chat)
+  push({...h, do:'status', state:'done', step:'Sent', ok:true})
+  push({...h, app:'OMP', id:'second'})
+  push({...h, app:'OMP', id:'second', do:'status', state:'answer', step:'Idle', ok:true})
+  push({...h, id:'third'})
+  push({...h, id:'third', do:'status', state:'ask', step:'Which one?', ok:false})
+  push({...chat, do:'answer', text:'The first reply'})
+  assert.equal(run('glance.ariaLabel'), 'Hermes: Which one?')
+  assert.ok(run("!boxes.size && !$('dot').hidden && crew.get('Hermes Agent/old').step==='replied'"))
+  assert.equal(sent('agent').length, 0)
+})
+test('only the chat that received this handoff can displace its receipt', () => {
+  const { push, run, sent } = bar('none')
+  run('sized=none')
+  const q = {t:'agent', app:'OMP', id:'current', do:'progress', phase:1, step:'Finding chat'}
+  const receipt = {t:'agent', app:'OMP', id:'build', name:'Build', do:'sent', waiting:true, ok:true}
+  push({...receipt, id:'docs', name:'Docs'})
+  push(q)
+  push({...q, phase:2, step:'Sending'})
+  push(receipt)
+  push({...q, do:'status', state:'done', step:'Sent', ok:true})
+  for (const kind of ['answer', 'done', 'needs', 'sent']) {
+    push({...receipt, id:'docs', name:'Docs', do:kind, ok:false, waiting:false})
+    assert.equal(run('glance.ariaLabel'), 'OMP: Sent')
+  }
+  push({...receipt, do:'answer', text:'Build passed'})
+  assert.ok(run("!direct && boxes.has('OMP/build') && crew.get('OMP/build').step==='replied'"))
+  assert.equal(sent('agent').length, 0)
+})
+test('ambiguous same-chat replies cannot replace an active handoff', () => {
+  const { push, run } = bar('none')
+  run('sized=none')
+  const q = {t:'agent', app:'OMP', id:'current', do:'progress', phase:1, step:'Finding chat'}
+  const receipt = {t:'agent', app:'OMP', id:'build', name:'Build', do:'sent', waiting:true, ok:true}
+  push(q)
+  push({...receipt, id:'other'})
+  push({...receipt, id:'other', do:'answer', text:'A prior reply'})
+  assert.equal(run('glance.ariaLabel'), 'OMP: Finding chat')
+  push(receipt)
+  push({...q, phase:2, step:'Sending'})
+  push(receipt)
+  push({...q, do:'status', state:'done', step:'Queued', ok:true})
+  push({...receipt, do:'answer', text:'The first of two replies'})
+  assert.equal(run('glance.ariaLabel'), 'OMP: Queued')
+  assert.ok(run("crew.get('OMP/build').unread && !$('dot').hidden"))
+})
+test('the foreground chip respects the active speaker and clears its preview on cancellation', () => {
+  const { push, run } = bar()
+  run("sized=none; pc={here:true,close:none}; mood='listening'")
+  const access = {t:'access', mode:'voice', answer:'usual', pace:2, shut:false}
+  const p = {t:'agent', app:'OMP', id:'qa', do:'progress', phase:1, step:'Finding chat', text:'Private prompt'}
+  push(access)
+  push(p)
+  push({...p, phase:2, step:'Sending'})
+  assert.equal(run('glance.ariaLabel'), 'OMP: Sending')
+  const liveMode = () => run("glance.ariaLive || (glance.role==='status'?'polite':'off')")
+  assert.equal(liveMode(), 'off')
+  push({...access, mode:'text'})
+  push({...p, do:'status', state:'answer', ok:true, step:'Working', text:'Private answer'})
+  assert.equal(liveMode(), 'polite')
+  assert.equal(run('glance.ariaLabel'), 'OMP: Working')
+  push({...p, id:'revoked'})
+  push({...p, id:'revoked', do:'status', state:'stopped', step:'Stopped', ok:false})
+  assert.ok(run('!direct && !glance.ariaLabel && crew.size===0'))
+})
+test('a silent foreground request follows fullscreen visibility and expires while hidden', () => {
+  const { push, run, later, mics } = bar('none')
+  run('sized=none; full=true; paint()')
+  push({t:'silent', on:true})
+  const p = {t:'agent', app:'OMP', id:'qa', do:'progress', phase:1, step:'Checking status'}
+  push({t:'job', text:'Check OMP'})
+  push(p)
+  assert.ok(run("quiet && !$('chips').hidden && glance.ariaLabel==='OMP: Checking status'"))
+  push({...p, do:'status', state:'done', ok:true, step:'Sent'})
+  push({t:'result', status:'done', text:'Done: sent', ms:12})
+  assert.ok(run("$('chips').hidden && $('wrap').hidden"))
+  later(5500)
+  run('crews(); full=false; paint()')
+  assert.ok(run("!direct && !glance.ariaLabel && !$('chips').hidden"))
+  assert.equal(mics.length, 0)
+})
+test('handed off without a reply watch never claims an answer or starts waiting', () => {
+  const { push, run, later, sent } = bar('none')
+  run("sized=none; $('dot').hidden=true")
+  push({t:'agent',app:'Tern',id:'terminal',do:'sent',ok:true,waiting:false,dispatch_only:true,text:'Private message'})
+  assert.equal(run('glance.ariaLabel'), 'Tern: Handed off')
+  later(5100)
+  run('crews()')
+  assert.ok(run("!direct && !crew.size && !boxes.size && $('dot').hidden"))
+  assert.deepEqual(sent('agent'), [])
+})
+test('handed off to a queue or still unverified is not evidence that the agent is answering', () => {
+  for (const step of ['Queued', 'Checking delivery', 'Sent']) {
+    const { push, run, later, sent } = bar('none')
+    run("sized=none; $('dot').hidden=true")
+    const op = {t:'agent',app:'OMP',id:'op'}
+    const chat = {t:'agent',app:'OMP',id:'chat',name:'Studio'}
+    push({...op,do:'progress',phase:1,step:'Finding chat'})
+    push({...op,do:'progress',phase:2,step:'Sending'})
+    push({...chat,do:'sent',ok:true,waiting:true})
+    push({...op,do:'status',ok:true,state:'done',step})
+    assert.equal(run('glance.ariaLabel'), 'OMP: '+step)
+    later(5100)
+    run('crews()')
+    assert.equal(run("boxes.get('OMP/chat').title"), 'OMP: waiting for reply')
+    later(30000)
+    run('crews()')
+    assert.equal(run("$('dot').ariaLabel"), 'OMP waiting for reply')
+    push({...chat,do:'needs'})
+    assert.equal(run("boxes.get('OMP/chat').title"), 'OMP: needs you')
+    push({...chat,do:'dropped'})
+    assert.ok(run("!crew.size && !boxes.size && $('dot').hidden"))
+    assert.deepEqual(sent('agent'), [])
+  }
+})
+test('handed off then lost the reply watch never claims non-delivery', () => {
+  const { push, run, later, sent } = bar('none')
+  run('sized=none')
+  const op = {t:'agent',app:'Hermes',id:'op'}
+  const chat = {t:'agent',app:'Hermes Agent',id:'chat',name:'Studio'}
+  push({...op,do:'progress',phase:1,step:'Finding chat'})
+  push({...op,do:'progress',phase:2,step:'Sending'})
+  push({...chat,do:'sent',ok:true,waiting:true})
+  push({...op,do:'status',ok:true,state:'done',step:'Sent'})
+  assert.equal(run('glance.ariaLabel'), 'Hermes: Sent')
+  push({...chat,do:'sent',ok:false,waiting:false,why:'the reply could not be read'})
+  assert.ok(run('!direct'))
+  assert.equal(run("boxes.get('Hermes Agent/chat').title"), 'Hermes: couldn’t verify')
+  assert.equal(run("crew.get('Hermes Agent/chat').log.at(-1).text"), 'The reply could not be read.')
+  later(31000)
+  run('crews()')
+  assert.equal(run("$('dot').className"), 'failed')
+  assert.deepEqual(sent('agent'), [])
+})
+test('handed off and promised work can expire without a completed answer', () => {
+  const { push, run, later, sent } = bar('none')
+  run("sized=none; $('dot').hidden=true")
+  const chat = {t:'agent',app:'OMP',id:'chat',name:'Studio'}
+  push({...chat,do:'sent',ok:true,waiting:true})
+  push({...chat,do:'answer',more:true,text:'I will check.'})
+  assert.equal(run("boxes.get('OMP/chat').title"), 'OMP: on it')
+  later(2*3600000 + 1000)
+  push({...chat,do:'dropped'})
+  assert.ok(run("!direct && !crew.size && !boxes.size && $('dot').hidden"))
+  assert.deepEqual(sent('agent'), [])
+})
+for (const quiet of [false, true]) {
+  test('a spoken choice keeps all numbered destinations without opening a card, quiet=' + quiet, async () => {
+    const { push, run, mics, sent, $, later } = bar('local')
+    const call = run('call()')
+    mics[0].resolve(stream())
+    await call
+    push({t:'answer',of:sent('offer')[0].of,sdp:'local'})
+    const q = {t:'agent',app:'OMP',id:'which'}
+    const text = 'Which OMP chat? 1. North storefront integration and checkout, 2. Summer catalogue order processing, 3. Photographer follow up, 4. Press review.'
+    push({t:'job',text:'Hey OMP check the build'})
+    push({...q,do:'progress',step:'Finding chat',phase:1})
+    push({...q,do:'status',state:'ask',step:'Which one?',ok:false})
+    push({t:'result',status:'ask',text,ms:120,unsaid:quiet})
+    assert.equal(run('glance.ariaLabel'), 'OMP: Which one?')
+    assert.equal($('line').textContent, text)
+    if (!quiet) {
+      push({t:'said',text:'Which OMP chat?',final:false})
+      assert.equal(run('text[0]'), text)
+    }
+    push(quiet ? {t:'saying',text,quiet:true} : {t:'said',text,final:true})
+    later(5100)
+    run('expireGlance();paint()')
+    assert.equal($('line').className, 'all')
+    assert.equal($('line').textContent, text)
+    assert.ok(run("live() && !holding && !cur && !typing && !busy && $('ask').hidden && !$('words').hidden"))
+    push({t:'heard',text:'the second one',final:true})
+    assert.equal(run('text[0]'), 'the second one')
+    assert.equal($('line').className, '')
+    push({t:'job',text:'the second one'})
+    push({...q,id:'deliver',do:'progress',step:'Finding chat',phase:1})
+    push({...q,id:'deliver',do:'progress',step:'Sending',phase:2})
+    push({...q,id:'session2',do:'sent',ok:true,waiting:false})
+    push({...q,id:'deliver',do:'status',state:'done',step:'Sent',ok:true})
+    push({t:'result',status:'done',text:'Sent to OMP.',ms:160})
+    assert.equal(run('glance.ariaLabel'), 'OMP: Sent')
+    assert.ok(run('!holding && !cur && !typing && !crew.size'))
+    for (const event of ['agent','answer','type']) assert.deepEqual(sent(event), [])
+  })
+}
+for (const voice of ['spoken', 'quiet']) {
+  for (const phase of ['stopping', 'after Stop']) {
+    test('delayed agent speech keeps foreground priority during ' + phase + ', ' + voice, async () => {
+      const { push, run, mics, sent, $, later } = bar('local')
+      const call = run('call()')
+      mics[0].resolve(stream())
+      await call
+      push({t:'answer',of:sent('offer')[0].of,sdp:'local'})
+      run('sized=none')
+      const q = {t:'agent',app:'OMP',id:'old'}
+      const chat = {t:'agent',app:'OMP',id:'chat',name:'Build'}
+      push({t:'job',text:'Hey OMP check the build'})
+      push({...q,do:'progress',step:'Finding chat',phase:1})
+      push({...q,do:'progress',step:'Sending',phase:2})
+      push({...chat,do:'sent',waiting:true,ok:true})
+      push({t:'stopping'})
+      if (phase !== 'stopping') push({t:'result',status:'stopped',text:'Stopped.',ms:250})
+      later(300)
+      push({...q,do:'status',state:'done',ok:true,step:'Sent'})
+      push({...chat,do:'answer',text:'Six tests passed.'})
+      assert.ok(run("!direct && crew.get('OMP/chat').unread"))
+      const expected = phase === 'after Stop' ? 'Stopped.' : 'Stopping'
+      const line = () => $('line').childNodes.map(n => n.textContent).join(' ')
+      assert.equal(line(), expected)
+      const text = 'Build says: Six tests passed.'
+      push({t:'saying',text})
+      push(voice === 'quiet' ? {t:'saying',text,quiet:true} : {t:'said',text,final:true})
+      assert.deepEqual([line(), $('main').disabled], [expected, phase === 'stopping'])
+      assert.ok($('cap').ariaLabel.endsWith('stopped'))
+      if (phase === 'after Stop') {
+        push({t:'job',text:'Open Calculator'})
+        assert.equal(line(), 'Open Calculator')
+        assert.ok($('cap').ariaLabel.endsWith('working'))
+        assert.equal($('main').textContent, 'Stop')
+        const text = 'Opening Calculator now.'
+        push(voice === 'quiet' ? {t:'saying',text,quiet:true} : {t:'said',text,final:true})
+        assert.equal(line(), text)
+      }
+      assert.deepEqual(sent('agent'), [])
+    })
+  }
+}
+for (const quiet of [false, true]) {
+  test('marked replies leave the next job and its question in front, quiet=' + quiet, async () => {
+    const { push, run, mics, sent, $, later } = bar('local')
+    const call = run('call()')
+    mics[0].resolve(stream())
+    await call
+    push({t:'answer',of:sent('offer')[0].of,sdp:'local'})
+    run('sized=none')
+    const old = {t:'agent',app:'OMP',id:'old'}
+    const chat = {t:'agent',app:'OMP',id:'chat',name:'Build'}
+    const speech = quiet ? {t:'saying',quiet:true} : {t:'said',final:true}
+    push({t:'job',text:'Hey OMP check the build'})
+    push({...old,do:'progress',step:'Finding chat',phase:1})
+    push({...old,do:'progress',step:'Sending',phase:2})
+    push({...chat,do:'sent',ok:true,waiting:true})
+    push({t:'stopping'})
+    push({t:'result',status:'stopped',text:'Stopped.',ms:100})
+    push({t:'job',text:'Open Calculator'})
+    push({...old,do:'status',state:'done',step:'Sent',ok:true})
+    push({...chat,do:'answer',text:'Six tests passed.'})
+    if (!quiet) push({t:'said',text:'Build says',final:false,agentReply:true})
+    assert.equal(run('text[0]'), 'Open Calculator')
+    push({...speech,text:'Build says: Six tests passed.',agentReply:true})
+    assert.equal($('line').childNodes[0].textContent, 'Open Calculator')
+    assert.ok(run("!direct && !late && crew.get('OMP/chat').unread"))
+    assert.equal($('main').disabled, false)
+    for (const agentReply of [undefined,false,'true']) {
+      const current = 'Opening Calculator ' + String(agentReply)
+      push({...speech,text:current,agentReply})
+      assert.equal(run('text[0]'), current)
+    }
+    push({t:'result',status:'done',text:'Done: Opened Calculator.',ms:120})
+    push({...speech,text:'Build says: Another reply.',agentReply:true,replySequence:2})
+    assert.equal(run('text[0]'), 'Build says: Another reply.')
+    push({t:'job',text:'Open Calculator'})
+    push({t:'saying',text:'Queued answer',agentReply:true,replySequence:3})
+    push({t:'result',status:'done',text:'Done: Opened Calculator.',ms:100})
+    const displayed=run('text[0]')
+    for(const replySequence of [2,3]){
+      push({...speech,text:'Queued answer',agentReply:true,replySequence})
+      assert.equal(run('text[0]'),displayed)
+    }
+    push({...speech,text:'Queued answer',agentReply:true,replySequence:4})
+    assert.equal(run('text[0]'),'Queued answer')
+    const q = {t:'agent',app:'Hermes',id:'which'}
+    const text = 'Which chat? 1. Design. 2. Review.'
+    push({t:'job',text:'Ask Hermes to check the build'})
+    push({...q,do:'progress',step:'Finding chat',phase:1})
+    push({...q,do:'status',state:'ask',step:'Which one?',ok:false})
+    push({t:'result',status:'ask',text,ms:100})
+    push({...speech,text})
+    later(5100)
+    run('expireGlance()')
+    push({...speech,text:'Build says: A late reply.',agentReply:true})
+    assert.equal(run('text[0]'), text)
+    assert.deepEqual(sent('agent'), [])
+  })
+}
+test('the text reader still receives a marked final reply behind a busy line', () => {
+  const { push, run } = bar('none')
+  run("A.mode='text'")
+  push({t:'job',text:'Open Calculator'})
+  push({t:'said',text:'First',agentReply:true,final:false})
+  push({t:'said',text:'First reply',agentReply:true,final:true})
+  push({t:'saying',text:'Second reply',quiet:true,agentReply:true})
+  assert.equal(run('text[0]'), 'Open Calculator')
+  assert.deepEqual(Array.from(run('WAITING.aloud')), ['First reply','Second reply'])
+})
 test('a short job keeps the limited Claude sign-in action until the plan changes', () => {
   const { $, push, sent, later } = bar('none')
   const main = $('main')
@@ -183,6 +728,36 @@ test('late rejection of the previous remote description leaves the replacement c
   assert.equal(current.track.stops, 0)
   assert.ok(run('live()'))
   assert.equal(sent('end').length, 0)
+})
+test('without a microphone the call key says so over the box, every time', async () => {
+  const { $, run, push, mics, sent } = bar('local')
+  $('told').children = [element(), element()]
+  $('told').lastElementChild = $('told').children[1]
+  run('above=captureAbove; globalThis.T=T')
+  const over = () => $('told').hidden ? '' : $('told').children.map(e => e.textContent).filter(Boolean).join(' / ')
+  push({t: 'key', name: 'Ctrl + Alt + L', write: 'Ctrl + Alt + K'})
+  push({t: 'write'})
+  assert.equal(over(), '', 'a microphone is here: nothing to say')
+  run('write(false)')
+  await drain()
+  run('navigator.mediaDevices.enumerateDevices=async()=>[]')
+  await run('plugged(true)')
+  const none = 'No microphone found. Plug one in, or press Ctrl + Alt + K and type'
+  for (let i = 0; i < 2; i++) {
+    push({t: 'toggle'})
+    await drain()
+    assert.ok(run('typing'))
+    assert.equal(over(), none, 'press ' + i)
+    run('write(false)')
+  }
+  push({t: 'write'})
+  assert.equal(over(), '', 'he has read it, and asked for the box himself')
+  run('write(false)')
+  run("navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput'}]")
+  push({t: 'toggle'})
+  await drain()
+  assert.equal(mics.length, 1, 'plugged in: the same key calls')
+  assert.deepEqual(sent('offer'), [])
 })
 test('a second press withdraws the pending microphone request', async () => {
   const { push, mics, sent, run } = bar()

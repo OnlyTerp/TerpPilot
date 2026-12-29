@@ -1136,8 +1136,8 @@ def choosing():
             return e
         finally:
             builtins.input = real
-    s = go(answer=["", ""])
-    check("both signed in, Enter twice: Claude and the live voice", s["brain"]["use"] == "claude" and s["voice"]["use"] == "chatgpt", said)
+    s = go(answer=["", "", ""])
+    check("both signed in, Enter each time: Claude and the live voice, and nothing listens between calls", s["brain"]["use"] == "claude" and s["voice"]["use"] == "chatgpt" and json.loads(configure.settings_file().read_text("utf-8")) == dict(wake=False, startup=False), said)
     had = '[brain]\nuse = "local"\nmodel = "m"\neffort = "none"\n\n[thinker]\nuse = "claude"\n\n[voice]\nuse = "local"\nname = "Zira"\n\n[ears]\nuse = "large"\n\n[addons]\nleave_out = ["media"]\n'
     file.write_text(had, "utf-8")
     go(answer=[""])

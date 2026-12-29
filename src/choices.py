@@ -143,6 +143,7 @@ class No(RuntimeError):
 
 # ---- putting right what is missing --------------------------------------------
 PLACES = dict(claude="https://code.claude.com/docs/en/setup", chatgpt="https://learn.chatgpt.com/docs/codex/cli",         # the same two pages as in install.ps1
+              hermes="https://hermesagent.com", omp="https://omp.sh", t3="https://t3.codes",          # the agents that a phrase of their own calls
               microphone="ms-settings:privacy-microphone", sound="ms-settings:sound", storage="ms-settings:storagesense", speech="ms-settings:speech", proxy="ms-settings:network-proxy")
 FETCH = """import os, sys, threading, time
 from pathlib import Path

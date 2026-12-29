@@ -164,6 +164,7 @@ class Hello:
         self.level, self.skip = lambda: LESSONS, lambda: None       # until begin(): nobody is taught anything
         self.shown, self.counts, self.given = "", False, []
         self.missed = 0                             # how many failed before anything worked
+        self.did = False                            # has something worked in this call
         self.talked = 0.0                           # when a question of his was last answered
         self.quiet, self.scrolls, self.typed, self.greeted, self.asked = 0.0, [], 0, 0.0, 0.0
         try:
@@ -452,6 +453,7 @@ class Hello:
         # talk alone is no lesson, but the answer to something it offered itself is
         self.counts = not about and (r["status"] == "done" or r["status"] == "answer" and bool(self.shown) and words.same_start(words.clean(self.shown), words.clean(goal)))
         self.talked = time.time() if r["status"] == "answer" and not about else 0.0
+        self.did = self.did or self.host.live and r["status"] in ("done", "answer")
         if self.told_ is None or self.teaching or about or r["status"] not in ("done", "answer"):
             return
         self.scrolls = [t for t in self.scrolls if time.time() - t < 60] + [time.time()] * any(s.get("do") == "scroll" for s in steps)
@@ -461,6 +463,17 @@ class Hello:
             t = threading.Timer(3.5, self.whisper, hint)        # what came of it is read first
             t.daemon = True
             t.start()
+
+    def hung_up(self):
+        """After the first call in which something worked, once ever: he can begin the next one without a key. Only a line with a button to that switch. The bar has room for two short lines, so what it does
+        to the microphone stands beside that switch, and nothing listens before he has switched it on himself. The other languages have no words for it, and the phrases are English."""
+        did, self.did = self.did, False
+        wake, model = getattr(self.host.s, "wake", None), getattr(getattr(self.host.s, "ears", None), "model", None)
+        if not did or self.told_ is None or "phrase" in self.told_ or not wake or not model or getattr(model, "lacks", False) or silent.on or tongue.code != "en":
+            return
+        self.keep("phrase")
+        if not wake.phrase:
+            self.host.push(t="note", page="settings/phrase", text=f"No key? Settings can listen for \u201c{wake.own_phrase}\u201d all the time")
 
     def lesson(self):
         """Was the request that just ended one of the first three things? Asked once per request; another program's never is."""

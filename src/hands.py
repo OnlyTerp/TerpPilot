@@ -69,6 +69,8 @@ class Hands:
                 raise
 
     def start(self):
+        if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
+            raise Handless("Desktop control is off in the voice companion.")
         self.started, self.gone, self.life = time.monotonic(), set(), self.life + 1            # gone: what this driver does not have any more
         self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -88,6 +90,8 @@ class Hands:
 
     def there(self):
         """Is there a driver to ask? One that was put in meanwhile is started, so nobody has to start TerpPilot anew for it."""
+        if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
+            return False
         if not self.spare or self.closed:
             return True                         # then it is asked, and says itself what is wrong
         with self.lock:
@@ -110,6 +114,8 @@ class Hands:
         """What a call gives while there is no driver. Which windows are open Windows itself knows, and web pages are read and pressed without the driver."""
         if tool != "list_windows":
             return dict(ok=False, text=self.lack, data={}, ms=0, image=None)
+        if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
+            return dict(ok=True, text="", data=dict(windows=[]), ms=0, image=None)
         seen, rows = native.titles(), []
         for n, (hwnd, pid, title) in enumerate(seen):
             left, top, right, bottom, small, hidden = native.shape(hwnd)
@@ -209,6 +215,8 @@ class Hands:
             self.begun = None
 
     def call(self, tool, **args):
+        if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
+            return self.without(tool)
         at = args.get("window_id") or (args.get("target") or {}).get("window_id")
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
         if shut:                                # not read, not pictured, not touched

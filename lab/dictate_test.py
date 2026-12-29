@@ -30,6 +30,20 @@ def check(name, got, want=True):
 
 
 WRITTEN = {        # as the listener writes it down -> as it should stand in the box
+    "Send this to Alex, no, Sam.": "Send this to Sam.",
+    "Send this to Alex... no, Sam.": "Send this to Sam.",
+    "Send this to Alex… wait, Sam.": "Send this to Sam.",
+    "Ask Alex, wait, Sam.": "Ask Sam.",
+    "Ask Alex, no, Sam is busy.": "Ask Alex, no, Sam is busy.",
+    "Ask Alex. No, Sam is busy.": "Ask Alex. No, Sam is busy.",
+    "Ask Alex, no, Sam": "Ask Alex, no, Sam",
+    "Alex is busy, no, Sam.": "Alex is busy, no, Sam.",
+    "Keep the first sentence. Lose this sentence. Delete the last sentence.": "Keep the first sentence.",
+    "Keep the first sentence. Lose this sentence. Delete the last sentence": "Keep the first sentence.",
+    "Keep the guide. Delete the last sentence command from the menu.": "Keep the guide. Delete the last sentence command from the menu.",
+    'The example reads "Keep this. Delete the last sentence." Keep the example.': 'The example reads "Keep this. Delete the last sentence." Keep the example.',
+    'The example reads "Keep this. Scratch that." Keep the example.': 'The example reads "Keep this. Scratch that." Keep the example.',
+    "To do: bullet point read the docs, bullet point send the message, scratch that.": "To do:\n- Read the docs",
     "Let's meet on Tuesday, no, make that Thursday, at the coffee place.": "Let's meet on Thursday at the coffee place.",
     "Let's meet on Tuesday. No, make that Thursday.": "Let's meet on Thursday.",
     "Let's meet on Tuesday. No, make that Thursday, at the coffee place.": "Let's meet on Thursday at the coffee place.",
@@ -350,6 +364,15 @@ def undo_focus():
 
 
 def rules():
+    from dictation_bench import distance
+    for expected, actual, edits in (
+        ("keep the docs", "keep the tests", (1, 1, 0, 0)),
+        ("keep the docs", "keep docs", (1, 0, 1, 0)),
+        ("keep docs", "keep all docs", (1, 0, 0, 1)),
+        ("Do not send.", "", (3, 0, 3, 0)),
+    ):
+        check("dictation measure counts lost and changed words", distance(expected, actual),
+              dict(zip(("wrong", "substitutions", "deletions", "insertions"), edits)))
     spelling_preview()
     interrupted()
     late_correction()
@@ -440,6 +463,18 @@ def pad(tidy=None, **settings):
 
 
 def go():
+    s, d, p = pad()
+    actions, keys = [], []
+    s.terppilot.act = lambda *a, **k: actions.append((a, k))
+    key = p.key
+    p.key = lambda k: (keys.append(k), key(k))[-1]
+    d.add("Send this to Alex, no, Sam.")
+    d.add("New line.")
+    d.add("Do not send it.")
+    d.add("Done.")
+    check("send words and corrections stay in the draft, with no send action or Enter",
+          (p.text, actions, [k for k in keys if "enter" in k.casefold()]),
+          ("Send this to Sam.\nDo not send it.", [], []))
     s, d, p = pad(); dictate.Box.untouched, was = lambda b: True, dictate.Box.untouched
     for t in ("Hello Sam.", "The lamp is here.", "Scratch that."): d.add(t)
     check("scratch that takes the last sentence", p.text, "Hello Sam."); d.s.desktop.front = None

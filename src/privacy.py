@@ -28,7 +28,7 @@ KEEP = 30                       # days a log stays, unless settings.json says "k
 
 # Everything that is written into data/, what it is, and whether "delete everything you have on me" takes it.
 FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did", True), ("agents.old.jsonl", "what other programs did before", True),
-         ("feedback.md", "complaints written down", True), ("memory.md", "things to remember", True), ("dictation.toml", "saved texts and how dictation writes", True), ("memory", "what I learned from how you ask, what I noticed you ask for often, and your sticky notes", True), ("lists", "your lists and notes", True), ("tests.json", "what you missed when I tested you", True), ("agents_open.json", "agents that are not finished", True), ("timers.json", "timers", True), ("timers.unreadable.json", "a damaged copy of the timers", True),
+         ("feedback.md", "complaints written down", True), ("memory.md", "things to remember", True), ("dictation.toml", "saved texts and how dictation writes", True), ("memory", "what I learned from how you ask, what I noticed you ask for often, and your sticky notes", True), ("lists", "your lists and notes", True), ("tests.json", "what you missed when I tested you", True), ("agents_open.json", "agent messages and replies", True), ("timers.json", "timers", True), ("timers.unreadable.json", "a damaged copy of the timers", True),
          ("papers.db", "a copy of the text of your documents, to find answers in", True), ("habits.json", "routines, how far the last one got, watches and schedules", True), ("habits.unreadable.json", "a damaged copy of the routines", True),
          ("calendar.json", "calendars I can read", True), ("media.json", "names of the clips made", True), ("usage.json", "how much was used, in numbers", True), ("system.json", "window layouts and the last file changes", True), ("winget.txt", "what winget wrote about the last program", True), ("menus", "menus of apps", True), ("addons-data", "what added add-ons and connected servers keep, and which skills you agreed to", True),
          ("agents", "an empty folder where new Codex chats start", False), ("settings.json", "the switches in the settings", False), ("settings.unreadable.json", "a damaged copy of them", False), ("setup.toml", "which parts it runs on", False), ("setup.before.toml", "the same, before the settings page changed it", False), ("choices.json", "what each choice on the settings page was set to", False),
@@ -651,7 +651,7 @@ class Privacy:
             queue = Agents.saved(path)
             if queue is None:
                 return False
-            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"))}
+            left = {k: [x for x in queue[k] if x[at] < since] for k, at in (("kept", "at"), ("open", "since"), ("eyes", "at"), ("answers", "at"))}
             if left != queue:
                 now = os.lstat(path)
                 if (before.st_ino, before.st_size, before.st_mtime_ns) != (now.st_ino, now.st_size, now.st_mtime_ns):

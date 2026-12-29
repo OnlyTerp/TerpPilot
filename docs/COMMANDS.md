@@ -17,7 +17,7 @@ Choose shortcuts under **Settings → Keys**. TerpPilot checks the keyboard layo
 
 Settings keeps your saved choice and tells you which shortcut works right now. To keep a temporary shortcut, select its letter for calls or typing, or press it when changing the dictation key. During a call, changes to the call and typing keys take effect when you hang up.
 
-You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
+You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. "Hey Hermes", "Hey OMP" and "Hey T3 Code" work as well, and what you say next goes to that app. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 
 **What the short sounds mean**, for when you look at a game and not at the bar: one short blip, it took your request. Two equal knocks, it needs you. Three notes up, it is done, after more than four seconds of work. Two notes down, it did not work or it cannot tell, so have a look. You only hear the last three when nobody says it aloud anyway, and not while your mouse is on the bar or a screen reader is running. None of the four comes before the first call, dictation or alarm since TerpPilot started, and none with **Silent** on.
 
@@ -210,7 +210,8 @@ More: [Agents: yours, and its own](TEAM.md).
 - "Have an agent compare these three laptops while I keep working."
 - "How are the agents doing?" "Tell the laptop one to leave out anything over two thousand."
 - "Ask Codex what broke the build." For chats in Claude, Codex, Antigravity or T3 Code.
-- "Ask the login one in OMP whether the tests pass." "Go to the login one in Tern." On Windows, [connect OMP](TEAM.md#omp) or [connect Tern](TEAM.md#tern) first. Going to a pane sends nothing.
+- “Hey Hermes, draft a test plan.” “Hey OMP, check the build.” “Hey, use T3 Code and review the tests.” [Direct voice requests on Windows](TEAM.md#voice-requests-on-windows) work with desktop access off.
+- “Go to the login one in Tern.” [Connect Tern](TEAM.md#tern) first. Going to a pane sends nothing.
 - "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
 - "How are my PRs doing?" "Tell me when PR 133 is merged." "Go to the thread for PR 133." For the pull requests of your [threads in T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
