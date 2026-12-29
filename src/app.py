@@ -427,7 +427,7 @@ class Session:
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
-    address_open = address_sent = None      # an app that he named without a request, and until when; the last request to one, and when he had said it. See addressed.joined
+    address_open = address_sent = address_doubt = None      # an app that he named without a request, and until when; the last request to one, see addressed.Sent; words that may be for it, and he was asked
     transcript_revision = 0                 # every replacement, even another copy of the same words
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
     alone = False                       # is there no voice service, only this PC's own ears and voice?
@@ -2582,6 +2582,18 @@ class Session:
             self.piece = ("", 0.0)
             self.voice.hush()
             return self.no_head()
+        if self.alone and not self.piece[0] and not self.mode and not self.pending:
+            text = addressed.told(self, text)
+            rest = addressed.follows(self, text, began)
+            if rest == "":                      # it goes to that app with the beginning, which has not left yet
+                self.voice.go_on()
+                addressed.reaches(self, ended)
+                self.no_head()
+                self.recent = (self.recent + [("user", text)])[-8:]
+                self.push(t="heard", text=text, final=True)
+                self.log("heard", text=text)
+                return True
+            text = rest or text
         if not self.piece[0] and not self.far() and self.side_question(text):
             return True
         if not (self.piece[0] and began - self.piece[1] < .8) and self.in_line(text, began):
@@ -2729,6 +2741,13 @@ class Session:
     def for_app(self, text, began, talked=False):
         """May these words go to the app that he named just before? Never while a question is open, from over there, or out of what was read to him."""
         return not (self.mode or self.pending or talked or self.far() or self.quoting(began)) and addressed.belongs(text)
+
+    def hears_now(self):
+        """Is he talking, or are his words being read? And how far has the sound been heard: on a slow PC this can be seconds behind the clock."""
+        if self.wake and (self.wake.mode or self.wake.reading):
+            return self.wake.hears_now()
+        talks, at = self.ears.hears_now()
+        return bool(self.piece[0]) or talks and not self.far(), at
 
     def slowly(self):
         """Some pause for long after words that could have been all of it. Then he gets that long, once two of his last six did."""
@@ -2891,7 +2910,7 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and words.SHUT_IT.fullmatch(text) and not self.quoting(self.onset)
-            if on and not separate and not self.terppilot.halted and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+            if on and not separate and not self.terppilot.halted and not (on.begun and addressed.wake_target(text)) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():
@@ -2907,8 +2926,16 @@ class Session:
             self.going, on = None if before is on or asked else head, None
         if asked:
             return head and head.over(None)
-        if self.alone and ended is not None:
-            text = addressed.followed(self, text, self.onset)
+        if self.alone:
+            rest = addressed.follows(self, text, self.onset)
+            if rest == "":
+                addressed.reaches(self, ended)
+                return head and head.over(None)
+            if rest is False:
+                self.going = on
+                head and head.over(None)
+                return self.speak(addressed.doubt(self, text))
+            text = rest or text
             addressed.sent(self, text, ended)
         self.push(t="job", text=text)
         self.asked = (ended, time.perf_counter())
@@ -4201,7 +4228,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
-            self.wake_result = self.last = self.address_open = self.address_sent = None
+            self.wake_result = self.last = self.address_open = self.address_sent = self.address_doubt = None
             if p := self.pending:
                 # On reconnect even the first syllable must be from the new reading of the question.
                 p.update(put=None, begun=None, heard=None, anew=kept, stopped=not kept)

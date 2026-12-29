@@ -353,6 +353,7 @@ class Ears:
         self.unheard = None                    # optionally told of sustained speech with no trusted words
         self.approving = lambda: False
         self.missed = False                     # was he told that something is lost while the model was being loaded
+        self.at = -1.0                          # how far the sound has been heard
         self.hung_up = -1.0                     # nothing heard before then belongs to the next call
         self.ending, self.sure = ending, None   # sure: what it said about the latest phrase
         self.far, self.best = None, False       # ElevenLabs, if he chose it, and whether the latest words are from there
@@ -386,13 +387,18 @@ class Ears:
         old.put(None)
         threading.Thread(target=self.listen, daemon=True).start()
 
-    def feed(self, data):
+    def feed(self, data, at=None):
+        """at: when it came from the microphone, if somebody else had it first."""
         if data is None:                        # also while a replacement model is loading
             self.hung_up = time.perf_counter()
             if self.model:
                 self.sound.put((self.hung_up, np.zeros(0, np.float32)))
         elif self.model or self.whole and not self.up.is_set() and self.keeps():       # half a number at the end says nothing, and must not stop the rest
-            self.sound.put((time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
+            self.sound.put((at or time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
+
+    def hears_now(self):
+        """Is somebody talking, or are his words being read? And how far has the sound been heard."""
+        return self.talking, self.at if not self.sound.empty() else time.perf_counter()
 
     def keeps(self):
         """The model is still being loaded, and nobody else hears him: what he says waits for it. Only when that is too much the oldest goes, and he is told."""
@@ -509,7 +515,7 @@ class Ears:
             rest = np.concatenate((rest, new))
             while len(rest) >= FRAME and came > self.hung_up:
                 frame, rest = rest[:FRAME], rest[FRAME:]
-                at = came - len(rest) / RATE    # a late, big piece holds many frames, and he did not say them all at its end
+                at = self.at = came - len(rest) / RATE    # a late, big piece holds many frames, and he did not say them all at its end
                 level = float(frame.std())      # not from zero: some microphones have a constant offset, and that is no loudness
                 lately.append(level)
                 near, held = sum(list(lately)[-3:]) / 3, min(list(lately)[-4:])     # held: loud for an eighth of a second, as a voice is and a bump on the desk is not
@@ -527,7 +533,7 @@ class Ears:
                     faint = max(.0007, min(.002, 3 * usual(around))) if prior and at - prior[2] < 1 and not self.watch() else .002       # so soon after his last word it may be the next one, and softer
                     loud = loud + 1 if talking else 0
                     if loud >= 2:
-                        self.talking, self.since = True, time.perf_counter()
+                        self.talking, self.since = True, at
                         self.peak = near
                         phrase, quiet, text, began, top, self.level, levels, closer = list(before), 0, "", at - 2 * FRAME / RATE, held, 1.0, [], 0
                         burst, near_at, over = 0, -99, OVER
