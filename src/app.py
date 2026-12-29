@@ -2637,9 +2637,11 @@ class Session:
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
-        if not self.piece[0] and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+        if (not self.piece[0] or recall.of(self).began[0] and addressed.salutation(self.piece[0])) and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+            self.piece = ("", 0.0)
             self.voice.hush()                   # "No, wait": about what he has just asked of an app, see recall.py
             return self.no_head()
+        text = recall.of(self).opening() or text
         if self.rung(text, began, not self.far()):
             self.piece = ("", 0.0)
             self.voice.hush()
@@ -3023,7 +3025,7 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and words.SHUT_IT.fullmatch(text) and not self.quoting(self.onset)
-            if on and not separate and not self.terppilot.halted and not (on.begun and addressed.wake_target(text)) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():

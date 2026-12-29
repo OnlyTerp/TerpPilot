@@ -130,6 +130,8 @@ def meaning():
         for text in texts:
             check(recall.meant(text) == "t3", f"{text!r} means T3 Code", recall.meant(text))
     tongue.code = "en"
+    for text in ("A T3 Code.", "T3 Code.", "And T3 Code.", "Okay, Hermes.", "Use OMP."):
+        check(not recall.meant(text, True, "hermes"), f"{text!r} alone takes nothing back", recall.meant(text, True, "hermes"))
     for text in ("No, I meant on P.", "No, I meant to MP.", "No, I meant O and P.", "I meant her mess.", "No, I said on P."):
         check(recall.meant(text) == "who", f"{text!r}: another app, but which?", recall.meant(text))
     for text in ("No, I meant the settings page.", "No, I meant the whole file.", "I meant Friday."):
@@ -177,6 +179,15 @@ def session():
               ("ruled out, and nobody else named", lambda t: not t.sink and "Who should get it" in t.said[-1], "Hey Hermes, draft a test plan.", "No.", "Not Hermes.", dict(wait=3, gap=1)),
               ("the one he has just refused does not get it for its name alone", lambda t: not t.sink and "Who should get it" in t.said[-1], "Hey Hermes, draft a test plan.", "No.", "I'm in Hermes.", dict(wait=3, gap=1)),
               ("another name, misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "draft a test plan.")] and "Hermes do" not in " ".join(t.said), "Hey Hermes, draft a test plan.", "No, I meant on P.", "OMP.", dict(wait=3, gap=2.5)),
+              *((f"a second request that begins with a bare name: {name}", lambda t: sorted((a, x.rstrip(".").lower()) for a, _, x in t.sink) == [("hermes", "draft a test plan"), ("t3", "move the menu to the left side of the page")], "Hey Hermes, draft a test plan.", name, "move the menu", "to the left side of the page.", dict(wait=2, gap=.7))
+                for name in ("A T3 Code.", "T3 Code.", "And T3 Code.", "Okay T3 Code.", "Und T3 Code.", "Hey T3 Code.")),
+              ("a bare name and nothing behind it: the first one stays, and he is asked", lambda t: t.apps_got() == ["hermes"] and "What should T3 Code do?" in t.said, "Hey Hermes, draft a test plan.", "A T3 Code.", dict(wait=2)),
+              ("a bare name, and then not Hermes", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "T3 Code.", "Not Hermes.", dict(wait=4, gap=1)),
+              *((f"small.en writes no, wait as {x!r}", lambda t: not t.sink and t.said == ["I have not sent it to Hermes."], "Hey Hermes, draft a test plan.", x, dict(wait=3)) for x in ("No way.", "No way to.", "Now wait.", "No way, don't.", "No wait, don't-")),
+              ("and in one breath", lambda t: not t.sink and "not sent" in " ".join(t.said), "Hey Hermes, draft a test plan. No way to.", {}),
+              *((f"a misheard correction asks who: {x!r}", lambda t: not t.sink and t.said == ["I have not sent it. Who should get it?"], "Hey Hermes, draft a test plan.", x, dict(wait=3)) for x in ("No, not Hermey's T3 Cub.", "No.hermitst3 code", "No, I'm the door key.", "No, I never in P", "No Napermays T3 Code")),
+              ("asked who, he says the same one after all", lambda t: not t.sink and t.said[-1] == "What should Hermes do?", "Hey Hermes, draft a test plan.", "No, I'm the door key.", "Hermes.", dict(wait=3, gap=2.5)),
+              ("a misheard switch in one breath, and the name after it", lambda t: not t.sink and "I have not sent it. Who should get it?" in t.said and t.said[-1] == "What should OMP do?", "Hey Hermes, no way, hail him, he lists the open bugs.", "OMP.", dict(gap=4)),
               ("called another one behind it", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, draft a test plan.", "No wait, hey OMP, list the open bugs.", dict(wait=3)),
               ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
               ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),
@@ -260,6 +271,31 @@ def session():
             t.hear(back)
             t.wait()
             check(t.sink == sent and not t.c.brain.goals and (not told or t.said[-1] == told) and not any("What should" in x for x in t.said), f"after one that was not understood, {back!r} is about the new one ({gap} s)", t.seen())
+    for second, app in (("Hey Hermes, list the open bugs.", "hermes"), ("Hey OMP, list the open bugs.", "omp")):
+        t = Talk(1)                 # a second request at once, while the first one waits for the rest of his sentence
+        ad = t.apps["hermes"]
+        ad.new = lambda text, ad=ad, was=ad.new, **opts: (was(text, **opts), ad.chats.append(ad.row()) or ad.row())[0]
+        t.hear("Hey Hermes, draft a test plan.")
+        t.until(lambda: t.s.active)
+        t.hear(second)
+        t.wait()
+        check([(a, x.rstrip(".").lower()) for a, _, x in t.sink] == [("hermes", "draft a test plan"), (app, "list the open bugs")] and not t.c.brain.goals, f"two requests right behind each other: {second}", t.seen())
+    t = Talk(1)                     # the same app by its bare name again: a second request, in the chat that the first one opened
+    ad = t.apps["hermes"]
+    first_one = ad.new
+
+    def opens(text, **opts):
+        got = first_one(text, **opts)
+        ad.chats = [ad.row()]
+        return got
+    ad.new = opens
+    t.hear("Hey Hermes, draft a test plan.")
+    t.until(lambda: t.s.active)
+    t.hear("A Hermes.")
+    time.sleep(.7)
+    t.hear("list the open bugs.")
+    t.wait()
+    check([x.rstrip(".").lower() for _, _, x in t.sink] == ["draft a test plan", "list the open bugs"] and not t.c.brain.goals, "the same app by its bare name again", t.seen())
     t = Talk()                      # what he adds goes along when it is moved
     t.hear("Hey OMP, draft a test plan.")
     t.until(lambda: t.s.active)
