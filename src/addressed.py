@@ -138,6 +138,7 @@ class Sent:
         self.failed = False                     # it could not be sent, or nobody knows, and he was told
         self.rest = ""                          # the words that go after it, as they were passed on
         self.chat = None                        # where it went
+        self.missed = False                     # something was said after it that could not be read, and he was asked once
         self.asked = 0.0                        # when he was asked whether it is for that app at all
         self.flight = None                      # what recall.py takes back or moves to another app: all of it
         self.after = None                       # the request that this is an addition to. What came of that is only known when it is over

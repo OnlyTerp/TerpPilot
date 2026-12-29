@@ -652,7 +652,10 @@ class Session:
         if local:                               # behind a voice service what he said is not written down by these ears
             called = wake.Called(self)
             ears.address = lambda model, sound, said: (said, "") if self.mode in ("hold", "dictate", "count") or self.pending or self.state != "live" else called(model, sound, said)
-        ears.unheard = lambda began: self.unheard_title(ears, began)
+        def unheard(began):
+            self.unheard_title(ears, began)
+            self.unheard_request(ears, began)
+        ears.unheard = unheard
         return ears
 
     def voice_capture(self, ears=None):
@@ -2556,6 +2559,20 @@ class Session:
             self.piece = ("", 0.)
             self.no_head()
         self.speak("I missed the rest of the name. Please repeat the full open command.")
+
+    def unheard_request(self, source, began):
+        """He talked, not long after a request to an app, and there is not one word that can be trusted: he may take it for sent. Asked once for each request, as it may have been the room."""
+        with addressed._LOCK:
+            last = self.address_sent
+            if (not last or last.missed or not self.alone or self.state != "live" or self.mode or self.pending or self.piece[0] or self.far() or self.choosing() or self.address_doubt
+                    or self.ears is not source or source.since <= source.hung_up or not 0 <= began - last.ended < addressed.TALKS_TO or self.playing and began >= self.spoke):
+                return
+            last.missed = True
+        if not wake.clear_source(self.speakers, began, time.perf_counter()):
+            return
+        self.voice.hush()
+        self.log("missed")
+        self.speak("Say that again?")
 
     def nothing(self):
         """It was a cough or a door."""

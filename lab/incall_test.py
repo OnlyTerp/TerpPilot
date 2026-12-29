@@ -158,6 +158,15 @@ s = over_it("You check the belt.", 6.2, 5.35, sent=80); check("nor lately", s.sa
 for text in ("Stop.", "Yes.", "No.", "Open YouTube.", "Hey OMP, check the build.", "Hey Terp, what did I say?"):
     s = over_it(text, 6.2, 5.35); check(f"{text} over its voice counts as ever", "Say that again?" not in s.said, s.said)
 
+def unread(sent=8.0, twice=False, **more):
+    s = session(); s.near = .05; addressed.sent(s, "Hey Hermes, draft a test plan", time.perf_counter() - sent); s.address_sent.left = True
+    for k, v in more.items(): setattr(s, k, v)
+    for _ in range(1 + twice): says(s, "Hail them", sure=-.95)
+    return s.said
+check("he talked after a request and no word of it can be trusted: he is asked, and not twice", unread(twice=True) == ["Say that again?"], unread(twice=True))
+check("not long after it, nor when he is quiet", unread(sent=90) == [] and unread(mode="hush") == [], (unread(sent=90), unread(mode="hush")))
+check("nor when this PC may have played it", unread(speakers=Fake(required=False, failed=None, on=True, theirs=lambda *a: None, surely=lambda *a: False)) == [])
+
 s = session(); s.speakers = Fake(required=False, failed=None, on=True, theirs=lambda *a: None, surely=lambda *a: False); s.local_address = lambda text: True; got = says(s, "Hey OMP, check the build.")
 check("nobody can tell whether this PC played it: nothing goes out, and he hears so", not brain(s) and len(s.said) == 1 and any(k == "unclear" for k, _ in s.logged), (s.said, brain(s)))
 
