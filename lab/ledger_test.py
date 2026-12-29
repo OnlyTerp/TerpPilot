@@ -737,6 +737,20 @@ class Attack(Lab):
         self.say(p, "continue", w)
         self.assertRegex(p.brain.prompts[0], r'Done and checked: \[.*web 0')
 
+    def test_an_entry_that_was_saved_is_not_written_over(self):
+        """The form still shows the last one that was saved. The next one goes into a new entry, not over it."""
+        w, plan = Twice.two(self, 1)
+        p = self.start(w, plan)
+        self.say(p, Twice.GOAL, w)
+        p.host.addons["habits"].close()
+        w.sets.clear()
+        p = self.start(w, lambda text, p: [dict(do="fail", say="New first.")] if "saved or sent already" in text else [dict(do="set", id=1, value="Ben"), dict(do="look")], self.id().rpartition(".")[2])
+        self.say(p, "continue", w)
+        self.assertEqual((w.sets, w.rows[1]["value"]), ([], "Ana"))
+        p.brain.plan = lambda text: [dict(do="set", id=1, value="Ben"), dict(do="look")] if not w.sets else [dict(do="fail", say="x")]
+        self.say(p, "continue", w)
+        self.assertEqual(w.sets, [("To", "Ben")])           # it is held once, and he is not asked
+
     def test_in_german_and_spanish(self):
         w = Form()
         p = self.halfway(w)
