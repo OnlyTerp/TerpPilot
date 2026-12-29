@@ -63,6 +63,7 @@ import busy
 import callers
 import chatgpt
 import ears
+import front
 import gaming
 import glide
 import page             # first: it sets up Windows' accessibility before anything else loads comtypes its own way
@@ -6189,6 +6190,7 @@ class Server:
         self.offer, new = offer.Offer(self), False
         self.settings.update(startup=False)     # does Windows start it when he signs in, see atlogin.py. Whether it really does, only Windows knows
         self.settings.update(phone=False)       # may a phone in his own network that he paired give orders
+        self.settings.update(keepfront=False)   # may several mates never take the front while he is here, see front.py
         try:
             try:
                 raw = pc.bytes_of(path, 30)     # tries for a moment: a virus scanner looks at it just when the PC starts
@@ -6224,6 +6226,7 @@ class Server:
         tongue.use(self.settings["language"])
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.live.update(hand=self.settings["hand"])
+        front.use(self.settings)
         access.use(self.settings)
         silent.use(self.settings)
         # how many of the first three things to try are behind him. Somebody who has made calls before needs none of them
@@ -6479,6 +6482,7 @@ class Server:
             self.waits_for()
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.live.update(hand=self.settings["hand"])
+        front.use(self.settings)
         self.push(t="shell", do="capture", on=bool(self.settings["record"]))
         self.push(t="settings", **self.current_settings())
         if changed:

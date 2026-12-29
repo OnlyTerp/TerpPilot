@@ -13,7 +13,6 @@ import subprocess
 import threading
 import time
 import unicodedata
-import winreg
 from urllib.parse import urlsplit
 
 import envelope
@@ -451,13 +450,8 @@ class Desktop:
     @staticmethod
     def browser():
         """The program that opens an address here, by its full path, or ""."""
-        with contextlib.suppress(OSError):
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice") as key:
-                kind = winreg.QueryValueEx(key, "ProgId")[0]
-            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{kind}\shell\open\command") as key:
-                m = re.match(r'"([^"]+\.exe)"|(.+?\.exe)(?=\s|$)', winreg.QueryValueEx(key, None)[0], re.I)
-                return (m[1] or m[2]) if m else ""
-        return ""
+        out, size = native.c.create_unicode_buffer(1000), native.w.DWORD(1000)
+        return out.value if native.c.WinDLL("shlwapi").AssocQueryStringW(0, 2, native.w.LPCWSTR("https"), None, out, native.c.byref(size)) == 0 else ""
 
     def apart(self, url):
         """Opens an address in a new window of his browser, with his sign-ins. Windows itself would take the window he used last, or the one of another mate."""
