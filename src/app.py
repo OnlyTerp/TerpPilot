@@ -51,6 +51,7 @@ if __name__ == "__main__" and len(sys.argv) == 1:
 
 import light                # noqa: F401  before all that use numpy
 known, mimetypes.inited = mimetypes.inited, True        # to send files, aiohttp asks Windows for every type it knows, and that takes a third of a second. Only one file type is ever sent here, and Python knows it
+import numpy as np
 from aiohttp import WSMsgType, web                      # noqa: E402
 mimetypes.inited = known
 
@@ -443,6 +444,9 @@ class Session:
     wake_generation = 0
     leaving = None                              # the call that he said goodbye to
     spoke = broke_off = 0.0     # when its own voice last began to talk; when the window made it quiet because he does
+    usual = collections.deque(maxlen=0)
+    asked_again = -99.0     # when it asked "Was that you?" about a word over its own voice
+    _stop_doubt = None
     full_line = ""              # its last sentence, whole
     under = beside.Beside()        # finds him under its own voice
     lost = 0.0              # when he had last said something that could not be read, if that may have been for an app
@@ -515,6 +519,7 @@ class Session:
         handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
+        self.usual = collections.deque(maxlen=320)      # the last ten seconds of the usual track, in memory only
         self.held_back = collections.deque(maxlen=40)      # both tracks, as long as another program may be playing
         self.under = beside.Beside(self.heard_beside, lambda sound, at, anew: self.ears.instead(sound, at, anew), voices, lambda: self.near)
         self.speakers.start(window_pid or os.getpid(),
@@ -1741,6 +1746,7 @@ class Session:
         elif self.wake and self.wake.takes(data):
             pass
         elif self.state == "live":
+            self.usual.append((time.perf_counter(), data))
             if self.under.on and time.perf_counter() - self.under.end > .5:       # the other track has stopped in the middle of his sentence
                 self.under.close()
             if not self.under.on:
@@ -1769,6 +1775,71 @@ class Session:
     def repeats(self, text, began):
         """Is that its own sentence after all, out of the track that beside.py cleaned, or right behind it? By the whole sentence: of one that he broke off, `saying` has only the part he is thought to have heard."""
         return (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.full_line)
+
+    def over_its_voice(self, text, began, ended):
+        """A yes, a no, a stop or a goodbye that came while its own voice talked. None: it is his, and the usual rules hold. False: its own words. True: taken care of here.
+        Out of the track that beside.py cleaned, such a word may be a rest of its own voice. So it only makes that quiet, holds what runs, and is asked for again: said into the silence, it counts."""
+        times = getattr(self.voice, "times", None)
+        if not self.alone or not times or self.mode == "dictate":
+            return None
+        p, choosing = self.pending, self.choosing() and len(words.clean(text)) < 7
+        yes = self.verdict(p, text) if p else words.verdict(text) if words.only_answer(text) or addressed.affirmative(text) else None      # "No, call Ann" without a question is an order
+        stop = bool(words.is_stop(text) or words.quiets(text) or words.named_stop(text) or yes is False)
+        if not (stop or yes or choosing or words.is_goodbye(text)):
+            return None
+        if words.same_words(text, times.between(began, ended)):     # the same word at the same moment
+            self.log("beside", own=True)
+            return False
+        bare = not words.is_stop(text) and (words.is_goodbye(text) or yes is False and not p)      # "bye" and "no": it writes those for a scrap of its first word
+        if not self.under.covers(began, ended):
+            if not (bare and self.under.too_new(began)):
+                return None
+        elif not yes and self.on_usual(text, began, ended):         # never for a yes: once in ten hours both tracks made one of its own voice
+            return None
+        if yes and p and p.get("put") is None:  # it is still being read to him, and before its end no yes counts
+            return False
+        doubted = self._stop_doubt
+        waits = p or choosing or self.address_doubt or doubted or words.offers(self.saying) or self.mode
+        if stop:
+            waits = waits or self.timers and self.timers.ringing or self.doubt_stop(text, began, ended)
+        elif not waits and not words.is_goodbye(text):
+            return False                        # nobody asked for a yes
+        self.voice.hush()
+        self.no_head()
+        self.piece = ("", 0.0)
+        self.log("beside", again=True)
+        if waits and time.perf_counter() - self.asked_again > 10:   # once. After that it only listens, so that its own voice cannot be in the way
+            self.asked_again = time.perf_counter()
+            self.speak("Was that you? Please say it again.")
+        return True
+
+    def on_usual(self, text, began, ended):
+        """Does the usual track, without its echo, say the same in that moment? It is only read for a word that decides something."""
+        got = [d for at, d in list(self.usual) if began - .4 < at < ended + .3]
+        other = self.ears.look_again(np.frombuffer(b"".join(got), np.int16).astype(np.float32) / 32768) if got else ""
+        no = lambda t: (self.verdict(self.pending, t) if self.pending else words.verdict(t)) is False
+        return bool(other) and any(what(text) and what(other) for what in (words.is_stop, words.is_goodbye, no))
+
+    def doubt_stop(self, text, began, ended):
+        """A stop that may have been its own voice: what runs waits for six seconds and then goes on. Said again, or a yes to the question, ends it, see pause_doubt()."""
+        if self._stop_doubt or not (self.active or self.his_part() or self.terppilot.roll.on or glide.on() or held.on()):
+            return False
+        now = time.monotonic()
+        with self.showing:
+            state = self._stop_doubt = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now, deadline=now + 6, until=ended, words=words.clean(text))
+            if not self.terppilot.hold(state["owner"], "uncertain stop", timeout=20):
+                self._stop_doubt = None
+                return False
+
+        def believe():
+            with self.showing:
+                if self._stop_doubt is state:
+                    self._stop_doubt = None
+            self.terppilot.release(state["owner"])
+        timer = threading.Timer(6, believe)
+        timer.daemon = True
+        timer.start()
+        return True
 
     def heard_beside(self, since):
         """Somebody talks over its voice. That is quiet at once, and goes on if there were no words."""
@@ -2735,6 +2806,8 @@ class Session:
             return True
         now = time.perf_counter()
         kept = self.noted_here(text, now, ms=round(1000 * (now - ended)), loud=round(self.ears.level, 3))
+        if (over := self.over_its_voice(text, began, ended)) is not None:
+            return over or None
         if self.mode == "count" and not words.is_stop(words.names(text)):    # a stop is never a number to count
             if not self.rung(text, began):
                 self.counts(text, began)
@@ -4702,6 +4775,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
+            self.usual.clear()
             self.wake_result = self.last = self.address_maybe = self.address_open = self.address_sent = self.address_doubt = None
             if p := self.pending:
                 # On reconnect even the first syllable must be from the new reading of the question.

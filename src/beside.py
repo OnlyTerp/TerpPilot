@@ -192,9 +192,9 @@ class Beside:
             self.thread.start()
         self.pairs.put((data, at))
 
-    def covers(self, began):
-        """Was that phrase heard here, and so with its beginning?"""
-        return any(a - .1 <= began <= b + .1 for a, b in list(self.spans))
+    def covers(self, began, ended=None):
+        """Was that phrase heard here, and so with its beginning? With ended: any part of it."""
+        return any(a - .1 <= (began if ended is None else max(began, ended)) and began <= b + .1 for a, b in list(self.spans))
 
     def nobody(self, began):
         """Did its own voice come out of a loudspeaker when that began, with nobody beside it? Then the words are what was left of it. False as well if that cannot be told."""

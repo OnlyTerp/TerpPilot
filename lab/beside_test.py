@@ -2,6 +2,7 @@
 import importlib
 import queue
 import sys
+import threading
 import types
 from pathlib import Path
 
@@ -158,6 +159,65 @@ s = session(full_line="OMP in the main window says: Here is what I found. There 
 s.under.covers = lambda t: t < 5
 check("its own sentence is not his, also when he broke it off", s.repeats("MP and the main window says", 1.0) and s.repeats("Here is what I", 6.0))
 check("  his own words are, and a stop always is", not s.repeats("Will it rain in Chicago tomorrow?", 1.0) and not s.repeats("Stop.", 1.0) and not s.repeats("MP and the main window says", 9.0))
+
+import speech  # noqa: E402
+import struct  # noqa: E402
+
+line, rate = "Should I send it? No, wait, there is one more message from Ann.", 16000
+sound = np.concatenate([np.concatenate((.3 * np.ones(int(.06 * rate * (len(w) + 1))), np.zeros(rate // 50))) for w in words.clean(line)])
+wav = b"RIFF" + bytes(18) + struct.pack("<HIIHH", 1, rate, 2 * rate, 2, 16) + b"data" + bytes(4) + (sound * 32767).astype("<i2").tobytes()
+t = speech.Times()
+t.sound(4, line, wav)
+t.begins(4)
+at, long = t.played[-1][1], len(sound) / rate
+check("it knows its words and their times", len(wav) - 44 == 2 * len(sound) and t.between(at, at + .3).startswith("should i") and "ann" not in t.between(at, at + .3) and t.between(at + long - .1, at + long).endswith("ann"), t.between(at, at + .3))
+check("  and says nothing about later", t.between(at + long + 2, at + long + 3) == "")
+t.ends(4)
+t.played[-1][3] = at + .5
+check("  nor about what he cut off", "ann" not in t.between(at, at + 9), t.between(at, at + 9))
+check("the same word, and what comes back garbled for a yes", words.same_words("No.", "no wait there") and words.same_words("Hold it!", "on it") is (words.verdict("Hold it!") is True and True))
+check("  and any yes for a yes of its own", words.same_words("Yeah, yeah.", "say yes to send it") and not words.same_words("Stop.", "say yes to send it"))
+check("  but no other stop", not words.same_words("Stop.", "the top one") and not words.same_words("Yes.", "one more message"))
+
+
+def gate(text, own="", raw=True, usual="", **how):
+    """What becomes of these words over its voice: what the gate says, and what was done."""
+    done = []
+    s = session(voice=types.SimpleNamespace(times=types.SimpleNamespace(between=lambda a, b: own), hush=lambda: done.append("quiet")), speak=lambda t: done.append(t), no_head=lambda: None, piece=("", 0.0),
+                choosing=lambda: False, timers=None, address_doubt=None, verdict=lambda p, t: words.verdict(t), doubt_stop=lambda *a: done.append("held") or s.job, job=False, **how)
+    s.under.covers = lambda a, b=None: raw
+    s.under.too_new = lambda t: False
+    s.usual, s.ears = [(1.1, bytes(1024))], types.SimpleNamespace(look_again=lambda x: usual if len(x) == 512 else "?")
+    return s.over_its_voice(text, 1.0, 1.4), done, s
+
+
+ASK, card = "Was that you? Please say it again.", {"put": .5}
+for yes in ("Yes.", "Yeah.", "Yes, send it.", "Do it!", "Sure."):
+    got, done, s = gate(yes, pending=card)
+    check(f"{yes} over its voice approves nothing: it is quiet and asks once", got is True and done == ["quiet", ASK], (got, done))
+    check("  the second time it only listens", s.over_its_voice(yes, 1.0, 1.4) is True and done == ["quiet", ASK, "quiet"], done)
+    check("  on the usual track the usual rules hold", gate(yes, raw=False, pending=card)[:2] == (None, []))
+check("the usual track says the same: then a stop and a no count at once", gate("Stop.", usual="Stop!")[:2] == (None, []) and gate("No.", usual="No.", pending=card)[:2] == (None, []))
+check("  not if it says something else", gate("Stop.", usual="Yes.", pending=card)[0] is True)
+check("  and never a yes", gate("Yes.", usual="Yes.", pending=card)[0] is True)
+check("nobody asked for a yes: its voice goes on", gate("Yes.")[:2] == (False, []))
+check("a question that is still being read is read to its end", gate("Yes.", pending={"put": None})[:2] == (False, []))
+got, done, s = gate("Stop.")
+check("a stop with nothing going on is only quiet", got is True and done == ["held", "quiet"], (got, done))
+got, done, s = gate("Stop.", pending=card)
+check("a stop over a question is asked for again, and answers nothing", got is True and ASK in done, done)
+check("a goodbye does not hang up", gate("Goodbye.")[0] is True)
+check("its own word at that moment is nobody's, on either track", gate("No.", "no wait", raw=False)[:2] == (False, []) and gate("No.", "no wait")[:2] == (False, []))
+check("an order goes on as ever", gate("Hey Hermes, call the folder summer trip.")[0] is None and gate("No, call Ann instead.")[0] is None)
+
+held = []
+s = session(active="tidy the desk", epoch=1, speech_cut=0, showing=threading.RLock(), his_part=lambda: "",
+            terppilot=types.SimpleNamespace(roll=types.SimpleNamespace(on=False), hold=lambda o, why, timeout: held.append(o) or True, release=lambda o: held.remove(o)))
+was, app.threading = app.threading, types.SimpleNamespace(Timer=lambda secs, do: types.SimpleNamespace(start=lambda: held.append(do)))
+check("a job is held for that, and not ended", s.doubt_stop("Stop.", 1.0, 1.4) and s._stop_doubt and len(held) == 2, held)
+held.pop()()
+app.threading = was
+check("  and goes on by itself when it was nobody", s._stop_doubt is None and held == [], held)
 
 import ears  # noqa: E402
 e = ears.Ears.__new__(ears.Ears)

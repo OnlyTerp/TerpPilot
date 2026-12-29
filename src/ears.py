@@ -464,6 +464,14 @@ class Ears:
         elif self.model or self.whole and not self.up.is_set() and self.keeps():       # half a number at the end says nothing, and must not stop the rest
             self.sound.put((at or time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
 
+    def look_again(self, sound):
+        """What this stretch says, for whoever is just being told his words: only then is the model free."""
+        try:
+            return read(self.model, sound, None) if self.model and len(sound) else ""
+        except Exception as e:                  # then it is asked for again
+            self.failed = repr(e)[:300]
+            return ""
+
     def instead(self, sound, at, anew):
         """The same moments as another track has them, see beside.py. anew: what was heard since the first of these samples does not count."""
         if self.model:
