@@ -1,0 +1,391 @@
+"""Concurrent desktop jobs. Windows only with: python lab/aside.py lab/crew_test.py windows"""
+import contextlib
+import json
+import random
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as Box
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parent / 'voice'))
+import rules
+import app
+import crew
+import crewmind
+import native
+import sent
+
+
+def session():
+    s = rules.fresh()
+    s.worker = threading.current_thread()
+    s.state, s.gone, s.speak = 'idle', False, s.told.append
+    s.outside = Box(now=None)
+    s.desktop = Box(front=None, numbers={}, eyes=None)
+    s.whose = Box(clicked=lambda text: None)
+    s.host.terppilot = s.terppilot
+    s.dictation = Box(on=False)
+    s.looked_at = {}
+    s.terppilot.gone = lambda: False
+    return s
+
+
+def plan(rows):
+    parts = []
+    for i, row in enumerate(rows, 1):
+        order = f'type "Orchid {i}" in {row["title"]}'
+        parts.append(crewmind.Part(str(i), f'Practice {i}', order, str(row["window_id"]), words=order))
+    return crewmind.Plan(parts, 'results', len(parts))
+
+
+def until(read, timeout=3):
+    deadline = time.monotonic() + timeout
+    while not (result := read()):
+        if time.monotonic() > deadline:
+            raise AssertionError('timed out waiting for ' + read.__name__)
+        time.sleep(.001)
+    return result
+
+
+class Safety(unittest.TestCase):
+    def test_late_click_needs_the_actual_crew_card(self):
+        s = session()
+        s.pending = p = dict(job=True, mate=object(), done=threading.Event(), shown=0, card={'of': 'second'}, quick=False, reads=0)
+        s.clicked(True, 'first')
+        s.clicked(True)
+        self.assertFalse(p['done'].is_set(), 'an unbound yes approved the next worker')
+        s.clicked(True, 'second')
+        self.assertTrue(p['yes'])
+
+    def test_new_request_does_not_close_a_mates_sent_record(self):
+        book = sent.Book()
+        book.begin('first')
+        other = book.branch('edit', 'Coral')
+        book.begin('second')
+        with book.for_mate(other, Box(window=None), Box()):
+            book.ask({'role': 'plan'}, 'private to Coral', None, 0)
+            book.over('edit', 'done', '', 4)
+        self.assertEqual([c.text for c in other.calls], ['private to Coral'])
+        self.assertEqual(book.current().goal, 'second')
+        self.assertFalse(book.current().calls)
+        self.assertIsNone(book.current().over)
+
+
+class Table:
+    def __init__(self):
+        self.held, self.named = {}, {}
+
+    @contextlib.contextmanager
+    def join(self, owner, *, named, **kw):
+        self.named[owner] = named
+        try:
+            yield
+        finally:
+            self.free(owner)
+
+    def free(self, owner):
+        self.held.pop(owner, None)
+
+    @contextlib.contextmanager
+    def take(self, owner, key, **kw):
+        if key in self.held.values():
+            raise crew.leases.Taken('busy')
+        self.held[owner] = key
+        try:
+            yield
+        finally:
+            self.free(owner)
+
+
+class Look:
+    def __init__(self, push):
+        self.push, self.points = push, []
+
+    def point(self, *p): self.points.append(p)
+    def rows(self, rows, took): self.push(t='crew', rows=rows)
+    def over(self, took, touched, text): self.push(t='over', text=text)
+    def stop(self, who): self.push(t='stopped', who=who)
+
+
+class Script:
+    slow, long, name = False, 10**9, 'practice'
+
+    def __init__(self, mate):
+        self.mate, self.killed = mate, False
+
+    def kill(self): self.killed = True
+    def drop(self): return False
+
+    def ask(self, text, on_text, picture=None):
+        window = self.mate.core.window
+        edit = next(n for n, r in window.rows.items() if r.get('role') in ('Edit', 'Document'))
+        if not self.mate.core.steps:
+            on_text(json.dumps(dict(do='set', id=edit, value='Orchid ' + self.mate.part.id)) + '\n')
+        on_text(json.dumps(dict(do='done', say='Done.')) + '\n')
+        return dict(final='', text='')
+
+
+class Practice:
+    def __init__(self, n, case, seed):
+        self.n, self.case = n, case
+        self.table, self.s = Table(), session()
+        self.c = crew.Crew(self.s)
+        self.rows = [dict(window_id=i, pid=100 + i, title=f'Practice {i}', app_name='notepad.exe') for i in range(1, n + 1)]
+        self.plan = plan(self.rows)
+        self.goal = '; '.join(p.order for p in self.plan.parts)
+        self.s.desktop.windows = lambda: self.rows
+        self.locked, self.closed, self.private = False, set(), set()
+        self.effects, self.reads, self.calls, self.logs, self.rooms = [], [], [], [], []
+        self.s.log = lambda kind, **f: self.logs.append((kind, f))
+        self.values, self.entered, self.go = {}, threading.Event(), threading.Event()
+        rng = random.Random(seed)
+        self.delays = [rng.random() * .002 for _ in self.rows]
+
+    def open(self, kind, name):
+        hands = Box(session=name, call=lambda *a, **kw: None, p=Box(poll=lambda: None))
+        room = Box(hands=lambda: hands, windows=lambda: self.rows, enter=contextlib.nullcontext, closed=False)
+        room.close = lambda: setattr(room, 'closed', True)
+        self.rooms.append(room)
+        return room
+
+    def at(self, row):
+        h = row['window_id']
+        window = Box(at=dict(window_id=h, pid=row['pid']), app=row['app_name'], title=row['title'])
+        def read():
+            self.reads.append(h)
+            window.text = self.values.get(h, '')
+        window.read = read
+        return window
+
+    def run(self, core, goal, window, turns, desktop):
+        mate = core.mate
+        core.goal = goal
+        i = int(mate.part.id)
+        self.calls.append((i, mate.attempt, core, core.brain, core.hands, desktop, goal, sent.BOOK.current()))
+        time.sleep(self.delays[i - 1])
+        if i == 1 and mate.attempt == 1:
+            self.entered.set()
+            if self.case in ('one', 'all', 'lock', 'end', 'close', 'new', 'stuck', 'hold'):
+                if not self.go.wait(3):
+                    raise AssertionError('test did not release worker')
+            if self.case == 'crash':
+                raise RuntimeError('connection lost')
+            if self.case == 'model':
+                return dict(status='failed', broke=True)
+            if self.case == 'driver':
+                core.hands.p.poll = lambda: 1
+                return dict(status='failed')
+        if self.case in ('cards', 'cancel card') and i <= 2:
+            if not core.approve('Delete order', ['Practice']):
+                return dict(status='declined')
+        if self.case == 'down' and i == 1:
+            raise RuntimeError('persistent outage')
+        if self.case == 'lies' and i == 1:
+            return dict(status='done', say='Done.')
+        core.check()
+        step = dict(do='set', id=7, value=f'Orchid {i}')
+        core.crew_dispatch(step, window, dict(at=(1, 2, 9, 12)))
+        hwnd = window.at['window_id']
+        self.effects.append((i, hwnd, self.table.held.get(mate.owner), core.gone()))
+        self.values[hwnd] = step['value']
+        core.past.add('edit', window.title)
+        core.emit('step', step=step, ok=True, ms=1)
+        if self.case == 'lost receipt' and i == 1 and mate.attempt == 1:
+            raise RuntimeError('reply lost')
+        return dict(status='done', say='Done.')
+
+    @contextlib.contextmanager
+    def use(self):
+        with contextlib.ExitStack() as stack:
+            def swap(obj, name, value): stack.enter_context(patch.object(obj, name, value))
+            swap(crew.rooms, 'open', self.open)
+            swap(crew.crewlook, 'Look', Look)
+            swap(crew.leases, 'HERE', self.table)
+            swap(crew.View, 'at', self.at)
+            swap(crew.Core, 'run', lambda core, *a: self.run(core, *a))
+            swap(crew.Crew, 'planner', lambda c, mate: Script(mate))
+            swap(crew.privacy.names, 'shut', lambda h, *a: h in self.private)
+            swap(crew.outside.Outside, 'secret', staticmethod(lambda *a: False))
+            swap(native.keep_focus, 'identity', lambda h: (10, 0 if h in self.closed else 100 + h))
+            swap(native, 'locked', lambda: self.locked)
+            swap(sent, 'BOOK', sent.Book())
+            swap(app.pc, 'others', lambda host: False)
+            swap(app.agentlog, 'answered', lambda *a: None)
+            self.s.put_aloud = lambda question, card: self.s.told.append(question)
+            try:
+                yield self
+            finally:
+                self.go.set()
+                if self.s.crew:
+                    self.c.stop()
+                    self.c.job.done.wait(3)
+
+
+class Parallel(unittest.TestCase):
+    def exercise(self, n, case, seed=0):
+        with Practice(n, case, seed).use() as p:
+            c, s = p.c, p.s
+            if case == 'private': p.private.add(1)
+            if case == 'dependency':
+                p.plan.parts[-1].needs.append('1')
+                p.private.add(1)
+            job = c.start(p.goal, p.plan)
+            stopped = set()
+            failed = {1} if case in ('private', 'down', 'lies', 'close', 'dependency') else set()
+            delay = None
+            if case in ('one', 'all', 'lock', 'end', 'close', 'new', 'stuck', 'hold'):
+                self.assertTrue(p.entered.wait(2), (case, p.logs))
+                if case in ('one', 'all'):
+                    start = time.perf_counter()
+                    self.assertTrue(c.stop('Blue' if case == 'one' else None))
+                    delay = (time.perf_counter() - start) * 1000
+                    stopped = {int(r.id) for r in c.status() if r.state == 'stopped'}
+                    self.assertIn(1, stopped)
+                elif case == 'lock':
+                    p.locked = True
+                    job.wake.set()
+                    self.assertTrue(job.off.wait(1))
+                elif case == 'end':
+                    s.state = 'live'
+                    s.voice.hang_up = s.shut = s.no_head = lambda: None
+                    with patch.object(app.spare_voice, 'over'), patch.object(app.meter, 'book'), patch.object(s, 'drop_speech'):
+                        s.finish('owner left', kept=True)
+                    self.assertTrue(job.off.is_set())
+                elif case == 'close': p.closed.add(1)
+                elif case == 'new':
+                    self.assertIn('Blue', c.answer())
+                    with patch.object(app.words, 'crew_order', lambda *a: None, create=True):
+                        request = s.typed('Open Calculator', None, None, None, None)
+                    self.assertEqual(request.asks[0], 'Open Calculator')
+                    self.assertFalse(s.crew_candidate(p.goal))
+                    self.assertIs(s.terppilot, job.owner)
+                    self.assertFalse(job.done.is_set())
+                elif case == 'stuck':
+                    job.running['1'].last -= 61
+                    job.wake.set()
+                    until(lambda: any(i == 1 and attempt == 2 for i, attempt, *_ in p.calls))
+                elif case == 'hold':
+                    c.hold('voice', 'uncertain stop', 1)
+                    p.go.set()
+                    time.sleep(.01)
+                    self.assertNotIn(1, p.values)
+                    c.release('voice')
+                p.go.set()
+            elif case in ('cards', 'cancel card'):
+                first = until(lambda: s.pending)
+                key = int(first['mate'].part.id)
+                self.assertIn(first['mate'].name, first['card']['who'])
+                self.assertIn(first['mate'].name, first['question'])
+                self.assertIs(first['core'], first['mate'].core)
+                self.assertNotIn(key, p.values)
+                if n > 2: until(lambda: 3 in p.values)
+                token = first['card']['of']
+                if case == 'cards':
+                    first['shown'] -= 5
+                    s.clicked(True, token)
+                else:
+                    c.stop(str(key))
+                    stopped.add(key)
+                second = until(lambda: s.pending is not first and s.pending)
+                s.clicked(True, token)
+                self.assertFalse(second['done'].is_set())
+                s.clicked(False, second['card']['of'])
+                failed.add(int(second['mate'].part.id))
+            self.assertTrue(job.done.wait(4), (case, c.status(), p.logs))
+            self.assertIsNone(s.crew)
+            self.assertIsNone(s.pending)
+            self.assertFalse(p.table.held)
+            self.assertTrue(all(r.closed for r in p.rooms))
+            if case in ('lock', 'end', 'all'):
+                self.assertNotIn(1, p.values)
+                self.assertTrue(all(r.state in ('done', 'stopped') for r in c.status()), (case, seed, c.status(), p.logs))
+            else:
+                for row in c.status():
+                    i = int(row.id)
+                    expected = ('failed' if i in failed else 'stopped' if i in stopped else
+                                'blocked' if case == 'dependency' and i == n else 'done')
+                    self.assertEqual(row.state, expected, (case, p.logs, c.status()))
+                    self.assertEqual(i in p.values, expected == 'done')
+                    self.assertEqual(str(i) in job.claims, expected == 'done')
+            self.assertEqual(len(p.effects), len(p.values))
+            for i, hwnd, lease, gone in p.effects:
+                self.assertEqual((hwnd, lease, gone), (i, crew.leases.window(i), False))
+                self.assertEqual(len(job.ledger[str(i)]), 1)
+                self.assertIn((str(i), 5, 7, True, i), job.look.points)
+            self.assertEqual(len(s.terppilot.past.done), len(p.effects))
+            self.assertTrue(all(d.job == job.number for d in s.terppilot.past.done))
+            for col in (2, 3, 4, 5, 7):
+                self.assertEqual(len({id(call[col]) for call in p.calls}), len(p.calls))
+            for i, attempt, core, brain, hands, view, goal, record in p.calls:
+                self.assertEqual((hands.session, view.front, goal, record.goal), (f'crew-{i}', i, p.plan.parts[i-1].order, goal))
+                self.assertTrue(brain.killed)
+            if case in ('crash', 'model', 'driver', 'stuck', 'down'):
+                self.assertEqual([a for i, a, *_ in p.calls if i == 1], [1, 2])
+            if case == 'lost receipt':
+                self.assertEqual(sum(i == 1 for i, *_ in p.calls), 1)
+                self.assertGreaterEqual(p.reads.count(1), 2)
+            if case == 'private': self.assertNotIn(1, p.reads)
+            return delay
+
+    def test_independent(self):
+        for case in ('normal', 'crash', 'driver', 'model', 'down', 'lost receipt', 'new', 'one', 'all', 'lock', 'end', 'close', 'private', 'lies', 'dependency', 'cards', 'cancel card', 'stuck', 'hold'):
+            with self.subTest(case=case): self.exercise(4, case)
+
+    def test_500_interleavings(self):
+        cases = ('normal', 'one', 'all', 'lock', 'end', 'new', 'crash', 'driver', 'model', 'lost receipt', 'close', 'cards', 'cancel card')
+        delays = []
+        for seed in range(500):
+            n, case = (1, 2, 4, 6)[seed % 4], cases[seed % len(cases)]
+            if n == 1 and 'card' in case: case = 'all'
+            delay = self.exercise(n, case, seed)
+            if delay is not None: delays.append(delay)
+        p99 = sorted(delays)[int(.99 * len(delays))]
+        print(f'500 schedules, {len(delays)} stops, stop p99 {p99:.2f} ms')
+        self.assertLess(p99, 100)
+
+
+def windows():
+    import aside
+    import pilot
+    from hands import Hands
+    aside.unseen()
+    with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
+        rows = []
+        for i in range(1, 5):
+            path = Path(tmp) / f'Practice {i}.txt'
+            path.touch()
+            proc = subprocess.Popen(['notepad.exe', str(path)], cwd=tmp, shell=False)
+            cleanup.callback(proc.wait, timeout=3)
+            cleanup.callback(proc.terminate)
+            h, pid, title = until(lambda: next((v for v in native.titles() if v[1] == proc.pid and path.stem in v[2]), None), 8)
+            rows.append(dict(window_id=h, pid=pid, title=title, app_name='notepad.exe'))
+        s = session()
+        s.log = lambda kind, **f: print(kind, f, flush=True)
+        c = crew.Crew(s)
+        c.planner = Script
+        graph = plan(rows)
+        job = c.start('; '.join(p.order for p in graph.parts), graph)
+        cleanup.callback(c.stop)
+        if not job.done.wait(65): raise AssertionError(c.status())
+        print(job.elapsed(), c.status(), job.speech)
+        reader = Hands('crew-reader')
+        cleanup.callback(reader.close)
+        for i, row in enumerate(rows, 1):
+            w = pilot.Window(reader, row['pid'], row['window_id'])
+            w.read()
+            print(row['title'], w.text[:180])
+            if f'Orchid {i}' not in w.text or any(f'Orchid {j}' in w.text for j in range(1, 5) if j != i):
+                raise AssertionError((i, w.text[:200]))
+        if len(job.claims) != 4 or any(len(e) != 1 for e in job.ledger.values()):
+            raise AssertionError((job.claims, job.ledger))
+        print('Four Notepads read back independently.')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['windows']: windows()
+    else: unittest.main()

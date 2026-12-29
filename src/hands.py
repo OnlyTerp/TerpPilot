@@ -133,7 +133,7 @@ class Hands:
 
     def again(self):
         """It ended: a crash, an update, the PC was asleep. A new one takes a tenth of a second, but not over and over."""
-        if self.closed:
+        if self.closed or self.session.startswith("crew-"):     # the supervisor replaces the entire mate, after a fresh look
             raise RuntimeError("driver exited")
         time.sleep(max(0, self.started + 1 - time.monotonic()))
         try:

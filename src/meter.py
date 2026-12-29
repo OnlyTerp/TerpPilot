@@ -324,7 +324,7 @@ def watch(brain, m):
             if not text.startswith("Warm up"):
                 import sent
                 with sent.BOOK.lock:
-                    request = sent.BOOK.list[-1] if sent.BOOK.list else None
+                    request = sent.BOOK.current()
                     if request is not None and not request.over:
                         if not hasattr(request, "costs"):
                             request.costs = []

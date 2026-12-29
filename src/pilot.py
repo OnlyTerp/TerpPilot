@@ -2965,6 +2965,9 @@ class TerpPilot:
             except Exception:
                 done(None)                      # no tap was attempted, drop the provisional Undo
                 raise
+        if dispatch := getattr(self, "crew_dispatch", None):
+            dispatch(step, window, row)
+            check(final=True)
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
