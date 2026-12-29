@@ -309,8 +309,12 @@ class Work:
                         return
                     self.tell(row, state="working")
                 self.look.point(row["id"], *real, True)
+                if self.s.halted & {"*", row["id"]}:
+                    return
                 await page.mouse.click(*inside)
                 for ch in text:
+                    if self.s.halted & {"*", row["id"]}:
+                        return
                     await (page.keyboard.press("Enter") if ch == "\n" else page.keyboard.type(ch))
                     await asyncio.sleep(.016)
             self.tell(row, step=did)
@@ -327,6 +331,10 @@ class Work:
         self.look.rows(self.rows, took=0, touched=0)
         await asyncio.gather(*(self.one(i, m[2], *windows[i], random.Random(7 + i), quick) for i, m in enumerate(mates)))
         took = 1000 * (time.perf_counter() - self.began)
+        if "*" in self.s.halted:
+            self.look.over(took, 0, "")
+            self.s.push(t="result", status="stopped", text="Stopped. Nothing was sent.", ms=round(took))
+            return
         said = "The offsite is planned: 87 euros a flight, Casa do Rio for 94 a night, and the invite went to 12 people."
         said = said if len(mates) > 1 else "The invite went to 12 people."
         self.look.over(took, 0, said, result=FOUND if len(mates) > 1 else None)
@@ -361,6 +369,8 @@ async def show(args):
         hwnds = {a: top(t) for a, t in titles.items()}
         for m in apps:
             put(hwnds[m[2]], m[4 if six else 3], k)
+        if args.left:                               # one of them works on the other monitor, on the left
+            put(hwnds["stays"], (-1200 / k, 260 / k, 640, 480), k)
         h = top("Offsite notes")
         put(h, SIX_HIS if six else HIS[0], k)
         u.SetForegroundWindow(w.HWND(h))
@@ -373,13 +383,18 @@ async def show(args):
             await asyncio.sleep(2)
         rec = None
         if args.out:
-            size = f"{u.GetSystemMetrics(0)}x{u.GetSystemMetrics(1)}"
-            rec = subprocess.Popen([args.ffmpeg, "-y", "-loglevel", "error", "-f", "gdigrab", "-framerate", str(args.fps), "-draw_mouse", "1", "-offset_x", "0", "-offset_y", "0", "-video_size", size, "-i", "desktop", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p", args.out], stdin=subprocess.PIPE)
+            size, x0, y0 = f"{u.GetSystemMetrics(0)}x{u.GetSystemMetrics(1)}", 0, 0
+            if args.left:
+                size, x0, y0 = f"{u.GetSystemMetrics(78)}x{u.GetSystemMetrics(79)}", u.GetSystemMetrics(76), u.GetSystemMetrics(77)
+            rec = subprocess.Popen([args.ffmpeg, "-y", "-loglevel", "error", "-f", "gdigrab", "-framerate", str(args.fps), "-draw_mouse", "1", "-offset_x", str(x0), "-offset_y", str(y0), "-video_size", size, "-i", "desktop", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt", "yuv420p", args.out], stdin=subprocess.PIPE)
             await asyncio.sleep(1.2)
         server.t0 = time.perf_counter()
         him.start()
         await asyncio.sleep(.6)
         job = asyncio.create_task(work.all(mates, windows))
+        if args.stop:
+            await asyncio.sleep(args.stop)
+            server.take(dict(t="crew", do="stop", id=args.one) if args.one else dict(t="stop"))
         await asyncio.wait([job], timeout=args.secs)
         await asyncio.sleep(4)
         him.over = True
@@ -430,8 +445,11 @@ if __name__ == "__main__":
     a.add_argument("--mates", type=int, default=4)
     a.add_argument("--theme", default="light")
     a.add_argument("--secs", type=float, default=40)
+    a.add_argument("--stop", type=float, default=0, help="after so many seconds he says stop")
+    a.add_argument("--one", default="", help="and means only this one: coral-1")
     a.add_argument("--fps", type=int, default=60)
     a.add_argument("--panel", action="store_true")
+    a.add_argument("--left", action="store_true", help="one of them works on a second monitor, left of the main one")
     a.add_argument("--ffmpeg", default="ffmpeg")
     a.add_argument("--still", nargs=2, action="append")
     args = a.parse_args()
