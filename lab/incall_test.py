@@ -111,6 +111,10 @@ check("what fits another name better stays as it is", got[0][0] == "Hey Herman, 
 for lead, over, alone in ((-4, 9, -25), (-12, 9, -6)):
     s = session(); got = says(s, "Hail a cab.", (lead, over, alone), "Hey OMP, tomorrow.")
     check(f"what hardly fits stays as it is {lead, over, alone}", got[0][0] == "Hail a cab." and Judge.asked and not s.said, (got, s.said))
+s = session(); says(s, "He Hermes", UNSURE, "Hey Hermes")
+check("\"He Hermes\" is no talk about Hermes: he is asked", s.said == ["For Hermes?"], s.said)
+s = session(); says(s, "Hermes was a Greek god.", UNSURE, "Hey OMP, was a Greek god.")
+check("and talk about Hermes asks nothing", not s.said and Judge.asked, s.said)
 s = session(); got = says(s, "Pay Hermes. Search for flights to Rome.", CERTAIN, "Hey OMP, search for flights to Rome.")
 check("another name was understood than the sound says: he is asked about the one that is written", s.said == ["For Hermes?"], (got, s.said))
 for text in ("Remind me tomorrow at nine.", "Search for cheap flights to Rome.", "Hey Terp, open the calendar.", "Stop.", "Yes.", "No.", "Hey Hermes, stop."):

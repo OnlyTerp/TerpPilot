@@ -257,7 +257,7 @@ class Called:
         app, certain = self.judge.called(taken, wrote)
         if app and (written := addressed.wake_target(addressed.loosely(wrote))) and written != app:         # the name itself was understood
             app, certain = written, False
-        if not app or not certain and not HEYISH.match(wrote) and addressed.mentions(text):         # "Hermes was a Greek god": that he said it is known
+        if not app or not certain and not re.match(r"(?i)\W*he\b", wrote) and not HEYISH.match(wrote) and addressed.mentions(text):         # "Hermes was a Greek god": that he said it is known
             return text, ""
         head = self.judge.head = addressed.HEADS[app][0]
         body = addressed.parts(self.judge.request(sound, sound[:5 * RATE // 2]))[1]
