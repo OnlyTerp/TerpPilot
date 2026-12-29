@@ -17,7 +17,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
-import course, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent
+import course, horizon, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent
 from habits import Habits
 from horizon_script import Script
 
@@ -115,6 +115,41 @@ class Lab(unittest.TestCase):
         return p
 
 
+class Fast:
+    """A clock on which a minute passes at once."""
+    def __init__(self): self.on = 0.0
+    def __getattr__(self, name): return getattr(time, name)
+    def monotonic(self): return time.monotonic() + self.on
+    def sleep(self, seconds): self.on += seconds
+
+
+class Waits(Lab):
+    def waits(self, goal, plan, *after):
+        """A job that waits and waits. after: the windows that are open when it does. Gives how it ended, what it was asked, and for how long."""
+        w = Form(title="List", url="https://list.invalid/"); clock = Fast(); began, asked = clock.monotonic(), []
+        p = self.start(w, lambda text, p: asked.append(text) or plan(text, len(asked)))
+        before = [(7, 1, "List"), (8, 1, "Boats.txt - Notepad")]; lists = iter([before])
+        with patch.object(horizon, "time", clock), patch.object(pilot, "time", clock), patch.object(pilot.native, "titles", lambda *a: next(lists, list(after) or before)):
+            r = self.say(p, goal, w)
+        return r, asked, clock.monotonic() - began
+
+    def test_what_it_needs_is_closed(self):
+        """It waited a minute, was asked, and waited again, on and on."""
+        wait = lambda text, n: [dict(do="look", wait=True)]
+        r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait, (7, 1, "List"))
+        self.assertEqual((r["status"], len(asked)), ("fail", 2), r)
+        self.assertIn('Boats.txt - Notepad', asked[1]); self.assertIn('Still open: [\\"List\\"]', asked[1])
+        self.assertIn('"Boats.txt - Notepad" is closed', r["say"]); self.assertLess(took, 5)
+
+    def test_nothing_changes(self):
+        wait = lambda text, n: [dict(do="look", wait=True)] if n < 40 else [dict(do="fail", say="Enough.")]
+        r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait)
+        self.assertEqual((r["status"], len(asked)), ("fail", 2), r)
+        self.assertIn("seconds and nothing changed", r["say"]); self.assertLessEqual(took, 95)
+        r, asked, took = self.waits("Wait until the list has a name in it", lambda text, n: wait(text, n) if n < 4 else [dict(do="fail", say="Enough.")])
+        self.assertEqual(r["say"], "Enough.", (r, len(asked)))
+
+
 class GoalLoss(Lab):
     def test_continue_knows_the_whole_request_and_what_is_done(self):
         w = Form()
@@ -206,6 +241,24 @@ class GoalLoss(Lab):
         p, w, r = self.two(plan)
         told = [x for x in p.brain.prompts if "Compare first" in x]
         self.assertTrue(len(told) == 1 and "This is all that was done" in told[0] and 'begin like this: ["$12.50"]' in told[0], told)
+
+    def gives_up(self, *rows, goal="Find out what the Selby T4 kettle and the Arden stool cost and put it into my list"):
+        """How it ended, and what it was told, when it gives up on the first page."""
+        shop = rig.Page(dict(role="Text", label="Selby T4 kettle $30.00"), *rows, title="Shop", url="https://shop.invalid/all")
+        p = self.start(shop, lambda text, p: [dict(do="fail", say="The page does not show the stool.")])
+        r = self.say(p, goal, shop)
+        return r["status"], [x for x in p.brain.prompts if "not the end yet" in x]
+
+    def test_a_page_with_more_to_see_is_not_the_end(self):
+        """Page 1 of 3 did not show it, and the job ended there."""
+        search = dict(role="Edit", label="Search products", web=True)
+        status, told = self.gives_up(search)
+        self.assertEqual((status, len(told)), ("fail", 1), told)
+        self.assertIn('Not found so far: ["Arden stool cost"]. "Shop" has a search box', told[0])
+        self.assertEqual(self.gives_up(), ("fail", []))
+        self.assertEqual(self.gives_up(dict(role="Edit", label="Your name", web=True)), ("fail", []))
+        self.assertEqual(self.gives_up(search, goal="Find out what the Selby T4 kettle costs"), ("fail", []))
+        self.assertEqual(self.gives_up(search, goal="turn on the lamp"), ("fail", []))
 
     def test_rows_go_in_in_the_order_he_asked_for(self):
         w = Form(fields={"Prices": ""}, button="Save")
