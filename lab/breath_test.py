@@ -326,7 +326,7 @@ def room(*parts, late=0, says="Open it", asked=False):
     seen, run = [], [0]; rng = np.random.default_rng(2)
     def talks(frame): run[0] = run[0] + 1 if np.abs(frame).mean() > .004 else 0; return float(run[0] > late)
     ears.voices, ears.read = lambda: talks, lambda model, sound, likely=None: (seen.append(len(sound) / 16000), says)[1]
-    said = []; e = ears.Ears(lambda *a: said.append(seen[-1]), Fake(), whole=True); e.approving = lambda: asked; e.up.wait(5); a = np.concatenate([rng.normal(0, 1, int(s * 16000)) * loud for s, loud in ((1, 0), *parts, (.6, 0))])
+    said = []; e = ears.Ears(lambda *a: (said.append(max(seen)), seen.clear()), Fake(), whole=True); e.approving = lambda: asked; e.up.wait(5); a = np.concatenate([rng.normal(0, 1, int(s * 16000)) * loud for s, loud in ((1, 0), *parts, (.6, 0))])
     e.feed((a * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); e.sound.put(None); end = time.time() + 5
     while not e.sound.empty() and time.time() < end: time.sleep(.01)
     time.sleep(.2); return said

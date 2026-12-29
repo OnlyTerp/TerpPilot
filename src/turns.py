@@ -59,8 +59,14 @@ def one(glued, said):
 def settled(text):
     """A stop, a no, a yes, or anything else that only answers, and whatever begins with one: a television may have been written down behind it. No wait of these is touched."""
     first = " ".join(words.clean(text)[:1])
-    return bool(words.quiets(text) or words.is_enough(text) or words.is_goodbye(text) or words.verdict(text) is not None or words.only_answer(text) or words.quiets(first) or words.verdict(first) is not None)
+    return bool(words.quiets(text) or words.quiets(words.last(text)) or words.is_enough(text) or words.is_goodbye(text) or words.verdict(text) is not None or words.only_answer(text) or words.quiets(first) or words.verdict(first) is not None)
 
+
+
+def apart(both, alone):
+    """Does the end of a phrase, read by itself, have to stay a phrase of its own? A stop or a no always. A yes or another answer if it is not in what was read of both together."""
+    end = words.clean(alone)
+    return settled(alone) and (words.quiets(alone) or words.quiets(words.last(alone)) or words.verdict(alone) is False or words.verdict(" ".join(end[:1])) is False or words.clean(both)[-len(end):] != end)
 
 def rest(had, text):
     """What he said after had, if text is both of them read at once. Nothing if that is not sure, and never a stop or an answer."""
