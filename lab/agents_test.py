@@ -1286,6 +1286,7 @@ def delivery_privacy():
         a = object.__new__(Agents)
         a.host, a.lock, a.off = Host(), threading.RLock(), threading.Event()
         a.was, a.open, a.kept, a.last, a.file = dict(kept=[], open=[]), {}, [], {}, None
+        a.answers = {}
         a.writing, a.sums, a.destination_reads = set(), 0, {"codex": threading.Lock()}
         a.eyes = []
         a.look = lambda **kw: [dict(app="codex", ok=True, rows=[row])]
