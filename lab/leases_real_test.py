@@ -320,31 +320,42 @@ def menus():
     h.close()
 
 
+def explorer(folder):
+    """Its window. Those of an earlier run are closed first: they can have the same name."""
+    import native
+    while hwnd := u.FindWindowW("CabinetWClass", None):
+        u.PostMessageW(w.HWND(hwnd), 16, 0, 0)
+        time.sleep(.3)
+    subprocess.Popen(["explorer.exe", str(folder)])
+    end = time.time() + 30
+    while not ((hwnd := u.FindWindowW("CabinetWClass", None)) and folder.name in native.title(hwnd)):
+        if time.time() > end:
+            raise RuntimeError("Explorer did not open the folder")
+        time.sleep(.3)
+    pid = w.DWORD()
+    u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
+    time.sleep(2)
+    return hwnd, pid.value
+
+
 def folder():
     """File Explorer comes to the front for the menu of a file. Six files go into a folder by it while he types."""
     import tempfile
     from pathlib import Path
 
     import front
-    import native
     front.also, front.LAB = real.TYPIST, "old" in sys.argv
     at_, names = Path(tempfile.mkdtemp()) / "Inbox", [f"Plan {n}.txt" for n in range(6)]
     (at_ / "Box").mkdir(parents=True)
     [(at_ / n).write_text(n) for n in names]
-    subprocess.Popen(["explorer.exe", str(at_)])
-    end, hwnd = time.time() + 20, None
-    while not hwnd and time.time() < end:
-        time.sleep(.3)
-        hwnd = next((x for x in native.windows() if native.kind(x) == "CabinetWClass" and "Inbox" in native.title(x)), None) if hasattr(native, "windows") else u.FindWindowW("CabinetWClass", None)
-    pid = w.DWORD()
-    u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
+    hwnd, pid = explorer(at_)
     programs, at = windows(["his"])
     h, x, said, p = pilot()
     h.call("bring_to_front", pid=at["his"][2], window_id=at["his"][0])
     time.sleep(1)
     job, no, took = subprocess.Popen([sys.executable, str(real.HERE), "type", "400", "12", "6"]), [], []
     time.sleep(1)
-    window = p.Window(h, pid.value, hwnd)
+    window = p.Window(h, pid, hwnd)
 
     def step(label, entry):
         """Until it is done, as a brain would go on that is told what came of it."""
@@ -407,21 +418,6 @@ def folder():
     h.close()
 
 
-def explorer(folder):
-    subprocess.Popen(["explorer.exe", str(folder)])
-    end, hwnd = time.time() + 20, None
-    import native
-    while time.time() < end:
-        time.sleep(.3)
-        hwnd = u.FindWindowW("CabinetWClass", None)
-        if hwnd and folder.name in native.title(hwnd):
-            break
-    pid = w.DWORD()
-    u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
-    time.sleep(2)
-    return hwnd, pid.value
-
-
 def moved():
     """500 files are cut and pasted in Explorer while he copies a text, a picture or files at any moment, and pastes at any moment: what he gets is always his."""
     import random
@@ -464,8 +460,10 @@ def moved():
                 book.append((sort, all(got.get(n, b"")[:len(d)] == d for n, d in things)))
 
     def act(label, entry):
-        window.read()
-        row = next(i for i, r in window.rows.items() if (r.get("label") or "").casefold() in (label.casefold(), label.casefold().removesuffix(".txt")) and r["role"] in ("ListItem", "DataItem"))
+        end, row = time.time() + 5, None
+        while row is None and time.time() < end:            # the file was put back by this test a moment ago, and Explorer has to notice
+            window.read()
+            row = next((i for i, r in window.rows.items() if (r.get("label") or "").casefold() in (label.casefold(), label.casefold().removesuffix(".txt")) and r["role"] in ("ListItem", "DataItem")), None)
         x.told, x.pressed, x.halted = [], None, False
         x.act(dict(do="menu", id=row, path=[entry]), window)
 
