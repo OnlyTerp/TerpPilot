@@ -23,7 +23,7 @@ SHAPE = np.sqrt(np.hanning(WIN + 1)[:-1]).astype(np.float32)
 BANDS = np.unique(np.round(np.geomspace(4, 224, 19)).astype(int))       # 125 Hz to 7 kHz
 LOUDER, RUN = 6.0, 4    # dB over all that could be left of its own voice, for so many frames of 32 ms with a voice in them: 1 in 100 of its own sentences got there, and of his 88
 FRESH = 9.0             # as long as it does not know the room yet
-SAME = 10.0             # see alike()
+SAME, SURELY = 10.0, 14.0      # see alike(): of 6000 looks at two people 60 get over the first and 1 over the second
 BEFORE = 6400           # so much from before he was noticed goes along: a soft first sound
 AFTER = .6              # seconds after its last sound in which it still rings in the room
 LATER = 1.5             # and so long he is looked for: the window stops its voice for him at once, and his beginning is found only then
@@ -55,6 +55,7 @@ class Echo:
 
     def fresh(self):
         self.w, self.shift, self.known = np.zeros(TAPS, np.float32), 0, False       # shift: samples that only the way takes
+        self.came, self.since = False, 0.0          # there was an echo; and so many seconds of its voice ago
         self.alike, self.dry = 0.0, False       # dry: nothing of it comes back, he has headphones. That stays until something does
         self.trust = self.told = self.long = 0.0          # how well it foretells what comes in next; how much it explains; and in how many seconds of its own voice
 
@@ -115,11 +116,14 @@ class Echo:
             return
         self.long = on.sum() / RATE
         self.told = 1 - left / heard - min(1.0, 1500 / (on.sum() + 1))          # a filter of that length explains a bit of anything
-        if self.trust > .3:
-            self.dry = False
-        elif self.long > .4:
+        if self.trust <= .3 and self.long > .4:
             self.alike = alike(mic, whole)
-            self.dry = self.alike <= SAME and (self.dry or self.long > .6)
+        if self.trust > .3 or self.alike > SURELY:
+            self.dry, self.came, self.since = False, True, 0.0
+        elif self.long > .4:
+            self.since += new / RATE * bool(np.abs(whole[-new:]).max() > 1e-3)
+            self.dry = self.dry or self.alike <= SAME and self.long > .6 and on[:-MOVE - 1600].sum() > .3 * RATE and (not self.came or self.since > 3)         # it may still be on its way; and after an echo one poor look is no headphones
+            self.came = self.came and not self.dry
         size = smooth(self.w ** 2, 80)
         first = int(np.argmax(size > .05 * size.max())) - 240
         if self.told > .5 and self.long > .7 and (first > 480 or first < 0 and self.shift):
@@ -258,7 +262,7 @@ class Beside:
             if all(v and l > need for _, v, l in voice[k:k + RUN]):
                 till = min(len(self.mic), voice[k + RUN - 1][0] + WIN + LOOK)
                 if alike((self.mic - y)[max(0, till - RATE):till], self.ours[max(0, till - RATE):till + FRONT]) > SAME:         # its own voice again: the way from the loudspeaker has just changed, or he took the headphones off
-                    self.echo.dry = False
+                    self.echo.dry, self.echo.came, self.echo.since = False, True, 0.0
                     return
                 self.sure, self.on = min(l for _, _, l in voice[k:k + RUN]), True
                 since = max(0, voice[k][0] - BEFORE)
