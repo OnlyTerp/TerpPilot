@@ -47,6 +47,62 @@ class PilotTest {
                       approve: suspend (Event.Hold) -> Boolean = { false }) =
         Pilot(phone, phone, { plan }, { thought }, approve, { events += it })
 
+    private fun note(body: String) = FakePhone(listOf(Row(1, Kind.FIELD, "Title", "Errands"),
+        Row(3, Kind.AREA, "Note", body)), "Notes", "example.notes")
+
+    private val badSet = """{"do":"set","id":3,"value":"Buy milk"}{"do":"done","expect":[{"id":3,"value":"Buy milk"}],"say":"Updated."}"""
+
+    @Test fun appendMustNotSilentlyReplaceAShortNote() = runBlocking {
+        val phone = note("Return books")
+        val result = pilot(Prepared(badSet), phone).run("Append buy milk to this note")
+        assertEquals(Status.DECLINED, result.status)
+        assertEquals(Event.Hold.Action.REPLACE, holds.single().action)
+        assertTrue(phone.did.isEmpty())
+        assertEquals("Return books", phone.row(3)?.value)
+    }
+
+    @Test fun newNoteMustNotOverwriteAnExistingNote() = runBlocking {
+        val phone = note("Collect keys")
+        val result = pilot(Prepared(badSet), phone).run("Start a new note saying Buy milk")
+        assertEquals(Status.DECLINED, result.status)
+        assertEquals(Event.Hold.Action.REPLACE, holds.single().action)
+        assertTrue(phone.did.isEmpty())
+        assertEquals("Collect keys", phone.row(3)?.value)
+    }
+
+    @Test fun addingToANoteMustNotReplaceItsTitleEither() = runBlocking {
+        val phone = note("Return books")
+        val result = pilot(Prepared(badSet.replace("\"id\":3", "\"id\":1")), phone)
+            .run("Add buy milk to this note")
+        assertEquals(Status.DECLINED, result.status)
+        assertEquals(Event.Hold.Action.REPLACE, holds.single().action)
+        assertTrue(phone.did.isEmpty())
+        assertEquals("Errands", phone.row(1)?.value)
+    }
+
+    @Test fun appendingAndWritingIntoABlankNoteStayQuick() = runBlocking {
+        val blank = note("")
+        assertEquals(Status.DONE, pilot(Prepared(badSet), blank).run("Start a new note saying Buy milk").status)
+        assertEquals("Buy milk", blank.row(3)?.value)
+        val phone = note("Return books")
+        val append = """{"do":"set","id":3,"value":"\nBuy milk","add":true}{"do":"done","expect":[{"id":3,"value":"Return books\nBuy milk"}],"say":"Added."}"""
+        assertEquals(Status.DONE, pilot(Prepared(append), phone).run("Append buy milk to this note").status)
+        assertEquals("Return books\nBuy milk", phone.row(3)?.value)
+        assertTrue(holds.isEmpty())
+    }
+
+    @Test fun approvingAReplacementOnlyCoversTheReviewedNote() = runBlocking {
+        val phone = note("Return books")
+        val driver = pilot(Prepared(badSet), phone) {
+            phone.replace(phone.row(3)!!.copy(value = "Water plants"))
+            true
+        }
+        driver.run("Append buy milk to this note")
+        assertEquals(1, holds.size)
+        assertTrue(phone.did.isEmpty())
+        assertEquals("Water plants", phone.row(3)?.value)
+    }
+
     @Test fun lockingDuringAPlanEndsItEvenIfThePhoneIsUnlockedAgain() = runBlocking {
         val brain = Prepared()
         brain.write = { out ->

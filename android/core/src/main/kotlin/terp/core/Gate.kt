@@ -1147,8 +1147,15 @@ object Gate {
         return r != null && (r.kind.holdsText || r.kind == Kind.SLIDER) && matchesField(r, name)
     }
 
+    // A model can omit add=true or skip opening the blank editor. Even a short draft matters.
+    private val keepDraft = Regex(
+        """\b(?:append|prepend|(?:new|fresh|another|separate|blank) note|(?:make|take|create|start|write) a note|""" +
+            """(?:add|insert)\b.*?\b(?:to|into|at the end of) (?:(?:the|this|my|that|current|existing|open) )*(?:note|list))\b"""
+    )
+
     /** [spoken] is the user's words. [known] is everything else shown to the brain, including earlier screens. [written]: all that this request put into boxes. */
-    internal fun riskPrompt(step: Step, s: Screen, typed: Typed? = null, spoken: String = "", known: String = "", written: List<Typed> = listOfNotNull(typed)): Prompt? {
+    internal fun riskPrompt(step: Step, s: Screen, typed: Typed? = null, spoken: String = "", known: String = "",
+                            written: List<Typed> = listOfNotNull(typed), request: String = spoken.substringAfterLast('\n')): Prompt? {
         fun allKnown() = known + "\n" + seen(s)
         fun field(key: String) = step.string(key).orEmpty()
         when (step.act) {
@@ -1203,7 +1210,8 @@ object Gate {
                         return question(s, Line(Line.Key.GATE_TYPE, text, place(s)), Event.Hold.Action.TYPE, typed)
                     if (step.act == "set" && !step.bool("add")) {
                         val old = s.whole(r)
-                        if (old != text && (old.length > 1500 || old.isNotBlank() && text.isBlank()) && old != typed?.text)
+                        val largeOrCleared = (old.length > 1500 || old.isNotBlank() && text.isBlank()) && old != typed?.text
+                        if (old != text && (largeOrCleared || old.isNotBlank() && keepDraft.containsMatchIn(plain(request))))
                             return question(s, Line(Line.Key.GATE_REPLACE_CHARS, old.length, title(r), text, place(s)), Event.Hold.Action.REPLACE, typed)
                     }
                     if (maySearch(r.label, r.hint)) return search(s, r, text, spoken, known)
