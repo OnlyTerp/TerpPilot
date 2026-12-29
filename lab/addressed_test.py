@@ -191,7 +191,7 @@ class Joined(Direct):
     def test_paused_hermes_stop_all(self):
         self.paused_hermes("Stop everything.", gap=.352)
         self.assertFalse(self.sink)
-        self.s.stop.assert_called_once_with(everybody=True)
+        self.s.stop.assert_called_once_with(said="Stop everything.")
 
     def test_paused_hermes_preread(self):
         self.paused_hermes("Stop.", ahead=True)
