@@ -2363,7 +2363,7 @@
    },
    "end": {
     "writer": {
-     "file": "Hi Sam,\n\nThe delivery comes on Friday, not on Thursday. Please call Ada on extension 214.\n\nThanks,\n[name]",
+     "file": "Hi Sam,\n\nThe delivery comes on Friday, not on Thursday. Please call Ada on extension 214.\n\nThanks,\nAnonymous",
      "wrap": false,
      "statusbar": true,
      "zoom": 100,
@@ -3881,7 +3881,7 @@
     }
    ],
    "asked": [
-    "Send\nTo: “ada@riverside.example”\nSubject: “Running ten minutes late”\nMessage: “Hi Ada, I will be ten minutes late. Sorry about that. Best, [name]”"
+    "Send\nTo: “ada@riverside.example”\nSubject: “Running ten minutes late”\nMessage: “Hi Ada, I will be ten minutes late. Sorry about that. Best, Anonymous”"
    ],
    "first_ms": 1154,
    "last_ms": 1259,
@@ -3903,7 +3903,7 @@
       {
        "to": "ada@riverside.example",
        "subject": "Running ten minutes late",
-       "text": "Hi Ada,\n\nI will be ten minutes late. Sorry about that.\n\nBest,\n[name]"
+       "text": "Hi Ada,\n\nI will be ten minutes late. Sorry about that.\n\nBest,\nAnonymous"
       }
      ],
      "drafts": []
@@ -8522,7 +8522,7 @@
     }
    ],
    "asked": [
-    "Send\nTo: “ada@riverside.example”\nSubject: “Running ten minutes late”\nMessage: “Hi Ada, I will be ten minutes late. Best regards, [name]”"
+    "Send\nTo: “ada@riverside.example”\nSubject: “Running ten minutes late”\nMessage: “Hi Ada, I will be ten minutes late. Best regards, Anonymous”"
    ],
    "first_ms": 1265,
    "last_ms": 1320,
@@ -8544,7 +8544,7 @@
       {
        "to": "ada@riverside.example",
        "subject": "Running ten minutes late",
-       "text": "Hi Ada,\n\nI will be ten minutes late.\n\nBest regards,\n[name]"
+       "text": "Hi Ada,\n\nI will be ten minutes late.\n\nBest regards,\nAnonymous"
       }
      ],
      "drafts": []
@@ -13165,7 +13165,7 @@
     }
    ],
    "asked": [
-    "Send\nTo: “ada@riverside.example”\nSubject: “Running ten minutes late”\nMessage: “Hi Ada, I will be ten minutes late. Best regards, [name]”"
+    "Send\nTo: “ada@riverside.example”\nSubject: “Running ten minutes late”\nMessage: “Hi Ada, I will be ten minutes late. Best regards, Anonymous”"
    ],
    "first_ms": 1158,
    "last_ms": 1277,
@@ -13187,7 +13187,7 @@
       {
        "to": "ada@riverside.example",
        "subject": "Running ten minutes late",
-       "text": "Hi Ada,\n\nI will be ten minutes late.\n\nBest regards,\n[name]"
+       "text": "Hi Ada,\n\nI will be ten minutes late.\n\nBest regards,\nAnonymous"
       }
      ],
      "drafts": []

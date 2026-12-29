@@ -236,7 +236,7 @@ How to repeat it:
 
 ### With real models
 
-28 December 2026, the preview of 0.5.0 at `1958e12d`, test version `linux-29f049ce`. The 48 practice jobs, three times with each model, in GTK windows and Chromium on a virtual X11 desktop. The PC was a virtual machine with Ubuntu 26.04.1, 8 cores of a Ryzen 7 6800H and 7 GB of memory. DeepSeek ran on other machines in the same network. The ready answers got 48 of 48 right before. The times are middle values, from the request to the first and the last touch, over the jobs that were right and needed no second word.
+28 December 2026, repository preview `1958e12d` (0.5.0, Linux package 0.1.0), test version `linux-29f049ce`. The 48 practice jobs, three times with each model, in GTK windows and Chromium on a virtual X11 desktop. The PC was a virtual machine with Ubuntu 26.04.1, 8 cores of a Ryzen 7 6800H and 7 GB of memory. DeepSeek ran on other machines in the same network. The ready answers got 48 of 48 right before. The times are middle values, from the request to the first and the last touch, for successful single-turn jobs without a required confirmation. The assistant may still have asked for approval.
 
 | Brain | Right | Each run, of 48 | Changed something wrong | Got nothing done | Said "done" and it was not | First action | Last action |
 |---|---|---|---|---|---|---|---|
@@ -246,19 +246,20 @@ How to repeat it:
 
 - **These numbers are too high for jobs it has never seen.** Terp was repaired with these same jobs. In one of them, "not saved the first time", the rule for pressing Save again fits the words of the practice window closely, so that job says little about other programs.
 - **They are not the Windows scores.** The jobs are the same, the windows are made with another toolkit. How sure such a number is: [the test](../../docs/BENCHMARK.md#how-much-a-number-says).
-- **Opus** missed "other fields change" each time. When somebody is moved to another course, the form resets the other fields. Opus put back the day and the seats and called it done, but not lunch and parking. It did say that those have to be checked.
+- **Opus** missed "other fields change" each time. When somebody is moved to another course, the form resets the other fields. Opus restored the day and the seats but left lunch changed. It did ask the user to check lunch and parking. Parking was already correct.
+- **Name redaction.** The contributor replaced a first name in the Opus record with `[name]`. The writing check treats brackets as an unfinished draft, so that copy scores 137 of 144. This copy uses `Anonymous` for the same name in one note and three emails. That reproduces the reported 141 without changing the scoring rule or any recorded verdict. The file as it was sent is in commit `06502ce9`.
 - **DeepSeek** missed "switch on" in a menu and "no such field" three times of three, "two records", "add a line" and "not accepted" twice, and four other jobs once.
 
 ### On a real laptop
 
-27 and 28 December 2026, previews of 0.5.0. One person and one ThinkPad T14 Gen 2i, with Omarchy, Hyprland 0.57.2, local speech ("Best for English") and Claude as the brain. Only talking was tried in an orderly way, not work in real apps.
+27 and 28 December 2026, previews of 0.5.0. One contributor reported these trials on a ThinkPad T14 Gen 2i, with Omarchy, Hyprland 0.57.2, local speech ("Best for English") and Claude as the brain. Only talking was tried in an orderly way, not work in real apps.
 
 | | |
 |---|---|
 | The sound check, with the laptop's own microphone and loudspeakers | The microphone was too loud, and it turned it down from 95 % to 55 %. "Put it back" set it to 95 % again. The Talk key in the middle of a check ended it at once |
 | Pauses of 3 to 5 seconds in a sentence | Two questions, three tries each: they stayed whole all six times |
-| "Stop" over its voice, from the loudspeakers | Worked in 47 of 69 tries. A later change should help. It was only checked with the words that had been recognised in those tries, not by talking again |
-| "Stop" over its voice, with wired headphones | Worked in 10 of 10 tries |
+| "Stop" over its voice, from the loudspeakers | The contributor reported 47 interruptions in 69 tries. A later change can silence speech on a near match without cancelling the job. It was checked against the recognised words only |
+| "Stop" over its voice, with wired headphones | The contributor reported 10 interruptions in 10 tries. These counts do not establish job cancellation |
 
 ### Omarchy in a virtual machine
 

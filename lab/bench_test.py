@@ -239,6 +239,16 @@ with tempfile.TemporaryDirectory(dir=bench.HERE.parent) as folder:
     s = record("s.json", fine, True); check("a record of the second set shows nothing, and holds up", "Lisbon" not in s.read_text("utf-8") and bench.check(s) == ([], []) and bench.load(s)["results"] == bench.load(a)["results"], (bench.check(s), bench.load(s)["results"][0], bench.load(a)["results"][0]))
     check("another version of the test is not scored with this one", "test version" in str(bench.check(record("h.json", fine, test="test0"))[0]))
 
+    # Linux saves every run together. Re-score every copy, including the last.
+    def linux_record(rows, version=None):
+        return bench.check(record("linux.json", [], results=rows, tasks=8, test=version or bench.linux_version()))[0]
+    twice = [dict(x, run=i) for i in (1, 2) for x in bench.load(a)["results"]]
+    check("two complete Linux runs in one file", not linux_record(twice))
+    check("a duplicate is still wrong inside one run", linux_record(twice[:-1] + [twice[-2]]))
+    check("repeated Linux run numbers are noticed", linux_record(twice[:4] * 2))
+    check("the last Linux run is scored from the actual windows", "says ok" in str(linux_record(twice[:-1] + [dict(twice[-1], ok=False)])))
+    check("another GTK window version does not match", "test version" in str(linux_record(twice, "linux-old")))
+
     went = {ok: played(plain, change if ok else nothing) for ok in (0, 1)}
     def many(name, right, **about): return record(name, [], results=[dict(went[ok], task=f"{i}") for i, ok in enumerate(right)], tasks=48, of=48, **about)
     A, B, C = many("A.json", one(38)), many("B.json", one(40), model="other"), many("C.json", [0] * 20 + [1] * 28, model="third")

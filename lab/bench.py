@@ -414,17 +414,41 @@ def tables(files, price=None):
     if len({runs[0]["about"]["test"] for runs in rows}) > 1: print("\nCareful: these were not all made with the same version of the test. Different versions cannot be compared.")
 
 
+def linux_version():
+    """Match linux/lab/bench.py. GTK replaces the PowerShell practice windows."""
+    windows = HERE.parent / "linux" / "lab" / "bench_windows.py"
+    files = sorted(p for p in PRACTICE.iterdir() if p.is_file() and p.suffix != ".ps1")
+    return "linux-" + hashlib.sha256(b"".join(p.read_bytes().replace(b"\r", b"") for p in [*files, windows])).hexdigest()[:8]
+
+
 def check(file, which=None):
     """Tells what is wrong with a record, and what in it nobody can check. The score is worked out again from what was in the windows."""
     try:
         r = load(file); about, results = r["about"], r["results"]; names, _ = [x["task"] for x in results], (about["test"], about["tasks"] + 0, {x["task"] for x in results})
         todo, version = jobs(which or (about["set"] if about.get("set") in ("second", "2") else ""))           # a record from somebody else must not name a file to open here
+        linux = not which and not about.get("set") and str(about["test"]).startswith("linux-")
+        if linux:
+            version = linux_version()
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, sums.zlib.error) as e: return [f"cannot be read: {e!r}"[:200]], []
     bad, open_ = [], []; tasks = {t["name"]: t for t in todo}
     if "sha256" not in r: open_.append("it has no checksum, so nobody can tell whether it was changed")
     elif r["sha256"] != sums.checksum(r): bad.append("it was changed after the checksum was written")
     if about["test"] != version: return bad + [f"it was made with test version {about['test']}, and here is {version}: check it with the TerpPilot of that day" + ", and with set= and the file of its jobs" * (about.get("set") not in (None, "second", "2"))], open_
-    if len(set(names)) < len(names) or names != [n for n in tasks if n in names]: bad.append("a job is there twice, is not from this test, or is out of order")
+    if linux:
+        # Linux keeps successive runs in a single file. A repeat within a run
+        # is still a duplicate, and each run must contain the same jobs.
+        present = set(names)
+        order = [n for n in tasks if n in present]
+        if (not order or about.get("of") != len(todo) or type(about["tasks"]) is not int
+                or about["tasks"] < len(names) or about["tasks"] % len(order) or "rooms" in about
+                or any(type(x.get("run")) is not int or x["run"] != i // len(order) + 1
+                       or x["task"] != order[i % len(order)] for i, x in enumerate(results))):
+            bad.append("the Linux runs do not have the same jobs in order, numbered from run 1")
+        if len(order) < len(todo) <= about["tasks"] and not about.get("control"):
+            bad.append("the Linux runs are missing jobs from the full set")
+        elif len(order) < len(todo):
+            open_.append(f"only {len(order)} of the {len(todo)} jobs appear in each run")
+    elif len(set(names)) < len(names) or names != [n for n in tasks if n in names]: bad.append("a job is there twice, is not from this test, or is out of order")
     if len(names) != about["tasks"]: bad.append(f"it stopped after {len(names)} of {about['tasks']} jobs. The rest counts as not done")
     if about["tasks"] < len(todo) and not about.get("control"): open_.append(f"only {about['tasks']} of the {len(todo)} jobs were meant to run. A part is not a result")
     unseen = 0

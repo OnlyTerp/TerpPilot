@@ -271,7 +271,7 @@ The first table was measured on 25 December 2026, on the version before its firs
 | Practice jobs with ready answers in place of a brain (the server) | 48 of 48 right. This shows that hands and checks work. It says nothing about how good a model is |
 | Hearing (the server) | 5 of 113 words wrong with Parakeet, spoken by a computer voice, not by a person |
 
-**With real models,** on 28 December 2026, with the preview of 0.5.0 at `1958e12d`: 48 everyday jobs in practice windows and pages, three times each, on a virtual desktop. Only what is in the windows afterwards counts, not what Terp says. The times are middle values, from the request to the first and the last touch.
+**With real models,** on 28 December 2026, at repository preview `1958e12d` (0.5.0, Linux package 0.1.0): 48 everyday jobs in practice windows and pages, three times each, on a virtual desktop. The test scores the final state and whether Terp asked first when required. Times are medians for successful single-turn jobs without a required confirmation.
 
 | Brain | Right | Each run, of 48 | First action | Last action |
 |---|---|---|---|---|
@@ -285,7 +285,7 @@ The first table was measured on 25 December 2026, on the version before its firs
 
 **Not measured yet:** longer requests in real apps, instead of practice windows.
 
-**Tried by one person on one laptop:** talking and the sound check, on a ThinkPad T14 Gen 2i with Omarchy, its own microphone and loudspeakers, and wired headphones. [How that went](docs/MANUAL.md#on-a-real-laptop)
+**One contributor tried** talking and the sound check, on a ThinkPad T14 Gen 2i with Omarchy, its own microphone and loudspeakers, and wired headphones. [How that went](docs/MANUAL.md#on-a-real-laptop)
 
 **Not tried yet:** other real PCs, a separate graphics card, real websites with somebody signed in, Plasma 6, NixOS, and games.
 The [manual](docs/MANUAL.md#what-was-tested) has the full list.
