@@ -1,6 +1,6 @@
 """What he says behind his start phrase, or while he holds the key, is read while he is quiet, not after that. The real Wake with stand-in ears; no speech model, no sound.    python lab/wakeahead_test.py"""
 from here import ROOT
-import sys; sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
+import queue, sys; sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 from types import SimpleNamespace as Fake
 import numpy as np
 import ears, wake
@@ -39,7 +39,7 @@ def held(*parts):
     """[how much was read each time], and the words that were handed over when the key came up."""
     reads, handed = [], []
     ears.read = lambda model, sound, names=None: reads.append(len(sound) // FRAME) or f"words {len(reads)}"
-    w = wake.Wake.__new__(wake.Wake); w.s = Fake(ears=Fake(model="m", feed=lambda d: None), names=None, state="over", push=lambda **k: None); w.told, w.at, w.pressed = "", 1.0, 0.0
+    w = wake.Wake.__new__(wake.Wake); w.sound = queue.Queue(); w.s = Fake(ears=Fake(model="m", feed=lambda d: None), names=None, state="over", push=lambda **k: None); w.told, w.at, w.pressed = "", 1.0, 0.0
     w.fresh(); w.mode = "held"; w.hand = handed.append
     for level, many in parts:
         for _ in range(many): w.take((1.0, (np.full(FRAME, level) * 32767).astype(np.int16).tobytes()))
