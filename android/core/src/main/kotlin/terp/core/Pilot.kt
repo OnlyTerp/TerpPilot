@@ -1546,19 +1546,13 @@ class Pilot(
             if (needs !in setOf("nothing", "screen", "picture")) throw Trouble(Line(Line.Key.UNKNOWN_INFO))
             val model = model(thinker)
             val screen = if (needs == "nothing") "" else "\n" + view(model, needs == "picture")
-            val answer = StringBuilder()
-            var start = 0
+            val answer = SpokenAnswer()
             stream(model, runInterruptible { prompt() } + screen, picture.takeUnless { needs == "nothing" }, later.bell) { chunk ->
-                answer.append(chunk)
-                while (true) {
-                    val stop = sentence.find(answer, start)?.range?.last ?: break
-                    val part = answer.substring(start, stop + 1).trim()
-                    if (part.isNotEmpty()) emit(Event.Said(part))
-                    start = stop + 1
-                }
+                answer.add(chunk) { emit(Event.Said(it)) }
             }
-            if (answer.isBlank()) throw Down(silentLine)
-            return finish(Status.ANSWER, answer.toString().trim(), answer.substring(start).trim())
+            val full = answer.answer()
+            if (full.isEmpty()) throw Down(silentLine)
+            return finish(Status.ANSWER, full, answer.remaining())
         }
     }
 
@@ -1716,7 +1710,6 @@ class Pilot(
         val uncertainLine = Line(Line.Key.UNCERTAIN)
         val silentLine = Line(Line.Key.BRAIN_SILENT)
         val orderWord = Regex("""\b(?:order|bestell\w*|pedido|commande|ordina|zam[oó]w\w*|best[aä]ll\w*|bestil\w*|sipari[sş]|заказ\w*|замовлен\w*|đặt hàng)\b|注文|주문|下单|下單|طلب|ऑर्डर|pesanan""")
-        val sentence = Regex("""[.!?…]["”’)]*\s+(?=\S)""")
         val presses = setOf("click", "hold")
         val gestures = setOf("point", "swipe")
         val byNumber = presses + setOf("set", "mark")
