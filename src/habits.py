@@ -506,6 +506,14 @@ After these, end with done and no expect.'''
         keep(self.path, json.dumps(dict(self.state, course=course.saved(*self.all_runs()), watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
         self.names = {key(n): n for n in self.state["routines"]}
 
+    def crew_planning(self, previous, goal):
+        """No action yet. A planning timeout is a short, memory-only job."""
+        run = dict(previous) if previous else course.new("", ["Plan the work"])
+        run.update(led=True, goal=privacy.scrub(goal), why="Open: Plan the work", how="paused",
+                   when=course.time.time(), brief=True, asks=True, crew=None, planning=True,
+                   trail={}, checked={}, anchors={})
+        self.crew_progress(run, not previous, False, True)
+
     def crew_progress(self, run, new, complete, final):
         """A crew can run beside a routine. Only the user may select its slot or forget it."""
         with self.lock:

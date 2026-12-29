@@ -307,7 +307,7 @@ class Limits(unittest.TestCase):
             self.assertTrue(another.done.wait(3))
 
     def test_only_the_active_service_and_only_positive_increases(self):
-        with patch.object(meter, 'book', meter.Book()):
+        with patch.object(meter, 'book', meter.Book()), patch.object(meter.time, 'time', return_value=1999999900):
             def usage(who, n, reset=2000000000):
                 meter.book.plan(who, [(meter.window(300), n, reset), (meter.window(10080), 100, reset)])
             usage('Claude', 10)
@@ -322,6 +322,35 @@ class Limits(unittest.TestCase):
             self.assertFalse(b.check())
             usage('ChatGPT', 5, 2000020000)
             self.assertEqual(b.check(), 'five-hour plan')
+
+    def test_planner_cannot_fall_through_to_solo_at_the_limit(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), case='all') as p:
+            (p.s.data / 'settings.json').write_text('{"crew_calls":5}')
+            calls = []
+            def plan(*args):
+                model = Box(ask=lambda *a: calls.append(1), rest=lambda: None, late=False)
+                meter.watch(model, dict(use='chatgpt', model='script'))
+                for _ in range(20):
+                    model.ask('another wave')
+            with patch.object(app.parts, 'now', return_value={'brain': {'use': 'chatgpt'}}), \
+                    patch.object(crewmind, 'plan', side_effect=plan):
+                reply = p.s.start_crew(p.goal, p.s.epoch)
+            self.assertEqual(len(calls), 5)
+            self.assertTrue(reply, 'would have replayed the request through the ordinary model')
+            self.assertEqual(reply['status'], 'ask')
+            self.assertIn('go on', reply['say'].lower())
+            self.assertFalse(p.effects)
+            self.assertIn(p.goal[:80], p.h.list_unfinished())
+            with patch.object(app.parts, 'now', return_value={'brain': {'use': 'chatgpt'}}), \
+                    patch.object(crewmind, 'plan', return_value=p.plan):
+                reply = p.s.start_crew('Go on with it', p.s.epoch)
+                self.assertTrue(reply.get('crew'))
+                self.assertTrue(p.entered.wait(2))
+                job = p.s.crew.job
+                p.go.set()
+                self.assertTrue(job.done.wait(3))
+            self.assertEqual(len(p.effects), 8)
+            self.assertFalse(p.h.unfinished())
 
     def test_forever_questions(self):
         with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp)) as p:
