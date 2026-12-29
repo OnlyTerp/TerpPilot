@@ -22,6 +22,7 @@ import words
 from ears import FRAME, RATE
 
 REST = 10               # quiet frames, a third of a second, after which a breath is over: "Pilot, wake up" has a pause in it
+HELD = 38               # so long, a second and a fifth, the first word of a phrase waits for the rest: "Hey, ... use T3 Code"
 DONE = 22               # and after which he has said what he wanted
 EARLY = 6               # and after which it is read already, so that the words are there when he is done
 LONG = 28 * RATE // FRAME       # frames the speech model can read in one go
@@ -235,7 +236,7 @@ class Wake:
         self.before, self.kept, self.rest = collections.deque(maxlen=8), [], np.zeros(0, np.float32)
         self.loud, self.quiet, self.usual, self.close_by, self.deaf, self.said = 0, 0, 0.0, 0, False, []
         self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
-        self.extra_name = 0
+        self.extra_name = self.opened = self.lead = 0
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
 
     def catch(self, mode, sub=""):
@@ -341,19 +342,28 @@ class Wake:
             self.loud = self.loud + 1 if on else 0
             if self.loud >= 2:
                 self.kept, self.quiet, self.levels, self.close_by = list(self.before), 0, [], 0
-                self.extra_name = 0
+                self.extra_name = self.opened = self.lead = 0      # opened: loud frames of a first word that is held; lead: frames up to where he goes on, which take nothing from the look at the rest
             return
         self.kept.append(frame)
         self.loud, self.quiet = self.loud + on, 0 if on else self.quiet + 1
         self.close_by = self.close_by + 1 if on and len(self.levels) > 8 and level > 3.5 * ears.usual(self.levels) else 0
         if self.close_by == 4:                  # somebody much closer talks over what was going on behind: the breath is his, from here. In one voice, too, a word is louder than the last, but not so much
-            self.kept, self.levels, self.loud, self.close_by = self.kept[-9:], [], 4, 0
+            self.kept, self.levels, self.loud, self.close_by, self.opened, self.lead = self.kept[-9:], [], 4, 0, 0, 0
         if on:
             self.levels.append(level)
-        full = len(self.kept) > 24 + 3.5 * len(self.phrase) + self.more() + self.extra_name
+        if self.opened == self.loud:            # nothing more yet
+            self.lead = len(self.kept)
+            if self.quiet > HELD:
+                self.kept = []
+                self.before.clear()
+            return
+        full = len(self.kept) - self.lead > 24 + 3.5 * len(self.phrase) + self.more() + self.extra_name
         if self.quiet == REST or full:
             # A video on this PC does not begin a call. That is asked before the look, which can take seconds on a busy PC: what was playing is only remembered for eight. And where nobody can tell, he says it again
             self.short_name = False
+            if not full and not self.opened and self.loud <= 7:
+                self.opened, self.lead = self.loud, len(self.kept)      # too short to look at, but a quick "Hey" is no longer than that. Only what follows gets it looked at
+                return
             heard = self.loud > 7 and clear_source(self.s.speakers, self.since_first(), self.at) and self.affords() and self.hears(np.concatenate(self.kept))
             if self.at <= self.hung_up or self.s.state == "live" or self.mode:
                 return                          # Talk, Stop or hang-up while the model was looking
@@ -363,6 +373,8 @@ class Wake:
                 self.extra_name = REST * 2
                 return
             if heard is None and not full:
+                if not self.opened:
+                    self.opened, self.lead = self.loud, len(self.kept)
                 return
             self.usual, self.deaf, self.close_by = max(.7 * self.usual, ears.usual(self.levels) if self.levels else 0.0), True, 0       # the loudest of the last few
             self.kept = []
