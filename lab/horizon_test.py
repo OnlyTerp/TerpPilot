@@ -5665,7 +5665,9 @@ class Finished(BaseException):
 
 class Orders(queue.Queue):
     """Shorten only the wait for the next local event."""
+    looks = 0                                   # how often the worker came for work: a quiet watch looks again and again
     def get(self, block=True, timeout=None):
+        self.looks += 1
         item = super().get(block, .02 if timeout is not None else None)
         if item is None:
             raise Finished()
@@ -7958,7 +7960,7 @@ class Calls(unittest.TestCase):
         import agents
         for act, prefix in (("status", None), ("waiting", None), ("status", ""), ("waiting", "Manage my sessions")):
             with self.subTest(act=act, prefix=prefix):
-                w, heard, changed = Stage(), [], threading.Event()
+                w, heard, changed, woken = Stage(), [], threading.Event(), []
                 row = dict(app="codex", id="local", state="working", title="Editor", updated=1)
                 part = agents.Agents.__new__(agents.Agents)
                 part.hub = Fake(apps=["codex"], list=lambda **kw: [dict(app="codex", ok=True, rows=[dict(row)])])
@@ -7977,6 +7979,8 @@ class Calls(unittest.TestCase):
                             part.look()
                             part.fresh -= 11
                             changed.set()
+                        else:
+                            woken.append(s.standing)
                         return "look wait\n"
                     return [dict(do="agent", act=act), dict(do="look")]
                 s = self.begin(w, plan)
@@ -7989,9 +7993,13 @@ class Calls(unittest.TestCase):
                 if head:
                     self.assertTrue(head.over(SESSIONS))
                 s.jobs.put((s.epoch, prefix if head else SESSIONS, [], head))
-                self.until(s, lambda: changed.is_set() and len(heard) >= 2 or any(m.get("status") == "fail" for m in s.pushed))
-                self.until(s, lambda: s.standing and "1 waiting" in s.standing.line)
-                time.sleep(.08)
+                self.until(s, lambda: woken or any(m.get("status") == "fail" for m in s.pushed))
+                # The first watch says "1 waiting" as soon as it sees the change, while the
+                # planner still works on that. Only the watch after it has nothing left to do.
+                self.until(s, lambda: s.standing and woken and s.standing is not woken[0])
+                self.assertIn("1 waiting", s.standing.line)
+                looks = s.jobs.looks
+                self.until(s, lambda: s.jobs.looks > looks + 3)
                 self.assertEqual(heard, ["working", "needs_you"])
                 # A speculative prompt for the prefix may have started
                 # before Head supplied the complete request. Never replay it.
