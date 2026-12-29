@@ -733,6 +733,15 @@ class OpenPlans(unittest.TestCase):
         problem = judge(part, None, dict(proof, file_readback=partial, readings=[dict(text=partial, where='file', when=3)]))
         self.assertIn('Lamp at Elm', problem)
         self.assertIn('Fan at Oak', problem)
+        # Missing rows can also leave the retained rows out of requested
+        # order. The fix may sort them, but not silently edit a retained cell.
+        part.request = 'Compare Lamp and Fan at Elm and Oak. Save all readings, lowest first.'
+        old = header + '\nLamp\tOak\t$7.52\nFan\tElm\t$3.00'
+        prior = dict(proof, file_readback=old, missing=['Lamp at Elm', 'Fan at Oak'])
+        full = text.partition('\nOak $12.27')[0]
+        self.assertTrue(mind.check_patch(part, prior, full, Planner(dict(ok=True))))
+        self.assertFalse(mind.check_patch(part, prior, full.replace('$7.52', '$7.53'), Planner(dict(ok=True))))
+        part.request = request
         prose = text + '\n\nMein Rat: Buy Lamp at Oak; pick Fan at Elm.'
         with_note = dict(proof, file_readback=prose, readings=[dict(text=prose, where='file', when=3)])
         self.assertEqual(judge(part, None, with_note, Planner(dict(ok=True))), 'ok')

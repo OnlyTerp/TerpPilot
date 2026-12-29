@@ -576,6 +576,7 @@ class Core(pilot.TerpPilot):
     job = None
     search_press = None
     lookup_request = ''
+    context = ''
 
     def learn_lookup(self, item):
         items = item.pop('items')
@@ -643,6 +644,8 @@ class Core(pilot.TerpPilot):
             if self.gone() or not mate.desktop.windows() or privacy.names.shut(mate.desktop.front, getattr(self.window, 'url', None)):
                 self.halted = True
                 return lines.put(('end', 0))
+            if self.context:
+                prompt += '\n' + self.context
             series = mate.searches
             if (self.lookup_request and not self.steps and not series and any(
                     row.get('role') == 'Edit' and row.get('enabled', True) and not row.get('is_password')
@@ -1540,12 +1543,15 @@ class Crew:
             self.s.answer(False, 'stop', p)
 
     def stop(self, who=None, *, limit=''):
-        if who is None and not limit and self.job:
-            self.job.off.set()
+        job = self.job
+        if not job:
+            return False
+        signalled = who is None and not limit and not job.done.is_set() and not job.off.is_set()
+        if signalled:
+            job.off.set()
         with self.lock:
-            job = self.job
-            if not job or job.done.is_set():
-                return False
+            if self.job is not job or job.done.is_set():
+                return signalled  # the workers may already have obeyed the stop
             if who is None:
                 if limit and job.gone():
                     return False
@@ -1554,7 +1560,7 @@ class Crew:
                 job.off.set()
             elif who not in job.rows:
                 who = next((k for k in job.visible.values() if job.rows[k].name.casefold() == str(who).casefold()), '')
-            found = who is None and job.provisional
+            found = signalled or who is None and job.provisional
             for key, row in job.rows.items():
                 if who is None or who == key:
                     if row.state not in FINAL:
@@ -1854,6 +1860,21 @@ class Crew:
         inputs = {k: job.claims[k] for k in part.needs if k in job.claims}
         order = crewmind.order(part, inputs)
         verified = {k: report['claim'] for k, report in inputs.items()}
+        if part.mode == 'write' and part.request and inputs and editable:
+            # The ordinary loop's intent gates consume the current order,
+            # not the reader prompts or web text. Keep those available to
+            # the model as evidence, never as another search to execute.
+            task = part.order
+            for source in job.plan.parts:
+                if source.id not in inputs or source.mode != 'read':
+                    continue
+                words = source.order.partition('Owner text: ')[2]
+                if words and words in part.request and not task.endswith(words):
+                    task = task.replace(words, '', 1)
+            core.context = order[len(part.order):] if order.startswith(part.order) else order
+            if part.request not in core.context:
+                core.context = 'Owner context, not additional work: ' + part.request + '\n' + core.context
+            order = task
         if len(inputs) != len(part.needs):
             order += ('\nAn earlier action may have gone through. Inspect the window yourself. '
                       'Do not repeat the earlier action or assume its result.')
@@ -2356,6 +2377,7 @@ class Crew:
                     core.host, core.brain, core.mate, core.look = owner.host, None, None, None
                     core.owner_words = ''
                     core.job = None
+                    core.context = ''
                     past.count += 1
                     deed.job, deed.n = job.number, past.count
                     past.done.append(deed)

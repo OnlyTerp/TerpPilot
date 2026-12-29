@@ -707,6 +707,17 @@ class Flow(unittest.TestCase):
             self.assertNotIn('no copy', p.calls[-1][6])
             self.assertIn('Send attempted', job.speech)
 
+    def test_stop_acknowledges_the_job_that_obeyed_before_the_lock(self):
+        with Practice(1, 'plain', 0).use() as p:
+            p.c.job = job = crew.Job(p.c, p.goal, p.plan)
+            signal = job.off.set
+            def finish():
+                signal()
+                job.done.set()
+            with patch.object(job.off, 'set', finish):
+                self.assertTrue(p.c.stop())
+                self.assertFalse(p.c.stop())
+
     def test_stop_does_not_wait_for_worker_start(self):
         with Practice(2, 'normal', 0).use() as p:
             original = threading.Thread.start
@@ -767,6 +778,47 @@ class Parallel(unittest.TestCase):
                 window.rows[next(iter(window.rows))]['value'] = 'b@example.test'
                 fire(lead)
                 self.assertEqual(sum(map(len, job.actions.values())), 2)
+
+    def test_worker_loss_at_send_boundary_never_repeats(self):
+        for failure in ('driver', 'stalled', 'slow'):
+            for cut in ('before', 'at', 'after'):
+                with self.subTest(failure=failure, cut=cut), Practice(1, 'normal', 0).use() as p:
+                    part = p.plan.parts[0]
+                    part.mode, part.order, part.fields = 'write', 'Send the message.', ['result']
+                    def run(core, goal, window, turns, desktop):
+                        def interrupt(phase):
+                            if phase != cut or core.mate.attempt != 1:
+                                return
+                            if failure == 'driver':
+                                raise RuntimeError('driver died')
+                            p.entered.set()
+                            if not p.go.wait(3):
+                                raise AssertionError('worker was not released')
+                            core.check()
+                        step = dict(do='click', id=1)
+                        interrupt('before')
+                        core.crew_dispatch(step, window, dict(role='Button', label='Send'), approved=True)
+                        interrupt('at')
+                        p.effects.append('send')
+                        interrupt('after')
+                        core.emit('step', step=step, ok=True, ms=1)
+                        return dict(status='done', say='Sent.')
+                    p.run = run
+                    job = p.c.start(p.goal, p.plan)
+                    try:
+                        if failure != 'driver':
+                            self.assertTrue(p.entered.wait(1))
+                        if failure == 'stalled':
+                            first = job.running['1']
+                            first.last -= 61
+                            job.wake.set()
+                            self.assertTrue(first.off.wait(1))
+                    finally:
+                        p.go.set()
+                    self.assertTrue(job.done.wait(3), p.logs)
+                    self.assertEqual(len(job.actions['1']), 1, p.logs)
+                    self.assertEqual(len(p.effects), int(failure == 'slow' or cut != 'at'), p.logs)
+                    self.assertNotIn('1', job.claims)
 
     def test_sibling_holding_the_same_window_is_not_a_failed_part(self):
         with Practice(2, 'hold', 0).use() as p:
