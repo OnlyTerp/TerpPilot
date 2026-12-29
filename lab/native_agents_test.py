@@ -755,6 +755,23 @@ class NativeAgents(unittest.TestCase):
         self.assertEqual(result["say"], "I asked Hermes to stop.")
         self.assertFalse(self.service.answers)
         self.assertTrue(any(m["role"] == "agent" and m["text"].endswith("1") for m in self.hermes.read(row)))
+        page = agentlog.BOOK.view(self.service.key(row))
+        self.assertEqual(page["turns"][0]["answer"], REPLY + "1")
+
+    def test_stop_preserves_delayed_terminal_reply_for_the_agents_page_only(self):
+        row, poll, done = self.watched_hermes("quiet")
+        wire = self.wires[0]
+        with patch.object(wire, "notify") as notify:
+            result = self.service.direct_run(self.service.direct_request("Hey Hermes, stop"), cancelled=lambda: False)
+            notify.assert_called_once_with("session/cancel", {"sessionId": row["id"]})
+        self.assertEqual(result["say"], "I asked Hermes to stop.")
+        self.assertTrue(wire.alive())
+        wire.release.set()
+        poll.set()
+        self.assertTrue(done.wait(3))
+        self.assertFalse(wire.alive())
+        self.assertFalse(self.host.spoken or self.service.answers)
+        self.assertEqual(agentlog.BOOK.view(self.service.key(row))["turns"][0]["answer"], REPLY + "1")
 
     def test_failed_stop_still_reports_a_failure(self):
         row, poll, done = self.watched_hermes()

@@ -193,6 +193,11 @@ class ACP:
         self._send(method=method, params=params, flushed=flushed)
         if flushed is not None:
             with self._condition:
+                # A flushed cancel is not a terminal reply. Let the same RPC
+                # drain a late result without leaving a stalled helper for hours.
+                if self._call and self._call.session == params.get("sessionId"):
+                    self._call.deadline = min(self._call.deadline, time.monotonic() + 60)
+                    self._condition.notify_all()
                 self._condition.wait_for(lambda: self._closed or flushed.is_set(), timeout=1)
             if not flushed.is_set():
                 self.close()

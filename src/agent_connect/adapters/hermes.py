@@ -36,9 +36,9 @@ _MAX_TEXT = 128_000
 class HermesStopRequested(ConnectError):
     """Stop was queued locally for this receipt. No remote outcome is implied."""
 
-    def __init__(self, message, latest):
+    def __init__(self, message, latest, answer):
         super().__init__(message)
-        self.latest = latest
+        self.latest, self.answer = latest, answer
 
 
 def default_home() -> Path:
@@ -622,6 +622,8 @@ class HermesAdapter(Adapter):
                     c.revision += 1
                     c.updated = time.time()
                 if turn.cancelled:
+                    if turn.error or not turn.stop_requested:
+                        turn.answer = ""     # partial, rejected or uncertain, not a completed reply
                     turn.error = "I stopped waiting for this Hermes turn. Check what it did before trying again."
                 turn.finished.set()
 
@@ -649,7 +651,7 @@ class HermesAdapter(Adapter):
             raise ConnectError(_UNKNOWN)
         if turn.error:
             if turn.stop_requested:
-                raise HermesStopRequested(turn.error, latest=turn is c.recent[-1])
+                raise HermesStopRequested(turn.error, latest=turn is c.recent[-1], answer=turn.answer)
             if turn.unsubmitted:
                 raise HermesUnsubmitted()
             raise ConnectError(turn.error)
@@ -667,11 +669,15 @@ class HermesAdapter(Adapter):
             turn = self._receipt(conv, receipt)
             return dict(seen=turn.seen, done=turn.finished.is_set(), text=turn.answer if turn.finished.is_set() else "")
 
-    def _cancel(self, turn):
+    def _cancel(self, turn, *, drain=False):
         # Publish the outcome of queueing Stop before a poll can read the
         # terminal error. Never hold this lock waiting for the reply thread.
         with self._lock:
-            if not turn or turn.finished.is_set() or turn.error or turn.cancelled:
+            if not turn or turn.finished.is_set() or turn.error:
+                return False
+            if turn.cancelled:
+                if not drain:                # Forget or shutdown also retires a draining helper.
+                    turn.wire.close()
                 return False
             turn.cancelled = True
             try:
@@ -680,7 +686,7 @@ class HermesAdapter(Adapter):
                 turn.wire.close()
                 return None
             turn.stop_requested = True
-        if not turn.finished.wait(1):
+        if not turn.finished.wait(.25 if drain else 1) and not drain:
             turn.wire.close()
         return True
 
@@ -691,7 +697,7 @@ class HermesAdapter(Adapter):
                 raise ConnectError("Hermes moved to another turn. Choose the chat again.")
             if turn and turn.cancelled:
                 raise ConnectError("I can't confirm that Hermes has stopped yet.")
-        sent = self._cancel(turn)
+        sent = self._cancel(turn, drain=True)
         if sent is None:
             raise ConnectError("I lost contact with Hermes. Check the chat to see whether it stopped.")
         return sent

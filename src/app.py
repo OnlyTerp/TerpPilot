@@ -2630,6 +2630,11 @@ class Session:
             self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
         talked = self.speaking or self.cut > began
         if self.alone and (opening := addressed.salutation(earlier)):
+            # A new silent read can be queued between the address and Stop.
+            # Retire only our own blank read, never another pending command.
+            with self.lane:
+                if self.head and self.head.text == "" and self.head.waits:
+                    self.no_head()
             # Recognizers often put a phrase boundary at the comma in "Hey Hermes, stop".
             # A close Stop may interrupt the handoff announcement. Never borrow
             # that address from playback, a different job, approval or quotation.
@@ -4281,6 +4286,7 @@ class Session:
         if said and revision is not None and not self.current_transcript(revision):
             return
         front = self.in_front()                 # asked before his voice is quiet: that counts as well
+        handoff = not quiet and said and self.active and words.is_stop(said) and addressed.wake_target(self.active)
         everybody = everybody or bool(said) and self.means_all(said, front)
         if not quiet:                           # finish() already did this when the microphone closed
             if self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision) is False:
@@ -4334,6 +4340,10 @@ class Session:
             self.answer(False, "stop")
         if agent_note:
             self.speak(agent_note)
+        elif handoff and self.state == "live":
+            # A Stop can cross the handoff before its receipt exists. Do not
+            # claim the remote turn stopped or that nothing was sent.
+            self.speak(f"I stopped waiting for {addressed.NAMES[handoff]}.")
         if self.active and not quiet:
             self.push(t="stopping")
         elif lined and not quiet:               # nobody else reports the end of those, and the bar would go on working on them
