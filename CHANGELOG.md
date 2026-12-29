@@ -2,6 +2,17 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.2
+
+### New
+
+- **The Linux guide has scores with real models,** each with its record, and how talking went on one laptop: [how well it works](linux/README.md#how-well-it-works).
+
+### Fixed
+
+- **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.
+- **Linux: "stop" counts up to the last look.** If you say it while the result is being checked, you no longer hear that the job is done.
+
 ## 0.5.1
 
 ### Fixed
