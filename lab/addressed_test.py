@@ -495,6 +495,66 @@ class Joined(Direct):
         self.turn("Hey Hermes, find the slowest test")
         self.assertEqual(self.sink, [("hermes", "new", "find the slowest test and make it twice as fast.")])
 
+    def starting_hermes(self, meanwhile):
+        """An app that takes long to start, and what he says until the message is written."""
+        ad = self.apps["hermes"]
+        ad.joins_late = True
+        new = ad.new
+        def slow(text, *, late=None, **options):
+            meanwhile()
+            return new(late(text) if late else text, **options)
+        ad.new = slow
+
+    def test_goes_on_while_the_app_starts(self):
+        """The wait is over and Hermes is still starting: his words are written with the beginning, not as a new request."""
+        s, heard = self.s, []
+        s.hears_now = lambda: (False, time.perf_counter() + 9)
+        def goes_on():
+            last = s.address_sent
+            heard.append(addressed.follows(s, "and when it was last changed.", last.ended + 1.7))
+        self.starting_hermes(goes_on)
+        self.turn("Hey Hermes, find out who wrote this file.")
+        self.assertEqual((heard, self.sink), ([""], [("hermes", "new", "find out who wrote this file. and when it was last changed.")]))
+        self.assertTrue(s.address_sent.left)
+
+    def test_what_comes_while_the_app_starts_is_judged_too(self):
+        s = self.s
+        s.hears_now = lambda: (False, time.perf_counter() + 9)
+        self.starting_hermes(lambda: addressed.follows(s, "the password is sunshine", s.address_sent.ended + 1.7))
+        self.turn("Hey Hermes, log in to the test server and")
+        self.assertFalse(self.sink)
+        self.assertIn("private value", str(self.h.spoken))
+
+    def test_end_was_given_before_the_beginning_had_a_chat(self):
+        """The end stands in line while the beginning is still on its way. Which chat it is for shows when its turn comes."""
+        s, ad = self.s, self.apps["hermes"]
+        turn = {}
+        def goes_on():
+            last = s.address_sent
+            last.left = True                    # it is being written this moment
+            turn["rest"] = addressed.follows(s, "and when it was last changed.", last.ended + 1.7)
+            addressed.sent(s, turn["rest"], last.ended + 3)
+        new = ad.new
+        ad.new = lambda *a, **k: (goes_on(), new(*a, **k))[1]
+        self.turn("Hey Hermes, find out who wrote this file.")
+        ad.chats, ad.after_turn = [ad.row(turn="running")], lambda conv, cancelled: ad.row()
+        waits = self.enterContext(patch.object(self.a, "wait_for"))
+        got = addressed.run(s, turn["rest"], lambda: False)
+        self.assertEqual(got["status"], "done")
+        self.assertFalse(self.h.asked)
+        self.assertEqual(waits.call_args.kwargs["rest"], ["and when it was last changed."])
+
+    def test_end_of_a_request_that_failed(self):
+        s = self.s
+        first = addressed.Sent("Hey Hermes", "find out who wrote this file", time.perf_counter() - 3)
+        first.left = True
+        s.address_sent = first
+        rest = addressed.follows(s, "and when it was last changed", first.ended + 1.7)
+        addressed.sent(s, rest, first.ended + 2.5)
+        first.failed = True
+        self.assertEqual(addressed.run(s, rest, lambda: False)["status"], "stopped")
+        self.assertFalse(self.sink)
+
     def test_goes_on_after_it_left(self):
         """It is an addition then, for the same chat and word for word, though it has a verb of its own."""
         for app_name, chat in (("Hermes", "hermes"), ("OMP", "omp"), ("T3 Code", "t3")):

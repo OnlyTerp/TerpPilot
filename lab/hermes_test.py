@@ -231,6 +231,26 @@ class Sessions(unittest.TestCase):
         self.assertEqual([m["text"] for m in app.read(row, full=True)], [PROMPT, REPLY + "1", PROMPT, REPLY + "2"])
         self.assertTrue(app.read(row, last=1).clipped)
 
+    def test_words_added_until_the_write(self):
+        """Hermes has its session, and only now the text is asked for. A refusal there writes nothing."""
+        app, calls = self.app, []
+        def late(text):
+            calls.append(list(self.wires[-1].calls))
+            return text + " and more"
+        row = app.new(PROMPT, cwd=self.work, wait=True, late=late)
+        app.send(row, PROMPT, wait=True, late=late)
+        self.assertEqual(calls, [["session/new"], ["session/load"]])
+        self.assertEqual(self.prompts, [[dict(type="text", text=PROMPT + " and more")]] * 2)
+        self.assertEqual(row["receipt"]["text"], PROMPT + " and more")
+        def refuse(text):
+            raise ConnectError("private")
+        for write in (lambda: app.new(PROMPT, cwd=self.work, late=refuse), lambda: app.send(row, PROMPT, late=refuse)):
+            with self.assertRaises(ConnectError):
+                write()
+        self.assertEqual(len(self.prompts), 2)
+        app.send(row, PROMPT, wait=True)        # the chat is free again
+        self.assertEqual(len(self.prompts), 3)
+
     def test_in_flight_then_cancel(self):
         self.mode = "slow"
         app = self.app
