@@ -15,6 +15,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - It no longer gives up after the first page of results when something you named is not on it and the page can be turned or searched. Try this in a shop: "Find the prices of these three lamps and put them into my list."
+- A job in File Explorer no longer stands still for minutes after a step. Try this with a folder open: "Rename the first file to Old plan, then tell me what is in this folder."
 - A file that is renamed in File Explorer no longer gets its ending twice, as in "letter.txt.txt". Try this with a text file selected: "Rename this to letter.txt."
 - When a window or a file that a job needs is closed, it says so at once, and no job waits for more than a minute and a half while nothing changes, unless you asked it to wait. Try this: ask it to copy something from one window into another, and close the first one.
 - When you say in which order a list is to stand, its rows go in in that order, also when the model mixed them up. Try this: "Put the prices of these lamps into Notepad, cheapest first."
