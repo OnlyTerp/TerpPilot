@@ -150,6 +150,8 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
         model.many, model.why = other, why                  # for the health check
         if not other and whisper(use, "cpu") in BRISK:
             brisk(model)
+    if not other:
+        keeping(model)
     try:
         model.judge = Judge(model)
     except Exception:                           # another version of the speech model's program: he is heard all the same, only without the names
@@ -159,6 +161,18 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
 
 SHORT, ROOM = 2000, 300                   # hundredths of a second the model is given at least, and how much silence behind his last word
 BRISK = {"base.en", "small.en"}           # measured on Windows with its own voices. base.en, 531 sentences, a third of them quiet and the rest in noise: 355 right with all of it and 355 with twenty seconds, 351 with fifteen. Not so tiny.en and distil-large-v3
+
+
+def keeping(model):
+    """What the model has taken in of the latest phrase stays here until the next one, for whoever has one more question about that sound, see wake.Called. Taking it in again would take as long as reading it."""
+    whole, model.kept = model.encode, threading.local()
+
+    def encode(features):
+        got = whole(features)
+        if getattr(model.kept, "sound", True) is None:
+            model.kept.sound = got              # the beginning, if there is more of it
+        return got
+    model.encode = encode
 
 
 def brisk(model):
@@ -238,7 +252,9 @@ def own(model):
 
 def read(model, sound, likely=None, *, prompt=False):
     """What was said. likely: the names on the screen, for words the model is not sure of. How they sound is only known for English."""
-    start = time.perf_counter()
+    start, kept = time.perf_counter(), getattr(model, "kept", None)
+    if kept:
+        kept.sound = kept.wrote = None
     parts, language = there(model, sound, likely) if prompt else take(model, sound, only_stop)
     all_ = parts
     if len(parts) > 1:                          # a server tells it part by part: what it made up out of the quiet before or behind his words goes, and the words stay
@@ -252,6 +268,8 @@ def read(model, sound, likely=None, *, prompt=False):
             return ""                           # but nobody's yes is made of that
         said = " ".join(p.text.strip() for p in all_)        # he did say it, and the quiet came behind it: with all that was heard, it counts for as much as it always did
     said = unlooped(said, len(sound) / RATE)
+    if kept:
+        kept.wrote = said
     if words.native_address(said, heard=True):
         # Names on the screen and shortcuts such as OpenChrome do not
         # correct a project name or the message to another agent.
@@ -360,6 +378,8 @@ class Ears:
         self.here = lambda: False               # are his words for nobody now, as after "hold on a second"? Then only this PC listens
         self.names = None                       # what is on the screen, see likely.Around
         self.whose = None                       # who hears how each phrase sounded, see whose.py
+        self.address = None                     # in a call: finds "Hey Hermes" in a phrase where the model wrote something else, see wake.Called
+        self.perhaps = "", ""                  # a phrase that may have begun with one, and what it would be then
         self.when = None                        # is told when each word of "put this there" was said, see pointat.py
         self.apart = lambda: False              # is only the far louder part of a phrase wanted, and not the voice's own words before it? See count.py
         self.whole, self.longest = whole, 28 * RATE if whole else LONGEST
@@ -604,6 +624,14 @@ class Ears:
                         if self.tell:
                             tell(self.tell, f"{missing}. This PC listens by itself meanwhile" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
+                    if text and self.address and not self.best and not self.approving():
+                        try:
+                            was, (text, perhaps) = text, self.address(model, np.concatenate(phrase), text)
+                            if perhaps:
+                                self.perhaps = text, perhaps
+                            mine = text if mine == was else mine
+                        except Exception as e:                        # what was heard still counts
+                            self.failed = repr(e)[:300]
                     if text and self.when and (POINTS.search(text) or tongue.has("points", text)):
                         length = len(phrase) * FRAME / RATE
                         start = at - length
@@ -622,7 +650,7 @@ class Ears:
                         if alone and (not text or turns.apart(text, alone)):       # a stop, a no or a yes stays one, and nothing that was heard is lost: these are two phrases, as they would be without the wait
                             tell(self.heard, first_read, began, at - (len(phrase) - split) * FRAME / RATE)
                             phrase, text, began = phrase[split:], alone, at - (len(phrase) - split) * FRAME / RATE
-                            first_read = ""
+                            first_read, burst, near_at, closer = "", 0, -99, 0         # these were counted from the beginning, and that is gone now
                         text = text or first_read
                     # A first read of "Yes, cancel that" can be just "Yes".
                     # Keep the phrase for another read if speech resumes.
