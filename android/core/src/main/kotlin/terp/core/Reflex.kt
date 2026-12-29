@@ -107,7 +107,7 @@ object Reflexes {
         "(?:turn|switch) (?:$TORCH on|on $TORCH) again" to phone("flashlight on"),
         "(?:turn|switch) (?:$TORCH off|off $TORCH) again" to phone("flashlight off"),
         "(?:play|resume|unpause)$MUSIC|start (?:the )?music" to phone("play"),
-        "pause$MUSIC|stop (?:the |my )?(?:music|song|track|playback)" to phone("pause"),
+        "pause$MUSIC|stop (?:the |my |this )?(?:music|song|track|playback|podcast)" to phone("pause"),
         "(?:next|skip)(?: (?:to the |this |the )?(?:next )?(?:song|track))|skip(?: this| this one)?" to phone("next"),
         "(?:previous|last) (?:song|track)|go back a (?:song|track)|go to (?:the )?previous (?:song|track)" to phone("previous"),
         "navigate (?:to )?home|(?:get |give me )?directions (?:to )?home|drive (?:me )?home" to move("navigate", "to" to "home", "how" to "drive"),

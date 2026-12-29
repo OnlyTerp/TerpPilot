@@ -155,9 +155,12 @@ internal class SpotifyRequest private constructor(
         // A home tile or a Play button cannot establish a personal listening rank.
         private val ranked = Regex("""(?i)(?:(?:please|can you|could you|would you)[, ]+)*(?:(?:open(?: up)?|launch) spotify[, ]+(?:and )?(?:then )?)?play (?:my |the )?(?:most[ -](?:played|listened[ -]to) (?:spotify )?playlist|(?:spotify )?playlist (?:i|i['’]ve) (?:played|listened to) (?:the )?most)(?: (?:this year|so far this year|of the year|of 20\d\d))?(?: (?:on|in|using) spotify)?[.!]?""")
         fun wantsRank(said: String) = said.length <= 320 && ranked.matches(said.flat)
+        // With no title there is nothing to search for. Quoted titles still go to the player verbatim.
+        private val unnamed = Regex("""(?i)(?:(?:please|can you|could you|would you)[, ]+)*(?:(?:open(?: up)?|launch) spotify[, ]+(?:and )?(?:then )?)?play (?:my |the |a )?playlist(?: (?:on|in|using) spotify)?[.!]?""")
+        fun unnamedPlaylist(said: String) = said.length <= 320 && unnamed.matches(said.flat)
         private val titleAnswer = Regex("""(?i)(?:(?:it['’]s|it is|it['’]s actually|the playlist is) (?:called|named) |(?:called|named) )([\p{L}\p{N}][\p{L}\p{N} ’'-]{0,119})[.!]?""")
-        fun rankedTitle(said: String, previous: String?): Step? {
-            if (previous == null || !wantsRank(previous)) return null
+        fun playlistTitle(said: String, previous: String?): Step? {
+            if (previous == null || !wantsRank(previous) && !unnamedPlaylist(previous)) return null
             val title = titleAnswer.matchEntire(said.flat)?.groupValues?.get(1) ?: return null
             if (Trust.answer(title) != null || excluded.containsMatchIn(title.lowercase()) ||
                 Regex("""(?i)\b(cancel|stop|never mind|nevermind|then|and|instead)\b""").containsMatchIn(title)) return null

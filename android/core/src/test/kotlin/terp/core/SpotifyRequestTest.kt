@@ -30,6 +30,47 @@ class SpotifyRequestTest {
     private fun pilot(model: Brain? = null, approve: suspend (Event.Hold) -> Boolean = { false }) =
         Pilot(phone, phone, { model }, { null }, approve)
 
+    @Test fun askOnceForAnUnnamedPlaylistAndUseTheSpokenTitle() = runBlocking {
+        val model = Model(finish)
+        val driver = pilot(model)
+        for (request in listOf("Play the playlist", "Please play my playlist on Spotify", "Play a playlist")) {
+            val result = driver.run(request)
+            assertEquals(request, Status.ASK, result.status)
+            assertTrue(result.say.contains("playlist"))
+            assertTrue(phone.served.isEmpty() && phone.did.isEmpty())
+        }
+        driver.run("It's called Morning Focus", replyTo = "Play a playlist")
+        assertEquals(Step("do" to "app", "kind" to "play", "query" to "Morning Focus",
+            "player" to "spotify"), phone.served.single())
+        assertTrue(model.requests.isEmpty())
+    }
+
+    @Test fun cancellingPlaylistSelectionNeverStartsAudioAndQuotedTitlesStayLiteral() = runBlocking {
+        val driver = pilot()
+        val request = "Play the playlist on Spotify"
+        assertEquals(Status.ASK, driver.run(request).status)
+        driver.run("cancel", replyTo = request)
+        assertTrue(phone.served.isEmpty() && phone.did.isEmpty())
+        driver.run("Play “The Playlist” on Spotify")
+        assertEquals("The Playlist", phone.served.single().string("query"))
+    }
+
+    @Test fun stopThePodcastUsesPauseAndPlainStopStillCancels() = runBlocking {
+        val model = Model(finish)
+        val driver = pilot(model)
+        phone.onServe = { "Paused." }
+        for (request in listOf("Stop the podcast", "Stop my podcast", "Stop this song")) {
+            phone.served.clear()
+            assertEquals(request, Status.DONE, driver.run(request).status)
+            assertEquals(listOf(Step("do" to "phone", "act" to "pause")), phone.served)
+        }
+        phone.served.clear()
+        assertEquals(Status.STOPPED, driver.run("Stop").status)
+        assertTrue(phone.served.isEmpty() && phone.did.isEmpty() && model.requests.isEmpty())
+        assertNull(Reflexes.read("Stop the video", null, emptyList()))
+        assertNull(Reflexes.read("Stop this podcast?", null, emptyList()))
+    }
+
     @Test fun rankedPlaylistNeedsANameNotRepeatedScreenSteps() = runBlocking {
         val words = "Open Spotify and play my most played playlist this year"
         val model = Model(finish)

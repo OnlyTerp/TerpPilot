@@ -301,14 +301,16 @@ class Pilot(
         }
 
         suspend fun prepareMusic(): Outcome? {
-            if (allowed == null && SpotifyRequest.wantsRank(goal)) {
+            val ranked = allowed == null && SpotifyRequest.wantsRank(goal)
+            if (ranked || allowed == null && SpotifyRequest.unnamedPlaylist(goal)) {
                 val here = look(metadataOnly = true).screen?.pack == SpotifyRequest.PACKAGE
                 if (here || goal.contains("spotify", true)) {
                     if (!here) act(Step("do" to "open", "app" to "Spotify"))
-                    return finish(Status.ASK, "I can’t see your Spotify listening totals. What’s the playlist called? Say “Play” and its name.")
+                    val why = if (ranked) "I can’t see your Spotify listening totals. " else ""
+                    return finish(Status.ASK, why + "What’s the playlist called? Say “Play” and its name.")
                 }
             }
-            if (allowed == null) SpotifyRequest.rankedTitle(goal, replyTo)?.let { step ->
+            if (allowed == null) SpotifyRequest.playlistTitle(goal, replyTo)?.let { step ->
                 if (look(metadataOnly = true).screen?.pack == SpotifyRequest.PACKAGE) {
                     act(step)
                     return localResult()
