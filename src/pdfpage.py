@@ -74,7 +74,7 @@ class Print:
     """The letters, lines and boxes of one page, each with its place."""
 
     def __init__(self, page, doc):
-        self.chars, self.across, self.down, self.slants, self.fonts = [], [], [], [], {}
+        self.chars, self.across, self.down, self.slants, self.fonts, self.said = [], [], [], [], {}, {}         # said: what pieces() found, for each set of cuts
         self.end, body = time.perf_counter() + READ / 2, there(page.get("/Contents"))
         if body is not None:
             self.walk(body, there(page.get("/Resources")) or {}, turned(page), doc)         # a page with lines only has no resources, or empty ones
@@ -568,7 +568,11 @@ def looks(w):
 
 # ---- a form that is only printed --------------------------------------------------------
 def pieces(sheet, cuts=()):
-    """What is printed, in pieces as he would point at them: (x0, x1, y, size, text). cuts: blanks, which no piece goes across."""
+    """What is printed, in pieces as he would point at them: (x0, x1, y, size, text). cuts: blanks, which no piece goes across.
+    Kept with the page: a tax form asks a hundred times, and nearly always with the same cuts."""
+    key = frozenset(cuts)
+    if key in sheet.said:
+        return sheet.said[key]
     out = []
     for row in sheet.rows:
         part = []
@@ -580,7 +584,8 @@ def pieces(sheet, cuts=()):
                 part.append(ch)
         out.append(part)
     made = [(p[0][0], p[-1][1], p[0][2], max(c[3] for c in p), spelt(p)) for p in out if p]
-    return [p for p in made if re.search(r"\w", p[4].replace("_", ""))]
+    sheet.said[key] = tuple(p for p in made if re.search(r"\w", p[4].replace("_", "")))
+    return sheet.said[key]
 
 
 def beside(sheet, r, taken, tick=False, line=False):

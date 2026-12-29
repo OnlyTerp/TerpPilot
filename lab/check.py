@@ -257,6 +257,7 @@ TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker
 
 TESTS.insert(20, "form_test.py")
 TESTS.append("pdfdeep_test.py")
+TESTS.append("pdfonce_test.py")          # a page with many blanks: how often its letters are split
 TESTS.insert(20, "heed_test.py")
 TESTS.append("helper_test.py")
 TESTS.insert(20, "pdfform_test.py"); STRICT.add("pdfform")
@@ -417,6 +418,7 @@ TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said
 TESTS.append("glyphs_test.py")
 TESTS.append("odd_windows_test.py")
 TESTS.append("given_back_test.py")
+TESTS.append("photodates_test.py")          # iPhone photos: how much of a file is read for its day
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
