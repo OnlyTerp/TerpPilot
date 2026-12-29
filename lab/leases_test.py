@@ -462,7 +462,7 @@ def whole():
     """A window that takes only a real keyboard and mouse: text and press in one moment, and a key of his in it."""
     import deaf
     u = types.SimpleNamespace(back=[], SetCursorPos=lambda x, y: (u.back.append((x, y)), setattr(it, "at", (x, y))))
-    it = types.SimpleNamespace(at=(500, 400), did=[], held={}, his=False, box="", loses=False, moments=0, comes=None, submit=[(8, 100)])
+    it = types.SimpleNamespace(at=(500, 400), did=[], held={}, his=False, box="", loses=False, moments=0, comes=None, submit=[(8, 100)], up=False, clicks=0)
     frame = lambda x, y: dict(x=x, y=y, w=10, h=10)
     window = types.SimpleNamespace(at=dict(window_id=5, pid=1))
 
@@ -504,8 +504,11 @@ def whole():
             else:
                 it.did.append("up")
                 it.held.clear()
+                it.up = True
 
         def pause(self, seconds):
+            if it.up:                           # only now does the program get to it, and it asks where the mouse is
+                it.up, it.clicks = False, it.clicks + (it.at in [(x + 5, y + 5) for x, y in it.submit])
             self.did("wait")
 
     def front(me, window, tool, args):
@@ -520,18 +523,20 @@ def whole():
 
     def go(comes=None, box="", loses=False, submit=((8, 100),)):
         it.did.clear(), it.held.clear(), u.back.clear()
+        it.up, it.clicks = False, 0
         it.at, it.box, it.loses, it.moments, it.comes, it.submit, it.his = (500, 400), box, loses, 0, comes, submit, False
         return deaf.whole(types.SimpleNamespace(check=lambda: None), window, [("Edit", "Note", "Key 12 is back.")], dict(role="Button", label="Submit", frame=frame(8, 100)), looks)
     try:
         r = go()
-        check("text and press in one moment, and his mouse is back to the pixel", r["ok"] and it.moments == 1 and it.box == "Key 12 is back." and it.did[-3:] == ["down", "wait", "up"] and it.at == (500, 400), (r, it.did))
+        check("text and press in one moment, and his mouse is back to the pixel", r["ok"] and it.moments == 1 and it.box == "Key 12 is back." and it.did[it.did.index("down"):][:3] == ["down", "wait", "up"] and it.at == (500, 400), (r, it.did))
+        check("the mouse stays until the window has taken the press, or it would be no click", it.clicks == 1, it.did)
         r = go(box="Key 12 is back.")
         check("what stands there already is not typed again", r["ok"] and "text" not in it.did)
         for when in "into the box", "text", "move":
             r = go(comes=when)
             check(f"his key comes after {when!r}: no press then, and all of it in his next pause, once", r["ok"] and it.moments == 2 and it.did.count("down") == 1 and it.at == (500, 400), (r, it.did))
         r = go(comes="down")
-        check("his key comes while the button is down: it is let go of, never pressed again, and that is said", r["sent"] and r["broke"] and it.moments == 1 and it.did.count("down") == 1 and it.did[-1] == "up", (r, it.did))
+        check("his key comes while the button is down: it is let go of, never pressed again, and that is said", r["sent"] and r["broke"] and it.moments == 1 and it.did.count("down") == 1 and "up" in it.did, (r, it.did))
         r = go(loses=True)
         check("the box does not have the text: nothing is pressed", not r["ok"] and "down" not in it.did and "nothing was pressed" in r["text"] and it.at == (500, 400), r)
         check("two buttons of that name: the one that stood there", go(submit=((8, 50), (8, 100)))["ok"] and it.did.count("down") == 1)

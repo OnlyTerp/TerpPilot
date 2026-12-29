@@ -960,6 +960,19 @@ class Job:
             self.wake.set()
             raise pilot.Halt()
 
+    def withdraw(self, mate):
+        """The press noted last was never sent: its window had to come to the front, and he did not pause. Then it is no attempt, and nobody has to fear that it is done twice."""
+        key = mate.part.id
+        with self.crew.lock:
+            if not mate.receipt or mate.receipt[0]['status'] != 'dispatching':
+                return
+            action, mate.receipt, mate.pressing = mate.receipt[0], None, None
+            self.actions[key] = [a for a in self.actions[key] if a is not action]
+            if self.ledger[key] and self.ledger[key][-1].get('action') == action['kind']:
+                self.ledger[key].pop()
+        self.record.write()
+        self.crew.s.log('withdraw', crew=self.id, part=key, action=action['kind'])
+
     def timing(self):
         """Milliseconds. Worker durations overlap; first includes request routing."""
         return dict(plan=self.crew.plan_ms, first=self.first, model=round(self.model * 1000),
@@ -1754,7 +1767,7 @@ class Crew:
                 elif preview is None:
                     raise pilot.Halt()
             job.journal(mate, window, step, row, kind, approved, press, save)
-        core.crew_dispatch = dispatch
+        core.crew_dispatch, core.crew_withdraw = dispatch, lambda: job.withdraw(mate)
         # “The open table” has no format until we bind the actual document.
         # Keep the same resolved name for the writer, independent verifier and join.
         if part.gives == 'table' and not hasattr(window, 'tap') and not ntpath.splitext(part.where)[1]:
@@ -2172,7 +2185,7 @@ class Crew:
                 if step['do'] in ('set', 'type'):
                     written.add(hwnd)
                 job.journal(mate, window, step, row, kind, approved, press, save)
-            core.crew_dispatch = dispatch
+            core.crew_dispatch, core.crew_withdraw = dispatch, lambda: job.withdraw(mate)
             job.recovery_stage = 'pilot'
             result = core.run(job.goal, window, pilot.LOCAL_TURNS, view)
             core.check()
@@ -2254,7 +2267,7 @@ class Crew:
                         continue  # No safe Undo target; still publish the other deeds and report.
                     core.hands = core.window.hands = owner.hands
                     core.gone, core.halted = lambda: owner.halted or owner.gone(), False
-                    core.approve, core.emit, core.crew_dispatch = owner.approve, owner.emit, None
+                    core.approve, core.emit, core.crew_dispatch, core.crew_withdraw = owner.approve, owner.emit, None, None
                     core.host, core.brain, core.mate, core.look = owner.host, None, None, None
                     core.owner_words = ''
                     past.count += 1

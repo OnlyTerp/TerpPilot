@@ -1130,6 +1130,33 @@ class Parallel(unittest.TestCase):
                     for name, price in displayed['rows']:
                         self.assertIn(name + ' ' + price, page)
 
+    def test_a_press_that_never_got_its_pause_is_no_attempt(self):
+        """It was noted before the window could come to the front. He never paused, so nothing was sent: nothing is said to be pressed, and the lead does not wait for him a second time."""
+        for taken_back in (True, False):
+            with self.subTest(taken_back=taken_back), Practice(1, 'normal', 3).use() as p:
+                part, runs = p.plan.parts[0], []
+                part.mode, part.order = 'write', 'In the desk, submit the note.'
+                def work(core, goal, window, turns, desktop):
+                    runs.append(core.mate.name)
+                    press = Box(name='Submit', picks=False, delivery=False, chat=False)
+                    core.crew_dispatch(dict(do='click', id=1), window, dict(role='Button', label='Submit'), press=press, approved=True)
+                    if taken_back:
+                        core.crew_withdraw()
+                    core.mate.member = core.mate.member or crew.leases.Member('worker')
+                    core.mate.member.no_pause = True
+                    return dict(status='stopped', say='')
+                p.run = work
+                job = p.c.start(p.goal, p.plan)
+                self.assertTrue(job.done.wait(3), p.logs)
+                if taken_back:
+                    self.assertEqual(job.actions['1'], [])
+                    self.assertFalse([e for e in job.ledger['1'] if e.get('maybe')])
+                    self.assertNotIn('ress', job.speech.split('I needed')[0])
+                    self.assertIn('there was no pause', job.speech)
+                    self.assertEqual(len(runs), 1)
+                else:
+                    self.assertEqual(len(job.actions['1']), 1)      # one that nobody took back can have gone through
+
     def test_wait_for_keyboard_does_not_restart_or_blame_a_stalled_driver(self):
         with Practice(1, 'hold', 77).use() as p:
             job = p.c.start(p.goal, p.plan)
