@@ -175,6 +175,7 @@ public final class Pilot: @unchecked Sendable {
     /// Asks the user. A yes counts only if it came after the question.
     public var approve: (String) async -> Bool = { _ in false }
     public var creationJournal: CreationJournal?
+    public var taskLedger: TaskLedger?
     /// A separate local click can clear a warning. It can never approve a submission.
     public var reviewCreation: (CreationJournal.Review) async -> Bool = { _ in false }
     public var emit: (Event) -> Void = { _ in }
