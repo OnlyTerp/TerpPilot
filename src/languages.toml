@@ -53,6 +53,8 @@
 #   before_line, after_line    optional clues that he means the words, as in "a new line of products".
 #             The articles under "the" already count before a line or paragraph.
 #   edits     may be left out. How an order about marked text begins: "shorter", "make it", "translate it". Said while something is marked, the text is changed instead of typed over
+#   mends     may be left out. How he takes back something he has just asked for, see src/mends.py. fill: said without thinking in front of it. turns: "no, wait". says: "I meant". changes: "make that". makes: "make it", which
+#             alone is mostly about how something is done. to, at: in front of a person, of a place. tells, sends, opens: what a request begins with. points: "the other one"
 #   quiz      may be left out. What he says about a test while it waits for his answer: another hint, show it, the question again, I did say that, let me think, end the test.
 #             Outside of a test these words mean nothing, so what people say there every day may stand here
 #   wants     may be left out, but then only the English words count. By these he asks for a routine, a watcher or a schedule himself, as ASKED in habits.py has them for
@@ -542,6 +544,24 @@ through = ["continúa", "sigue", "puedes seguir", "puedes continuar", "seguir", 
 here = ["aquí", "en este", "en esta", "dentro de este", "dentro de esta"]
 unsung = ["mi", "mis", "siguiente", "anterior", "próximo", "próxima", "último", "última", "pausa", "me gusta", "like", "comentario", "subtítulos", "vídeo", "video", "vídeos", "videos", "pantalla", "modo", "volumen", "sonido", "velocidad", "calidad", "alarma", "despertador", "temporizador", "de los nervios", "de mal humor", "nervioso", "nerviosa"]
 wrong = ["error", "errores", "incorrecto", "incorrecta", "falló", "ha fallado", "fallido", "inténtalo (de nuevo|más tarde|otra vez)", "intenta (de nuevo|más tarde)", "vuelve a intentarlo", "vuelva a intentarlo", "demasiados", "demasiadas", "demasiado rápido", "límite", "inválido", "inválida", "no válido", "no válida", "obligatorio", "obligatoria", "requerido", "requerida", "debe", "debes", "no se (puede|pudo|ha podido)", "no puedes", "no pudimos", "no (permitido|encontrado|encontrada|disponible)", "bloqueado", "falló al", "algo salió mal", "algo ha salido mal", "inténtelo de nuevo", "demasiados intentos", "demasiadas veces", "demasiadas solicitudes", "no es válido", "no es válida", "no está permitido", "no se encontró", "ya existe", "ya está (registrado|registrada|en uso)", "ya ha sido (registrado|registrada|invitado|invitada)"]
+
+[es.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["eh", "ah", "oh", "ay", "sí", "ok", "vale", "bueno", "por favor", "oye", "este"]
+turns = ["no", "espera", "perdón", "perdona", "mejor", "en realidad", "mejor dicho", "digo", "ups", "corrección", "más bien", "me equivoqué"]
+says = ["quise decir", "quería decir", "quiero decir", "me refería a", "me refiero a", "he dicho", "dije"]
+changes = ["(cámbialo|cámbiala|cambia eso|cambia esto) (a|por)", "que sea", "que sean"]
+makes = ["(hazlo|hazla|ponlo|ponla)"]
+weak = ["es", "(envíalo|envíala|mándalo|mándala|envíaselo|mándaselo)", "usa"]
+to = ["a[ la| el]", "al", "para[ la| el]", "con[ la| el]"]
+at = ["en", "por", "vía", "sobre", "el"]
+tells = ["dile a", "pregúntale a", "escribe a", "escríbele a", "llama a", "avisa a", "paga a"]
+opens = ["abre", "cierra", "inicia", "reproduce", "pon"]
+sends = ["envía", "enviar", "manda", "mandar", "mándale", "envíale", "dile", "pregúntale", "escribe", "escríbele", "responde", "reenvía", "publica", "paga", "comparte", "envíalo", "mándalo"]
+no = ["no"]
+but = ["sino"]
+ends = ["en su lugar", "en vez de eso", "mejor", "por favor", "gracias", "perdón"]
+rather = ["en su lugar", "en vez de eso", "mejor"]
+points = ["[a|al|a la |para ][el |la ]otr(o|a)[ persona| chat| contacto]", "al otro", "no (él|ella|ellos|a él|a ella|a ese|a esa|ese|esa)", "a otra persona", "[era |es ][el |la ](persona|chat|contacto) equivocad(o|a)"]
 
 [es.numbers]
 words = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte"]
@@ -1504,6 +1524,24 @@ here = ["hier", "auf dieser", "auf diesem", "in diesem", "in dieser"]
 unsung = ["mein", "meine", "meinen", "nächste", "nächsten", "nächstes", "letzte", "letzten", "letztes", "vorherige", "vorherigen", "neueste", "neuesten", "neues", "pause", "like", "kommentar", "untertitel", "video", "videos", "ton", "vollbild", "wecker", "timer"]
 wrong = ["fehler", "falsch", "fehlgeschlagen", "gescheitert", "versuche es (erneut|später|noch einmal)", "versuch es (erneut|später|noch einmal)", "bitte (erneut|später|noch einmal)", "zu (viele|schnell|oft)", "limit", "ungültig", "ungültige", "ungültiger", "ungültiges", "erforderlich", "pflichtfeld", "muss", "müssen", "darf nicht", "kann nicht", "konnte nicht", "konnten nicht", "können nicht", "nicht (erlaubt|gültig|gefunden|möglich|vollständig|verfügbar)", "gesperrt", "schiefgegangen", "schiefgelaufen", "versuchen sie es erneut", "erneut versuchen", "versuchen sie es noch einmal", "existiert (bereits|schon)", "(bereits|schon) (registriert|vorhanden|vergeben|eingeladen|in verwendung)"]
 
+[de.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["äh", "ähm", "öh", "hm", "ach", "oh", "ja", "ok", "okay", "also", "bitte", "moment", "moment mal"]
+turns = ["nein", "nee", "nö", "doch", "warte", "halt", "sorry", "entschuldigung", "eigentlich", "quatsch", "stopp", "korrektur", "ups", "mein fehler", "lieber", "doch lieber", "besser"]
+says = ["ich (meine|meinte|wollte sagen)", "ich hab[e] gesagt", "das sollte"]
+changes = ["mach daraus", "änder[e] das (auf|zu|in)", "mach das zu"]
+makes = ["mach es", "änder[e] es (auf|zu|in)"]
+weak = ["es ist", "das ist", "schick (es|das)", "nimm", "sende (es|das)"]
+to = ["an[ den| die| das| meinen| meine]", "für[ den| die| das]", "zu", "zum", "zur", "mit[ dem| der]", "dem", "der"]
+at = ["in", "im", "bei", "über", "per", "auf", "um", "am", "ab"]
+tells = ["sag", "sage", "frag", "frage", "schreib", "schreibe", "ruf", "informiere"]
+opens = ["öffne", "starte", "schließ", "schließe", "spiel", "spiele", "mach"]
+sends = ["schick", "schicke", "sende", "schreib", "schreibe", "sag", "sage", "frag", "frage", "antworte", "teile", "überweise", "poste", "maile", "leite"]
+no = ["nicht", "kein"]
+but = ["sondern"]
+ends = ["stattdessen", "bitte", "danke", "sorry"]
+rather = ["stattdessen"]
+points = ["[an |für ](den|die|das|der|dem) ander(e|en|er)[ person| chat| kontakt]", "nicht (ihn|sie|ihm|ihr|den|die|der|an ihn|an sie)", "[an ]jemand ander(en|em|s)", "[das war |das ist ](der|die|das) falsche[ person| chat| kontakt]", "falsche(r|) (person|chat|empfänger|kontakt)"]
+
 [de.numbers]
 words = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn", "zwanzig"]
 more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" = 30, "vierzig" = 40, "fünfzig" = 50, "sechzig" = 60, "siebzig" = 70, "achtzig" = 80, "neunzig" = 90, "hundert" = 100, "einundzwanzig" = 21, "zweiundzwanzig" = 22, "dreiundzwanzig" = 23, "vierundzwanzig" = 24, "sechsundzwanzig" = 26, "siebenundzwanzig" = 27, "achtundzwanzig" = 28, "neunundzwanzig" = 29, "einunddreißig" = 31, "zweiunddreißig" = 32, "dreiunddreißig" = 33, "vierunddreißig" = 34, "fünfunddreißig" = 35, "sechsunddreißig" = 36, "siebenunddreißig" = 37, "achtunddreißig" = 38, "neununddreißig" = 39, "dreissig" = 30, "einunddreissig" = 31, "zweiunddreissig" = 32, "dreiunddreissig" = 33, "vierunddreissig" = 34, "fünfunddreissig" = 35, "sechsunddreissig" = 36, "siebenunddreissig" = 37, "achtunddreissig" = 38, "neununddreissig" = 39, "einundvierzig" = 41, "zweiundvierzig" = 42, "dreiundvierzig" = 43, "vierundvierzig" = 44, "fünfundvierzig" = 45, "sechsundvierzig" = 46, "siebenundvierzig" = 47, "achtundvierzig" = 48, "neunundvierzig" = 49, "einundfünfzig" = 51, "zweiundfünfzig" = 52, "dreiundfünfzig" = 53, "vierundfünfzig" = 54, "fünfundfünfzig" = 55, "sechsundfünfzig" = 56, "siebenundfünfzig" = 57, "achtundfünfzig" = 58, "neunundfünfzig" = 59, "einundsechzig" = 61, "zweiundsechzig" = 62, "dreiundsechzig" = 63, "vierundsechzig" = 64, "fünfundsechzig" = 65, "sechsundsechzig" = 66, "siebenundsechzig" = 67, "achtundsechzig" = 68, "neunundsechzig" = 69, "einundsiebzig" = 71, "zweiundsiebzig" = 72, "dreiundsiebzig" = 73, "vierundsiebzig" = 74, "fünfundsiebzig" = 75, "sechsundsiebzig" = 76, "siebenundsiebzig" = 77, "achtundsiebzig" = 78, "neunundsiebzig" = 79, "einundachtzig" = 81, "zweiundachtzig" = 82, "dreiundachtzig" = 83, "vierundachtzig" = 84, "fünfundachtzig" = 85, "sechsundachtzig" = 86, "siebenundachtzig" = 87, "achtundachtzig" = 88, "neunundachtzig" = 89, "einundneunzig" = 91, "zweiundneunzig" = 92, "dreiundneunzig" = 93, "vierundneunzig" = 94, "fünfundneunzig" = 95, "sechsundneunzig" = 96, "siebenundneunzig" = 97, "achtundneunzig" = 98, "neunundneunzig" = 99, "einer" = 1, "zwo" = 2 }
@@ -2462,6 +2500,24 @@ through = ["continue", "tu peux continuer", "continuer", "vas-y", "c'est bon", "
 here = ["ici", "sur ce", "sur cette", "dans ce", "dans cette"]
 unsung = ["mon", "ma", "mes", "suivant", "suivante", "précédent", "précédente", "prochain", "prochaine", "dernier", "dernière", "pause", "j'aime", "like", "commentaire", "sous-titres", "vidéo", "vidéos", "écran", "mode", "volume", "vitesse", "qualité", "alarme", "réveil", "minuteur", "timer", "chrono", "play", "en un", "en une", "en deux"]
 wrong = ["erreur", "erreurs", "incorrect", "incorrecte", "échec", "échoué", "a échoué", "réessayez", "réessaie", "réessayer", "trop (de|vite|souvent|rapide)", "limite", "invalide", "invalides", "non valide", "obligatoire", "requis", "requise", "doit", "doivent", "devez", "impossible", "ne peut pas", "ne peuvent pas", "n'a pas pu", "n'avons pas pu", "pas (autorisé|valide|trouvé|disponible)", "introuvable", "bloqué", "ont échoué", "un problème est survenu", "trop de tentatives", "trop de demandes", "trop de requêtes", "n'est pas valide", "impossible de", "impossible d", "n'ont pas pu", "non autorisé", "existe déjà", "déjà (utilisé|utilisée|enregistré|enregistrée|inscrit|inscrite|pris|invité|invitée)"]
+
+[fr.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["euh", "heu", "ah", "oh", "oui", "ok", "bon", "ben", "bah", "s'il te plaît", "s'il vous plaît", "alors"]
+turns = ["non", "attends", "attendez", "pardon", "désolé", "désolée", "en fait", "plutôt", "enfin", "oups", "correction", "je me suis trompé", "je me suis trompée"]
+says = ["je (voulais|veux) dire", "j'ai dit", "je parlais de"]
+changes = ["(change|changez|remplace) (ça|cela) (en|par|pour)", "mets plutôt", "disons"]
+makes = ["(mets-le|fais-le|rends-le)"]
+weak = ["c'est", "(envoie-le|envoie-la|envoie ça|envoie-lui)", "utilise"]
+to = ["à[ la]", "au", "pour[ le| la]", "avec[ le| la]"]
+at = ["dans", "sur", "via", "par", "en", "le"]
+tells = ["dis à", "demande à", "écris à", "réponds à", "appelle", "préviens", "paie", "paye"]
+opens = ["ouvre", "lance", "ferme", "démarre", "joue", "mets"]
+sends = ["envoie", "envoyer", "envoyez", "dis", "demande", "écris", "réponds", "transfère", "publie", "paie", "paye", "partage"]
+no = ["pas"]
+but = ["mais"]
+ends = ["à la place", "plutôt", "s'il te plaît", "s'il vous plaît", "merci", "pardon"]
+rather = ["à la place", "plutôt"]
+points = ["[à ]l'autre[ personne| chat| contact]", "à quelqu'un d'autre", "quelqu'un d'autre", "pas (lui|elle|eux|à lui|à elle|celui-là|celle-là)", "[c'est |c'était ](la mauvaise personne|le mauvais (chat|contact|destinataire))", "mauvais(e|) (personne|chat|contact|destinataire)"]
 
 [fr.numbers]
 words = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf", "vingt"]
@@ -3424,6 +3480,24 @@ here = ["aqui", "neste", "nesta", "nesse", "nessa"]
 unsung = ["meu", "meus", "minha", "minhas", "próximo", "próxima", "anterior", "último", "última", "pausa", "like", "comentário", "legenda", "legendas", "vídeo", "vídeos", "tela", "ecrã", "modo", "volume", "velocidade", "qualidade", "alarme", "despertador", "timer", "mesa"]
 wrong = ["erro", "erros", "incorreto", "incorreta", "errado", "errada", "falhou", "falha", "tente (novamente|de novo|mais tarde|outra vez)", "tenta (novamente|de novo|mais tarde|outra vez)", "muitas tentativas", "demasiados", "demasiadas", "muito rápido", "limite", "inválido", "inválida", "obrigatório", "obrigatória", "necessário", "deve", "não é possível", "não foi possível", "não pode", "não podes", "não (permitido|encontrado|encontrada|disponível)", "bloqueado", "algo deu errado", "algo correu mal", "rápido demais", "muitas solicitações", "demasiados pedidos", "demasiadas tentativas", "vezes demais", "não é válido", "não é válida", "já existe", "já está (registado|registada|registrado|registrada|cadastrado|cadastrada|em uso)", "já foi (convidado|convidada)"]
 
+[pt.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["hum", "ah", "oh", "ei", "sim", "ok", "bom", "por favor", "olha", "tá"]
+turns = ["não", "nao", "espera", "espere", "desculpa", "desculpe", "na verdade", "aliás", "melhor", "ops", "correção", "ou melhor", "digo", "me enganei", "enganei-me", "pera", "peraí"]
+says = ["(quis|quero|queria|quer) dizer", "eu (quis|quero|queria) dizer", "eu disse"]
+changes = ["(muda|mude|troca|troque) (isso|isto) (para|por|pra)", "que seja"]
+makes = ["(faz|faça|deixa|deixe) isso"]
+weak = ["é", "(envia|envie|manda|mande) (isso|isto|para)", "usa", "use"]
+to = ["para[ o| a]", "pra", "pro", "ao", "à", "a", "com[ o| a]"]
+at = ["no", "na", "em", "pelo", "pela", "via", "por"]
+tells = ["diz ao", "diz à", "diz a", "diga ao", "diga à", "diga a", "fala pro", "fala pra", "fala com", "fala para", "pergunta ao", "pergunta à", "pergunta a", "avisa o", "avisa a", "liga para"]
+opens = ["abre", "abra", "fecha", "feche", "inicia", "toca", "toque"]
+sends = ["envia", "envie", "enviar", "manda", "mande", "mandar", "diz", "diga", "fala", "pergunta", "escreve", "escreva", "responde", "responda", "encaminha", "publica", "paga", "partilha", "compartilha"]
+no = ["não", "nao"]
+but = ["mas", "e sim", "mas sim"]
+ends = ["em vez disso", "por favor", "obrigado", "obrigada", "desculpa"]
+rather = ["em vez disso"]
+points = ["[para |pra |pro |ao |à |a ][o |a ]outr(o|a)[ pessoa| chat| contato| contacto]", "não (ele|ela|eles|para ele|para ela|pra ele|pra ela|esse|essa)", "[para |pra |a ]outra pessoa", "[é |era ][a |o ](pessoa|chat|contato|contacto) errad(o|a)"]
+
 [pt.numbers]
 words = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove", "vinte"]
 more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 17, "dezanove" = 19, "trinta" = 30, "quarenta" = 40, "cinquenta" = 50, "sessenta" = 60, "setenta" = 70, "oitenta" = 80, "noventa" = 90, "cem" = 100, "vinte e um" = 21, "vinte e dois" = 22, "vinte e três" = 23, "vinte e quatro" = 24, "vinte e cinco" = 25, "vinte e seis" = 26, "vinte e sete" = 27, "vinte e oito" = 28, "vinte e nove" = 29, "vinte e uma" = 21, "vinte e duas" = 22, "trinta e um" = 31, "trinta e dois" = 32, "trinta e três" = 33, "trinta e quatro" = 34, "trinta e cinco" = 35, "trinta e seis" = 36, "trinta e sete" = 37, "trinta e oito" = 38, "trinta e nove" = 39, "trinta e uma" = 31, "trinta e duas" = 32, "quarenta e um" = 41, "quarenta e dois" = 42, "quarenta e três" = 43, "quarenta e quatro" = 44, "quarenta e cinco" = 45, "quarenta e seis" = 46, "quarenta e sete" = 47, "quarenta e oito" = 48, "quarenta e nove" = 49, "quarenta e uma" = 41, "quarenta e duas" = 42, "cinquenta e um" = 51, "cinquenta e dois" = 52, "cinquenta e três" = 53, "cinquenta e quatro" = 54, "cinquenta e cinco" = 55, "cinquenta e seis" = 56, "cinquenta e sete" = 57, "cinquenta e oito" = 58, "cinquenta e nove" = 59, "cinquenta e uma" = 51, "cinquenta e duas" = 52, "sessenta e um" = 61, "sessenta e dois" = 62, "sessenta e três" = 63, "sessenta e quatro" = 64, "sessenta e cinco" = 65, "sessenta e seis" = 66, "sessenta e sete" = 67, "sessenta e oito" = 68, "sessenta e nove" = 69, "sessenta e uma" = 61, "sessenta e duas" = 62, "setenta e um" = 71, "setenta e dois" = 72, "setenta e três" = 73, "setenta e quatro" = 74, "setenta e cinco" = 75, "setenta e seis" = 76, "setenta e sete" = 77, "setenta e oito" = 78, "setenta e nove" = 79, "setenta e uma" = 71, "setenta e duas" = 72, "oitenta e um" = 81, "oitenta e dois" = 82, "oitenta e três" = 83, "oitenta e quatro" = 84, "oitenta e cinco" = 85, "oitenta e seis" = 86, "oitenta e sete" = 87, "oitenta e oito" = 88, "oitenta e nove" = 89, "oitenta e uma" = 81, "oitenta e duas" = 82, "noventa e um" = 91, "noventa e dois" = 92, "noventa e três" = 93, "noventa e quatro" = 94, "noventa e cinco" = 95, "noventa e seis" = 96, "noventa e sete" = 97, "noventa e oito" = 98, "noventa e nove" = 99, "noventa e uma" = 91, "noventa e duas" = 92 }
@@ -4383,6 +4457,24 @@ through = ["continua", "puoi continuare", "continuare", "vai avanti", "vai pure"
 here = ["qui", "su questo", "su questa", "in questo", "in questa"]
 unsung = ["mio", "mia", "miei", "mie", "prossimo", "prossima", "successivo", "successiva", "precedente", "ultimo", "ultima", "pausa", "mi piace", "like", "commento", "sottotitoli", "video", "schermo", "modalità", "volume", "velocità", "qualità", "sveglia", "timer", "paura", "ansia"]
 wrong = ["errore", "errori", "sbagliato", "sbagliata", "non riuscito", "non riuscita", "fallito", "fallita", "riprova", "riprovare", "troppi", "troppe", "troppo (veloce|spesso|velocemente)", "limite", "non valido", "non valida", "obbligatorio", "obbligatoria", "richiesto", "richiesta", "deve", "impossibile", "non (può|puoi|possiamo|è possibile|è stato possibile|è consentito|consentito|trovato|trovata|disponibile)", "bloccato", "qualcosa è andato storto", "troppi tentativi", "troppe richieste", "troppe volte", "non è valido", "non è valida", "esiste già", "già (registrato|registrata|in uso|utilizzato|utilizzata)", "già stato invitato", "già stata invitata"]
+
+[it.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["ehm", "eh", "ah", "oh", "sì", "ok", "beh", "per favore", "allora"]
+turns = ["no", "aspetta", "scusa", "scusami", "scusi", "anzi", "in realtà", "meglio", "ops", "correzione", "mi sono sbagliato", "mi sono sbagliata", "piuttosto"]
+says = ["(volevo|voglio) dire", "intendevo", "intendo", "ho detto"]
+changes = ["(cambialo|cambiala|cambia) (in|con)", "(cambia questo|cambia quello) (in|con)", "facciamo"]
+makes = ["(fallo|falla|rendilo|rendila)"]
+weak = ["è", "(invialo|inviala|mandalo|mandala|invia questo|manda questo)", "usa"]
+to = ["a", "ad", "al", "alla", "all'", "per[ il| la]", "con[ il| la]"]
+at = ["su", "in", "nel", "nella", "via", "tramite", "con", "di"]
+tells = ["di' a", "dì a", "di a", "chiedi a", "scrivi a", "rispondi a", "chiama", "avvisa", "paga"]
+opens = ["apri", "chiudi", "avvia", "riproduci", "metti"]
+sends = ["invia", "inviare", "manda", "mandare", "di'", "dì", "chiedi", "scrivi", "rispondi", "inoltra", "pubblica", "paga", "condividi"]
+no = ["non"]
+but = ["ma", "bensì"]
+ends = ["invece", "al suo posto", "per favore", "grazie", "scusa"]
+rather = ["invece", "al suo posto"]
+points = ["[a|al|all'|alla ]l'altr(o|a)[ persona| chat| contatto]", "all'altr(o|a)[ persona| chat| contatto]", "non (lui|lei|loro|a lui|a lei|quello|quella)", "a qualcun altro", "qualcun altro", "[è |era ][la |il ](persona|chat|contatto) sbagliat(o|a)"]
 
 [it.numbers]
 words = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove", "venti"]
