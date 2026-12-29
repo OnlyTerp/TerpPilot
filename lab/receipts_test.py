@@ -28,6 +28,7 @@ class Asker(app.Session):
         self.asking, self.pending, self.state, self.mode, self.cards, self.terppilot = threading.Lock(), None, "idle", "", [], Fake(card=None, window=None, goal="", spoken="", halted=False)
         self.data, self.logs, self.answered, self.file, self.hush, self.active = OUT, LOGS, 0.0, None, False, ""
         self.outside, self.whose = Fake(now=None, about=lambda job: ""), Fake(clicked=lambda goal: None); self.worker = None
+        self.lane, self.going, self.asked = threading.RLock(), None, (0.0, 0.0)
     def push(self, **m): self.cards.append(m)
     def speak(self, text): pass
     def log(self, kind, **f): super().log(kind, **f); self.wrote = kind
