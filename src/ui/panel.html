@@ -410,7 +410,11 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
   set_('Say when an agent waits','Once, when one of your AI apps has waited for you for two minutes, or has written nothing for twenty.','',sw('Say when an agent waits','nudge',set.nudge!==false)),
   hook&&set_('Answer Claude Code here','When it asks for a permission, you are asked here too and can say yes or no.','It goes on asking in its own window. This adds a few lines to its settings file; you see them first.',flip('Answer Claude Code here',hook.on,on=>send({t:'agent',do:'hook',on})),hook.why&&el('p','',hook.why+'.')));
  group('Limits',set_('So that nothing uses up your plan','For a call that was forgotten, and an agent that goes in circles.','A call also ends when a television goes on talking: only what you ask counts.',null,
-  some('silence','Hang up when nobody asks anything for',[1,3,5,10,30],mins),some('longest','Ask whether to go on after a call of',[15,30,60,120,0],n=>n?mins(n):'no limit'),some('agent_minutes','Stop a background agent after',[15,30,60],mins),some('agent_steps','or after',[50,100,300,1000],n=>n+' steps')));
+  some('silence','Hang up when nobody asks anything for',[1,3,5,10,30],mins),some('longest','Ask whether to go on after a call of',[15,30,60,120,0],n=>n?mins(n):'no limit'),some('agent_minutes','Stop a background agent after',[15,30,60],mins),some('agent_steps','or after',[50,100,300,1000],n=>n+' steps')),
+  set_('Parallel work','I’ll warn you at 80% and ask before going further.','Say “use as much as you need” to give just this job more time and questions. Plan limits use the changes your service reports.',null,
+  some('crew_width','Work on at most',[6,1,2,3,4,5],n=>n+(n===1?' part':' parts')+' at once'),
+  some('crew_parts','Ask after',[60,10,20,40],n=>n+' parts'),some('crew_minutes','Time per job',[20,5,10,15],mins),
+  some('crew_calls','Model questions per job',[120,20,50,250,500],String),some('crew_percent','Share of a five-hour plan',[25,5,10,50,100],n=>n+'%')));
  group('Games and streams',set_('Leave games alone','Never press, type or read in a game. Say "this is not a game" if it took something else for one.','',sw('Leave games alone','games',set.games!==false)),
   set_('Short answers in a game','One sentence out loud. All of it is on the bar.','',sw('Short answers in a game','brief',set.brief!==false)),
   !set.silent&&set_('Turn the game down while it talks','And back up right after.','',sw('Turn the game down while it talks','duck',set.duck!==false)),
