@@ -24,6 +24,12 @@ QUIET = 3           # answers without trouble, and it is over: a long job does n
 WAY = re.compile(r"\bhow (?:do|can|to)\b|\bwhere (?:is|are|do i find|can i find)\b[^?]*\b(?:command|menu|shortcut|help|button|option|setting)s?\b|\b(?:which|what) (?:menu|command|shortcut)\b|"
                  r"\bwie (?:kann|geht|komme|mache|finde|öffne)\b|\bwo (?:ist|sind|finde|steht|gibt)\b[^?]*(?:befehl|menü|tastenkürzel|hilfe|schaltfläche|knopf|einstellung)|\bwelche[rsnm]? (?:menü|befehl|tastenkürzel)|"
                  r"\bcómo (?:puedo|se|hago)\b|\bdónde (?:está|están|encuentro|hay)\b[^?]*(?:comando|menú|atajo|ayuda|botón|opción|ajuste)|\bqué (?:menú|comando|atajo)\b", re.I)
+# "There is no field for a phone number", "Hier ist keine Mail von Anna": what he wants is not there, and no menu brings it. That is told at once. "There is no command for that" is about the way.
+NONE = re.compile(r"\W*(?:sorry,? )?(?:there(?: is| are|['’]s) no\b|i (?:can(?:['’]t|not)|could(?:n['’]t| not)|do(?:n['’]t| not)) (?:see|find) an?y?\b|(?:this|the|your) \w+ (?:has|have|shows?) no\b|no \w+ (?:is|are|here|called|named)\b|"
+                  r"(?:hier |da |es )?(?:ist|sind|gibt es|gibt)(?: hier| da)? kein|ich (?:sehe|finde)(?: hier)? kein|no (?:hay|veo|encuentro)\b|il n['’]y a (?:pas|aucun)|non (?:c['’]è|ci sono)\b|não (?:há|existe))", re.I)
+BY = re.compile(r"\b(?:way|route|how|commands?|menus?|shortcuts?|options?|buttons?|settings?|tools?|features?|functions?|help|instructions?|"
+                r"weg|möglichkeit|befehl\w*|menüs?|tastenkürzel|knopf|schaltfläche\w*|einstellung\w*|funktion\w*|hilfe|forma|manera|modo|comandos?|menús?|atajos?|bot[oó]n(?:es)?|opci[oó]n(?:es)?|ajustes?|ayuda|"
+                r"moyen|façon|commandes?|boutons?|réglages?|aide|menù|pulsant[ei]|impostazion[ei]|opzion[ei]|aiuto|jeito|botão|botões|opç(?:ão|ões)|ajuda)\b", re.I)
 HELP = re.compile(r"\b(?:help|tell me|hilfe|ayuda|aide|aiuto|ajuda|hulp|hjälp|hjælp|hjelp|pomoc|pomoć|pomocník|nápověda|ohje|súgó|ajutor|yardım|bantuan)\b|справк|помощь|помощ|довідк|βοήθεια|עזרה|مساعدة|सहायता|ช่วยเหลือ|trợ giúp|ヘルプ|도움말|帮助|幫助|說明", re.I)
 SEARCHES = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|ecosia|startpage|brave|yahoo|baidu|yandex)\.[a-z.]+$")
 
@@ -32,7 +38,8 @@ WEB = re.compile(r"\b(?:search|google|look (?:it |this |that )?up|web|online|int
 
 def unclear(step):
     """A way that is not known can be looked up. What he wants cannot."""
-    return step.get("do") == "fail" or step.get("do") == "ask" and bool(WAY.search(str(step.get("say", ""))))
+    say = str(step.get("say") or "")
+    return step.get("do") == "fail" and not (NONE.match(say) and not BY.search(say)) or step.get("do") == "ask" and bool(WAY.search(say))
 
 
 def dead(window):
