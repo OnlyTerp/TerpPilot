@@ -37,6 +37,8 @@ def profile(folder, n=8, case='normal'):
 def send_script(p, kill=-1):
     receipts = p.s.data / 'receipts'
     p.goal = 'Check and submit eight separate practice forms'
+    for row in p.rows:
+        row['app_name'] = 'forms.exe'
     for part in p.plan.parts:
         part.order = part.words = 'Check and submit form ' + part.id
         part.check = 'Read the receipt'
@@ -158,6 +160,8 @@ class Recovery(unittest.TestCase):
     def test_order_only_child_of_a_lost_send_stays_done(self):
         with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), 3) as p:
             first, second, third = p.plan.parts
+            for row, app_name in zip(p.rows, ('mail.exe', 'calendar.exe', 'sheet.exe')):
+                row['app_name'] = app_name
             first.mode, first.fields, first.order = 'write', ['result'], 'In Mail, send the note.'
             second.mode, second.needs, second.order = 'write', ['1'], 'In Calendar, add tomorrow’s visit.'
             third.needs, third.order = ['1'], 'Copy the result into the sheet.'

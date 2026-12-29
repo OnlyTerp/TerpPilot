@@ -5548,6 +5548,11 @@ class Session:
         crew = Crew(self)
         if entered is not None:
             crew.entered = entered
+        with crew.hooks:
+            crew.watch_input()
+            return self.plan_crew(crew, goal, epoch)
+
+    def plan_crew(self, crew, goal, epoch):
         previous = self.unfinished_crew(goal)
         extend = " ".join(words.clean(goal)) == "use as much as you need"
         if previous:

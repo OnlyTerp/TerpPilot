@@ -61,6 +61,7 @@ class Member:
         self.pause_wait = self.no_pause = False
         self.interrupted = False                 # sticky for this member: resume only with a fresh look and a new member
         self.managed = False                     # the lead can put this mate back to work
+        self.permission = None                   # job-scoped check shared by workers and their continuation
 
     def gone(self):
         return self.ended or self.thread is not None and not self.thread.is_alive()
@@ -116,7 +117,12 @@ class Desk:
     @staticmethod
     def count_input():
         import activity
-        return activity.Watch(count_only=True)
+        return activity.Watch(count=True)
+
+    @staticmethod
+    def title(hwnd):
+        import native
+        return native.title(hwnd)
 
     def __init__(self):
         self.u = u = c.WinDLL("user32")
@@ -396,6 +402,10 @@ class Leases:
                         raise Taken(ENDED)
                     if look:
                         self.look()
+                        if busy and m.permission:
+                            for item in things:
+                                if item[0] == "window":
+                                    m.permission(item[1])
                     by, thing = self._blocked(ticket)
                     if m.managed and by is HIM:
                         m.interrupted = True
@@ -535,6 +545,8 @@ class Leases:
         if m.ended:
             raise Taken(ENDED)
         thing = self.window(hwnd)
+        if m.permission:
+            m.permission(thing[1])
         e = self.held.get(thing)
         if e and e.member is m and (e.busy or self.clock() < e.until) and e.thread == self.desk.thread(thing[1]):
             if m.mate and (m.managed or thing[1] not in m.named) and self.his(thing[1], True):

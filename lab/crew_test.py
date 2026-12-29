@@ -498,7 +498,7 @@ class Flow(unittest.TestCase):
         for turns, injected, ready, expected in ((0, False, True, 0), (1, False, True, 1),
                                                  (0, True, True, None), (0, False, False, None)):
             with self.subTest(turns=turns, injected=injected, ready=ready), Practice(2, 'new', 4).use() as p:
-                watch = Box(ready=ready, error='', moves=0, keys=0, injected=False)
+                watch = Box(ready=ready, error='', moves=0, keys=0, injected=False, events={})
                 p.table.turns = 15
                 p.table.desk = Box(count_input=lambda: contextlib.nullcontext(watch))
                 job = p.c.start(p.goal, p.plan)
@@ -685,6 +685,8 @@ class Flow(unittest.TestCase):
     def test_dispatched_send_survives_lost_reply_but_not_as_a_value(self):
         with Practice(3, 'normal', 0).use() as p:
             first, second, last = p.plan.parts
+            for row, app_name in zip(p.rows, ('mail.exe', 'calendar.exe', 'sheet.exe')):
+                row['app_name'] = app_name
             first.mode, first.fields, first.order = 'write', ['result'], 'In Mail, send the note.'
             second.mode, second.needs, second.order = 'write', ['1'], 'In Calendar, add tomorrow’s visit.'
             last.needs, last.order = ['1'], 'Copy the result into the sheet.'
@@ -738,6 +740,50 @@ class Flow(unittest.TestCase):
 
 
 class Parallel(unittest.TestCase):
+    def test_editor_write_needs_one_document_named_by_owner(self):
+        for n in (2, 3, 4):
+            for index in (0, n - 1):
+                for personal in ('*Letter to Edda.txt', '*Untitled', 'Presents.txt'):
+                    with self.subTest(n=n, index=index, personal=personal), Practice(n, 'normal', 0).use() as p:
+                        own = p.rows[index]
+                        output = p.rows[0 if index else -1]
+                        own['title'] = personal + ' - Notepad'
+                        own['minimized'] = bool(index)
+                        output['title'] = 'Presents.txt - Notepad'
+                        p.s.desktop.front = own['window_id']
+                        p.values[own['window_id']] = 'My personal letter'
+                        p.values[output['window_id']] = 'Name\tCount'
+                        part = p.plan.parts[0]
+                        part.mode, part.fields = 'write', ['result']
+                        part.order = 'Owner text: Fill the table in Notepad.'
+                        part.where = str(own['window_id'])  # a model ID is not permission
+                        job = p.c.start('Fill the table in Notepad.', crewmind.Plan([part], 'results'))
+                        self.assertTrue(job.done.wait(2), p.logs)
+                        self.assertEqual(p.values[own['window_id']], 'My personal letter')
+                        self.assertEqual(p.values[output['window_id']], 'Name\tCount')
+                        self.assertIn('Which', job.speech)
+                        part.where = 'Notepad'
+                        goal = 'Fill Presents.txt in Notepad.' if index else 'Fill the Presents list in Notepad.'
+                        job = p.c.start(goal, crewmind.Plan([part], 'results'))
+                        self.assertTrue(job.done.wait(2), p.logs)
+                        self.assertEqual(p.values[own['window_id']], 'My personal letter')
+                        self.assertEqual(p.values[output['window_id']],
+                                         'Name\tCount' if personal == 'Presents.txt' else 'Orchid 1', p.logs)
+
+    def test_no_existing_notepad_by_elimination_or_after_a_tab_change(self):
+        for named in (False, True):
+            with self.subTest(named=named), Practice(1, 'new', 0).use() as p:
+                p.rows[0]['title'] = 'Notes.txt - Notepad'
+                p.plan.parts[0].mode = 'write'
+                job = p.c.start('Fill Notes.txt.' if named else 'Fill the note in Notepad.', p.plan)
+                if named:
+                    self.assertTrue(p.entered.wait(1), p.logs)
+                    p.rows[0]['title'] = '*Other.txt - Notepad'
+                    p.go.set()
+                self.assertTrue(job.done.wait(2), p.logs)
+                self.assertFalse(p.effects)
+                self.assertIn('Which', job.speech)
+
     def test_archive_binds_the_selected_message_not_the_common_addressee(self):
         with Practice(1, 'plain', 0).use() as p:
             p.c.job = job = crew.Job(p.c, p.goal, p.plan)
@@ -1174,6 +1220,7 @@ class Parallel(unittest.TestCase):
             with self.subTest(deny=deny), tempfile.TemporaryDirectory() as tmp, Practice(1, 'normal', 1).use() as p:
                 path = Path(tmp) / 'results.tsv'
                 p.rows[0]['title'] = 'results.tsv - Notepad'
+                p.goal = 'Save the table in results.tsv.'
                 p.plan.parts[0].gives = p.plan.parts[0].mode = 'table'
                 orders, checks = [], []
                 def write(core, order, window, turns, desktop):
@@ -1338,6 +1385,8 @@ class Parallel(unittest.TestCase):
             first, second = app.Errand(), app.Errand()
             first.here = second.here = True
             goal = 'Compare the prices of the Lisbon hotels on these pages and put them in the open table'
+            for row in p.rows:
+                row['app_name'] = 'msedge.exe'
             s.goals, s.wrote, s.rests, s.desktop.current = 0, 0, lambda: None, lambda: None
             jobs = iter([(s.epoch, goal, [], first), (s.epoch, 'Open Calculator', [], second)])
             def take():

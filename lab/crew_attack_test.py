@@ -50,6 +50,49 @@ class Ownership(unittest.TestCase):
             with self.table.join('coral'):
                 coral.on_page(dict(do='click'), two, None)
         self.assertEqual(clicked, [3, 2])
+    def test_owner_input_is_sticky_at_lease_even_for_a_new_lead(self):
+        import activity
+        watch = activity.Watch(count=True)
+        watch.ready = True
+        job = Box(crew=Box(watch=watch, since=self.now), goal='Fill the open form.')
+        rows = [dict(window_id=1, title='Review request', app_name='forms.exe'),
+                dict(window_id=2, title='Another request', app_name='forms.exe')]
+        crew.WriteScope(job, Box(member=self.blue), rows)
+        self.table.need(1)
+        watch.record(1)
+        self.now += 10
+        with self.assertRaises(leases.Taken):
+            self.table.need(1)
+        self.table.free(self.blue)
+        with self.table.join('lead') as lead:
+            crew.WriteScope(job, Box(member=lead), rows)
+            self.table.allow(lead, 1)  # ordinary app-level scheduling cannot restore permission
+            with self.assertRaises(leases.Taken), self.table.step(1, wait=0):
+                self.fail('the lead wrote into his form')
+            self.table.need(2)
+            self.table.worked(2)
+            self.now += 60
+            with self.assertRaises(leases.Taken):
+                self.table.need(2)
+            job.goal = 'Fill Review request.'
+            crew.WriteScope(job, Box(member=lead), rows)
+            with self.table.step(1, wait=0):
+                self.table.need(1)
+                self.assertTrue(self.table.mine(1))
+
+    def test_lease_rechecks_an_open_document_after_approval(self):
+        job = Box(crew=Box(watch=None, since=self.now), goal='Fill Annual.txt in Notepad.')
+        rows = [dict(window_id=1, title='Annual.txt - Notepad', app_name='notepad.exe')]
+        self.desk.title = lambda h: rows[0]['title']
+        crew.WriteScope(job, Box(member=self.blue), rows)
+        with self.table.step(1, wait=0):
+            self.table.need(1)
+            rows[0]['title'] = '*Private.txt - Notepad'
+            with self.assertRaises(leases.Taken):
+                self.table.need(1)
+        with self.assertRaises(leases.Taken), self.table.effect('type', 1):
+            self.fail('driver edited another document on the same handle')
+
     def test_reused_handle_before_next_step(self):
         self.table.need(1)
         self.desk.windows[1] = (11, 0, False)

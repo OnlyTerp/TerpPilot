@@ -35,8 +35,8 @@ def moused(message, down):
 
 
 class Watch:
-    def __init__(self, *, count_only=False):
-        self.count_only = count_only
+    def __init__(self, *, count=False):
+        self.count = count
         self.moves = self.keys = 0
         self.injected = False
         self.events, self.serial = {}, 0
@@ -94,22 +94,22 @@ class Watch:
         def key(code, message, data):
             if code >= 0:
                 event = c.cast(data, c.POINTER(Key)).contents
-                if self.count_only:
-                    if message in (0x100, 0x104) and not event.flags & 0x10:
-                        self.keys += 1
-                elif typed(message, event.code, down, held):
-                    self.record(u.GetForegroundWindow(), bool(event.flags & 0x10))
+                if self.count and message in (0x100, 0x104) and not event.flags & 0x10:
+                    self.keys += 1
+                if typed(message, event.code, down, held):
+                    hwnd = u.GetForegroundWindow()
+                    self.record(u.GetAncestor(hwnd, 3) if self.count else hwnd, bool(event.flags & 0x10))
             return u.CallNextHookEx(None, code, message, data)
 
         def mouse(code, message, data):
-            if code >= 0 and self.count_only:
+            if code >= 0 and self.count:
                 if c.cast(data, c.POINTER(Mouse)).contents.flags & 1:
                     self.injected = True  # no reliable attribution to this crew
                 elif message == 0x200:
                     self.moves += 1
-            elif code >= 0 and moused(message, down):
+            if code >= 0 and moused(message, down):
                 event = c.cast(data, c.POINTER(Mouse)).contents
-                self.record(u.GetAncestor(u.WindowFromPoint(event.point), 2), bool(event.flags & 1))
+                self.record(u.GetAncestor(u.WindowFromPoint(event.point), 3 if self.count else 2), bool(event.flags & 1))
             return u.CallNextHookEx(None, code, message, data)
 
         handlers, hooks, held = (callback(key), callback(mouse)), [], set()

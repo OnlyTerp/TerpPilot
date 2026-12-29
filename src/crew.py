@@ -36,6 +36,7 @@ import words
 STUCK = 60
 PAUSE_WAIT = 'Needs the keyboard — waiting for a pause'
 NO_PAUSE = 'No pause to use the keyboard'
+WHICH_WINDOW = 'Which document or window should I use? Please give its exact name.'
 NAMES = ('Blue', 'Coral', 'Green', 'Violet', 'Amber', 'Teal')
 FINAL = {'done', 'failed', 'stopped', 'blocked'}
 
@@ -86,6 +87,7 @@ class Mate:
     trace: dict = field(default_factory=dict)
     searches: object = None
     entered: int = 0
+    permission: object = None
 
     def mark(self, stage):
         if stage not in self.trace:
@@ -773,6 +775,88 @@ class LeadCore(Core):
             raise pilot.Hint('Finish in the already open windows. No other apps or services.')
 
 
+class WriteScope:
+    """A title chosen by a planner or a free lease never authorizes a document edit."""
+    def __init__(self, job, mate, rows):
+        self.job = job
+        self.rows = {r['window_id']: r for r in rows}
+        self.named, self.exact = {}, set()
+        self.documents = set()
+        names = {}
+        goal = job.goal.casefold()
+        for hwnd, row in self.rows.items():
+            app = row['app_name'].casefold()
+            name = app.removesuffix('.exe')
+            title = self.clean(row['title'])
+            file = leases.NAMED.match(title)
+            if app not in desktop.BROWSERS and (file or across.NOTE_APP.fullmatch(name)
+                                                or saves.STAR.search(row['title'])):
+                self.documents.add(hwnd)
+            if not title or title in (name, app):
+                continue
+            labels = {title}
+            if file:
+                labels.add(file[1].strip())
+                stem = ntpath.splitext(file[1].strip())[0]
+                if len(stem) >= 3 and stem != name:
+                    labels.add(stem)
+            for label in labels:
+                if label and label in goal and re.search(
+                        r'(?<![\w.])' + re.escape(label) + r'(?!\w|\.\w)', goal):
+                    names[label] = None if label in names else hwnd
+        for label, hwnd in names.items():
+            if hwnd is None:
+                continue
+            title = self.clean(self.rows[hwnd]['title'])
+            file = leases.NAMED.match(title)
+            if label == title or file and label == file[1].strip():
+                self.exact.add(hwnd)
+            self.named[hwnd] = title
+        mate.permission = self
+        if mate.member:
+            mate.member.permission = self
+
+    @staticmethod
+    def clean(title):
+        return saves.STAR.sub('', title).strip().casefold()
+
+    def ask(self):
+        self.job.which_window = True
+        raise leases.Taken(WHICH_WINDOW)
+
+    def dispatch(self, mate, window, row):
+        hwnd = window.at['window_id']
+        document = not hasattr(window, 'tap') and (row or {}).get('role') == 'Document'
+        if hwnd in self.documents or document:
+            # Another tab or an identically titled window may have appeared during approval.
+            fresh = WriteScope(self.job, mate, mate.room.windows())
+            if hwnd not in self.named or self.named[hwnd] != fresh.named.get(hwnd):
+                self.ask()
+            fresh(hwnd, document=True)
+        else:
+            self(hwnd)
+
+    def __call__(self, hwnd, *, document=False):
+        """Called also by leases.need at the last possible instant, including after a card."""
+        table, crew = leases.HERE, self.job.crew
+        if hwnd not in self.rows:
+            self.ask()
+        row = self.rows[hwnd]
+        watch = crew.watch
+        if watch and (not watch.ready or watch.error):
+            self.ask()
+        touched = watch and hwnd in watch.events or getattr(table, 'hands', {}).get(hwnd, -1) >= crew.since
+        if touched and hwnd not in self.exact:
+            self.ask()
+        if document or hwnd in self.documents or touched:
+            title = getattr(getattr(table, 'desk', None), 'title', None)
+            current = title(hwnd) if title else row['title']
+            if self.clean(current) != self.named.get(hwnd):
+                self.ask()
+            if saves.STAR.search(current) and hwnd not in self.exact and hwnd not in self.job.edited:
+                self.ask()
+
+
 class Job:
     def __init__(self, crew, goal, plan):
         self.crew, self.goal, self.plan = crew, goal, plan
@@ -785,6 +869,8 @@ class Job:
         self.incomplete = False
         self.first, self.joined = None, 0
         self.touched = self.activity = None
+        self.which_window = False
+        self.edited = set()
         self.model = self.checking = self.waited = self.front = 0
         self.unproven, self.actions, self.declined = {}, {}, {}
         self.notes, self.documents = {}, {}
@@ -895,7 +981,7 @@ class Job:
     def recovery_key(self):
         """One continuation only. A refusal, owner intervention or Stop is never a retry."""
         if (self.recovery_ms is not None or self.gone() or self.limited or self.declined or self.stopped
-                or self.interrupted or any(r.says == NO_PAUSE for r in self.rows.values())
+                or self.interrupted or self.which_window or any(r.says == NO_PAUSE for r in self.rows.values())
                 or not (self.incomplete or self.unproven or self.result['failed'])):
             return
         return next((k for k in self.rows if k not in self.result['results']), next(iter(self.rows), None))
@@ -1219,11 +1305,8 @@ class Job:
                     or any(row.state not in FINAL for row in self.rows.values()))
 
     def lead(self):
-        hooks, watch = contextlib.ExitStack(), None
+        watch = self.crew.watch
         try:
-            if count := getattr(getattr(leases.HERE, 'desk', None), 'count_input', None):
-                turns = leases.HERE.turns
-                watch = hooks.enter_context(count())
             self.record.write()
             while True:
                 self.wake.clear()
@@ -1274,11 +1357,11 @@ class Job:
                 self.crew.continue_job(self, key)
                 self.dispatch()
             if watch and watch.ready and not watch.error:
-                front = leases.HERE.turns - turns
+                front = leases.HERE.turns - self.crew.turns
                 self.activity = dict(moves=watch.moves, keys=watch.keys, front=front)
                 if not watch.injected and not any(thread.is_alive() for thread in self.retired):
                     self.touched = front
-            hooks.close()
+            self.hooks.close()
             self.crew.finish(self)
 
 
@@ -1301,6 +1384,13 @@ class Crew:
         self.plan_ms = 0
         self.plan_trace = {}
         self.entered = time.perf_counter_ns()
+        self.hooks, self.watch = contextlib.ExitStack(), None
+        self.since = getattr(leases.HERE, 'clock', time.monotonic)()
+
+    def watch_input(self):
+        if not self.watch and (count := getattr(getattr(leases.HERE, 'desk', None), 'count_input', None)):
+            self.turns = leases.HERE.turns
+            self.watch = self.hooks.enter_context(count())
 
     def warning(self, budget):
         if budget.warned and not self.warned:
@@ -1461,11 +1551,14 @@ class Crew:
             if self.job and not self.job.done.is_set():
                 raise ValueError('One crew job at a time.')
             self.job = job = Job(self, goal, plan)
+            self.watch_input()
+            job.hooks = self.hooks.pop_all()
             self.s.crew = self
-            job.look.look(self.s.crew_panel)
             try:
+                job.look.look(self.s.crew_panel)
                 threading.Thread(target=job.lead, daemon=True, name='Crew lead').start()
             except RuntimeError:
+                job.hooks.close()
                 self.s.crew = None
                 raise
             return job
@@ -1645,6 +1738,8 @@ class Crew:
                         mate.receipt[0].update(acknowledged=bool(fields['ok']), status='unproven')
                     if fields['ok'] and step in ('set', 'type'):
                         mate.written_at = time.time()
+                        if mate.core.window:
+                            self.job.edited.add(mate.core.window.at['window_id'])
                     self.job.wake.set()
                 if fields['ok'] and pressing:
                     mate.core.point(pressing, True)
@@ -1669,6 +1764,8 @@ class Crew:
         key = mate.part.id
         where = str(mate.part.where).strip().casefold()
         rows = mate.room.windows()
+        scope = WriteScope(job, mate, rows)
+        writing = mate.part.mode != 'read'
         if previous := job.targets.get(key):
             # A write can change the title. Never re-resolve the order to a different window on recovery.
             matches = [r for r in rows if (r['window_id'], r['pid']) == previous]
@@ -1687,11 +1784,16 @@ class Crew:
                 matches = [r for r in rows if where == r['app_name'].casefold().removesuffix('.exe')]
             if not matches and len(where) >= 3:
                 matches = [r for r in rows if re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', r['title'], re.I)]
+            if writing and matches and all(r['window_id'] in scope.documents for r in matches):
+                matches = [r for r in matches if r['window_id'] in scope.named]
+                if len(matches) != 1:
+                    scope.ask()
             if (len(matches) != 1 and self.sources and not self.previous and mate.part.fields == ['result']
                     and 'Owner text: ' in mate.part.order):
                 # The order is immutable. Resolve only against the original, still-live identities.
                 options = {str(r['window_id']): r for r in (matches or rows)
-                           if self.bindings.get(str(r['window_id'])) == r['pid']
+                           if (not writing or r['window_id'] not in scope.documents or r['window_id'] in scope.named)
+                           and self.bindings.get(str(r['window_id'])) == r['pid']
                            and self.sources[str(r['window_id'])][1] == r['title']}
                 if options:
                     labels = {k: self.sources[k] for k in options}
@@ -1712,6 +1814,10 @@ class Crew:
             row = mate.room.browser()
             leases.HERE.claim(row['window_id'], why=mate.name)
         hwnd, pid = row['window_id'], row['pid']
+        if hwnd not in scope.rows:
+            scope = WriteScope(job, mate, mate.room.windows())
+        if writing:
+            scope(hwnd)
         with self.lock:
             previous = job.targets.setdefault(key, (hwnd, pid))
         if previous != (hwnd, pid) or privacy.names.shut(hwnd) or outside.Outside.secret(hwnd, row['app_name'], row['title']):
@@ -1802,6 +1908,7 @@ class Crew:
             if privacy.names.shut(view.front, getattr(window, 'url', None)):
                 raise pilot.Private('That window is private.')
             outside.Outside.shown(window)
+            mate.permission.dispatch(mate, window, row)
             if job.budget.check():
                 job.wake.set()
                 raise pilot.Halt()
@@ -2036,13 +2143,7 @@ class Crew:
 
     def assigned(self, job, mate, target):
         key, hwnd = mate.part.id, target['window_id']
-        names = (target['title'], target['app_name'].casefold().removesuffix('.exe'))
-        # An open document may be named without its application's title suffix.
-        where = str(mate.part.where).strip()
-        named = (len(where) >= 3 and not where.isdecimal()
-                 and re.search(r'\bopen\s+["“]?' + re.escape(where) + r'(?!\w)', job.goal, re.I)
-                 and re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', target['title'], re.I))
-        if named or any(x and re.search(r'(?<!\w)' + re.escape(x) + r'(?!\w)', job.goal, re.I) for x in names):
+        if hwnd in mate.permission.named:
             leases.HERE.allow(mate.owner, hwnd)
         mate.mark('found')
         self.change(mate, 'working', 'Waiting for window')
@@ -2068,7 +2169,10 @@ class Crew:
         mate.retire()
         mate.core = mate.pressing = None
         mate.readings.clear()
+        deadline = time.monotonic() + 10
         while leases.HERE.his(hwnd):
+            if hwnd not in mate.permission.named or time.monotonic() >= deadline:
+                mate.permission.ask()
             if mate.off.wait(leases.POLL) or job.gone():
                 raise pilot.Halt()
         mate.resting = False
@@ -2249,10 +2353,9 @@ class Crew:
         with sent.BOOK.for_mate(mate.request, core, view):
             job.recovery_stage = 'targets'
             live = {r['window_id']: r for r in view.windows()}
-            for hwnd, r in live.items():
-                if any(re.search(r'(?<!\w)' + re.escape(s) + r'(?!\w)', job.goal, re.I)
-                       for s in (r['title'], r['app_name'].casefold().removesuffix('.exe')) if s):
-                    leases.HERE.allow(mate.owner, hwnd)
+            scope = WriteScope(job, mate, mate.room.windows())
+            for hwnd in live.keys() & scope.named.keys():
+                leases.HERE.allow(mate.owner, hwnd)
             if not live or any(hwnd not in live for hwnd, _ in job.targets.values()):
                 return
             job.recovery_stage = 'reopen'
@@ -2286,6 +2389,7 @@ class Crew:
                         or native.keep_focus.identity(hwnd)[1] != pid or privacy.names.shut(hwnd, getattr(window, 'url', None))):
                     raise pilot.Stop('The window changed.')
                 outside.Outside.shown(window)
+                mate.permission.dispatch(mate, window, row)
                 if any(job.targets[k][0] == hwnd for k in job.documents):
                     raise pilot.Hint('The saved document was already reviewed. Leave it unchanged.')
                 kind = action_kind(step, row, press, save)
@@ -2365,7 +2469,7 @@ class Crew:
             try:
                 job.record.write(final=True)
                 if not job.gone() and not job.recovered:
-                    job.speech += job.retry_offer()
+                    job.speech += ' ' + WHICH_WINDOW if job.which_window else job.retry_offer()
                     if any(a['kind'] == 'send' and a.get('dispatched') and a['status'] != 'done'
                            for group in job.actions.values() for a in group):
                         job.speech += " I can't see whether the message went out, so I did not send it again."
@@ -2401,7 +2505,7 @@ class Crew:
                 job.look.over(job.elapsed(), job.touched, 'Stopped.', activity=job.activity)
                 return
             job.look.over(job.elapsed(), job.touched, job.speech, result=job.table(), activity=job.activity)
-            status = ('done' if job.recovered else 'unverified' if job.result['failed'] else 'unproven' if job.unproven
+            status = ('done' if job.recovered else 'ask' if job.which_window else 'unverified' if job.result['failed'] else 'unproven' if job.unproven
                       else 'declined' if job.declined else 'done' if len(job.claims) == len(job.rows) else 'unverified')
             timing = job.timing()
             s.log('result', crew=job.id, status=status, say=job.speech, ms=job.elapsed(), timing=timing)
