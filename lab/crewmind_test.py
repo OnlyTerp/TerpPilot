@@ -679,6 +679,13 @@ class OpenPlans(unittest.TestCase):
                      inputs=reports, comparison_header=header, layout=recipe)
         self.assertEqual(judge(part, None, proof), 'ok')
         self.assertNotEqual(judge(part, None, dict(proof, file_readback=text.replace('$12.27', '$12.17'))), 'ok')
+        readers = [Part(i, i, 'Read', i, gives='row', fields=['result']) for i in reports]
+        graph = Plan([*readers, part], 'results')
+        work = {i: dict(claim=r) for i, r in reports.items()}
+        work['3'] = dict(claim=None, evidence=proof)
+        self.assertIn(recipe['note'], join(graph, work, earlier={'1', '2'})[0])
+        work['3']['evidence'] = dict(proof, file_readback='Wrong file')
+        self.assertNotIn(recipe['note'], join(graph, work, earlier={'1', '2'})[0])
         reports['1']['result']['Lamp'] = '£4.90'
         self.assertIsNone(mind.comparison(part, reports, header, recipe))
         del reports['1']['result']['Lamp']

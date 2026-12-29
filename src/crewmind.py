@@ -1930,6 +1930,7 @@ def join(plan, claims, *, earlier=None):
     Return speech separately so no page, path or worker text becomes speech.
     """
     accepted, failed, seen, unproven = {}, [], set(), {}
+    recommendation = ''
     parts = {p.id: p for p in plan.parts}
     declined, stopped = {}, []
     for part in plan.parts:
@@ -1993,6 +1994,11 @@ def join(plan, claims, *, earlier=None):
         seen.update(keys)
         action = None if prior else _actions(part, proof)
         accepted[part.id] = action[1] if action else claim
+        # Only the lead's own checked note, read back from the saved file,
+        # may replace the status count. Never speak page text or a mate's say.
+        if (action and action[1]['action'] == 'save' and part.request and 'comparison_header' in proof
+                and not re.search(r'(?:https?://|[\\/]|@)', proof['layout']['note'])):
+            recommendation = proof['layout']['note']
     results = {p.id: accepted[p.id] for p in plan.parts if p.id in accepted and p.gives != 'index'}
     result = {'failed': failed, 'results': results}
     if plan.each:
@@ -2019,7 +2025,7 @@ def join(plan, claims, *, earlier=None):
         result['file'] = file
         speech = 'I checked the sources and opened the document.'
     else:
-        speech = f'I verified {len(results)} results.'
+        speech = recommendation or f'I verified {len(results)} results.'
     if earlier:
         result['earlier'] = [key for key in results if key in earlier]
         if result['earlier']:
