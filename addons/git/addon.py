@@ -109,7 +109,7 @@ class Addon:
     """
 
     def __init__(self, host):
-        self.host, self.git, self.places, self.lost = host, Git(host.data), Places(host.data), ""        # lost: why the window in front did not say which project
+        self.host, self.git, self.places, self.lost = host, Git(host.data), Places(host.data, host.keep), ""        # lost: why the window in front did not say which project
 
     # ---- which project ------------------------------------------------------------
     def repo(self, step, window, looks):

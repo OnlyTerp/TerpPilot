@@ -146,9 +146,7 @@ class Addon:
                 self.file.unlink(missing_ok=True)
                 self.had = False
             else:
-                new = self.file.with_suffix(".new")
-                new.write_text(json.dumps(dict(on=self.on, days=self.days), indent=1), "utf-8")
-                new.replace(self.file)
+                self.host.keep(self.file, json.dumps(dict(on=self.on, days=self.days), indent=1))
                 self.had = True
             self.dirty, self.saved = False, time.monotonic()
 
@@ -184,8 +182,8 @@ class Addon:
         """Written down, or said that it was not."""
         try:
             self.save()
-        except OSError as e:
-            raise RuntimeError(f"I could not write that down, so it will not last: {e.strerror}")
+        except (OSError, RuntimeError) as e:
+            raise RuntimeError(f"I could not write that down, so it will not last: {getattr(e, 'strerror', '') or e}")
 
     def which(self, step):
         """The days he means, and how to say them."""

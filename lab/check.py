@@ -746,9 +746,9 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 STRICT.add("agent_whole_request")
-for more in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):
-    TESTS.append(more + "_test.py")
-    STRICT.add(more)
+for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
+    TESTS.append(suite + "_test.py")
+    STRICT.add(suite)
 ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
                            "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 
