@@ -1508,7 +1508,9 @@ def _saved_fault(part, text, evidence):
         heading = lines.pop(0).split(sep)
     if not lines:
         return 'no saved entries'
-    # A manifest is independent of what the writer chose to include.
+    # There is only one correction. Report every missing association at
+    # once, rather than inviting a patch of the first missing row alone.
+    missing = []
     for note in inputs.values():
         if not isinstance(note, dict) or not isinstance(note.get('seen'), list):
             continue
@@ -1520,7 +1522,9 @@ def _saved_fault(part, text, evidence):
             matches = [s for s in lines if (not sep or sep in s) and _visible(item, s) and
                        (not _visible(source, request) or _visible(source, s) or source in heading)]
             if len(matches) != 1:
-                return f'{item} at {source} missing or duplicated'
+                missing.append(f'{item} at {source}')
+    if missing:
+        return f'{len(missing)} missing or duplicated entries: ' + '; '.join(missing)[:2048]
     # Older manifest workers can hand back separate literal values. Check
     # the associations in the saved rows, not just the bag of all values.
     if part.gives == 'table' and part.fields and all(

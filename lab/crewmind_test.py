@@ -701,6 +701,10 @@ class OpenPlans(unittest.TestCase):
             altered = dict(proof, readings=[dict(text=bad, where='file', when=3)], file_readback=bad)
             self.assertNotEqual(judge(part, None, altered, Planner(dict(ok=True))), 'ok', bad)
         self.assertNotEqual(judge(part, None, dict(proof, file_readback='Wrong file'), Planner(dict(ok=True))), 'ok')
+        partial = header + '\nFan\tElm\t$3.00\nLamp\tOak\t$7.52'
+        problem = judge(part, None, dict(proof, file_readback=partial, readings=[dict(text=partial, where='file', when=3)]))
+        self.assertIn('Lamp at Elm', problem)
+        self.assertIn('Fan at Oak', problem)
         prose = text + '\n\nMein Rat: Buy Lamp at Oak; pick Fan at Elm.'
         with_note = dict(proof, file_readback=prose, readings=[dict(text=prose, where='file', when=3)])
         self.assertEqual(judge(part, None, with_note, Planner(dict(ok=True))), 'ok')
