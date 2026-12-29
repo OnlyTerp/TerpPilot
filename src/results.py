@@ -68,7 +68,7 @@ class Item:
 SIGN = r"(?:(?:US|CA|AU|NZ|HK|MX|[CASR]) ?\$|[$€£¥₹₩₽₺₴₪฿]|\b(?:USD|EUR|GBP|CHF|CAD|AUD|JPY|INR|SEK|NOK|DKK|PLN|CZK)\b|zł|Kč|\bkr\b\.?|\bFr\.)"
 FIGURE = r"\d{1,2}(?:,\d{2})+,\d{3}(?!\d)(?:\.\d{1,2}(?!\d))?|\d{1,3}(?:(?:[\u00a0\u202f.,'’]|(?<![$£]\d)(?<![$£]\d\d)(?<![$£]\d{3})(?<![$£] \d)(?<![$£] \d\d)(?<![$£] \d{3}) (?!\d{3} ?(?:k?g|mg|gr|ml|cl|l|oz|lbs?|[cm]m|pcs?|st)\b))\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?|\d+(?:[.,]\d{1,2}(?!\d))?"
 BIG = r"[kKM]\b(?![²2])|m\b(?![²2])| ?(?:million|mill?\.|Mio\b\.?)"         # "$45K", "$1.25M"
-MONEY = re.compile(rf"(?P<s>{SIGN})[ \u00a0\u202f]?(?P<n>{FIGURE})(?:[.,][-–—]+)?(?P<k>{BIG})?|(?<![\d.,])(?P<n2>{FIGURE})(?:[.,][-–—]+)?(?P<k2>{BIG})?[ \u00a0\u202f]?(?P<s2>{SIGN})(?!\d)")
+MONEY = re.compile(rf"(?P<s>{SIGN})[ \u00a0\u202f]?(?P<n>{FIGURE})(?:[.,][-–—]+)?(?P<k>{BIG})?|(?<![\d.,])(?P<n2>{FIGURE})(?:[.,][-–—]+)?(?P<k2>{BIG})?[ \u00a0\u202f]?(?P<s2>{SIGN})(?!\d)(?(k2)(?![ \u00a0\u202f]\d))")
 SAME = {"US$": "$", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "INR": "₹", "CA$": "C$", "CAD": "C$", "AU$": "A$", "AUD": "A$", "PLN": "zł", "CZK": "Kč", "SEK": "kr", "NOK": "kr", "DKK": "kr", "kr.": "kr", "Fr.": "CHF"}
 SPOKEN = {"dollar": {"$", "C$", "A$", "NZ$", "HK$", "S$", "MX$"}, "buck": {"$", "C$", "A$", "NZ$"}, "euro": {"€"}, "pound": {"£"}, "quid": {"£"}, "yen": {"¥"}, "rupee": {"₹"}, "franc": {"CHF"}, "crown": {"kr", "Kč"}, "kroner": {"kr"}, "zloty": {"zł"}}
 WORD = {"$": "dollars", "€": "euros", "£": "pounds", "¥": "yen", "₹": "rupees", "CHF": "francs"}
