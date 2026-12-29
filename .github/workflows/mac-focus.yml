@@ -1,0 +1,16 @@
+name: mac-focus
+on: {push: {branches: [omp/mac-ci]}}
+concurrency: {group: mac-focus, cancel-in-progress: true}
+permissions: {contents: read}
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 50
+    defaults: {run: {working-directory: mac}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/cache@v4
+        with: {path: mac/.build, key: "macb-${{ github.sha }}", restore-keys: macb-}
+      - run: swift build --build-tests
+      - run: swift test --skip-build --no-parallel --filter '.'
