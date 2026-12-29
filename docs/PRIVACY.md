@@ -24,6 +24,12 @@ With ChatGPT as the brain, read OpenAI where it says Anthropic. If you give hard
 
 A [speech server you chose for the ears](LOCAL.md#4-give-it-a-better-voice-or-other-ears) can also get short names from the window in front and from **Your words**, with the same limits on names as ElevenLabs below. This is automatic on this PC. For another PC or an internet service it is off unless you put its exact address in `names_at` under `[ears]` in `data/setup.toml`. Without https the names travel in the clear too.
 
+### Optional fast screen requests
+
+Off by default. With `fast = true` under `[brain]`, your explicitly configured OpenAI-compatible `[helper]` also gets simple text-only screen requests, their window text and context. No pictures go to that route. Scrolling, zoom and opening the File, Edit, View or Help menu qualify; unclear, hard and consequential requests stay with the usual brain. The helper is asked not to think first. A failed fast request stops instead of silently moving to another service. This choice may use a paid helper: configuring a key alone never enables it.
+
+Ask **"How much did that cost?"** for the last task's model usage. A verified subscription route says **free on your plan**, meaning allowance rather than a separate token bill, not a free subscription. A local server is described as **on your PC**; TerpPilot cannot know whether it forwards requests to a paid upstream service. Unknown prices remain unknown. Voice, background agents and other programs' bills are not included.
+
 ### ElevenLabs as the ears
 
 Off unless you choose it in the settings, under **Ears**, and it needs your own key in the Windows variable `ELEVENLABS_API_KEY`. To set one: open the Start menu, type "environment variables", choose **Edit environment variables for your account**, press **New**, and then **Look again** under **Ears**.

@@ -89,6 +89,7 @@ TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py pla
 TESTS.insert(9, "donation_test.py plain"); STRICT.add("donation")
 TESTS.insert(8, "captions_test.py")
 TESTS.append("cost_test.py")            # how much text a request is: whoever makes it longer hears of it
+TESTS.append("fasttask_test.py"); STRICT.add("fasttask")
 TESTS.append("spoken_test.py")
 TESTS.append("manytabs_test.py"); STRICT.add("manytabs")
 TESTS.append("echo_test.py")

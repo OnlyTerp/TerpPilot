@@ -59,6 +59,15 @@ def window(minutes):
     return {300: "these 5 hours", 1440: "today", 10080: "this week"}.get(minutes) or (f"these {minutes / 1440:.0f} days" if minutes and minutes > 1440 else f"these {minutes / 60:.0f} hours" if minutes else "now")
 
 
+def cost(m):
+    """No guessed tariffs. A local address alone cannot prove a gateway has no upstream bill."""
+    if not parts.redirected(m)[0] and (m["use"] == "chatgpt" or m["use"] == "claude" and m.get("plan_only")):
+        return "Free on your plan; uses your allowance, not including the subscription"
+    if m["use"] == "local" and parts.at_home(m) and not parts.cloud(m):
+        return "Server on your PC; upstream charges, if it forwards requests, are unknown"
+    return "Cost unknown; this service may charge money per use"
+
+
 class Count:
     """Seconds of call, and for each model service: questions, tokens read, how many of those from its cache, tokens written."""
 
@@ -214,10 +223,32 @@ class Book:
                 out.add(who, *n)
         return out
 
+    def task(self):
+        """The last task, excluding this usage question; late reports stay with their task."""
+        import sent
+        with sent.BOOK.lock:
+            request = next((r for r in reversed(sent.BOOK.list)
+                            if (r.over or getattr(r, "costs", None)) and not COST.fullmatch(r.goal.lower().rstrip("?. "))), None)
+            entries = list(getattr(request, "costs", ()))
+        with self.lock:
+            tokens = [sum(t[i] for e in entries for t in e["tokens"]) for i in range(3)]
+            labels = list(dict.fromkeys(e["cost"] for e in entries))
+            complete = bool(entries) and all(e["tokens"] for e in entries)
+            say = ("Last task's model cost: " + "; ".join(labels) + "." if entries else
+                   "No model calls recorded for that task; other charges are not included." if request else "No task model usage recorded yet.")
+            if entries:
+                say += f" {len(entries)} model question{'s' if len(entries) != 1 else ''}; {tokens[0]} input tokens, {tokens[1]} cached, {tokens[2]} output tokens."
+            if entries and not complete:
+                say += " Some token counts were not reported."
+            return dict(say=say, questions=len(entries), read=tokens[0], cached=tokens[1], wrote=tokens[2],
+                        amount=None, currency=None, complete=complete,
+                        models=list(dict.fromkeys(e["model"] for e in entries)))
+
     def look(self):
+        task = self.task()
         with self.lock:
             self.tick()
-            return dict(live=self.since is not None, call=self.now.told(), today=self.today().told(), week=self.week().told(), plans=self.current())
+            return dict(live=self.since is not None, call=self.now.told(), today=self.today().told(), week=self.week().told(), plans=self.current(), task=task)
 
     def aloud(self):
         with self.lock:
@@ -271,6 +302,15 @@ def watch(brain, m):
         with lock:
             brain.rest()                        # what still comes belongs to the question before
             now[0] = book.turn(by)
+            now[0].update(cost=cost(m), model=m["model"], wall=time.time())
+            if not text.startswith("Warm up"):
+                import sent
+                with sent.BOOK.lock:
+                    request = sent.BOOK.list[-1] if sent.BOOK.list else None
+                    if request is not None and not request.over:
+                        if not hasattr(request, "costs"):
+                            request.costs = []
+                        request.costs.append(now[0])
             try:
                 return ask(text, on_text, picture)
             finally:
@@ -286,6 +326,7 @@ USED = re.compile(rf"how (?:much|many (?:tokens|questions|minutes))(?: of my (?:
                   rf"how much (?:of )?my (?:\w+ )?(?:plan|limit|allowance|usage) (?:is|do i have|have i got) (?:left|used|gone){LATELY}|(?:what is|what's|how is) my (?:usage|token use|token usage){LATELY}|"
                   r"how long (?:is this call|has this call (?:been(?: going(?: on)?| open)?|gone on)|have we been (?:talking|on (?:this|the) call))(?: (?:so far|now|already))?")
 SHOW = re.compile(r"(?:open|show|show me|bring up) (?:the |my )?usage(?: page)?")
+COST = re.compile(r"how much did (?:that|this|the last task) cost|what did (?:that|this|the last task) cost|show (?:task|last task) cost")
 OWN = re.compile(r"(?:open|show|show me|bring up|go to|take me to) (?:your|terppilot's|terp pilot's|the terppilot|the terp pilot|terppilot|terp pilot) (?:own )?(?:settings|preferences|options)(?: page)?")
 SENT = re.compile(r"(?:show me |tell me )?(?:exactly )?(?:what|everything)(?: that)? (?:did you send|have you sent|you(?:'ve| have)? sent|was sent|went) (?:to (?:the (?:cloud|model|internet)|openai|anthropic)|out of (?:this|my|the) (?:pc|computer))"
                   r"(?: (?:in|on|during) this call| so far)?")
@@ -303,6 +344,8 @@ class Meter:
 
     def quick(self, text, window):
         import reflex
+        if COST.fullmatch(text):
+            return dict(do="meter", act="cost")
         if USED.fullmatch(text):
             return dict(do="meter", act="used")
         if SHOW.fullmatch(text):
@@ -321,6 +364,8 @@ class Meter:
         return None
 
     def serve(self, step, window=None):
+        if step["act"] == "cost":
+            return book.task()["say"]
         if step["act"] == "used":
             return book.aloud()
         if step["act"] == "show":

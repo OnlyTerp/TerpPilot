@@ -614,7 +614,7 @@ def refit(s, new, halt, redo=()):
     """Builds what this setup needs and the old one does not have. Gives the function that puts it in force; until that is called, nothing has changed.
     redo: add-ons that are built anew because the user has just set something in them."""
     old, h, made = parts.now(), s.host, []
-    plans = any(new[r] != old[r] for r in ("brain", "thinker"))
+    plans = any(new[r] != old[r] for r in ("brain", "thinker")) or bool(new["brain"].get("fast") and new.get("helper") != old.get("helper"))
     speaks = new["voice"] != old["voice"]
     hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != (old["voice"]["use"] == "local")          # not s.alone: a call may just run on this PC's own voice for once, see spare_voice.py
     want = wanted(new)
