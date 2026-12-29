@@ -43,7 +43,7 @@ TESTS.append("native_focus_test.py")
 TESTS.insert(23, "badpc_test.py")            # whole requests on a PC that is slow, moves its controls and loses a press
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice
 STRICT |= {"runs", "runsafe"}
-TESTS.append("rehearsal_test.py")
+TESTS += ["rehearsal_test.py", "plan_preview_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS.insert(9, "mailweb_test.py words")
 TESTS.append("timers_test.py")

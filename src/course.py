@@ -202,6 +202,25 @@ def preview(steps):
     return f"I'll {first[:1].lower() + first[1:]}, then work through {len(steps)} steps to {last[:1].lower() + last[1:]} — say 'let me do it' to stop me."
 
 
+def plan_for(goal, window=None):
+    """A plan only when his request already describes several actions or a large edit."""
+    import split
+    if steps := split.steps(goal):
+        return preview(steps)
+    said = " ".join(words.clean(goal))
+    edit = re.match(r"^(?:please )?(?:fill(?: in| out)?|update|complete|enter|add|process|review|check|delete|remove)\b", said)
+    if not edit:
+        return ""
+    counted = re.search(r"\b(?:all )?(\d{1,5}) (?:rows|fields|items|entries|records|files|pages)\b", said)
+    large = bool(counted and int(counted[1]) >= 6)
+    if not large and window is not None and re.search(r"\b(?:form|all fields|every field)\b", said):
+        large = sum(r.get("role") in ("Edit", "ComboBox", "Spinner") and r.get("enabled", True) and not r.get("is_password")
+                    for r in window.rows.values()) >= 6
+    if not large:
+        return ""
+    return "I'll work through " + short(goal, 105).replace(".", "").replace("!", "").replace("?", "") + " and check each change — say 'let me do it' to stop me."
+
+
 def title(s):
     name = short(s["name"], 60)
     return name[:1].upper() + name[1:] if name else "That routine"
