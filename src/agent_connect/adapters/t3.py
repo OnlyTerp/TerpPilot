@@ -3,7 +3,8 @@
 Surface (surveyed + live-verified 2026-12-25, T3 Code 0.1.18-nightly.20261222):
 - <home>/userdata/server-runtime.json says where its server listens ({origin, pid, port, serverVersion}).
   home = %T3CODE_HOME% or ~/.t3
-- <home>/bin/t3.cmd is the app's own command, which the app writes and renews by itself.
+- <home>/bin/t3.cmd is the app's own command, which the app writes and renews by itself. t3.codes/install.ps1 unpacks the
+  command line version into <home>/runtime/versions/<version> instead, and puts a t3.cmd that runs it in ~/.local/bin.
 - read: GET /api/orchestration/shell (every thread of every project, 12-30 ms) and .../threads/<id>/transcript.
   The command hands out a session for that which can only read and ends after an hour
   (`t3 auth session issue --scope orchestration:read`, 0.3 s). It is kept in memory, never on the disk, goes only to
@@ -29,7 +30,7 @@ from typing import Callable, List, Optional
 from urllib.parse import quote
 
 from .. import link_files, t3_tools
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, NotOpen, ThreadList, frame_text, parse_frame,
+from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, Needs, NotOpen, ThreadList, frame_text, parse_frame,
                     receipt_for, rest_state, strip_frame, when)
 
 _NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -41,8 +42,11 @@ _LIVE = {"preparing", "queued", "starting", "running", "waiting"}
 _ID = re.compile(r"[\w:.-]{1,200}")
 _MODEL = re.compile(r"[\w:./+\[\]-]{1,200}")       # "openai/gpt-oss-120b", "opus[1m]"
 _TITLE = re.compile(r"\w[\w '-]{0,79}")
+_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[\w.]+)?")
+_SHIM = re.compile(r'@echo off\r?\n"([^"\r\n]+)" %\*\s*')      # exactly as t3.codes/install.ps1 writes it
 _HERMES = {"hermes", "hermesagent", "hermes-agent", "hermes_agent"}
 _UNCERTAIN = "t3: I could not verify what T3 Code received. Check the thread before sending again"
+_ABSENT = "I can't find T3 Code on this PC. Install it from t3.codes, then ask again."
 
 
 class _NoGenerateTitle(ConnectError):
@@ -84,10 +88,30 @@ class T3Adapter(Adapter):
     def _command(self) -> str:
         desktop = os.path.join(self._home, "bin", "t3.cmd" if os.name == "nt" else "t3")
         if os.name == "nt" and not os.path.isfile(desktop):
-            standalone = os.path.join(self._home, "bin", "t3.exe")
-            if os.path.isfile(standalone):
-                return standalone
+            return self._cli() or desktop
         return desktop
+
+    def _cli(self) -> str:
+        """The command line version, only from its fixed places in the T3 home. A t3 elsewhere on PATH is never run."""
+        own = os.path.join(self._home, "bin", "t3.exe")
+        if os.path.isfile(own):
+            return own
+        versions = os.path.join(self._home, "runtime", "versions")
+        found = {}
+        try:
+            for name in os.listdir(versions):
+                exe, mark = (os.path.join(versions, name, part) for part in ("t3.exe", ".install-complete"))
+                # The installer writes the mark last. One it is still unpacking, or a link, does not count.
+                if (_VERSION.fullmatch(name) and os.path.isfile(exe) and not os.path.islink(exe) and os.path.isfile(mark)
+                        and os.path.normcase(os.path.realpath(exe)) == os.path.normcase(os.path.realpath(versions) + os.sep + name + os.sep + "t3.exe")):
+                    found[os.path.normcase(exe)] = os.path.getmtime(mark), exe
+            with open(os.path.join(os.path.expanduser("~"), ".local", "bin", "t3.cmd"), encoding="utf-8") as fh:
+                shim = _SHIM.fullmatch(fh.read(2000))
+            if shim and (chosen := found.get(os.path.normcase(os.path.normpath(shim[1])))):
+                return chosen[1]                    # the one he gets when he types t3
+        except (OSError, ValueError):
+            pass
+        return max(found.values())[1] if found else ""
 
     def _check_access(self) -> None:
         if self._denied:
@@ -144,6 +168,8 @@ class T3Adapter(Adapter):
             self._check_access()
 
         check()
+        if not self.available():                # what it left behind can still name a server
+            raise Needs(_ABSENT)
         ready = self._ready()
         check()
         if ready:
@@ -185,7 +211,7 @@ class T3Adapter(Adapter):
         import win32job
 
         exe = self._command()
-        if (self._closed or not os.path.isabs(self._home) or exe != os.path.join(self._home, "bin", "t3.exe")
+        if (self._closed or not os.path.isabs(self._home) or exe != self._cli()
                 or not os.path.isfile(exe) or os.path.islink(exe)):
             raise NotOpen("T3 Code is unavailable.")
 
@@ -805,7 +831,7 @@ class T3Adapter(Adapter):
 
     def first_setup(self):
         return (os.name == "nt" and os.path.isabs(self._home)
-                and self._command() == os.path.join(self._home, "bin", "t3.exe")
+                and self._command() == self._cli()
                 and self._shell().get("projects") == [])
 
     def add_first(self, path, blocked):
@@ -815,7 +841,7 @@ class T3Adapter(Adapter):
         from ..link_files import _parents, files
         if blocked() or self.first_folder("add project folder " + str(path)) != path:
             raise ConnectError("Unverified project path.")
-        exe = os.path.join(self._home, "bin", "t3.exe")
+        exe = self._cli()
 
         def identity():
             info = os.stat(exe, follow_symlinks=False)
@@ -823,7 +849,7 @@ class T3Adapter(Adapter):
                 raise ConnectError("T3 Code changed.")
             return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
-        if self._command() != exe or not os.path.isabs(self._home):
+        if not exe or self._command() != exe or not os.path.isabs(self._home):
             raise ConnectError("Standalone T3 Code required.")
         with _FIRST_PROJECT, ExitStack() as stack:
             try:

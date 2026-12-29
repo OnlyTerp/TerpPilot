@@ -80,15 +80,17 @@ def prepare(agents, step, cancelled):
             if app != "t3":
                 prepare(cancelled)
                 return
-            from agent_connect.core import ConnectError, NotOpen
+            from agent_connect.core import ConnectError, Needs, NotOpen
             try:
                 prepare(cancelled)
             except (ConnectError, OSError) as error:
                 if cancelled():
                     return dict(status="stopped", say="")
                 # This hook checks readiness only. A later dispatch failure can be uncertain.
+                if isinstance(error, Needs):
+                    raise
                 if isinstance(error, NotOpen):
-                    reason = "T3 Code isn't ready. Start the app or its local server and ask again."
+                    reason = "T3 Code is installed but isn't running, and I couldn't start it. Open T3 Code, then ask again."
                 else:
                     reason = "I couldn't verify the T3 Code connection."
                 if act != "status":
