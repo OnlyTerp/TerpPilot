@@ -2047,7 +2047,7 @@ class Session:
             return                              # the voice service's words were faster this time, and it is done
         if self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying)):
             return                              # the voice itself, picked up by the microphone
-        if not (earlier and began - until < .8) and (self.in_line(text, began) or self.beside(text)):
+        if not (earlier and began - until < .8) and (self.side_question(text) or self.in_line(text, began) or self.beside(text)):
             with self.lane:                     # the words of the job that runs may still be on their way from the voice service, so these come behind them
                 self.handed, self.kept, self.owed, self.piece = (self.handed if self.claim else []) + words.clean(text), "", 0.0, ("", 0.0)
                 return self.spend(text, ended)
@@ -2414,6 +2414,8 @@ class Session:
             self.piece = ("", 0.0)
             self.voice.hush()
             return self.no_head()
+        if not self.piece[0] and not self.far() and self.side_question(text):
+            return True
         if not (self.piece[0] and began - self.piece[1] < .8) and self.in_line(text, began):
             self.piece = ("", 0.0)
             return self.no_head()
@@ -2678,11 +2680,33 @@ class Session:
         except RuntimeError as e:
             self.log("note", text=str(e))
 
+    def side_question(self, text, *, preview=False):
+        """Only local, read-only answers. No planner, action dispatcher or approval is entered."""
+        if not (self.active or self.pending or not self.jobs.empty()) or self.mode in ("hold", "dictate", "count"):
+            return False
+        line = " ".join(words.clean(text))
+        if tongue.QUOTATION.search(text):
+            return False
+        if re.fullmatch(r"(?:how far (?:are you|along are you)|how(?:'s| is) it going|what(?:'s| is) the progress|are you done(?: yet)?)", line):
+            answer = ("I am waiting for your confirmation; the job has not continued." if self.pending else
+                      f"Still working on {self.active}. I don't have a completion estimate." if self.active else
+                      "Your request is waiting to start.")
+        else:
+            import sums
+            answer = sums.answer(text, bare=False)
+        if not answer:
+            return False
+        if preview:
+            return True
+        self.push(t="note", text=answer)
+        self.speak(answer)
+        return True
+
     def beside(self, text):
         """A job runs on the PC, and this is for the teammate that an add-on has in a game: "come back". It is done at once and the job goes on.
         Or that teammate itself is asking "like this?", and he says how else: "one higher". Then its question is over, as a no.
         Only what the add-on is certain about, and only when it needs no window. An answer to an open question stays one, and so does the rest of a sentence."""
-        if self.silent_now(text):
+        if self.silent_now(text) or self.side_question(text):
             return True
         on, asks, works = self.going, self.pending, self.active or not self.jobs.empty()
         asks = asks if asks and not asks.get("job") and str(asks.get("who")).startswith("The add-on ") else None
@@ -3015,7 +3039,7 @@ class Session:
         if (getattr(self.terppilot, "live_task", None) and not self.pending
                 and SOUNDS.search(" ".join(words.clean(tongue.en(text)))) and self.beside(text)):
             return
-        if self.steer(text, now, confirmed=True):
+        if self.side_question(text) or self.steer(text, now, confirmed=True):
             return
         if self.adds(text, since if now - until < within() + 1 else now - within(), self.ear - .3 if self.ear else now):       # about when he said it
             return
@@ -3304,6 +3328,14 @@ class Session:
             return
         if words.is_stop(text):
             self.voice_app = None
+        if preview and self.side_question(text, preview=True):
+            return
+        if (not preview and not stale() and not self.alone
+                and self.turn[self.taken:] == words.clean(text) and self.side_question(text)):
+            with self.lane:
+                if not stale():
+                    self.handed, self.taken = words.clean(text), len(self.turn)
+            return
         if self.rung(text, began) or self.in_line(text, began):
             return
         if self.ends(text):

@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 - Try this: ask to shut down or pay, then say yes. It waits for a click or key; restarting, signing out and security changes do too.
+- Try this while a job runs: "What time is it?" or "How far are you?" The answer leaves the job and any waiting confirmation alone.
 
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.

@@ -29,6 +29,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
+TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS.append("scrub_test.py")
