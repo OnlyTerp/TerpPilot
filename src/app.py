@@ -2603,9 +2603,11 @@ class Session:
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
-        if not self.piece[0] and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+        if (not self.piece[0] or recall.of(self).began[0] and addressed.salutation(self.piece[0])) and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+            self.piece = ("", 0.0)
             self.voice.hush()                   # "No, wait": about what he has just asked of an app, see recall.py
             return self.no_head()
+        text = recall.of(self).opening() or text
         if self.rung(text, began, not self.far()):
             self.piece = ("", 0.0)
             self.voice.hush()
