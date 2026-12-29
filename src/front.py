@@ -20,6 +20,7 @@ PAUSE, UNWATCHED = .7, 3.0      # seconds without anything from him before it be
 AWAY = 300.0                    # with "never" on: after so long without him he is not here
 never = False                   # his setting: never take the front while I am here
 also = 0                        # tests: keys that a script types with this mark count as his
+TYPING = "the user is typing or using the mouse"
 MARK = 0x54504B31               # on what the helper hands on, so that it knows it again
 PROBE = 0xE8                    # a key that no keyboard has
 REMOTE = {"TscShellContainerClass", "TscShellAxHostClass", "TSSHELLWND", "CtxICADisp", "Transparent Windows Client", "VMUIFrame", "VMPlayerFrame", "QWidgetNxPlayer", "WindowsForms10.Window.8.app.0.VMConnect"}
@@ -188,6 +189,9 @@ class Helper:
         for vk, (scan, far) in self.theirs.items():          # a ctrl that the mate holds would make a shortcut of his letter
             unicode = vk == 0xE7
             self.u.SendInput(1, c.byref(Input(1, Payload(key=Key(0 if unicode else vk, scan, 2 | far | 4 * unicode, 0, MARK)))), c.sizeof(Input))
+        for _ in range(2 * bool(self.theirs)):  # until that window has fetched them: what is still under way goes to whatever is in front by then
+            self.u.SendMessageTimeoutW(w.HWND(self.other), 0, 0, 0, 2, 20, None)
+            time.sleep(.001)
         self.theirs.clear()
         end = time.perf_counter() + 1.5         # TerpPilot tries it its own way as well
         while not self.back() and time.perf_counter() < end:
@@ -235,6 +239,8 @@ class Helper:
                     say(self.on(*map(int, more)))
                 elif what == "back":
                     say(f"back {int(bool(self.back()))}")
+                elif what == "bring":
+                    say(f"back {int(self.bring(int(more[0])))}")
                 elif what == "off":
                     broke, lost = self.broke, self.lost
                     if self.hooks:
@@ -329,6 +335,16 @@ def watch():
         return _watch
 
 
+def bring(hwnd):
+    """His window to the front again, after another one came up by itself. Not in the middle of somebody's moment."""
+    import leases
+    try:
+        with leases.HERE.take(leases.ORDINARY, leases.FRONT, wait=0):
+            return watch().ask(f"bring {hwnd}", .3) == ["back", "1"]
+    except leases.Taken:
+        return False                            # the next look tries it again
+
+
 def close():
     """The crew is over."""
     global _watch
@@ -405,10 +421,12 @@ class Turn:
         waiting = time.monotonic()
         try:
             it, end = watch(), time.monotonic() + wait
-            why = "the user is typing or using the mouse"
+            why = TYPING
             while True:
                 if m.ended or m.stopped():
                     raise leases.Taken(leases.ENDED)
+                if time.monotonic() > end:
+                    raise leases.Taken(f"this needs the window in front for a moment, and {why}, so nothing was sent. Try another way, or again later")
                 here.look()
                 idle, his = here.clock() - here.touched, native.u.GetForegroundWindow()
                 if never and idle < AWAY:
@@ -417,21 +435,21 @@ class Turn:
                     why = reserved(his, idle)
                     here.look()                 # asking all that can take a moment, and he may be back
                     if here.clock() - here.touched < PAUSE:
-                        continue
+                        why = TYPING
                     if not why:
+                        here.away = True        # before it is: nothing that is pressed from here on was meant for the window in front
                         began = it.good and it.on(his, target, here.seen[1])
-                        if began is None:
-                            here.touched = here.clock()
-                            continue
+                        here.away = bool(began)
                         if began:
                             self.watch = it
                             break
-                        why = "I could not look out for the user's keys"
-                        if idle >= UNWATCHED:
-                            break
-                        it = it if it.good else watch()
-                if time.monotonic() > end:
-                    raise leases.Taken(f"this needs the window in front for a moment, and {why}, so nothing was sent. Try another way, or again later")
+                        if began is None:
+                            here.touched, why = here.clock(), TYPING
+                        else:
+                            why = "I could not look out for the user's keys"
+                            if idle >= UNWATCHED:
+                                break
+                            it = it if it.good else watch()
                 time.sleep(.03)
             here.away, here.turn, self.began, self.his = True, self, time.perf_counter(), his
         except BaseException:

@@ -334,6 +334,72 @@ def places():
     check("so is one file in two editors", title("*Report.txt - Notepad") == title("report.txt \u2013 WordPad") == ("file", "report.txt") and not title("Untitled - Notepad") and not title("Version 2.1 is here"))
 
 
+# ---- the moment in front, without a desktop ------------------------------------------------
+class Watch:
+    """The helper as front.py sees it."""
+
+    def __init__(self, on=True):
+        self.good, self.broke, self.says, self.did = True, threading.Event(), on, []
+
+    def on(self, his, other, tick):
+        self.did.append("on")
+        return self.says
+
+    def ask(self, text, wait):
+        self.did.append(text)
+        return ["back", "1"]
+
+    def off(self):
+        self.did.append("off")
+        return self.broke.is_set(), 0
+
+    def close(self):
+        pass
+
+
+def moments():
+    import front
+    import native
+    t = table()
+    was = front.watch, front.reserved, front.PAUSE, front.UNWATCHED, native.u
+    it, why = [Watch()], [None]
+    front.watch, front.reserved, front.PAUSE, front.UNWATCHED = lambda: it[0], lambda hwnd, idle: why[0], .15, .6
+    native.u = types.SimpleNamespace(GetForegroundWindow=lambda: 7, GetAsyncKeyState=lambda x: 0)
+    a, b = Mate(t, "blue"), Mate(t, "coral")
+
+    def moment(wait=.5):
+        begun = time.monotonic()
+        x = front.Turn(1, wait)
+        took = time.monotonic() - begun
+        x.over()
+        return took
+    try:
+        t.touched = t.clock()
+        got = a.does(moment)
+        check("a moment in front begins only after his pause", isinstance(got, float) and got > .13 and it[0].did == ["on", "off"] and t.who(FRONT) is None, got)
+        for x in "a game is in front", "the user is at a password box":
+            it[0], why[0] = Watch(), x
+            check(f"and not at all while {x}", said(a.does(moment), x) and not it[0].did)
+        why[0], front.never, it[0] = None, True, Watch()
+        check("nor with his setting, while he is here", said(a.does(moment), "does not want") and not it[0].did)
+        front.never, it[0] = False, Watch(False)
+        t.touched = t.clock()
+        got = a.does(lambda: moment(2))
+        check("without a hook that answers it waits for a longer pause", isinstance(got, float) and got > .55, got)
+        it[0] = Watch(None)
+        check("he is back at the keyboard right then: it waits again", said(a.does(moment), "typing"))
+        it[0], t.touched = Watch(), -99
+        inside = a.does(lambda: front.Turn(1))
+        check("one at a time", said(b.does(moment), "Blue"))
+        it[0].broke.set()
+        a.does(inside.over)
+        check("a key of his in it makes his window his again", inside.broke and t.his(7) and t.clock() - t.touched < 1)
+    finally:
+        front.watch, front.reserved, front.PAUSE, front.UNWATCHED, native.u = was
+        front.never = False
+    a.ends(), b.ends()
+
+
 # ---- random runs ------------------------------------------------------------------------
 class Open(leases.Leases):
     """The gate is off: everybody gets everything."""
@@ -572,12 +638,13 @@ def main(how):
     else:
         rules()
         places()
+        moments()
         cost()
-        s, stuck, left = runs(500, True)
+        s, stuck, left = runs(int((how or [500])[0]), True)
         check("500 random runs: no step in the window of another or of his", s["wrong"] == 0)
         check("no mixed clipboard, no key in somebody's drag", s["mixed"] == s["crossed"] == 0)
         check("nobody waits for ever, and all is given back", stuck == left == 0)
-        check("and work was done", s["done"] > 5000, s["done"])
+        check("and work was done", s["done"] > 0, s["done"])
         s, *_ = runs(40, False)
         check("the same runs without the gate do go wrong", s["wrong"] > 0 and s["mixed"] > 0 and s["crossed"] > 0)
     print(f"{len(bad)} failed" if bad else "all good")

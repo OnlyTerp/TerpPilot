@@ -6,6 +6,7 @@
 Only on a guest with a signed-in desktop: windows open, and it takes the front. Needs Cua Driver.
 The script marks its keys (front.also), because Windows tells programs which keys are made by a program, and those are otherwise nobody's.
 """
+import contextlib
 import ctypes as c
 import json
 import os
@@ -125,7 +126,13 @@ def mate(n, name, hwnd, pid, box, over, book):
         try:
             while not over.is_set():
                 text, begun = "".join(r.choice("0123456789") for _ in range(r.choice((1, 6, 40)))), time.perf_counter()
-                with leases.HERE.step(hwnd):
+                try:
+                    step = leases.HERE.step(hwnd)
+                    step.__enter__()
+                except leases.Taken as e:           # then a mate looks again and goes on, as TerpPilot.act does
+                    book.append((name, text, False, str(e), 0))
+                    continue
+                with contextlib.closing(types.SimpleNamespace(close=lambda: step.__exit__(None, None, None))):
                     got = deaf.front(me, win, "press_key", dict(win.at, key=text)) if len(text) == 1 else deaf.front(me, win, "type_text", dict(win.at, text=text))
                 book.append((name, text, bool(got["ok"]), got["text"][:160], round(time.perf_counter() - begun, 2)))
         finally:

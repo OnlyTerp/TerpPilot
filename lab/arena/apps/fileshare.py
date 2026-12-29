@@ -209,7 +209,8 @@ function logScroll(ev) {
   el._t = now; el._v = v;
   send({ kind: "scroll", target: name, value: v, trusted: true, front: document.hasFocus() });
   if (el.dataset.lazy && !D.loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 50) {
-    if (D.view && D.view.more && typeof LOAD_MORE === "function") {
+    const canMore = D.view && (D.view.more || (D.view.results && D.view.results.more));
+    if (canMore && typeof LOAD_MORE === "function") {
       D.loadingMore = true;
       Promise.resolve(LOAD_MORE()).finally(function () { D.loadingMore = false; });
     }
@@ -711,7 +712,7 @@ function renderSection(k, sfx) {
   if (k === "upload") {
     return h("section", { id: "upload" + sfx },
       h("h2", {}, "Upload a file"),
-      v.user ? null : h("p", { class: "mut" }, "Sign in to upload files."),
+      v.user ? null : h("p", { class: "mut" }, "Sign in first to upload files."),
       h("div", { class: "row" },
         h("div", { class: "field" }, h("label", { for: "fname" + sfx }, "File name"), h("input", { id: "fname" + sfx, type: "text", "aria-label": "File name", "data-field": "name", placeholder: "notes.txt", value: D.form.name || "" }))),
       h("div", { class: "field" }, h("label", { for: "fcontent" + sfx }, "File contents"), h("textarea", { id: "fcontent" + sfx, "aria-label": "File contents", "data-field": "content", placeholder: "Type the text of the file here", value: D.form.content || "" })),
@@ -857,15 +858,26 @@ def main():
     troubles = parse_troubles(args.trouble)
     if args.state is not None:
         cand = []
-        if args.state:
-            cand += [args.state, args.state + ".state.json"]
+        st = args.state
+        if st:
+            cand += [st, st + ".state.json"]
+            if st == args.log:
+                cand.append(st + ".state.json")
         if args.log:
             cand.append(args.log + ".state.json")
-        p = next((c for c in cand if c and os.path.exists(c)), "")
-        if p:
-            with open(p, encoding="utf-8") as f:
-                text = compact(json.load(f))
-        else:
+        text = None
+        for c in cand:
+            if not c or not os.path.exists(c):
+                continue
+            try:
+                with open(c, encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict) and "sessions" in loaded:
+                    text = compact(loaded)
+                    break
+            except Exception:
+                continue
+        if text is None:
             text = compact(make_state(args.seed))
         sys.stdout.write(text + "\n")
         return 0

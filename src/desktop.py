@@ -345,6 +345,8 @@ class Desktop:
             raise Stop(str(e)) from e
         if native.u.IsIconic(native.w.HWND(hwnd)):
             native.u.ShowWindowAsync(native.w.HWND(hwnd), 4)         # it draws nothing while it is small. He keeps the keyboard
+        here.look()
+        here.give_back()                        # it may have come up in front of him
         self.front, self.behind = hwnd, None
         return self.at(x)
 
