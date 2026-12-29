@@ -47,6 +47,7 @@ FILES += [("rows.log", "which rows went into a form lately, as fingerprints", Tr
 FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 FILES.append(("hermes_chats.json", "local references to Hermes chats", True))
+FILES.append(("voice-ready.json", "whether the start phrase can be heard right now", False))
 FILES.append(("agent_links", "which agent connections I added, for disconnecting them", False))
 
 # ---- secrets --------------------------------------------------------------

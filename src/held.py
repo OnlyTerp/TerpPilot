@@ -27,11 +27,12 @@ class Held:
     """window: the whole window, hwnd: the part of it that gets the messages. send: how the press is put to it; unless: is that set by the time it is about to go, it does not. again: what is sent over and over meanwhile.
     same: is it still the page it was, asked twice a second. gone: a quicker question for the same, asked each time before it is sent again. over: told why, when it ends by itself before anybody said so."""
 
-    def __init__(self, window, hwnd, what, send, down, up, again=(), seconds=None, same=lambda: True, over=lambda why: None, gone=lambda: False):
+    def __init__(self, window, hwnd, what, send, down, up, again=(), seconds=None, same=lambda: True, over=lambda why: None, gone=lambda: False, gate=lambda **_: True):
         global now
         let_go()
         self.window, self.hwnd, self.what, self.send, self.down, self.up, self.again = window, hwnd, what, send, down, up, again
         self.open, self.seconds, self.same, self.over, self.gone = seconds is None, min(seconds or LONGEST, LONGEST), same, over, gone
+        self.gate, self.down_now, self.paused_at = gate, False, 0.0
         self.why, self.end, self.pressed, self.wrong, self.cut = "", threading.Event(), threading.Event(), None, False      # cut: somebody let go before the time was up
         self.helper = subprocess.Popen([sys.executable, "-I", "-S", "-c", HELPER] + [",".join(map(str, (hwnd, *m))) for m in up], stdin=subprocess.PIPE,
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
@@ -40,8 +41,17 @@ class Held:
         self.thread.start()
         self.pressed.wait(2)
 
+    def suspend(self):
+        if self.down_now:
+            self.send(self.up)                  # releasing a key is cleanup, never blocked by a hold
+            self.down_now = False
+            self.paused_at = time.monotonic()
+
     def run(self):
         try:
+            if not self.gate(cancelled=self.end.is_set):
+                return
+            self.down_now = True
             self.send(self.down)
             self.pressed.set()
             self.keep()
@@ -49,7 +59,7 @@ class Held:
             self.wrong = e
         finally:
             try:
-                self.send(self.up)              # the same way as the press: Firefox has to find the button up when it hears of it
+                self.suspend()                  # also when Stop arrived while the key was paused
             except Exception:
                 for m in self.up:
                     u.PostMessageW(self.hwnd, *m)
@@ -68,7 +78,12 @@ class Held:
         begun = last = looked = time.monotonic()
         due = begun + FIRST
         while not self.end.wait(min(.015, max(.001, begun + self.seconds - time.monotonic()))):
+            if not self.gate(cancelled=self.end.is_set, on_hold=self.suspend):
+                return
             t = time.monotonic()
+            if self.paused_at:
+                begun += t - self.paused_at
+                last, looked, due, self.paused_at = t, t, t, 0.0
             if t - begun >= self.seconds:
                 self.why = "ten minutes are over" if self.open else ""
                 return
@@ -80,6 +95,11 @@ class Held:
                 if not u.IsWindow(self.window) or u.IsIconic(self.window) or not self.same():
                     self.why = "that is no longer showing"
                     return
+            if not self.down_now:
+                if self.gone() or not self.same() or self.end.is_set():
+                    return
+                self.down_now = True
+                self.send(self.down)
             if self.again and t >= due and not u.IsHungAppWindow(self.window):      # else hundreds of them would pile up there
                 due = t + NEXT
                 if why := self.gone():
@@ -87,6 +107,10 @@ class Held:
                     return
                 if self.end.is_set():           # to look for the cursor can take a moment, and he may have said stop
                     return
+                if not self.gate(cancelled=self.end.is_set, on_hold=self.suspend):
+                    return
+                if not self.down_now:
+                    continue                    # recheck target and restore down on the next turn
                 self.send(self.again, unless=self.end)
             last = t
 

@@ -38,7 +38,7 @@ def game_handoff(text, heard=None):
     live.pending, live.active, live.going = None, "Win this game of chess", None
     live.raw = heard or text
     live.since, live.taken, live.turn, live.handed = [], 0, words.clean(live.raw), []
-    live.terppilot = Fake(live_task=None)
+    live.terppilot, live.mode = Fake(live_task=None), ""
     live.sort_out(dict(text=text, talk=[]))
     return events
 

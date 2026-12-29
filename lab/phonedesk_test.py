@@ -55,7 +55,7 @@ class Quiet(app.Session):
         self.ear, self.data, self.answered, self.alone, self.jobs, self.epoch, self.ear = None, OUT, 0.0, False, outside.Jobs(), 0, 0.0
         self.host = Fake(addons={}, shown=0.0, engaged=False, stop=lambda *a, **k: None, clicked=lambda d: None, noted=lambda *a: None, busy=lambda: False)
         self.dictation, self.lane, self.recent, self.active, self.trying, self.head, self.going = Fake(on=False, drop=lambda: None), threading.RLock(), [], None, "", None, None
-        self.wrote, self.hush, self.last, self.goals, self.moved, self.speaking, self.asked, self.latest = 0.0, False, None, 0, 0.0, False, (0.0, 0.0), None
+        self.turn, self.taken = [], 0; self.wrote, self.hush, self.last, self.goals, self.moved, self.speaking, self.asked, self.latest = 0.0, False, None, 0, 0.0, False, (0.0, 0.0), None
         self.terppilot, self.desktop, self.ears, self.voice = Hands(self), Fake(current=lambda: None), Fake(model=None, talking=False), Fake(know=lambda t: None, hush=lambda: None)
         self.traced = collections.deque(maxlen=8)       # what the loudspeaker played last: nothing, so a yes that is heard is somebody in the room
         self.memory, self.door = Fake(told=lambda s: ""), threading.Lock(); self.outside = Fake(now=None, about=lambda job: "")

@@ -131,7 +131,7 @@ def everything():
     s.chess_report, s.chess_saved = "A private score.", time.time()
     r = tell(s, "delete everything you have on me"); check("asked, he says no: all of it stays", len(asked) == 1 and "Miso" in files() and len(a.kept) == 1 and len(s.timers.list) == 1, (r, asked)); yes[0] = True; s.timers.swap(None, dict(at=time.time(), what="rice", left=900.0))
     check("refusing the deletion keeps the pending score", s.chess_report == "A private score.")
-    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is, a paused timer too", len(asked) == 1 and "2 timers" in asked[0][1] and "not finished" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
+    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is, a paused timer too", len(asked) == 1 and "2 timers" in asked[0][1] and "agent messages and replies" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
     check("confirmed deletion clears the pending score", not s.chess_report)
     check("Windows has none of it left", until(lambda: not BELLS["plan"] and not BELLS["timer"], 2), (now, BELLS)); check("nothing waits, rings or is planned", not (a.kept or a.open or a.answers or s.timers.list or habits.state["schedules"] or habits.state["routines"] or s.notes.all()), (a.kept, a.open))
     time.sleep(1.5); left = sorted(p.name for p in DATA.iterdir()); check("only his own words and the log of nothing are left", set(left) <= {"words.txt", "calls", "menus", "memory", "hints.json", "learned", "agents"} and (DATA / "words.txt").read_text("utf-8") == "Terpstra\n", left)

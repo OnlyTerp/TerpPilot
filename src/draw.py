@@ -541,7 +541,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                     for g in groups:
                         g.update(dx=round(x - x0, 1), dy=round(y - y0, 1))
                 for g in groups:
-                    g.update(bare=True, raw=s, glue=glued.get("it") or self.stick(window, g, s, there), show="off" not in glued)
+                    g.update(bare=True, raw=s, glue=glued.get("it") or self.stick(window, g, s, there) or self.along(window, g, s, there), show="off" not in glued)
                     out += self.put([g], there, wait=wait and n == len(marks))
         self.follow()
         return out, missing
@@ -1037,6 +1037,14 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         inside = [r for r in rows if r["at"][0] <= x <= r["at"][2] and r["at"][1] <= y <= r["at"][3]]
         row = min(inside, key=size, default=None)
         return self.held(hwnd, row, window.doc) if row else None
+
+    @staticmethod
+    def along(window, g, raw, at):
+        """Nothing stands at that spot of the window, or an arrow leads across it. Then it goes where the window goes, and away with it."""
+        if window is None or (scene.clean(raw) or {}).get("in") != "window":
+            return None
+        (x0, y0, x1, y1), x, y = g["box"], at["x"], at["y"]
+        return Glue(window.at["window_id"], [(x0 + x, y0 + y, x1 + x, y1 + y)])
 
     # ---- staying on it --------------------------------------------------------
     def follow(self):

@@ -385,6 +385,12 @@ def brief(text, most=240, enough=90):
     return text[:end] + ("" if end == len(text) or text[end - 1] in ".!?" else "...")
 
 
+def behind(whole, start):
+    """Where the rest begins when he has heard the start. A heading before it was left out, and is not worth hearing it all again."""
+    at = whole.find(start, 0, len(start) + 300)
+    return at + len(start) if at >= 0 else 0
+
+
 def reply_start(text):
     """One sentence of the reply, not its Markdown section labels or code."""
     prose = re.sub(r"```.*?(?:```|\Z)", " ", str(text), flags=re.S)
@@ -1554,10 +1560,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         # recent destination vanished, went private or changed profiles.
         if reach and not want and not pull and not several and (len(apps) == 1 and apps[0] in ("hermes", "omp", "claude", "codex") or hosted or apps == ["t3"] and agentlog.T3.fullmatch(text)):
             last = self.last.get(apps[0])
-            if last and time.time() - last[1] < 1800 and (not hosted or last[0].get("by") == "hermes"):
+            if last and (rows or not shut) and time.time() - last[1] < 1800 and (not hosted or last[0].get("by") == "hermes"):
                 old = last[0]
                 current = [r for r in rows if r["id"] == old["id"]]
-                fields = ("app", "title", "by", "_project", "place", "extra", "_file", "_connection")
+                fields = ("app", "by", "_project", "place", "extra", "_file", "_connection")          # not its title: the apps give a new chat its name after the first message
                 if (len(current) != 1 or any(old.get(k) != current[0].get(k) for k in fields)
                         or not (self.same_t3_destination(old, current[0]) if old["app"] == "t3"
                                 else old.get("_binding") == current[0].get("_binding"))):
@@ -4483,7 +4489,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 answer = new[0]
                 start = reply_start(answer["text"])
                 whole = spoken(answer["text"])
-                pos = len(start) if whole.startswith(start) else 0
+                pos = behind(whole, start)
                 if told:  # A preview must not advance the explicit-read cursor.
                     answer["pos"] = pos
                 report = f"{speaker(answer['conv'])} answered: {start}" + (" There is more." if pos < len(whole) else "")
@@ -5735,7 +5741,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         reading = self.card == (conv["app"], conv["id"])
         whole = spoken(text)
         prefix = start.removesuffix("...")
-        a["pos"] = len(whole) if reading else len(prefix) if whole.startswith(prefix) else 0
+        a["pos"] = len(whole) if reading else behind(whole, prefix)
         a["heard"] = reading
         left = len(whole) - a["pos"] > 40
         if (reading or left) and "digest" not in conv:      # no history digest in the voice model's context

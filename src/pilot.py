@@ -23,6 +23,7 @@ import re
 import threading
 import time
 import urllib.parse
+import weakref
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import activity
@@ -1808,7 +1809,7 @@ class TerpPilot:
         self.reminder_question = False      # keep a reply about the time screen-free, too
         self.mend = lambda e: None          # the brain broke off with this: gives one that can go on, or nothing
         self.renew = None                  # between turns, when the conversation fills up
-        self.roll = Roll()                  # the page that scrolls by itself, if one does
+        self.roll = Roll(gate=self.background)  # each scroll owns its stop generation
         self.steps, self.even = [], 0       # what this job has done so far; up to which entry of the undo list its steps were finished
         self.stuck = None                   # the step that did not go, its name and why, until another one goes
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
@@ -1821,6 +1822,7 @@ class TerpPilot:
         self.gone = lambda: False           # was it stopped before it began? app.py knows
         self.checked, self.serving = 0.0, None      # when it last got on; the add-on that is at work for it right now
         self._hold_lock, self._holds = threading.RLock(), {}
+        self._hold_generation, self._backgrounds = 0, weakref.WeakSet()
         self.clear = threading.Event()      # notification only; ownership lives in _holds
         self.clear.set()
 
@@ -1835,6 +1837,7 @@ class TerpPilot:
         if value:
             if hasattr(self, "_hold_lock"):
                 with self._hold_lock:
+                    self._hold_generation += 1
                     for entry in self._holds.values():
                         entry[2].cancel()
                     self._holds.clear()
@@ -1848,7 +1851,7 @@ class TerpPilot:
             raise ValueError("a hold needs a finite positive timeout")
         expired = None
         with self._hold_lock:
-            if self.halted:
+            if self.halted and not any(gate.generation == self._hold_generation for gate in self._backgrounds):
                 return False
             old = self._holds.get(owner)
             if old and time.monotonic() >= old[0]:
@@ -1889,9 +1892,23 @@ class TerpPilot:
         self._expire_hold(owner, entry)
         return False
 
-    def check(self):
+    def background(self):
+        """A new background owner survives an old job's end, but not the next Stop."""
+        with self._hold_lock:
+            generation = self._hold_generation
+            def gate(*, cancelled=lambda: False, on_hold=None):
+                try:
+                    self._wait_holds(lambda: door.left() or generation != self._hold_generation or cancelled(), on_hold)
+                    return True
+                except Halt:
+                    return False
+            gate.generation = generation
+            self._backgrounds.add(gate)
+            return gate
+
+    def _wait_holds(self, cancelled, on_hold=None):
         while True:
-            if self.halted or self.gone():
+            if cancelled():
                 raise Halt()
             with self._hold_lock:
                 expired = next(((owner, entry) for owner, entry in self._holds.items()
@@ -1902,9 +1919,15 @@ class TerpPilot:
                 raise Halt()
             if not waiting:
                 break
+            if on_hold:
+                on_hold()
+                on_hold = None
             self.clear.wait(.02)
-        if self.halted or self.gone():
+        if cancelled():
             raise Halt()
+
+    def check(self, *, cancelled=lambda: False, on_hold=None):
+        self._wait_holds(lambda: self.halted or self.gone() or cancelled(), on_hold)
         self.checked = time.monotonic()
         if hasattr(self.window, "tap"):
             self.window.quit = lambda: self.halted      # a page that waits for something hears it too
@@ -3017,7 +3040,7 @@ class TerpPilot:
                 raise tkmenu.Unconfirmed("I couldn't read that menu. Please show me the menu button again.")
             menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
             self.check()
-            with native.keep_focus(window.at["window_id"], lambda **at: (self.check(), self.hands.call("bring_to_front", **at))[1]) as focus:
+            with native.keep_focus(window.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) as focus:
                 self.check()
                 r = self.hands.call("invoke_menu", **window.at, path=step["path"])
                 if not r["ok"] and "activated" in r["text"]:        # Windows does not always let another window come to the front. A menu that can be read can be pressed without that
