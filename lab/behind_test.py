@@ -106,11 +106,13 @@ def same():
             ("scratch that", [*talk(3), .5, "we", "need", "no", "more.", 1.0, "scratch", "that.", .5, "call", "me."], None),
             ("new line", ["dear", "Anna.", .5, "new", "line.", .5, "the", "boxes", "are", "here.", .4, "new", "paragraph.", .4, "see", "you."], "Dear Anna.\nthe boxes are here.\n\nSee you."),
             ("a correction behind a breath", ["let", "us", "meet", "on", "Tuesday.", .4, "no,", "make", "that", "Thursday."], "Let us meet on Thursday."),
+            ("a number that he wants as digits, behind a sentence", [*talk(3), .5, "type", "twelve", "dollars", "as", "numbers.", .8, "and", "bring", "it."], None),
             ("one word", ["yes."], "Yes."), ("short pieces, one after the other", sum(([w, "it", .4] for w in ("take", "move", "send", "read", "keep")), [])[:-1], "Take it move it send it read it keep it."),
             ("eighteen seconds and more: two halves", talk(12, 5, .4), None), ("a long rest between two sentences", [*talk(2, 5), 3.5, *talk(2, 6)], None), ("a long rest right behind the two halves", REST, None)):
         for key in (True, False):
             every = [told(script, cost, key) for cost in (.1, .3, 1, 2, 4)]; texts = {r.text for r in every}
             check(f"{name}, {'held' if key else 'tapped'}: the same text at every speed", len(texts) == 1 and want in (None, *texts), texts); key or check(f"{name}: and it stands in the box", all(r.box == r.text for r in every), [r.box for r in every])
+    r = told(["we", "meet", "at", "the", "old", "station.", .5, "type", "twelve", "dollars", "as", "numbers."], .1); check("a number that he wants as digits: the sentence before it stays", r.text == "We meet at the old station. $12", r.text)
     check("he taps it off by saying stop, far behind", told([*talk(6), .6, "stop."], 3, False).text == told([*talk(6), .6, "stop."], .1, False).text)
     long = [*talk(3, 4, .4), .4, *WORDS * 5]; r = told(long, 2); check("no breath for half a minute behind some that wait: no word twice, none lost", sorted(said(r.text).lower().replace(".", "").split()) == sorted(w.lower().replace(".", "") for w in long if not isinstance(w, float)), r.text)
     r = told([*talk(3), .4, "take", "it", .4, *WORDS], 4, stop=21); check("stopped far behind: what was read of it is kept", r.kept and "number0" in r.kept[0], r.kept)
@@ -144,6 +146,7 @@ def owed():
     d = d_with(); d.cur.append([99, np.zeros(5, np.float32)]); d.rested(99); check("a long rest behind it", d.text == want, d.text)
     d = d_with(); d.owed = 0; d.cur.pop(); check("nothing was put off: nothing is read", (d.settle(), d.old)[1] == "One thing is here.", d.old)
     d = d_with(); d.refused = "Not into a password box"; d.settle(); check("refused: it is never read", (d.owed, d.cur, d.old) == (0, [], ""), (d.owed, d.old))
+    d = d_with(); d.s.dictated, d.heard = lambda *a: None, lambda x: "Bullet point milk and bread, bullet point some eggs, scratch that."; d.raw = d.text = "Bullet point milk and bread."; d.finish(); check("the end: he took the last item back, and no empty one is left", d.text == "- Milk and bread", d.text)
     d = d_with(); d.heard = lambda x: "Esta es una" if len(x) == 30 else "Esta es"; tongue.code = "es"; got = d.command("Nueva línea."); tongue.code = "en"; check("the words before a line break in another language", not got, d.old)
 
 

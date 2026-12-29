@@ -1992,6 +1992,7 @@ class Dictation:
         elif self.speller.take(text):
             pass
         elif (num := figures.command(text)):
+            self.settle()                       # what he said before it stays
             self.raw = num
             self.settle()
             self.tell(num)
@@ -2176,6 +2177,7 @@ class Dictation:
         self.speller.word()
         if self.waiting():                      # he ends it himself before the pause is over: an order all the same, and never words over what is marked
             self.asked = self.asked or self.text
+        self.refused or self.catch_up()
         raw = self.raw
         self.settle()
         if raw and (left := unfilled(self.text, raw)) != self.text:
