@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TerpPilot</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- What this window is for: somebody new says one thing, sees that it was heard, and sees it done. One sentence at a time is the biggest thing on it. Under it is a chat that looks like any other,
+     and at the bottom stands the real bar with its real card: main.js puts it there, so this page only leaves the room for it. All words come from practice.py. Lime = he was heard, or it is done. -->
+<style>
+:root{--lime:#b6ff3b;--amber:#ffb545;--ink:#f4f6f0;--dim:#a6ac9f;--bg:#0c0e0a;--up:#151812;--me:#2a2f25;--hair:rgba(255,255,255,.09);--soft:rgba(255,255,255,.07);
+ --ease:cubic-bezier(.22,1,.36,1);color-scheme:dark;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+:root{zoom:var(--zoom,1)}
+:root[data-contrast=strong]{--dim:#e6eae0;--bg:#000;--up:#000;--me:#000;--hair:rgba(255,255,255,.7);--soft:rgba(255,255,255,.2)}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:default}
+:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+#top{position:fixed;inset:0 0 auto 0;height:44px;-webkit-app-region:drag;padding:0 150px 0 24px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden}
+#top b{color:var(--ink);font-weight:600}
+#all{height:100%;padding:44px 0 var(--bar,92px);display:flex;flex-direction:column;width:min(760px,100% - 56px);margin:0 auto;transition:padding .24s var(--ease)}
+/* ---- the one thing to say */
+#ask{flex:none;padding:clamp(6px,3.4vh,34px) 0 clamp(12px,3vh,26px)}
+#lead{font-size:20px;line-height:28px;color:var(--dim)}
+h1{font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:clamp(30px,min(6.5vw,10vh),60px);line-height:1.12;font-weight:600;letter-spacing:-.022em;overflow-wrap:anywhere;text-wrap:balance;margin-top:2px}h1:focus-visible{outline:0}
+h1 i{font-style:normal;transition:color .18s}h1 i.got{color:var(--lime)}h1 u{text-decoration:none;color:var(--dim);font-weight:400}
+#foot{min-height:36px;margin-top:10px;display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap}
+#note:empty{display:none}#note{font-size:16px;line-height:24px;color:var(--dim)}#note b{font-weight:600;color:var(--ink)}
+.b{height:36px;padding:0 16px;border-radius:18px;background:var(--soft);font-size:15px;font-weight:550;white-space:nowrap;transition:background .12s,transform .12s}.b:hover{background:rgba(255,255,255,.15)}.b:active{transform:scale(.98)}
+.b.go{background:var(--lime);color:#11160a;font-weight:650}.b.go:hover{background:#c8ff6e}
+#type{margin-left:auto}
+/* ---- the chat */
+#chat{flex:1 1 0;min-height:0;background:var(--up);border-radius:18px;display:flex;flex-direction:column;overflow:hidden}
+#who{flex:none;display:flex;align-items:center;gap:11px;padding:13px 18px;border-bottom:1px solid var(--hair);font-weight:600}
+#who span{width:30px;height:30px;border-radius:50%;background:var(--me);display:grid;place-items:center;font-size:14px}
+#talk{flex:1 1 0;min-height:0;overflow:hidden auto;scrollbar-width:none;padding:0 18px;display:flex;flex-direction:column}
+#talk::-webkit-scrollbar{display:none}
+#talk:before{content:"";flex:1 0 14px}
+#talk p{flex:none;max-width:76%;padding:8px 14px;margin-bottom:8px;border-radius:17px;border-bottom-left-radius:5px;background:var(--soft);align-self:flex-start;overflow-wrap:anywhere}
+#talk p.me{align-self:flex-end;background:var(--me);border-radius:17px;border-bottom-right-radius:5px}
+#talk p.new{animation:in .24s var(--ease)}@keyframes in{from{opacity:0;transform:translateY(8px)}}
+#talk small{flex:none;align-self:flex-end;display:flex;align-items:center;gap:5px;margin:-2px 4px 12px;font-size:13px;line-height:18px;color:var(--ink)}#talk small svg{color:var(--lime)}
+#write{flex:none;display:flex;gap:10px;align-items:center;padding:10px 12px 12px}
+#field{flex:1;min-width:0;min-height:44px;padding:10px 16px;border-radius:22px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--hair);overflow-wrap:anywhere;transition:box-shadow .16s;max-height:92px;overflow:auto;scrollbar-width:none}
+#field.busy{box-shadow:inset 0 0 0 2px var(--lime)}#field.busy:after{content:"";display:inline-block;width:2px;height:1.1em;margin-left:1px;vertical-align:-.18em;background:var(--lime)}
+#field:empty:before{content:attr(data-empty);color:var(--dim)}
+#send{flex:none;height:44px;padding:0 20px;border-radius:22px;background:var(--soft);font-weight:550;display:grid;place-items:center;transition:background .16s,transform .16s}
+#send.busy{box-shadow:inset 0 0 0 2px var(--lime)}#send.off{color:var(--dim)}
+/* ---- the end: what he did, and three things for real */
+.over #chat{display:none}.over #ask{padding-top:clamp(10px,7vh,72px)}.over :is(#foot,#safe){display:none}
+#did{display:flex;flex-wrap:wrap;gap:8px 26px;margin-top:20px;padding:0;list-style:none;font-size:17px}#did li{display:flex;align-items:center;gap:8px}#did svg{color:var(--lime)}
+#real{flex:0 1 auto;min-height:0;overflow:auto;scrollbar-width:none}#real h2{font-size:18px;line-height:26px;font-weight:400;color:var(--dim);margin:clamp(12px,4vh,34px) 0 8px}
+#real button.try{display:block;width:100%;text-align:left;padding:clamp(9px,1.9vh,16px) 4px;border-top:1px solid var(--hair);font-size:clamp(20px,3.6vh,25px);line-height:1.3;font-weight:550;overflow-wrap:anywhere;transition:color .12s}#real button.try:hover{color:var(--lime)}
+#real button.try:focus-visible{outline-offset:-3px;border-radius:8px}#again{margin-top:14px}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* a low window, or 200 percent on a small screen: the sentence, the box it goes into and the bar stay, what was written before makes room */
+@media (max-height:600px){#real h2{margin:10px 0 4px}#real button.try{padding:7px 4px;font-size:19px}#did{margin-top:10px;font-size:15px}#again{margin-top:8px}.over #ask{padding:4px 0 0}}
+@media (max-height:560px){#who{display:none}#lead{font-size:17px;line-height:22px}#foot{margin-top:4px}#talk p{padding:5px 12px;margin-bottom:6px}}
+@media (max-height:440px) and (min-width:521px){#ask{position:relative;padding:0 0 8px}#type{position:absolute;right:0;top:0}#foot{min-height:0;margin-top:2px}#write{padding:8px 10px}}
+@media (max-height:500px){#again{display:none}#real button.try{font-size:18px}}
+@media (max-width:520px){#all{width:calc(100% - 28px)}#top{padding-left:16px}#type{margin-left:0}}
+@media (forced-colors:active){#chat,#field,#send,.b{border:1px solid CanvasText}h1 i.got{color:Highlight}#field.busy,#send.busy{outline:2px solid Highlight}.b.go{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
+<body>
+<div id="top"><b id="name"></b><span id="safe"></span></div>
+<main id="all">
+ <section id="ask"><p id="lead"></p><h1 id="say" tabindex="-1"></h1>
+  <ul id="did" hidden></ul>
+  <div id="foot"><p id="note"></p><button class="b" id="type" type="button" hidden></button></div></section>
+ <section id="chat"><div id="who"><span aria-hidden="true"></span><b></b></div><div id="talk" tabindex="-1"></div>
+  <div id="write"><div id="field" role="textbox" aria-readonly="true" tabindex="-1"></div><div id="send" aria-hidden="true"></div></div></section>
+ <section id="real" hidden><h2></h2><div id="tries"></div><button class="b" id="again" type="button"></button></section>
+</main>
+<div id="aloud" class="unseen" role="status"></div>
+<script>
+const $=i=>document.getElementById(i),B=document.body,K=new URLSearchParams(location.search),key=K.get('k'),host=Object.assign({on(){}},window.shell||{}),still=matchMedia('(prefers-reduced-motion:reduce)');
+let ws,W=null,S={},shown='',told='',line=0,roll=0;
+const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m)),wait=ms=>new Promise(r=>setTimeout(r,ms)),plain=s=>s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu,'');
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
+const check=()=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(s.namespaceURI,'path');for(const[k,v]of Object.entries({width:16,height:16,viewBox:'0 0 18 18',fill:'none',stroke:'currentColor','stroke-width':2.2,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true}))s.setAttribute(k,v);p.setAttribute('d','M3.2 9.6l3.8 3.8 7.8-8.6');s.append(p);return s};
+/* The words that never change */
+function words(w){W=w;document.title=w.title;$('name').textContent=w.name;$('safe').textContent=w.safe;$('who').firstChild.textContent=w.friend[0];$('who').lastChild.textContent=w.friend;$('send').textContent=w.send;$('field').dataset.empty=w.empty;$('field').ariaLabel=w.empty;
+ $('talk').setAttribute('role','group');$('talk').ariaLabel=w.talk;$('type').textContent=w.type;$('again').textContent=w.again;$('real').firstChild.textContent=w.real;
+ $('did').replaceChildren(...w.did.map(t=>el('li','',check(),t)));$('talk').replaceChildren(...w.old.map(([me,t])=>el('p',me?'me':'',t)));$('talk').scrollTop=1e9}
+/* The sentence. Its words are lit one by one as they are found in what was heard */
+function sentence(text){if(shown===text)return;shown=text;const quoted=text[0]==='\u201c',all=(quoted?text.slice(1,-1):text).split(' ').flatMap((w,i)=>[...i?[' ']:[],el('i','',w)]);
+ $('say').replaceChildren(...quoted?[el('u','','\u201c'),...all,el('u','','\u201d')]:all)}
+async function light(heard,mine){const got=heard.split(/\s+/).map(plain);let from=0;for(const e of $('say').querySelectorAll('i')){const k=got.indexOf(plain(e.textContent),from);if(k<0)continue;from=k+1;e.classList.add('got');if(!still.matches)await wait(45);if(mine!==line)return}}
+/* What he did stays before his eyes in the right order: heard, done, and only then the next thing to say. A newer state does not wait for an older one. */
+async function show(m){const was=S,mine=++line;S=m;if(!m.rolling)stopRoll();if(m.words&&!W)words(m.words);if(!W)return;
+ const z=(m.size||100)/100;document.documentElement.style.setProperty('--zoom',z);document.documentElement.dataset.contrast=m.contrast==='strong'?'strong':'';
+ const over=m.step==='over',news=!!m.heard&&m.n!==was.n;
+ if(news){$('note').replaceChildren(W.heard+' ',el('b','','\u201c'+m.heard+'\u201d'));if(m.good){light(m.heard,mine);await wait(still.matches?250:420);if(mine!==line)return}}
+ if((m.draft||'')!==(was.draft||'')||(m.sent||[]).length!==(was.sent||[]).length)await chat(m,was,mine);if(mine!==line)return;
+ if(m.rolling&&!roll)startRoll();
+ if(news&&m.good){await wait(still.matches?500:650);if(mine!==line)return}
+ B.classList.toggle('over',over);$('did').hidden=$('real').hidden=!over;
+ $('lead').textContent=m.lead||'';sentence(m.say);$('note').replaceChildren(...news&&!m.good?[W.heard+' ',el('b','','\u201c'+m.heard+'\u201d'),'. ']:[],m.note||'');
+ const t=$('type');t.hidden=over||!m.type;t.classList.toggle('go',!!m.deaf);
+ if(over){const box=$('tries'),k=(m.three||[]).join('\n');if(box.k!==k){box.k=k;box.replaceChildren(...(m.three||[]).map((x,i)=>{const b=el('button','try','\u201c'+x+'\u201d');b.type='button';b.onclick=()=>send({t:'try',n:i});return b}))}}
+ tell([news?W.heard+' '+m.heard:'',m.did!==was.did?m.did:'',[m.lead,m.say].filter(Boolean).join(' '),m.note||''].filter(Boolean).join('. '));
+ if(over&&was.step!=='over'){$('say').focus()}}
+function tell(t){if(t===told)return;told=t;$('aloud').textContent=t}
+/* TerpPilot at work in the chat: letter by letter in the box, a press on Send, and the message stands there */
+async function chat(m,was,mine){const f=$('field'),s=$('send');
+ const now_=m.sent||[],had=was.sent||[];
+ if(now_.length>had.length){s.classList.add('busy');await wait(still.matches?0:320);s.classList.remove('busy');f.textContent='';s.classList.add('off');for(const x of now_.slice(had.length))add('me',x);const d=el('small','',check(),W.sent);$('talk').append(d);down();
+  if(!had.length)wait(still.matches?0:1100).then(()=>{if((S.sent||[]).length){add('',W.reply);down()}});return}
+ if(now_.length<had.length)words(W);         // from the beginning
+ const to=m.draft||'',from=f.textContent;s.classList.toggle('off',!to);if(still.matches||!to){f.textContent=to;return}
+ f.classList.add('busy');let k=0;while(k<from.length&&k<to.length&&from[k]===to[k])k++;
+ for(let i=from.length-1;i>=k;i--){f.textContent=from.slice(0,i);await wait(14);if(mine!==line&&S.draft!==to)return f.classList.remove('busy')}
+ for(let i=k+1;i<=to.length;i++){f.textContent=to.slice(0,i);await wait(Math.min(38,900/to.length));if(mine!==line&&S.draft!==to)return f.classList.remove('busy')}
+ f.textContent=to;f.classList.remove('busy')}
+function add(cls,t){$('talk').append(el('p',(cls+' new').trim(),t))}
+const down=()=>{$('talk').scrollTop=1e9};
+/* It goes on by itself until he says stop, or until there is nothing older */
+function startRoll(){const t=$('talk');let at=t.scrollTop,then=performance.now();const go=now=>{at-=(now-then)*.055;then=now;t.scrollTop=at;if(at<=0){roll=0;return send({t:'top'})}roll=requestAnimationFrame(go)};roll=requestAnimationFrame(go)}
+function stopRoll(){cancelAnimationFrame(roll);roll=0}
+$('type').onclick=()=>send({t:'hand'});$('again').onclick=()=>send({t:'again'});
+$('send').onclick=()=>{if(S.step==='send'){$('say').animate([{opacity:.4},{opacity:1}],{duration:still.matches?0:300})}};
+addEventListener('pagehide',()=>send({t:'bye'}));
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){e.preventDefault();send({t:'esc'})}});
+/* the bar stands in here: this is how high it is just now */
+host.on(m=>{if(m.do==='bar'){$('all').style.setProperty('--bar',m.h/(S.size||100)*100+'px');if(!S.rolling)requestAnimationFrame(down)}});
+new ResizeObserver(()=>{if(!S.rolling)down()}).observe($('talk'));
+function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=practice`);ws.onopen=()=>{n=0};ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.t==='practice')m.halt?stopRoll():show(m)};ws.onclose=()=>{if(n<4)setTimeout(connect,250*2**n,n+1)}}
+if(K.has('preview')){window.preview=show;window.host_=host}else connect();
+</script></body></html>
