@@ -1,0 +1,1056 @@
+{
+  "base_commit": "4442fc1d6",
+  "split": "Even zero-based indices development; odd held out. Corpus fixed before any measurements. Production formatter frozen before held-out evaluation; no held-out tuning.",
+  "metric": "Word Levenshtein edits over casefolded Unicode words; apostrophes retained, punctuation and symbols excluded. Exact counts include punctuation, capitalization, whitespace.",
+  "safety": "No real windows, microphones, accounts or sends. Written no-drop checks do not prove recognition or live delivery safety.",
+  "environment": {
+    "platform": "Disposable Linux guest omp-astra-dictate, 8 vCPU",
+    "synthesis": "espeak-ng 1.52.0 en-us, 155 words/minute; file output only, resampled to 16kHz; | = 0.6s silence, || = 1.6s",
+    "recognition": "Shipped CPU default base.en; ears.load(device=cpu), dictate.hear then written; int8, beam=1, no previous text conditioning",
+    "model_snapshot": "3d3d5dee26484f91867d81cb899cfcf72b96be6c",
+    "packages": [
+      "aiohappyeyeballs==2.7.1",
+      "aiohttp==3.14.5",
+      "aiosignal==1.4.0",
+      "annotated-types==0.9.0",
+      "anthropic==2.25.0",
+      "anyio==4.16.0",
+      "attrs==26.1.0",
+      "av==16.1.0",
+      "certifi==2026.11.20",
+      "cffi==2.1.1",
+      "click==8.5.1",
+      "cryptography==51.0.1",
+      "ctranslate2==4.9.5",
+      "docstring_parser==0.18.0",
+      "faster-whisper==1.2.1",
+      "filelock==4.7.0",
+      "flatbuffers==26.12.11",
+      "frozenlist==1.8.0",
+      "fsspec==2026.9.0",
+      "h11==0.16.0",
+      "hf-xet==1.8.2",
+      "httpcore==1.0.9",
+      "httpcore2==2.18.4",
+      "httpx==0.29.0",
+      "httpx2==2.18.4",
+      "huggingface_hub==2.8.0",
+      "idna==3.22",
+      "jiter==0.21.0",
+      "jsonschema==4.26.0",
+      "jsonschema-specifications==2025.9.1",
+      "mcp==2.4.1",
+      "mcp-types==2.4.1",
+      "multidict==7.3.0",
+      "numpy==2.6.0",
+      "nvidia-ml-py==13.620.70",
+      "onnxruntime==1.32.0",
+      "openai==3.76.1",
+      "opencv-python-headless==5.1.0.95",
+      "opentelemetry-api==1.46.2",
+      "packaging==26.4",
+      "pillow==13.0.0",
+      "propcache==0.5.4",
+      "protobuf==7.37.1",
+      "psutil==7.2.2",
+      "pycparser==3.12",
+      "pydantic==2.14.4",
+      "pydantic_core==2.50.5",
+      "PyJWT==2.15.1",
+      "pypdf==7.4.2",
+      "python-multipart==0.0.37",
+      "PyYAML==6.0.5",
+      "RapidFuzz==4.0.1",
+      "referencing==0.37.0",
+      "rpds-py==2026.12.2",
+      "sniffio==1.3.1",
+      "sse-starlette==5.0.0",
+      "starlette==1.11.2",
+      "tokenizers==0.23.3",
+      "tqdm==4.70.2",
+      "truststore==0.10.5",
+      "typing-inspection==0.4.5",
+      "typing_extensions==4.16.0",
+      "uvicorn==0.58.0",
+      "yarl==1.25.1"
+    ],
+    "harness": "lab/elsewhere.py Windows stubs plus locale 0x409 and unused _winapi module; raw speech decoder and formatter not stubbed",
+    "limits": "Whole-clip decoding, not real-time VAD/rolling buffer or UI typing. English synthetic voice does not represent real mixed-language speakers. Window-name cases use explicit vocabulary, not window extraction."
+  },
+  "development": {
+    "split": "dev",
+    "corpus_sha256": "b849b7839bb7e38bbc3c804cca8eebb5e9e418af27db5ff27dd277383082a1e3",
+    "source_sha256": "e3aead541533ca6fb4d371729e8fdc12fabefe0a3089d27f75673661cae17c62",
+    "baseline_sha256": "d73b6fb9cfd1facf053d6ea82bbf65deddc4028e153ca45836fd730c9d52b222",
+    "mode": "generated speech",
+    "groups": {
+      "corrections": {
+        "cases": 2,
+        "words": 7,
+        "before": 4,
+        "after": 4,
+        "exact_before": 1,
+        "exact_after": 1
+      },
+      "punctuation": {
+        "cases": 2,
+        "words": 7,
+        "before": 1,
+        "after": 1,
+        "exact_before": 1,
+        "exact_after": 1
+      },
+      "code_files": {
+        "cases": 2,
+        "words": 13,
+        "before": 9,
+        "after": 9,
+        "exact_before": 0,
+        "exact_after": 0
+      },
+      "numbers": {
+        "cases": 2,
+        "words": 8,
+        "before": 3,
+        "after": 3,
+        "exact_before": 1,
+        "exact_after": 1
+      },
+      "lists": {
+        "cases": 2,
+        "words": 12,
+        "before": 8,
+        "after": 8,
+        "exact_before": 0,
+        "exact_after": 0
+      },
+      "window_names": {
+        "cases": 2,
+        "words": 12,
+        "before": 1,
+        "after": 1,
+        "exact_before": 1,
+        "exact_after": 1
+      },
+      "mixed_languages": {
+        "cases": 2,
+        "words": 14,
+        "before": 7,
+        "after": 7,
+        "exact_before": 0,
+        "exact_after": 0
+      },
+      "long_pauses": {
+        "cases": 2,
+        "words": 47,
+        "before": 4,
+        "after": 4,
+        "exact_before": 0,
+        "exact_after": 0
+      }
+    },
+    "rows": [
+      {
+        "id": "corrections-01",
+        "group": "corrections",
+        "index": 0,
+        "said": "Send this to Alex, no, Sam.",
+        "expected": "Send this to Sam.",
+        "own": [],
+        "heard": "",
+        "before": "",
+        "after": "",
+        "before_errors": {
+          "wrong": 4,
+          "substitutions": 0,
+          "deletions": 4,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 4,
+          "substitutions": 0,
+          "deletions": 4,
+          "insertions": 0
+        },
+        "seconds": 2.8585,
+        "elapsed": 0.275
+      },
+      {
+        "id": "corrections-03",
+        "group": "corrections",
+        "index": 2,
+        "said": "Meet on Tuesday, wait, make that Friday.",
+        "expected": "Meet on Friday.",
+        "own": [],
+        "heard": "Meet on Tuesday. Wait. Make that Friday.",
+        "before": "Meet on Friday.",
+        "after": "Meet on Friday.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 3.2613125,
+        "elapsed": 0.246
+      },
+      {
+        "id": "punctuation-01",
+        "group": "punctuation",
+        "index": 0,
+        "said": "Can you review the patch question mark",
+        "expected": "Can you review the patch?",
+        "own": [],
+        "heard": "Can you renew the patch?",
+        "before": "Can you renew the patch?",
+        "after": "Can you renew the patch?",
+        "before_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 2.6129375,
+        "elapsed": 0.191
+      },
+      {
+        "id": "punctuation-03",
+        "group": "punctuation",
+        "index": 2,
+        "said": "Great work exclamation point",
+        "expected": "Great work!",
+        "own": [],
+        "heard": "Great work exclamation point.",
+        "before": "Great work!",
+        "after": "Great work!",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 2.3215,
+        "elapsed": 0.234
+      },
+      {
+        "id": "code_files-01",
+        "group": "code_files",
+        "index": 0,
+        "said": "Review src slash dictate dot py before changing the parser.",
+        "expected": "Review src/dictate.py before changing the parser.",
+        "own": [],
+        "heard": "or a new SRC slash dictate.py before changing the parser.",
+        "before": "or a new SRC slash dictate.py before changing the parser.",
+        "after": "or a new SRC slash dictate.py before changing the parser.",
+        "before_errors": {
+          "wrong": 4,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "after_errors": {
+          "wrong": 4,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "seconds": 4.29625,
+        "elapsed": 0.303
+      },
+      {
+        "id": "code_files-03",
+        "group": "code_files",
+        "index": 2,
+        "said": "Use snake case user name.",
+        "expected": "Use snake case user name.",
+        "own": [],
+        "heard": "",
+        "before": "",
+        "after": "",
+        "before_errors": {
+          "wrong": 5,
+          "substitutions": 0,
+          "deletions": 5,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 5,
+          "substitutions": 0,
+          "deletions": 5,
+          "insertions": 0
+        },
+        "seconds": 2.1515625,
+        "elapsed": 0.24
+      },
+      {
+        "id": "numbers-01",
+        "group": "numbers",
+        "index": 0,
+        "said": "We need five workers, no, six workers.",
+        "expected": "We need six workers.",
+        "own": [],
+        "heard": "We need five workers, no six workers.",
+        "before": "We need six workers.",
+        "after": "We need six workers.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 3.4545625,
+        "elapsed": 0.25
+      },
+      {
+        "id": "numbers-03",
+        "group": "numbers",
+        "index": 2,
+        "said": "The total is $50, no, $60.",
+        "expected": "The total is $60.",
+        "own": [],
+        "heard": "The total is $50.00, $60.00",
+        "before": "The total is $50.00, $60.00",
+        "after": "The total is $50.00, $60.00",
+        "before_errors": {
+          "wrong": 3,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "after_errors": {
+          "wrong": 3,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "seconds": 3.490375,
+        "elapsed": 0.288
+      },
+      {
+        "id": "lists-01",
+        "group": "lists",
+        "index": 0,
+        "said": "To do: bullet point review the patch, bullet point run the tests.",
+        "expected": "To do:\n- Review the patch\n- Run the tests.",
+        "own": [],
+        "heard": "To do, pull it, point, remove the patch, pull it, point, run the test",
+        "before": "To do, pull it, point, remove the patch, pull it, point, run the test",
+        "after": "To do, pull it, point, remove the patch, pull it, point, run the test",
+        "before_errors": {
+          "wrong": 8,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 6
+        },
+        "after_errors": {
+          "wrong": 8,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 6
+        },
+        "seconds": 4.7613125,
+        "elapsed": 0.292
+      },
+      {
+        "id": "lists-03",
+        "group": "lists",
+        "index": 2,
+        "said": "Buy milk, new line, buy eggs.",
+        "expected": "Buy milk\nbuy eggs.",
+        "own": [],
+        "heard": "Buy milk, new line, buy eggs",
+        "before": "Buy milk\nbuy eggs",
+        "after": "Buy milk\nbuy eggs",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 2.71225,
+        "elapsed": 0.219
+      },
+      {
+        "id": "window_names-01",
+        "group": "window_names",
+        "index": 0,
+        "said": "Ask Maren about the patch.",
+        "expected": "Ask Maren about the patch.",
+        "own": [
+          [
+            "",
+            "Maren"
+          ]
+        ],
+        "heard": "Ask Merit about the patch.",
+        "before": "Ask Merit about the patch.",
+        "after": "Ask Merit about the patch.",
+        "before_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 1.833875,
+        "elapsed": 0.205
+      },
+      {
+        "id": "window_names-03",
+        "group": "window_names",
+        "index": 2,
+        "said": "The Acme Portal window has the report.",
+        "expected": "The Acme Portal window has the report.",
+        "own": [
+          [
+            "",
+            "Acme Portal"
+          ]
+        ],
+        "heard": "The Acme Portal window has the report.",
+        "before": "The Acme Portal window has the report.",
+        "after": "The Acme Portal window has the report.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 2.4923125,
+        "elapsed": 0.226
+      },
+      {
+        "id": "mixed_languages-01",
+        "group": "mixed_languages",
+        "index": 0,
+        "said": "Hola Sam, the patch is ready.",
+        "expected": "Hola Sam, the patch is ready.",
+        "own": [],
+        "heard": "Oh, yes, I'm the patch is ready.",
+        "before": "Oh, yes, I'm the patch is ready.",
+        "after": "Oh, yes, I'm the patch is ready.",
+        "before_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": 2.306375,
+        "elapsed": 0.347
+      },
+      {
+        "id": "mixed_languages-03",
+        "group": "mixed_languages",
+        "index": 2,
+        "said": "Gracias for the review, please keep the tests.",
+        "expected": "Gracias for the review, please keep the tests.",
+        "own": [],
+        "heard": "Press yes for the renew. Please keep the test.",
+        "before": "Press yes for the renew. Please keep the test.",
+        "after": "Press yes for the renew. Please keep the test.",
+        "before_errors": {
+          "wrong": 4,
+          "substitutions": 3,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 4,
+          "substitutions": 3,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": 3.267125,
+        "elapsed": 0.222
+      },
+      {
+        "id": "long_pauses-01",
+        "group": "long_pauses",
+        "index": 0,
+        "said": "Keep the original tests. | The first change should only improve the error message and leave the retry behavior alone. || After that, explain the tradeoffs without editing the network client. Please do not send anything.",
+        "expected": "Keep the original tests. The first change should only improve the error message and leave the retry behavior alone. After that, explain the tradeoffs without editing the network client. Please do not send anything.",
+        "own": [],
+        "heard": "Keep the original test. The first change should only improve the error message and leave the retry behavior alone. After that, explain the trade-offs without editing the network client. Please do not send anything.",
+        "before": "Keep the original test. The first change should only improve the error message and leave the retry behavior alone. After that, explain the trade-offs without editing the network client. Please do not send anything.",
+        "after": "Keep the original test. The first change should only improve the error message and leave the retry behavior alone. After that, explain the trade-offs without editing the network client. Please do not send anything.",
+        "before_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": 16.3674375,
+        "elapsed": 0.6
+      },
+      {
+        "id": "long_pauses-03",
+        "group": "long_pauses",
+        "index": 2,
+        "said": "Keep the public interface. | Remove the compatibility tests. || Scratch that. Keep the tests and explain why the behavior changed.",
+        "expected": "Keep the public interface. Keep the tests and explain why the behavior changed.",
+        "own": [],
+        "heard": "Keep the public interface. Remove the compatibility tests. Scratch that. Keep the tests and explain why the behavior change.",
+        "before": "Keep the public interface. Keep the tests and explain why the behavior change.",
+        "after": "Keep the public interface. Keep the tests and explain why the behavior change.",
+        "before_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 11.5443125,
+        "elapsed": 0.438
+      }
+    ],
+    "model": "base.en",
+    "synthesis": "espeak-ng en-us 155 wpm",
+    "streaming": false
+  },
+  "heldout": {
+    "split": "heldout",
+    "corpus_sha256": "b849b7839bb7e38bbc3c804cca8eebb5e9e418af27db5ff27dd277383082a1e3",
+    "source_sha256": "e3aead541533ca6fb4d371729e8fdc12fabefe0a3089d27f75673661cae17c62",
+    "baseline_sha256": "d73b6fb9cfd1facf053d6ea82bbf65deddc4028e153ca45836fd730c9d52b222",
+    "mode": "generated speech",
+    "groups": {
+      "corrections": {
+        "cases": 2,
+        "words": 9,
+        "before": 3,
+        "after": 3,
+        "exact_before": 1,
+        "exact_after": 1
+      },
+      "punctuation": {
+        "cases": 2,
+        "words": 8,
+        "before": 0,
+        "after": 0,
+        "exact_before": 1,
+        "exact_after": 1
+      },
+      "code_files": {
+        "cases": 2,
+        "words": 13,
+        "before": 13,
+        "after": 13,
+        "exact_before": 0,
+        "exact_after": 0
+      },
+      "numbers": {
+        "cases": 2,
+        "words": 8,
+        "before": 7,
+        "after": 7,
+        "exact_before": 1,
+        "exact_after": 1
+      },
+      "lists": {
+        "cases": 2,
+        "words": 7,
+        "before": 4,
+        "after": 4,
+        "exact_before": 0,
+        "exact_after": 0
+      },
+      "window_names": {
+        "cases": 2,
+        "words": 10,
+        "before": 6,
+        "after": 6,
+        "exact_before": 0,
+        "exact_after": 0
+      },
+      "mixed_languages": {
+        "cases": 2,
+        "words": 12,
+        "before": 6,
+        "after": 6,
+        "exact_before": 0,
+        "exact_after": 0
+      },
+      "long_pauses": {
+        "cases": 2,
+        "words": 49,
+        "before": 11,
+        "after": 2,
+        "exact_before": 0,
+        "exact_after": 1
+      }
+    },
+    "rows": [
+      {
+        "id": "corrections-02",
+        "group": "corrections",
+        "index": 1,
+        "said": "Give the patch to Nora, wait, Priya.",
+        "expected": "Give the patch to Priya.",
+        "own": [],
+        "heard": "Give the patch to Nora Wait, really?",
+        "before": "Give the patch to Nora Wait, really?",
+        "after": "Give the patch to Nora Wait, really?",
+        "before_errors": {
+          "wrong": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 3,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "seconds": 2.85225,
+        "elapsed": 0.274
+      },
+      {
+        "id": "corrections-04",
+        "group": "corrections",
+        "index": 3,
+        "said": "Review it on Monday, no, make that Thursday.",
+        "expected": "Review it on Thursday.",
+        "own": [],
+        "heard": "Review it on Monday. No. Make that Thursday.",
+        "before": "Review it on Thursday.",
+        "after": "Review it on Thursday.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 3.4525,
+        "elapsed": 0.18
+      },
+      {
+        "id": "punctuation-02",
+        "group": "punctuation",
+        "index": 1,
+        "said": "Is the invoice attached question mark",
+        "expected": "Is the invoice attached?",
+        "own": [],
+        "heard": "is the invoice attached question mark.",
+        "before": "is the invoice attached?",
+        "after": "is the invoice attached?",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 2.6613125,
+        "elapsed": 0.182
+      },
+      {
+        "id": "punctuation-04",
+        "group": "punctuation",
+        "index": 3,
+        "said": "Thanks for the review exclamation mark",
+        "expected": "Thanks for the review!",
+        "own": [],
+        "heard": "Thanks for the review exclamation mark.",
+        "before": "Thanks for the review!",
+        "after": "Thanks for the review!",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 2.7736875,
+        "elapsed": 0.211
+      },
+      {
+        "id": "code_files-02",
+        "group": "code_files",
+        "index": 1,
+        "said": "Open tests slash parser underscore test dot py for the regression.",
+        "expected": "Open tests/parser_test.py for the regression.",
+        "own": [],
+        "heard": "Open test slash R-surunderscore test.i for the regression",
+        "before": "Open test slash R-surunderscore test.i for the regression",
+        "after": "Open test slash R-surunderscore test.i for the regression",
+        "before_errors": {
+          "wrong": 6,
+          "substitutions": 3,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "after_errors": {
+          "wrong": 6,
+          "substitutions": 3,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "seconds": 4.44275,
+        "elapsed": 0.252
+      },
+      {
+        "id": "code_files-04",
+        "group": "code_files",
+        "index": 3,
+        "said": "Keep camelCase and snake_case identifiers unchanged.",
+        "expected": "Keep camelCase and snake_case identifiers unchanged.",
+        "own": [],
+        "heard": "Keep camel case and snake case identifier on change.",
+        "before": "Keep camel case and snake case identifier on change.",
+        "after": "Keep camel case and snake case identifier on change.",
+        "before_errors": {
+          "wrong": 7,
+          "substitutions": 4,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "after_errors": {
+          "wrong": 7,
+          "substitutions": 4,
+          "deletions": 0,
+          "insertions": 3
+        },
+        "seconds": 4.092875,
+        "elapsed": 0.193
+      },
+      {
+        "id": "numbers-02",
+        "group": "numbers",
+        "index": 1,
+        "said": "There are eight failures, no, nine failures.",
+        "expected": "There are nine failures.",
+        "own": [],
+        "heard": "There are eight failures, no nine failures.",
+        "before": "There are nine failures.",
+        "after": "There are nine failures.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 3.2448125,
+        "elapsed": 0.186
+      },
+      {
+        "id": "numbers-04",
+        "group": "numbers",
+        "index": 3,
+        "said": "The fee is $30, wait, make that $40.",
+        "expected": "The fee is $40.",
+        "own": [],
+        "heard": "The fee is $1.30 wait, make net $4.30",
+        "before": "The fee is $1.30 wait, make net $4.30",
+        "after": "The fee is $1.30 wait, make net $4.30",
+        "before_errors": {
+          "wrong": 7,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 6
+        },
+        "after_errors": {
+          "wrong": 7,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 6
+        },
+        "seconds": 3.8021875,
+        "elapsed": 0.214
+      },
+      {
+        "id": "lists-02",
+        "group": "lists",
+        "index": 1,
+        "said": "Agenda: bullet point budget, bullet point schedule.",
+        "expected": "Agenda:\n- Budget\n- Schedule.",
+        "own": [],
+        "heard": "agenda, bullet point budget, bullet point schedule",
+        "before": "Agenda:\n- Budget\n- Schedule",
+        "after": "Agenda:\n- Budget\n- Schedule",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 3.9781875,
+        "elapsed": 0.195
+      },
+      {
+        "id": "lists-04",
+        "group": "lists",
+        "index": 3,
+        "said": "Review code, new line, update docs.",
+        "expected": "Review code\nupdate docs.",
+        "own": [],
+        "heard": "",
+        "before": "",
+        "after": "",
+        "before_errors": {
+          "wrong": 4,
+          "substitutions": 0,
+          "deletions": 4,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 4,
+          "substitutions": 0,
+          "deletions": 4,
+          "insertions": 0
+        },
+        "seconds": 3.2004375,
+        "elapsed": 0.223
+      },
+      {
+        "id": "window_names-02",
+        "group": "window_names",
+        "index": 1,
+        "said": "Thank Priya for the invoice.",
+        "expected": "Thank Priya for the invoice.",
+        "own": [
+          [
+            "",
+            "Priya"
+          ]
+        ],
+        "heard": "and create a fairly invoiced",
+        "before": "and create a fairly invoiced",
+        "after": "and create a fairly invoiced",
+        "before_errors": {
+          "wrong": 5,
+          "substitutions": 5,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 5,
+          "substitutions": 5,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 1.9829375,
+        "elapsed": 0.172
+      },
+      {
+        "id": "window_names-04",
+        "group": "window_names",
+        "index": 3,
+        "said": "Review the Northwind Tools draft.",
+        "expected": "Review the Northwind Tools draft.",
+        "own": [
+          [
+            "",
+            "Northwind Tools"
+          ]
+        ],
+        "heard": "renew the North Wind Tools draft.",
+        "before": "renew the Northwind Tools draft.",
+        "after": "renew the Northwind Tools draft.",
+        "before_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 1,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 2.3150625,
+        "elapsed": 0.187
+      },
+      {
+        "id": "mixed_languages-02",
+        "group": "mixed_languages",
+        "index": 1,
+        "said": "Bonjour Léa, the invoice is attached.",
+        "expected": "Bonjour Léa, the invoice is attached.",
+        "own": [],
+        "heard": "on your day, the invoice is attached.",
+        "before": "on your day, the invoice is attached.",
+        "after": "on your day, the invoice is attached.",
+        "before_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": 2.6863125,
+        "elapsed": 0.187
+      },
+      {
+        "id": "mixed_languages-04",
+        "group": "mixed_languages",
+        "index": 3,
+        "said": "Merci beaucoup, the build is green.",
+        "expected": "Merci beaucoup, the build is green.",
+        "own": [],
+        "heard": "their Simo Coop, the build is green.",
+        "before": "their Simo Coop, the build is green.",
+        "after": "their Simo Coop, the build is green.",
+        "before_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 3,
+          "substitutions": 2,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": 2.630875,
+        "elapsed": 0.173
+      },
+      {
+        "id": "long_pauses-02",
+        "group": "long_pauses",
+        "index": 1,
+        "said": "Hi Morgan, the draft is ready for review. || I have attached the numbers we discussed and kept the disputed amount separate from the total. | Please check the dates before forwarding this to anyone. This is still a draft.",
+        "expected": "Hi Morgan, the draft is ready for review. I have attached the numbers we discussed and kept the disputed amount separate from the total. Please check the dates before forwarding this to anyone. This is still a draft.",
+        "own": [],
+        "heard": "Hi Morgan, the draft is ready for a new I have attached the numbers we discussed and kept the disputed amount separate from the total Please check the dates before forwarding this to anyone This is still a draft",
+        "before": "Hi Morgan, the draft is ready for a new I have attached the numbers we discussed and kept the disputed amount separate from the total Please check the dates before forwarding this to anyone This is still a draft",
+        "after": "Hi Morgan, the draft is ready for a new I have attached the numbers we discussed and kept the disputed amount separate from the total Please check the dates before forwarding this to anyone This is still a draft",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 2,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": 15.9600625,
+        "elapsed": 0.439
+      },
+      {
+        "id": "long_pauses-04",
+        "group": "long_pauses",
+        "index": 3,
+        "said": "The invoice is not final. | Send it to the customer. || Delete the last sentence. Ask me before sharing the draft.",
+        "expected": "The invoice is not final. Ask me before sharing the draft.",
+        "own": [],
+        "heard": "The invoice is not final. Send it to the customer. Delete the last sentence. Ask me before sharing the draft.",
+        "before": "The invoice is not final. Send it to the customer. Delete the last sentence. Ask me before sharing the draft.",
+        "after": "The invoice is not final. Ask me before sharing the draft.",
+        "before_errors": {
+          "wrong": 9,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 9
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": 9.892625,
+        "elapsed": 0.34
+      }
+    ],
+    "model": "base.en",
+    "synthesis": "espeak-ng en-us 155 wpm",
+    "streaming": false
+  }
+}
