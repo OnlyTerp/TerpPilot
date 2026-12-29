@@ -88,7 +88,9 @@ def steps(server):
         if os.environ.get("TERPPILOT_HERE"): r = w.RECT(); u.GetWindowRect(w.HWND(server.windows["practice"]), ctypes.byref(r)); ImageGrab.grab(bbox=(r.left, r.top, r.right, r.bottom)).save(at)
         else: ask(window="practice", picture=str(at))
     def play(name): server.push(t="play", clip=name); until(lambda: [m for m in news() if m.get("t") == "clip end" and m.get("clip") == name], 15)
-    def speaks(): bar("navigator.mediaDevices.getUserMedia=async()=>pretend();1")
+    def speaks(hiss=.0004):
+        """Between two clips a real microphone is never quite silent, and one that is counts as switched off."""
+        bar("navigator.mediaDevices.getUserMedia=async()=>{const d=ctx.createMediaStreamDestination(),o=ctx.createOscillator(),g=ctx.createGain();g.gain.value=%s;o.connect(g).connect(d);o.start();ctx.createMediaStreamSource(pretend()).connect(d);return d.stream};1" % hiss)
     def begin(): fresh(); server.asks(dict(t="type", text="let me practise")); return until(lambda: s.room and s.room.shown and server.windows.get("practice"), 15) and until(lambda: page("!!W"), 8)
     def talk(): server.push(t="toggle"); return until(lambda: s.state == "live", 20)
     def hang(): server.push(t="toggle"); until(lambda: s.state != "live")
@@ -138,7 +140,7 @@ def steps(server):
         check("the first of the three has a key press", page("$('say').focus();1") and (key("practice", "Tab") or True) and page("document.activeElement.className") == "try", page("document.activeElement.className")); check("his window is as it was", pad.text == before, pad.text); key("practice", "Escape"); check("Escape closes it", until(lambda: "practice" not in server.others.values())); time.sleep(.5)
 
     def silent():
-        begin(); resize(); talk(); check("not one sound from the microphone: it notices", until(lambda: page("$('type').classList.contains('go')"), 14), seen()); check("  and says so", practice.TEXT["mute"] in seen()[3], seen()); picture("11-silent"); page("$('type').focus();1"); key("practice", "Return"); check("  one press, and he types", until(lambda: bar("typing")), bar("typing")); hang(); shut()
+        speaks(0); begin(); resize(); talk(); check("not one sound from the microphone: it notices", until(lambda: page("$('type').classList.contains('go')"), 14), seen()); check("  and says so", practice.TEXT["mute"] in seen()[3], seen()); picture("11-silent"); page("$('type').focus();1"); key("practice", "Return"); check("  one press, and he types", until(lambda: bar("typing")), bar("typing")); hang(); shut(); speaks()
 
     def looks():
         begin(); resize(); ask(window="practice", media=[dict(name="prefers-reduced-motion", value="reduce")]); talk(); step("write"); server.push(t="shell", do="reader", on=True); names = until(lambda: (x := reads()) and any("hello there" in n for _, n in x) and x, 8) or reads(); print("   a screen reader finds:", names[:12], flush=True)

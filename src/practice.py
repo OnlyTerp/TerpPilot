@@ -45,7 +45,7 @@ TEXT = dict(
     # Why nothing happened, or what did
     unknown="Try the words above.", after="That works once practice is over.", more="Go on.", nothing="There is nothing to stop yet.", empty_box="Write something first.", left="Nothing was sent.", told="Say yes or no.", told_typed="Press Alt + Y for yes, or Alt + N for no.",
     how="That one needs your AI. Here, say the new words.", once="Say \u201ckeep\u201d too, and it goes on by itself.", top="That was all of it. Say it again, then stop it.",
-    mute="I hear nothing. Is your microphone on?", mumble="I hear sound, but no words. Come a little closer.", slow="Take your time. You can type it too.",
+    mute="I hear nothing. Is your microphone on?", quiet="I do not hear you yet. Speak a little louder, or type.", mumble="I hear sound, but no words. Come a little closer.", slow="Take your time. You can type it too.",
     # What stands on the bar
     wrote="Wrote \u201c{}\u201d", changed="Changed it to \u201c{}\u201d", went=f"Sent to {NAME}", scrolls="Scrolling up", stopped="Stopped",
     failed="Practice could not open. Try again, or run install.cmd -Keep", busy="Close practice first")
@@ -193,7 +193,7 @@ class Lesson:
 
 class Room:
     """The window, and the door in front of everything else. app.py asks takes() before it does anything with his words."""
-    COMES, GRACE, MUTE, MUMBLE, SLOW = 12, .5, 7, 6, 25           # seconds: until the window has to be there; what he says right behind his last word here is still for here; without any sound; with sound and no words; without a word
+    COMES, GRACE, MUTE, QUIET, MUMBLE, SLOW = 12, .5, 6, 15, 6, 25           # seconds: until the window has to be there; what he says right behind his last word here is still for here; not one bit of sound, as from a microphone that is off; nothing as loud as a voice; with sound and no words; without a word
 
     def __init__(self, host, three=lambda: [], over=lambda: None):
         """three: what he could try for real. over: is told when practice is closed."""
@@ -408,7 +408,7 @@ class Room:
             self.n, self.heard, self.good = self.n + 1, heard, good
         one, now = self.lesson, self.words()
         self.s.push(t="practice", words=TEXT, **now, n=self.n, heard=self.heard, good=self.good, did=self.line, draft=one.draft, sent=one.sent, rolling=one.rolling,
-                    type=self.on and not self.hand and not self.real, deaf=self.trouble in ("mute", "mumble"), three=self.tries, size=access.wants["size"], contrast=access.wants["contrast"])
+                    type=self.on and not self.hand and not self.real, deaf=self.trouble in ("mute", "quiet", "mumble"), three=self.tries, size=access.wants["size"], contrast=access.wants["contrast"])
 
     def clicked(self, d):
         """What the window itself asks for."""
@@ -478,8 +478,11 @@ class Room:
         heard, since = self.s.heard_from, now - self.last
         if self.lesson.rolling:
             return ""
-        if not heard and since > self.MUTE:
+        health = getattr(self.s.listening, "health", None)         # a quiet room is never that quiet, and whoever still reads is not told that his microphone is off
+        if health and time.monotonic() - max(health.nonzero, self.s.opened) > self.MUTE:
             return "mute"
+        if not heard and since > self.QUIET:
+            return "quiet"
         if heard > self.last and now - heard > self.MUMBLE:
             return "mumble"
         return "slow" if since > self.SLOW else ""
