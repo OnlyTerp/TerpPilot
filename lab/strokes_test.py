@@ -596,6 +596,50 @@ def rules():
     r = stopped(lost=True); check("without a yes it is tried again", len(r[0]) == 3, r); r = stopped("Drop that on Bin", slow=.3); check("a page that is behind gets the time to see that it has left the bin", r[0] == [(100, 100)] and r[1] > .5, r)
     r = dragged(True); check("a normal window took the drag", r is None, r)
     r = dragged(False); check("a normal window did nothing with it: it says so", "nothing in the window changed" in str(r), r)
+    def screened(drag_answer=None, shots=True):
+        """A driver like 0.85.0, which refuses a drag until that window has a screenshot frame, and drops the frame when it moved."""
+        box, state, calls, notes = [N(left=10, top=20, right=410, bottom=320)], {}, [], []
+        def call(tool, **a):
+            calls.append((tool, dict(a)))
+            if tool == "get_window_state":
+                if not a.get("include_screenshot"):
+                    return dict(ok=True, text="", data={})
+                if not shots:
+                    return dict(ok=False, text="camera unavailable", data={})
+                state["box"] = (box[0].left, box[0].top, box[0].right, box[0].bottom)
+                return dict(ok=True, text="", data={"frame_scale": .5}, image="SECRET-PIXELS")
+            if tool == "drag":
+                if state.get("box") != (box[0].left, box[0].top, box[0].right, box[0].bottom):
+                    return dict(ok=False, text="No screenshot frame for window 0: its latest read had no screenshot and the window changed size since the last one (or it was never captured). Call get_window_state with the default screenshot and take x,y from that image.", data={}, ms=1)
+                return drag_answer(a) if drag_answer else dict(ok=True, text="", data={}, ms=1)
+            return dict(ok=True, text="", data={})
+        s = object.__new__(strokes.Strokes); s.host, s.halt = N(said="", log=lambda *a, **k: notes.append(a), push=lambda *a, **k: notes.append(a)), False
+        s.asked, s.meant, s.held = lambda *a: None, lambda *a: None, lambda *a: ""
+        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: box[0], lambda w: lambda: False
+        w = N(at=dict(pid=1, window_id=0), app="mixer.exe", hands=N(call=call))
+        def go():
+            try: return s.drag({"points": [(100, 100), (200, 200)]}, w), calls, notes, s, w
+            except Trouble as e: return str(e), calls, notes, s, w
+        return go, box
+    go, box = screened(); r, calls, notes, s, w = go()
+    check("a window drag takes a screenshot frame first, once per series", r is None and [c[0] for c in calls] == ["get_window_state", "drag"] and calls[0][1].get("include_screenshot") is True and calls[0][1].get("include_accessibility_tree") is False and calls[1][1]["from_x"] == 45 and calls[1][1]["to_x"] == 95, calls)
+    check("  and its picture stays out of notes, window and state", not notes and "SECRET-PIXELS" not in repr((s.__dict__, w.__dict__)), (notes, s.__dict__))
+    r, calls, notes, s, w = go()
+    check("  a second drag in the same place reuses the frame", r is None and [c[0] for c in calls] == ["get_window_state", "drag", "drag"], calls)
+    box[0] = N(left=20, top=20, right=410, bottom=320)
+    r, calls, notes, s, w = go()
+    check("  after the window moved, the next drag takes a fresh frame", r is None and [c[0] for c in calls][-2:] == ["get_window_state", "drag"], calls)
+    real_closed = strokes.gaming.closed
+    strokes.gaming.closed = lambda *a, **k: "it is private: he asked for Vault to be left alone"
+    try: go, box = screened(); got, calls, notes, s, w = go()
+    finally: strokes.gaming.closed = real_closed
+    check("a private window takes no picture and refuses the drag truthfully", "Vault" in str(got) and not calls and "real mouse" not in str(got), (got, calls))
+    go, box = screened(shots=False); got, calls, notes, s, w = go()
+    check("a driver that cannot picture the window refuses before the drag, with its reason", "camera unavailable" in str(got) and [c[0] for c in calls] == ["get_window_state"] and "real mouse" not in str(got), (got, calls))
+    go, box = screened(drag_answer=lambda a: dict(ok=False, text="No screenshot frame for window 0: call get_window_state with the default screenshot", data={}, ms=1)); got, calls, notes, s, w = go()
+    check("a no-frame refusal quotes the driver, not a real mouse", "No screenshot frame for window 0" in str(got) and "real mouse" not in str(got), got)
+    go, box = screened(drag_answer=lambda a: dict(ok=False, text="background drag is not deliverable to a WPF target", data={"code": "background_unavailable"}, ms=1)); got, calls, notes, s, w = go()
+    check("only a driver that says background delivery is unavailable gets the real-mouse hint", "background drag is not deliverable" in str(got) and "real mouse" in str(got), got)
     S, W = strokes.Strokes(Host()), type("P", (), dict(url="https://excalidraw.com/", tap=1, rows={}, body=[], at=dict(window_id=0)))()
     for said, ok in (("use my mouse to drag it", 1), ("take my mouse and draw a circle", 1), ("my mouse is broken", 0), ("click the mouse settings", 0)): check(f"may it take his mouse: {said}", bool(strokes.MINE.search(said)) == bool(ok))
     for said, want in (("move to a blank area", "pan"), ("go to an empty spot on the board", "pan"), ("find a blank space", "pan"), ("zoom out a bit", "zoom"), ("zoom in", "zoom"), ("undo that", "undo"), ("redo", "redo"), ("undo the follow", None), ("zoom in on the problem with me", None), ("draw a box", None), ("move to the next tab", None)):

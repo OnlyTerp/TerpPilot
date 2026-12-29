@@ -1158,6 +1158,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         self.writing, self.closed = None, False         # set to end what the model is writing for a drawing in Paint
         self.pages = []                         # the last drawings in Paint: the window, how many pastes, where its page is, how it looked before and after, and the ink if he may have drawn there too meanwhile
         self.last = None                        # the last diagram: what was asked, its script and its title
+        self._framed = {}                       # window -> (stamp, screenshot scale) while it has not moved, see framed()
         threading.Thread(target=self.warm, daemon=True).start()
 
     def warm(self):
@@ -1424,14 +1425,22 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             r, same = self.rect(window), self.unchanged(window)
             (ax, ay), (bx, by) = points
             if guard:
-                origin = r.left, r.top
+                origin = r.left, r.top, r.right, r.bottom
                 before_down()
-                r = self.rect(window)
-                if (r.left, r.top) != origin:
+                now = self.rect(window)
+                if (now.left, now.top, now.right, now.bottom) != origin:
                     raise BoardChanged("The window moved before the drag.")
-            got = window.hands.call("drag", **window.at, from_x=ax - r.left, from_y=ay - r.top, to_x=bx - r.left, to_y=by - r.top, duration_ms=300)
+            r, scale = self.framed(window)
+            if guard and (r.left, r.top, r.right, r.bottom) != origin:
+                raise BoardChanged("The window moved before the drag.")
+            got = window.hands.call("drag", **window.at,
+                                    from_x=(ax - r.left) * scale, from_y=(ay - r.top) * scale,
+                                    to_x=(bx - r.left) * scale, to_y=(by - r.top) * scale, duration_ms=300)
             if not got["ok"]:
-                raise Trouble("this window did not take the drag; it may need a real mouse")
+                why = " ".join(str(got.get("text") or "").split())[:240]
+                code = (got.get("data") or {}).get("code", "")
+                real = code == "background_unavailable" or "background" in why.casefold()
+                raise Trouble("this window did not take the drag" + (f": {why}" if why else "") + ("; it may need a real mouse" if real else ""))
             if same():                          # sent is not taken: many programs only listen to a real mouse
                 raise Trouble("I dragged it, but nothing in the window changed. It may only listen to a real mouse; if he says use my mouse, add real")
             return None
@@ -1835,9 +1844,50 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
 
     def rect(self, window):
-        r = w.RECT()
-        u.GetWindowRect(window.at["window_id"], c.byref(r))
+        r, hwnd = w.RECT(), w.HWND(window.at["window_id"])
+        if c.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, c.byref(r), c.sizeof(r)) or r.right <= r.left:
+            u.GetWindowRect(hwnd, c.byref(r))
         return r
+
+    def framed(self, window):
+        """Give the driver a picture frame for a drag or a line, once while the window keeps its bounds. The picture is dropped at once: it goes to no log, prompt or file."""
+        hwnd = window.at["window_id"]
+        if shut := gaming.closed(hwnd):
+            raise Trouble(shut)
+        if hwnd and native.u.IsWindow(hwnd):
+            import sent
+            if sent.BOOK.shut(hwnd):
+                raise Trouble("this is a private window, so I did not picture it or drag in it")
+        hands = window.hands
+        cache = getattr(self, "_framed", None)
+        if cache is None:
+            cache = self._framed = {}
+        for _ in range(2):
+            r = self.rect(window)
+            box = r.left, r.top, r.right, r.bottom
+            stamp = (id(hands), getattr(hands, "life", 0), getattr(hands, "session", ""), box)
+            hit = cache.get(hwnd)
+            if hit and hit[0] == stamp:
+                return r, hit[1]
+            got = hands.call("get_window_state", **window.at, include_screenshot=True, include_accessibility_tree=False)
+            data = got.get("data") or {}
+            scale = data.get("frame_scale")
+            if not scale:
+                width = (data.get("window_bounds") or {}).get("width") or 0
+                shot = data.get("screenshot_width") or 0
+                scale = shot / width if shot and width and shot < width else 1
+            scale = float(scale)
+            got.pop("image", None)              # the driver only needs its frame; nobody else does
+            if not got.get("ok"):
+                cache.pop(hwnd, None)
+                why = " ".join(str(got.get("text") or "").split())[:200]
+                raise Trouble("could not take a picture of the window before the drag" + (f": {why}" if why else ""))
+            after = self.rect(window)
+            if (after.left, after.top, after.right, after.bottom) == box:
+                cache[hwnd] = stamp, scale
+                return after, scale
+        cache.pop(hwnd, None)
+        raise Trouble("the window moved while I got it ready to drag, so nothing was dragged")
 
     def slide(self, window, name, want):
         self.background(window)
