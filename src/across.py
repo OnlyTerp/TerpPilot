@@ -59,8 +59,8 @@ OMIT_NOTE = re.compile(r"\b(?:not|never|don['’]?t|without|ignore|skip|avoid|ex
                        rf"(?={NOTE_APP.pattern}|{NOTES.pattern})")
 # "Put them all in the table in Notepad": there the text goes, it does not come from there. No word of reading may stand between the two.
 NOTE_GOAL = re.compile(rf"(?<!look )\b(?:into|onto) (?:(?:the|my|a|our|that|this) )?(?:{NOTE_APP.pattern})|"
-                       r"\b(?:put|write|enter|type|paste|save|insert|append|list|note|collect|store|keep|copy|move|transfer|add(?! up)|send)\b"
-                       r"(?:(?!\b(?:from|use|using|read|check|compare|match|with|against|what|which|whose|how|where|find|look)\b|[.;!?]).)*?"
+                       r"\b(?:put|write|make|create|start|enter|type|paste|save|insert|append|list|note|collect|store|keep|copy|move|transfer|add(?! up)|send)\b"
+                       r"(?:(?!\b(?:from(?! (?:this|that|these|it|here)\b)|use|using|read|check|compare|match|with|against|what|which|whose|how|where|find|look|ones?)\b|[.;!?]).)*?"
                        rf"\b(?:to (?:(?:the|my|a|our|that|this) )?(?:{NOTE_APP.pattern})|in (?:(?:the|my|a|our) )?(?:{NOTE_APP.pattern})(?!(?:['’]s)? (?:\w+ )?notes?\b))")
 NOTE_BREAK = re.compile(r"[.;!?]|\b(?:but|instead|then)\b|(?:,|\band) (?:use|read|check|consult|compare)\b")
 TOGETHER = re.compile(r" (?=(?:and|with|against|versus|vs|into|to (?:my|the|our)|from (?:my|the|our)) )")
