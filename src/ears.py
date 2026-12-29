@@ -107,11 +107,25 @@ def exact():
 def load(use="auto", device="auto", other=False, want=None, tell=None):
     """auto: the large model on a graphics card, a small one without. Only models that are already on this PC are used; nothing is downloaded here.
     other: he does not speak English, or not only. "translate": what somebody else says is put into English.
-    server: the one that want, or else the setup, names. It is asked once, so that it is ready, or this PC's own model is."""
+    server: the one that want, or else the setup, names. It is asked once, so that it is ready, or this PC's own model is.
+    want: his [ears] table. It may name another engine than Whisper, and then the rest says which Whisper stands beside it."""
     if use == "server":
         far = nearby.Hears(want or parts.now()["ears"], lambda: load("auto", device, other), tell)
         far.write(np.zeros(RATE, np.float32), "", lambda mine: ([], ""))
         return far
+    if (want or {}).get("engine") == "parakeet":
+        import parakeet                                     # only who chose it pays for it
+        if tongue.code not in parakeet.KNOWS:
+            return load(use, device, other)
+        try:
+            model = parakeet.load(hands_free(), lambda more: load(use, device, more))
+            model.many = other
+        except Exception as e:                              # it is not here, or broken: Whisper hears him, as before
+            model = load(use, device, other)
+            model.why = str(e)[:300]
+            if tell:
+                tell(f"{model.why[:1].upper()}{model.why[1:]}. Whisper listens instead", "Parakeet")
+        return model
     os.environ.setdefault("HF_HUB_OFFLINE", "1")            # only models that are already here
     with light.LOCK:                                        # not while it is hidden
         found = importlib.util.find_spec("torch")
@@ -195,7 +209,8 @@ def take(model, sound, enough=lambda said: False):
     """What the model writes down, in the language he speaks, and which one that is. enough: words that need not be read again, even if they are there twice."""
     if isinstance(model, nearby.Hears):
         return there(model, sound)
-    write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
+    how = dict(orders=True) if enough is only_stop and hasattr(model, "own") else {}        # Parakeet is told when it is not dictation
+    write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0, **how)
     if not getattr(model, "many", False):
         if short := getattr(model, "short", None):
             short.on = True
@@ -232,8 +247,8 @@ def there(model, sound, likely=None):
 
 
 def own(model):
-    """The model for what listens all the time, like the start phrase: the one on this PC, also when a server is his ears. None: there is none."""
-    return model.own(stays=True) if isinstance(model, nearby.Hears) else model
+    """The model for what listens all the time, like the start phrase: this PC's Whisper, also when a server or Parakeet hears him. None: there is none."""
+    return model.own(stays=True) if hasattr(model, "own") else model
 
 
 def read(model, sound, likely=None, *, prompt=False):

@@ -265,7 +265,7 @@ def hearing():
 
 def leaves():
     """Every speech model that setup can bring is one that remove.cmd finds."""
-    script = (Path(d.__file__).parent / "remove.ps1").read_text("utf-8-sig"); names = {n: "whisper-" + n.removeprefix("distil-") + "'" for n in configure.WEIGHT}
+    script = (Path(d.__file__).parent / "remove.ps1").read_text("utf-8-sig"); names = {n: "whisper-" + n.removeprefix("distil-") + "'" for n in configure.WEIGHT if n != "parakeet"} | dict(parakeet="-parakeet-tdt-0.6b-ultra-int8'")
     check("remove.cmd knows every speech model that setup brings", len(names) > 5 and all(x in script for x in names.values()), [n for n, x in names.items() if x not in script])
 
 

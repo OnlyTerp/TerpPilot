@@ -34,6 +34,7 @@ import line
 import native
 import nearby
 import options
+import parakeet
 import parts
 import pc
 import recipe
@@ -60,7 +61,7 @@ SENTENCE, SOUNDS = "Open the calculator.", "Hi, this is Terp. This is how I woul
 QUESTION, RULES = "Why is the sky blue?", "You are TerpPilot, a voice assistant on somebody's PC. Answer in one short sentence, as you would say it out loud."
 WAITS = dict(local=240, claude=45, chatgpt=45, api=45, speech=120)          # seconds a trial may take. A model at home is read from disk first
 EARS = [("auto", "Best for this PC", "The large model on a graphics card, a small one without"), ("large", "Large", "Most accurate. Wants a graphics card"), ("small", "Small", "Quick on any PC"),
-        ("tiny", "Smallest", "For slow PCs"), ("elevenlabs", "ElevenLabs", "Knows the names on your screen. Your voice in a call, names from the window in front and Your words go to ElevenLabs, on your own key"), ("off", "Off", "Short commands wait for the live voice")]
+        ("tiny", "Smallest", "For slow PCs"), ("parakeet", "Parakeet", "Fewer mistakes, also from far away or with an accent. Any PC, 25 languages, about 1 GB of memory. By Moondream and NVIDIA"), ("elevenlabs", "ElevenLabs", "Knows the names on your screen. Your voice in a call, names from the window in front and Your words go to ElevenLabs, on your own key"), ("off", "Off", "Short commands wait for the live voice")]
 OURS = "# Written by the settings page. setup.example.toml shows everything that can stand here.\n"
 PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you work on"),
              draw=("Drawing", "Circles, diagrams and lessons on your screen"), strokes=("Drag and draw in apps", "Sliders, maps, shapes in drawing apps"),
@@ -147,11 +148,10 @@ PLACES = dict(claude="https://code.claude.com/docs/en/setup", chatgpt="https://l
               microphone="ms-settings:privacy-microphone", sound="ms-settings:sound", storage="ms-settings:storagesense", speech="ms-settings:speech", proxy="ms-settings:network-proxy")
 FETCH = """import os, sys, threading, time
 from pathlib import Path
-from faster_whisper import download_model
 from huggingface_hub.constants import HF_HUB_CACHE
 def size():
     n = 0
-    for f in Path(HF_HUB_CACHE).glob("models--*whisper*/**/*"):
+    for f in Path(HF_HUB_CACHE).glob("models--*parakeet*/**/*" if sys.argv[2] == "parakeet" else "models--*whisper*/**/*"):
         try: n += f.lstat().st_size if f.is_file() else 0
         except OSError: pass
     return n
@@ -160,7 +160,13 @@ def tell(had):
         time.sleep(1)
         print(f"MB {(size() - had) // 1000000}", flush=True)
 threading.Thread(target=tell, args=(size(),), daemon=True).start()
-download_model(sys.argv[1])
+if sys.argv[2] == "parakeet":
+    sys.path.insert(0, sys.argv[1])
+    import parakeet
+    parakeet.fetch()
+else:
+    from faster_whisper import download_model
+    download_model(sys.argv[2])
 os._exit(0)"""
 
 
@@ -171,7 +177,7 @@ def python():
 
 def model_for(use):
     """The speech model that these ears need at least."""
-    return "base.en" if use in ("auto", "off") else ears.MODELS.get(use, "")
+    return "base.en" if use in ("auto", "off") else use if use == "parakeet" else ears.MODELS.get(use, "")
 
 
 def tied(p):
@@ -349,6 +355,8 @@ def heard_by(use):
     """Is the speech model for this on the PC? None are downloaded here. ElevenLabs needs his key instead."""
     if use == "elevenlabs":
         return parts.has(scribe.KEY)
+    if use == "parakeet":
+        return bool(parakeet.kept())
     return any(map(ears.kept, dict(auto=("distil-large-v3", "base.en")).get(use) or (ears.MODELS[use],)))
 
 
@@ -1035,7 +1043,7 @@ class Choices:
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
-                         keys=[k for k in KEYS if not parts.has(k)], gets=[w for w in accounts.NAMES if f.get(w) == "missing" and accounts.getter(w)], health=self.health, card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
+                         keys=[k for k in KEYS if not parts.has(k)], gets=[w for w in accounts.NAMES if f.get(w) == "missing" and accounts.getter(w)], health=self.health, card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears="parakeet" if s["ears"].get("engine") == "parakeet" and s["ears"]["use"] in ("auto", "large", "small", "tiny") else s["ears"]["use"],
                          hears=[dict(id=n, name=name, about=about, fix="" if (parts.has(scribe.KEY) if n == "elevenlabs" else have.get(n, True)) else f"Put your key in the Windows variable {scribe.KEY}" if n == "elevenlabs" else "Not on this PC", size="" if n in ("elevenlabs", "off") else configure.WEIGHT[model_for(n)]) for n, name, about in EARS],
                          addons=[dict(id=n, name=part(n)[0], about=part(n)[1], on=n in on, fix="Needs a Claude plan" if n == "workers" and n not in on and not claude else "Name one in data/setup.toml, then start again" if n == "servers" and not s.get("servers") else failed.get(n, "") if n in on else "") for n in ADDONS] +
                                 [self.other(n, m, file, n in s["addons"].get("extra", []), news[n], failed.get(n, ""), seals[n]) for n, m in others.items()],
@@ -1193,7 +1201,7 @@ class Choices:
         size, said = configure.WEIGHT[name], []
         env = {k: v for k, v in os.environ.items() if k != "HF_HUB_OFFLINE"} | parts.way_out() | dict(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_DISABLE_PROGRESS_BARS="1")
         self.say(f"Downloading {size}")
-        p = tied(subprocess.Popen([python(), "-P", "-c", FETCH, name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000))
+        p = tied(subprocess.Popen([python(), "-P", "-c", FETCH, str(parts.HERE), name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000))
 
         def read():
             for x in p.stdout:
@@ -1472,6 +1480,10 @@ class Choices:
             if only_try:
                 return got
             id = "server"
+        ears = {k: v for k, v in ears.items() if k != "engine"}
+        if id == "parakeet":                    # which Whisper stands beside it stays as it was
+            ears["engine"] = id
+            id = ears.get("use") if ears.get("use") in ("large", "small", "tiny") else "auto"
         said["ears"] = dict(ears, use=id)
         self.put(said, original=original)
         return got

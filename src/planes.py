@@ -66,6 +66,10 @@ def starts(s):
 def own_ears(s, language, kept, card):
     """The speech model that this PC would hear with: its name, or nothing."""
     import ears
+    if s["ears"].get("engine") == "parakeet":
+        import parakeet
+        if language in parakeet.KNOWS and parakeet.kept():
+            return "Parakeet"
     use, device = s["ears"]["use"], s["ears"]["device"]
     use = use if use in ears.MODELS else "auto"
     if language != "en":

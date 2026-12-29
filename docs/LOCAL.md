@@ -190,6 +190,29 @@ On another PC or on the internet, the server gets no names unless you choose to 
 
 **In another language than English,** this PC's ears need one more model, and Windows a voice for it: [Other languages](LANGUAGES.md#hearing-you).
 
+### Fewer mistakes, on any PC
+
+Without a graphics card TerpPilot hears you with a small Whisper model. **Parakeet** gets about half as many words wrong, needs no card either, and answers sooner. It knows 25 languages of Europe. Settings, **Ears**, **Parakeet** downloads it, 670 MB, and so does this command, which says what it fetches and asks first:
+
+```powershell
+.venv\Scripts\python src\configure.py --engine parakeet
+```
+
+The same recordings for each, 277 of noises and 1,425 of real people that no setting was chosen by: orders from near and from across the room, with noise, spoken softly, conversations with 32 accents, and meetings recorded by one microphone on the table (28 and 29 December 2026):
+
+| | Words wrong | Orders with a mistake | Noises it took for words | Ready after | Memory |
+|---|---|---|---|---|---|
+| Whisper base.en, the usual one without a card | 29.1% | 66% | 10% | 0.2 to 0.3 s | 0.4 GB |
+| Whisper small.en, `use = "small"` | 22.9% | 55% | 12% | 0.7 s | 0.6 GB |
+| **Parakeet Ultra** | **15.5%** | **47%** | **1%** | **0.13 to 0.19 s** | **0.9 GB** |
+
+These recordings are hard on purpose; with a headset in a quiet room all of them do better. The times are the middle of 120 short orders on four processor cores of a rented server, so yours will differ. In long dictation the two are closer: 10.3% and 6.4%.
+
+- **Whisper stays.** It listens for the start phrase, tells languages apart, hears those that Parakeet does not know, and takes over with a word to you if Parakeet's files are missing or broken. While it listens for the start phrase it needs its own memory as well.
+- **With an NVIDIA card** the large Whisper model got 18.8% on the same recordings. Parakeet runs on the processor then too, and leaves the card to your model or your game.
+- **Back to Whisper:** choose another row under **Ears**, or `--engine whisper`.
+- Parakeet Ultra is by Moondream, from a model by NVIDIA, under CC BY 4.0. No sound leaves your PC.
+
 ## Fine-tuning the settings
 
 Everything is in `data/setup.toml`:
@@ -220,6 +243,7 @@ name = "Zira"                   # any voice from Windows Settings, Time and lang
 [ears]
 use = "auto"                    # "large" is the most accurate, "small" and "tiny" are lighter. "server" with an address: a speech server. "elevenlabs" is not local
 device = "auto"                 # "gpu" or "cpu"
+# engine = "parakeet"           # fewer mistakes than Whisper, on the processor. src/configure.py --engine parakeet fetches it and writes this line
 ```
 
 **A small model for small jobs.** A part called `[helper]`, with the same settings as `[brain]`, gives a second model the jobs that are only about a piece of text: tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about. Everything else stays with the brain and the thinker unless you switch on `fast = true` under `[brain]`: then simple text-only screen requests (scroll, zoom and the File, Edit, View or Help menus) also go to an OpenAI-compatible `[helper]`, asked not to think first. Unclear, hard and consequential requests stay with the brain, and a failed fast request stops there instead of trying another model. Without `[helper]` nothing changes.
@@ -275,7 +299,7 @@ When the model that plans or the one that thinks cannot be reached, or its limit
 | After a pause the first answer takes long | Ollama lets a model go five minutes after its last question. On this PC, TerpPilot keeps it loaded for half an hour after your last request, but not while you play a game. For longer, set `OLLAMA_KEEP_ALIVE` for Ollama |
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |
-| It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card (GTX 10 series or newer). Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |
+| It mishears you | Choose [Parakeet](#fewer-mistakes-on-any-pc). Or `install.cmd -Keep -Gpu on` with an NVIDIA card (GTX 10 series or newer). Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |
 | "Your speech server ... does not work" | The rest of that sentence says why. If this PC has no speech model, type your request instead. Start the server again, and it goes back by itself |
 | The graphics card holds this PC's speech model as well | The start phrase, and "tell me when they say my name", listen all the time. That is always done here and never sent to a server. Once loaded for that, it stays until TerpPilot is started again |
 | Your model server or speech server is not on the settings page | By itself it looks only at the usual ports. Press **Look again** to try other ports on this PC. A speech server can list its models under `/v1/models` and still be missed if TerpPilot does not recognise their names. Type its address there and press **Find** |
