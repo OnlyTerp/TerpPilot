@@ -9,10 +9,13 @@ and that the pages hear of a change at most ten times a second. The thread that 
     look.point(id, x, y)            it goes there now, in the pixels of all monitors together        look.point(id, x, y, True)    it presses there now
     look.stop(id)                   gone at once. Nobody named: all of them
     look.over(took, touched, text)  the last word. touched: how often the crew itself moved his mouse or took his keyboard, None if nobody counted
+
+Windows that are only read are not held, and it takes a moment: Glance shows that.
 """
 import base64
 import ctypes as c
 import io
+import itertools
 import threading
 import time
 from ctypes import wintypes as w
@@ -27,6 +30,7 @@ ENDED = "done", "failed", "stopped"
 HANDS_OFF = *ENDED, "waiting"            # it is not working in its window, and he may be: no mark on it, and no picture of it
 SAYS = {"asks": "asks you", "waiting": "waits", "blocked": "waits", "checking": "checks", "done": "done", "failed": "did not work", "stopped": "stopped"}
 BEAT, SENDS, PICTURES = .1, .1, 1.0      # seconds between two looks at the windows, two messages to the pages, two pictures of one window
+LEAST, NEAR, TAG = .6, 24, (196, 48)     # Glance: seconds a pointer stays at least, how close to his own work it may be, and the room it needs with its tag. Both at 100 percent
 KEEP, SMALL, ROWS = 3, 480, 200          # steps a tile shows, how wide its picture is, and how much of a table goes to the pages
 
 
@@ -257,6 +261,78 @@ class Look:
                 shot = ""                           # it works in another window by now, or not at all: this is a picture of something else
             if shot != m.shot and self.panel:
                 m.shot, m.fresh, self.due = shot, True, True
+
+
+# ---- windows that are only read --------------------------------------------
+def his():
+    """Where he is at work himself, as boxes on the screen: his mouse, and the line he writes in as far as Windows knows it."""
+    import gecko
+    p, at, out = w.POINT(), w.POINT(), []
+    if native.u.GetPhysicalCursorPos(c.byref(p)):
+        out.append((p.x, p.y, p.x + 20, p.y + 24))
+    i = gecko.state(native.u.GetForegroundWindow())
+    if i.caret and i.box.bottom > i.box.top:
+        at.x, at.y = i.box.left, i.box.top
+        native.u.ClientToScreen(w.HWND(i.caret), c.byref(at))
+        high, page = i.box.bottom - i.box.top, w.RECT()
+        native.u.GetWindowRect(w.HWND(i.caret), c.byref(page))
+        out.append((page.left, at.y - high, at.x + 8 * high, at.y + 2 * high))
+    return out
+
+
+def spot(hwnd, at, mine):
+    """A place for the pointer in this window: on the middle of its upper edge, where programs have the least to read, or further down. Only where all of it can be seen, and never near him."""
+    k = (native.u.GetDpiForWindow(w.HWND(hwnd)) or 96) / 96
+    left, top, wide, high = at
+    for across, down in ((.5, 40 * k), (.72, 40 * k), (.2, 40 * k), (.5, .35 * high), (.5, .6 * high), (.5, .8 * high)):
+        x, y = round(max(left + 12 * k, min(left + across * wide, left + wide - TAG[0] * k))), round(top + down)
+        area = x - 4 * k, y - 4 * k, x + TAG[0] * k, y + TAG[1] * k
+        if area[3] < top + high and not near(area, mine, k) and all(seen(hwnd, a, b) for a, b in ((x, y), (x + 20 * k, y + 30 * k), (x + 150 * k, y + 30 * k))):
+            return x, y, area, k
+    return None
+
+
+def near(area, mine, k):
+    return any(area[0] - NEAR * k < r and l < area[2] + NEAR * k and area[1] - NEAR * k < b and t < area[3] + NEAR * k for l, t, r, b in mine)
+
+
+class Glance:
+    """A look at several windows at once. Each gets a pointer that says so; it stays long enough to be seen, also when the reading is over before that, and nobody waits for it.
+    It goes when its window is read, moved or covered, or when he comes near with his mouse or his writing, and does not come back.
+
+        glance = Glance(push, {n: hwnd}, works=lambda hwnd: ..., halted=lambda: ...)      works: is he busy in this window right now? halted: he said stop
+        glance.read(n)      this one is through. Without n: all of them
+    """
+    count = itertools.count(1)
+
+    def __init__(self, push, windows, works=lambda hwnd: False, halted=lambda: False):
+        self.push, self.windows, self.works, self.halted = push, windows, works, halted
+        self.of, self.shown, self.through = next(self.count), {}, set()
+        threading.Thread(target=self.go, daemon=True, name="glance").start()
+
+    def read(self, n=None):
+        self.through |= set(self.windows) if n is None else {n}
+
+    def leave(self, n, slowly=True):
+        del self.shown[n]
+        self.push(t="draw", k="cursor", who=f"read-{self.of}-{n}", gone=True, slowly=slowly)
+
+    def go(self):
+        film, mine = stage.film(), his()
+        for (n, hwnd), (name, tone) in zip(self.windows.items(), itertools.cycle(TONES.items())):
+            at = box(hwnd)
+            if at and not (film and film[0] == hwnd) and not self.works(hwnd) and not self.halted() and (place := spot(hwnd, at, mine)):
+                self.shown[n] = hwnd, at, *place
+                self.push(t="draw", k="cursor", who=f"read-{self.of}-{n}", name=named(name), tone=tone, x=place[0], y=place[1], down=False, state="working", says=tongue.bar("Reading"), away="", room=None)
+        began = time.monotonic()
+        while self.shown:
+            time.sleep(BEAT / 4)
+            stop, mine, old = self.halted(), his(), time.monotonic() - began >= LEAST
+            for n, (hwnd, at, x, y, area, k) in list(self.shown.items()):
+                if stop:
+                    self.leave(n, False)
+                elif old and n in self.through or self.works(hwnd) or near(area, mine, k) or box(hwnd) != at or not seen(hwnd, x, y):
+                    self.leave(n)
 
 
 # ---- what he hears ---------------------------------------------------------
