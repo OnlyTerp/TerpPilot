@@ -362,7 +362,8 @@ def session(name="session", live=True, alone=False):
     """The real rules for what he says, with timers of its own."""
     s = app.Session.__new__(app.Session); s.pushed, s.told = [], []; s.push = lambda **m: s.pushed.append(m); s.log = s.tell_front = lambda *a, **k: None
     s.voice = Fake(say=s.told.append, know=lambda t: None, hush=lambda: False, kind="chatgpt"); roll = Fake(on=False, stop=lambda: None)
-    s.terppilot = Fake(halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False), clear=threading.Event(), roll=roll, past=None, window=None)
+    from pilot_fixture import recording
+    s.terppilot = recording(halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False), roll=roll, past=None, window=None)
     s.jobs, s.pending, s.answered, s.active, s.epoch, s.head, s.lane, s.asking = app.outside.Jobs(), None, 0.0, None, 1, None, threading.RLock(), threading.Lock()
     s.host = Fake(stop=lambda: s.pushed.append(dict(t="stopped")), busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, addons={}, around=lambda: "", said="")
     s.ears, s.outcome, s.asked, s.quiet, s.moved, s.file, s.last, s.logs, s.alone, s.state = Fake(talking=False, level=.1, peak=.1), None, (0.0, 0.0), None, 0, None, None, HOME / "calls", alone, "live" if live else "idle"; s.forget()

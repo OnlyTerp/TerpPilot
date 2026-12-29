@@ -21,7 +21,9 @@ def fresh(voice=Voice):
     s.push = lambda **m: s.pushed.append(m)
     # Session.tell's delayed check uses the voice's delivery guarantee.
     s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure)
-    s.terppilot = Fake(coming=lambda: None, halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False), clear=threading.Event(), roll=Rolling())
+    from pilot import TerpPilot
+    s.terppilot = TerpPilot(Fake(), Fake(long=10 ** 9, drop=lambda: False, slow=False), lambda *a: False)
+    s.terppilot.coming, s.terppilot.roll = lambda: None, Rolling()
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch = queue.Queue(), None, 0.0, None, "live", 1
     s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, feed=lambda data: None); s.lane = threading.RLock(); s.outcome, s.asked, s.log = None, (0.0, 0.0), lambda *a, **k: None
     s.host, s.asking = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, awaits=lambda t: False, addons={}, around=lambda: ''), threading.Lock()
@@ -1027,7 +1029,7 @@ def quickly(popup=False, said="go to home", rename=None, move=None, switch=False
             if rename: el.CurrentName = rename      # right after the look
             if move: p.spot = move
             if halt: one.halted = True
-            if freeze: one.clear.clear(); threading.Timer(.2, lambda: (setattr(p, "spot", (50, 60)), one.clear.set())).start()
+            if freeze: one.hold("test", "moving target", timeout=3); threading.Timer(.2, lambda: (setattr(p, "spot", (50, 60)), one.release("test"))).start()
             if switch: p.next = [dict(t, selected=not t["selected"]) for t in p.tabs]
             return p
         steady = read

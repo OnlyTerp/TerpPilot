@@ -177,9 +177,13 @@ Make your own: **"When I say stream mode, open OBS, mute the sound and turn on d
 
 If you stop after "Open…", Terp asks "Open what?" and does not guess. The [manual](docs/MANUAL.md#use-it) has the rest, with dictation (hold ⌃⌥D), "Hey Terp", five more languages, games and drawing.
 
+**Dictation key:** hold Control–Option–D, speak, then release. This was added after Mac 0.1.1 and is already in 0.2.0. With Automatic selected, a conflict can choose another key: **Settings → Talking → Dictation** shows the one actually registered. **Retry** retries registration without changing macOS permissions. If Accessibility refers to an older copy, use **Show app** to check the running copy and update its entry yourself in System Settings. TerpPilot never grants access for you.
+
+The native Mac app includes Christian Schröder's speech-server improvements from [#396](https://github.com/OnlyTerp/TerpPilot/pull/396). Its unfinished-task handling also draws on Eric's long-job work in [#86](https://github.com/OnlyTerp/TerpPilot/pull/86), while retaining approval for consequential actions. Jan Koch's earlier [Python Mac port (#6)](https://github.com/OnlyTerp/TerpPilot/pull/6) is a separate implementation; this native app still requires macOS 26.
+
 ## Choose the brain
 
-**Using a model over Tailscale?** A browser may reach an HTTP address ending in `.ts.net` while [App Transport Security](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking) blocks it in TerpPilot. The tunnel can still be working. If your model already has an HTTPS endpoint, use that URL. Otherwise, the server owner can set up [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) for the model and restrict access to the intended devices. Paste the HTTPS address it reports, keeping the API path (for example, `/v1`), then choose **Test Model**. Changing just the scheme on a plain HTTP port won’t enable TLS.
+**Using a model over Tailscale?** In the packaged app, a keyless model can use its `http://machine.tailnet.ts.net:port/v1` address. Connect this Mac to the tailnet and enable MagicDNS first, then choose **Test Model**. The [App Transport Security exception](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains) is limited to `.ts.net`; it does not turn off HTTPS checks elsewhere or allow redirects. Tailscale, not HTTP, protects traffic in the tunnel. A server requiring an API key still needs HTTPS: use its existing HTTPS endpoint or [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), restricting access to the intended devices. Keep the API path (for example, `/v1`). Changing just the scheme on a plain HTTP port won’t enable TLS.
 
 Short commands need none. For everything else, you choose who plans the steps.
 
@@ -289,6 +293,8 @@ One thing to know: a model of your own, in your own network and without a key, g
 **Read these with care.** The app was tuned on the 14 tasks, so your own apps will do worse. The row with unseen requests is the more honest one.
 
 **Not measured yet:** real websites and other apps, a real voice on a live microphone, real games, and macOS 26 itself. The [manual](docs/MANUAL.md#what-was-tested) has the full list, and a rare crash in macOS that is not solved.
+
+**Long jobs:** checked edits and verified numbered progress earn more turns; merely looking again does not. Drawing and other work by pictures cannot be checked like that and has 30 turns. A job stops after fifteen minutes of work (approval waits do not count), or 512 model turns. Try a long draft, stop, then say “continue” in the unchanged window. Long tasks can survive restarting TerpPilot for up to twelve hours. The original request and attempted actions are reminders, not approvals. Previously attempted steps are held rather than repeated automatically. Say “where did you stop” to read the reminder, or “forget that run” to remove it. A changed draft needs a new request, and so do two windows with the same name after a restart. In another app, “continue” presses the Continue button there.
 
 **Known limits**
 

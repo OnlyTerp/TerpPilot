@@ -21,7 +21,8 @@ class Joined(Direct):
         self.h.addons = {"agents": self.a}
         self.h.noted = Mock()
         self.h.shown = 0
-        self.h.terppilot = s.terppilot = SimpleNamespace(halted=False, guest=False, run=Mock(side_effect=AssertionError("planner")))
+        from pilot_fixture import recording
+        self.h.terppilot = s.terppilot = recording(halted=False, guest=False, run=Mock(side_effect=AssertionError("planner")))
         s.epoch, s.state, s.alone, s.goals = 1, "live", True, -1
         s.lane, s.jobs = threading.RLock(), queue.Queue()
         s.wrote = s.onset = time.perf_counter()

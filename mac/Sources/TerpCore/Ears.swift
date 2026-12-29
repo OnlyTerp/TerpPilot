@@ -155,15 +155,15 @@ public final class Ears: @unchecked Sendable {
             return onset.time >= boundary.time && onset.time >= prior.place
         }
     }
-    private var pending: Receipt?
+    private var pending: Receipt?, asked: Receipt?
     private var partial = false
     public var latest: Receipt? { lock.withLock { pending } }
     #if DEBUG
     /// For the microphone-free demo, through the same handoff as real speech.
-    public func pretend(_ text: String, range: CMTimeRange? = nil) -> Receipt {
+    public func pretend(_ text: String, range: CMTimeRange? = nil, final: Bool = true) -> Receipt {
         lock.withLock {
             if let range { told = max(told, range.end) }
-            let receipt = Receipt(text, cuts, range?.end ?? told, final: true, start: range?.start, previous: pending,
+            let receipt = Receipt(text, cuts, range?.end ?? told, final: final, start: range?.start, previous: pending,
                                   standalone: range.flatMap { point(for: $0) })
             pending = receipt
             return receipt
@@ -640,6 +640,40 @@ public final class Ears: @unchecked Sendable {
     /// stopped non-approval stream can hand back a later revision at End.
     public func consume(_ receipt: Receipt, finishing: Bool = false) -> Phrase? {
         cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: finishing)?.taken
+    }
+
+    /// The final words, up to all the sound there is by now. Apple does not say
+    /// when it would give them by itself. Once for each revision: asking again
+    /// for the same words would only cut what is said next.
+    @discardableResult func requestFinal(_ receipt: Receipt) -> CMTime? {
+        let ask = lock.withLock { () -> (SpeechAnalyzer?, CMTime)? in
+            guard pending === receipt, !receipt.isFinal, asked !== receipt, live, accepting, !failed, !_muted,
+                  !batching, clearingVocabulary == nil, clock > .zero else { return nil }
+            asked = receipt
+            return (analyzer, clock)
+        }
+        guard let (a, at) = ask else { return nil }
+        if let a { Task { try? await a.finalize(through: at) } }
+        return at
+    }
+
+    /// Silence is not proof that Apple's provisional last word is complete, so
+    /// the pause only asks for the final words, and those are what runs.
+    /// Fail closed if final recognition never arrives; never consume its audio
+    /// boundary and later treat a corrected suffix as a separate command.
+    public func consumeCommand(_ receipt: Receipt, unchanged: TimeInterval, finishing: Bool = false) -> Phrase? {
+        if !receipt.isFinal && !finishing {
+            requestFinal(receipt)
+            if unchanged >= 10 {
+                lock.withLock {
+                    guard pending === receipt, !_muted, accepting, !failed else { return }
+                    failLocked("I couldn't finish hearing that. Please try again.", during: sessionID)
+                }
+            }
+            return nil
+        }
+        return cut(receipt.place, question: false, tell: true, expecting: receipt,
+                   finishing: finishing, finalOnly: true)?.taken
     }
 
     /// An interim "yes" can still become "yes, cancel that". Only the final

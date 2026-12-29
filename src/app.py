@@ -2061,7 +2061,7 @@ class Session:
             with self.showing:
                 if not self.current_transcript(revision) or self.begun is not b or not b.busy:
                     return
-                self.terppilot.clear.clear()
+                self.terppilot.hold("transcript", "unfinished stop", timeout=3)
 
             def settled_stop():
                 # "stop" can become "stop the music" and then "stop" again.
@@ -2606,7 +2606,6 @@ class Session:
                 earlier = ""
         if self.mode in ("dictate", "count", "hold") and words.is_stop(words.names(text)):
             self.stop(everybody=True)
-            self.terppilot.clear.set()
             return
         named = words.named_stop(text) if self.mode != "dictate" else None
         scoped = named and "listen" not in words.stop_keys(named[0]) and not (named[1] and words.turns_to(text) == "hush")
@@ -3105,7 +3104,6 @@ class Session:
             self.spend(*self.piece)             # the voice service writes those words down as well, and they are not to come back
         if not done or not rest and (self.active or self.pending) and not self.terppilot.halted:       # a bare stop is never taken for an old one while something runs
             self.stop(everybody=words.is_stop(words.stop_request(text)) or words.stops_all(text))
-            self.terppilot.clear.set()
             all_, new = words.clean(text), words.clean(rest)
             self.put_off = all_[:len(all_) - len(new) - (all_[-1] == "instead" and new[-1:] != ["instead"])]
         end = time.perf_counter() + .5
@@ -3155,7 +3153,6 @@ class Session:
             hands_wait = not self.active and keys & {"type", "click", "mouse"} and self.his_part()
             if doing and not hands_wait and words.stop_matches(target, doing) is not False:
                 self.stop(keep_card=p if p and not p["done"].is_set() else None)
-                self.terppilot.clear.set()
                 stopped = True
             if not stopped:
                 owners = {"routine": "habits", "watch": "follow", "record": "listen", "backup": "backup"}
@@ -3484,7 +3481,7 @@ class Session:
         # transcript can take ownership of its hold in the meantime.
         with self.showing:
             if revision is None or revision[1] == self.transcript_revision:
-                self.terppilot.clear.set()
+                self.terppilot.release("transcript")
 
     def hear(self, turn, final, revision=None):
         """Follow the user's words as they come. A phrase ends at a pause, at a hand-off, or with the turn."""
@@ -3520,9 +3517,9 @@ class Session:
             stop = words.is_stop(raw) and self.over < self.began and not not_his         # with its marks: "sure?" is no yes, and "não, para" no "don't stop"
             with self.showing:
                 if self.current_transcript(revision) and stop and self.active:
-                    self.terppilot.clear.clear()    # freeze until this phrase is settled or replaced
+                    self.terppilot.hold("transcript", "unfinished stop", timeout=3)
                 elif revision[1] == self.transcript_revision:
-                    self.terppilot.clear.set()
+                    self.terppilot.release("transcript")
             if final:
                 self.settled(raw, self.began, revision=revision)
             else:
@@ -3573,7 +3570,7 @@ class Session:
             if len(self.turn) == end and not waiting:
                 self.phrase, self.began = end, None
             if len(self.turn) in (0, end):
-                self.terppilot.clear.set()
+                self.terppilot.release("transcript")
 
     def unsaid(self):
         """The user's latest words, as written, that no request has covered yet."""
@@ -4710,7 +4707,7 @@ class Session:
                     self.discard_piece()
                 return door.ask(self.host, "captions", "off") if door.ask(self.host, "captions", "on") else self.push(t="note", text="Nothing is running")
             self.stop(everybody=everybody)
-            return self.terppilot.clear.set()
+            return
         if submitted != self.epoch:
             return
         rest = self.called_off(text, time.perf_counter())
