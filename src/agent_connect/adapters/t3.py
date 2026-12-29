@@ -122,8 +122,8 @@ class T3Adapter(Adapter):
             # Hub passes only the message to horizon.sessions. "Permission denied" ends a standing watch.
             raise ConnectError("t3: permission denied. Restart TerpPilot to try again")
 
-    def _runtime(self) -> dict:
-        """Where its server listens right now."""
+    def _left(self) -> dict:
+        """What its file says. That stays behind when T3 Code is ended the hard way."""
         self._check_access()
         try:
             with open(os.path.join(self._home, "userdata", "server-runtime.json"), encoding="utf-8") as fh:
@@ -132,6 +132,23 @@ class T3Adapter(Adapter):
         except (OSError, ValueError, KeyError, TypeError):
             raise NotOpen("t3: T3 Code is not open")
         return {"port": port, "pid": pid, "version": str(d.get("serverVersion") or "")}
+
+    def _runtime(self) -> dict:
+        """Where its server listens right now."""
+        now = self._left()
+        if self._ended(now["pid"]):
+            raise NotOpen("t3: T3 Code is not open")
+        return now
+
+    def _ended(self, pid: int) -> bool:
+        """Is its server certainly gone? If in doubt its port tells, but Windows takes two seconds to say that nobody is there."""
+        try:
+            if pid <= 0 or psutil.pid_exists(pid):
+                return False
+        except (OSError, OverflowError):
+            return False
+        # A server on Linux, also in WSL, leaves this folder in its home. Its process ids mean nothing here.
+        return not os.path.isdir(os.path.join(self._home, "userdata", "server-owner-machines"))
 
     def runtime_key(self) -> tuple:
         """Local identity for an in-flight choice, with no sign-in or session details."""
@@ -234,7 +251,7 @@ class T3Adapter(Adapter):
             if self._closed or self._command() != exe:
                 raise NotOpen("T3 Code changed during startup.")
             try:
-                pid = self._runtime()["pid"]
+                pid = self._left()["pid"]
             except NotOpen:
                 if os.path.lexists(os.path.join(self._home, "userdata", "server-runtime.json")):
                     raise NotOpen("I couldn't verify the previous T3 Code server.") from None
@@ -491,7 +508,7 @@ class T3Adapter(Adapter):
         except (OSError, http.client.HTTPException) as e:
             if isinstance(e, TimeoutError):
                 raise ConnectError("t3: it did not answer in time")
-            raise NotOpen("t3: T3 Code is not open")        # the file stays behind when it is ended the hard way
+            raise NotOpen("t3: T3 Code is not open")        # it ended just now, or another program has its process id
         finally:
             c.close()
 
