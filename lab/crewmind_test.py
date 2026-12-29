@@ -304,6 +304,16 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual(judge(p, mind.report(p, '', proof), proof, Planner(dict(ok=False, fault='wrong phone'))),
                          'redo(wrong phone)')
 
+    def test_named_drafts_need_a_save_for_each_recipient(self):
+        p = Part('1', 'Drafts', 'Write a draft to ann@example.org and a draft to bob@example.org. Save the drafts.',
+                 'Mail', mode='write')
+        first = dict(kind='save', status='done', when=2, where='Mail', dispatched=True,
+                     proof='Draft saved', recipient='ann@example.org')
+        for recipients, expected in (([], 'unproven'), (['ann@example.org'], 'unproven'),
+                                     (['someone@example.org'], 'unproven'), (['bob@example.org'], 'ok')):
+            proof = dict(actions=[first] + [dict(first, recipient=r, when=3) for r in recipients])
+            self.assertEqual(judge(p, mind.report(p, 'Both saved.', proof), proof), expected)
+
     def test_action_outcomes(self):
         p = Part('1', 'Send mail', 'In Postbox, send a mail to Joe.', 'Postbox', gives='row', fields=['result'], mode='write')
         action = dict(kind='send', status='done', when=2, where='Postbox', dispatched=True, approved=True,
@@ -616,6 +626,20 @@ class OpenPlans(unittest.TestCase):
         graph = plan('Check East and West, save each draft locally. Read Log. Put its data in Notes.', brain=ByWindow())
         self.assertEqual([(p.where, p.mode, p.needs) for p in graph.parts], [
             ('East', 'write', []), ('West', 'write', []), ('Log', 'read', []), ('Notes', 'write', ['3'])])
+
+    def test_tell_verified_calendar_clash_but_not_adjacent_or_tomorrow(self):
+        part = Part('1', 'Calendar', 'Check today and tell me what clashes', 'Calendar', gives='row', fields=['result'])
+        text = ('Team review, Today 10:00 to 11:00\nCall with Isa, Today 10:30 to 11:00\n'
+                'Break, Today 11:00 to 11:30\nAppointment, Tomorrow 10:00 to 12:00')
+        evidence = dict(readings=[dict(where='Calendar', when=1, text=text)])
+        claim = dict(where='Calendar', when=1, seen=text, result='Team review')
+        speech, _ = join(Plan([part], 'results'), {'1': dict(claim=claim, evidence=evidence)})
+        self.assertIn('Team review overlaps Call with Isa at 10:30.', speech)
+        self.assertNotIn('Appointment', speech)
+        self.assertNotIn('Break', speech)
+        evidence['readings'][0]['text'] = 'Unavailable'
+        speech, _ = join(Plan([part], 'results'), {'1': dict(claim=claim, evidence=evidence)})
+        self.assertNotIn('Isa', speech)
 
     def test_upcoming_named_dates_respect_weekday_and_explicit_year(self):
         today = mind.date(2026, 12, 29)
