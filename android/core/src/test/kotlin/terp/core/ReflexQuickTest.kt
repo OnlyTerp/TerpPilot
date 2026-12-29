@@ -236,6 +236,27 @@ class ReflexQuickTest {
         }
     }
 
+    @Test fun speedConversions() {
+        for ((s, answer) in listOf(
+            "convert 60 miles per hour to km/h" to "About 96.56 km/h", "10 m/s in kph" to "36 km/h",
+            "36 km/h into metres per second" to "10 m/s", "90 kph to m/s" to "25 m/s",
+            "1 meter per second in kilometers per hour" to "3.6 km/h", "100 km/h in mph" to "About 62.14 mph",
+            "1.609344 km/h to mph" to "1 mph", "5mph in m/s" to "About 2.24 m/s"
+        )) assertEquals(s, answer, (Reflexes.read(s, null, emptyList()) as? Move.Tell)?.words)
+        for (s in listOf("10 m/S in kph", "1 M/s to km/h", "5 mph to km", "5 m in mph", "5 km/h in kph",
+            "10 km/h to m/s tomorrow", "10 degrees mph to kph")) assertNull(s, ReflexMeasures.read(s))
+    }
+
+    @Test fun speedsAsPeopleSayThem() {
+        for ((s, answer) in listOf(
+            "What is 60 miles an hour in kilometres an hour?" to "About 96.56 km/h", "a mile an hour in km/h" to "About 1.61 km/h",
+            "ten metres a second to kph" to "36 km/h", "Convert 100 Km/h to mph" to "About 62.14 mph",
+            "100 KM/H to mph" to "About 62.14 mph", "36 kmh to m/s" to "10 m/s", "36 km per hour in m/s" to "10 m/s"
+        )) assertEquals(s, answer, (Reflexes.read(s, null, emptyList()) as? Move.Tell)?.words)
+        for (s in listOf("60 miles an hour in km", "half an hour in seconds", "100 Km/h in M/s", "minus 5 miles an hour in km/h",
+            "60 miles an hour in kilometres an hour and open maps")) assertNull(s, ReflexMeasures.read(s))
+    }
+
     @Test fun conversionsInto() {
         for (phrase in listOf("convert three miles into kilometres", "Can you convert three miles into kilometres?")) {
             val move = Reflexes.read(phrase, null, emptyList()) as Move.Tell
@@ -370,6 +391,20 @@ class ReflexQuickTest {
         assertEquals("Saturday, 1 January 1583", ReflexDates.read("what day is new year's day 1583", today))
     }
 
+    @Test fun calendarLengths() {
+        val today = LocalDate.of(2028, 2, 1)
+        assertEquals(Move.Tell("29 days in February 2028."), Reflexes.read("How many days are there in February 2028?", null, emptyList()))
+        assertEquals("28 days in February 2100.", ReflexDates.read("days in february 2100", today))
+        assertEquals("29 days in February 2000.", ReflexDates.read("days in february 2000", today))
+        assertEquals("30 days in April 2028.", ReflexDates.read("how many days are in april this year", today))
+        assertEquals("29 days in February 2028.", ReflexDates.read("days in this month", today))
+        assertEquals("366 days in 2028.", ReflexDates.read("days in this year", today))
+        assertEquals("365 days in 2100.", ReflexDates.read("days in 2100", today))
+        for (s in listOf("days in 1582", "days in february 28", "days in march this month", "days in 2028 and open maps")) {
+            assertNull(s, ReflexDates.read(s, today))
+        }
+    }
+
     @Test fun isoCalendarQuestions() {
         val today = LocalDate.of(2025, 12, 31)
         for (s in listOf("what day is 2028-02-29", "what weekday is 2028-02-29", "what day does 2028-02-29 fall on")) {
@@ -382,6 +417,18 @@ class ReflexQuickTest {
             "what day is 2026-01-01 at noon", "what day is 2026-01-01 and open maps")) {
             assertNull(s, ReflexDates.read(s, today))
         }
+    }
+
+    @Test fun dateInAnotherCity() {
+        val late = ZonedDateTime.parse("2027-12-31T16:30Z")
+        fun date(s: String) = ReflexWorldTime.read(s, late)?.words
+        assertEquals("Saturday, 1 January 2028 in Tokyo.", date("what date is it in tokyo"))
+        assertEquals("Friday, 31 December 2027 in New York.", date("what's today's date in new york"))
+        assertEquals("Friday, 31 December 2027 in UTC.", date("what day is it in utc now"))
+        assertEquals(Line.Key.WHICH_CITY, ReflexWorldTime.read("what date is it in springfield", late)?.line?.key)
+        assertNull(date("what date is it in tokyo tomorrow"))
+        assertNull(date("what date is it in tokyo and open maps"))
+        assertNull(date("what date is it in atlantis"))
     }
 
     @Test fun sameInstant() {
@@ -509,6 +556,17 @@ class ReflexQuickTest {
         )) assertEquals(phrase, expected, (Reflexes.read(phrase, null, emptyList()) as? Move.Tell)?.words)
         for (phrase in listOf("one yard to oz", "3 gallons in yards", "one yard to yds", "4 yards to feet and open maps")) {
             assertNull(phrase, ReflexMeasures.read(phrase))
+        }
+    }
+
+    @Test fun exactSquareRoots() {
+        for ((s, answer) in listOf("What is the square root of 144?" to "12", "square root of eighty-one" to "9",
+            "calculate the square root of zero" to "0", "√25" to "5", "square root of 100000000000000" to "10000000")) {
+            assertEquals(s, Move.Tell(answer), Reflexes.read(s, null, emptyList()))
+        }
+        for (s in listOf("square root of two", "square root of -9", "√1.44", "√100000000000001",
+            "√10000000000000000", "square root of 25 plus 1", "square root of 16 and open maps")) {
+            assertNull(s, sumAnswer(s))
         }
     }
 

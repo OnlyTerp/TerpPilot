@@ -537,6 +537,10 @@ class Phones:
         await self.unlocked(phone)
         if why := await self.ask_desk(phone, self.desk.refuses, text):
             raise No(403, str(why))
+        old = self.job
+        if old and old.phone is phone and (changes := getattr(self.desk, "changes", None)) and await self.ask_desk(phone, changes, old, text):
+            self.halt(phone)                    # "actually, make that Sam": what it corrects ends first, and only then this begins
+            await self.until(phone, lambda: self.job is not old, 10)
         with self.lock:
             if self.over or self.phones.get(phone.id) is not phone:
                 raise No(*self.over or (401, OUT))

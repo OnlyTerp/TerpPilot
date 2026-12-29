@@ -4,6 +4,8 @@
     python lab/rightperson_test.py words        what counts as "instead of", a second
     python lab/rightperson_test.py table        who gets it: typed, local voice and cloud voice, at five pauses, in every wording
     python lab/rightperson_test.py orders       ordinary orders to agents, while a job runs and while another card is open
+    python lab/rightperson_test.py several      more than one request waiting, a correction from the phone, and other languages
+    python lab/rightperson_test.py agents       a message that needs no yes, and "no, wait" right behind it
     python lab/rightperson_test.py dump FILE    what became of each ordinary order, to compare two builds
 
 The real Session and TerpPilot with a made-up mail window. No microphone, sound, model, window or network.
@@ -14,12 +16,12 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "src"), str(Path(__file__).resolve().parent)]
 sys.stdout.reconfigure(encoding="utf-8")
-import app, dictate, pilot
+import app, mends, pilot, tongue
 from injection_test import Page, box, button, Driver
 from pauses_test import Call as BaseCall
 
 GAPS = (.3, .8, 1.5, 3.0, 6.0)
-VALUES = re.compile(r"(?i)(?<![\w$])(?:alex|sam|\$50|\$60|tuesday|thursday|slack|teams|4|6)(?!\w)")
+VALUES = re.compile(r"(?i)(?<![\w$])(?:alex|sam|tom|\$50|\$60|tuesday|thursday|slack|teams|4|6)(?!\w)")
 FIRST = "Send this to Alex."
 WORDINGS = ["actually, make that Sam.", "Actually, make that Sam.", "I mean Sam.", "I meant Sam.", "make that Sam.", "Make it Sam.", "Change that to Sam.", "no, Sam.", "No. Sam.", "wait, Sam.", "sorry, Sam.", "oops, Sam.",
             "actually, Sam.", "yes, actually, make that Sam.", "not Alex, Sam.", "to Sam instead.", "Sam instead.", "send it to Sam instead.", "Actually, send it to Sam.", "it's Sam, not Alex.", "scratch that, Sam."]
@@ -231,12 +233,164 @@ def orders():
 
 
 def rules():
-    for before, said, want in [(FIRST, w, ("Alex", "Sam")) for w in WORDINGS] + [(a, b, True) for a, b, _ in KINDS] + [("Text June.", "Actually, April.", ("June", "April")), ("Tell Codex to check it", "No, Claude", ("Codex", "Claude"))]:
-        got = dictate.replaced(before, said)
+    for before, said, want in [(FIRST, w, ("Alex", "Sam")) for w in WORDINGS] + [(a, b, True) for a, b, _ in KINDS] + [(FIRST, w, ("Alex", "sam")) for w in ("no, sam", "make that sam", "i mean sam", "sorry, to sam", "sam instead")] + [("Text June.", "Actually, April.", ("June", "April")), ("Tell Codex to check it", "No, Claude", ("Codex", "Claude"))]:
+        got = mends.replaced(before, said)
         check(got and (want is True or got == want), f"{said} replaces something in {before}", got)
+    check(mends.replaced(FIRST, "What time is it in Tokyo? Actually, make that Sam.") == ("Alex", "Sam"), "a correction behind a question counts")
+    check(mends.replaced("Send 4 to Alex.", "Send 7 to Bob, no, 5.") is None, "what he mends in the new request is not the old one", mends.replaced("Send 4 to Alex.", "Send 7 to Bob, no, 5."))
     for before in (FIRST, "send this to alex", "Tell Codex to fix the login.", "Fix the header in the login page and tell Sam.", "Write to Alex that I come on Tuesday at 5."):
         for o in ORDERS:
-            check(dictate.replaced(before, o) is None, f"{o} replaces nothing in {before}", dictate.replaced(before, o))
+            check(mends.replaced(before, o) is None, f"{o} replaces nothing in {before}", mends.replaced(before, o))
+
+
+TONGUES = dict(          # what he asks for, how he corrects it, what replaces a day or an amount, "the other one", and what replaces nothing
+    de=("Schick das an Alex.", ["Nein, an Sam.", "Ich meinte Sam.", "Eigentlich an Sam.", "Mach daraus Sam.", "Warte, Sam.", "Quatsch, an Sam.", "Nicht an Alex, sondern an Sam.", "Lieber an Sam.", "Sam stattdessen.", "nein, an sam", "Ändere das auf Sam."],
+        [("Schick Alex 50 Euro.", "Nein, 60 Euro."), ("Schick das am Dienstag an Alex.", "Nein, Donnerstag.")], ["der andere", "nicht ihn"], ["Mach es schnell.", "Mach es kürzer.", "Nein, danke.", "Eigentlich, öffne Spotify.", "Ändere es auf blau.", "Warte, wie spät ist es?", "Sag Codex, er soll die Tests starten.", "Keine Eile."]),
+    es=("Envía esto a Alex.", ["No, a Sam.", "Quise decir Sam.", "Mejor a Sam.", "Perdón, a Sam.", "Cámbialo a Sam.", "Espera, a Sam.", "No a Alex, sino a Sam.", "En realidad, a Sam.", "A Sam en su lugar.", "no, a sam"],
+        [("Envía 50 euros a Alex.", "No, 60 euros."), ("Envía esto a Alex el martes.", "No, el jueves.")], ["al otro", "a otra persona"], ["Hazlo rápido.", "Hazlo más corto.", "No, gracias.", "En realidad, abre Spotify.", "Cámbialo a azul.", "Dile a Codex que ejecute las pruebas.", "Sin prisa."]),
+    fr=("Envoie ça à Alex.", ["Non, à Sam.", "Je voulais dire Sam.", "Plutôt à Sam.", "Pardon, à Sam.", "Attends, à Sam.", "En fait, à Sam.", "Pas à Alex, à Sam.", "À Sam plutôt.", "Mets plutôt Sam.", "non, à sam"],
+        [("Envoie 50 euros à Alex.", "Non, 60 euros."), ("Envoie ça à Alex mardi.", "Non, jeudi.")], ["à l'autre", "pas lui"], ["Fais-le vite.", "Plus court.", "Non, merci.", "En fait, ouvre Spotify.", "Change ça en bleu.", "Dis à Codex de lancer les tests.", "Pas pressé."]),
+    pt=("Envia isso para o Alex.", ["Não, para o Sam.", "Quis dizer Sam.", "Na verdade, para o Sam.", "Desculpa, para o Sam.", "Espera, para o Sam.", "Muda isso para Sam.", "Não para o Alex, mas para o Sam.", "não, para o sam"],
+        [("Envia 50 euros para o Alex.", "Não, 60 euros."), ("Envia isso para o Alex na terça.", "Não, quinta.")], ["para o outro", "para outra pessoa"], ["Faz isso rápido.", "Mais curto.", "Não, obrigado.", "Na verdade, abre o Spotify.", "Muda isso para azul.", "Diz ao Codex para correr os testes.", "Sem pressa."]),
+    it=("Invia questo a Alex.", ["No, a Sam.", "Volevo dire Sam.", "Anzi, a Sam.", "Scusa, a Sam.", "Aspetta, a Sam.", "Cambialo in Sam.", "Non a Alex, ma a Sam.", "A Sam invece.", "no, a sam"],
+        [("Invia 50 euro a Alex.", "No, 60 euro."), ("Invia questo a Alex martedì.", "No, giovedì.")], ["l'altro", "a qualcun altro"], ["Fallo veloce.", "Più corto.", "No, grazie.", "In realtà, apri Spotify.", "Cambialo in blu.", "Di' a Codex di lanciare i test.", "Senza fretta."]))
+
+
+def other_tongues():
+    was = tongue.code
+    for tongue.code, (first, ways, pairs, points, ordinary) in TONGUES.items():
+        for a, b in [(first, w) for w in ways] + pairs:
+            check(mends.replaced(a, b), f"{tongue.code}: {b} replaces something in {a}")
+        for x in points:
+            check(mends.which(x, [first]) == mends.ASK, f"{tongue.code}: {x}: he is asked", mends.which(x, [first]))
+        for x in ordinary:
+            check(mends.which(x, [first]) is None, f"{tongue.code}: {x} replaces nothing", mends.replaced(first, x))
+        def play(x):
+            path, (gap, think), way = x
+            got = who_gets_it(path, gap, first, way, think)
+            check("alex" not in got, f"{tongue.code} {path} {gap} think={think}: {first} | {way} -> {got or 'nobody'}", "WRONG PERSON")
+        with ThreadPoolExecutor(20) as pool:
+            list(pool.map(play, [(path, when, way) for path in ("typed", "local", "chatgpt") for when in ((.3, .25), (1.5, .25), (.8, 2.2)) for way in ways[:4]]))
+    tongue.code = was
+
+
+def line_up(requests, said, think=1.2, how="typed"):
+    c = Call(("a", "b"), "typed", think)
+    for x in requests:
+        threading.Thread(target=c.s.written, args=(x,), daemon=True).start()
+        until(lambda: x in [j[1] for j in list(c.s.jobs.queue)] or c.s.active == x)
+    c.s.written(said) if how == "wait" else threading.Thread(target=c.s.written, args=(said,), daemon=True).start()
+    time.sleep(.2)
+    asked = c.settle(14)
+    c.s.state = "over"
+    return c, asked
+
+
+def until(what, most=5):
+    end = time.time() + most
+    while time.time() < end and not what():
+        time.sleep(.01)
+    return what()
+
+
+def several():
+    for requests, said, want in (
+            (["Send this to Alex.", "Open the calculator."], "actually, make that Sam.", ["sam"]), (["Send this to Alex.", "Send 4 to Sam."], "Make that 6.", ["alex", "6"]),
+            (["Send this to Tom.", "Send this to Alex."], "no, Sam.", ["tom", "sam"]), (["Send this in Slack.", "Send this to Alex."], "Actually, make that Teams.", ["alex", "teams"]),
+            (["Send this on Tuesday.", "Send this to Alex."], "No, Thursday.", ["alex", "thursday"]), (["Send this to Tom.", "Send this to Alex."], "the other one", []), (["Send this to Alex."], "not him", []), (["Send this to Alex."], "no, sam", ["sam"])):
+        c, asked = line_up(requests, said)
+        questions = [m for m in c.results if m.get("status") == "ask"]
+        check(c.window.sent == want and len(questions) == (not want), f"{' + '.join(requests)} | {said} -> {c.window.sent or 'nobody'}", (want, questions, c.brain.goals))
+    c, _ = line_up(["Send this to Tom.", "Send this to Alex."], "the other one")
+    q = [m["text"] for m in c.results if m.get("status") == "ask"]
+    check(len(q) == 1 and "Tom" in q[0] and "Alex" in q[0], "  asked once, and both are named", q)
+    # the card in front of him is about one, and behind it waits another
+    c = Call(("a", "b"), "typed")
+    for x in ("Send this to Alex.", "Send this to Tom."):
+        threading.Thread(target=c.s.written, args=(x,), daemon=True).start()
+        time.sleep(.05)
+    until(lambda: c.s.pending)
+    threading.Thread(target=c.s.written, args=("make that Sam.",), daemon=True).start()
+    time.sleep(.3)
+    c.settle()
+    c.s.state = "over"
+    check(not c.window.sent and sum(m.get("status") == "ask" for m in c.results) == 1, "a card for one and another behind it: neither goes, and he is asked", (c.window.sent, c.results))
+    phone()
+    other_tongues()
+
+
+def phone():
+    """From his phone, with the real session and the real desk behind the door."""
+    import native, phonedesk
+    native.locked = lambda: False
+    def play(first, second, wait, think=.25):
+        c = Call(("a", "b"), "typed", think)
+        c.s.Errand = app.Errand
+        c.s.trying = c.s.trying or ""
+        desk, got = phonedesk.Desk(c.s, Fake(phones=None)), []
+        jobs = [Fake(text=x, halted=False) for x in (first, second)]
+        one = threading.Thread(target=lambda: got.append(desk.ask(first, "Phone", jobs[0])), daemon=True)
+        one.start()
+        wait(c)
+        changes = desk.changes(jobs[0], second)
+        if changes:                             # as phones.asks does it
+            jobs[0].halted = True
+            desk.stop(jobs[0])
+            one.join(10)
+            threading.Thread(target=lambda: got.append(desk.ask(second, "Phone", jobs[1])), daemon=True).start()
+            until(lambda: desk.back)
+        time.sleep(.2)
+        c.settle()
+        c.s.state = "over"
+        return changes, c.window.sent
+    card = lambda c: until(lambda: c.s.pending)
+    for name, wait, think in (("before there is a card", lambda c: until(lambda: c.s.active), 1.5), ("with the card open", card, .25)):
+        for second in ("actually, make that Sam.", "no, sam", "I mean Sam."):
+            got = play("Send this to Alex.", second, wait, think)
+            check(got == (True, ["sam"]), f"from the phone, {name}: {second}", got)
+    got = play("Send this to Alex.", "the other one", card)
+    check(got[0] and not got[1], "from the phone: the other one", got)
+    for second in ("Make it louder.", "Open Chrome."):
+        got = play("Send this to Alex.", second, lambda c: until(lambda: c.s.active), 1.5)
+        check(got == (False, ["alex"]), f"from the phone, still one at a time: {second}", got)
+
+
+def agents():
+    """The moment before a message goes out that needs no yes."""
+    took = {}
+    for name, sure, words_, begins, lasts, says, goes in (
+            ("an ordinary message", None, "Hey Hermes, run the tests.", None, 0, "", True), ("sure that he is done", .9, "Hey Hermes, run the tests.", None, 0, "", True), ("a soft end, and quiet", .4, "Hey Hermes, run the tests.", None, 0, "", True),
+            ("no, wait", .4, "Hey Hermes, send this to Alex.", .3, .5, "no, wait, to Sam.", False), ("no, Sam", None, "Hey Hermes, send this to Alex.", 0, .6, "no, Sam.", False), ("to Sam instead", None, "Hey Hermes, send this to Alex.", 0, .6, "To Sam instead.", False),
+            ("no, wait, late", .4, "Hey Hermes, send this to Alex.", .45, .5, "no, wait.", False), ("something else", None, "Hey Hermes, run the tests.", 0, .6, "And the weather is nice.", True), ("only a noise", None, "Hey Hermes, run the tests.", 0, .4, "", True)):
+        c = Call(("a", "b"), "local")
+        s, now = c.s, time.perf_counter()
+        s.active, s.job, s.asked, s.piece, s.ears.sure = words_, (1, words_, [], "local-final"), (now, now), ("", 0.0), sure
+        def talk():
+            time.sleep(begins)
+            s.ears.talking, s.ears.since = True, time.perf_counter()
+            time.sleep(lasts)
+            s.piece = (says, time.perf_counter()) if says else s.piece
+            s.ears.talking = False
+        if begins is not None:
+            s.ears.talking = begins == 0
+            threading.Thread(target=talk, daemon=True).start()
+        start = time.perf_counter()
+        got = s.said_all(lambda: False)
+        took[name] = time.perf_counter() - start
+        check(got == goes, f"{name}: {'goes out' if goes else 'is held'} after {1000 * took[name]:.0f} ms", got)
+        s.state = "over"
+    check(took["an ordinary message"] < .02 and took["sure that he is done"] < .02, "an ordinary message is not held up", took)
+    check(took["a soft end, and quiet"] < .7, "a soft end costs less than .7 s", took)
+    from agents_test import made
+    for goes in (True, False):
+        a, h, apps = made(said="Tell Codex to run the tests.", yes=True)
+        h.goal = h.order = h.said
+        h.said_all = lambda gone: goes
+        try:
+            a.serve(dict(do="agent", act="send", to="Codex", text="run the tests"))
+        except Exception as e:
+            why = str(e)
+        check(bool(apps["codex"].sent) == goes and (goes or "not sent" in why), f"agents.py asks before it hands the message over: {goes}")
 
 
 def card():
@@ -269,6 +423,14 @@ def card():
     c.settle()
     check(c.window.sent == ["alex"] and c.brain.goals[1:] == ["Open the invoice folder."], "  and both are carried out", (c.window.sent, c.brain.goals))
     c.s.state = "over"
+    c = Call(("a", "b"), "local")
+    threading.Thread(target=c.s.written, args=(FIRST,), daemon=True).start()
+    until(lambda: c.s.pending)
+    now = time.perf_counter()
+    c.s.turn_here("What time is it in Tokyo? Actually, make that Sam.", now - .3, now)
+    p = c.s.pending
+    check(not p or p["done"].is_set() and not p["yes"], "begun before the card came up, with the correction at its end: over", p)
+    c.s.state = "over"
     for text in ("the other one", "Open Chrome.", "to Sam?", "Delete it.", "and tell him I am late", "not yet"):
         for how in ("local", "typed"):
             check(after(text, how) == (True, False), f"{how}: over with \"{text}\"")
@@ -278,7 +440,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["dump"]:
         Path(sys.argv[2]).write_text(json.dumps(became(), indent=1, ensure_ascii=False), "utf-8")
         app.os._exit(0)
-    parts = dict(words=rules, card=card, orders=orders, table=table)
+    parts = dict(words=rules, card=card, orders=orders, several=several, agents=agents, table=table)
     for name in sys.argv[1:] or parts:
         parts[name]()
     print(f"{sum(good)} of {len(good)}", "rightperson: all good" if all(good) else "rightperson: NOT good", flush=True)

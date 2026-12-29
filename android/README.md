@@ -31,9 +31,9 @@ Short requests need no model and no waiting. Rules read them, on the phone itsel
 | Get around | "go back", "go home", "show my recent apps", "scroll to the top" |
 | Sound, screen, light | "volume to 30 percent", "dim the screen", "turn on the flashlight", "put my phone on vibrate" |
 | Timers and alarms | "set a ten minute timer for pasta", "wake me at 7:30 am", "set an alarm for 7 am on weekdays" |
-| Quick answers | "what time is it", "what's 17 times 23", "how much battery do I have left" |
-| Other places and dates | "what time is it in Tokyo?", "how many days until 3 May?" |
-| Measures and bills | "one cup in millilitres", "split a hundred between four" |
+| Quick answers | "what time is it", "what's 17 times 23", "what is the square root of 144", "how much battery do I have left" |
+| Other places and dates | "what time is it in Tokyo?", "what date is it in Tokyo?", "how many days until 3 May?", "how many days are in February 2028?" |
+| Measures and bills | "one cup in millilitres", "60 miles an hour in km/h", "split a hundred between four" |
 | The phone itself | "when is my next alarm?", "is Bluetooth on?", "how much time is left on my timer?" |
 | Notifications | "read my notifications", "any new messages?" |
 | Open something | "open Maps", "open Bluetooth settings", "open example dot org" |

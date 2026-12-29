@@ -10,7 +10,7 @@ internal object ReflexLanguages {
         "wie (?:spät|spaet) ist es|wie viel uhr ist es|wieviel uhr ist es|sag mir die uhrzeit|" +
             "¿?qu[ée] hora es(?: ahora)?|¿?qu[ée] horas son|dime la hora|" +
             "quelle heure est-il|quelle heure est il|il est quelle heure|donne-moi l'heure|" +
-            "que horas são(?: agora)?|que horas sao|que hora é|" +
+            "que horas s[ãa]o(?: agora)?|que hora [ée](?: agora)?|" +
             "che (?:ora è|ore sono)(?: adesso)?|dimmi l'ora"
     )
     private val timeIn = Regex("(?:${time.pattern}) (?:in|en|à|em|a) (.+)")

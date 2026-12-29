@@ -3,6 +3,8 @@ package terp.core
 import java.text.Normalizer
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Named places only. Many countries have several clocks, even when the mainland has just one. */
 internal object ReflexWorldTime {
@@ -78,6 +80,11 @@ internal object ReflexWorldTime {
             "(?: right now| now)? in (.+?)(?: right now| now)?|(.+?) time(?: right now| now)?"
     )
 
+    private val dateQuestion = Regex(
+        "(?:what (?:date|day) is it|(?:what's|what is|tell me) (?:the date|today's date)) in (.+?)(?: right now| now)?"
+    )
+    private val dateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu", Locale.ENGLISH)
+
     private val names = mapOf("tokio" to "tokyo", "tóquio" to "tokyo", "londres" to "london", "londra" to "london", "parís" to "paris", "parigi" to "paris",
         "berlín" to "berlin", "berlim" to "berlin", "berlino" to "berlin", "nueva york" to "new york", "nova york" to "new york",
         "rom" to "rome", "roma" to "rome", "lisboa" to "lisbon",
@@ -87,14 +94,16 @@ internal object ReflexWorldTime {
     fun local(place: String): Move.Tell? = answer(place, names[place] ?: place, ZonedDateTime.now())
 
     fun read(s: String, now: ZonedDateTime? = null): Move.Tell? {
-        val (a, b) = question.matchEntire(Normalizer.normalize(s, Normalizer.Form.NFC))?.destructured ?: return null
-        val place = initials.replace(a + b) { it.value.replace(".", "") }
+        val text = Normalizer.normalize(s, Normalizer.Form.NFC)
+        val date = dateQuestion.matchEntire(text)
+        val raw = date?.groupValues?.get(1) ?: question.matchEntire(text)?.let { it.groupValues[1] + it.groupValues[2] } ?: return null
+        val place = initials.replace(raw) { it.value.replace(".", "") }
             .let { if (it == "washington, dc") "washington dc" else it }
         if (place in ambiguous) return Move.Tell(Line(Line.Key.WHICH_CITY))
-        return answer(place, place, now ?: ZonedDateTime.now())
+        return answer(place, place, now ?: ZonedDateTime.now(), date != null)
     }
 
-    private fun answer(place: String, key: String, now: ZonedDateTime): Move.Tell? {
+    private fun answer(place: String, key: String, now: ZonedDateTime, date: Boolean = false): Move.Tell? {
         val id = zones[key] ?: return null
         val zone = runCatching { ZoneId.of(id) }.getOrNull() ?: return null
         val there = now.withZoneSameInstant(zone)
@@ -105,6 +114,7 @@ internal object ReflexWorldTime {
                 else -> it.replaceFirstChar(Char::uppercase)
             }
         }
+        if (date) return Move.Tell("${dateFormat.format(there)} in $name.")
         val time = Line.Time(there.toLocalTime())
         return Move.Tell(if (there.toLocalDate() == now.toLocalDate()) Line(Line.Key.TIME_IN, time, name) else Line(Line.Key.TIME_IN_DAY, time, name, Line.Day(there.dayOfWeek)))
     }

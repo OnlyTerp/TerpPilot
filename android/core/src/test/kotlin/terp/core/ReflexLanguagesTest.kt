@@ -40,11 +40,18 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
 
             expect(Time, "Quelle heure est-il, s’il vous plait ?", "S'il te plait, quelle heure est-il ?", "S'il vous plaît, quelle heure est-il ?")
             expect(null, "Quelle heure est-il, s'il te plait, et ouvre Maps")
+            expect(Time, "Que horas sao agora?", "Que hora é agora?", "Que hora e?", "Por favor, que hora e agora?")
+            expect(null, "Que horas sao agora em Lisboa amanhã?", "Que hora e a reunião?")
             expect(Time, "Wie spät ist es?", "¿Qué hora es?", "Quelle heure est-il ?", "Que horas são?", "Che ore sono?")
             expect(Move.Tell("42"), "¿Cuánto es dieciseis más veintiseis?", "veintidos más veinte",
                 "veintitres más diecinueve", "veintidós más veinte")
             expect(timer(1260), "Temporizador de veintiun minutos", "Temporizador de veintiún minutos")
             expect(null, "veintidos más veinte y abre Maps")
+            expect(Move.Tell("3.5"), "¿Cuánto es dos coma cinco más uno?", "uno más dos punto cinco",
+                "zwei komma fünf plus eins", "deux virgule cinq plus un", "dois vírgula cinco mais um", "due virgola cinque più uno")
+            expect(Move.Tell("2"), "cero coma cinco por cuatro")
+            expect(null, "dos coma cinco seis más uno", "dos komma cinco más uno", "dos coma más uno",
+                "temporizador de dos coma cinco minutos", "volumen al dos coma cinco por ciento")
             expect(Move.Tell("25"), "Was ist einhundert geteilt durch vier?", "Was ist hundert geteilt durch vier?")
             expect(Move.Tell("5"), "einhundert minus fünfundneunzig")
             expect(Move.Tell("42"), "Was ist vierzig plus zwei?", "¿Cuánto es seis por siete?", "Combien font quarante-deux fois un ?",
@@ -125,6 +132,9 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
                 "Timer de trinta segundos", "Timer da trenta secondi")
             expect(timer(1800), "Timer für eine halbe Stunde", "Temporizador de media hora", "Minuteur d'une demi-heure",
                 "Temporizador de meia hora", "Timer di mezz'ora")
+            expect(alarm("21:00"), "Svegliami alle ventuna", "Svegliami alle ventuno")
+            expect(timer(75600), "Timer di ventuna ore")
+            expect(null, "Svegliami alle trentuna", "Timer di trentuna ore", "Svegliami alle ventuna di sera")
             expect(timer(7200), "Timer für zwei Stunden", "Temporizador de dos horas", "Minuteur de deux heures", "Timer de duas horas", "Timer per due ore")
             expect(alarm("07:30"), "Stell einen Wecker auf 07:30 Uhr", "Pon una alarma a las 7:30", "Mets un réveil à 7h30",
                 "Coloque um alarme para as 07:30", "Imposta una sveglia alle 7:30")
