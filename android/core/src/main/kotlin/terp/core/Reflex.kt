@@ -319,7 +319,7 @@ object Reflexes {
     }
 
     private val separator = Regex("""(?:,? (?:and then|and|then),? |[,.;] )""", RegexOption.IGNORE_CASE)
-    private val simpleApp = Regex("(?:open(?: up)?|launch|switch to|go to) (?:the )?(?:maps|settings|camera|calendar|clock|messages|contacts|chrome|gmail|you ?tube|spotify|photos|calculator|notes|gallery|my files|files|phone|voice recorder)(?: app)?")
+    private val simpleApp = Regex("(?:open(?: up)?|launch|switch to|go to) (?:the )?(?:maps|settings|camera|calendar|clock|messages|contacts|chrome|gmail|you ?tube|spotify|twitter|photos|calculator|notes|gallery|my files|files|phone|voice recorder)(?: app)?")
 
     // Do not let a planner hunt around the launcher for a missing or ambiguous app.
     fun launchOnly(said: String): Boolean {
