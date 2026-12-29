@@ -28,6 +28,7 @@ import addressed
 import agentlog
 import catchup
 import deeds
+import dictate
 import envelope
 import figures
 import native
@@ -2986,6 +2987,27 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise pc.Trouble(plain(e)) from None
         return "I asked Hermes to stop. Work already done may remain."
 
+    def readdressed(self, order, step):
+        """Did he name somebody else after the one this step goes to? "Send this to Alex. Actually, make that Sam". What he corrects inside the message stays part of it."""
+        order = reflex.LITERAL.sub(lambda m: " " * len(m[0]), order)
+        to = step.get("to") or step.get("app") or ""
+        to = {w for n in (to if isinstance(to, list) else [to]) for w in words(n)}
+        core = lambda name: set(words(name)) - FILLER
+        for m in re.finditer(r"[,;:!?\u2026\u2013\u2014]+|\.+(?=\s|$)|\s-+\s", order):
+            before, said = order[:m.start()], order[m.end():].strip()
+            if got := dictate.replaced(before, said):
+                old, new = map(core, got)
+                if old & to and not new <= to:
+                    return True
+                continue
+            cue = dictate.TAKES.match(said)
+            if not dictate.SURE.search(cue["lead"] + (cue["says"] or "")):
+                continue
+            new = core(re.split(r"[,;:!?\u2026]|\.(?:\s|$)", said[cue.end():])[0]) - {"instead", "please"}
+            if new and not new <= to and any(new == core(name) for name in [*APPS.values(), *(r["title"] for a in getattr(self, "known", ()) or self.look() or () for r in a["rows"])]):
+                return True
+        return False
+
     def serve(self, step, window=None):
         if getattr(step, "scope", None) is not None:
             return self.project_sessions(step)
@@ -3005,7 +3027,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 return self.cancel_hermes()
             if act in ("new", "send", "ask", "compare", "brief"):
                 # A planner may have split the order after we declined the shortcut.
-                if (address := native_address(original)) and redirected(address["msg"]):
+                if (address := native_address(original)) and redirected(address["msg"]) or self.readdressed(original, step):
                     raise pc.Trouble("Please name one agent and give me the message again. Nothing was sent.")
             if task := self.stop_task(original):
                 if act not in ("send", "ask") or step.get("pack") or step.get("from"):
