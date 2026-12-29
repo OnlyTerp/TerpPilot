@@ -133,6 +133,7 @@ TESTS[8:8] = ["renew_test.py words download look news stage signature leaving sw
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
+TESTS.append("servers_late_test.py"); STRICT.add("servers_late")          # what a server that is still starting may not hide
 TESTS.append("geometry_test.py")
 TESTS.append("results_test.py")
 TESTS.append("gather_test.py")
@@ -312,6 +313,7 @@ TESTS.append("pc_dpi_test.py")
 TESTS.append("ways_test.py")
 TESTS.append("spelling_test.py")
 TESTS.append("homemodel_test.py")
+TESTS.append("spokentimes_test.py")          # many numbers in one sentence, in every language
 TESTS.append("localkey_test.py"); STRICT.add("localkey")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
@@ -423,6 +425,7 @@ TESTS.append("ramble_test.py")          # no rule may take long, whatever he say
 TESTS.append("appbook_test.py")
 ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 TESTS.append("stepsdeep_test.py")
+TESTS.append("speechflow_test.py")
 TESTS.append("order_test.py")
 TESTS.append("dwell_test.py")
 TESTS.append("parts_early_test.py"); STRICT.add("parts_early")          # what begins while he is still talking
@@ -754,6 +757,7 @@ STRICT.add("codex_planner")
 TESTS.append("pc_kbd_test.py")
 TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
+TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]

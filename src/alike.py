@@ -86,9 +86,10 @@ class Lines:
 
     def words(self, some, field):
         """What these lines call something. The name of a field says nothing about the field itself."""
-        out = []
+        out, seen = [], set()
         for x in (self.all[n] for n in some):
-            if x["role"] not in PRESSED and re.search(r"\w", x["name"]) and not (field and flat(x["name"]) in self.fields) and flat(x["name"]) not in map(flat, out):
+            if x["role"] not in PRESSED and re.search(r"\w", x["name"]) and (name := flat(x["name"])) not in seen and not (field and name in self.fields):
+                seen.add(name)
                 out.append(x["name"])
         return out
 
@@ -277,7 +278,8 @@ def labels(lines, ids):
             continue
         if any(k > 1 and level[k - 2]["role"] in ("CheckBox", "RadioButton") and not level[k - 2]["name"] for k in at):         # that text is what the tick is for
             continue
-        behind, ends = [x["name"] for x in level[at[-1] + 1:] if x["role"] == "Text" and x["deep"] in {b["deep"] for b in before + level[at[0]:at[-1]] if b["role"] == "Text"}], (":", "*")
+        deep = {b["deep"] for b in before + level[at[0]:at[-1]] if b["role"] == "Text"}
+        behind, ends = [x["name"] for x in level[at[-1] + 1:] if x["role"] == "Text" and x["deep"] in deep], (":", "*")
         if not behind or all(b["name"].endswith(ends) for b in before) and not any(x.endswith(ends) for x in behind):
             out.update({level[k]["id"]: {"after": b["name"][:SHORT]} for k, b in zip(at, before)})
     return out

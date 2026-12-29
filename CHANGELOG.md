@@ -20,6 +20,14 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Open the notes. Goodbye." What you ask for right before your goodbye is now still done, and then the call ends. Before, the goodbye took it back. Work that has been running for longer still ends with the call.
 - Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
 - A backup that runs at the same moment as another backup to the same folder no longer says a file could not be copied or mixes up which file goes where, and keeps the version before.
+- Several times of day or numbers said in one sentence no longer make it stand still for seconds or longer in Arabic, Thai and Vietnamese. While it did, it could not even hear "stop". The first command in Arabic or Vietnamese can also come some seconds sooner.
+- With several programs connected (MCP servers), one that hangs no longer holds up every search in the others for 45 seconds. It goes on after three and says which one is missing.
+- A window with hundreds of lines and several buttons of the same name, such as a long log or chat, is read without the pause of up to a second before each step.
+- This PC's own voice takes far less of the processor while it reads out a long answer that is still being written.
+
+### Thanks
+
+- [joeynyc](https://github.com/joeynyc) for the four corrections above to spoken numbers, connected programs, long windows and long spoken answers.
 
 ## 0.5.2
 
