@@ -24,7 +24,10 @@ def session(alone=True, say=None):
     s = app.Session.__new__(app.Session); s.pushed, s.told, s.ran, s.speakers, s.whose = [], [], [], Fake(others=lambda: False, surely=lambda *a: False, theirs=lambda *a: False, above=lambda *a: None, on=False), Fake(doubt=lambda *a: "", clicked=lambda *a: None)
     s.push, s.log, s.ringing, s.logs, s.data = lambda **m: s.pushed.append(m), lambda *a, **k: None, False, Path("."), Path(".")
     s.voice = Fake(say=say or s.told.append, know=lambda t: None, kind="local" if alone else "chatgpt", hush=lambda: None, go_on=lambda: None, sure=True)
-    s.terppilot = Fake(coming=lambda: None, has_read=lambda: False, halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False), clear=threading.Event(), roll=Fake(on=False, stop=lambda: None), window=None, card={})
+    from pilot import TerpPilot
+    s.terppilot = TerpPilot(Fake(), Fake(long=10 ** 9, drop=lambda: False, slow=False), lambda *a: False)
+    s.terppilot.coming, s.terppilot.has_read = lambda: None, lambda: False
+    s.terppilot.roll = Fake(on=False, stop=lambda: None)
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.alone, s.outcome, s.asked, s.asking = outside.Jobs(), None, 0.0, None, "live", 1, alone, None, (0.0, 0.0), threading.Lock()
     s.ears, s.lane = Fake(talking=False, since=0.0, level=.08, peak=.08, sure=None, model=1), threading.RLock()
     s.host = Fake(stop=lambda **k: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, awaits=lambda t: False, addons={}, around=lambda: "", s=s, engaged=False)

@@ -66,7 +66,8 @@ def session(model="a model", use="auto"):
     s = object.__new__(app.Session); s.data = OUT; s.logs, s.file, s.push = OUT / "calls", None, lambda **m: seen.append(m)
     s.lane, s.door, s.call, s.jobs, s.pending, s.epoch, s.active, s.state, s.goes_on, s.head = threading.RLock(), threading.Lock(), 1, outside.Jobs(), None, 0, None, "idle", False, None
     s.host = Fake(addons={}, stop=lambda **k: None, heard=lambda t: None, busy=lambda: False, doing=lambda t: False); s.desktop, s.names, s.trying, s.answered = Fake(eager=False, front=None), None, "", 0.0
-    s.terppilot = Fake(been=[], halted=False, brain=Fake(slow=False, drop=lambda: None), roll=Fake(stop=lambda: None, on=False), clear=threading.Event(), coming=lambda: None); s.odd, s.outside = {}, None
+    from pilot_fixture import recording
+    s.terppilot = recording(been=[], halted=False, brain=Fake(slow=False, drop=lambda: None), roll=Fake(stop=lambda: None, on=False), coming=lambda: None); s.odd, s.outside = {}, None
     s.before, s.unasked, s.log = lambda: [], lambda: None, lambda kind, **k: seen.append(dict(k, t="log " + kind)); s.last = s.quiet = s.outcome = s.tick = None
     s.alone, s.speakers = False, Alone()
     s.ears = Fake(want=dict(use=use), up=threading.Event(), model=model, talking=False, level=.1, peak=.1, feed=lambda data: None, names=None, best=False, **{k: ("short", k) for k in HEARS}); s.ears.up.set()
