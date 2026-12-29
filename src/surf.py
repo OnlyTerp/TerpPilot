@@ -46,9 +46,9 @@ def said_in(row):
 
 
 def rank(row, want):
-    """Exactly these words come first, then a heading with them, and then the order of the page."""
+    """A heading of exactly these words comes first, then whatever else has just them, such as the link in the table of contents, then a heading with them, and then the order of the page."""
     name = re.sub(r"^(?:\d+ )+|(?: \d+)+$", "", said_in(row))
-    return 0 if want in (name, said_in(row)) else 1 if row["heading"] and re.search(rf"\b{re.escape(want)}", name) else 2
+    return (0 if row["heading"] else .5) if want in (name, said_in(row)) else 1 if row["heading"] and re.search(rf"\b{re.escape(want)}", name) else 2
 
 
 def goes_on(a, b):
