@@ -245,6 +245,27 @@ def plain():
     w = Seen(); w.read(); made.asked = w.stir; got = w.still(4); made.asked = lambda: None; check("something is done to it while it is asked whether it changed: read again", not got)
     w = Seen(); w.meanwhile = w.stir; w.read(); check("something was done to it while it was being read: not kept", not w.still(4))
 
+    # a press on a normal window by its number, after the brain has thought for a while
+    from types import SimpleNamespace as N
+    from unittest.mock import patch
+    row = lambda name: dict(role="Button", label=name)
+    def pressed(change, *, inside=(5,), waited=0, do="click", names=("Save", "Delete")):
+        """The brain saw Save as 1. What it gets for that number once this has happened, and how often the window was read."""
+        w, t = pilot.Window(None, 7, 1), pilot.TerpPilot(None, None, None); stands, reads = [*names], []
+        def read(): reads.append(1); w.read_at = time.perf_counter(), C.mark(1); w.rows = {i + 1: row(n) for i, n in enumerate(stands)}; return w
+        w.read = read; w.keeps = type("Theirs", (fresh.Kept,), dict(windows={})); w.read(); change(stands, w); w.read_at = w.read_at[0] - waited, w.read_at[1]
+        with patch.object(pilot.knobs, "children", lambda h: list(inside)):
+            try: got = t.still(dict(do=do, id=1), w, ("Button", "Save"))["id"]
+            except pilot.Stop as e: got = str(e)
+        return got, len(reads) - 1
+    def swap(stands, w, says=True): stands.reverse(); says and made.says(1)
+    check("nothing changed: pressed at once", pressed(lambda *_: None) == (1, 0) == pressed(lambda *_: None, waited=5), pressed(lambda *_: None))
+    check("Save and Delete changed places while the brain was thinking: Save is pressed", pressed(swap) == (2, 1) == pressed(swap, do="set"), pressed(swap))
+    check("another button stands there: nothing is pressed", pressed(lambda s, w: (s.__setitem__(0, "Pay"), made.says(1))) == ("that control now says 'Pay'", 1), pressed(lambda s, w: (s.__setitem__(0, "Pay"), made.says(1))))
+    silent = lambda s, w: swap(s, w, False)
+    check("a window that draws its controls itself says nothing: read again when that was a while ago", pressed(silent, inside=(), waited=1) == (2, 1) and pressed(lambda *_: None, inside=()) == (1, 0), pressed(silent, inside=(), waited=1))
+    check("what the job itself did there is no reason to read it before each field", pressed(lambda s, w: (made.says(1), w.stir()), do="set") == (1, 0), pressed(lambda s, w: (made.says(1), w.stir()), do="set"))
+
     # the question comes in the moment in which the listener has just taken what there was
     took = []
     for _ in range(5):

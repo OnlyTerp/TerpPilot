@@ -26,7 +26,6 @@ import borrow
 import carry
 import diagram
 import effects
-import fresh
 import gaming
 import gecko
 import held
@@ -1438,20 +1437,15 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if not guard and leaf:
                 moved = []
                 def half_way():
-                    if moved:
-                        return
+                    """Does it come along? A program that looks at the mouse only now and then is not there yet."""
                     if child and child_was:
                         try:
                             box = knobs.rect(child)
                             if math.dist(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), ((child_was[0] + child_was[2]) / 2, (child_was[1] + child_was[3]) / 2)) >= 2:
                                 moved.append(True)
-                                return
+                                return True
                         except Exception:
                             pass
-                    base_mark = getattr(same, "mark", None)
-                    if base_mark and fresh.changes.mark(hwnd) != base_mark:
-                        moved.append(True)
-                        return
                     base = getattr(same, "look", None)
                     if base is not None:
                         try:
@@ -1460,8 +1454,11 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                                 other = cv2.absdiff(now, base).max(2) > 24
                                 if np.count_nonzero(other) > 12 and np.ptp(np.nonzero(other)[1]) > 4:
                                     moved.append(True)
+                                x, y = sorted((ax - r.left, bx - r.left)), sorted((ay - r.top, by - r.top))        # a clock elsewhere in the window is no sign of it
+                                return np.count_nonzero(other[max(0, int(y[0]) - 40):int(y[1]) + 40, max(0, int(x[0]) - 40):int(x[1]) + 40]) > 12
                         except Exception:
                             pass
+                    return False
                 self.child_stroke(leaf, points, step.get("button") or "left", half_way)
                 ended = same()
                 if not ended:
@@ -1719,39 +1716,6 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         """Looks at the window now. Asked later, it says whether it still looks the same after most of a second. focus: the cursor in another control counts too.
         own: the control that is pressed. If only that one looks different, or the one that had the keyboard, it says "itself"."""
         page = hasattr(window, "tap")
-        if not page and not focus and own is None:
-            hwnd = window.at["window_id"]
-            mark = fresh.changes.mark(hwnd)
-            look = picture(hwnd)
-            before = getattr(window, "text", ""), [(r.get("role"), r.get("label"), r.get("value"), r.get("selected")) for r in getattr(window, "rows", {}).values()]
-            moved = lambda d: np.count_nonzero(d) > 12 and np.ptp(np.nonzero(d)[1]) > 4
-            def seen():
-                now, _ = picture(hwnd)
-                if now.shape != look[0].shape:
-                    return True
-                return moved(cv2.absdiff(now, look[0]).max(2) > 24)
-            def same():
-                end, wait_on = time.perf_counter() + .8, mark
-                if seen():
-                    return False
-                while time.perf_counter() < end:
-                    if not wait_on:
-                        time.sleep(min(.04, max(0, end - time.perf_counter())))
-                        if seen():
-                            return False
-                        continue
-                    if not fresh.changes.wait(hwnd, wait_on, max(0, min(.1, end - time.perf_counter()))):
-                        continue
-                    if seen():
-                        return False
-                    if hasattr(window, "read"):
-                        window.read()
-                        if (getattr(window, "text", ""), [(r.get("role"), r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()]) != before:
-                            return False
-                    wait_on = fresh.changes.mark(hwnd)
-                return not seen()
-            same.look, same.mark = look[0], mark
-            return same
         marks = lambda: [(r["id"], r["at"], r["label"], r["value"], r["selected"], focus and r["focused"]) for r in window.steady().body] if page else (window.read().text, [(r["role"], r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()])
         before, look, boxes = marks(), picture(window.at["window_id"]), []
         # Every fourth point of a page is enough for all but a thin line. Many normal windows do not tell what a line of text says, so there one other digit has to be seen. A blinking cursor is narrow
@@ -1767,16 +1731,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             end, itself = time.perf_counter() + .8, False
             while time.perf_counter() < end:
                 time.sleep(.04)
-                if marks() != before:
-                    return False
-                now = picture(window.at["window_id"])[0]
+                now = picture(window.at["window_id"])[0]        # first, because reading the words of a normal window takes ten times as long
                 if now.shape != look[0].shape:
                     return False
                 other = cv2.absdiff(now, look[0]).max(2) > 24
                 all_ = moved(other)
                 for x0, y0, x1, y1 in boxes:
                     other[max(0, int((y0 - top) / big - 6)):max(0, int((y1 - top) / big + 10)), max(0, int((x0 - left) / big - 6)):max(0, int((x1 - left) / big + 10))] = False
-                if moved(other):
+                if moved(other) or marks() != before:
                     return False
                 itself = all_
             return "itself" if itself else True
@@ -1984,7 +1946,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             self.going()
             if not u.SendMessageTimeoutW(hwnd, msg, wp, at(x, y), 2, 300, c.byref(out)):
                 raise Trouble("this window did not take the drag (it did not answer), so it may need a real mouse")
-        slow = any(tag in native.kind(leaf).upper() for tag in ("SYSLISTVIEW", "SYSTREEVIEW", "SHELL", "CABINET", "EXPLORE", "DIRECTUI", "DUIVIEW", "SYSHEADER", "LISTBOX"))
+        slow = probe is None or any(tag in native.kind(leaf).upper() for tag in ("SYSLISTVIEW", "SYSTREEVIEW", "SHELL", "CABINET", "EXPLORE", "DIRECTUI", "DUIVIEW", "SYSHEADER", "LISTBOX"))
         pressed = False
         try:
             send(0x200, *last, 0)
@@ -1998,8 +1960,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 over = over + 1 if time.perf_counter() - began > .012 else 0
                 if over >= 2:
                     slow = True                    # this program needs the old, slower pace between moves
-                if i == 10 and probe:
-                    probe()
+                if i == 10 and probe and not probe():
+                    slow = True
                 if slow:
                     time.sleep(.012)
             last = points[1]
@@ -2017,6 +1979,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     center = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
                     if math.dist(center, c0) < 2 or math.dist(center, wish) <= 8:
                         break
+                    if slow:
+                        time.sleep(.012)
                     send(0x200, *last, flag)    # a move with the real cursor slipped in: send the end again
         finally:
             if pressed:
