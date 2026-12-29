@@ -988,7 +988,8 @@ def join(plan, claims, *, earlier=None):
                 continue
             if part.gives == 'count':
                 proof = {'items': part.assigned}
-        elif judge(part, claim, proof) != 'ok':
+        elif (judge(part, claim, proof) != 'ok' or part.gives == 'table' and part.needs
+                and any(proof['inputs'].get(k) != accepted[k] for k in part.needs)):
             failed.append(part.title)
             continue
         identities = []

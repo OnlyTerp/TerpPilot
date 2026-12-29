@@ -208,6 +208,7 @@ class Job:
         self.budget = crew.budget or meter.CrewBudget(getattr(crew.s, 'data', None))
         self.started = self.budget.started
         self.limited = self.warned = False
+        self.provisional = False
         self.done, self.off, self.wake = threading.Event(), threading.Event(), threading.Event()
         self.look = crewlook.Look(crew.s.push, private=self.private, ours=lambda: crew.s.crew_windows)
         self.rows, self.running, self.claims, self.ledger = {}, {}, {}, {}
@@ -709,7 +710,10 @@ class Crew:
         with self.lock:
             for owner, deadline in job.holds.items():
                 core.hold(owner, 'Waiting for you', timeout=max(.001, deadline - time.monotonic()))
+        correction = None
+        editable = part.gives == 'table' and not hasattr(window, 'tap')
         def dispatch(step, window, row):
+            nonlocal editable
             core.check()
             if window.at != dict(window_id=target['window_id'], pid=target['pid']) or not view.windows():
                 raise pilot.Stop('The assigned window changed.')
@@ -725,6 +729,15 @@ class Crew:
                 if not core.approve(f'This part may already have gone through. Do this again: {what}', [part.title]):
                     raise pilot.Stop('I left that step alone.')
                 core.check()
+            if editable:
+                editable = (step['do'] == 'set' and (row or {}).get('role') in ('Edit', 'Document')
+                            or step['do'] == 'key' and str(step.get('keys')).lower() == 'ctrl+s'
+                            or step['do'] == 'menu' and step.get('path') == ['File', 'Save'])
+            if correction:
+                path, stamp = correction
+                if (not editable or saves.of_title(window.title, target['pid']) != path
+                        or saves.stamp(path) != stamp):
+                    raise pilot.Stop('The reviewed document changed or the correction is not a local edit.')
             with self.lock:
                 if mate.off.is_set() or job.gone():
                     raise pilot.Halt()

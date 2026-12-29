@@ -5434,6 +5434,11 @@ class Session:
                     raise brains.Down("That window shows another page by now, so I stopped. Ask me again if you still want it.")
             return fresh
 
+    def end_crew(self):
+        self.crew_epoch += 1
+        if crew := self.crew:
+            crew.stop()
+
     def unfinished_crew(self, goal):
         if not re.match(r"(?i)^\s*(?:please )?(?:go on|continue|carry on|resume|keep going|proceed|use as much)\b", goal):
             return
@@ -5457,6 +5462,8 @@ class Session:
         if (epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
                 or self.gone or native.locked() is not False or privacy.secret(goal) or sent.BOOK.here()):
             return
+        from crew import Crew
+        crew = Crew(self)
         previous = self.unfinished_crew(goal)
         extend = " ".join(words.clean(goal)) == "use as much as you need"
         if previous:
@@ -5475,12 +5482,12 @@ class Session:
                 return
             limited = not size or size < 20
         limits = dict(pc=min(6, os.cpu_count() or 1), slots=model.get("slots", 2 if limited else 4 if local else 6), small=limited)
-        from crew import Crew
         windows = [dict(window_id=x["window_id"], pid=x["pid"], title=privacy.scrub(x["title"]), app=x["app_name"])
                    for x in self.desktop.windows() if not (privacy.names.shut(x["window_id"])
                    or outside.Outside.secret(x["window_id"], x["app_name"], x["title"]))]
-        crew = Crew(self)
         crew.previous, crew.extended = previous, extend
+        if previous and previous.get("provisional"):
+            return dict(status="ask", say="The plan was interrupted. Please tell me which parts are still missing.", calls=0, steps=[])
         try:
             plan = crew.plan(goal, windows, limits, setup, epoch)
         except (ValueError, TypeError, KeyError, AttributeError):

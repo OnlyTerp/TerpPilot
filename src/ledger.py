@@ -324,6 +324,7 @@ class CrewRecord:
                 if job.done.is_set():
                     return
                 plan = job.plan
+                provisional = job.provisional
                 claims = {k: r["claim"] for k, r in job.claims.items() if job.rows[k].state == "done"}
                 trail = {k: self.trail.get(k, []) + [{a: v for a, v in row.items() if a != "hwnd"} for row in rows]
                          for k, rows in job.ledger.items()
@@ -355,6 +356,10 @@ class CrewRecord:
                         maybe.append(f"{title}: {effect['maybe']}")
             if plan.each:
                 left.extend(privacy.scrub(p.title) for p in (plan.each, plan.finish, *plan.rest) if p)
+            if provisional:
+                steps.append("Finish the plan")
+                left.append(steps[-1])
+                state.append("")
             why = "Open: " + "; ".join(left)
             if maybe:
                 why += ". May already have gone out: " + "; ".join(maybe)
@@ -364,7 +369,7 @@ class CrewRecord:
                        goal=privacy.scrub(job.goal), steps=steps, state=state, at=state.index("") if left else 0,
                        how="paused" if job.limited else "stopped" if job.gone() else "failed" if final else "",
                        why=why, crew=self.graph, checked=checked, trail=trail, asks=job.limited,
-                       private=self.private, brief=not self.long)
+                       private=self.private, brief=not self.long, provisional=provisional)
             h.crew_progress(run, self.new, not left, final)
             self.new = False
 
