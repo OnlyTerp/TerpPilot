@@ -18,6 +18,7 @@ import time
 from ctypes import wintypes as w
 
 import native
+import stage
 import tongue
 
 # The names are colours, so that they can be said. Every one can be read with dark letters on it and seen on white and on black, and no two are equally bright
@@ -83,6 +84,7 @@ class Look:
         self.mates, self.lock, self.thread = {}, threading.RLock(), None
         self.wake, self.panel = threading.Event(), False
         self.due, self.last, self.more = False, 0, {}
+        self.film = None                        # where a film or a game has a whole screen: no tag waits at its edge
 
     # ---- what crew.py tells
     def rows(self, rows, took=0, touched=None, parts=None):
@@ -157,7 +159,7 @@ class Look:
     def show(self, id, m, down=False):
         x, y = m.at
         hwnd = m.row.get("hwnd") or 0
-        away = "" if not hwnd or seen(hwnd, x, y, self.ours()) else "covered"
+        away = "" if not hwnd or seen(hwnd, x, y, self.ours()) else "film" if self.film and self.film[0] <= x < self.film[2] and self.film[1] <= y < self.film[3] else "covered"
         name = m.row.get("name") or id
         now = dict(who=id, name=named(name), room=room(hwnd, x, y, self.ours()) if hwnd and not away else None, tone=TONES.get(str(name).casefold(), TONES["blue"]), x=round(x), y=round(y), state=m.row.get("state") or "working", says=self.says(m), away=away)
         if down or now != m.sent:
@@ -211,6 +213,8 @@ class Look:
                 if not self.mates:
                     self.thread = None
                     return
+                full = stage.film()
+                self.film = full and (full[1]["x"], full[1]["y"], full[1]["x"] + full[1]["w"], full[1]["y"] + full[1]["h"])
                 for id, m in list(self.mates.items()):
                     self.hold(id, m)
                     if m.at and m.row.get("state") not in ENDED:
@@ -240,21 +244,18 @@ class Look:
 
 
 # ---- what he hears ---------------------------------------------------------
-def told(rows):
-    return [dict(r, name=named(r.get("name") or r["id"])) for r in rows]
-
-
 def opening(parts):
     """The one sentence at the beginning: how many, and what each does."""
     return tongue.bar("{} at once: {}.").format(len(parts), ", ".join(str(p) for p in parts))
 
 
 def one(row):
-    """What one of them is doing: "Blue: the hotel. Reads the prices, step 3 of 7"."""
-    r, state = told([row])[0], row.get("state")
+    """What one of them is doing: "Blue, hotel: reads the prices, step 3 of 7."."""
+    state, r = row.get("state"), row
     now = tongue.bar(SAYS[state]) if state in SAYS else r.get("says") or r.get("step") or ""
     count = tongue.bar("step {} of {}").format(r["n"], r["of"]) if state not in ENDED and r.get("n") and r.get("of") else ""
-    return f"{r['name']}: {r.get('title') or ''}. " + ", ".join(x for x in (str(now), count) if x) + "."
+    now = ", ".join(x for x in (str(now), count) if x)
+    return who(row) + (f": {now}." if now else ".")
 
 
 def all_of(rows):
