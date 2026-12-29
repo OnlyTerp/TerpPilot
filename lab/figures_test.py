@@ -178,6 +178,9 @@ On cloud nine.
 Six of one, half a dozen of the other.
 It is zero sum.
 I may be the one.
+We meet on February thirty first.
+We meet on April thirty first.
+Her birthday is February twenty ninth twenty twenty six.
 The one thing I want is one.
 At one point five people left.
 In March, nine of us flew.
@@ -236,6 +239,12 @@ def main():
     own = dictate.word_list("Twenty One Pilots\nroom twenty five = Room Twenty-Five"); check("words of theirs stay as they wrote them", written("i saw twenty one pilots in room twenty five with twenty people.", own, lambda w: True), "i saw Twenty One Pilots in Room Twenty-Five with 20 people.")
     texts, styles.kept.texts = styles.kept.texts, {"route sixty six": "x"}; check("the name of a saved text is still found", written("I insert route sixty six and take route sixty seven."), "I insert route sixty six and take route 67."); styles.kept.texts = texts
     code, tongue.code = tongue.code, "de"; check("another language is left alone", written("twenty five dollars at three thirty pm"), "twenty five dollars at three thirty pm"); tongue.code = code
+    for heard, want in (("Write twelve dollars fifty in digits.", "$12.50"), ("Write twenty seven in digits.", "27"), ("Write forty two in digits.", "42"),
+                        ("Write one hundred and five in digits.", "105"), ("Write nineteen ninety-nine in digits.", "1999"), ("Type noon as numbers.", "12:00"),
+                        ("Type six o'clock as numbers.", "6:00"), ("Type eleven twenty as numbers.", "11:20"), ("Type one thirty as numbers.", "1:30")):
+        check("in digits: " + heard, figures.command(heard), want)
+    for heard in ("Write the invoice in digits.", "Type the report as numbers.", "Type noon as words."):
+        check("not a number to write: " + heard, figures.command(heard), None)
     check("values", [figures.value(x) for x in ("twelve hundred", "one hundred and five thousand", "two million three hundred thousand and six", "one thousand two thousand", "twenty fifteen", "zero")], [1200, 105000, 2300006, None, None, 0])
     long = " ".join([*FIGURES, *STAYS])[:1200]; took = min((lambda t: (written(long), time.perf_counter() - t)[1])(time.perf_counter()) for _ in range(9)); print(f"      {1000 * took:.1f} ms for {len(long)} letters full of numbers"); check("quick enough to run while they speak", took < .1)
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))

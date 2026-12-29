@@ -70,6 +70,8 @@ words = ["nolla", "yksi", "kaksi", "kolme", "neljä", "viisi", "kuusi", "seitsem
 more = { "yks" = 1, "kaks" = 2, "viis" = 5, "kuus" = 6, "seittemän" = 7, "kaheksan" = 8, "yheksän" = 9, "kakskyt" = 20, "kolkyt" = 30, "kolmekyt" = 30, "nelkyt" = 40, "neljäkyt" = 40, "viiskyt" = 50, "kuuskyt" = 60, "seitkyt" = 70, "kaheksankyt" = 80, "yheksänkyt" = 90, "kaksikymmentäviisi" = 25, "kahdenkymmenenviiden" = 25, "yhden" = 1, "yhteen" = 1, "yhdeltä" = 1, "yhdeksi" = 1, "kahden" = 2, "kahteen" = 2, "kahdelta" = 2, "kahdeksi" = 2, "kolmen" = 3, "kolmeen" = 3, "kolmelta" = 3, "kolmeksi" = 3, "neljän" = 4, "neljään" = 4, "neljältä" = 4, "neljäksi" = 4, "viiden" = 5, "viiteen" = 5, "viideltä" = 5, "viideksi" = 5, "kuuden" = 6, "kuuteen" = 6, "kuudelta" = 6, "kuudeksi" = 6, "seitsemään" = 7, "seitsemältä" = 7, "seitsemäksi" = 7, "kahdeksaan" = 8, "kahdeksalta" = 8, "kahdeksaksi" = 8, "yhdeksään" = 9, "yhdeksältä" = 9, "yhdeksäksi" = 9, "kymmeneen" = 10, "kymmeneltä" = 10, "kymmeneksi" = 10, "yhdentoista" = 11, "yhteentoista" = 11, "yhdeltätoista" = 11, "yhdeksitoista" = 11, "kahdentoista" = 12, "kahteentoista" = 12, "kahdeltatoista" = 12, "kahdeksitoista" = 12, "kolmentoista" = 13, "kolmeentoista" = 13, "neljäntoista" = 14, "neljääntoista" = 14, "viidentoista" = 15, "viiteentoista" = 15, "kuudentoista" = 16, "kuuteentoista" = 16, "seitsemääntoista" = 17, "kahdeksaantoista" = 18, "yhdeksääntoista" = 19, "kahdenkymmenen" = 20, "kahteenkymmeneen" = 20, "kolmekymmentä" = 30, "kolmenkymmenen" = 30, "kolmeenkymmeneen" = 30, "neljäkymmentä" = 40, "neljänkymmenen" = 40, "neljäänkymmeneen" = 40, "viisikymmentä" = 50, "viidenkymmenen" = 50, "viiteenkymmeneen" = 50, "kuusikymmentä" = 60, "kuudenkymmenen" = 60, "kuuteenkymmeneen" = 60, "seitsemänkymmentä" = 70, "seitsemänkymmenen" = 70, "seitsemäänkymmeneen" = 70, "kahdeksankymmentä" = 80, "kahdeksankymmenen" = 80, "kahdeksaankymmeneen" = 80, "yhdeksänkymmentä" = 90, "yhdeksänkymmenen" = 90, "yhdeksäänkymmeneen" = 90, "sata" = 100, "sadan" = 100, "sataan" = 100 }
 
 [fi.do]
+"change {x} to {words} in this text" = ["(muuta|vaihda|korvaa) {x} (tilalle|muotoon|tekstiksi) {words} tässä tekstissä"]
+"replace {x} with {words}" = ["(korvaa|vaihda|muuta) {x} (tilalle|tekstillä|tekstiksi) {words}"]
 "press enter" = ["paina (enteriä|enter näppäintä|enter)"]
 "press tab" = ["paina (sarkainta|sarkainnäppäintä|tabulaattoria)"]
 "press escape" = ["paina (esciä|escape näppäintä|escapea)"]
@@ -245,6 +247,27 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "leave the call" = ["poistu (puhelusta|kokouksesta)"]
 
 [fi.says]
+"Should I save it under another name?" = "Tallennanko sen toisella nimellä?"
+"Which name should I use?" = "Mitä nimeä käytän?"
+"Where should I save it instead?" = "Minne tallennan sen sen sijaan?"
+"The file was busy at first, so I pressed Save twice." = "Tiedosto oli aluksi varattu, joten painoin Tallenna kahdesti."
+"Should I press {} once more? It could submit the same thing twice." = "Painanko {} vielä kerran? Se voisi lähettää saman asian kahdesti."
+"Your text is still in the window." = "Tekstisi on yhä ikkunassa."
+"Your text is still in the form." = "Tekstisi on yhä lomakkeessa."
+"I cannot confirm your text is still in the form." = "En voi vahvistaa, että tekstisi on yhä lomakkeessa."
+"I cannot confirm it was saved." = "En voi vahvistaa, että se on tallennettu."
+"I {}, and nothing shows whether it worked." = "Tein {}, eikä mistään näy, onnistuiko se."
+"I {}, and the window says: {}" = "Tein {}, ja ikkuna sanoo: {}"
+"I tried it twice." = "Yritin kahdesti."
+"The window changed, so I did not press {} again." = "Ikkuna muuttui, joten en painanut {} uudelleen."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Odotin {} sekuntia ja sovellus on yhä varattu. Jatkanko odottamista?"
+"I couldn't watch for your typing, so I left the window alone" = "En pystynyt seuraamaan kirjoittamistasi, joten jätin ikkunan rauhaan"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "En pystynyt erottamaan, sanoitko sen sinä vai tämä tietokone, joten mitään ei lähetetty. Voit kirjoittaa sen"
+"Please confirm with a click or key, not your voice." = "Vahvista napsauttamalla tai näppäimellä, älä äänellä."
+"Start phrase unchanged. Ask in a local call on this PC." = "Aloituslause pysyy samana. Pyydä sitä paikallisessa puhelussa tällä tietokoneella."
+"Say {} and what you want" = "Sano {} ja mitä haluat"
+"When you hang up, say {} and what you want" = "Kun lopetat puhelun, sano {} ja mitä haluat"
+"I heard two versions. Please say the app and request again." = "Kuulin kaksi versiota. Sano sovellus ja pyyntö uudelleen."
 "I asked Hermes to stop. Work already done may remain." = "Pyysin Hermes-agenttia pysähtymään. Jo tehty työ saattaa säilyä."
 "Hermes is still working." = "Hermes työskentelee edelleen."
 "Hermes had already finished." = "Hermes oli jo valmis."
@@ -651,6 +674,9 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Do {} once more" = "Tekisin {} uudelleen"
+"Do {} once more, although it was done before the job stopped" = "Tekisin {} uudelleen, vaikka se tehtiin jo ennen kuin työ pysähtyi"
+"Do {} once more, although it was done before the job stopped ({})" = "Tekisin {} uudelleen, vaikka se tehtiin jo ennen kuin työ pysähtyi ({})"
 "Send to Hermes in T3 Code" = "Lähettäisin viestin Hermes-agentille T3 Code -sovelluksessa"
 "Send to Hermes Agent" = "Lähettäisin viestin Hermes Agent -sovellukseen"
 "Send to T3 Code" = "Lähettäisin viestin T3 Code -sovellukseen"
@@ -1015,6 +1041,13 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 
 # what the bar says in the first minutes
 [fi.bar]
+"Handed off" = "Luovutettu"
+"Sent" = "Lähetetty"
+"Checking" = "Tarkistan"
+"Could not verify" = "Ei voitu vahvistaa"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "En voinut vahvistaa tulosta"
 "Switch it on there, then press Talk" = "Ota se käyttöön siellä ja paina sitten Puhu"
 "That did not start. Try once more" = "Se ei käynnistynyt. Yritä vielä kerran"
 "Your plan's voice is used up. Choose another one" = "Tilauksesi ääni on käytetty. Valitse toinen"

@@ -12,6 +12,7 @@ import re
 import threading
 import time
 from urllib.parse import parse_qsl, urlencode, urlsplit
+from types import SimpleNamespace
 
 import psutil
 
@@ -694,7 +695,7 @@ class Teach:
 
     def noted(self, request, result):
         """What he asked for in words while he showed the rest by hand is a step as well."""
-        if self.watch and not getattr(self.host, "by_phone", False) and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
+        if self.watch and not getattr(self.host, "by_phone", False) and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") or s.get("do") == "habit" and s.get("act") == "rehearse" for s in result.get("steps") or []) and not sent.BOOK.here():
             self.watch.steps.append(dict(do="ask", text=one(request, 300), name="", role="", when=time.time(), asks=False, hwnd=None))
             self.watch.show(cap(request))
 
@@ -876,7 +877,7 @@ class Teach:
         self.store(self.fresh[0], r)
 
     # ---- doing it again --------------------------------------------------------
-    def ready(self, name, r, given, said=None):
+    def ready(self, name, r, given, said=None, *, rehearsal=False):
         """The steps with this time's words in them, as (request, step). habits.py asks for them before a routine starts. said: his sentence, if it was an earlier one."""
         blanks, sets = r["blanks"], [d["as"] for d in r["taught"].values() if d["do"] == "set"]
         if not isinstance(given, dict):
@@ -887,7 +888,9 @@ class Teach:
             raise Trouble(f"{name} needs to know: {', '.join(missing)}")
         if wrong := [k for k in given if k not in blanks and k not in sets]:
             raise Trouble(f"{name} has no blank called {wrong[0]!r}; there are: {', '.join(dict.fromkeys([*blanks, *sets]))}")
-        self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, self.last_press, out = None, None, None, {}, {}, False, None, []
+        if not rehearsal:
+            self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, self.last_press = None, None, None, {}, {}, False, None
+        out = []
         for line in r["steps"]:
             d = r["taught"].get(line)
             if d:
@@ -903,6 +906,80 @@ class Teach:
                     d["slot"], d["was"], d["name"] = True, d["name"], given[who[0]]     # "Sam Lee, online" was picked for Sam. What stands behind Priya is not known, and Sam may be offline today
             out.append((calm(told(d, asks=False)) if d else swap(line, blanks, given), d))
         return out
+
+    @staticmethod
+    def snapshot(host, window=None):
+        """Passive UIA only: no read()/once(), waking, scrolling, switching or add-on callbacks."""
+        window = window if window is not None else host.desktop.current() if host.desktop else None
+        if window is None:
+            return None
+        hwnd, a = window.at["window_id"], page.client()
+        if shut := gaming.closed(hwnd, ""):
+            raise Trouble(shut)
+        root = a.ElementFromHandle(hwnd)
+        doc = page.showing(root, hwnd)       # awake() can wake a browser: never use it here
+        url = page.address_of(doc) if doc else ""
+        if shut := gaming.closed(hwnd, url):
+            raise Trouble(shut)
+        if doc and doc.CurrentIsOffscreen:
+            raise Trouble("that page is not visible; I did not wake or switch it")
+        rows = page.tidy(page.rows_of((doc if doc is not None else root).FindAllBuildCache(4, a.showing, a.wanted), page.Known(), bool(doc)))
+        return SimpleNamespace(app=window.app, title=root.CurrentName or "", url=url, body=rows, tabs=[], extra=[],
+                               text="\n".join(r["label"] for r in rows))
+
+    @staticmethod
+    def inspect(d, sight):
+        """Describe a saved step against this window, never simulate its effects."""
+        yes = bool(d.get("asks") or d["do"] in ("yours", "key") or Watch.risky(d))
+        warning = "; needs your yes" if yes else ""
+        if sight is None:
+            return "cannot find a window to check" + warning
+        if d.get("app") and not d.get("url") and d["app"].casefold() != sight.app.casefold():
+            return "cannot find its app in the current window" + warning
+        if d.get("url") and urlsplit(d["url"]).netloc != urlsplit(sight.url).netloc:
+            return "cannot find its site in the current window" + warning
+        if d["do"] == "go":
+            return ("already open here" if d["url"] and address(sight.url) == d["url"] else "cannot check the destination without opening it") + warning
+        if not d.get("role"):
+            return "cannot check the effect of these keys without pressing them; needs your yes"
+        try:
+            rows = rows_in(sight)
+            # A new risk on the live control also counts when resolving duplicate names.
+            d = dict(d, asks=yes)
+            r = find(d, rows)
+        except Trouble as e:
+            return f"cannot tell which control: {e}" + warning
+        if r is None:
+            return "cannot find that control here any more" + warning
+        if not r["enabled"]:
+            return "cannot use that control: it is disabled" + warning
+        yes = yes or Watch.risky(dict(d, name=r["label"]))
+        if d["do"] == "set":
+            yes = yes or r.get("is_password") or not d.get("add") and len(r["value"]) > (60 if d.get("empty") else 200)
+        if d["do"] == "menu" and len(d.get("path", ())) > 1:
+            return "cannot check the rest of this menu without opening it" + ("; needs your yes" if yes else "")
+        if d["do"] not in ("click", "set", "key", "menu", "yours"):
+            return "cannot check this kind of step without running it" + ("; needs your yes" if yes else "")
+        return "found here; needs your yes" if yes else "would work in this window"
+
+    @staticmethod
+    def inspect_words(text, sight):
+        """Only named controls can be certified from words; never ask an add-on or an agent to try."""
+        said = reflex.plain(text)
+        m = re.fullmatch(r'(?:press|click|tap|hit)(?: on)? (?:the )?(.+?)(?: button)?', said)
+        if m:
+            name = m[1].strip('"')
+            rows = rows_in(sight) if sight else []
+            matches = [r for r in rows if whole(r["label"]) == whole(name) and r["role"] in PRESSED]
+            yes = bool(risky(name) or effects.ends(name))
+            warning = "; needs your yes" if yes else ""
+            if len(matches) != 1:
+                return ("cannot tell which control" if matches else "cannot find that control here any more") + warning
+            r = matches[0]
+            d = dict(do="click", name=r["label"], role=r["role"], auto=r.get("hint", ""), near=[], side=[], of=1, nth=0, asks=yes)
+            return Teach.inspect(d, sight)
+        warning = "; needs your yes" if re.search(r"\b(?:send|save|delete|remove|buy|pay|publish|post|install|agent|codex|claude)\b", said) else ""
+        return "cannot check this step without running its app, add-on or agent" + warning
 
     def step(self, _=None):
         """One step of a routine he showed."""

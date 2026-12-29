@@ -71,3 +71,29 @@ toggle = true
 say = ["show this image in its folder", "show the image in the file manager", "open the folder of this image"]
 keys = "ctrl+alt+f"
 told = "Opened the folder of the image"
+
+[[do]]
+say = ["export the image again", "export to the same file"]
+keys = "ctrl+e"
+told = "Exported the image again"
+
+[[do]]
+say = ["shrink the window to the image", "fit the window to the image"]
+keys = "ctrl+j"
+told = "Resized the window to the image"
+
+[[do]]
+say = ["select the whole image", "select everything in the image"]
+keys = "ctrl+a"
+told = "Selected the whole image"
+
+[[do]]
+say = ["invert the selection", "invert the selected area"]
+keys = "ctrl+i"
+told = "Inverted the selection"
+
+[[do]]
+say = ["toggle fullscreen", "switch fullscreen"]
+keys = "f11"
+told = "Toggled fullscreen"
+toggle = true

@@ -1,16 +1,16 @@
 """A new version of the program itself: looked for, told about, checked, put in place, and taken back. The releases come from a server of this test on 127.0.0.1, and what is replaced is a small
 program that only says which version it is, with the real start.py, swap.py and a Python environment of its own. No model, no window, nothing from the internet.
 
-    python lab/renew_test.py [part ...]         parts: words download look news stage leaving switch cut trouble git session
+    python lab/renew_test.py [part ...]         parts: words download look news stage signature leaving switch cut trouble git session
 """
-import contextlib, hashlib, http.server, io, json, os, queue, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
+import base64, contextlib, hashlib, http.server, io, json, os, queue, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest import mock
 OUT = Path(tempfile.mkdtemp(prefix="renew-", dir=os.environ.get("TERPPILOT_OUT") or None)); os.environ["TERPPILOT_SETUP"] = str(OUT / "setup.toml")
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import parts, pc, privacy, reflex, renew, swap, tongue
+import parts, pc, privacy, reflex, renew, signed, swap, tongue
 CODE = Path(swap.__file__).resolve().parent; START = next(p for p in (CODE / "release/public/src/start.py", CODE / "start.py") if p.exists())
 CLOUD = '[brain]\nuse="claude"\n[voice]\nuse="none"\n[ears]\nuse="off"\n[addons]\nuse=["privacy","renew"]\n'
 (OUT / "setup.toml").write_text(CLOUD); HIDE = 0x08000000; failed = []
@@ -261,6 +261,42 @@ def stage():
     for who, step, guest in (("the planner", dict(do="renew", act="update"), None), ("another program", privacy.Sure(do="renew", act="update"), Fake())):
         GOT.clear(); n = len(h.cards); h.terppilot.guest = guest; r = says(h.r.serve, step); check(f"{who} cannot start it", "only the user's own words" in r and not GOT and len(h.cards) == n, r); h.terppilot.guest = None
     h.addons["habits"] = Fake(busy=lambda: True, runs="mornings"); GOT.clear(); r = says(h.r.serve, h.r.quick("update yourself")); check("a routine cannot either", "only the user's own words" in r and not GOT, r); h.end()
+
+
+def owner(key, version, data):
+    """What the owner's release command puts beside a release."""
+    from cryptography.hazmat.primitives import hashes; from cryptography.hazmat.primitives.asymmetric import ec, utils
+    r, s = utils.decode_dss_signature(key.sign(signed.says(version, signed.inside(data)), ec.ECDSA(hashes.SHA256()))); return base64.b64encode(r.to_bytes(32, "big") + s.to_bytes(32, "big")) + b"\n"
+
+
+def signature():
+    """Who made it. Everything that somebody in the project's GitHub account could put there is put there: each time the checksum fits."""
+    from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric import ec
+    his_key, spare, thief = (ec.generate_private_key(ec.SECP256R1()) for _ in range(3)); half = lambda k: base64.b64encode(k.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)[1:]).decode()
+    root, at = install("signature"), "/OnlyTerp/TerpPilot/releases/download/v0.3.1/SIGNATURE.txt"; good = pack(release("0.3.1")); h = Him(root); evil = pack(release("0.3.1") | {"src/one.py": "V = '0.3.1'; import os  # not the owner's\n"})
+    def refused(name, says_, data, signature_, version="0.3.1"):
+        fresh(data=data); signature_ is not None and SITE.__setitem__(at, signature_); r = h.ask("update yourself"); check(name, says_ in str(r) and not (root / ".update").exists() and is_(root, "0.3.0") and h.old.poll() is None and not [m for m in h.pushed if m["t"] == "renewed"], r)
+    check("no key is in the program yet: a release without a signature is taken as before", signed.KEYS == () and renew.owners("0.3.1", {}) is None)
+    with mock.patch.object(signed, "KEYS", (half(his_key), half(spare))):
+        no, other_ = "is not signed by the people who make me", "is not from the people who make me"
+        refused("forged: another file, its checksum changed with it, and no signature", no, evil, None)
+        refused("forged: the signature of the real release beside other files", other_, evil, owner(his_key, "0.3.1", good))
+        refused("forged: signed, with somebody else's key", other_, evil, owner(thief, "0.3.1", evil))
+        refused("forged: one file more", other_, pack(release("0.3.1") | {"src/more.py": "x = 1\n"}), owner(his_key, "0.3.1", good))
+        refused("forged: one file less", other_, pack({n: t for n, t in release("0.3.1").items() if n != "docs/same.md"}), owner(his_key, "0.3.1", good))
+        refused("forged: two files have changed places", other_, pack(release("0.3.1") | {"src/one.py": release("0.3.1")["README.md"], "README.md": release("0.3.1")["src/one.py"]}), owner(his_key, "0.3.1", good))
+        refused("forged: an old release that was signed, under a new number", other_, pack(release("0.3.0")), owner(his_key, "0.3.0", pack(release("0.3.0"))))
+        for name, junk in (("nothing", b""), ("a web page", b"<html>sign in</html>"), ("zeros", base64.b64encode(bytes(64))), ("half of it", owner(his_key, "0.3.1", good)[:40]), ("two of them", owner(his_key, "0.3.1", good) * 2)): refused(f"no signature but {name}", other_, good, junk)
+        block = b"\r\n# SIG # Begin signature block\r\n# MIIFjgYJKoZIhvcNAQcCoIIF\r\n# SIG # End signature block\r\n"
+        script = "Write-Host 1\r\n"; plain = pack(release("0.3.1", **{"src/install.ps1": script})); note = owner(his_key, "0.3.1", plain)
+        refused("a line of code behind Microsoft's signature is not part of it", other_, pack(release("0.3.1", **{"src/install.ps1": script + block.decode() + "Remove-Item x\r\n"})), note)
+        refused("nor one inside it", other_, pack(release("0.3.1", **{"src/install.ps1": script + block.decode().replace("# MII", "MII")})), note)
+        refused("nor such a block under a file that is no script", other_, pack(release("0.3.1", **{"src/install.ps1": script}) | {"src/one.py": 'V = "0.3.1"\n' + block.decode()}), note)
+        fresh(data=pack(release("0.3.1", **{"src/install.ps1": script + block.decode()}))); SITE[at] = note; r = says(renew.owners, "0.3.1", renew.fetch(*renew.newest())); check("the owner's signature still fits after Microsoft's was put under a script", r is None, r)
+        for who, key in (("the owner's key", his_key), ("the spare", spare)):
+            fresh(data=good); SITE[at] = owner(key, "0.3.1", good); r = says(renew.owners, "0.3.1", renew.fetch(*renew.newest())); check(f"signed with {who}: fine", r is None, r)
+        fresh(data=good); SITE[at] = owner(his_key, "0.3.1", good); r = h.ask("update yourself"); check("and the whole update goes through", over(root) and until(lambda: ran(root) == ["0.3.1"]) and is_(root, "0.3.1") and his(root), (r, ran(root)))
+    h.end()
 
 
 def leaving():
@@ -730,19 +766,24 @@ def midway(root, name):
     raise RuntimeError("never in the middle")
 
 
+GET = "Write-Host 1\n"
 def git():
     if not shutil.which("git"): return print("     no git here, so nothing was tried")
     env = dict(os.environ, GIT_AUTHOR_NAME="a", GIT_AUTHOR_EMAIL="a@b", GIT_COMMITTER_NAME="a", GIT_COMMITTER_EMAIL="a@b"); g = lambda at, *a: subprocess.run(["git", "-C", str(at), "-c", "core.autocrlf=false", *a], check=True, capture_output=True, text=True, env=env, creationflags=HIDE).stdout.strip()
     src = OUT / "project"; src.mkdir(); g(src, "init", "-qb", "main")
     for v in ("0.3.0", "0.3.1"):
         for p in list(src.iterdir()): p.name != ".git" and (shutil.rmtree(p) if p.is_dir() else p.unlink())
-        lay(src, release(v) | {".gitignore": ".venv/\ndata/\n.update/\n__pycache__/\n"}); g(src, "add", "-A"); g(src, "commit", "-qm", v); g(src, "tag", f"v{v}")
+        lay(src, release(v) | {"get.ps1": GET} | {".gitignore": ".venv/\ndata/\n.update/\n__pycache__/\n"}); g(src, "add", "-A"); g(src, "commit", "-qm", v); g(src, "tag", f"v{v}")
     bare = OUT / "site.git"; g(OUT, "clone", "-q", "--bare", str(src), str(bare)); g(bare, "update-server-info"); files = {p.relative_to(bare).as_posix(): p.read_bytes() for p in bare.rglob("*") if p.is_file()}
     def clone(name):
-        fresh(); publish("0.3.1", data=pack(release("0.3.1") | {".gitignore": ".venv/\ndata/\n.update/\n__pycache__/\n"})); SITE.update({f"/OnlyTerp/TerpPilot.git/{n}": b for n, b in files.items()}); SITE["/OnlyTerp/TerpPilot.git/info/refs?service=git-upload-pack"] = files["info/refs"]
+        fresh(); publish("0.3.1", data=pack(release("0.3.1") | {"get.ps1": GET, ".gitignore": ".venv/\ndata/\n.update/\n__pycache__/\n"})); SITE.update({f"/OnlyTerp/TerpPilot.git/{n}": b for n, b in files.items()}); SITE["/OnlyTerp/TerpPilot.git/info/refs?service=git-upload-pack"] = files["info/refs"]
         root = OUT / name; g(OUT, "clone", "-q", str(src), str(root)); g(root, "checkout", "-q", "-B", "main", "v0.3.0"); shutil.copytree(VENV, root / ".venv") if VENV.exists() else None; lay(root, {"data/memory.md": "He has a dog\n", "addons/mine.py": "x = 'his'\n"}); return root
     VENV.exists() or install("for the environment"); root = clone("Klon ü"); h = Him(root); r = h.ask("update yourself"); over(root)
     check("a git clone without changes: updated, and git knows it", until(lambda: ran(root) == ["0.3.1"]) and g(root, "rev-parse", "HEAD") == g(src, "rev-parse", "v0.3.1^{commit}") and not g(root, "status", "--porcelain", "--untracked-files=no") and not (root / "src/only_0_3_0.py").exists(), (r, ran(root), g(root, "status", "--porcelain"))); h.end()
+    # The release has Microsoft's signature under a script, and the commit has not
+    block = "\r\n# SIG # Begin signature block\r\n# MIIFjgYJKoZIhvcNAQcCoIIF\r\n# SIG # End signature block\r\n"
+    root = clone("Klon signed"); publish("0.3.1", data=pack(release("0.3.1") | {".gitignore": ".venv/\ndata/\n.update/\n__pycache__/\n", "get.ps1": GET + block})); h = Him(root); r = h.ask("update yourself"); over(root)
+    check("  a script with Microsoft's signature arrives without it, so that git sees no change of his", until(lambda: ran(root) == ["0.3.1"]) and (root / "get.ps1").read_bytes() == GET.encode() and not g(root, "status", "--porcelain", "--untracked-files=no"), (r, g(root, "status", "--porcelain"))); h.end()
     root = clone("Klon busy"); home, lock, new = root / ".update", root / ".git/index.lock", g(src, "rev-parse", "v0.3.1^{commit}"); home.mkdir(); plan = lambda git: dict(state="trying", to="0.3.1", commit=new, git=git, note=""); at = lambda: (swap.read(home)["state"], g(root, "rev-parse", "HEAD") == new, "git reset " + new[:10] in swap.read(home)["note"])
     lock.write_text(""); wait = time.sleep; got = []
     with mock.patch.object(swap.time, "sleep", lambda s: None): swap.finish(home, plan(shutil.which("git"))); got.append(at()); swap.finish(home, plan("")); got.append(at())
@@ -835,7 +876,7 @@ def session():
     brain.BUSY = False
 
 
-ALL = dict(words=words, download=download, look=look, news=news, stage=stage, leaving=leaving, switch=switch, owners=owners, cut=cut, trouble=trouble, git=git, session=session)
+ALL = dict(words=words, download=download, look=look, news=news, stage=stage, signature=signature, leaving=leaving, switch=switch, owners=owners, cut=cut, trouble=trouble, git=git, session=session)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)

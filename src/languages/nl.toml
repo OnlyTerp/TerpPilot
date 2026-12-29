@@ -92,6 +92,8 @@ words = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht",
 more = { "een" = 1, "vijfentwintig" = 25, "dertig" = 30, "vijfendertig" = 35, "veertig" = 40, "vijfenveertig" = 45, "vijftig" = 50, "zestig" = 60, "zeventig" = 70, "vijfenzeventig" = 75, "tachtig" = 80, "negentig" = 90, "honderd" = 100 }
 
 [nl.do]
+"change {x} to {words} in this text" = ["(verander|wijzig|vervang) {x} (in|naar|door) {words} in deze tekst"]
+"replace {x} with {words}" = ["(vervang|wijzig|verander) {x} (door|met|in) {words}"]
 "press enter" = ["(druk|druk op|tik op) [de ](entertoets|enter toets)"]
 "press tab" = ["(druk|druk op) [de ](tabtoets|tab toets)"]
 "press escape" = ["(druk|druk op) [de ](escapetoets|escape toets)"]
@@ -267,6 +269,27 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "leave the call" = ["verlaat het gesprek", "verlaat de vergadering"]
 
 [nl.says]
+"Should I save it under another name?" = "Zal ik het onder een andere naam opslaan?"
+"Which name should I use?" = "Welke naam zal ik gebruiken?"
+"Where should I save it instead?" = "Waar zal ik het in plaats daarvan opslaan?"
+"The file was busy at first, so I pressed Save twice." = "Het bestand was eerst bezet, dus ik heb twee keer op Opslaan gedrukt."
+"Should I press {} once more? It could submit the same thing twice." = "Zal ik {} nog een keer indrukken? Het kan hetzelfde twee keer versturen."
+"Your text is still in the window." = "Je tekst staat nog in het venster."
+"Your text is still in the form." = "Je tekst staat nog in het formulier."
+"I cannot confirm your text is still in the form." = "Ik kan niet bevestigen dat je tekst nog in het formulier staat."
+"I cannot confirm it was saved." = "Ik kan niet bevestigen dat het is opgeslagen."
+"I {}, and nothing shows whether it worked." = "Ik heb {}, en nergens is te zien of het gelukt is."
+"I {}, and the window says: {}" = "Ik heb {}, en het venster zegt: {}"
+"I tried it twice." = "Ik heb het twee keer geprobeerd."
+"The window changed, so I did not press {} again." = "Het venster is veranderd, dus ik heb {} niet nog een keer ingedrukt."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Ik heb {} seconden op de app gewacht en hij is nog steeds bezet. Zal ik blijven wachten?"
+"I couldn't watch for your typing, so I left the window alone" = "Ik kon niet meekijken wat je typt, dus ik heb het venster met rust gelaten"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Ik kon niet zien of jij of deze pc dat zei, dus er is niets verstuurd. Je kunt het typen"
+"Please confirm with a click or key, not your voice." = "Bevestig met een klik of toets, niet met je stem."
+"Start phrase unchanged. Ask in a local call on this PC." = "De startzin is ongewijzigd. Vraag die in een lokaal gesprek op deze pc."
+"Say {} and what you want" = "Zeg {} en wat je wilt"
+"When you hang up, say {} and what you want" = "Als je ophangt, zeg {} en wat je wilt"
+"I heard two versions. Please say the app and request again." = "Ik hoorde twee versies. Zeg de app en het verzoek nog eens."
 "I asked Hermes to stop. Work already done may remain." = "Ik heb Hermes gevraagd te stoppen. Wat al gedaan is, blijft mogelijk behouden."
 "Hermes is still working." = "Hermes is nog bezig."
 "Hermes had already finished." = "Hermes was al klaar."
@@ -629,6 +652,9 @@ blank = "leeg vak"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "De live stem van je abonnement is voorlopig op, dus dit gesprek gebruikt de eigen stem van deze pc."
 
 [nl.cards]
+"Do {} once more" = "{} nog een keer doen"
+"Do {} once more, although it was done before the job stopped" = "{} nog een keer doen, hoewel het al gedaan was voordat het werk stopte"
+"Do {} once more, although it was done before the job stopped ({})" = "{} nog een keer doen, hoewel het al gedaan was voordat het werk stopte ({})"
 "Send to Hermes in T3 Code" = "Naar Hermes in T3 Code sturen"
 "Send to Hermes Agent" = "Naar Hermes Agent sturen"
 "Send to T3 Code" = "Naar T3 Code sturen"
@@ -991,6 +1017,13 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 
 # what the bar says in the first minutes
 [nl.bar]
+"Handed off" = "Overgedragen"
+"Sent" = "Verzonden"
+"Checking" = "Controleren"
+"Could not verify" = "Niet te verifiëren"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Ik kon het resultaat niet verifiëren"
 "Switch it on there, then press Talk" = "Zet hem daar aan en druk dan op Praten"
 "That did not start. Try once more" = "Dat startte niet. Probeer het nog eens"
 "Your plan's voice is used up. Choose another one" = "De stem van je abonnement is op. Kies een andere"

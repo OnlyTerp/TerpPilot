@@ -54,6 +54,11 @@ class NotOpen(ConnectError):
     """The app is not running (or is just restarting)."""
 
 
+class Needs(ConnectError):
+    """Raised only before anything is sent: the app is not installed, set up or signed in. The text names that and the one
+    thing he can do about it, and is read out as it is, so nothing private or from the app goes in."""
+
+
 def frame_text(text: str, sender: Optional[str], note: str = "") -> str:
     """Wrap text so the receiving agent knows it is a peer message, not the human.
 

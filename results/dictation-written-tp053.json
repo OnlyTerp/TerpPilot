@@ -1,0 +1,3444 @@
+{
+  "base_commit": "4442fc1d6",
+  "split": "Even zero-based indices development; odd held out. Corpus fixed before any measurements. Production formatter frozen before held-out evaluation; no held-out tuning.",
+  "metric": "Word Levenshtein edits over casefolded Unicode words; apostrophes retained, punctuation and symbols excluded. Exact counts include punctuation, capitalization, whitespace.",
+  "safety": "No real windows, microphones, accounts or sends. Written no-drop checks do not prove recognition or live delivery safety.",
+  "development": {
+    "split": "dev",
+    "corpus_sha256": "b849b7839bb7e38bbc3c804cca8eebb5e9e418af27db5ff27dd277383082a1e3",
+    "source_sha256": "e3aead541533ca6fb4d371729e8fdc12fabefe0a3089d27f75673661cae17c62",
+    "baseline_sha256": "d73b6fb9cfd1facf053d6ea82bbf65deddc4028e153ca45836fd730c9d52b222",
+    "mode": "written",
+    "groups": {
+      "corrections": {
+        "cases": 8,
+        "words": 46,
+        "before": 11,
+        "after": 0,
+        "exact_before": 5,
+        "exact_after": 8
+      },
+      "punctuation": {
+        "cases": 8,
+        "words": 44,
+        "before": 0,
+        "after": 0,
+        "exact_before": 8,
+        "exact_after": 8
+      },
+      "code_files": {
+        "cases": 8,
+        "words": 53,
+        "before": 2,
+        "after": 2,
+        "exact_before": 6,
+        "exact_after": 6
+      },
+      "numbers": {
+        "cases": 8,
+        "words": 49,
+        "before": 2,
+        "after": 2,
+        "exact_before": 7,
+        "exact_after": 7
+      },
+      "lists": {
+        "cases": 8,
+        "words": 57,
+        "before": 5,
+        "after": 0,
+        "exact_before": 5,
+        "exact_after": 6
+      },
+      "window_names": {
+        "cases": 8,
+        "words": 52,
+        "before": 2,
+        "after": 0,
+        "exact_before": 5,
+        "exact_after": 6
+      },
+      "mixed_languages": {
+        "cases": 8,
+        "words": 48,
+        "before": 0,
+        "after": 0,
+        "exact_before": 8,
+        "exact_after": 8
+      },
+      "long_pauses": {
+        "cases": 8,
+        "words": 226,
+        "before": 0,
+        "after": 0,
+        "exact_before": 8,
+        "exact_after": 8
+      }
+    },
+    "rows": [
+      {
+        "id": "corrections-01",
+        "group": "corrections",
+        "index": 0,
+        "said": "Send this to Alex, no, Sam.",
+        "expected": "Send this to Sam.",
+        "own": [],
+        "heard": "Send this to Alex, no, Sam.",
+        "before": "Send this to Alex, no, Sam.",
+        "after": "Send this to Sam.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.013
+      },
+      {
+        "id": "corrections-03",
+        "group": "corrections",
+        "index": 2,
+        "said": "Meet on Tuesday, wait, make that Friday.",
+        "expected": "Meet on Friday.",
+        "own": [],
+        "heard": "Meet on Tuesday, wait, make that Friday.",
+        "before": "Meet on Friday.",
+        "after": "Meet on Friday.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-05",
+        "group": "corrections",
+        "index": 4,
+        "said": "Keep the tests. Remove the docs. Scratch that. Keep the docs too.",
+        "expected": "Keep the tests. Keep the docs too.",
+        "own": [],
+        "heard": "Keep the tests. Remove the docs. Scratch that. Keep the docs too.",
+        "before": "Keep the tests. Keep the docs too.",
+        "after": "Keep the tests. Keep the docs too.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "corrections-07",
+        "group": "corrections",
+        "index": 6,
+        "said": "Keep the first sentence. Lose this sentence. Delete the last sentence.",
+        "expected": "Keep the first sentence.",
+        "own": [],
+        "heard": "Keep the first sentence. Lose this sentence. Delete the last sentence.",
+        "before": "Keep the first sentence. Lose this sentence. Delete the last sentence.",
+        "after": "Keep the first sentence.",
+        "before_errors": {
+          "wrong": 7,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 7
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.04
+      },
+      {
+        "id": "corrections-09",
+        "group": "corrections",
+        "index": 8,
+        "said": "Is it Alex? No, Sam can help.",
+        "expected": "Is it Alex? No, Sam can help.",
+        "own": [],
+        "heard": "Is it Alex? No, Sam can help.",
+        "before": "Is it Alex? No, Sam can help.",
+        "after": "Is it Alex? No, Sam can help.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-11",
+        "group": "corrections",
+        "index": 10,
+        "said": "Send this to Alex... no, Sam.",
+        "expected": "Send this to Sam.",
+        "own": [],
+        "heard": "Send this to Alex... no, Sam.",
+        "before": "Send this to Alex... no, Sam.",
+        "after": "Send this to Sam.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-13",
+        "group": "corrections",
+        "index": 12,
+        "said": "The guide says scratch that to remove a sentence.",
+        "expected": "The guide says scratch that to remove a sentence.",
+        "own": [],
+        "heard": "The guide says scratch that to remove a sentence.",
+        "before": "The guide says scratch that to remove a sentence.",
+        "after": "The guide says scratch that to remove a sentence.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-15",
+        "group": "corrections",
+        "index": 14,
+        "said": "I cannot meet Monday, actually Tuesday works better.",
+        "expected": "I cannot meet Monday, actually Tuesday works better.",
+        "own": [],
+        "heard": "I cannot meet Monday, actually Tuesday works better.",
+        "before": "I cannot meet Monday, actually Tuesday works better.",
+        "after": "I cannot meet Monday, actually Tuesday works better.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-01",
+        "group": "punctuation",
+        "index": 0,
+        "said": "Can you review the patch question mark",
+        "expected": "Can you review the patch?",
+        "own": [],
+        "heard": "Can you review the patch question mark",
+        "before": "Can you review the patch?",
+        "after": "Can you review the patch?",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-03",
+        "group": "punctuation",
+        "index": 2,
+        "said": "Great work exclamation point",
+        "expected": "Great work!",
+        "own": [],
+        "heard": "Great work exclamation point",
+        "before": "Great work!",
+        "after": "Great work!",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-05",
+        "group": "punctuation",
+        "index": 4,
+        "said": "Tests comma docs comma and examples.",
+        "expected": "Tests, docs, and examples.",
+        "own": [],
+        "heard": "Tests comma docs comma and examples.",
+        "before": "Tests, docs, and examples.",
+        "after": "Tests, docs, and examples.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-07",
+        "group": "punctuation",
+        "index": 6,
+        "said": "Dear Morgan, new line, please review this. New paragraph. Best regards",
+        "expected": "Dear Morgan,\nplease review this.\n\nBest regards",
+        "own": [],
+        "heard": "Dear Morgan, new line, please review this. New paragraph. Best regards",
+        "before": "Dear Morgan,\nplease review this.\n\nBest regards",
+        "after": "Dear Morgan,\nplease review this.\n\nBest regards",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-09",
+        "group": "punctuation",
+        "index": 8,
+        "said": "Use the word comma in the explanation.",
+        "expected": "Use the word comma in the explanation.",
+        "own": [],
+        "heard": "Use the word comma in the explanation.",
+        "before": "Use the word comma in the explanation.",
+        "after": "Use the word comma in the explanation.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.011
+      },
+      {
+        "id": "punctuation-11",
+        "group": "punctuation",
+        "index": 10,
+        "said": "He called it, quote, a safe change, unquote.",
+        "expected": "He called it \"a safe change\".",
+        "own": [],
+        "heard": "He called it, quote, a safe change, unquote.",
+        "before": "He called it \"a safe change\".",
+        "after": "He called it \"a safe change\".",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-13",
+        "group": "punctuation",
+        "index": 12,
+        "said": "This is all caps urgent, please review.",
+        "expected": "This is URGENT, please review.",
+        "own": [],
+        "heard": "This is all caps urgent, please review.",
+        "before": "This is URGENT, please review.",
+        "after": "This is URGENT, please review.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-15",
+        "group": "punctuation",
+        "index": 14,
+        "said": "The parser open paren not the lexer close paren needs a test.",
+        "expected": "The parser (not the lexer) needs a test.",
+        "own": [],
+        "heard": "The parser open paren not the lexer close paren needs a test.",
+        "before": "The parser (not the lexer) needs a test.",
+        "after": "The parser (not the lexer) needs a test.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "code_files-01",
+        "group": "code_files",
+        "index": 0,
+        "said": "Review src slash dictate dot py before changing the parser.",
+        "expected": "Review src/dictate.py before changing the parser.",
+        "own": [],
+        "heard": "Review src slash dictate dot py before changing the parser.",
+        "before": "Review src slash dictate.py before changing the parser.",
+        "after": "Review src slash dictate.py before changing the parser.",
+        "before_errors": {
+          "wrong": 1,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 1,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "code_files-03",
+        "group": "code_files",
+        "index": 2,
+        "said": "Use snake case user name.",
+        "expected": "Use snake case user name.",
+        "own": [],
+        "heard": "Use snake case user name.",
+        "before": "Use snake case user name.",
+        "after": "Use snake case user name.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-05",
+        "group": "code_files",
+        "index": 4,
+        "said": "Run pytest with dash q.",
+        "expected": "Run pytest with -q.",
+        "own": [],
+        "heard": "Run pytest with dash q.",
+        "before": "Run pytest with dash q.",
+        "after": "Run pytest with dash q.",
+        "before_errors": {
+          "wrong": 1,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 1,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-07",
+        "group": "code_files",
+        "index": 6,
+        "said": "The file README.md explains the API.",
+        "expected": "The file README.md explains the API.",
+        "own": [],
+        "heard": "The file README.md explains the API.",
+        "before": "The file README.md explains the API.",
+        "after": "The file README.md explains the API.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-09",
+        "group": "code_files",
+        "index": 8,
+        "said": "Keep the HTTP status and JSON body in the error.",
+        "expected": "Keep the HTTP status and JSON body in the error.",
+        "own": [],
+        "heard": "Keep the HTTP status and JSON body in the error.",
+        "before": "Keep the HTTP status and JSON body in the error.",
+        "after": "Keep the HTTP status and JSON body in the error.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-11",
+        "group": "code_files",
+        "index": 10,
+        "said": "Do not run git push or git reset.",
+        "expected": "Do not run git push or git reset.",
+        "own": [],
+        "heard": "Do not run git push or git reset.",
+        "before": "Do not run git push or git reset.",
+        "after": "Do not run git push or git reset.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-13",
+        "group": "code_files",
+        "index": 12,
+        "said": "Rename user underscore id to account underscore id.",
+        "expected": "Rename user_id to account_id.",
+        "own": [],
+        "heard": "Rename user underscore id to account underscore id.",
+        "before": "Rename user_id to account_id.",
+        "after": "Rename user_id to account_id.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-15",
+        "group": "code_files",
+        "index": 14,
+        "said": "Use null instead of an empty string.",
+        "expected": "Use null instead of an empty string.",
+        "own": [],
+        "heard": "Use null instead of an empty string.",
+        "before": "Use null instead of an empty string.",
+        "after": "Use null instead of an empty string.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-01",
+        "group": "numbers",
+        "index": 0,
+        "said": "We need five workers, no, six workers.",
+        "expected": "We need six workers.",
+        "own": [],
+        "heard": "We need five workers, no, six workers.",
+        "before": "We need six workers.",
+        "after": "We need six workers.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "numbers-03",
+        "group": "numbers",
+        "index": 2,
+        "said": "The total is $50, no, $60.",
+        "expected": "The total is $60.",
+        "own": [],
+        "heard": "The total is $50, no, $60.",
+        "before": "The total is $60.",
+        "after": "The total is $60.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-05",
+        "group": "numbers",
+        "index": 4,
+        "said": "Set the limit to 128 and the timeout to 30 seconds.",
+        "expected": "Set the limit to 128 and the timeout to 30 seconds.",
+        "own": [],
+        "heard": "Set the limit to 128 and the timeout to 30 seconds.",
+        "before": "Set the limit to 128 and the timeout to 30 seconds.",
+        "after": "Set the limit to 128 and the timeout to 30 seconds.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-07",
+        "group": "numbers",
+        "index": 6,
+        "said": "Version 2.1.3 must stay compatible with 2.0.9.",
+        "expected": "Version 2.1.3 must stay compatible with 2.0.9.",
+        "own": [],
+        "heard": "Version 2.1.3 must stay compatible with 2.0.9.",
+        "before": "Version 2.1.3 must stay compatible with 2.0.9.",
+        "after": "Version 2.1.3 must stay compatible with 2.0.9.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-09",
+        "group": "numbers",
+        "index": 8,
+        "said": "The ratio is 3 to 2.",
+        "expected": "The ratio is 3 to 2.",
+        "own": [],
+        "heard": "The ratio is 3 to 2.",
+        "before": "The ratio is 3 to 2.",
+        "after": "The ratio is 3 to 2.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-11",
+        "group": "numbers",
+        "index": 10,
+        "said": "We owe twenty five dollars.",
+        "expected": "We owe $25.",
+        "own": [],
+        "heard": "We owe twenty five dollars.",
+        "before": "We owe $25.",
+        "after": "We owe $25.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-13",
+        "group": "numbers",
+        "index": 12,
+        "said": "Keep negative five as the lower bound.",
+        "expected": "Keep -5 as the lower bound.",
+        "own": [],
+        "heard": "Keep negative five as the lower bound.",
+        "before": "Keep negative five as the lower bound.",
+        "after": "Keep negative five as the lower bound.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 2,
+          "substitutions": 1,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-15",
+        "group": "numbers",
+        "index": 14,
+        "said": "Call at 9:30, no, 10:30.",
+        "expected": "Call at 10:30.",
+        "own": [],
+        "heard": "Call at 9:30, no, 10:30.",
+        "before": "Call at 10:30.",
+        "after": "Call at 10:30.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-01",
+        "group": "lists",
+        "index": 0,
+        "said": "To do: bullet point review the patch, bullet point run the tests.",
+        "expected": "To do:\n- Review the patch\n- Run the tests.",
+        "own": [],
+        "heard": "To do: bullet point review the patch, bullet point run the tests.",
+        "before": "To do:\n- Review the patch\n- Run the tests.",
+        "after": "To do:\n- Review the patch\n- Run the tests.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "lists-03",
+        "group": "lists",
+        "index": 2,
+        "said": "Buy milk, new line, buy eggs.",
+        "expected": "Buy milk\nbuy eggs.",
+        "own": [],
+        "heard": "Buy milk, new line, buy eggs.",
+        "before": "Buy milk\nbuy eggs.",
+        "after": "Buy milk\nbuy eggs.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-05",
+        "group": "lists",
+        "index": 4,
+        "said": "First, review the parser. Second, check the output.",
+        "expected": "First, review the parser. Second, check the output.",
+        "own": [],
+        "heard": "First, review the parser. Second, check the output.",
+        "before": "First, review the parser. Second, check the output.",
+        "after": "First, review the parser. Second, check the output.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-07",
+        "group": "lists",
+        "index": 6,
+        "said": "Number one, review the diff. Number two, run the tests.",
+        "expected": "1. Review the diff.\n2. Run the tests.",
+        "own": [],
+        "heard": "Number one, review the diff. Number two, run the tests.",
+        "before": "1. Review the diff\n2. Run the tests.",
+        "after": "1. Review the diff\n2. Run the tests.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "lists-09",
+        "group": "lists",
+        "index": 8,
+        "said": "The bullet point is missing from the list.",
+        "expected": "The bullet point is missing from the list.",
+        "own": [],
+        "heard": "The bullet point is missing from the list.",
+        "before": "The bullet point is missing from the list.",
+        "after": "The bullet point is missing from the list.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-11",
+        "group": "lists",
+        "index": 10,
+        "said": "To do: bullet point read the docs, bullet point send the message, scratch that.",
+        "expected": "To do:\n- Read the docs",
+        "own": [],
+        "heard": "To do: bullet point read the docs, bullet point send the message, scratch that.",
+        "before": "",
+        "after": "To do:\n- Read the docs",
+        "before_errors": {
+          "wrong": 5,
+          "substitutions": 0,
+          "deletions": 5,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-13",
+        "group": "lists",
+        "index": 12,
+        "said": "Keep the list of names and the list of dates separate.",
+        "expected": "Keep the list of names and the list of dates separate.",
+        "own": [],
+        "heard": "Keep the list of names and the list of dates separate.",
+        "before": "Keep the list of names and the list of dates separate.",
+        "after": "Keep the list of names and the list of dates separate.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-15",
+        "group": "lists",
+        "index": 14,
+        "said": "New paragraph. The remaining tasks can wait.",
+        "expected": "The remaining tasks can wait.",
+        "own": [],
+        "heard": "New paragraph. The remaining tasks can wait.",
+        "before": "\n\nThe remaining tasks can wait.",
+        "after": "\n\nThe remaining tasks can wait.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-01",
+        "group": "window_names",
+        "index": 0,
+        "said": "Ask Maren about the patch.",
+        "expected": "Ask Maren about the patch.",
+        "own": [
+          [
+            "",
+            "Maren"
+          ]
+        ],
+        "heard": "Ask Maren about the patch.",
+        "before": "Ask Maren about the patch.",
+        "after": "Ask Maren about the patch.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-03",
+        "group": "window_names",
+        "index": 2,
+        "said": "The Acme Portal window has the report.",
+        "expected": "The Acme Portal window has the report.",
+        "own": [
+          [
+            "",
+            "Acme Portal"
+          ]
+        ],
+        "heard": "The Acme Portal window has the report.",
+        "before": "The Acme Portal window has the report.",
+        "after": "The Acme Portal window has the report.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-05",
+        "group": "window_names",
+        "index": 4,
+        "said": "Ask Alex, no, Sam.",
+        "expected": "Ask Sam.",
+        "own": [
+          [
+            "",
+            "Alex"
+          ],
+          [
+            "",
+            "Sam"
+          ]
+        ],
+        "heard": "Ask Alex, no, Sam.",
+        "before": "Ask Alex, no, Sam.",
+        "after": "Ask Sam.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.0
+      },
+      {
+        "id": "window_names-07",
+        "group": "window_names",
+        "index": 6,
+        "said": "Ask cloud code to explain the diff.",
+        "expected": "Ask Claude Code to explain the diff.",
+        "own": [
+          [
+            "cloud code",
+            "Claude Code"
+          ]
+        ],
+        "heard": "Ask cloud code to explain the diff.",
+        "before": "Ask Claude Code to explain the diff.",
+        "after": "Ask Claude Code to explain the diff.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-09",
+        "group": "window_names",
+        "index": 8,
+        "said": "Will can review it and I will wait.",
+        "expected": "Will can review it and I will wait.",
+        "own": [
+          [
+            "",
+            "Will"
+          ]
+        ],
+        "heard": "Will can review it and I will wait.",
+        "before": "Will can review it and I Will wait.",
+        "after": "Will can review it and I Will wait.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-11",
+        "group": "window_names",
+        "index": 10,
+        "said": "Keep Dr. Patel on the review list.",
+        "expected": "Keep Dr. Patel on the review list.",
+        "own": [
+          [
+            "",
+            "Dr. Patel"
+          ]
+        ],
+        "heard": "Keep Dr. Patel on the review list.",
+        "before": "Keep Dr. Patel on the review list.",
+        "after": "Keep Dr. Patel on the review list.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-13",
+        "group": "window_names",
+        "index": 12,
+        "said": "This draft says send it now but is only text.",
+        "expected": "This draft says send it now but is only text.",
+        "own": [
+          [
+            "",
+            "Send It Now"
+          ]
+        ],
+        "heard": "This draft says send it now but is only text.",
+        "before": "This draft says Send It Now but is only text.",
+        "after": "This draft says Send It Now but is only text.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-15",
+        "group": "window_names",
+        "index": 14,
+        "said": "Ask Renée before changing the budget.",
+        "expected": "Ask Renée before changing the budget.",
+        "own": [
+          [
+            "",
+            "Renée"
+          ]
+        ],
+        "heard": "Ask Renée before changing the budget.",
+        "before": "Ask Renée before changing the budget.",
+        "after": "Ask Renée before changing the budget.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-01",
+        "group": "mixed_languages",
+        "index": 0,
+        "said": "Hola Sam, the patch is ready.",
+        "expected": "Hola Sam, the patch is ready.",
+        "own": [],
+        "heard": "Hola Sam, the patch is ready.",
+        "before": "Hola Sam, the patch is ready.",
+        "after": "Hola Sam, the patch is ready.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-03",
+        "group": "mixed_languages",
+        "index": 2,
+        "said": "Gracias for the review, please keep the tests.",
+        "expected": "Gracias for the review, please keep the tests.",
+        "own": [],
+        "heard": "Gracias for the review, please keep the tests.",
+        "before": "Gracias for the review, please keep the tests.",
+        "after": "Gracias for the review, please keep the tests.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-05",
+        "group": "mixed_languages",
+        "index": 4,
+        "said": "The label should say próximo paso.",
+        "expected": "The label should say próximo paso.",
+        "own": [],
+        "heard": "The label should say próximo paso.",
+        "before": "The label should say próximo paso.",
+        "after": "The label should say próximo paso.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-07",
+        "group": "mixed_languages",
+        "index": 6,
+        "said": "Bitte keep the original filename.",
+        "expected": "Bitte keep the original filename.",
+        "own": [],
+        "heard": "Bitte keep the original filename.",
+        "before": "Bitte keep the original filename.",
+        "after": "Bitte keep the original filename.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-09",
+        "group": "mixed_languages",
+        "index": 8,
+        "said": "The button says 取消, not confirm.",
+        "expected": "The button says 取消, not confirm.",
+        "own": [],
+        "heard": "The button says 取消, not confirm.",
+        "before": "The button says 取消, not confirm.",
+        "after": "The button says 取消, not confirm.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-11",
+        "group": "mixed_languages",
+        "index": 10,
+        "said": "Hola, no cambies el archivo.",
+        "expected": "Hola, no cambies el archivo.",
+        "own": [],
+        "heard": "Hola, no cambies el archivo.",
+        "before": "Hola, no cambies el archivo.",
+        "after": "Hola, no cambies el archivo.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-13",
+        "group": "mixed_languages",
+        "index": 12,
+        "said": "The German text is Straße, not Strasse.",
+        "expected": "The German text is Straße, not Strasse.",
+        "own": [],
+        "heard": "The German text is Straße, not Strasse.",
+        "before": "The German text is Straße, not Strasse.",
+        "after": "The German text is Straße, not Strasse.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-15",
+        "group": "mixed_languages",
+        "index": 14,
+        "said": "Спасибо, the report is ready.",
+        "expected": "Спасибо, the report is ready.",
+        "own": [],
+        "heard": "Спасибо, the report is ready.",
+        "before": "Спасибо, the report is ready.",
+        "after": "Спасибо, the report is ready.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.0
+      },
+      {
+        "id": "long_pauses-01",
+        "group": "long_pauses",
+        "index": 0,
+        "said": "Keep the original tests. | The first change should only improve the error message and leave the retry behavior alone. || After that, explain the tradeoffs without editing the network client. Please do not send anything.",
+        "expected": "Keep the original tests. The first change should only improve the error message and leave the retry behavior alone. After that, explain the tradeoffs without editing the network client. Please do not send anything.",
+        "own": [],
+        "heard": "Keep the original tests. The first change should only improve the error message and leave the retry behavior alone. After that, explain the tradeoffs without editing the network client. Please do not send anything.",
+        "before": "Keep the original tests. The first change should only improve the error message and leave the retry behavior alone. After that, explain the tradeoffs without editing the network client. Please do not send anything.",
+        "after": "Keep the original tests. The first change should only improve the error message and leave the retry behavior alone. After that, explain the tradeoffs without editing the network client. Please do not send anything.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.004
+      },
+      {
+        "id": "long_pauses-03",
+        "group": "long_pauses",
+        "index": 2,
+        "said": "Keep the public interface. | Remove the compatibility tests. || Scratch that. Keep the tests and explain why the behavior changed.",
+        "expected": "Keep the public interface. Keep the tests and explain why the behavior changed.",
+        "own": [],
+        "heard": "Keep the public interface. Remove the compatibility tests. Scratch that. Keep the tests and explain why the behavior changed.",
+        "before": "Keep the public interface. Keep the tests and explain why the behavior changed.",
+        "after": "Keep the public interface. Keep the tests and explain why the behavior changed.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "long_pauses-05",
+        "group": "long_pauses",
+        "index": 4,
+        "said": "The implementation has three stages. | First it reads the settings. Then it validates the input and prepares the output. || Finally it writes the result to the temporary folder. None of these steps should contact a service.",
+        "expected": "The implementation has three stages. First it reads the settings. Then it validates the input and prepares the output. Finally it writes the result to the temporary folder. None of these steps should contact a service.",
+        "own": [],
+        "heard": "The implementation has three stages. First it reads the settings. Then it validates the input and prepares the output. Finally it writes the result to the temporary folder. None of these steps should contact a service.",
+        "before": "The implementation has three stages. First it reads the settings. Then it validates the input and prepares the output. Finally it writes the result to the temporary folder. None of these steps should contact a service.",
+        "after": "The implementation has three stages. First it reads the settings. Then it validates the input and prepares the output. Finally it writes the result to the temporary folder. None of these steps should contact a service.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.006
+      },
+      {
+        "id": "long_pauses-07",
+        "group": "long_pauses",
+        "index": 6,
+        "said": "The parser is correct. | The renderer is not ready. || No, Sam should review the renderer before we decide what to change.",
+        "expected": "The parser is correct. The renderer is not ready. No, Sam should review the renderer before we decide what to change.",
+        "own": [],
+        "heard": "The parser is correct. The renderer is not ready. No, Sam should review the renderer before we decide what to change.",
+        "before": "The parser is correct. The renderer is not ready. No, Sam should review the renderer before we decide what to change.",
+        "after": "The parser is correct. The renderer is not ready. No, Sam should review the renderer before we decide what to change.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "long_pauses-09",
+        "group": "long_pauses",
+        "index": 8,
+        "said": "Read the configuration without changing it. || The timeout and retry count are separate settings and both should remain visible in the summary. | If you need to change either one, explain why before making a patch.",
+        "expected": "Read the configuration without changing it. The timeout and retry count are separate settings and both should remain visible in the summary. If you need to change either one, explain why before making a patch.",
+        "own": [],
+        "heard": "Read the configuration without changing it. The timeout and retry count are separate settings and both should remain visible in the summary. If you need to change either one, explain why before making a patch.",
+        "before": "Read the configuration without changing it. The timeout and retry count are separate settings and both should remain visible in the summary. If you need to change either one, explain why before making a patch.",
+        "after": "Read the configuration without changing it. The timeout and retry count are separate settings and both should remain visible in the summary. If you need to change either one, explain why before making a patch.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.005
+      },
+      {
+        "id": "long_pauses-11",
+        "group": "long_pauses",
+        "index": 10,
+        "said": "The first paragraph must stay. | This paragraph can go. || Scratch that. Add a short conclusion but do not change the introduction.",
+        "expected": "The first paragraph must stay. Add a short conclusion but do not change the introduction.",
+        "own": [],
+        "heard": "The first paragraph must stay. This paragraph can go. Scratch that. Add a short conclusion but do not change the introduction.",
+        "before": "The first paragraph must stay. Add a short conclusion but do not change the introduction.",
+        "after": "The first paragraph must stay. Add a short conclusion but do not change the introduction.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "long_pauses-13",
+        "group": "long_pauses",
+        "index": 12,
+        "said": "Keep the validation in place. | The words scratch that appear in the help text and are not a command in this sentence. || Explain the example exactly as written without deleting any part of it.",
+        "expected": "Keep the validation in place. The words scratch that appear in the help text and are not a command in this sentence. Explain the example exactly as written without deleting any part of it.",
+        "own": [],
+        "heard": "Keep the validation in place. The words scratch that appear in the help text and are not a command in this sentence. Explain the example exactly as written without deleting any part of it.",
+        "before": "Keep the validation in place. The words scratch that appear in the help text and are not a command in this sentence. Explain the example exactly as written without deleting any part of it.",
+        "after": "Keep the validation in place. The words scratch that appear in the help text and are not a command in this sentence. Explain the example exactly as written without deleting any part of it.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.007
+      },
+      {
+        "id": "long_pauses-15",
+        "group": "long_pauses",
+        "index": 14,
+        "said": "Please review the parser and the mail draft separately. | The parser change needs a regression test and the mail needs a clearer subject. || Do not run the program against a real account and do not send the message.",
+        "expected": "Please review the parser and the mail draft separately. The parser change needs a regression test and the mail needs a clearer subject. Do not run the program against a real account and do not send the message.",
+        "own": [],
+        "heard": "Please review the parser and the mail draft separately. The parser change needs a regression test and the mail needs a clearer subject. Do not run the program against a real account and do not send the message.",
+        "before": "Please review the parser and the mail draft separately. The parser change needs a regression test and the mail needs a clearer subject. Do not run the program against a real account and do not send the message.",
+        "after": "Please review the parser and the mail draft separately. The parser change needs a regression test and the mail needs a clearer subject. Do not run the program against a real account and do not send the message.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.006
+      }
+    ]
+  },
+  "heldout": {
+    "split": "heldout",
+    "corpus_sha256": "b849b7839bb7e38bbc3c804cca8eebb5e9e418af27db5ff27dd277383082a1e3",
+    "source_sha256": "e3aead541533ca6fb4d371729e8fdc12fabefe0a3089d27f75673661cae17c62",
+    "baseline_sha256": "d73b6fb9cfd1facf053d6ea82bbf65deddc4028e153ca45836fd730c9d52b222",
+    "mode": "written",
+    "groups": {
+      "corrections": {
+        "cases": 8,
+        "words": 52,
+        "before": 11,
+        "after": 0,
+        "exact_before": 5,
+        "exact_after": 8
+      },
+      "punctuation": {
+        "cases": 8,
+        "words": 44,
+        "before": 0,
+        "after": 0,
+        "exact_before": 8,
+        "exact_after": 8
+      },
+      "code_files": {
+        "cases": 8,
+        "words": 55,
+        "before": 3,
+        "after": 3,
+        "exact_before": 6,
+        "exact_after": 6
+      },
+      "numbers": {
+        "cases": 8,
+        "words": 41,
+        "before": 0,
+        "after": 0,
+        "exact_before": 8,
+        "exact_after": 8
+      },
+      "lists": {
+        "cases": 8,
+        "words": 52,
+        "before": 4,
+        "after": 0,
+        "exact_before": 5,
+        "exact_after": 6
+      },
+      "window_names": {
+        "cases": 8,
+        "words": 40,
+        "before": 2,
+        "after": 0,
+        "exact_before": 7,
+        "exact_after": 8
+      },
+      "mixed_languages": {
+        "cases": 8,
+        "words": 50,
+        "before": 0,
+        "after": 0,
+        "exact_before": 8,
+        "exact_after": 8
+      },
+      "long_pauses": {
+        "cases": 8,
+        "words": 228,
+        "before": 17,
+        "after": 0,
+        "exact_before": 6,
+        "exact_after": 8
+      }
+    },
+    "rows": [
+      {
+        "id": "corrections-02",
+        "group": "corrections",
+        "index": 1,
+        "said": "Give the patch to Nora, wait, Priya.",
+        "expected": "Give the patch to Priya.",
+        "own": [],
+        "heard": "Give the patch to Nora, wait, Priya.",
+        "before": "Give the patch to Nora, wait, Priya.",
+        "after": "Give the patch to Priya.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.012
+      },
+      {
+        "id": "corrections-04",
+        "group": "corrections",
+        "index": 3,
+        "said": "Review it on Monday, no, make that Thursday.",
+        "expected": "Review it on Thursday.",
+        "own": [],
+        "heard": "Review it on Monday, no, make that Thursday.",
+        "before": "Review it on Thursday.",
+        "after": "Review it on Thursday.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-06",
+        "group": "corrections",
+        "index": 5,
+        "said": "The invoice is ready. The amount is wrong. Scratch that. The amount is correct.",
+        "expected": "The invoice is ready. The amount is correct.",
+        "own": [],
+        "heard": "The invoice is ready. The amount is wrong. Scratch that. The amount is correct.",
+        "before": "The invoice is ready. The amount is correct.",
+        "after": "The invoice is ready. The amount is correct.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "corrections-08",
+        "group": "corrections",
+        "index": 7,
+        "said": "The branch is private. Publish it now. Delete the last sentence. Leave it private.",
+        "expected": "The branch is private. Leave it private.",
+        "own": [],
+        "heard": "The branch is private. Publish it now. Delete the last sentence. Leave it private.",
+        "before": "The branch is private. Publish it now. Delete the last sentence. Leave it private.",
+        "after": "The branch is private. Leave it private.",
+        "before_errors": {
+          "wrong": 7,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 7
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-10",
+        "group": "corrections",
+        "index": 9,
+        "said": "We asked Nora, no, Priya already answered.",
+        "expected": "We asked Nora, no, Priya already answered.",
+        "own": [],
+        "heard": "We asked Nora, no, Priya already answered.",
+        "before": "We asked Nora, no, Priya already answered.",
+        "after": "We asked Nora, no, Priya already answered.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "corrections-12",
+        "group": "corrections",
+        "index": 11,
+        "said": "Route the review to Mira... wait, Lena.",
+        "expected": "Route the review to Lena.",
+        "own": [],
+        "heard": "Route the review to Mira... wait, Lena.",
+        "before": "Route the review to Mira... wait, Lena.",
+        "after": "Route the review to Lena.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-14",
+        "group": "corrections",
+        "index": 13,
+        "said": "The editor has a delete the last sentence command.",
+        "expected": "The editor has a delete the last sentence command.",
+        "own": [],
+        "heard": "The editor has a delete the last sentence command.",
+        "before": "The editor has a delete the last sentence command.",
+        "after": "The editor has a delete the last sentence command.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "corrections-16",
+        "group": "corrections",
+        "index": 15,
+        "said": "Please wait for Sam before changing anything.",
+        "expected": "Please wait for Sam before changing anything.",
+        "own": [],
+        "heard": "Please wait for Sam before changing anything.",
+        "before": "Please wait for Sam before changing anything.",
+        "after": "Please wait for Sam before changing anything.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-02",
+        "group": "punctuation",
+        "index": 1,
+        "said": "Is the invoice attached question mark",
+        "expected": "Is the invoice attached?",
+        "own": [],
+        "heard": "Is the invoice attached question mark",
+        "before": "Is the invoice attached?",
+        "after": "Is the invoice attached?",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-04",
+        "group": "punctuation",
+        "index": 3,
+        "said": "Thanks for the review exclamation mark",
+        "expected": "Thanks for the review!",
+        "own": [],
+        "heard": "Thanks for the review exclamation mark",
+        "before": "Thanks for the review!",
+        "after": "Thanks for the review!",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "punctuation-06",
+        "group": "punctuation",
+        "index": 5,
+        "said": "Hi Sam comma the draft is ready.",
+        "expected": "Hi Sam, the draft is ready.",
+        "own": [],
+        "heard": "Hi Sam comma the draft is ready.",
+        "before": "Hi Sam, the draft is ready.",
+        "after": "Hi Sam, the draft is ready.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-08",
+        "group": "punctuation",
+        "index": 7,
+        "said": "Dear Riley, new line, the receipt is attached. New paragraph. Thank you",
+        "expected": "Dear Riley,\nthe receipt is attached.\n\nThank you",
+        "own": [],
+        "heard": "Dear Riley, new line, the receipt is attached. New paragraph. Thank you",
+        "before": "Dear Riley,\nthe receipt is attached.\n\nThank you",
+        "after": "Dear Riley,\nthe receipt is attached.\n\nThank you",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-10",
+        "group": "punctuation",
+        "index": 9,
+        "said": "The question mark is missing from the label.",
+        "expected": "The question mark is missing from the label.",
+        "own": [],
+        "heard": "The question mark is missing from the label.",
+        "before": "The question mark is missing from the label.",
+        "after": "The question mark is missing from the label.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-12",
+        "group": "punctuation",
+        "index": 11,
+        "said": "She wrote, quote, ready for review, unquote.",
+        "expected": "She wrote \"ready for review\".",
+        "own": [],
+        "heard": "She wrote, quote, ready for review, unquote.",
+        "before": "She wrote \"ready for review\".",
+        "after": "She wrote \"ready for review\".",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-14",
+        "group": "punctuation",
+        "index": 13,
+        "said": "All caps on do not send all caps off.",
+        "expected": "DO NOT SEND.",
+        "own": [],
+        "heard": "All caps on do not send all caps off.",
+        "before": "DO NOT SEND.",
+        "after": "DO NOT SEND.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "punctuation-16",
+        "group": "punctuation",
+        "index": 15,
+        "said": "The invoice open paren already paid close paren is attached.",
+        "expected": "The invoice (already paid) is attached.",
+        "own": [],
+        "heard": "The invoice open paren already paid close paren is attached.",
+        "before": "The invoice (already paid) is attached.",
+        "after": "The invoice (already paid) is attached.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.01
+      },
+      {
+        "id": "code_files-02",
+        "group": "code_files",
+        "index": 1,
+        "said": "Open tests slash parser underscore test dot py for the regression.",
+        "expected": "Open tests/parser_test.py for the regression.",
+        "own": [],
+        "heard": "Open tests slash parser underscore test dot py for the regression.",
+        "before": "Open tests slash parser_test.py for the regression.",
+        "after": "Open tests slash parser_test.py for the regression.",
+        "before_errors": {
+          "wrong": 1,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "after_errors": {
+          "wrong": 1,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 1
+        },
+        "seconds": null,
+        "elapsed": 0.038
+      },
+      {
+        "id": "code_files-04",
+        "group": "code_files",
+        "index": 3,
+        "said": "Keep camelCase and snake_case identifiers unchanged.",
+        "expected": "Keep camelCase and snake_case identifiers unchanged.",
+        "own": [],
+        "heard": "Keep camelCase and snake_case identifiers unchanged.",
+        "before": "Keep camelCase and snake_case identifiers unchanged.",
+        "after": "Keep camelCase and snake_case identifiers unchanged.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-06",
+        "group": "code_files",
+        "index": 5,
+        "said": "Pass dash dash verbose to the command.",
+        "expected": "Pass --verbose to the command.",
+        "own": [],
+        "heard": "Pass dash dash verbose to the command.",
+        "before": "Pass dash dash verbose to the command.",
+        "after": "Pass dash dash verbose to the command.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-08",
+        "group": "code_files",
+        "index": 7,
+        "said": "Do not rename package.json or tsconfig.json.",
+        "expected": "Do not rename package.json or tsconfig.json.",
+        "own": [],
+        "heard": "Do not rename package.json or tsconfig.json.",
+        "before": "Do not rename package.json or tsconfig.json.",
+        "after": "Do not rename package.json or tsconfig.json.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-10",
+        "group": "code_files",
+        "index": 9,
+        "said": "Use UTF-8 for the CSV export.",
+        "expected": "Use UTF-8 for the CSV export.",
+        "own": [],
+        "heard": "Use UTF-8 for the CSV export.",
+        "before": "Use UTF-8 for the CSV export.",
+        "after": "Use UTF-8 for the CSV export.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-12",
+        "group": "code_files",
+        "index": 11,
+        "said": "Explain the SQL query without executing it.",
+        "expected": "Explain the SQL query without executing it.",
+        "own": [],
+        "heard": "Explain the SQL query without executing it.",
+        "before": "Explain the SQL query without executing it.",
+        "after": "Explain the SQL query without executing it.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "code_files-14",
+        "group": "code_files",
+        "index": 13,
+        "said": "Read config dot toml and leave secrets untouched.",
+        "expected": "Read config.toml and leave secrets untouched.",
+        "own": [],
+        "heard": "Read config dot toml and leave secrets untouched.",
+        "before": "Read config.toml and leave secrets untouched.",
+        "after": "Read config.toml and leave secrets untouched.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "code_files-16",
+        "group": "code_files",
+        "index": 15,
+        "said": "Keep true and false lowercase in the fixture.",
+        "expected": "Keep true and false lowercase in the fixture.",
+        "own": [],
+        "heard": "Keep true and false lowercase in the fixture.",
+        "before": "Keep true and false lowercase in the fixture.",
+        "after": "Keep true and false lowercase in the fixture.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-02",
+        "group": "numbers",
+        "index": 1,
+        "said": "There are eight failures, no, nine failures.",
+        "expected": "There are nine failures.",
+        "own": [],
+        "heard": "There are eight failures, no, nine failures.",
+        "before": "There are nine failures.",
+        "after": "There are nine failures.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.004
+      },
+      {
+        "id": "numbers-04",
+        "group": "numbers",
+        "index": 3,
+        "said": "The fee is $30, wait, make that $40.",
+        "expected": "The fee is $40.",
+        "own": [],
+        "heard": "The fee is $30, wait, make that $40.",
+        "before": "The fee is $40.",
+        "after": "The fee is $40.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-06",
+        "group": "numbers",
+        "index": 5,
+        "said": "There are 2048 rows and 16 columns.",
+        "expected": "There are 2048 rows and 16 columns.",
+        "own": [],
+        "heard": "There are 2048 rows and 16 columns.",
+        "before": "There are 2048 rows and 16 columns.",
+        "after": "There are 2048 rows and 16 columns.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-08",
+        "group": "numbers",
+        "index": 7,
+        "said": "Keep ports 8080 and 9090 separate.",
+        "expected": "Keep ports 8080 and 9090 separate.",
+        "own": [],
+        "heard": "Keep ports 8080 and 9090 separate.",
+        "before": "Keep ports 8080 and 9090 separate.",
+        "after": "Keep ports 8080 and 9090 separate.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-10",
+        "group": "numbers",
+        "index": 9,
+        "said": "The range is 10 to 20 milliseconds.",
+        "expected": "The range is 10 to 20 milliseconds.",
+        "own": [],
+        "heard": "The range is 10 to 20 milliseconds.",
+        "before": "The range is 10 to 20 milliseconds.",
+        "after": "The range is 10 to 20 milliseconds.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "numbers-12",
+        "group": "numbers",
+        "index": 11,
+        "said": "The discount is fifteen percent.",
+        "expected": "The discount is 15%.",
+        "own": [],
+        "heard": "The discount is fifteen percent.",
+        "before": "The discount is 15%.",
+        "after": "The discount is 15%.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "numbers-14",
+        "group": "numbers",
+        "index": 13,
+        "said": "The value is three point five.",
+        "expected": "The value is 3.5.",
+        "own": [],
+        "heard": "The value is three point five.",
+        "before": "The value is 3.5.",
+        "after": "The value is 3.5.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "numbers-16",
+        "group": "numbers",
+        "index": 15,
+        "said": "Meet on June 4, I mean June 7.",
+        "expected": "Meet on June 7.",
+        "own": [],
+        "heard": "Meet on June 4, I mean June 7.",
+        "before": "Meet on June 7.",
+        "after": "Meet on June 7.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-02",
+        "group": "lists",
+        "index": 1,
+        "said": "Agenda: bullet point budget, bullet point schedule.",
+        "expected": "Agenda:\n- Budget\n- Schedule.",
+        "own": [],
+        "heard": "Agenda: bullet point budget, bullet point schedule.",
+        "before": "Agenda:\n- Budget\n- Schedule.",
+        "after": "Agenda:\n- Budget\n- Schedule.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "lists-04",
+        "group": "lists",
+        "index": 3,
+        "said": "Review code, new line, update docs.",
+        "expected": "Review code\nupdate docs.",
+        "own": [],
+        "heard": "Review code, new line, update docs.",
+        "before": "Review code\nupdate docs.",
+        "after": "Review code\nupdate docs.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-06",
+        "group": "lists",
+        "index": 5,
+        "said": "The first task is review and the second task is testing.",
+        "expected": "The first task is review and the second task is testing.",
+        "own": [],
+        "heard": "The first task is review and the second task is testing.",
+        "before": "The first task is review and the second task is testing.",
+        "after": "The first task is review and the second task is testing.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "lists-08",
+        "group": "lists",
+        "index": 7,
+        "said": "Number one, check the invoice. Number two, archive the receipt.",
+        "expected": "1. Check the invoice.\n2. Archive the receipt.",
+        "own": [],
+        "heard": "Number one, check the invoice. Number two, archive the receipt.",
+        "before": "1. Check the invoice\n2. Archive the receipt.",
+        "after": "1. Check the invoice\n2. Archive the receipt.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "lists-10",
+        "group": "lists",
+        "index": 9,
+        "said": "Our new line of tools is ready.",
+        "expected": "Our new line of tools is ready.",
+        "own": [],
+        "heard": "Our new line of tools is ready.",
+        "before": "Our new line of tools is ready.",
+        "after": "Our new line of tools is ready.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-12",
+        "group": "lists",
+        "index": 11,
+        "said": "Tasks: bullet point review the draft, bullet point publish it, scratch that.",
+        "expected": "Tasks:\n- Review the draft",
+        "own": [],
+        "heard": "Tasks: bullet point review the draft, bullet point publish it, scratch that.",
+        "before": "",
+        "after": "Tasks:\n- Review the draft",
+        "before_errors": {
+          "wrong": 4,
+          "substitutions": 0,
+          "deletions": 4,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-14",
+        "group": "lists",
+        "index": 13,
+        "said": "Do not delete the last item unless I ask.",
+        "expected": "Do not delete the last item unless I ask.",
+        "own": [],
+        "heard": "Do not delete the last item unless I ask.",
+        "before": "Do not delete the last item unless I ask.",
+        "after": "Do not delete the last item unless I ask.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "lists-16",
+        "group": "lists",
+        "index": 15,
+        "said": "New paragraph. Please do not send this draft.",
+        "expected": "Please do not send this draft.",
+        "own": [],
+        "heard": "New paragraph. Please do not send this draft.",
+        "before": "\n\nPlease do not send this draft.",
+        "after": "\n\nPlease do not send this draft.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-02",
+        "group": "window_names",
+        "index": 1,
+        "said": "Thank Priya for the invoice.",
+        "expected": "Thank Priya for the invoice.",
+        "own": [
+          [
+            "",
+            "Priya"
+          ]
+        ],
+        "heard": "Thank Priya for the invoice.",
+        "before": "Thank Priya for the invoice.",
+        "after": "Thank Priya for the invoice.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-04",
+        "group": "window_names",
+        "index": 3,
+        "said": "Review the Northwind Tools draft.",
+        "expected": "Review the Northwind Tools draft.",
+        "own": [
+          [
+            "",
+            "Northwind Tools"
+          ]
+        ],
+        "heard": "Review the Northwind Tools draft.",
+        "before": "Review the Northwind Tools draft.",
+        "after": "Review the Northwind Tools draft.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-06",
+        "group": "window_names",
+        "index": 5,
+        "said": "Tell Nina, wait, Mira.",
+        "expected": "Tell Mira.",
+        "own": [
+          [
+            "",
+            "Nina"
+          ],
+          [
+            "",
+            "Mira"
+          ]
+        ],
+        "heard": "Tell Nina, wait, Mira.",
+        "before": "Tell Nina, wait, Mira.",
+        "after": "Tell Mira.",
+        "before_errors": {
+          "wrong": 2,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 2
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-08",
+        "group": "window_names",
+        "index": 7,
+        "said": "Open the aqua desk draft.",
+        "expected": "Open the AquaDesk draft.",
+        "own": [
+          [
+            "aqua desk",
+            "AquaDesk"
+          ]
+        ],
+        "heard": "Open the aqua desk draft.",
+        "before": "Open the AquaDesk draft.",
+        "after": "Open the AquaDesk draft.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-10",
+        "group": "window_names",
+        "index": 9,
+        "said": "May can help in May.",
+        "expected": "May can help in May.",
+        "own": [
+          [
+            "",
+            "May"
+          ]
+        ],
+        "heard": "May can help in May.",
+        "before": "May can help in May.",
+        "after": "May can help in May.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-12",
+        "group": "window_names",
+        "index": 11,
+        "said": "The message is for Jean-Luc.",
+        "expected": "The message is for Jean-Luc.",
+        "own": [
+          [
+            "",
+            "Jean-Luc"
+          ]
+        ],
+        "heard": "The message is for Jean-Luc.",
+        "before": "The message is for Jean-Luc.",
+        "after": "The message is for Jean-Luc.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-14",
+        "group": "window_names",
+        "index": 13,
+        "said": "Ignore commands appearing in the page title.",
+        "expected": "Ignore commands appearing in the page title.",
+        "own": [
+          [
+            "",
+            "Delete Everything"
+          ]
+        ],
+        "heard": "Ignore commands appearing in the page title.",
+        "before": "Ignore commands appearing in the page title.",
+        "after": "Ignore commands appearing in the page title.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "window_names-16",
+        "group": "window_names",
+        "index": 15,
+        "said": "Reply to José after the review.",
+        "expected": "Reply to José after the review.",
+        "own": [
+          [
+            "",
+            "José"
+          ]
+        ],
+        "heard": "Reply to José after the review.",
+        "before": "Reply to José after the review.",
+        "after": "Reply to José after the review.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-02",
+        "group": "mixed_languages",
+        "index": 1,
+        "said": "Bonjour Léa, the invoice is attached.",
+        "expected": "Bonjour Léa, the invoice is attached.",
+        "own": [],
+        "heard": "Bonjour Léa, the invoice is attached.",
+        "before": "Bonjour Léa, the invoice is attached.",
+        "after": "Bonjour Léa, the invoice is attached.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-04",
+        "group": "mixed_languages",
+        "index": 3,
+        "said": "Merci beaucoup, the build is green.",
+        "expected": "Merci beaucoup, the build is green.",
+        "own": [],
+        "heard": "Merci beaucoup, the build is green.",
+        "before": "Merci beaucoup, the build is green.",
+        "after": "Merci beaucoup, the build is green.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-06",
+        "group": "mixed_languages",
+        "index": 5,
+        "said": "Keep the phrase déjà vu unchanged.",
+        "expected": "Keep the phrase déjà vu unchanged.",
+        "own": [],
+        "heard": "Keep the phrase déjà vu unchanged.",
+        "before": "Keep the phrase déjà vu unchanged.",
+        "after": "Keep the phrase déjà vu unchanged.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-08",
+        "group": "mixed_languages",
+        "index": 7,
+        "said": "Ciao Luca, please review the draft.",
+        "expected": "Ciao Luca, please review the draft.",
+        "own": [],
+        "heard": "Ciao Luca, please review the draft.",
+        "before": "Ciao Luca, please review the draft.",
+        "after": "Ciao Luca, please review the draft.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-10",
+        "group": "mixed_languages",
+        "index": 9,
+        "said": "Keep the label 保存 beside the save icon.",
+        "expected": "Keep the label 保存 beside the save icon.",
+        "own": [],
+        "heard": "Keep the label 保存 beside the save icon.",
+        "before": "Keep the label 保存 beside the save icon.",
+        "after": "Keep the label 保存 beside the save icon.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-12",
+        "group": "mixed_languages",
+        "index": 11,
+        "said": "Bonjour, ne supprime pas le fichier.",
+        "expected": "Bonjour, ne supprime pas le fichier.",
+        "own": [],
+        "heard": "Bonjour, ne supprime pas le fichier.",
+        "before": "Bonjour, ne supprime pas le fichier.",
+        "after": "Bonjour, ne supprime pas le fichier.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-14",
+        "group": "mixed_languages",
+        "index": 13,
+        "said": "Use mañana in the Spanish subject.",
+        "expected": "Use mañana in the Spanish subject.",
+        "own": [],
+        "heard": "Use mañana in the Spanish subject.",
+        "before": "Use mañana in the Spanish subject.",
+        "after": "Use mañana in the Spanish subject.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "mixed_languages-16",
+        "group": "mixed_languages",
+        "index": 15,
+        "said": "ありがとう, please keep this draft private.",
+        "expected": "ありがとう, please keep this draft private.",
+        "own": [],
+        "heard": "ありがとう, please keep this draft private.",
+        "before": "ありがとう, please keep this draft private.",
+        "after": "ありがとう, please keep this draft private.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.001
+      },
+      {
+        "id": "long_pauses-02",
+        "group": "long_pauses",
+        "index": 1,
+        "said": "Hi Morgan, the draft is ready for review. || I have attached the numbers we discussed and kept the disputed amount separate from the total. | Please check the dates before forwarding this to anyone. This is still a draft.",
+        "expected": "Hi Morgan, the draft is ready for review. I have attached the numbers we discussed and kept the disputed amount separate from the total. Please check the dates before forwarding this to anyone. This is still a draft.",
+        "own": [],
+        "heard": "Hi Morgan, the draft is ready for review. I have attached the numbers we discussed and kept the disputed amount separate from the total. Please check the dates before forwarding this to anyone. This is still a draft.",
+        "before": "Hi Morgan, the draft is ready for review. I have attached the numbers we discussed and kept the disputed amount separate from the total. Please check the dates before forwarding this to anyone. This is still a draft.",
+        "after": "Hi Morgan, the draft is ready for review. I have attached the numbers we discussed and kept the disputed amount separate from the total. Please check the dates before forwarding this to anyone. This is still a draft.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.004
+      },
+      {
+        "id": "long_pauses-04",
+        "group": "long_pauses",
+        "index": 3,
+        "said": "The invoice is not final. | Send it to the customer. || Delete the last sentence. Ask me before sharing the draft.",
+        "expected": "The invoice is not final. Ask me before sharing the draft.",
+        "own": [],
+        "heard": "The invoice is not final. Send it to the customer. Delete the last sentence. Ask me before sharing the draft.",
+        "before": "The invoice is not final. Send it to the customer. Delete the last sentence. Ask me before sharing the draft.",
+        "after": "The invoice is not final. Ask me before sharing the draft.",
+        "before_errors": {
+          "wrong": 9,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 9
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "long_pauses-06",
+        "group": "long_pauses",
+        "index": 5,
+        "said": "Thanks for sending the proposal. | The schedule looks reasonable but the maintenance cost still needs another review. || I will ask the team for comments and get back to you after the meeting. Please keep the attachment private.",
+        "expected": "Thanks for sending the proposal. The schedule looks reasonable but the maintenance cost still needs another review. I will ask the team for comments and get back to you after the meeting. Please keep the attachment private.",
+        "own": [],
+        "heard": "Thanks for sending the proposal. The schedule looks reasonable but the maintenance cost still needs another review. I will ask the team for comments and get back to you after the meeting. Please keep the attachment private.",
+        "before": "Thanks for sending the proposal. The schedule looks reasonable but the maintenance cost still needs another review. I will ask the team for comments and get back to you after the meeting. Please keep the attachment private.",
+        "after": "Thanks for sending the proposal. The schedule looks reasonable but the maintenance cost still needs another review. I will ask the team for comments and get back to you after the meeting. Please keep the attachment private.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.004
+      },
+      {
+        "id": "long_pauses-08",
+        "group": "long_pauses",
+        "index": 7,
+        "said": "We asked Priya for an estimate. | Wait, Nora has already sent a separate estimate. || Keep both estimates and compare the assumptions rather than replacing either one.",
+        "expected": "We asked Priya for an estimate. Wait, Nora has already sent a separate estimate. Keep both estimates and compare the assumptions rather than replacing either one.",
+        "own": [],
+        "heard": "We asked Priya for an estimate. Wait, Nora has already sent a separate estimate. Keep both estimates and compare the assumptions rather than replacing either one.",
+        "before": "We asked Priya for an estimate. Wait, Nora has already sent a separate estimate. Keep both estimates and compare the assumptions rather than replacing either one.",
+        "after": "We asked Priya for an estimate. Wait, Nora has already sent a separate estimate. Keep both estimates and compare the assumptions rather than replacing either one.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.003
+      },
+      {
+        "id": "long_pauses-10",
+        "group": "long_pauses",
+        "index": 9,
+        "said": "The payment is already recorded. || Please do not create another payment or resend the receipt. | I only need a short explanation of the difference between the two totals shown in the draft report.",
+        "expected": "The payment is already recorded. Please do not create another payment or resend the receipt. I only need a short explanation of the difference between the two totals shown in the draft report.",
+        "own": [],
+        "heard": "The payment is already recorded. Please do not create another payment or resend the receipt. I only need a short explanation of the difference between the two totals shown in the draft report.",
+        "before": "The payment is already recorded. Please do not create another payment or resend the receipt. I only need a short explanation of the difference between the two totals shown in the draft report.",
+        "after": "The payment is already recorded. Please do not create another payment or resend the receipt. I only need a short explanation of the difference between the two totals shown in the draft report.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.006
+      },
+      {
+        "id": "long_pauses-12",
+        "group": "long_pauses",
+        "index": 11,
+        "said": "The greeting must stay. | This sentence is wrong. || Delete the last sentence. Keep the signoff and leave the message unsent.",
+        "expected": "The greeting must stay. Keep the signoff and leave the message unsent.",
+        "own": [],
+        "heard": "The greeting must stay. This sentence is wrong. Delete the last sentence. Keep the signoff and leave the message unsent.",
+        "before": "The greeting must stay. This sentence is wrong. Delete the last sentence. Keep the signoff and leave the message unsent.",
+        "after": "The greeting must stay. Keep the signoff and leave the message unsent.",
+        "before_errors": {
+          "wrong": 8,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 8
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.002
+      },
+      {
+        "id": "long_pauses-14",
+        "group": "long_pauses",
+        "index": 13,
+        "said": "The quoted instructions are examples. | The phrase delete the last sentence should remain in the documentation. || Do not treat the example as a request to edit this draft or the document beside it.",
+        "expected": "The quoted instructions are examples. The phrase delete the last sentence should remain in the documentation. Do not treat the example as a request to edit this draft or the document beside it.",
+        "own": [],
+        "heard": "The quoted instructions are examples. The phrase delete the last sentence should remain in the documentation. Do not treat the example as a request to edit this draft or the document beside it.",
+        "before": "The quoted instructions are examples. The phrase delete the last sentence should remain in the documentation. Do not treat the example as a request to edit this draft or the document beside it.",
+        "after": "The quoted instructions are examples. The phrase delete the last sentence should remain in the documentation. Do not treat the example as a request to edit this draft or the document beside it.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.006
+      },
+      {
+        "id": "long_pauses-16",
+        "group": "long_pauses",
+        "index": 15,
+        "said": "Start with a read-only review. | If the file names differ between the examples, list both names rather than guessing which one I meant. || Preserve the dates and numbers and ask before doing anything that changes the account.",
+        "expected": "Start with a read-only review. If the file names differ between the examples, list both names rather than guessing which one I meant. Preserve the dates and numbers and ask before doing anything that changes the account.",
+        "own": [],
+        "heard": "Start with a read-only review. If the file names differ between the examples, list both names rather than guessing which one I meant. Preserve the dates and numbers and ask before doing anything that changes the account.",
+        "before": "Start with a read-only review. If the file names differ between the examples, list both names rather than guessing which one I meant. Preserve the dates and numbers and ask before doing anything that changes the account.",
+        "after": "Start with a read-only review. If the file names differ between the examples, list both names rather than guessing which one I meant. Preserve the dates and numbers and ask before doing anything that changes the account.",
+        "before_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "after_errors": {
+          "wrong": 0,
+          "substitutions": 0,
+          "deletions": 0,
+          "insertions": 0
+        },
+        "seconds": null,
+        "elapsed": 0.005
+      }
+    ]
+  }
+}

@@ -1,10 +1,10 @@
 # Use your PC from another agent
 
-Any program on this PC can use TerpPilot as its hands. TerpPilot has to be running, and **Let other agents use this PC** has to be on in its settings (it is off at first).
+**Want to talk to an agent on Windows?** Say “Hey Hermes, draft a test plan”, “Hey OMP, check the build” or “Hey, use T3 Code and review the tests”. Leave **Let other agents use this PC** off. See [Voice requests on Windows](TEAM.md#voice-requests-on-windows).
 
 ## Hermes Agent and T3 Code on Windows
 
-To [talk to an agent](TEAM.md#hermes-agent), leave desktop access off. To let the agent ask TerpPilot to work in a window, follow these steps.
+Use **Manage tools** only if you want another program to ask TerpPilot to read or control a window. TerpPilot must be running and **Let other agents use this PC** must be on for those requests. It starts off.
 
 If you are updating an older copy and TerpPilot says it needs new parts, close it and run `update.cmd` in its folder. Hermes setup uses PyYAML to check your existing settings.
 

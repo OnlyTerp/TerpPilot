@@ -21,6 +21,7 @@ export default function terppilot(pi: any): void {
 	const pending = new Set<Delivery>();
 	let id = "";
 	let working = false;
+	let activeRef = "";
 	let changed = 0;
 	let shown = "";
 	let identity = "";
@@ -81,6 +82,14 @@ export default function terppilot(pi: any): void {
 		cwd: ctx.cwd,
 		file: ctx.sessionManager.getSessionFile() ?? "",
 	});
+	// Signed out and no model on this PC. An OMP that cannot say so counts as ready, as before.
+	const noModel = (ctx: { model?: unknown; modelRegistry: { getAvailable(): unknown[] } }) => {
+		try {
+			return !ctx.model && ctx.modelRegistry.getAvailable().length === 0;
+		} catch {
+			return false;
+		}
+	};
 	const fresh = (m: any) => Number.isSafeInteger(m.at) && Number.isSafeInteger(m.until) &&
 		Math.abs(Date.now() - m.at) < FRESH && Date.now() <= m.until;
 	const publish = (ctx: any) => {
@@ -96,6 +105,7 @@ export default function terppilot(pi: any): void {
 			shown = "";
 			waiting.clear();
 			working = !ctx.isIdle();
+			activeRef = "";
 			changed = Date.now();
 		}
 		const details = destination(ctx);
@@ -109,9 +119,12 @@ export default function terppilot(pi: any): void {
 			v: 1,
 			...details,
 			connection: CONNECTION,
+			checksReady: true,
+			activeRef: typeof ctx.abort === "function" && working ? activeRef : "",
 			target,
 			pid: process.pid,
 			began,
+			noModel: noModel(ctx),
 			state: waiting.size ? "waiting" : working ? "working" : "idle",
 			changed,
 		};
@@ -128,9 +141,13 @@ export default function terppilot(pi: any): void {
 	// for Stop either way, and never acknowledge just because a promise exists.
 	pi.on("message_start", (event: any, ctx: any) => {
 		const msg = event.message;
-		if (!pending.size || !mine(ctx) || msg?.role !== "user" || msg.attribution !== "agent") return;
+		if (!mine(ctx) || msg?.role !== "user") return;
 		const text = Array.isArray(msg.content) ? msg.content.find((part: any) => part?.type === "text")?.text : msg.content;
-		const ref = typeof text === "string" && reference(text);
+		const ref = msg.attribution === "agent" && typeof text === "string" && reference(text);
+		// A queued follow-up is not the current turn. Only its own user event can make it one.
+		activeRef = ref || "";
+		changed = Math.max(changed + 1, Date.now());
+		publish(ctx);
 		if (ref) for (const delivery of pending) if (delivery.ref === ref) settle(delivery, ctx);
 	});
 	const dispatch = (file: string, text: string, how: object, ctx: any) => {
@@ -164,8 +181,21 @@ export default function terppilot(pi: any): void {
 				if (raw.length > MOST || m.v !== 1 || m.id !== id || m.pid !== process.pid || m.began !== began ||
 					m.connection !== CONNECTION || m.target !== target || !installed() || JSON.stringify(destination(ctx)) !== identity)
 					throw new Error("it was meant for another session");
+				if ("abort" in m) {
+					// Never send a stop as a prompt, steer a replacement turn or answer an approval.
+					if (m.text !== "" || m.title || !activeRef || m.abort !== activeRef || m.changed !== changed ||
+						!working || waiting.size || ctx.isIdle() || typeof ctx.abort !== "function" ||
+						!fresh(m) || existsSync(stop)) throw new Error("no matching turn");
+					if (!gone(file)) continue;
+					claimed = true;
+					if (!installed() || !fresh(m) || existsSync(stop)) throw new Error("withdrawn");
+					ctx.abort();
+					put(file.replace(/\.msg$/, ".yes"), { ok: true });
+					continue;
+				}
 				if (typeof m.text !== "string" || !m.text.trim()) throw new Error("it was empty");
 				if (!fresh(m) || existsSync(stop)) throw new Error("it was withdrawn");
+				if (m.requireReady && (waiting.size || noModel(ctx))) throw new Error("waiting for input");
 				const expected = destination(ctx);
 				if (typeof m.title === "string" && m.title.trim()) {
 					expected.title = m.title.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/ +/g, " ").trim();
@@ -175,7 +205,8 @@ export default function terppilot(pi: any): void {
 				// Stop can take back the letter even while the new chat is being named.
 				if (stopPolling !== owner || cardState() !== "ours") return;
 				if (m.target !== target || !installed() || JSON.stringify(destination(ctx)) !== JSON.stringify(expected) ||
-					!fresh(m) || existsSync(stop) || (m.now && (!working || ctx.isIdle() || waiting.size || m.changed !== changed)))
+					!fresh(m) || existsSync(stop) || (m.requireReady && waiting.size) ||
+					(m.now && (!working || ctx.isIdle() || waiting.size || m.changed !== changed)))
 					throw new Error("the session changed");
 				if (m.title) {
 					// This one title change belongs to the approved new chat.
@@ -237,6 +268,7 @@ export default function terppilot(pi: any): void {
 	pi.on("agent_end", (event: any, ctx: any) => mark(ctx, () => {
 		if (event.willContinue) return;
 		working = false;
+		activeRef = "";
 		waiting.clear();
 	}));
 	pi.on("tool_call", (event: any, ctx: any) => {

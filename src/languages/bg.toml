@@ -303,6 +303,8 @@ spares = ["опции за (изтриване|изпращане|споделя
     "условия за (закупуване|плащане)", "начини на плащане", "методи на плащане", "история на плащанията", "без запис на звук"]
 
 [bg.do]
+"change {x} to {words} in this text" = ["(промени|променяй|смени|сменяй|замени) {x} (на|с|със) {words} в този текст"]
+"replace {x} with {words}" = ["(замени|заменяй|смени|сменяй|промени) {x} (с|със|на) {words}"]
 "press enter" = ["(натисни|натиснете) [клавиша ](ентер|enter)"]
 "press tab" = ["(натисни|натиснете) [клавиша ](таб|табулатор)"]
 "press escape" = ["(натисни|натиснете) [клавиша ](ескейп|escape)"]
@@ -478,6 +480,27 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "leave the call" = ["(напусни|излез от) (разговора|срещата|обаждането)"]
 
 [bg.says]
+"Should I save it under another name?" = "Да го запазя ли под друго име?"
+"Which name should I use?" = "Кое име да използвам?"
+"Where should I save it instead?" = "Къде да го запазя вместо това?"
+"The file was busy at first, so I pressed Save twice." = "Файлът беше зает в началото, затова натиснах Запази два пъти."
+"Should I press {} once more? It could submit the same thing twice." = "Да натисна ли {} още веднъж? Може да изпрати едно и също нещо два пъти."
+"Your text is still in the window." = "Текстът ти още е в прозореца."
+"Your text is still in the form." = "Текстът ти още е във формуляра."
+"I cannot confirm your text is still in the form." = "Не мога да потвърдя, че текстът ти още е във формуляра."
+"I cannot confirm it was saved." = "Не мога да потвърдя, че е запазено."
+"I {}, and nothing shows whether it worked." = "Направих {}, и нищо не показва дали се е получило."
+"I {}, and the window says: {}" = "Направих {}, и прозорецът казва: {}"
+"I tried it twice." = "Опитах два пъти."
+"The window changed, so I did not press {} again." = "Прозорецът се промени, затова не натиснах {} отново."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Чаках {} секунди и приложението още е заето. Да продължа ли да чакам?"
+"I couldn't watch for your typing, so I left the window alone" = "Не можах да следя какво пишеш, затова оставих прозореца на мира"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Не можах да разбера дали ти или този компютър го каза, затова нищо не беше изпратено. Можеш да го напишеш"
+"Please confirm with a click or key, not your voice." = "Потвърди с клик или клавиш, не с глас."
+"Start phrase unchanged. Ask in a local call on this PC." = "Началната фраза не се промени. Поискай я в локално обаждане на този компютър."
+"Say {} and what you want" = "Кажи {} и какво искаш"
+"When you hang up, say {} and what you want" = "Когато затвориш, кажи {} и какво искаш"
+"I heard two versions. Please say the app and request again." = "Чух две версии. Кажи отново приложението и заявката."
 "I asked Hermes to stop. Work already done may remain." = "Помолих Hermes да спре. Вече свършената работа може да се запази."
 "Hermes is still working." = "Hermes още работи."
 "Hermes had already finished." = "Hermes вече беше приключил."
@@ -840,6 +863,9 @@ blank = "празно място"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живият глас от твоя план засега е изчерпан, затова този разговор използва собствения глас на компютъра."
 
 [bg.cards]
+"Do {} once more" = "Повтаряне на {}"
+"Do {} once more, although it was done before the job stopped" = "Повтаряне на {}, макар че беше направено преди работата да спре"
+"Do {} once more, although it was done before the job stopped ({})" = "Повтаряне на {}, макар че беше направено преди работата да спре ({})"
 "Send to Hermes in T3 Code" = "Изпращане до Hermes в T3 Code"
 "Send to Hermes Agent" = "Изпращане до Hermes Agent"
 "Send to T3 Code" = "Изпращане до T3 Code"
@@ -1197,6 +1223,13 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 
 # what the bar says in the first minutes
 [bg.bar]
+"Handed off" = "Предадено"
+"Sent" = "Изпратено"
+"Checking" = "Проверявам"
+"Could not verify" = "Неуспешна проверка"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Не успях да проверя резултата"
 "Switch it on there, then press Talk" = "Включи го там, после натисни Говори"
 "That did not start. Try once more" = "Това не тръгна. Опитай още веднъж"
 "Your plan's voice is used up. Choose another one" = "Гласът от твоя план е изчерпан. Избери друг"

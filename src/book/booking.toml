@@ -2,7 +2,7 @@ name = "Booking.com"
 says = ["booking com", "booking dot com"]
 site = ["www.booking.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://www.booking.com/"]
 
 [[find]]
 say = ["hotels", "stays", "places"]

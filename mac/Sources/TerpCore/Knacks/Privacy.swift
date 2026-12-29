@@ -90,6 +90,7 @@ struct PrivacyKnack: Knack {
             scope = .since(from); gone = Set(all.filter { $0.at >= from.addingTimeInterval(-1) }.map(\.id))          // the file knows whole seconds only
         }
         try m.erase(scope) {
+            TaskLedger(store: m.store).clear()
             let left = all.filter { !gone.contains($0.id) }
             guard m.store.save("history", left), m.store.load("history", [Record]()).count == left.count else { throw Trouble("the history could not be changed on this Mac. Is the disk full?") }
         }

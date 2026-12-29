@@ -296,9 +296,11 @@ def corrections():
     r.did("open the porch", "More", "Porch"); knew = m.way("open the porch", screen()); r.did("undo that"); check("undo right after a brain found the way: not trusted either", knew and m.way("open the porch", screen()) is None, m.ways); m.close()
 
 
-def held(path, seconds):
-    """Another program has this file for so long: it can neither be read nor replaced."""
-    f = open(path, "rb+"); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1 << 20); t = threading.Thread(target=lambda: (time.sleep(seconds), f.close())); t.start(); return t
+def held(path, seconds=None):
+    """Another program has this file for so long, or until close(): it can neither be read nor replaced."""
+    f = open(path, "rb+"); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1 << 20)
+    if seconds is None: return f
+    t = threading.Thread(target=lambda: (time.sleep(seconds), f.close())); t.start(); return t
 
 
 def whole():
@@ -317,22 +319,22 @@ def whole():
     r.says("Remember that my dog is called Rex"); r.m.ways["x\ty"] = dict(said="y", place="x", path=[], shows=[], worked=1, failed=0, last=time.time()); had = n.path.read_bytes(); r.says("Forget everything you know about me"); gone = n.path.read_bytes(), dict(r.m.ways); r.back(); check("notes, headings and what was learned: all of it goes, and undo brings all of it back", gone == (b"", {}) and n.path.read_bytes() == had and list(r.m.ways) == ["x\ty"], (gone, n.path.read_bytes(), r.m.ways))
     r.back(); check("undone twice: gone again, with the headings", not n.path.read_bytes() and not r.m.ways, (n.path.read_bytes(), r.m.ways)); r.says("Remember that my cat is called Tom"); r.back(); r.back(); check("in between he told something new: that is not written over", n.all()[0] in ("My cat is called Tom", "My dog is called Rex"), n.all())
     r = Room("held"); m, n = r.m, r.m.notes; n.save(["My wife is Ana", "I own a boat"]); had = n.all(); t = held(n.path, .1); r.says("Remember that my dog is called Rex"); t.join(); check("another program has the notes for a moment: none is lost", n.all() == [*had, "My dog is called Rex"], n.all())
-    t = held(n.path, .8); why = refused(lambda: r.says("Remember that my cat is called Tom")); t.join(); check("and for longer: he hears it, and none is lost", "cannot be read" in str(why) and len(n.all()) == 3, (why, n.all()))
-    q = Room("way back", yes=True); q.m.notes.save(["My wife is Ana", "I own a boat"]); q.says("Forget everything you know about me"); t = held(q.m.notes.path, .8); said = q.back(); t.join(); check("everything was forgotten, and the undo fails while another program has the notes: he hears it", not said[0] and "memory.md cannot be" in said[1] and not q.m.notes.all(), (said, q.m.notes.all()))
+    f = held(n.path); why = refused(lambda: r.says("Remember that my cat is called Tom")); f.close(); check("and for longer: he hears it, and none is lost", "cannot be read" in str(why) and len(n.all()) == 3, (why, n.all()))
+    q = Room("way back", yes=True); q.m.notes.save(["My wife is Ana", "I own a boat"]); q.says("Forget everything you know about me"); f = held(q.m.notes.path); said = q.back(); f.close(); check("everything was forgotten, and the undo fails while another program has the notes: he hears it", not said[0] and "memory.md cannot be" in said[1] and not q.m.notes.all(), (said, q.m.notes.all()))
     q.back(); check("and the next undo brings all of them back", q.m.notes.all() == ["My wife is Ana", "I own a boat"], q.m.notes.all())
     import privacy; p = privacy.Privacy.__new__(privacy.Privacy); p.host, p.fresh = r.host, lambda s: None; r.s.file, r.s.outside, r.s.notes = None, Fake(now=True), n; forget = lambda: p.lately(time.time() - 60)
     cleared = []
     r.s.forget_chess = cleared.append
-    r.did("open the porch", "More", "Porch"); m.close(); t = held(n.path, .8); got = forget(); t.join(); check("forget the last minutes: it names the notes when they could not follow", got == ["memory.md"] and len(n.all()) == 3, (got, n.all()))
+    r.did("open the porch", "More", "Porch"); m.close(); f = held(n.path); got = forget(); f.close(); check("forget the last minutes: it names the notes when they could not follow", got == ["memory.md"] and len(n.all()) == 3, (got, n.all()))
     r.did("open the porch", "More", "Porch"); m.close(); f = open(m.path); got = forget(); f.close(); check("and the ways it learned", got == ["learned.json"] and "porch" in m.path.read_text("utf-8") and not n.all(), (got, n.all())); got = forget(); check("said once more when nobody has them: gone", got == [] and "porch" not in m.path.read_text("utf-8"), got)
     check("all three attempts invalidate pending game replies, even when a file is held", len(cleared) == 3, cleared)
     r.did("open the porch", "More", "Porch"); m.close(); t = held(m.path, .1); x = memory.Memory(r.host); t.join(); check("held for a moment at the start: it knows what it learned", len(x.ways) == 1, x.ways)
     e = Room("emoji"); e.did("open the porch", "Porch \ud83d"); e.m.close(); e.did("open the attic", "Attic"); e.m.close(); x = memory.Memory(e.host); check("a name cut off in the middle of an emoji does not cost what it learned", len(e.m.ways) == len(x.ways) == 2 and not list(x.path.parent.glob("*.new")), (e.m.ways, x.ways))
     n = pc.Notes(HOME / "wide" / "memory.md"); n.path.parent.mkdir()
     for code in ("utf-16-le", "utf-16-be"): n.path.write_bytes("\ufeff# Notes\r\n- My café is closed\r\nI own a boat\r\n".encode(code)); had = n.all(); n.add("I like tea"); check(f"notes written with PowerShell or as Unicode ({code}): read, and still whole after the next one", had == ["My café is closed", "I own a boat"] and n.all() == had + ["I like tea"], (had, n.path.read_bytes()))
-    t = held(m.path, .8); r.m = memory.Memory(r.host); t.join(); r.did("open the attic", "Attic"); r.m.close(); check("and for longer: nothing goes over it", len(r.m.ways) == 1 and "porch" in m.path.read_text("utf-8"), m.path.read_text("utf-8"))
+    f = held(m.path); r.m = memory.Memory(r.host); f.close(); r.did("open the attic", "Attic"); r.m.close(); check("and for longer: nothing goes over it", len(r.m.ways) == 1 and "porch" in m.path.read_text("utf-8"), m.path.read_text("utf-8"))
     f = HOME / "timers.json"; f.write_text(json.dumps([dict(at=time.time() + 5000, what="oven")]), "utf-8"); t = held(f, .2); x = pc.Timers(f, print); t.join(); x.close(); check("so with the timers", [y["what"] for y in x.list] == ["oven"], x.list)
-    lists = []; t = held(f, 1.6); x = pc.Timers(f, print, Fake(on=True, shown=lambda: (), keep=lambda y: lists.append(y) or True)); t.join(); x.add(900, "tea"); time.sleep(.3); x.close(); check("and for longer: the file and Windows' own list stay, and he hears that the new one is not in there", "oven" in f.read_text("utf-8") and not lists and "could not be read" in str(x.trouble), (f.read_text("utf-8"), lists, x.trouble))
+    lists = []; other = held(f); x = pc.Timers(f, print, Fake(on=True, shown=lambda: (), keep=lambda y: lists.append(y) or True)); other.close(); x.add(900, "tea"); time.sleep(.3); x.close(); check("and for longer: the file and Windows' own list stay, and he hears that the new one is not in there", "oven" in f.read_text("utf-8") and not lists and "could not be read" in str(x.trouble), (f.read_text("utf-8"), lists, x.trouble))
     seen, real = [], (pc.os.fsync, Path.replace); pc.os.fsync, Path.replace = lambda fd: (seen.append("disk"), real[0](fd))[1], lambda self, to: (seen.append("name"), real[1](self, to))[1]
     try: pc.keep(HOME / "k.txt", "a"); pc.keep(HOME / "k.txt", b"b")
     finally: pc.os.fsync, Path.replace = real

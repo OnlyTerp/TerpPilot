@@ -13,6 +13,8 @@ const spot = b => { b.className = "at"; b.style.left = 60 + Math.random() * 900 
 const kinds = {
   appears() { return () => { button("Claim"); stamp() } },
   enabled() { const b = button("Start"); b.disabled = true; return () => { b.disabled = false; stamp() } },
+  // a button that takes its time. ticks=1: the page counts the seconds meanwhile
+  generate() { const b = button("Generate"); b.disabled = true; let s = 0; if (how.has("ticks")) setInterval(() => p.textContent = b.disabled ? "Working, " + ++s + " s" : "Ready", 1000); return () => { b.disabled = false; stamp() } },
   says() { const b = button("Wait for it"); b.style.cssText = "width:500px;height:260px;background:#c62828;color:#fff"; return () => { b.textContent = "Click!"; b.style.background = "#2e7d32"; stamp() } },
   light() { box.innerHTML = "<div id=light role=img aria-label='Traffic light'></div>"; button("Go"); document.querySelector("#light").addEventListener("mousedown", press("light")); return () => { document.querySelector("#light").style.background = "#2e7d32"; stamp() } },
   ready() { const b = button("Start"); return () => { b.textContent = "Go!"; stamp() } },

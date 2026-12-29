@@ -222,7 +222,7 @@ use = "auto"                    # "large" is the most accurate, "small" and "tin
 device = "auto"                 # "gpu" or "cpu"
 ```
 
-**A small model for small jobs.** A part called `[helper]`, with the same settings as `[brain]`, gives a second model the jobs that are only about a piece of text: tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about. Everything else stays with the brain and the thinker. Without `[helper]` nothing changes.
+**A small model for small jobs.** A part called `[helper]`, with the same settings as `[brain]`, gives a second model the jobs that are only about a piece of text: tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about. Everything else stays with the brain and the thinker unless you switch on `fast = true` under `[brain]`: then simple text-only screen requests (scroll, zoom and the File, Edit, View or Help menus) also go to an OpenAI-compatible `[helper]`, asked not to think first. Unclear, hard and consequential requests stay with the brain, and a failed fast request stops there instead of trying another model. Without `[helper]` nothing changes.
 
 ```toml
 [helper]
@@ -280,6 +280,7 @@ When the model that plans or the one that thinks cannot be reached, or its limit
 | The graphics card holds this PC's speech model as well | The start phrase, and "tell me when they say my name", listen all the time. That is always done here and never sent to a server. Once loaded for that, it stays until TerpPilot is started again |
 | Your model server or speech server is not on the settings page | By itself it looks only at the usual ports. Press **Look again** to try other ports on this PC. A speech server can list its models under `/v1/models` and still be missed if TerpPilot does not recognise their names. Type its address there and press **Find** |
 | It starts in the middle of your sentence | When the brain is ready, a good third of a second of quiet after a whole sentence is enough, otherwise it is half a second. When something is missing ("send the invoice") or more is likely to come it waits longer, up to three seconds, and after two long pauses it waits longer for you in general. Just go on: what you add counts as a change |
+| It misses your last word or two | It keeps listening for about a second when your voice only gets softer, and reads a word that comes after a breath together with what you said before. What is far softer than the rest can still count as somebody else in the room. Say the end a little louder, or move closer to the microphone |
 | Diagrams come out empty or odd | They are the hardest thing it does. Give `[thinker]` a bigger model |
 
 ## What you do without

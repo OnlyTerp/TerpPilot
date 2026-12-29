@@ -7,7 +7,7 @@ from here import ROOT, SCRATCH
 import ast, json, random, re, shutil, sys, threading, time, types
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
-import course, door, extras, pc, privacy, runs, teach, words
+import course, door, extras, once, pc, privacy, runs, teach, words
 from habits import Habits, Trouble
 
 HOME, count = Path(SCRATCH + "/runstress"), [0, 0]
@@ -593,7 +593,7 @@ class App(Any):
 
 
 app = App(host=host, terppilot=Any(roll=Any(on=False)), followed=lambda: None, his_part=lambda: "", active=None, pending=None)
-running, = method("app.py", "Session", "running", words=words, extras=extras, door=door)
+running, = method("app.py", "Session", "running", words=words, extras=extras, door=door, once=once)
 ok("he says 'stop' while a routine waits: there is something to stop", running(app, "stop") and running(app, "stop it"))
 app.terppilot.roll.on = True; ok("also while a page scrolls by itself", running(app, "stop") and not running(app, "open Twitch")); app.terppilot.roll.on = False
 ok("but 'cancel that, open Twitch' and other words are not about it", not running(app, "open Twitch"))

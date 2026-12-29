@@ -178,8 +178,8 @@ def number(t, i):
         return (int((now + .5) * SCALE[t[i + 3]]), i + 4) if t[i + 3:i + 4] and t[i + 3] in SCALE and now < 100 else (now + .5, i + 3)
     if t[i:i + 1] == ["point"] and isinstance(now, int):
         after, k = "", i + 1
-        while k < len(t) and (t[k].isdecimal() or ONE.get(t[k], 10) < 10):
-            after, k = after + (t[k] if t[k].isdecimal() else str(ONE[t[k]])), k + 1
+        while k < len(t) and (t[k].isdecimal() or t[k] in ("oh", "o") or ONE.get(t[k], 10) < 10):
+            after, k = after + (t[k] if t[k].isdecimal() else "0" if t[k] in ("oh", "o") else str(ONE[t[k]])), k + 1
         if after:
             return float(f"{now}.{after}"), k
     return now, i

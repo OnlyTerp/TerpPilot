@@ -17,7 +17,7 @@ import saves
 class RetryFreshness(unittest.TestCase):
     def setUp(self):
         self.save = saves.Save.__new__(saves.Save)
-        self.save.file = None
+        self.save.file, self.save.page = None, False
         self.save.top = 1
         self.save.text = "The reviewed document"
         self.save.box = (2, "The file is in use.", ["Retry", "Cancel"])

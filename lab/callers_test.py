@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]; APP = ROOT / "src" if (ROOT / "src")
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]
 sys.stdout.reconfigure(encoding="utf-8")
 HOME = Path(tempfile.mkdtemp(prefix="callers-", dir=SCRATCH)); ADD = HOME / "addons"; os.environ["TERPPILOT_SETUP"] = str(HOME / "setup.toml")
-import app, callers, extras, host, outside, parts
+import app, callers, extras, host, outside, parts, pilot
+from pilot_fixture import recording
 extras.PLACES = (ADD,)
 os.environ["TERPPILOT_DATA"] = str(HOME / "data"); (HOME / "data").mkdir()
 CURL = Path(os.environ["SystemRoot"], "System32", "curl.exe")
@@ -50,7 +51,7 @@ def session(server=None):
     s.wrote, s.speaking, s.playing, s.jobs, s.hands, s.job = 0.0, False, False, outside.Jobs(), None, (1,)
     s.voice, s.ears, s.dictation = Fake(know=s.spoken.append), Fake(talking=False), Fake(on=False)
     s.desktop = Fake(more=None, windows=lambda: [], numbers={}, current=lambda: None)
-    s.terppilot = Fake(guest=None, halted=False, roll=None, clear=None, services={}, past=None, approve=None, emit=None, window=None, card={}, act=lambda step, w: s.terppilot.did.append((step, s.approve(step.get("careful") or f'Press "{w.rows[step["id"]]["label"]}"', ""))), did=[])
+    s.terppilot = recording(roll=None, services={}, past=None, approve=None, emit=None, window=None, card={}, act=lambda step, w: s.terppilot.did.append((step, s.approve(step.get("careful") or f'Press "{w.rows[step["id"]]["label"]}"', ""))), did=[])
     s.host = host.Host(s); s.outside = outside.Outside(s)
     s.outside.look = lambda job, g: dict(status="done", say="seen")
     def work():
@@ -347,6 +348,28 @@ def desk():
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True); d.close(); s.close()
 
 
+def half_heard():
+    """He may just be saying stop. Whose hands are at work when he does, and whose when he is done, must not matter."""
+    s = session(); own, caller = s.terppilot, Fake(name="Practice", key="practice", where="practice", lasting=False); s.outside.here.add(caller.key); ran = []
+    ask = lambda **d: s.outside.ask(dict(dict(verb="look", wait=.5), **d), caller)
+    s.outside.look = lambda job, g: ran.append(job.verb) or dict(status="done", say="seen")
+    own.hold("transcript", "unfinished stop", timeout=9); r = ask(); check("something like stop was heard: another program does not begin before that is settled", r["status"] == "in line" and not ran, (r, ran))
+    own.release("transcript"); r = ask(verb="check", job=r["job"], wait=5); check("  it was no stop: now it does", r["status"] == "done" and ran == ["look"], (r, ran))
+    hands = []
+    def task(job, g):
+        hands.append(g); s.terppilot.hold("transcript", "unfinished stop", timeout=.3); return dict(status="done", say="ok")
+    s.outside.task = task; r = ask(verb="task", goal="Practice", wait=5); own.release("transcript"); time.sleep(.5)
+    check("heard at the end of its job, and that job is over", r["status"] == "done" and hands[0] is not own and own.clear.is_set() and not own.halted, (r, own.halted))
+    try: hands[0].check(); ok = True
+    except pilot.Halt: ok = False
+    check("  so what it did can still be taken back with the same hands", ok and not hands[0].halted)
+    def free():
+        try: hands[0].check(); return True
+        except pilot.Halt: return False
+    s.epoch += 1; check("  also after he stopped something else since", free())
+    own.halted = True; check("  and his stop ends the way back as well", not free()); own.halted = False
+
+
 def names():
     """What an add-on keeps for itself under the name of something the host asks: his words have to get past it to the others."""
     import teach
@@ -356,6 +379,6 @@ def names():
 
 
 if "desk" in sys.argv: desk()
-else: [f() for f in (windows, addons, frames, settings, programs, names) if len(sys.argv) < 2 or f.__name__ in sys.argv]
+else: [f() for f in (windows, addons, frames, settings, programs, half_heard, names) if len(sys.argv) < 2 or f.__name__ in sys.argv]
 print(f"{good}/{good + bad}", flush=True)
 shutil.rmtree(HOME, True); os._exit(bad > 0)

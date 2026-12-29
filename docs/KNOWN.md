@@ -7,7 +7,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 - These are examples. Click a name to see all of its file.
 - A file can open a page or press a harmless shortcut. Sending, buying and deleting are never in it and [wait for your yes](SAFETY.md).
 
-**These files have not been tried in the real apps yet.** They were written from help pages and from the code of other programs; each file names its sources.
+**Most of these files have not been tried in the real apps yet.** They were written from help pages and from the code of other programs; each file names its sources. The last column says which were tried.
 
 | App | From anywhere | While it is in front | Tried in the real app |
 |---|---|---|---|
@@ -30,8 +30,8 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Azure portal](../src/book/azure.toml) | "Open Azure portal subscriptions." "Go to cost management on Azure portal." "Open Azure portal billing." |  | Not yet |
 | [Bambu Studio](../src/book/bambu-studio.toml) |  | "Slice the plate." "Import a model." | Not yet |
 | [Bandcamp](../src/book/bandcamp.toml) | "Open Bandcamp discover." "Go to daily on Bandcamp." "Search Bandcamp for jazz." |  | Not yet |
-| [BBC](../src/book/bbc.toml) | "Search BBC for lighthouse." "Search BBC iplayer for lighthouse." "Search BBC weather for lighthouse." |  | Not yet |
-| [Best Buy](../src/book/best-buy.toml) | "Open my Best Buy orders." "Go to my order status on Best Buy." "Open my Best Buy saved items." |  | Not yet |
+| [BBC](../src/book/bbc.toml) | "Open BBC headlines." "Go to sport on BBC." "Search BBC for lighthouse." |  | Not yet |
+| [Best Buy](../src/book/best-buy.toml) | "Open my Best Buy orders." "Go to my order status on Best Buy." "Search Best Buy for blue mugs." |  | Not yet |
 | [Bing](../src/book/bing.toml) | "Search Bing for lighthouse." "Search Bing images for lighthouse." "Search Bing videos for lighthouse." |  | Not yet |
 | [Bitbucket](../src/book/bitbucket.toml) | "Search Bitbucket for lighthouse." |  | Not yet |
 | [Blender](../src/book/blender.toml) |  | "Search for a command." "Adjust the last operation." | Not yet |
@@ -81,23 +81,23 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Gemini](../src/book/gemini.toml) | "Open Gemini activity." "Go to personal context on Gemini." |  | Not yet |
 | [Genius](../src/book/genius.toml) | "Search Genius Lyrics for jazz." |  | Not yet |
 | [GIMP](../src/book/gimp.toml) |  | "Show the layers panel." "Show the brushes panel." | Not yet |
-| [GitHub](../src/book/github.toml) | "Open GitHub pull requests." "Go to review requests on GitHub." "Search GitHub issues for memory leak." |  | Not yet |
+| [GitHub](../src/book/github.toml) | "Open GitHub pull requests." "Go to review requests on GitHub." "Search GitHub issues for memory leak." | "Make this bold." "Make this italic." | Not yet |
 | [GitHub Desktop](../src/book/github-desktop.toml) |  | "Toggle the repository list." "Toggle the branch list." | Not yet |
-| [GitLab](../src/book/gitlab.toml) | "Open GitLab merge requests." "Go to my to do list on GitLab." "Search GitLab for lighthouse." |  | Not yet |
+| [GitLab](../src/book/gitlab.toml) | "Open GitLab merge requests." "Go to my to do list on GitLab." "Search GitLab for lighthouse." | "Make this bold." "Make this italic." | Not yet |
 | [Glassdoor](../src/book/glassdoor.toml) | "Open Glassdoor company reviews." "Go to salaries on Glassdoor." "Search Glassdoor for Microsoft." |  | Not yet |
-| [Gmail](../src/book/gmail.toml) | "Open my Gmail inbox." "Go to my drafts on Gmail." "Search Gmail for budget." |  | Not yet |
+| [Gmail](../src/book/gmail.toml) | "Open my Gmail inbox." "Go to my drafts on Gmail." "Search Gmail for budget." | "Insert a link." "Make this bold." | Not yet |
 | [Godot](../src/book/godot.toml) |  | "Quick open a file." "Quick open a scene." | Not yet |
 | [Goodreads](../src/book/goodreads.toml) | "Search Goodreads for lighthouse." "Search Goodreads lists for lighthouse." |  | Not yet |
 | [Google Account](../src/book/google-account.toml) | "Open Google Account security." "Go to security checkup on Google Account." "Open my Google Account storage." |  | Not yet |
 | [Google Ads](../src/book/google-ads.toml) | "Open Google Ads overview." "Go to campaigns on Google Ads." "Open my Google Ads ads list." |  | Not yet |
 | [Google Analytics](../src/book/google-analytics.toml) | Nothing by name yet. It only knows how the app works |  | Not yet |
-| [Google Calendar](../src/book/google-calendar.toml) | "Open Google Calendar day view." "Go to week view on Google Calendar." "Search Google Calendar for dentist." |  | Not yet |
+| [Google Calendar](../src/book/google-calendar.toml) | "Open Google Calendar day view." "Go to week view on Google Calendar." "Search Google Calendar for dentist." | "Save the event." | Not yet |
 | [Google Chat](../src/book/google-chat.toml) |  | "Start a new chat." "Browse spaces." | Not yet |
 | [Google Cloud](../src/book/google-cloud.toml) | "Open Google Cloud logs." "Go to metrics on Google Cloud." "Open Google Cloud traces." |  | Not yet |
 | [Google Contacts](../src/book/google-contacts.toml) | "Open Google Contacts other contacts." "Go to merge suggestions on Google Contacts." "Search Google Contacts for Ada Lovelace." |  | Not yet |
 | [Google Docs](../src/book/google-docs.toml) |  | "Switch to suggesting." "Switch to editing." | Not yet |
 | [Google Drive](../src/book/google-drive.toml) | "Open my Google Drive storage." "Go to starred files on Google Drive." "Search Google Drive for budget." | "Preview the selected file." "Copy the link to this file." | Not yet |
-| [Google Flights](../src/book/google-flights.toml) | "Open Google Flights tracked flights." "Go to explore map on Google Flights." "Search Google Flights for lighthouse." |  | Not yet |
+| [Google Flights](../src/book/google-flights.toml) | "Open Google Flights tracked flights." "Search Google Flights for lighthouse." |  | Not yet |
 | [Google Images](../src/book/google-images.toml) | "Search Google Images for lighthouse." |  | Not yet |
 | [Google Keep](../src/book/google-keep.toml) | "Open Google Keep notes." "Go to reminders on Google Keep." "Search Google Keep for budget." | "Toggle the grid view." "Toggle the checkboxes." | Not yet |
 | [Google Maps](../src/book/google-maps.toml) | "Open Google Maps traffic." "Go to satellite view on Google Maps." "Search Google Maps for coffee." |  | Not yet |
@@ -109,7 +109,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Google Slides](../src/book/google-slides.toml) |  | "Add a new slide." "Start the slideshow." | Not yet |
 | [Google Tasks](../src/book/google-tasks.toml) | "Open Google Tasks tasks." | "Move this task to the top." "Move this task to the bottom." | Not yet |
 | [Google Translate](../src/book/google-translate.toml) | "Open Google Translate documents." "Go to images on Google Translate." "Search Google Translate for lighthouse." |  | Not yet |
-| [Grafana](../src/book/grafana.toml) |  | "Toggle the command palette." | Not yet |
+| [Grafana](../src/book/grafana.toml) |  | "Toggle the command palette." "Save the dashboard." | Not yet |
 | [Greenshot](../src/book/greenshot.toml) |  | "Copy the screenshot." "Save the screenshot as." | Not yet |
 | [Hacker News](../src/book/hacker-news.toml) | "Open Hacker News newest." "Go to ask hn on Hacker News." "Search Hacker News for lighthouse." |  | Not yet |
 | [HandBrake](../src/book/handbrake.toml) |  | "Open a source file." "Open a source folder." | Not yet |
@@ -167,7 +167,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Notepad++](../src/book/notepad-plus-plus.toml) |  | "Find in files." "Go to a line." | Not yet |
 | [Notion](../src/book/notion.toml) |  | "Jump to a page." "Go up one level." | Not yet |
 | [npm](../src/book/npm.toml) | "Search npm for lighthouse." |  | Not yet |
-| [Obsidian](../src/book/obsidian.toml) |  | "Open the quick switcher." "Open the command palette." | Not yet |
+| [Obsidian](../src/book/obsidian.toml) |  | "Open the quick switcher." "Open the command palette." | Yes |
 | [Okular](../src/book/okular.toml) |  | "Go to a page." "Toggle the sidebar." | Not yet |
 | [OneDrive](../src/book/onedrive.toml) | "Open OneDrive recycle bin." "Go to my storage on OneDrive." |  | Not yet |
 | [OneNote](../src/book/onenote.toml) |  | "Search all notebooks." "Search this page." | Not yet |

@@ -113,7 +113,9 @@ def disk():
     def tried(what, needs, reads=400, stopped=None, own=False):
         state.clear(); state["needs"] = needs; begun = clock.at
         desktop.psutil.process_iter = lambda *a: [Process(1, begun, 900), Process(5, 0, 900)] + ([Process(1 if own else 77, state["at"], reads if not up() else 1)] if "at" in state else [])
+        desktop.psutil.process_iter.cache_clear = lambda: None
         d.quit = lambda: stopped is not None and clock.at - begun > stopped
+        desktop.psutil.process_iter.cache_clear = lambda: None
         try: got = what()
         except Stop as e: got = str(e)
         return got, clock.at - begun
@@ -247,8 +249,6 @@ def crash():
         app.subprocess.run, app.os._exit, (app.Server.prepare, app.access.Watch) = run, leave, box
 
 
-if __name__ == "__main__":
-    for part in threads, behind, unfit, hearing, disk, window, crash: part()
 def resting():
     """Nobody talks and nothing is open: how often a second it wakes the processor all the same. What waits for him is noticed as soon as before."""
     import access, app
@@ -318,5 +318,5 @@ ringer={at:0,n:0,skipped:0,alarm:true,end:at+20000};strike();pass(19000);out.chi
 
 
 if __name__ == "__main__":
-    for part in threads, behind, unfit, hearing, disk, window, resting, bar: part()
+    for part in threads, behind, unfit, hearing, disk, window, crash, resting, bar: part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

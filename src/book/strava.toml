@@ -43,7 +43,7 @@ url = "https://www.strava.com/athlete/segments/starred"
 
 [[place]]
 say = ["segment explorer", "segment explore"]
-url = "https://www.strava.com/segments/explore"
+url = "https://www.strava.com/maps/segments"
 
 [[place]]
 say = ["dashboard", "feed"]

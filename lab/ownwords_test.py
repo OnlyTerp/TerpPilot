@@ -86,7 +86,7 @@ def words_of_a_video():
             check(f"{who}: the video says {text.lower()[:-1]!r}, and nothing happens", not v.orders and v.on and not s.did, (v.orders, s.did))
             say(s, text); check("     he says it again: it counts", until(lambda: v.orders or not v.on, 3), (v.orders, s.did)); time.sleep(.5); check("     once", len(v.orders) < 2, v.orders); text == "Stop." and check("     and the video does not play on either", v.halt)
             v = video(20); s = session(alone, Speakers(), v); say(s, text); check("     he says it where the video does not", until(lambda: v.orders or not v.on, 3), s.did)
-        v = video(15.6); s = session(alone, Speakers(), v); s.active, s.stopped = "Delete the old files", []; s.stop = lambda quiet=False, everybody=False, *, revision=None: s.stopped.append(1); say(s, "Stop."); check("     while a job runs every stop counts at once, also the video's", s.stopped)
+        v = video(15.6); s = session(alone, Speakers(), v); s.active, s.stopped = "Delete the old files", []; s.stop = lambda quiet=False, everybody=False, *, said="", revision=None: s.stopped.append(1); say(s, "Stop."); check("     while a job runs every stop counts at once, also the video's", s.stopped)
         v = video(15.6); s = session(alone, Speakers(), v); s.timers = Fake(ringing=["tea"]); check("     and while something rings", not s.in_video("Stop.", P() - .45, P())); s.timers = None; check("     and only then", s.in_video("Stop.", P() - .45, P()))
         v = video(9.7); s = session(alone, Speakers(), v); check("     what he adds to the video's word is his", s.in_video("Next.") and s.in_video("and next") and not s.in_video("next open the calculator"))
         v = video(9.7); s = session(alone, Speakers(), v); v.loud, s.ears.level = .03, .08; say(s, "Next."); check("     he is more than twice as loud as the video was: it counts at once", until(lambda: v.orders), v.orders)
@@ -263,14 +263,14 @@ def rules():
     from whose import Whose
     wait = lambda: time.sleep(.01)
     def his(w, n=4, level=.08, pitch=110): [(w.heard([tone(k, 1.6, pitch)], "open the calculator", P() - 2, P() - 1, level), w.learn()) for k in range(n)]
-    def asked(s, w, what="Restart the PC"):
-        s.whose = w; s.active = "Restart the computer."; out = []; t = threading.Thread(target=lambda: out.append(s.approve(what, "")), daemon=True); t.start(); until(lambda: s.told and s.pending); s.pending["job"] = True; s.on_voice("said", dict(text=s.pending["question"], final=True)); wait(); return t, out
+    def asked(s, w, what="Delete the draft"):
+        s.whose = w; s.active = "Delete the draft."; out = []; t = threading.Thread(target=lambda: out.append(s.approve(what, "")), daemon=True); t.start(); until(lambda: s.told and s.pending); s.pending["job"] = True; s.on_voice("said", dict(text=s.pending["question"], final=True)); wait(); return t, out
     def yes(s, w, level, pitch, text="Yes, do it."):
         b = P(); time.sleep(.02); w.heard([tone(77, .5, pitch)], text, b, P(), level); (s.turn_here if s.alone else lambda t, a, e: (s.here(t, a, e), s.on_voice("heard", dict(text=t, final=True))))(text, b, P()); w.learn(); time.sleep(.05)
     for alone in (True, False):
         who = "this PC's voice" if alone else "ChatGPT's voice"
         def scene(before=lambda w: None): s = session(alone, Speakers()); w = Whose(s.mixed); his(w); before(w); t, out = asked(s, w); return s, w, t, out
-        other = lambda level, pitch, text="Restart the computer.": lambda w: (w.heard([tone(50, 1.6, pitch)], text, P() - 1.5, P() - .1, level), w.learn())
+        other = lambda level, pitch, text="Delete the draft.": lambda w: (w.heard([tone(50, 1.6, pitch)], text, P() - 1.5, P() - .1, level), w.learn())
         s, w, t, out = scene(); yes(s, w, .07, 112); t.join(1); check(f"{who}: his yes counts", out == [True], out)
         s, w, t, out = scene(); yes(s, w, .035, 112); check("     a yes from further away does not", not out); yes(s, w, .07, 112); t.join(1); check("     and the same, louder, does", out == [True], s.told)
         s, w, t, out = scene(); [yes(s, w, .042, 112) for _ in range(12)]; press = [m for m in s.pushed if m["t"] == "press"]; check("     nor does it when it is said twelve times, and from the second on the bar wants a click", not out and len(press) == 11 and any("needs a click" in x for x in s.told), (out, len(press), s.told)); s.answer(False, "click"); t.join(1)

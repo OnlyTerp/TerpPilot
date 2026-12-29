@@ -135,6 +135,11 @@ def days():
     for text in ("this morning", "2026-12-01", "someday", "2026-13-45"):
         try: check(f"no answer for {text}", False, day(text))
         except weather.Trouble as e: check(f"no answer for {text}", True); print("  ", e)
+    w = fresh(LONDON)
+    for text in ("two weeks", "three months", "one year"):
+        check(f"{text} is no town", not weather.Weather.place(text), text)
+    got = w.quick(reflex.plain("What's the weather in two weeks?"), None)
+    check("'in two weeks' is a time, not a town to look up", got is None and not asked, got)
 
 
 def told():
@@ -148,6 +153,18 @@ def told():
     got["current"]["apparent_temperature"] = None; sky = weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True))
     check("no felt temperature: he still hears today's weather and whether to take a coat", "12 degrees and partly cloudy in London." in sky.say("today") and "Yes," in sky.say("today", "coat"))
     check("in ten days there are two Thursdays, and he hears which is which", all("Thursday and Thursday the 31st" in x for x in ten), ten)
+    for chance, want in ((25, "30 percent chance of rain"), (45, "50 percent chance of rain")):
+        got = forecast(); h = got["hourly"]
+        for i, t in enumerate(h["time"]):
+            if t.startswith("2026-12-23T15"):
+                h["precipitation_probability"][i], h["weather_code"][i] = chance, 61
+        sky = weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True))
+        check(f"a {chance} percent chance of rain is said as such", want in sky.say("today", "rain"), sky.say("today", "rain"))
+    sky = weather.Sky(forecast(), LONDON["town"], dict(f=False, miles=False, noon=True))
+    for day_, about in (("this weekend", "sunset"), ("next week", "sunrise"), ("this weekend", "wind")):
+        try: got = sky.say(day_, about)
+        except weather.Trouble: got = "Trouble"
+        check(f"{about} for {day_} is not answered with temperatures", got == "Trouble", got)
     check("one forecast served them all", len(asked) == 1 and not w.host.models, asked)
     check("all that went out: a position to about a kilometer, and no word of his", set(asked[0]["q"]) == {"latitude", "longitude", "timezone", "forecast_days", "current", "hourly", "daily"} and asked[0]["q"]["latitude"] == "51.51" and asked[0]["agent"] == "TerpPilot", asked)
     check("and tomorrow?", "tomorrow" in (tell(w, "And tomorrow?") or "").casefold()); got = tell(w, "What about in Paris?"); check("what about in Paris?", got and "Tomorrow in Paris" in got, got)

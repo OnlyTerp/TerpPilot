@@ -13,6 +13,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import accounts, app, offer, parts, tongue, voice as calls, whynot
 good = bad = 0
+tempfile.gettempdir()          # looked up once, and now: later a part of this empties the environment, and then it would be the folder of the project
 
 
 def check(name, ok, seen=""):

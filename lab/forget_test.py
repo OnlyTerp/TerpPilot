@@ -131,7 +131,7 @@ def everything():
     s.chess_report, s.chess_saved = "A private score.", time.time()
     r = tell(s, "delete everything you have on me"); check("asked, he says no: all of it stays", len(asked) == 1 and "Miso" in files() and len(a.kept) == 1 and len(s.timers.list) == 1, (r, asked)); yes[0] = True; s.timers.swap(None, dict(at=time.time(), what="rice", left=900.0))
     check("refusing the deletion keeps the pending score", s.chess_report == "A private score.")
-    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is, a paused timer too", len(asked) == 1 and "2 timers" in asked[0][1] and "not finished" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
+    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is, a paused timer too", len(asked) == 1 and "2 timers" in asked[0][1] and "agent messages and replies" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
     check("confirmed deletion clears the pending score", not s.chess_report)
     check("Windows has none of it left", until(lambda: not BELLS["plan"] and not BELLS["timer"], 2), (now, BELLS)); check("nothing waits, rings or is planned", not (a.kept or a.open or a.answers or s.timers.list or habits.state["schedules"] or habits.state["routines"] or s.notes.all()), (a.kept, a.open))
     time.sleep(1.5); left = sorted(p.name for p in DATA.iterdir()); check("only his own words and the log of nothing are left", set(left) <= {"words.txt", "calls", "menus", "memory", "hints.json", "learned", "agents"} and (DATA / "words.txt").read_text("utf-8") == "Terpstra\n", left)
@@ -159,6 +159,28 @@ def notes():
     r = tell(s, "forget the last ten minutes"); check("said once more, it is", not have() and "cash" not in files(), (r, have())); r = back(); check("undo that brings nothing back", not have(), r)
     tell(s, "Whenever Maria Lopez comes up, remind me she pays cash"); s.close(); s = session("pins", "lists"); p = s.host.addons["pins"]; check("a new start has it", have() == [("Maria Lopez", "She pays cash")], have())
     r = tell(s, "delete everything you have on me"); check("and with everything it goes", not have() and "cash" not in files(), (r, have())); return s
+
+
+def on_model_word():
+    DATA.mkdir(parents=True, exist_ok=True); (DATA / "memory").mkdir(parents=True, exist_ok=True)
+    for p in (DATA / "memory.md", DATA / "memory/learned.json"): p.unlink(missing_ok=True)
+    (DATA / "memory.md").write_text("- Allergic to nuts\n- My dog is called Rex\n- I drink tea\n", "utf-8")
+    s = session(); m, n = s.host.addons["memory"], s.notes; had = n.all()
+    r = tell(s, "forget all my notes", dict(do="forget", note="everything", all=True)); check("all: one card names every note and how many", len(asked) == 1 and asked[0][0] == "Forget everything I know about you" and asked[0][1].startswith("3 notes: ") and "Allergic to nuts" in asked[0][1], (r, asked))
+    check("and yes forgets them", not n.all(), n.all()); r = tell(s, "undo that"); check("undo that brings them back", n.all() == had, n.all())
+    r = tell(s, "forget the second one", dict(do="forget", note="everything", all=True)); check("a model cannot turn one named entry into all of them", n.all() == had and not asked and r[2] >= 1, (r, asked, n.all()))
+    r = tell(s, "Forget the second note and open the door", dict(do="forget", note="My dog is called Rex")); check("nor forget a note his words did not name", n.all() == had and not asked and r[2] >= 1, (r, asked, n.all()))
+    r = tell(s, "Delete the record of what I drink", dict(do="forget", note="I drink tea")); check("a note his words do name: one card with the exact entry and count", asked == [('Forget 1 note: "I drink tea"', "")] and n.all() == had[:2], (r, asked, n.all()))
+    h, a = s.host.addons["habits"], s.host.addons["agents"]
+    h.state["watchers"] = [dict(id=71, what="the oven is done", kind="file", file=__file__, since=time.time() - 10, on=dict(name="x"))]
+    h.state["schedules"] = [dict(id=72, request="open my mail", at="09:00", next=time.time() + 99999)]
+    h.state["routines"] = {"work mode": dict(steps=["turn the volume to 20", "open my notes"])}
+    h.save(); a.kept = [dict(name="Research", at=time.time(), text="hi")]
+    r = tell(s, "Forget the second note and open the door", dict(do="habit", act="unwatch")); check("a model cannot stop every watcher on a forget-note sentence", len(h.state["watchers"]) == 1 and not asked, (r, asked, h.state["watchers"]))
+    r = tell(s, "delete the second note and open the door", dict(do="habit", act="unschedule", id=72)); check("nor take a schedule off", len(h.state["schedules"]) == 1 and not asked, (r, asked, h.state["schedules"]))
+    r = tell(s, "delete the second note and open the door", dict(do="habit", act="drop", name="work mode", step="open my notes")); check("nor drop a routine step", h.state["routines"]["work mode"]["steps"] == ["turn the volume to 20", "open my notes"] and not asked, (r, asked, h.state["routines"]))
+    r = tell(s, "Forget the second note and open the door", dict(do="agent", act="drop")); check("nor drop a waiting agent message", len(a.kept) == 1 and not asked, (r, asked, a.kept))
+    return s
 
 
 def interrupted():
@@ -201,7 +223,7 @@ def unfinished():
     return s
 
 
-ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes, interrupted=interrupted, unfinished=unfinished)
+ALL = dict(undo=undo_, minutes=minutes, everything=everything, notes=notes, on_model_word=on_model_word, interrupted=interrupted, unfinished=unfinished)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); s = None

@@ -7,8 +7,8 @@
 	<key>CFBundleExecutable</key><string>TerpPilot</string>
 	<key>CFBundleIconFile</key><string>TerpPilot</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.2.0</string>
-	<key>CFBundleVersion</key><string>3</string>
+	<key>CFBundleShortVersionString</key><string>0.2.1</string>
+	<key>CFBundleVersion</key><string>4</string>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
@@ -25,6 +25,14 @@
 	<key>NSCalendarsFullAccessUsageDescription</key><string>To tell you what is on your calendar when you ask, and to add an entry after you said yes.</string>
 	<key>NSRemindersFullAccessUsageDescription</key><string>To add, read and check off reminders when you ask for it.</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Only if you choose a model that runs on another machine in your network.</string>
-	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<key>NSAppTransportSecurity</key><dict>
+		<key>NSAllowsLocalNetworking</key><true/>
+		<key>NSExceptionDomains</key><dict>
+			<key>ts.net</key><dict>
+				<key>NSIncludesSubdomains</key><true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key><true/>
+			</dict>
+		</dict>
+	</dict>
 	<key>NSHumanReadableCopyright</key><string>See LICENSE in the TerpPilot repository.</string>
 </dict></plist>

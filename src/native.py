@@ -29,6 +29,7 @@ u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 u.SetProcessDpiAwarenessContext(c.c_void_p(-4))
 k.CreateMutexW.restype, k.CreateMutexW.argtypes = w.HANDLE, [c.c_void_p, w.BOOL, w.LPCWSTR]
 CB_GETCOUNT, CB_GETLBTEXT, CB_GETLBTEXTLEN = 0x146, 0x148, 0x149
+STRIP = 32                      # a narrower strip of a window than this can be its frame, which nobody sees
 
 
 LOOKS, PRESSES, TOLD = threading.Lock(), {}, {}
@@ -96,6 +97,29 @@ def covered(hwnd):
         return True
     u.EnumWindows(PROC(visit), 0)
     return bool(over) or not seen[0]
+
+
+def buried(hwnd):
+    """Do the windows in front of this one leave nothing of it to be seen? A browser goes on drawing its page while any part of its window shows, and stops when all of it is covered."""
+    r, left, seen = w.RECT(), [], False
+    if not u.GetWindowRect(hwnd, c.byref(r)) or u.IsIconic(w.HWND(hwnd)) or not u.IsWindowVisible(w.HWND(hwnd)):
+        return True
+    left.append((r.left, r.top, r.right, r.bottom))
+
+    def visit(h, _):                            # from the front to the back
+        nonlocal seen
+        if h == hwnd:
+            seen = True
+            return False
+        q, hidden = w.RECT(), w.DWORD()
+        if u.IsWindowVisible(w.HWND(h)) and not u.IsIconic(w.HWND(h)) and not u.GetWindowLongW(w.HWND(h), -20) & 0x20 and u.GetWindowRect(h, c.byref(q)):         # not what the mouse goes through
+            c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(h), 14, c.byref(hidden), 4)
+            if not hidden.value:
+                left[:] = [x for a, b, d, e in left for x in ((a, b, d, min(e, q.top)), (a, max(b, q.bottom), d, e), (a, max(b, q.top), min(d, q.left), min(e, q.bottom)), (max(a, q.right), max(b, q.top), d, min(e, q.bottom)))
+                           if x[2] - x[0] > STRIP and x[3] - x[1] > STRIP]
+        return bool(left)
+    u.EnumWindows(PROC(visit), 0)
+    return not seen or not any(u.MonitorFromPoint(w.POINT((a + d) // 2, (b + e) // 2), 0) for a, b, d, e in left)
 
 
 def uncover(hwnd):
@@ -459,17 +483,42 @@ def under_mouse(window_id):
     return (p.x, p.y) if top == window_id else None
 
 
+class _SessionInfo(c.Structure):
+    """WTSINFOEXW level 1 on x64 (WtsApi32.h). The payload is 8-byte aligned."""
+    _fields_ = [("level", w.DWORD), ("padding", w.DWORD), ("session", w.DWORD),
+                ("state", c.c_int32), ("flags", c.c_int32),
+                ("unused_names", c.c_uint16 * (33 + 21 + 18)), ("times", c.c_int64 * 5),
+                ("counts", w.DWORD * 6)]
+
+
 def locked():
-    """Is the lock screen up, or is somebody else using this PC while he stays signed in? What is on the desktop goes on behind it, but he does not see it."""
-    t, p, n = c.WinDLL("wtsapi32"), c.c_void_p(), w.DWORD()
-    t.WTSQuerySessionInformationW.argtypes, t.WTSFreeMemory.argtypes = [w.HANDLE, w.DWORD, c.c_int, c.c_void_p, c.c_void_p], [c.c_void_p]
-    if not t.WTSQuerySessionInformationW(None, 0xFFFFFFFF, 25, c.byref(p), c.byref(n)):
-        return None                             # Windows does not say. Most take that for no, and phonedesk.py for yes
+    """False only for our active, explicitly unlocked session. None means Windows could not confirm."""
+    if c.sizeof(c.c_void_p) != 8 or sys.getwindowsversion().major < 10:
+        return None
+    session, p, size = w.DWORD(), c.c_void_p(), w.DWORD()
     try:
-        got = c.cast(p, c.POINTER(c.c_int32))
-        return n.value >= 20 and (got[4] == 0 or got[3] == 4)           # level, (nothing), session, state: 4 without a screen and a keyboard, flags: 0 locked, 1 not
+        k.ProcessIdToSessionId.argtypes = [w.DWORD, c.POINTER(w.DWORD)]
+        if not k.ProcessIdToSessionId(os.getpid(), c.byref(session)) or session.value in (0, 0xFFFFFFFF):
+            return None
+        t = c.WinDLL("wtsapi32")
+        query, release = t.WTSQuerySessionInformationW, t.WTSFreeMemory
+        query.argtypes = [w.HANDLE, w.DWORD, c.c_int, c.POINTER(c.c_void_p), c.POINTER(w.DWORD)]
+        release.argtypes, release.restype = [c.c_void_p], None
+        if not query(None, session.value, 25, c.byref(p), c.byref(size)) or not p.value:
+            return None
+    except OSError:
+        return None
+    try:
+        if size.value < c.sizeof(_SessionInfo):
+            return None
+        info = c.cast(p, c.POINTER(_SessionInfo)).contents
+        if info.level != 1 or info.session != session.value or not 0 <= info.state <= 9:
+            return None
+        if info.state != 0:                     # not WTSActive, even if the lock flag is unknown
+            return True
+        return {0: True, 1: False}.get(info.flags)
     finally:
-        t.WTSFreeMemory(p)
+        release(p)
 
 
 def dark():

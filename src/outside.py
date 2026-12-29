@@ -184,6 +184,16 @@ class Jobs(queue.Queue):
     """The requests for the work thread. His own ones end whatever another program is doing."""
     first = staticmethod(lambda: None)
 
+    taking = None
+
+    def _get(self):
+        # The work thread may wait for the hand lock after dequeue. Reserve
+        # the owner's request before releasing the queue mutex so Stop sees it.
+        item = super()._get()
+        source = item[3]
+        self.taking = item[0] if source == "local-final" or getattr(source, "here", False) else None
+        return item
+
     def put(self, item, *more):
         if not isinstance(item[3], Job):
             self.first()
@@ -327,8 +337,8 @@ class Outside:
             wrong = self.wrong(verb, d)
             if wrong:
                 return dict(status="fail", say=wrong)
-            if native.locked():
-                return dict(status="fail", say="The PC is locked. Nothing was done.")
+            if native.locked() is not False:
+                return dict(status="fail", say="The PC is locked or unavailable. Nothing was done.")
             job = Job(caller, verb, d)
             with self.lock:
                 if job.call and self.cancelled.get((me, job.call), 0) > time.monotonic():
@@ -450,7 +460,7 @@ class Outside:
 
     def free(self, only_looks):
         s = self.s
-        if s.terppilot is None or s.active or s.pending or s.trying or not s.jobs.empty():
+        if s.terppilot is None or s.active or s.pending or s.trying or not s.jobs.empty() or not s.terppilot.clear.is_set():       # the last: he may just be saying stop
             return False
         return only_looks or not s.dictation.on and (s.state != "live" or not (s.ears.talking or s.speaking or s.playing) and time.perf_counter() - s.wrote > 1.5)
 
@@ -459,8 +469,8 @@ class Outside:
         def blocked():
             if job.halted:
                 return dict(status="stopped", say="Stopped before it began.")
-            if native.locked():
-                return dict(status="fail", say="The PC is locked. Nothing was done.")
+            if native.locked() is not False:
+                return dict(status="fail", say="The PC is locked or unavailable. Nothing was done.")
 
         if job.done.is_set():
             return
@@ -474,7 +484,7 @@ class Outside:
             if kind == "step":
                 job.step(**f)
         g = TerpPilot(s.hands, None, lambda what, chosen: self.approve(job, what, chosen), seen)
-        g.host, g.roll, g.clear, g.services, g.guest, g.past = s.host, own.roll, own.clear, own.services, self, own.past      # one list, so "undo that" is about whatever changed last
+        g.host, g.roll, g.services, g.guest, g.past = s.host, own.roll, own.services, self, own.past      # one list, so "undo that" is about whatever changed last
         g.gone = lambda epoch=s.job[0]: job.halted or epoch != s.epoch         # as it was when the job was handed in
         try:
             s.terppilot = g                        # so the question belongs to this request, and not to one of his that he stopped before
@@ -507,7 +517,10 @@ class Outside:
             s.log("note", text=f"outside: {e!r}"[:300])
             r = dict(status="error", say=brains.plainly(e) if isinstance(e, (brains.Down, brains.Refused)) else "Something broke inside TerpPilot.")
         s.terppilot, s.desktop.more, s.active = own, more, None
+        for owner in list(g._holds):            # nobody lets go of these any more: what he goes on saying is heard by his own planner
+            g.release(owner)
         g.halted, g.guest, g.approve, g.emit, g.goal = False, None, own.approve, own.emit, ""       # the way back runs with these hands too, and then it is him who asked
+        g.gone = lambda: own.halted or own.gone()          # so a stop of his since then is over, and his next one ends that too
         took = round(1000 * (time.perf_counter() - start))
         if r["status"] == "declined":
             job.refused = True
@@ -571,8 +584,8 @@ class Outside:
             yes = self.approve(job, LET + ("" if c.lasting else ", until it closes"), "")
             if job.halted:
                 return dict(status="stopped", say="The user needed the PC, or stopped this. Nothing was changed.")
-            if yes and native.locked():
-                return dict(status="fail", say="The PC is locked. Nothing was done.")
+            if yes and native.locked() is not False:
+                return dict(status="fail", say="The PC is locked or unavailable. Nothing was done.")
             if yes and key(self.s.data):        # he can have switched all of it off meanwhile
                 if not (c.lasting and trust(self.s.data, c)):       # what stands in the list holds as long as it stands there, and no longer
                     self.here.add(c.key)
@@ -809,7 +822,7 @@ class Outside:
             if job.halted:
                 return dict(status="stopped", say="Stopped before it began.")
             g.brain, self.goals = self.brain, self.goals + 1
-            r = g.run(job.text, w, 8, self.s.desktop)
+            r = g.run(job.text, w, pilot.LOCAL_TURNS, self.s.desktop)
             if not r.get("broke"):
                 break
             self.goals = 99                     # a broken session never gets a second question

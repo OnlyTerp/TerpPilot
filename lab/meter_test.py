@@ -3,7 +3,7 @@
     python lab/meter_test.py [part ...]         parts: claude codex api plans file call agents words
     TERPPILOT_LAB=meter python lab/aside.py lab/meter_test.py window       the whole app and its real Usage page, on the hidden desktop
 """
-import json, os, subprocess, sys, tempfile, threading, time
+import datetime as dt, json, os, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -135,12 +135,21 @@ def file():
     check("50 questions: the sum of today is the sum of what was sent", was["by"]["X"] == [50, sum(100 + i for i in range(50)), sum(range(50)), 150], was)
     text = (OUT / "file/usage.json").read_text(); check("the file has numbers only", list(json.loads(text).values()) == [was], text)
     b = meter.Book(); b.open(OUT / "file"); check("after a restart today goes on from there", b.today().by == was["by"], b.today().told()); add(b); check("and counts on", b.today().by["X"][0] == 51 and b.now.by["X"][0] == 1)
-    old = {meter.day(time.time() - 86400 * d): dict(call=60, by=dict(X=[1, 1, 0, 1])) for d in range(12)}; (OUT / "file/usage.json").write_text(json.dumps(old)); b.open(OUT / "file"); check("seven days are counted, older ones go", b.week().call == 420, b.week().told())
+    old = {meter.day(time.time() - 86400 * d): dict(call=60, by=dict(X=[1, 1, 0, 1])) for d in range(12)}; old["2099-01-01"] = dict(call=999, by=dict(X=[9, 9, 0, 0])); (OUT / "file/usage.json").write_text(json.dumps(old)); b.open(OUT / "file"); check("seven days are counted, older ones go, and a date ahead is not counted yet", b.week().call == 420 and "2099-01-01" not in b.days, (b.week().told(), list(b.days)))
     b.days = {meter.day(time.time() - 86400 * 7 * d): meter.Count(dict(call=60, by=dict(X=[1, 1, 0, 1]))) for d in range(6)}; week = b.look()["week"]; b.dirty = True; b.save()
     check("used once a week and never closed: this week is this week, not the last seven days it was used", week["call"] == 60 and len(json.loads((OUT / "file/usage.json").read_text())) == 1, week)
     for bad in ("", "[1]", '{"2099-01-01": 3}', '{"2099-01-01": {"call": 1, "by": {"X": [1]}}}'):
         (OUT / "file/usage.json").write_text(bad); b = meter.Book(); b.open(OUT / "file"); add(b); check(f"a damaged file is no trouble: {bad[:28]!r}", b.today().by["X"][0] == 1 and b.aloud())
     b.live(); b.forget(); u = b.look(); check("delete everything: nothing is left, and nothing breaks", not u["week"]["by"] and u["week"]["call"] < 1 and u["live"], u)
+    T = dt.datetime(2026, 3, 10, 0, 30, tzinfo=dt.timezone(dt.timedelta(hours=-4))).timestamp()      # 00:30 in New York, after the clocks went forward
+    stamp = lambda *x: time.struct_time((*x, 0, 0, 0, -1))
+    fake = Fake(time=lambda: T, strftime=time.strftime, localtime=lambda at=None: stamp(2026, 3, 10, 0, 30) if at in (None, T) else stamp(2026, 3, 2, 23, 30) if at == T - 7 * 86400 else time.localtime(at))
+    dst = OUT / "dst"; dst.mkdir(exist_ok=True); (dst / "usage.json").write_text(json.dumps({"2026-03-03": dict(call=60, by=dict(X=[1, 1, 0, 1])), "2026-03-10": dict(call=60, by=dict(X=[1, 1, 0, 1]))}))
+    was, meter.time = meter.time, fake
+    try:
+        b = meter.Book(); b.open(dst); check("seven days are calendar days, also across the change of the clocks", b.week().call == 60, b.week().told())
+    finally:
+        meter.time = was
     import pc
     b = book("erased"); add(b); b.save(); add(b)
     writing, erased, keep = threading.Event(), threading.Event(), pc.keep
@@ -241,6 +250,8 @@ def agents():
 
 
 def words():
+    for minutes, want in ((30, "these 30 minutes"), (60, "this hour"), (120, "these 2 hours"), (300, "these 5 hours"), (1440, "today"), (10080, "this week"), (2880, "these 2 days")):
+        check(f"a plan limit of {minutes} minutes is called {want}", meter.window(minutes) == want, meter.window(minutes))
     q = lambda text: meter.Meter(Fake()).quick(reflex.plain(text), None)
     for text, act in (("How much have I used today?", "used"), ("how long is this call", "used"), ("how much of my plan is left", "used"), ("How much of my Claude plan is left?", "used"), ("What exactly did you send to the cloud?", None), ("Show me exactly what you sent to Anthropic in this call", "last"), ("open the usage page", "usage"), ("Open your settings.", "settings"), ("show me TerpPilot's settings", "settings"),
                       ("ask me again after thirty minutes of a call", ("longest", 30)), ("limit calls to an hour", ("longest", 60)), ("remove the limit on calls", ("longest", 0)), ("don't limit my calls", ("longest", 0)), ("stop listening after two minutes of quiet", ("silence", 2)), ("limit my agents to 20 minutes", ("agent_minutes", 20)), ("limit agents to 100 steps", ("agent_steps", 100))):

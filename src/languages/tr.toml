@@ -155,6 +155,8 @@ words = ["sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sek
 more = { "dörd" = 4, "yirmi bir" = 21, "yirmi iki" = 22, "yirmi üç" = 23, "yirmi dört" = 24, "yirmi beş" = 25, "yirmi altı" = 26, "yirmi yedi" = 27, "yirmi sekiz" = 28, "yirmi dokuz" = 29, "yirmi dörd" = 24, "otuz" = 30, "otuz bir" = 31, "otuz iki" = 32, "otuz üç" = 33, "otuz dört" = 34, "otuz beş" = 35, "otuz altı" = 36, "otuz yedi" = 37, "otuz sekiz" = 38, "otuz dokuz" = 39, "otuz dörd" = 34, "kırk" = 40, "kırk bir" = 41, "kırk iki" = 42, "kırk üç" = 43, "kırk dört" = 44, "kırk beş" = 45, "kırk altı" = 46, "kırk yedi" = 47, "kırk sekiz" = 48, "kırk dokuz" = 49, "kırk dörd" = 44, "elli" = 50, "elli bir" = 51, "elli iki" = 52, "elli üç" = 53, "elli dört" = 54, "elli beş" = 55, "elli altı" = 56, "elli yedi" = 57, "elli sekiz" = 58, "elli dokuz" = 59, "elli dörd" = 54, "altmış" = 60, "altmış bir" = 61, "altmış iki" = 62, "altmış üç" = 63, "altmış dört" = 64, "altmış beş" = 65, "altmış altı" = 66, "altmış yedi" = 67, "altmış sekiz" = 68, "altmış dokuz" = 69, "altmış dörd" = 64, "yetmiş" = 70, "yetmiş bir" = 71, "yetmiş iki" = 72, "yetmiş üç" = 73, "yetmiş dört" = 74, "yetmiş beş" = 75, "yetmiş altı" = 76, "yetmiş yedi" = 77, "yetmiş sekiz" = 78, "yetmiş dokuz" = 79, "yetmiş dörd" = 74, "seksen" = 80, "seksen bir" = 81, "seksen iki" = 82, "seksen üç" = 83, "seksen dört" = 84, "seksen beş" = 85, "seksen altı" = 86, "seksen yedi" = 87, "seksen sekiz" = 88, "seksen dokuz" = 89, "seksen dörd" = 84, "doksan" = 90, "doksan bir" = 91, "doksan iki" = 92, "doksan üç" = 93, "doksan dört" = 94, "doksan beş" = 95, "doksan altı" = 96, "doksan yedi" = 97, "doksan sekiz" = 98, "doksan dokuz" = 99, "doksan dörd" = 94, "yüz" = 100 }
 
 [tr.do]
+"change {x} to {words} in this text" = ["bu metinde {x} (yerine|ile) {words} (değiştir|yaz|koy)"]
+"replace {x} with {words}" = ["{x} (yerine|ile) {words} (değiştir|yaz|koy)"]
 "press enter" = ["enter tuşuna bas", "entera bas"]
 "press tab" = ["(tab|sekme) tuşuna bas"]
 "press escape" = ["(escape|esc|kaçış) tuşuna bas"]
@@ -330,6 +332,27 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "leave the call" = ["(aramadan|görüşmeden|toplantıdan) (çık|ayrıl)", "aramayı sonlandır"]
 
 [tr.says]
+"Should I save it under another name?" = "Başka bir adla kaydedeyim mi?"
+"Which name should I use?" = "Hangi adı kullanayım?"
+"Where should I save it instead?" = "Bunun yerine nereye kaydedeyim?"
+"The file was busy at first, so I pressed Save twice." = "Dosya başta meşguldü, bu yüzden Kaydet'e iki kez bastım."
+"Should I press {} once more? It could submit the same thing twice." = "{} düğmesine bir kez daha basayım mı? Aynı şeyi iki kez gönderebilir."
+"Your text is still in the window." = "Metnin hâlâ pencerede."
+"Your text is still in the form." = "Metnin hâlâ formda."
+"I cannot confirm your text is still in the form." = "Metninin hâlâ formda olduğunu doğrulayamıyorum."
+"I cannot confirm it was saved." = "Kaydedildiğini doğrulayamıyorum."
+"I {}, and nothing shows whether it worked." = "Şunu yaptım: {}, ama işe yarayıp yaramadığını gösteren bir şey yok."
+"I {}, and the window says: {}" = "Şunu yaptım: {}, pencere de şöyle diyor: {}"
+"I tried it twice." = "İki kez denedim."
+"The window changed, so I did not press {} again." = "Pencere değişti, bu yüzden {} düğmesine tekrar basmadım."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "{} saniye bekledim, uygulama hâlâ meşgul. Beklemeye devam edeyim mi?"
+"I couldn't watch for your typing, so I left the window alone" = "Yazdıklarını izleyemedim, bu yüzden pencereye dokunmadım"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Bunu senin mi yoksa bu PC'nin mi söylediğini anlayamadım, bu yüzden hiçbir şey gönderilmedi. Sen yazabilirsin"
+"Please confirm with a click or key, not your voice." = "Sesle değil, tıklama veya tuşla onayla."
+"Start phrase unchanged. Ask in a local call on this PC." = "Başlangıç ifadesi değişmedi. Bu PC'de yerel bir aramada söyle."
+"Say {} and what you want" = "{} de ve ne istediğini söyle"
+"When you hang up, say {} and what you want" = "Telefonu kapattığında {} de ve ne istediğini söyle"
+"I heard two versions. Please say the app and request again." = "İki sürüm duydum. Uygulamayı ve isteği tekrar söyle."
 "I asked Hermes to stop. Work already done may remain." = "Hermes'ten durmasını istedim. Şimdiye kadar yapılanlar kalabilir."
 "Hermes is still working." = "Hermes hâlâ çalışıyor."
 "Hermes had already finished." = "Hermes işini zaten bitirmişti."
@@ -692,6 +715,9 @@ blank = "boşluk"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Planının canlı sesi şimdilik bitti, bu yüzden bu görüşme bilgisayarın kendi sesini kullanıyor."
 
 [tr.cards]
+"Do {} once more" = "{} işlemini yine yapmak"
+"Do {} once more, although it was done before the job stopped" = "{} işlemini yine yapmak, iş durmadan önce yapılmış olsa bile"
+"Do {} once more, although it was done before the job stopped ({})" = "{} işlemini yine yapmak, iş durmadan önce yapılmış olsa bile ({})"
 "Send to Hermes in T3 Code" = "T3 Code'da Hermes'e göndermek"
 "Send to Hermes Agent" = "Hermes Agent'a göndermek"
 "Send to T3 Code" = "T3 Code'a göndermek"
@@ -1190,6 +1216,13 @@ over = ["(testi|sınavı) bitir", "başka soru yok", "yeter bu kadar soru"]
 
 # what the bar says in the first minutes
 [tr.bar]
+"Handed off" = "Devredildi"
+"Sent" = "Gönderildi"
+"Checking" = "Kontrol ediliyor"
+"Could not verify" = "Doğrulanamadı"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Sonucu doğrulayamadım"
 "Switch it on there, then press Talk" = "Orada aç, sonra Konuş'a bas"
 "That did not start. Try once more" = "Bu başlamadı. Bir kez daha dene"
 "Your plan's voice is used up. Choose another one" = "Planının sesi bitti. Başka birini seç"

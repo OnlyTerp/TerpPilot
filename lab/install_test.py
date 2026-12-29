@@ -1,7 +1,7 @@
 """The first ten minutes, on PCs that are not this one: no Python, no winget, no internet, a full folder name, somebody who stops halfway. All with stand-ins:
-nothing is downloaded or installed, no window opens, and nothing outside the temp folder is written.
+nothing is downloaded or installed and no window opens. Files stay in a temporary folder; a test-only notification registry entry is removed afterwards.
 
-    python lab/install_test.py            everything, about three minutes
+    python lab/install_test.py            everything; requires Windows, Python 3.11+ and Git, no package downloads
     python lab/install_test.py getting    only the parts with that word in their name
 """
 import builtins
@@ -28,7 +28,7 @@ import zipfile
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
-PUBLIC = Path(__file__).resolve().parents[1]                    # the public tree, or release/public in the project itself
+PUBLIC = Path(os.environ.get("INSTALL_SOURCE") or Path(__file__).resolve().parents[1]).resolve()  # alternate product tree for isolated negative controls
 FLAT = PUBLIC.parents[1] if PUBLIC.name == "public" else None
 HOME = Path(os.path.realpath(tempfile.mkdtemp(prefix="install-", dir=os.environ.get("INSTALL_TEST"))))         # by its long name: on GitHub's machines the temp folder is given as RUNNER~1, and the setup says it in full
 NOTES = "OnlyTerp.TerpPilot.Lab." + HOME.name         # the name in Windows' notifications, never the real one
@@ -58,7 +58,7 @@ def tree(name, venv=None, needs="# nothing to install in a test\n"):
     for f in ("parts.py", "accounts.py", "swap.py") if FLAT else ():
         (to / "src" / f).write_text((FLAT / f).read_text("utf-8").replace('or HERE / "data" / "setup.toml"', 'or HERE.parent / "data" / "setup.toml"'), "utf-8")
     script = (to / "src/install.ps1").read_text("utf-8")            # it would find the programs of this PC again
-    script = re.sub(r"(?s)function Ask-Card\(.*?\n\}", "function Ask-Card { nvidia-smi }", script, count=1)          # started as a program it would be the real one
+    script = re.sub(r"(?s)function Ask-Card\(.*?\n\}", "function Ask-Card { ,@($env:STAND_CARD -split ';') }", script, count=1)          # keep Find-Card real; only the driver process is replaced
     (to / "src/install.ps1").write_text(re.sub(r"(?s)function Update-Path \{.*?\n\}", "function Update-Path {}", script, count=1), "utf-8")
     for f in "install.ps1", "remove.ps1":           # and not the Start menu and desktop of whoever runs this
         script = (to / "src" / f).read_text("utf-8")
@@ -68,8 +68,26 @@ def tree(name, venv=None, needs="# nothing to install in a test\n"):
         (to / "src" / f).write_text(script, "utf-8")
     (to / "src/shell").mkdir(exist_ok=True)
     (to / "src/shell/package.json").write_text('{"devDependencies": {"electron": "44.13.3"}}', "utf-8")
+    # Most scenarios are not download tests. A tiny already-present window
+    # avoids repeated failed TCP connections; the_window removes it to test delivery.
+    window = to / "src/shell/node_modules/electron/dist"
+    window.mkdir(parents=True, exist_ok=True)
+    (window / "electron.exe").write_bytes(b"not executed")
+    (window / "version").write_text("44.13.3", "utf-8")
     (to / "src/app.py").write_text('import sys, pathlib; pathlib.Path(__file__).with_name("started").write_text(sys.argv[0], "utf-8")\n', "utf-8")
     (to / "src/doctor.py").write_text('import os, sys; print("    PASS  stand-in"); sys.exit(int(os.environ.get("DOCTOR", 0)))\n', "utf-8")
+    # Installer orchestration uses real configure/parts, but must never discover this
+    # user's agents, keys, GPUs or servers, or download a speech model.
+    (to / "src/accounts.py").write_text('import sys\nprogram = lambda who: None\nstate = lambda *a, **k: "missing"\nbilled = lambda *a: False\nif __name__ == "__main__": print("missing")\n', "utf-8")
+    (to / "src/faster_whisper.py").write_text('def download_model(name): pass\n', "utf-8")
+    configure = (to / "src/configure.py").read_text("utf-8")
+    configure = configure.replace('if __name__ == "__main__":', '''if __name__ == "__main__":
+    cards = lambda: [int(os.environ.get("STAND_CARD") or 0) // 1024]
+    others = lambda: []
+    found_on = lambda *a: None
+    parts.key = lambda *a: ""
+    parts.has = lambda *a: False''')
+    (to / "src/configure.py").write_text(configure, "utf-8")
     (to / "requirements.txt").write_text(needs, "utf-8")
     if venv:
         shutil.copytree(venv / ".venv", to / ".venv")
@@ -78,6 +96,9 @@ def tree(name, venv=None, needs="# nothing to install in a test\n"):
 
 # Everything that could reach the internet or change this PC, as a function that only writes down that it was called. Functions win over programs.
 STAND = r"""
+# Get-FileHash is itself an exported PowerShell function. Autoloading Utility
+# after a stand-in was defined would silently replace it with the real function.
+Import-Module Microsoft.PowerShell.Utility
 function global:Log($t) { [IO.File]::AppendAllText($env:STAND_LOG, "$t`n") }
 function global:winget { Log "winget $args"; $global:LASTEXITCODE = 1 }
 function global:npm { Log "npm $args"; $global:LASTEXITCODE = 1 }
@@ -85,6 +106,11 @@ function global:npm.cmd { Log "npm $args"; $global:LASTEXITCODE = 1 }
 function global:cmd { Log "cmd $args"; $global:LASTEXITCODE = 1 }
 function global:powershell { Log "powershell $args$(if ($env:CUA_DRIVER_RS_VERSION) { " [driver $env:CUA_DRIVER_RS_VERSION]" })"; $global:LASTEXITCODE = 1 }
 function global:nvidia-smi { $env:STAND_CARD }
+function global:py { & $env:STAND_PYTHON @($args | Select-Object -Skip 1) }
+function global:Test-Path {
+    if ("$args" -like '*msvcp140_1.dll*') { return $true }
+    Microsoft.PowerShell.Management\Test-Path @args
+}
 function global:Start-Process { Log "start $args" }
 function global:Invoke-RestMethod { throw 'nothing answers here' }
 function global:Invoke-WebRequest { param([switch]$UseBasicParsing, $Uri, $OutFile, $ErrorAction)
@@ -96,6 +122,7 @@ function global:Invoke-WebRequest { param([switch]$UseBasicParsing, $Uri, $OutFi
         return Microsoft.PowerShell.Utility\Invoke-WebRequest -UseBasicParsing $there -OutFile $OutFile -ErrorAction Stop }
     if ("$Uri" -like '*.zip') { Copy-Item -LiteralPath $env:STAND_ZIP $OutFile } else { [IO.File]::WriteAllText($OutFile, "# $Uri`nparam([switch]`$NoAutoStart, [switch]`$NoConnect)") } }
 function global:New-Object { param($TypeName, $ArgumentList, $ComObject)
+    if ($TypeName -eq 'IO.DriveInfo') { return [pscustomobject]@{ AvailableFreeSpace = 100GB } }
     if (-not $ComObject) { if ($null -ne $ArgumentList) { return Microsoft.PowerShell.Utility\New-Object $TypeName -ArgumentList $ArgumentList } else { return Microsoft.PowerShell.Utility\New-Object $TypeName } }
     [pscustomobject]@{} | Add-Member ScriptMethod CreateShortcut { param($p)
         if (-not "$p".StartsWith("$env:USERPROFILE\", 'OrdinalIgnoreCase')) { throw "an icon outside this test: $p" }
@@ -120,7 +147,7 @@ def run(script, *args, more="", answers="", home="home", **env):
     env = {**dict(SystemRoot=WINDOWS, SystemDrive="C:", ComSpec=SYSTEM + r"\cmd.exe", PATHEXT=".COM;.EXE;.BAT;.CMD", ProgramFiles=str(me / "programs"), ProgramData=str(me / "all"),
                   PATH=f"{SYSTEM};{WINDOWS};{SYSTEM}\\WindowsPowerShell\\v1.0", USERNAME=os.environ["USERNAME"], USERPROFILE=str(me), HOMEDRIVE="Z:", HOMEPATH="\\",
                   LOCALAPPDATA=str(me / "AppData/Local"), APPDATA=str(me / "AppData/Roaming"), TEMP=str(me / "AppData/Local/Temp"), TMP=str(me / "AppData/Local/Temp"),
-                  STAND_LOG=str(log), STAND_CARD="0", STAND_ZIP=str(HOME / "main.zip"),
+                  STAND_LOG=str(log), STAND_CARD="0", STAND_ZIP=str(HOME / "main.zip"), STAND_PYTHON=sys.executable,
                   # and should something real be started after all, it reaches nothing
                   HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost", PIP_RETRIES="1", PIP_DEFAULT_TIMEOUT="3", ELECTRON_MIRROR="http://127.0.0.1:9"), **env}
     file.write_text(f"{STAND}\n{more}\n& {quoted(script)} {' '.join(args)}\nexit $LASTEXITCODE", "utf-8-sig")
@@ -204,7 +231,7 @@ def by_hand():
     check("  punctuation and spaces alone never agree to install the driver", said.count("Run its official installer, https://cua.ai") == 3 and "Left out. Without it" in said and "cua.ai" not in called, said + called)
     said, code, called = setup(root, *LOCAL, answers="stop\n" * 6)
     check("  the third time it is a no", said.count("counts as a no") == 2 and "web" not in called and "winget" not in called, said + called)
-    (root / "data/setup.toml").write_text('[brain]\nuse = "claude"\n[voice]\nuse = "local"\n[ears]\nuse = "off"\n', "utf-8")
+    (root / "data/setup.toml").write_text('[brain]\nuse = "claude"\n[voice]\nuse = "local"\n[ears]\nuse = "auto"\n', "utf-8")
     said, code, called = setup(root, "-Keep", answers="n\nn\nn\n")
     check("  not started: how to do that later, and what to say", code == 0 and "start " not in called and "To start it, press the Windows key" in said and "Ctrl+Alt+L and say: Open YouTube" in said, said + called)
     said, code, called = setup(root, "-Keep", answers="n\nn\ny\n", TERPPILOT_STARTS="1")
@@ -294,10 +321,12 @@ function global:Start-Process { Log "start $args"; %s }"""
     check("  a rule forbids it: says who can help, and not to click Install Now, which ends the same way", code == 1 and "Ask whoever manages this PC" in said and "Install Now" not in said, said)
     said, code, called = setup(root, *LOCAL, "-Yes", more=signed % ("Valid", "Python Software Foundation", "throw (New-Object ComponentModel.Win32Exception 225).Message"), STAND_AWAY="py,python,winget")
     check("  security software stops it: said, and no other way is shown", code == 1 and "security software on this PC stopped" in said and "python-3119" not in said, said)
+    architectures = []
     for number, want in (-1978335174, "Whoever manages this PC"), (-1978335187, "security software on this PC stopped"):
-        said, code, called = setup(root, *LOCAL, "-Yes", more=f"function global:winget {{ $global:LASTEXITCODE = {number} }}", STAND_AWAY="py,python")
+        said, code, called = setup(root, *LOCAL, "-Yes", more=f'function global:winget {{ Log "winget $args"; $global:LASTEXITCODE = {number} }}', STAND_AWAY="py,python")
+        architectures += re.findall(r"Python\.Python\.3\.11 .*--architecture (\S+)", called)
         check(f"  winget was not allowed to ({number}): not tried another way", code == 1 and want in said and "web " not in called, said + called)
-    check("  each time the one for Intel and AMD, which an ARM PC runs as well", len(re.findall("Python\\.Python\\.3\\.11 .*--architecture x64", called)) == 2, called)
+    check("  each time the one for Intel and AMD, which an ARM PC runs as well", architectures == ["x64", "x64"], architectures)
     said, code, called = setup(root, *LOCAL, answers="n\n", STAND_AWAY="py,python")
     check("no Python and a no: asked once, and nothing is fetched", said.count("Python 3.11 is missing") == 1 and "winget" not in called and "web" not in called and code == 1, said + called)
     said, code, called = setup(root, *LOCAL, "-Yes", more="function global:py { $global:LASTEXITCODE = 0; '' }", STAND_AWAY="python,winget")          # what it says for one that does not fit
@@ -452,6 +481,7 @@ def the_room():
         file.write_text(f"""$Root = 'C:\\TerpPilot'; $Venv = {quoted(root)}; $Gpu = '{gpu}'; $good = ${str(good_).lower()}; $drives = @({drives}); $uses = @('ears'); $Keep = $false; $Yes = $false; $env:SystemRoot = 'nowhere'
 {body[:cut]}
 function nvidia-smi {{ '24576' }}
+function Ask-Card {{ ,@('8.9, 24576') }}
 function winget {{ 'the installer starts' | Out-Host }}
 function Update-Path {{}}
 function Ask-Yes($t) {{ Write-Host "asked: $t"; $true }}
@@ -474,7 +504,7 @@ def the_card():
     check("8 GB card with the model on it: the processor hears, without a question", "the model needs all of it" in said and "Hear with" not in said, said)
     said, _, _ = setup(root, "-Keep", "-Yes", STAND_CARD="24576")
     check("an update does not switch the card on by itself", "NVIDIA card (about" not in said, said)
-    said, _, _ = setup(root, "-Brain", "claude", "-Voice", "local", "-Yes", STAND_CARD="")
+    said, _, _ = setup(root, "-Brain", "claude", "-Voice", "local", "-Yes", STAND_CARD="", STAND_AWAY="nvidia-smi")
     check("no NVIDIA card: not a word about one", "NVIDIA" not in said, said)
 
 
@@ -561,7 +591,7 @@ def the_long_wait():
     check("  the first half is broken: the checksum sees it, and all of it comes again", a.ok and a.asked == ["bytes=2000000-", "all"] and "Getting all of it again" in a.said, (a.said, a.asked))
     a = go("no pip", cut=1_000_000, mute=40, enough=1, NO_PIP="1")
     check("the packages fail while the window hangs: said at once, and what came of it stays", a.code == 1 and "internet connection" in a.said and "the end" not in a.said and a.took < 30 and a.half.is_file() and a.half.stat().st_size > 0, (a.took, a.said))
-    a = go("no sum", more="function global:Get-FileHash { }")
+    a = go("no sum", more="function global:Get-FileHash { param($LiteralPath, $Algorithm, $ErrorAction) }")
     check("a file without a sum, because another program holds it: not used", not a.ok and "not what Electron published" in a.said and a.code == 0, a.said)
     (site / "SHASUMS256.txt").write_text(f"{'1' * 64} *{name}\n")
     a = go("another")
@@ -583,13 +613,14 @@ def the_window():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     root, at = tree("window [x]", first), f"http://127.0.0.1:{server.server_port}/"
     dist = root / "src/shell/node_modules/electron/dist"
+    shutil.rmtree(dist)
     (site / "SHASUMS256.txt").write_text(sums.format("1" * 64))
     said, _, _ = setup(root, *LOCAL, "-Yes", ELECTRON_MIRROR=at)
     check("a window that is not what was published: not used", "not what Electron published" in said and not dist.exists(), said)
     (site / "SHASUMS256.txt").write_text(sums.format(right))
     said, _, _ = setup(root, *LOCAL, "-Yes", ELECTRON_MIRROR=at)
     check("the window, without Node", (dist / "electron.exe").is_file() and not (dist.parent / "new").exists(), said)
-    check("  without the languages that none of its windows has", [f.name for f in (dist / "locales").iterdir()] == ["en-US.pak"], said)
+    check("  without the languages that none of its windows has", sorted(f.name for f in (dist / "locales").iterdir()) == ["en-US.pak"], said)
     check("  and what it runs is compiled", any((root / "src/__pycache__").glob("hands.*.pyc")), said)
     said, _, _ = setup(root, "-Keep", "-Yes", ELECTRON_MIRROR=at)
     check("  the second time it is not fetched", "The window" not in said, said)
@@ -735,13 +766,18 @@ def getting():
     """The one line from the README, and update.cmd. GitHub is a small server on this PC, with real releases made by lab/release.py."""
     git = shutil.which("git")
     if not git:
-        return print("LOOK  no git here, so getting and updating were not tried")
+        raise RuntimeError("Git is required for the release and update scenarios")
     sys.path.insert(0, str((FLAT or PUBLIC) / "lab"))
     import release
     os.environ.update(GIT_CONFIG_GLOBAL=str(HOME / "gitconfig"), GIT_CONFIG_NOSYSTEM="1")
     (HOME / "gitconfig").write_text("[user]\nname = t\nemail = t@example.com\n[core]\nautocrlf = false\n[safe]\ndirectory = *\n", "utf-8")
     here, site = HOME / "github/TerpPilot-main", HOME / "hub"
-    shutil.copytree(first, here, ignore=shutil.ignore_patterns(".venv", "data", "node_modules", "__pycache__"))
+    # Exercise real release packing and every updater transaction with a small
+    # release, not hundreds of unrelated application modules on every download.
+    for name in sorted(release.WHOLE - {"LICENSE"}):
+        target = here / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(first / name, target)
     (here / "LICENSE").write_text("x")
 
     def commit(text, version, new=""):
@@ -992,12 +1028,12 @@ def getting():
     said, code, called = get(me, TERPPILOT_HOME=str(other))
     check("somebody else's folder is not touched", code == 1 and [p.name for p in other.iterdir()] == ["thesis.txt"], said)
     # copies from before there were releases were made with git, and follow the releases from now on
-    source = dict(GIT_CONFIG_GLOBAL=str(HOME / "gitconfig"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{here.as_uri()}.insteadOf",
+    source = dict(GIT_CONFIG_GLOBAL=str(HOME / "gitconfig"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{here.as_posix()}.insteadOf",
                   GIT_CONFIG_VALUE_0="https://github.com/OnlyTerp/TerpPilot.git", PATH=f"{Path(git).parent};{SYSTEM};{WINDOWS}")
     said, code, called = get("with git", **source)
     check("with git on the PC: the checked release all the same", text(HOME / "with git/TerpPilot/README.md") == "three" and not (HOME / "with git/TerpPilot/.git").exists(), said)
     me, to = "a clone", HOME / "a clone/TerpPilot"
-    subprocess.run([git, "clone", "-q", "--depth", "1", here.as_uri(), str(to)], check=True, **HIDDEN)
+    subprocess.run([git, "clone", "-q", "--no-local", "--depth", "1", here.as_posix(), str(to)], check=True, **HIDDEN)
     commit("four", "1.4.0", "Four.")
     publish("1.4.0")
     commit("another bad push", "1.4.0")
@@ -1006,7 +1042,7 @@ def getting():
     said, code, called = get(me, to / "get.ps1", **source, TERPPILOT_VERSION="1.2.0")
     check("  asked for an older one: it says how, and that it is not that", "You asked for 1.2.0" in said and text(to / "README.md") == "four", said)
     ahead = HOME / "ahead/TerpPilot"
-    subprocess.run([git, "clone", "-q", "--depth", "1", here.as_uri(), str(ahead)], check=True, **HIDDEN)
+    subprocess.run([git, "clone", "-q", "--no-local", "--depth", "1", here.as_posix(), str(ahead)], check=True, **HIDDEN)
     said, code, called = get("ahead", ahead / "get.ps1", **source)
     check("  a clone that is newer than the release: stays, and setup goes on", text(ahead / "README.md") == "another bad push" and "install.ps1" in called and "commits of its own" not in said, said + called)
     commit("five", "1.5.0", "Five.")
@@ -1101,10 +1137,18 @@ def choosing():
     """configure.py, in this Python, with servers that are not there."""
     from unittest.mock import patch
     os.environ["TERPPILOT_SETUP"] = str(HOME / "chosen.toml")
+    os.environ["TERPPILOT_DATA"] = str(HOME)          # the hands-free choice stays in this fixture too
     sys.path.insert(0, str(first / "src"))
     import configure
     import parts
     asked, said, file, ollama, models = [], [], parts.FILE, ("Ollama", "http://127.0.0.1:11434/v1"), configure.models
+
+    def unavailable(*args, **kwargs):
+        raise ConnectionRefusedError("No server in this fixture")
+
+    # loaded(), room_in(), wants_key() and brand() all use this boundary.
+    # Stubbing only models() used to contact real ports for every selection.
+    configure.get = unavailable
 
     def go(*args, answer=(), found=(), card=0, sizes=None, signed="in", quick=lambda *a: "", have=None):
         """found: what each look for servers sees. signed: both sign-ins, see accounts.state."""
@@ -1136,8 +1180,8 @@ def choosing():
             return e
         finally:
             builtins.input = real
-    s = go(answer=["", ""])
-    check("both signed in, Enter twice: Claude and the live voice", s["brain"]["use"] == "claude" and s["voice"]["use"] == "chatgpt", said)
+    s = go(answer=["", "", ""])
+    check("both signed in, Enter each time: Claude and the live voice, and nothing listens between calls", s["brain"]["use"] == "claude" and s["voice"]["use"] == "chatgpt" and json.loads(configure.settings_file().read_text("utf-8")) == dict(wake=False, startup=False), said)
     had = '[brain]\nuse = "local"\nmodel = "m"\neffort = "none"\n\n[thinker]\nuse = "claude"\n\n[voice]\nuse = "local"\nname = "Zira"\n\n[ears]\nuse = "large"\n\n[addons]\nleave_out = ["media"]\n'
     file.write_text(had, "utf-8")
     go(answer=[""])
@@ -1247,6 +1291,7 @@ def choosing():
 
 def the_health_check():
     """doctor.py, with the parts that look at this PC taken out."""
+    from unittest.mock import patch
     sys.path[:0] = [str(PUBLIC / "src"), str(first / "src")]
     import parts
     parts.FILE, parts.NOW = HOME / "none.toml", None
@@ -1259,7 +1304,11 @@ def the_health_check():
     d.packages()
     check("started with another Python: says which one to use", r".venv\Scripts\python src\doctor.py" in d.rows[-1]["fix"], d.rows[-1])
     d.HERE = HOME
-    d.packages()
+    windows = HOME / "windows"
+    (windows / "System32").mkdir(parents=True)
+    (windows / "System32/msvcp140_1.dll").write_bytes(b"fixture")
+    with patch.dict(os.environ, SystemRoot=str(windows)):
+        d.packages()
     d.importlib.import_module = real
     check("packages that stay missing: the way out is not the same again", "delete the folder .venv" in d.rows[-1]["fix"], d.rows[-1])
     import winreg
@@ -1307,7 +1356,22 @@ def the_health_check():
         d.rights()
         check("started with all rights: said, and it works anyway", not d.rows[-1]["needed"] and want in d.rows[-1]["fix"], d.rows[-1])
     d.registry, d.ctypes.windll.shell32.IsUserAnAdmin = had, admin
-    check("the report names every screen", re.search(r"[0-9]+ x [0-9]+ at [0-9]+ percent", d.screens()), d.screens())
+    def monitors(_, __, visit, data):
+        for width, height in ((1920, 1080), (2560, 1440)):
+            rect = d.ctypes.wintypes.RECT(0, 0, width, height)
+            visit(1, None, d.ctypes.pointer(rect), data)
+        return 1
+
+    def dpi(_, __, x, y):
+        x._obj.value = y._obj.value = 144
+        return 0
+
+    with patch.object(d.ctypes.windll.user32, "EnumDisplayMonitors", monitors), \
+         patch.object(d.ctypes.windll.user32, "SetProcessDpiAwarenessContext"), \
+         patch.object(d.ctypes.windll.user32, "GetSystemMetrics", return_value=0), \
+         patch.object(d.ctypes.windll.shcore, "GetDpiForMonitor", dpi):
+        screens = d.screens()
+    check("the report names every screen", screens == "1920 x 1080 at 150 percent, 2560 x 1440 at 150 percent", screens)
     d.HERE = HOME / "ears"
     d.HERE.mkdir()
     for device, want in ("auto", "-Gpu off"), ("cpu", "Visual C++"):
@@ -1331,7 +1395,11 @@ def the_health_check():
         d.row(x, False, x, "x")
     d.row("Model server at http://127.0.0.1:11434/v1", True, "qwen3-coder-30b-a3b-instruct-q4_K_M, build 26100.1")
     out = io.StringIO()
-    with contextlib.redirect_stdout(out):
+    # Report formatting/redaction must not depend on displays, GPU, OS edition
+    # or native programs in the environment that runs this test.
+    pc = [f"TerpPilot {(first / 'VERSION').read_text().strip()}", "Windows 11 test build",
+          "Processor: fixture, AVX2 yes", "Memory: 16 GB", f"Screens: {screens}", f"Python {sys.version.split()[0]}"]
+    with contextlib.redirect_stdout(out), patch.object(d, "this_pc", return_value=pc):
         d.report(False)
     d.platform.node = node
     os.environ.clear(), os.environ.update(had)
@@ -1352,10 +1420,9 @@ def the_health_check():
     d.HERE = HOME
 
     import configure
-    from unittest.mock import patch
     d.rows.clear()
     addresses = ["http://api.example.com/v1", "http://gateway.lan/v1", "https://api.example.com/v1"]
-    with patch.dict(os.environ, TERP_TEST_KEY="x"), patch.object(configure, "tried", return_value=(None, "open")) as probes:
+    with patch.dict(sys.modules, brain=types.SimpleNamespace()), patch.dict(os.environ, TERP_TEST_KEY="x"), patch.object(configure, "tried", return_value=(None, "open")) as probes:
         for at in addresses:
             d.mind("brain", dict(use="api", maker="openai", model="m", key="TERP_TEST_KEY", address=at), False)
     seen = [(r["ok"], r["needed"]) for r in d.rows]
@@ -1366,15 +1433,20 @@ def the_health_check():
     ended, had = [], {n: sys.modules.get(n) for n in ("brain", "configure")}
     slow = types.SimpleNamespace(ask=lambda text: time.sleep(30), kill=lambda: ended.append("kill"), close=lambda: ended.append("close"))
     quick = types.SimpleNamespace(ask=lambda text: dict(final="MANGO", total=900), kill=lambda: ended.append("kill"), close=lambda: ended.append("close"))
-    sys.modules["configure"] = types.SimpleNamespace(models=lambda address, wait=2: ["tiny"])
+    sys.modules["configure"] = types.SimpleNamespace(**(vars(configure) | dict(
+        models=lambda address, wait=2: ["tiny"], wants_key=lambda *a: False,
+        get=lambda *a, **k: {}, largest=lambda: 0)))
     seen, tiny = [], dict(use="local", address="http://127.0.0.1:9/v1", model="tiny", context=32768)
     for one in slow, quick:
         sys.modules["brain"], t = types.SimpleNamespace(make=lambda *a, one=one, **k: one, Down=RuntimeError, plainly=str), time.time()
         d.mind("brain", tiny, False)
         time.sleep(.2)
         seen.append((d.rows[-1]["ok"], round(time.time() - t) < 5, ended[:]))
+        if one is slow:
+            timeout_row = d.rows[-1].copy()
         ended.clear()
-    check("a model that is there but takes for ever: given up in time, called too slow, and its question ended", seen[0] == (False, True, ["kill"]) and any("too slow for this model" in r["fix"] for r in d.rows), seen)
+    check("a model that is there but takes for ever: given up in time, called too slow, and its question ended",
+          seen[0] == (False, True, ["kill"]) and "no answer within" in timeout_row["seen"] and "install.cmd" in timeout_row["fix"], (seen, timeout_row))
     check("  a quick one passes", seen[1] == (True, True, ["close"]), seen)
     requests = []
     sys.modules["brain"].make = lambda role, system, **k: requests.append(system) or quick
@@ -1397,6 +1469,8 @@ def the_health_check():
         d.rows.clear()
         d.packages, d.hands, d.microphone, d.ears, d.mind = lambda: True, lambda: None, lambda s: None, lambda s: None, lambda *a: None
         d.disk, d.window, d.running, d.sound = lambda: None, lambda: None, lambda: False, lambda s: None
+        d.room = d.rights = lambda: None
+        d.the_way = d.speech_keys = d.voice = lambda *a: None
         d.its_parts = lambda s: None             # they need the packages, which the Python that runs this may not have
         d.signed_in = lambda use: d.row(f"Signed in to {use}", not wrong.get("sign"))
         d.hands = lambda: d.row("Cua Driver", not wrong.get("hands"))
@@ -1445,13 +1519,28 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, the_runtime, no_python, no_way_through, behind_a_company, wrong_places, running, the_room, the_card, the_long_wait, the_window, starting, broke_off, own_powershell, getting, removing, choosing, the_health_check, the_proxy):
-        if part is clean_install or not want or any(w in part.__name__ for w in want):
+    scenarios = (clean_install, by_hand, cut_off, the_ears, the_runtime, no_python, no_way_through, behind_a_company, wrong_places, running, the_room, the_card, the_long_wait, the_window, starting, broke_off, own_powershell, getting, removing, choosing, the_health_check, the_proxy)
+    chosen = [part for part in scenarios if not want or any(w in part.__name__ for w in want)]
+    independent = {no_python, behind_a_company, the_room, the_long_wait, own_powershell}
+    began = time.monotonic()
+    try:
+        if not chosen:
+            raise ValueError("No installer scenarios match: " + " ".join(want))
+        if clean_install not in chosen and any(p not in independent for p in chosen):
+            first = tree("seed")
+            said, code, _ = setup(first, *LOCAL, "-Yes")
+            if code:
+                raise RuntimeError(said)
+        for part in chosen:
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
+            started = time.monotonic()
             try:
                 part()
             except Exception as e:
-                check(part.__name__, False, repr(e))
-    shutil.rmtree(HOME, onerror=lambda do, path, _: (os.chmod(path, 0o666), do(path)))          # git's files are read-only
-    print(f"\n{good} of {good + bad}")
+                check(part.__name__, False, repr(e) + ("\n" + (e.stderr or "") if isinstance(e, subprocess.CalledProcessError) else ""))
+            print(f"  {time.monotonic() - started:.1f} seconds", flush=True)
+    finally:
+        forget_notes()
+        shutil.rmtree(HOME, onerror=lambda do, path, _: (os.chmod(path, 0o666), do(path)))          # git's files are read-only
+    print(f"\n{good} of {good + bad}; {time.monotonic() - began:.1f} seconds")
     sys.exit(bool(bad))

@@ -1,87 +1,222 @@
-"""What annoyed an impatient person (lab/impatient.py) and must not come back. The real session and planner, with a stand-in for the model.
-
-    python lab/patience_test.py                                              what is said and shown, no window
-    TERPPILOT_LAB=patience python lab/aside.py lab/patience_test.py window      the same, then scrolling and switching in a practice window
+"""Busy pages wait locally; clocks and repeated actions do not buy more turns.
+Synthetic time and process identities; no windows, audio, model or network.
 """
-import os, sys, threading, time
-import soak_test as soak
-from soak_test import app, ask, check, how, later, until
-import draw, pilot, native, pc, reflex, when
+from here import ROOT
+import ast
+from pathlib import Path
+import sys
+import unittest
 from types import SimpleNamespace as Fake
-steps = lambda: soak.texts("step"); done = dict(do="done", say="ok")
-asked = lambda: [m["what"] for m in soak.got("claude") if not m["what"].startswith("Warm up")][-1]       # another one may start up behind it, and then the last line is not his
+from unittest.mock import patch
+sys.path.insert(0, ROOT)
+import horizon
+import psutil
 
 
-def said():
-    s = soak.session(); s.desktop.current = lambda: None; pc.media = lambda act: None
-    how(steps=[dict(do="pc", act="next"), dict(do="done", say=None)]); r = ask(s, "the one after this please"); check("a brain that has nothing to say: the bar still gets words", r[:2] == ("done", "Done."), r)
-    r = ask(s, "remind me in 2 min to drink"); check("a reminder is said as a sentence", r[1] == "Okay, in 2 minutes I'll remind you to drink.", r)
-    r = ask(s, "set a timer for 10 minutes for the pasta"); check("a timer as before", r[1] == "Okay, 10 minutes, for the pasta." or r[1] == "Okay, 10 minutes, for pasta.", r)
-    how(steps=[dict(do="timer", minutes=20), done]); ask(s, "tell me when the wash is through, that takes twenty"); check("a timer without a name is shown with its length", steps()[-1] == "Set a timer for 20 minutes", steps()[-1:])
-    b = when.brief; r = b(dict(do="timer", at="06:30", alarm=True)), b(dict(do="timer", at="18:00", **{"for": "to call"})), b(dict(do="timer", every=60)), b(dict(do="timer", seconds=90)); check("and one for a time on the clock with that time", r == ("Set an alarm for 06:30", "Set a reminder for 18:00", "Set a reminder every 60 minutes", "Set a timer for 1 minute 30 seconds"), r)
-    pc.media = lambda act: time.sleep(1); how(steps=[dict(do="pc", act="next"), done]); s.recent = []; r = later(s, "cocoa price 6"); until(lambda: s.terppilot.serving is None and s.active and asked().count("cocoa")); time.sleep(.3); s.stop(); r(20); how()
-    talk = s.recent; ask(s, "ok do it after all"); check("what was stopped is known to the next request", [who for who, _ in talk] == ["user", "assistant"] and "Stopped" in talk[1][1] and "Stopped" in asked(), talk)
+class Clock:
+    def __init__(self): self.now = 0.0
+    def monotonic(self): return self.now
+    def sleep(self, amount): self.now += amount
 
 
-def away():
-    for c in pilot.tongue.ALL:
-        pilot.tongue.use(c)
-        for host in ("localhost", "example.test"):
-            e, tries, shown = app.line.Away(("Zebra", host, 1)), iter((False, True)), []
-            e.back = lambda *a: next(tries)
-            s = Fake(terppilot=Fake(halted=False), log=lambda *a, **k: None, push=lambda **k: shown.append(k["text"]), speak=lambda text: None)
-            check(f"{c}: waiting for {host} and going on in his language", app.Session.wait_for(s, e) and len(shown) == 2 and ("xample.test" in shown[0]) == (host != "localhost") and "model server" not in shown[0] and str(e) not in shown[0] and "I go on" not in shown[0] and "It is back" not in shown[1], shown)
-    pilot.tongue.use("en")
+def page(status="Loading..."):
+    return Fake(at=dict(window_id=7, pid=1), url="https://practice.invalid/job", title="Practice",
+                rows={1: dict(role="StatusBar", label=status, enabled=True)}, labels=[])
 
 
-def lesson():
-    d, stops = draw.Draw.__new__(draw.Draw), []; d.host = Fake(live=False); d.lesson = Fake(stop=lambda: stops.append(1))
-    tell = lambda calls, *do: (stops.clear(), d.noted("x", dict(calls=calls, steps=[dict(do=x) for x in do])), len(stops))[2]
-    check("a drawn lesson goes on after its own request and after louder", (tell(1, "draw"), tell(0, "pc")) == (0, 0)); check("and ends when something else was asked", tell(1, "answer") == 1 and tell(2) == 1)
-    d.host.live = True; check("in a call it is the voice that decides", tell(1, "answer") == 0)
+class Waiting(unittest.TestCase):
+    def test_delayed_pages(self):
+        for status in ("Loading...", "Downloading 1%", "Uploading…", "Rendering 2%", "Queued"):
+            for delay in (30, 90, 280):
+                with self.subTest(status=status, delay=delay):
+                    w, clock, notes = page(status), Clock(), []
+                    progress = horizon.Progress(w)
+                    def read():
+                        if clock.now >= delay:
+                            w.rows[1]["label"] = "Finished"
+                        return w.rows[1]["label"]
+                    with patch.object(horizon, "time", clock):
+                        got = progress.still(w, lambda: clock.now > 305, read, False, notice=notes.append)
+                    self.assertEqual(got, "Finished")
+                    self.assertLess(clock.now, delay + 2.1)
+                    self.assertTrue(any("300" in note and "Stop" in note for note in notes), notes)
+
+    def test_budget_survives_status_changes(self):
+        w, clock, notes = page("Loading..."), Clock(), []
+        progress = horizon.Progress(w)
+        def read():
+            w.rows[1]["label"] = "Uploading..." if clock.now >= 150 else "Loading..."
+            return w.rows[1]["label"]
+        with patch.object(horizon, "time", clock):
+            for _ in range(8):
+                progress.still(w, lambda: clock.now > 301, read, False, notice=notes.append)
+                if getattr(progress, "wait_expired", False):
+                    break
+        self.assertTrue(getattr(progress, "wait_expired", False))
+        self.assertAlmostEqual(clock.now, 300, delta=.06)
+
+    def test_last_tick_busy_change_does_not_reset_budget(self):
+        w, clock = page(), Clock()
+        progress = horizon.Progress(w)
+        def read():
+            if clock.now >= 300:
+                w.rows[1]["label"] = "Uploading..."
+            return w.rows[1]["label"]
+        with patch.object(horizon, "time", clock):
+            progress.still(w, lambda: clock.now > 301, read, False)
+        self.assertTrue(progress.wait_expired)
+        self.assertEqual(clock.now, 300)
+
+    def test_game_opponent_wait_keeps_its_existing_horizon(self):
+        w, clock = page("Opponent is thinking"), Clock()
+        def read():
+            if clock.now >= 601:
+                w.rows[1]["label"] = "Your turn"
+            return w.rows[1]["label"]
+        with patch.object(horizon, "time", clock):
+            self.assertEqual(horizon.Progress(w).still(w, lambda: clock.now > 610, read, True, True), "Your turn")
+        self.assertTrue(601 <= clock.now < 603.1)
+
+    def test_stop_inside_poll_and_read(self):
+        for during_read in (False, True):
+            w, clock, stop = page(), Clock(), [False]
+            def read():
+                stop[0] = during_read
+                return "Loading..."
+            with patch.object(horizon, "time", clock):
+                got = horizon.Progress(w).still(w, lambda: stop[0] or clock.now >= 3, read, False)
+            self.assertIsNone(got)
+            self.assertLessEqual(clock.now, 3.05)
+
+    def test_progress_percent_is_not_another_model_answer(self):
+        w, clock = page("Rendering 1%"), Clock()
+        def read():
+            w.rows[1]["label"] = "Finished" if clock.now >= 280 else f"Rendering {1 + int(clock.now / 3)}%"
+            return w.rows[1]["label"]
+        with patch.object(horizon, "time", clock):
+            self.assertEqual(horizon.Progress(w).still(w, lambda: clock.now > 305, read, False), "Finished")
+
+    def test_progress_bar_values_and_queue_positions_do_not_cost_answers(self):
+        for kind in ("bar", "queue", "status-value"):
+            w, clock = page(), Clock()
+            w.rows[1].update(role="ProgressBar" if kind == "bar" else "StatusBar",
+                             label="Rendering..." if kind == "bar" else "Queue position: 9" if kind == "queue" else "",
+                             value="Downloading 1%" if kind == "status-value" else 0)
+            def read():
+                if clock.now >= 90:
+                    w.rows[1].update(label="Finished", value="")
+                elif kind == "bar":
+                    w.rows[1]["value"] = int(clock.now)
+                elif kind == "queue":
+                    w.rows[1]["label"] = f"Queue position: {9 - int(clock.now / 10)}"
+                else:
+                    w.rows[1]["value"] = f"Downloading {int(clock.now)}%"
+                return w.rows[1]["label"]
+            with patch.object(horizon, "time", clock):
+                self.assertEqual(horizon.Progress(w).still(w, lambda: clock.now > 100, read, False), "Finished")
+            self.assertTrue(90 <= clock.now < 92.1)
+
+    def test_ready_control_and_errors_wake_despite_stale_status(self):
+        for change in ("ready", "error", "target"):
+            w, clock = page(), Clock()
+            w.rows[2] = dict(role="Button", label="Continue", enabled=False)
+            def read():
+                if clock.now >= 2:
+                    if change == "ready": w.rows[2]["enabled"] = True
+                    elif change == "error": w.rows[3] = dict(role="Text", label="Failed")
+                    else: w.url += "/new"
+                return "fresh"
+            with patch.object(horizon, "time", clock):
+                self.assertEqual(horizon.Progress(w).still(w, lambda: clock.now > 10, read, False), "fresh")
+            self.assertTrue(2 <= clock.now < 4.1, clock.now)
+
+    def test_ten_idle_loops_keep_their_short_pause(self):
+        for status in ("Ready", "Clock 0:01", "Failed", "Exporting failed", "Loading settings", "Download", "Upload", "Queue settings", "Rendering files", "Your turn"):
+            w, clock = page(status), Clock()
+            with patch.object(horizon, "time", clock):
+                self.assertEqual(horizon.Progress(w).still(w, lambda: clock.now > 5, lambda: "same", False), "same")
+            self.assertLess(clock.now, .2, status)
 
 
-def no():
-    L = pilot.TerpPilot(None, None, None); L.steps, L.before = [], 0; his, late = L.sorry(PermissionError("Press Send: hello")), L.sorry(pilot.Unheard("Press Send: hello"))
-    check("nobody answered: that is not called his no, and it is named", his[0] == late[0] == "declined" and "Nobody answered" in late[1] and "Press Send" in late[1] and "Nobody" not in his[1], (his, late))
-    for c in pilot.tongue.ALL:
-        pilot.tongue.use(c)
-        status, said = L.sorry(pilot.Unheard("Press Zebra"))
-        check(f"{c}: nobody answered, in his language", status == "declined" and "Zebra" in said and "Nobody" not in said and "did not do it" not in said and said != pilot.tongue.say(L.sorry(PermissionError("Press Zebra"))[1]), said)
-    pilot.tongue.use("en")
-    s, out = soak.session(), []
-    for n, how_ in enumerate(("click", "too late")):
-        t = threading.Thread(target=lambda: out.append((s.approve("Press Send", "hello"), s.unanswered)), daemon=True); t.start(); until(lambda: s.pending); s.answer(False, how_); t.join(5)
-    check("the question itself knows the two apart, and both are no yes", out == [(False, False), (False, True)], out)
+def method(file, name, namespace, owner=None):
+    """Run the production method alone: the Windows imports are not exercised."""
+    tree = ast.parse(Path(ROOT, file).read_text(encoding="utf-8"))
+    body = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == owner).body if owner else tree.body
+    node = next(n for n in body if isinstance(n, ast.FunctionDef) and n.name == name)
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(Path(ROOT, file)), "exec"), namespace)
+    return namespace[name]
 
 
-def window():
-    import bench, knobs
-    from desk import Desk
-    o = bench.Office(dict(windows=["writer"]), soak.OUT / "office"); b, w = Desk("patience", "controls.ps1"), o.opened[0][2]
-    kept = soak.popen; soak.subprocess.Popen = lambda cmd, *a, **k: (soak.real if str(cmd[0]) == str(soak.hands.DRIVER) else kept)(cmd, *a, **k)       # the real driver, on these two windows
-    how(); soak.seen.clear(); s = app.Session(soak.push, {b.pid, w.pid}, soak.OUT / "data/calls"); d = s.desktop; d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
-    calls, far = lambda: len(soak.got("claude")), lambda part: round(part.CurrentVerticalScrollPercent, 1)
-    try:
-        home, text = (until(lambda: next((x["window_id"] for x in d.windows() if x["pid"] == pid), None)) for pid in (b.pid, w.pid)); d.front = text; box = next(i for i, r in d.current().read().rows.items() if r["role"] in ("Edit", "Document"))
-        how(steps=[dict(do="set", id=box, value="\n".join(f"line {n}" for n in range(300))), done, done]); ask(s, "write it all down"); how(); page = until(lambda: knobs.scroller(d.current().read())); check("the practice text is long enough to scroll", page)
-        s.terppilot.open, was = False, (calls(), far(page)); r = ask(s, "scroll to the top"); r = ask(s, "scroll down") if far(page) == 0 else r; check("scroll down in a normal window: at once, without a model", r[:2] == ("done", "Done: scrolled down.") and calls() == was[0] and 0 < far(page) < 30, (r, was, far(page)))
-        ask(s, "scroll to the top"); r = ask(s, "scroll up"); check("at the end it says so", far(page) == 0 and r[0] == "fail" and "any further" in r[1], r)
-        how(steps=[dict(do="scroll", to="Down"), done]); r = ask(s, "further on in the text"); check("a brain that writes the way as a place: it is the way", r[:2] == ("done", "ok") and far(page) > 0 and steps()[-1] == "Scrolled down", (r, far(page), steps()[-1:]))
-        how(); d.front = home; n = calls(); r = ask(s, "scroll down"); check("a big table that does not say how to scroll it, and a small list beside it: the small one is not taken for it", calls() > n, r)
-        rows = d.current().read().rows; one = next(i for i, r in rows.items() if r["role"] == "ListItem" and r["label"].startswith("Person")); part = knobs.scroller(d.current().read(), one); was = far(part)
-        how(steps=[dict(do="scroll", way="down", id=one), done]); r = ask(s, "a bit further in the people"); check("the brain names a list: that one moves, and that is proof enough", r[:2] == ("done", "ok") and far(part) > was, (r, was, far(part)))
-        d.front = text; how(steps=[dict(do="window", window=d.numbers[home]), done]); ask(s, "the other one"); check("switching to a window says which", steps()[-1] == "Switched to Control Room", steps()[-1:])
-        s.terppilot.open, n = False, calls(); r = [(setattr(d, "front", text), ask(s, words), d.front == home) for words in ("control room", "go to the control room")]; check("a window called by its whole title comes up without a model", all(a[0] == "done" and up for _, a, up in r) and calls() == n, r)
-        n = calls(); r = ask(s, "control room"); check("the one he is in already: that is about something else, so the brain hears it", calls() > n, r); s.terppilot.open = False
-        t = time.perf_counter(); [d.titled("nothing like it") for _ in range(20)]; check("and looking for one costs next to nothing", (ms := 50 * (time.perf_counter() - t)) < 5, f"{ms:.1f} ms")
-        kept_, native.titles, d.windows = (native.titles, d.windows), lambda: [(1, 1, "Einkaufsliste für Müller"), (2, 1, "Заметки")], lambda: [dict(window_id=1, app_name="x.exe", title="Einkaufsliste für Müller"), dict(window_id=2, app_name="x.exe", title="Заметки")]
-        r = [bool(d.titled(x)) for x in ("einkaufsliste für müller", "заметки", "einkaufsliste f r m ller", "für müller")]; native.titles, d.windows = kept_; check("titles in other alphabets are read letter by letter", r == [True, True, False, False], r)
-        d.front = text; two = [dict(role="Button", label="Control Room", id=1), dict(role="Button", label="Control Room", id=2)]; r = [reflex.find("control room", d.current(), lambda: x, d) for x in (two, [])]; check("two buttons of that name in front of him: he may mean those", r[0] is None and r[1] and r[1].kind == "app", r)
-        s.terppilot.open = True; how(); r = ask(s, "control room"); check("but not when it can be the answer to a question", calls() > n, r)
-    finally: s.close(); b.close(); o.close()
+class ClientFollow(unittest.TestCase):
+    def exercise(self, wait):
+        import terppilot
+        clock, requests, news = Clock(), [], []
+        def ask(verb, who, **fields):
+            requests.append((verb, fields))
+            clock.sleep(min(fields["wait"], max(0, 280 - clock.now)))
+            return dict(status="done" if clock.now >= 280 else "running", job="practice-job",
+                        news=["Waiting for loading, up to 300 seconds. Say Stop to cancel."] if verb == "task" else [])
+        with patch.object(terppilot, "time", Fake(time=lambda: clock.now)), patch.object(terppilot, "ask", ask):
+            result = terppilot.follow("task", "Practice", news.append, wait, goal="Finish this job")
+            if wait == 50:
+                self.assertEqual(result["status"], "running")
+                self.assertEqual(result["job"], "practice-job")
+                result = terppilot.follow("check", "Practice", news.append, 600, job=result["job"])
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(clock.now, 280)
+        self.assertEqual(sum(verb == "task" for verb, _ in requests), 1)
+        self.assertTrue(all(fields.get("job") == "practice-job" for verb, fields in requests if verb == "check"))
+        self.assertEqual(len(news), 1)
+
+    def test_cli_keeps_following_the_same_long_job(self):
+        self.exercise(600)
+
+    def test_mcp_returns_a_live_job_and_check_resumes_it(self):
+        self.exercise(50)
+
+
+class ReusedPID(unittest.TestCase):
+    def setUp(self):
+        self.saved = psutil._pmap.copy()
+        psutil.process_iter.cache_clear()
+        self.generation, self.samples = 0, 0
+        owner = self
+        class Process:
+            def __init__(self, pid):
+                self.pid = pid
+                self.born = 10 if owner.generation == 0 else 110
+                self.name = "ended.exe" if owner.generation == 0 else "chrome.exe"
+            def create_time(self): return self.born
+            def memory_info(self):
+                owner.samples += 1
+                return Fake(num_page_faults=owner.samples * 100)
+            def cpu_times(self): return Fake(user=0, system=0)
+            def as_dict(self, attrs=None, ad_value=None): return dict(name=self.name, create_time=self.born)
+        self.patches = [patch.object(psutil, "pids", lambda: [424242]), patch.object(psutil, "Process", Process)]
+        for p in self.patches: p.start()
+        list(psutil.process_iter())
+        self.generation = 1
+
+    def tearDown(self):
+        for p in reversed(self.patches): p.stop()
+        psutil.process_iter.cache_clear()
+        psutil._pmap.update(self.saved)
+
+    def test_slow_start_uses_current_process_age(self):
+        starting = method("desktop.py", "starting", dict(psutil=psutil, time=Fake(sleep=lambda _: None)), "Desktop")
+        self.assertTrue(starting(Fake(allowed=lambda pid: True), 100))
+
+    def test_screen_share_uses_current_name_and_age(self):
+        taking = method("veil.py", "taking", dict(CALLS={"chrome": "Chrome"}, TAKES=("capture",),
+                        stem=lambda p: p.lower().removesuffix(".exe"), pulse=Fake(using=lambda _: {"chrome.exe": 115})))
+        self.assertEqual(taking(), ["Chrome"])
+
+    def test_old_capture_does_not_belong_to_reused_process(self):
+        psutil._pmap[424242].name = "chrome.exe"
+        taking = method("veil.py", "taking", dict(CALLS={"chrome": "Chrome"}, TAKES=("capture",),
+                        stem=lambda p: p.lower().removesuffix(".exe"), pulse=Fake(using=lambda _: {"chrome.exe": 20})))
+        self.assertEqual(taking(), [])
 
 
 if __name__ == "__main__":
-    said(); away(); lesson(); no(); "window" in sys.argv and window()
-    check("no thread died", not soak.died, soak.died); print("all good" if not soak.failed else f"{len(soak.failed)} failed: {soak.failed}"); sys.stdout.flush(); os._exit(bool(soak.failed))
+    unittest.main()

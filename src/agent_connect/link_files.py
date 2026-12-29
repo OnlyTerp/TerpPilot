@@ -3,12 +3,14 @@
 Hold each ancestor against renames while working underneath it. Windows has no
 compare-and-replace by destination file ID. Recheck immediately before rename,
 check the resulting identity and bytes, and never retry a conflicting edit.
+A file that a scanner has open for a moment is no conflict: see _patient().
 """
 from __future__ import annotations
 
 import os
 import re
 import threading
+import time
 import uuid
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -84,11 +86,23 @@ def _expect(state, expected):
         raise ValueError
 
 
+def _patient(do, *busy):
+    """A virus scanner or the search index looks at a new file for a moment. That is no reason to give up: do again for a second. busy: what Windows says then. do checks all it relies on each time."""
+    until = time.monotonic() + 1
+    while True:
+        try:
+            return do()
+        except files.error as e:
+            if e.winerror not in busy or time.monotonic() > until:
+                raise
+            time.sleep(.03)
+
+
 def _snapshot(path, *, remove=None):
     """With parents pinned, read and optionally delete this exact open file."""
     try:
         access = files.GENERIC_READ | (con.DELETE if remove else 0)
-        h = files.CreateFile(str(path), access, files.FILE_SHARE_READ, None, files.OPEN_EXISTING, _FLAGS, None)
+        h = _patient(lambda: files.CreateFile(str(path), access, files.FILE_SHARE_READ, None, files.OPEN_EXISTING, _FLAGS, None), 32)
     except files.error as e:
         if e.winerror not in (2, 3) or remove:
             raise
@@ -116,8 +130,10 @@ def read(path: Path) -> bytes | None:
         raise FileError("I couldn't safely read this local settings file.") from None
 
 
-def _write(path, before, after, permissions):
+def _write(path, before, after, permissions, cancelled=None):
     if after is None:
+        if cancelled and cancelled():
+            raise InterruptedError
         _snapshot(path, remove=before)
         return _State()
     # The original DACL applies from creation, before the first byte is written.
@@ -136,9 +152,14 @@ def _write(path, before, after, permissions):
             raise ValueError
         files.FlushFileBuffers(h)
         result = _State(after, _info(h), actual)
-        _expect(_snapshot(path), before)
-        files.SetFileInformationByHandle(h, files.FileRenameInfo, dict(
-            ReplaceIfExists=before.data is not None, RootDirectory=None, FileName=str(path)))
+
+        def rename():
+            _expect(_snapshot(path), before)
+            if cancelled and cancelled():
+                raise InterruptedError
+            files.SetFileInformationByHandle(h, files.FileRenameInfo, dict(
+                ReplaceIfExists=before.data is not None, RootDirectory=None, FileName=str(path)))
+        _patient(rename, 5, 32)
         renamed = True
         return result
     finally:
@@ -149,7 +170,7 @@ def _write(path, before, after, permissions):
             h.Close()
 
 
-def commit(changes: list[tuple[Path, bytes | None, bytes | None]]):
+def commit(changes: list[tuple[Path, bytes | None, bytes | None]], *, cancelled=None):
     """None is absence. Check even unchanged entries. Undo only our own exact results."""
     with _LOCK, ExitStack() as stack:
         planned, done = {}, []
@@ -166,7 +187,7 @@ def commit(changes: list[tuple[Path, bytes | None, bytes | None]]):
                     continue
                 if before.data is None:
                     _parents(path, stack, create=True)
-                result = _write(path, before, after, before.permissions)
+                result = _write(path, before, after, before.permissions, cancelled)
                 done.append((path, before, result))
                 _expect(_snapshot(path), result)
             for path, (before, after) in planned.items():
