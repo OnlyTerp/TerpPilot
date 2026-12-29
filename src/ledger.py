@@ -45,12 +45,15 @@ class Seen:
     PRESS = {"button", "tab", "menuitem", "splitbutton", "scrollbar", "thumb", "titlebar", "icon"}
 
     def __init__(self):
+        self.last = {}          # window: its title, address and controls when it was told last, see more_to_see
         self.pages = {}         # (window, its address or title): what stood there, a field by its name, so that only its last value stays
 
     def windows(self):
         return len({window for window, _ in self.pages})
 
     def add(self, window, view):
+        if hasattr(window, "tap"):
+            self.last[window.at["window_id"]] = window.title, getattr(window, "url", ""), list(getattr(window, "body", ()))
         key = window.at["window_id"], getattr(window, "url", "") or window.title.lstrip("*")
         page = self.pages.pop(key, {})
         for line in view.split("\n"):
@@ -75,6 +78,25 @@ class Seen:
                 page.pop(name, None)
                 page[name] = text
         self.pages[key] = page
+
+    NAMES = re.compile(r"(?<![.!?:] )(?<!^)\b[A-Z][\w'-]*(?: (?:[A-Z][\w'-]*|\w*\d\w*|(?!(?:and|or|at|in|on|to|for|from|with|of|by|the|a|an|is|are|was|were|if|as|into|then|under|over|but|so|my|me|it)\b)[a-z][\w'-]*)){1,2}")
+
+    def more_to_see(self, goal):
+        """A job gave up. (the things he named that no page has shown so far, the pages that have a next one or a search). Nothing, if all was seen or no page has more: then it is the end."""
+        import effects, trail                   # they need others that need this
+        seen = " ".join(" ".join([place, *page.values()]) for (_, place), page in self.pages.items()).casefold()
+        missing = [x for x in dict.fromkeys(m[0] for m in self.NAMES.finditer(goal)) if x.casefold() not in seen and " ".join(x.split()[:2]).casefold() not in seen]
+        ways = []
+        for title, url, body in self.last.values() if missing else ():
+            try:
+                pager = trail.pager(body, url)
+            except Exception:                   # a page that nobody can make out has no way on
+                pager = None
+            following = pager and pager.next
+            search = any(r["role"] in ("Edit", "ComboBox") and r.get("web") and r.get("enabled", True) and effects.searchy(r["label"] or r.get("hint") or "") for r in body)
+            if following or search:
+                ways.append(f"{json.dumps(title[:80], ensure_ascii=False)} has {' and '.join(['a next page'] * bool(following) + ['a search box'] * search)}")
+        return (missing[:12], ways[:6]) if ways else None
 
     def told(self, now):
         """now: the window as it is told in the same question."""

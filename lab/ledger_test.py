@@ -207,6 +207,24 @@ class GoalLoss(Lab):
         told = [x for x in p.brain.prompts if "Compare first" in x]
         self.assertTrue(len(told) == 1 and "This is all that was done" in told[0] and 'begin like this: ["$12.50"]' in told[0], told)
 
+    def gives_up(self, *rows, goal="Find out what the Selby T4 kettle and the Arden stool cost and put it into my list"):
+        """How it ended, and what it was told, when it gives up on the first page."""
+        shop = rig.Page(dict(role="Text", label="Selby T4 kettle $30.00"), *rows, title="Shop", url="https://shop.invalid/all")
+        p = self.start(shop, lambda text, p: [dict(do="fail", say="The page does not show the stool.")])
+        r = self.say(p, goal, shop)
+        return r["status"], [x for x in p.brain.prompts if "not the end yet" in x]
+
+    def test_a_page_with_more_to_see_is_not_the_end(self):
+        """Page 1 of 3 did not show it, and the job ended there."""
+        search = dict(role="Edit", label="Search products", web=True)
+        status, told = self.gives_up(search)
+        self.assertEqual((status, len(told)), ("fail", 1), told)
+        self.assertIn('Not found so far: ["Arden stool cost"]. "Shop" has a search box', told[0])
+        self.assertEqual(self.gives_up(), ("fail", []))
+        self.assertEqual(self.gives_up(dict(role="Edit", label="Your name", web=True)), ("fail", []))
+        self.assertEqual(self.gives_up(search, goal="Find out what the Selby T4 kettle costs"), ("fail", []))
+        self.assertEqual(self.gives_up(search, goal="turn on the lamp"), ("fail", []))
+
     def test_rows_go_in_in_the_order_he_asked_for(self):
         w = Form(fields={"Prices": ""}, button="Save")
         p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Tea\t$5\nOil\t$2\nRye\t$4"), dict(do="look")] if not w.sets else [dict(do="done", say="Done.", expect=[dict(id=1, value="Tea\t$5\nOil\t$2\nRye\t$4")])])

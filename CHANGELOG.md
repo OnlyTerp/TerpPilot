@@ -14,8 +14,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- It no longer gives up after the first page of results when something you named is not on it and the page can be turned or searched. Try this in a shop: "Find the prices of these three lamps and put them into my list."
 - When you say in which order a list is to stand, its rows go in in that order, also when the model mixed them up. Try this: "Put the prices of these lamps into Notepad, cheapest first."
 - Typing several lines into Notepad no longer asks whether a new line can send them. Try this: "Type a shopping list into Notepad."
+- A heading on a web page and the text below it are no longer read as one line, so a name no longer gets a word from the heading. Try this on a page with a list: "Put the first name on this page into my notes."
 - Some models, such as DeepSeek when it thinks first, sent their steps in a form that TerpPilot did not read, and the job ended with "gave no answer". Try this with such a model: "Find the price of the lamp and put it into my list."
 - After a job over several windows, a small or quick model now gets the list of what was really done before it may say that it is finished. So it no longer counts a draft that it never wrote. Large models are no longer asked to compare first, and finish sooner.
 - A new name for a file or a folder in File Explorer is no longer asked about as if it were sent to somebody. It still asks when the file would become a program, or when the new name was read somewhere and you did not say it. Try this with a file selected: "Rename this to Summer plan."

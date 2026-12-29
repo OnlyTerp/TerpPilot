@@ -57,7 +57,8 @@ ERRORS = ("chrome-error", "about:neterror", "about:certerror")          # where 
 CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, VALID, HASTEXT, CANUNFOLD = 30036, 30031, 30149, 30009, 30103, 30040, 30028
 BITS = re.compile(r"[^\n@]{1,8}|\B@[\w.-]{0,31}|@|\n")        # what is typed at once, before it is looked whether the cursor is still there: a name is not cut in two
 LOOSE = {50020, 50026, 50029}           # what a box for writing may be called if the page only made it one and did not say so
-WANTED = (RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, VALUE, PICKED, TOGGLE, CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, UNFOLDED, VALID, READONLY)
+LEVEL = 30173                                   # which heading it is, from 80051 on
+WANTED = (RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, VALUE, PICKED, TOGGLE, CANSELECT, CANINVOKE, CANTYPE, CANFOCUS, UNFOLDED, VALID, READONLY, LEVEL)
 MODERN = "Chrome_WidgetWin_"
 VIVALDI = "chrome-extension://mpognobbkildjkofajifpdfhcoklimli/"        # its own window is a page as well, with the name of the page in it
 BARS = re.compile(r"Omnibox|^AddressTextfieldView$|^UrlBar-UrlField\b|^urlbar-input\b")
@@ -376,6 +377,14 @@ def editor(e):
     return bool(e.CurrentControlType in LOOSE and e.CurrentIsKeyboardFocusable and e.GetCurrentPropertyValue(HASTEXT))
 
 
+HEADINGS = range(80051, 80060)
+
+
+def in_blocks(rows):
+    """The words of a page between two controls. A heading keeps a line of its own: run together with the text below it, both were taken for one name."""
+    return "".join(("" if not n else "\n" if r.get("head") or rows[n - 1].get("head") else " ") + r["label"] for n, r in enumerate(rows))
+
+
 def rows_of(found, known, web):
     out, gecko, door = [], None, {}
     for i in range(found.Length):
@@ -394,7 +403,7 @@ def rows_of(found, known, web):
                         selected=bool(get(PICKED)) if get(CANSELECT) else (get(TOGGLE) == 1 if get(TOGGLE) in (0, 1) else None),
                         open=get(UNFOLDED) if role == "TreeItem" else None, hint=e.CachedAutomationId or "",
                         wrong=web and role in ("Edit", "ComboBox", "Spinner", "CheckBox", "RadioButton") and get(VALID) is False and refused(e, door),
-                        at=(r.left, r.top, r.right, r.bottom), web=web, el=e))
+                        at=(r.left, r.top, r.right, r.bottom), web=web, head=web and get(LEVEL) in HEADINGS, el=e))
     return out
 
 
@@ -1689,10 +1698,10 @@ class Page(Window):
         body, words = [], []
         for r in self.body + [dict(role="end")]:
             if r["role"] == "Text":
-                words.append(r["label"])
+                words.append(r)
                 continue
             if words:
-                body.append(q(" ".join(words), 600))
+                body.append(q(in_blocks(words), 600))
                 words = []
             if r["role"] == "end" or r.get("is_password"):
                 continue
