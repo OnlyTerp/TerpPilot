@@ -975,7 +975,7 @@ import TerpCore
             t.stop()
             t.pretend(.listening, "")
             t.demoHear("Delete the", final: false)
-            t.demoPause()
+            t.demoPause(1.5)
             check("words that may still change run nothing", t.phase == .listening && t.waiting.isEmpty && t.demoBuffered == "Delete the")
             t.stop()
             // Give the dispatcher two distinct, inert task identities. The
