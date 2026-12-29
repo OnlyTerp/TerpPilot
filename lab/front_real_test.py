@@ -4,7 +4,7 @@
     python lab/front_real_test.py keys=300 outside   the keys come from outside, from a real or a virtual keyboard: it only says what arrived
 
 Only on a guest with a signed-in desktop: windows open, and it takes the front. Needs Cua Driver.
-The script marks its keys (front.also), because Windows tells programs which keys are made by a program, and those are otherwise nobody's.
+The script marks its keys, as a keyboard on the screen does: keys that a program makes without any mark are taken for those of the driver.
 """
 import contextlib
 import ctypes as c
@@ -147,7 +147,6 @@ def main(args):
         x.unlink()
     import front
     import leases
-    front.also = 0 if outside else TYPIST
     front.PAUSE = front.PAUSE if pause is None else pause
     names = ["his", "blue", "coral", "green", "violet"]
     programs = [subprocess.Popen([sys.executable, str(HERE), "window", x, str(20 + 230 * i), str(20 + 90 * i)]) for i, x in enumerate(names)]

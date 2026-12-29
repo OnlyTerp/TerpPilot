@@ -220,9 +220,7 @@ def browser():
 
 # ---- new apps while he types -------------------------------------------------------------------
 def apps():
-    import front
     import hands
-    front.also = 0
     programs, at = windows(["his"])
     h = hands.Hands("crew-lab")
     h.call("bring_to_front", pid=at["his"][2], window_id=at["his"][0])
@@ -279,7 +277,7 @@ $w.add_ContentRendered({ [Console]::Out.WriteLine("$([Windows.Interop.WindowInte
 def menus():
     """Nobody else is at work, and a step needs a menu, which opens only in front."""
     import front
-    front.also, front.LAB = real.TYPIST, "old" in sys.argv
+    front.LAB = "old" in sys.argv
     programs, at = windows(["his"])
     file = OUT / "own.ps1"
     file.write_text(OWN.replace("FILE", str(OUT / "menu.chosen")))
@@ -344,7 +342,7 @@ def folder():
     from pathlib import Path
 
     import front
-    front.also, front.LAB = real.TYPIST, "old" in sys.argv
+    front.LAB = "old" in sys.argv
     at_, names = Path(tempfile.mkdtemp()) / "Inbox", [f"Plan {n}.txt" for n in range(6)]
     (at_ / "Box").mkdir(parents=True)
     [(at_ / n).write_text(n) for n in names]
@@ -427,7 +425,7 @@ def moved():
     import borrow
     import moves
     inbox = Path(tempfile.mkdtemp()) / "Moves"
-    box, names = inbox / "Box", [f"Plan {n:02}.txt" for n in range(12)]
+    box, names = inbox / "Box", [f"Plan {n:02}.txt" for n in range(6)]             # so few that none lies below the edge of the window
     box.mkdir(parents=True)
     [(inbox / n).write_text(n) for n in names]
     hwnd, pid = explorer(inbox)
@@ -465,11 +463,11 @@ def moved():
             window.read()
             row = next((i for i, r in window.rows.items() if (r.get("label") or "").casefold() in (label.casefold(), label.casefold().removesuffix(".txt")) and r["role"] in ("ListItem", "DataItem")), None)
         x.told, x.pressed, x.halted = [], None, False
-        x.act(dict(do="menu", id=row, path=[entry]), window)
+        x.act(dict(do="menu", id=row, path=[entry]), window, (window.rows[row]["role"], window.rows[row].get("label")))
 
-    real_meant = moves.meant
-    for how, n in (("without the clipboard", int(next((a[6:] for a in sys.argv if a.startswith("moves=")), 500))), ("over the clipboard, when there is no other way", 40)):
-        moves.meant = real_meant if how.startswith("without") else lambda *a: []
+    words = moves.WORDS
+    for how, n in (("without the clipboard", int(next((a[6:] for a in sys.argv if a.startswith("moves=")), 500))), ("cut by a name that is not known", 100)):
+        moves.WORDS = words if how.startswith("without") else dict(words, cut=set())
         over.clear()
         book, no, done, begun = [], [], 0, time.time()
         x.files.begin()
@@ -492,10 +490,17 @@ def moved():
         over.set()
         him.join()
         print(f"      {how}: {done} of {n} moved in {time.time() - begun:.0f} s, not: {sorted(set(no))[:4]} ({len(no)}); he pasted {len(book)} times, {sum(not g for _, g in book)} of them were not his: {sorted({s for s, g in book if not g})}")
+        check("every file was moved", done == n, (done, no[:3]))
         if how.startswith("without"):
-            check("every file was moved", done == n, (done, no[:3]))
             check("what he pastes is always what he copied", book and all(g for _, g in book), sum(not g for _, g in book))
-    moves.meant = real_meant
+    moves.WORDS = words
+    (box / names[1]).write_text("another one")
+    act(names[1], "Cut")
+    try:
+        act("Box", "Paste")
+        check("a file of that name is there: nothing is replaced, and it is said", False)
+    except Exception as e:
+        check("a file of that name is there: nothing is replaced, and it is said", "already" in str(e) and (box / names[1]).read_text() == "another one" and (inbox / names[1]).exists(), e)
     x.files.begin()
     act(names[0], "Cut")
     act("Box", "Paste")
@@ -517,7 +522,7 @@ def moved():
 def solo():
     """lab/arena/apps/solo.ps1: a text set from outside is thrown out again. Then it is typed in a moment in front, or nothing is asked and nothing pressed."""
     import front
-    front.also, front.LAB = 0, "old" in sys.argv
+    front.LAB = "old" in sys.argv
     app, log = real.HERE.parent / "arena" / "apps" / "solo.ps1", OUT / "solo.jsonl"
     programs, at = windows(["his"])
     run = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(app), "--log", str(log)], stdout=subprocess.PIPE, stdin=subprocess.PIPE, text=True)

@@ -2663,7 +2663,7 @@ class TerpPilot:
                 raise Stop("in a terminal, write the text itself with type, so that he sees what would run")
             check(final=True)
             return self.serve(dict(do="sys", act="paste"), window)      # there he is shown what is on the clipboard, and that is what gets typed
-        if do in ("click", "set") and not hasattr(window, "tap") and not (window.rows.get(step.get("id")) or {}).get("seen"):
+        if (do in ("click", "set") or do == "menu" and step.get("id") in window.rows) and not hasattr(window, "tap") and not (window.rows.get(step.get("id")) or {}).get("seen"):
             step = self.ready(step, window, meant, self.names.rows if meant and not anew and "called" not in step and self.names and self.names.at == window.at["window_id"] else None, fresh=bool(anew))
         flow = step.get(dict(set="value", type="text").get(do))         # a long text that is still being written
         if isinstance(flow, Flow):
@@ -3062,7 +3062,7 @@ class TerpPilot:
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
                 r = self.filled_in(step, window, row, text)
-        elif do == "menu" and (r := self.in_files(window, step, lambda: self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check))) and (not r["ok"] or r["back"] is not None):
+        elif do == "menu" and (r := self.menu_of(step, window, row)) and (not r["ok"] or r["back"] is not None):
             if r["back"] and step.get("id") is None:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
@@ -3095,8 +3095,9 @@ class TerpPilot:
             if not focus.back:
                 self.emit("focus", lost=True)
         elif chords.ours(step["keys"]) and not runs(window):        # a terminal has a way of its own for ctrl+c, see terminal.py
-            use = lambda: self.shortcut(step["keys"], window, self.box(window), lambda: (self.risk(step, window) or step.get("careful")) == what)
-            r = self.in_files(window, step, use) if FILES.fullmatch(step["keys"]) else use()
+            box = self.box(window)
+            use = lambda: self.shortcut(step["keys"], window, box, lambda: (self.risk(step, window) or step.get("careful")) == what)
+            r = self.in_files(window, None, step, use) if FILES.fullmatch(step["keys"]) and not box else use()
         else:
             try:
                 tool, args = chords.driven(step["keys"], window.at["window_id"])
@@ -3511,12 +3512,19 @@ class TerpPilot:
         self.lacking.pop((hwnd, name), None)
         return r
 
-    def in_files(self, window, step, use):
+    def menu_of(self, step, window, row):
+        """The menu bar, or the menu of this row. When the window was read anew since, the numbers can have moved on: "Delete" must not hit the file below it."""
+        if row and window.rows.get(step["id"]) is not row:
+            step = self.still(step, window, (row["role"], row.get("label")))
+        row = window.rows.get(step.get("id"))
+        return self.in_files(window, row, step, lambda: self.knob(knobs.menu, window, step["path"], row, self.check))
+
+    def in_files(self, window, row, step, use):
         """A step in File Explorer. What it cuts or copies there is kept here and not on his clipboard, where his own words are."""
         if native.kind(window.at["window_id"]) not in knobs.EXPLORER:
             return use()
         try:
-            return self.files.step(window, window.rows.get(step.get("id")), step, use, self.check)
+            return self.files.step(window, row, step, use, self.check)
         except pc.Trouble as e:
             return dict(ok=False, text=str(e), back=None, ms=0)
 

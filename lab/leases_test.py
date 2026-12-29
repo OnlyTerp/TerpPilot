@@ -29,7 +29,7 @@ class Desk:
     """A desktop: window -> (thread, what it belongs to, is it only a menu or a loose box)."""
 
     def __init__(self, windows):
-        self.windows, self.up, self.ticks, self.at, self.down = dict(windows), None, 0, (0, 0), False
+        self.windows, self.up, self.ticks, self.at, self.down, self.copies = dict(windows), None, 0, (0, 0), False, 1
 
     def root(self, hwnd):
         while (of := self.windows.get(hwnd, (0, 0, 0))[1]):
@@ -56,6 +56,9 @@ class Desk:
 
     def pressed(self):
         return self.down
+
+    def board(self):
+        return self.copies
 
     def types(self, hwnd):
         """He types there."""
@@ -383,7 +386,16 @@ def moments():
             check(f"and not at all while {x}", said(a.does(moment), x) and not it[0].did)
         why[0], front.never, it[0] = None, True, Watch()
         check("nor with his setting, while he is here", said(a.does(moment), "does not want") and not it[0].did)
-        front.never, it[0] = False, Watch(False)
+        front.never, it[0] = False, Watch()
+        was_, front.PASTES = front.PASTES, .4
+        t.look()
+        t.desk.copies += 1                      # he copies something
+        got = a.does(lambda: moment(2))
+        t.wrote = t.desk.copies = 9             # this time it was TerpPilot
+        ours = a.does(lambda: moment(2))
+        front.PASTES, t.copied = was_, -99.0
+        check("not in the seconds after he copied something, and what TerpPilot puts there does not count", isinstance(got, float) and got > .35 and isinstance(ours, float) and ours < .3, (got, ours))
+        it[0] = Watch(False)
         t.touched = t.clock()
         got = a.does(lambda: moment(2))
         check("without a hook that answers it waits for a longer pause", isinstance(got, float) and got > .55, got)
@@ -572,6 +584,7 @@ class World:
         """One effect, as the small functions do it: the last look right before it. Here a busy PC can come in between."""
         looked, hwnd = time.perf_counter(), self.desk.root(hwnd)
         leases.need(hwnd)
+        passed = time.perf_counter()
         if r.random() < .3:
             self.nap(r, .004)
         with self.lock:
@@ -581,7 +594,7 @@ class World:
                 self.met += 1
                 self.gaps.append(now - came)
                 threading.current_thread().met = True
-            elif looked - came < .5 * leases.USING:
+            elif passed - came < leases.USING:          # by then his time there was not over, however long this thread had to wait for the processor
                 self.late += 1
             if self.held.get(self.windows[hwnd][0], core) != core:
                 self.crossed += 1                   # his button is down in that program, so this was a drag

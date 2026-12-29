@@ -79,6 +79,7 @@ class Clip:
                 u.CloseClipboard()
                 if wrote:
                     now = turn()                # only now: closing it counts as well
+                    leases.HERE.wrote = now
                     if u.GetClipboardOwner() == me:         # else he copied something in this very moment, and that is his
                         self.seen = now
         finally:
