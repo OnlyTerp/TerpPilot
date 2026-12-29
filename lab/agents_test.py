@@ -42,7 +42,12 @@ class Host:
 
 def kept_in(file):
     """What stands in the file of the open messages. Answers stay a while, to be read again after a restart."""
-    return {k: v for k, v in json.loads(file.read_text("utf-8")).items() if v} if file.exists() else {}
+    for again in range(50):                     # Windows lets nobody read it in the moment it is put in place
+        try:
+            return {k: v for k, v in json.loads(file.read_text("utf-8")).items() if v} if file.exists() else {}
+        except PermissionError:
+            time.sleep(.02)
+    raise PermissionError(file)
 
 
 class App(Adapter):
@@ -1295,7 +1300,7 @@ def delivery_privacy():
         a = object.__new__(Agents)
         a.host, a.lock, a.off = Host(), threading.RLock(), threading.Event()
         a.was, a.open, a.kept, a.last, a.file = dict(kept=[], open=[]), {}, [], {}, None
-        a.answers = {}
+        a.answers, a.contacts = {}, {}
         a.writing, a.sums, a.destination_reads = set(), 0, {"codex": threading.Lock()}
         a.eyes = []
         a.look = lambda **kw: [dict(app="codex", ok=True, rows=[row])]
