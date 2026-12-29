@@ -114,7 +114,7 @@ def native_address(raw, *, heard=False):
 
 
 # Never repair product names (or punctuation) inside a directly addressed task.
-AGENT_NAME = r"(?:hermes|o[ .-]*m[ .-]*p|(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code)"
+AGENT_NAME = r"(?:hermes(?: agent)?|o[ .-]*m[ .-]*p|(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code)"
 AGENT_GAP = r"[\s,.!?:;\u2026-]"
 AGENT_HEAD = re.compile(rf"(?i)^{AGENT_GAP}*hey{AGENT_GAP}+(?:(?P<verb>use|ask|tell){AGENT_GAP}+)?(?P<app>{AGENT_NAME})(?![\w-])")
 

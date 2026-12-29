@@ -762,12 +762,24 @@ def _private_value(text):
     return state == text or privacy.sure(text) != text or privacy.secret(state)
 
 
-def _addressed(raw):
-    """Return (app, act, body, chat, project) only for an explicit address."""
+def _addressed(raw, *, single=False):
+    """Return (app, act, body, chat or second app, project) only for an explicit address."""
     if not isinstance(raw, str) or len(raw) > 4000 or "\n" in raw or "\r" in raw:
         return
     if addressed._TERP.match(raw):
         return
+    # Only a shared greeting with a clear end can distribute one literal task.
+    # Validate it in each app's grammar before either one is contacted.
+    if not single and (both := addressed.TO_BOTH.fullmatch(raw.strip())):
+        left, right = (_addressed(f"Hey {both[side]}, {both['task']}", single=True) for side in ("first", "second"))
+        app = addressed.wake_target(raw)
+        for one in (left, right):
+            if one and one[1] == "clarify":
+                return app, "clarify", one[2], "", ""
+        if (not left or not right or left[0] == right[0] or left[1:] != right[1:] or left[1] != "ask"
+                or any(left[3:]) or addressed.REPLY.fullmatch(left[2])):
+            return app, "clarify", "address", "", ""
+        return left[0], "both", left[2], right[0], ""
     line = _DIRECT_WAKE.sub("", raw.strip())
     # Treat the wake address as one unit before classifying status, Stop or a task.
     if re.match(r"(?i)^hey\b", raw.strip()):
@@ -2608,6 +2620,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return step if step and step.selected else _Direct(self, parsed[0], "which_choice")
         elif parsed:
             app, act, body, title, project = parsed
+            if act == "both":
+                if valid:
+                    return _Direct(self, pending[1]["app"], "which_choice")
+                step = _Direct(self, app, act, body)
+                step.other, step.other_adapter = title, self.hub.apps.get(title)
+                return step
             return _Direct(self, app, act, body, title=title, project=project)
         if not valid:
             return
@@ -2650,6 +2668,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return _Direct(self, app, "clarify")
 
     def _direct_which(self, step, choices, kind, stopped, runtime=None):
+        if getattr(step, "shared", False):
+            raise pc.Trouble(f"I found several destinations in {APPS[step['app']]}; ask that agent separately by {kind} name.")
         label = self._chat_label if kind == "chat" else lambda r: approval_label(r["title"])
         labels = [label(r) for r in choices[:4]]
         all_labels = [label(r).casefold() for r in choices]
@@ -2761,6 +2781,32 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 return dict(status="ask", say="That came in before I asked. Which one do you want?")
             if act == "clarify":
                 return dict(status="ask", say=_HOLD[step["text"] or "choice"])
+            if act == "both":
+                with self.lock:
+                    if stopped() or hub.apps.get(step.other) is not step.other_adapter:
+                        return dict(status="stopped", say="")
+                    first, second = (_Direct(self, target, "ask", step["text"]) for target in (app, step.other))
+                for child in (first, second):
+                    child.shared = True
+                    child.entered, child.generation = step.entered, step.generation
+                    if self.private(child["app"]) or not child.adapter:
+                        raise pc.Trouble(f"I can’t reach {APPS[child['app']]} here; ask the other agent separately.")
+
+                def hand(child):
+                    return self.direct_run(child, cancelled=cancelled, prepare=prepare, progress=progress)
+                one = hand(first)
+                if one["status"] == "stopped" or stopped():
+                    return dict(status="stopped", say="")
+                if one["status"] != "done":
+                    return dict(one, say=f"{one['say']} I didn’t try {APPS[second['app']]}.")
+                two = hand(second)
+                if two["status"] == "stopped" or stopped():
+                    return dict(status="stopped", say="")
+                if two["status"] == "done":
+                    states = [getattr(child, "receipt_state", None) for child in (first, second)]
+                    if all(state in ("landed", "queued") for state in states):
+                        step.receipt_state = "queued" if "queued" in states else "landed"
+                return dict(two, say=one["say"] + " " + two["say"])
             if app not in hub.apps or self.private(app):
                 raise pc.Trouble(f"I can't reach {APPS[app]} here.")
             self._may_share(step["text"])

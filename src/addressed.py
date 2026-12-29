@@ -12,6 +12,8 @@ NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
 # What starts a call without a key, beside his own phrase, once he has switched on "Start with a phrase"
 WAKES = "Hey Hermes", "Hey OMP", "Hey T3 Code"
 _NAME, _GAP, _WAKE = words.AGENT_NAME, words.AGENT_GAP, words.AGENT_HEAD
+TO_BOTH = re.compile(rf"(?i)hey,? +(?P<first>{_NAME}),? +(?:and|und|et|y|e) +"
+                     rf"(?P<second>{_NAME})(?:[,.:!] +| +to +)(?P<task>.+)")
 # How the address may be said, for asking the speech model how well each of them fits the sound
 HEADS = dict(hermes=("Hey Hermes",), omp=("Hey OMP", "Hey O.M.P."), t3=("Hey, use T3 Code", "Hey T3 Code"))
 _MENTION = re.compile(rf"(?i)(?<![\w-]){_NAME}(?![\w-])")
@@ -393,7 +395,14 @@ def _run(session, goal, gone, entered, wake_request):
     if step is None:
         return dict(status="ask", say="I lost the address when you continued; say the agent’s name before the task.", calls=0, steps=[], report=True, addressed=True) if goal != before else None
     app = step["app"]
-    event = dict(t="agent", app=NAMES[app], id=uuid.uuid4().hex)
+    label = NAMES[app]
+    if step["act"] == "both":
+        label += " and " + NAMES[step.other]
+        # No single previous chat can safely own a continuation.
+        with _LOCK:
+            if session.address_sent is last:
+                session.address_sent = None
+    event = dict(t="agent", app=label, id=uuid.uuid4().hex)
     answering = bool(REPLY.fullmatch(step["text"]))
 
     def local_question():
