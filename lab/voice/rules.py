@@ -1587,13 +1587,10 @@ def stop_playing_the_active_game():
     for text in ("Don't stop playing.", 'Type "Stop playing."', "Stop playing after this move."):
         s = steer_game()
         if s.called_off(text, time.perf_counter()) is not None or s.terppilot.halted: return False
-    for text, active, rest in (("Stop playing music.", "All right. I want you to win this game of chess.", ""),
-                               ("Stop chess and open Notes.", "Finish filling the form.", "open Notes."),
-                               ("Stop playing.", "Finish filling the form.", "")):
-        s = steer_game()
+    for text, active in (("Stop playing music.", "All right. I want you to win this game of chess."), ("Stop chess and open Notes.", "Finish filling the form."), ("Stop playing.", "Finish filling the form.")):
+        s = steer_game()                        # not about what runs: it goes on, and the words are a request
         s.active = active
-        remainder = s.called_off(text, time.perf_counter())
-        if remainder is None or words.clean(remainder) != words.clean(rest) or s.terppilot.halted or not s.told: return False
+        if s.called_off(text, time.perf_counter()) is not None or s.terppilot.halted or s.told: return False
     return True
 
 

@@ -1895,13 +1895,22 @@ def stop_keys(text):
     return {_STOP_ALIAS.get(w, w) for w in text.replace("'", " ").split() if w not in _STOP_SMALL}
 
 
+def stop_ours(target):
+    """Is it only about kinds of work that I do? "The camera", "Discord" and "the music on my TV" are things of his: that is a request, and no stop."""
+    return stop_keys(target) <= _STOP_KIN.keys() - {"play"}
+
+
 def stop_matches(target, doing):
     """True: possibly this work; False: clearly another kind; None: no usable description."""
     if not doing:
         return None
+    if re.match(r"\w+ing me\b", stop_text(target).strip()):
+        return False                            # "stop sending me notifications": what comes to him, and not what he has sent
     want, have = stop_keys(target), stop_keys(doing)
     if not want or not have:
         return None
+    if want & {"play", "timer", "alarm", "reminder"} and any(not want & stop_keys(part) for part in re.split(r"\b(?:and|then|und|y|et|e)\b|[,;.]", doing) if stop_keys(part)):
+        return False                            # "stop the music", and the form is still filled in
     a, b = want & _STOP_KIN.keys(), have & _STOP_KIN.keys()
     # A generic form-filling task can be using either hand channel. A named
     # send or a payment is not generic, even when its label starts with Press.
@@ -1918,7 +1927,7 @@ def named_stop(text):
     A protected second object never broadens it. Quotes, questions, conditions,
     directions and negated stops are not cancellation instructions.
     """
-    if len(text) > 500 or tongue.QUOTATION.search(text) or stop_question(text) or is_stop(text):
+    if len(text) > 500 or tongue.QUOTATION.search(text) or stop_question(text) or taken_back(text) is not None:
         return None
     if HERMES_STOP.fullmatch(text.strip()) or T3_STOP.fullmatch(text.strip()):
         return None                            # the native route verifies the exact turn and its owner
@@ -1965,6 +1974,8 @@ def named_stop(text):
                 continue
             return None
         found = re.sub(r"\s+by itself$", "", m[1].strip())
+        if re.fullmatch(no, found):
+            return None                       # "stopp nicht"
         if re.search(r"\b(?:if|when|until|after|before|unless|whenever|at|by|for lunch|in all|whatever)\b", found):
             return None
         keys = stop_keys(found)
@@ -2014,14 +2025,20 @@ def stop_refusal(text):
 def called_off(text, doing="", asked=False, amiss=False):
     """"Cancel that and go home": he takes back what is running, and this gives the words behind that. "" if there are none, None if he takes nothing back.
     doing: the request that is running. "Forget the form" is about it only if there is a form in it, and "forget the customer name" is only about a part of it. asked: a question of ours is open, and then only a stop counts. amiss: it looks behind a complaint already, "that's wrong, stop", and does not do so at every comma again."""
-    if stop_question(text):
-        # A later, independent "No!" still refuses a card, not the job.
-        return None
+    rest = taken_back(text, doing, asked, amiss)
+    if rest is not None or stop_question(text):
+        return rest                             # a later, independent "No!" still refuses a card, not the job
     text = stop_request(text)
     if named := named_stop(text):
-        target, rest = named
-        return rest if (asked and stop_refusal(text) or doing and stop_matches(target, doing) is not False) else None
-    if (mark := tongue.QUOTATION.search(text)) and called_off(text[:mark.start()], doing, asked, amiss) is None:
+        target, rest = named                    # with a question open it is left to those who take the answer
+        same = doing and not asked and stop_matches(target, doing)
+        return rest if same or same is None and not stop_keys(target) else None
+    return taken_back(text, doing, asked, amiss)
+
+
+def taken_back(text, doing="", asked=False, amiss=False):
+    """called_off() for what says plainly that all of it ends."""
+    if (mark := tongue.QUOTATION.search(text)) and taken_back(text[:mark.start()], doing, asked, amiss) is None:
         # A quoted Stop must never cancel the job or release a command from inside the quote.
         return "" if is_stop(tongue.outside_quotes(text)) else None
     if is_stop(text) or is_stop(besides(text)):
@@ -2044,7 +2061,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         if len(front) > 10:
             break
         thing, word = FORGETS.match(said), front[-1] if front else ""
-        if not joined and rest and not amiss and (blames(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0]) or word == "don't" and m[0].strip() in ("!", ".")) and (again := called_off(rest, doing, asked, True)) is not None:
+        if not joined and rest and not amiss and (blames(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0]) or word == "don't" and m[0].strip() in ("!", ".")) and (again := taken_back(rest, doing, asked, True)) is not None:
             return again
         if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest) and not has_order(rest, AFTER_STOP) and mode(rest) != "hush" and not LISTENS.match(" ".join(clean(rest)))) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
             continue                            # "cancel and refund it", "stop and think", and "Stop . the music", as the voice service writes it
@@ -2055,7 +2072,7 @@ def called_off(text, doing="", asked=False, amiss=False):
             rest = "" if set(clean(rest)) <= FILLER | {"sorry", "my", "bad", "mistake"} or ASIDE.match(" ".join(clean(rest))) or LISTENS.match(" ".join(clean(rest))) or BESIDES.match(" ".join(clean(rest))) else rest          # "can you stop that, please"
             if ONWARD.match(" ".join(clean(rest))):
                 return None
-            again = called_off(rest, doing, asked, amiss) if len(rest) < 200 else None        # "stop, stop, stop"
+            again = taken_back(rest, doing, asked, amiss) if len(rest) < 200 else None        # "stop, stop, stop"
             if again is not None:
                 return again
             return rest if re.search(rf"(?i)\b{WRITES}", rest) else re.sub(r"(?i)[\s,]++instead(?=\W*$)", "", rest)
@@ -2121,10 +2138,14 @@ DOUBLED = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")
 
 
 def is_stop(text):
-    if tongue.QUOTATION.search(text) or stop_question(text):
+    """Nothing but a stop. The words that people say for it come first, also those that look like a question: "can we stop?", "what are you doing, stop". Only what is none of them is looked at as grammar."""
+    if tongue.QUOTATION.search(text):
         return False
-    request = stop_request(text)
-    text = steadied(steady(request if request == "Stop." else text))
+    return said_stop(text) or stop_request(text) == "Stop." and not stop_question(text)
+
+
+def said_stop(text):
+    text = steadied(steady(text))
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):
         return True
