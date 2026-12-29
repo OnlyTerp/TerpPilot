@@ -90,6 +90,8 @@ for i in range(0, 5 * RATE // 512 * 512, 512):
 check("  until he takes them off, and then it is not taken for him either", len(found) == 1 and b.echo.there is True, (found, b.echo.there))
 b, found, _ = played(ours, voice(.4, 110, 2), 3.2, seconds=6)
 check("a word at the end of its voice is found once, and then the other track is used again", len(found) == 1 and not b.on, (found, b.on))
+b, found, _ = played(np.concatenate((ours, np.zeros(2 * RATE, np.float32), ours[:RATE])), voice(.6, 110, 2), 4.35, seconds=8)
+check("what he said just before its voice began is not found again", found == [], found)
 b, found, _ = played(ours, .4 * his, 1.8, room(60, 5), .5)
 check("a softer voice", len(found) == 1, found)
 b, _, _ = played(ours, None, 0, room(60, 5))

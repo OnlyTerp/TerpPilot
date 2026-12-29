@@ -173,7 +173,7 @@ class Beside:
         self.on = False                         # do the ears get their sound from here
         self.sure = 0.0                         # by how much it was somebody else, the last time
         self.thread = None
-        self.done = 0.0                         # up to there the ears have had it from here: that is not looked at twice
+        self.done = 0.0                         # up to there the ears have had it, from here or before its voice began: that is not looked at twice
         self.born = 0.0                         # when it heard its own voice for the first time
         self.forget()
 
@@ -236,6 +236,8 @@ class Beside:
         self.mic, self.ours = np.concatenate((self.mic, mic))[-KEPT:], np.concatenate((self.ours, ours))[-KEPT - FRONT:]
         self.new, self.given, self.end = self.new + len(mic), self.given + len(mic), at
         if np.abs(ours).max() > 1e-3:
+            if at - self.last > 1:              # what he said before that is on the other track, and was heard there
+                self.done = max(self.done, at - len(ours) / RATE)
             self.last, self.born = at, self.born or at
         if self.new >= LOOK:
             self.look(talks)
