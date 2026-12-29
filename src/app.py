@@ -1188,6 +1188,7 @@ class Session:
         self.traced = collections.deque(maxlen=8)               # what this PC's ears heard last: when, the words, and whether they came out of the loudspeaker
         self.ear, self.speaking = None, False                   # since when the microphone is quiet; is the voice in the middle of a reply
         self.put_by = None                                      # what the voice service passed on before his longer time was over, see waits_too
+        self.mic_warning, self.unmoved = "", ""                 # a microphone fault's warning; speech that is not user activity
 
     # ---- the call ---------------------------------------------------------
     def start(self, sdp, voice):
@@ -1699,9 +1700,17 @@ class Session:
                 self.push(t="said", text="", final=True, agentReply=True, replySequence=sequence)
             return
         speech = self.speech_cut
-        if kind != "heard" or self.mode in ("hold", "dictate"):         # words alone are no sign of him: a television has them too. An answer or a request is one
+        warning = False
+        if kind == "said":
+            held = " ".join(getattr(self, "unmoved", "").split()).casefold()
+            heard = " ".join(str(data.get("text") or "").split()).casefold()
+            if held and heard and (heard in held or held in heard):
+                warning = True
+                if data.get("final"):
+                    self.unmoved = ""
+        if not warning and (kind != "heard" or self.mode in ("hold", "dictate")):         # words alone are no sign of him: a television has them too. An answer or a request is one
             self.moved = time.time()
-        if kind in ("heard", "said", "handoff"):
+        if not warning and kind in ("heard", "said", "handoff"):
             self.moved_by = kind
         if kind == "heard":
             revision = self.new_transcript()
@@ -2627,12 +2636,19 @@ class Session:
             self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
         talked = self.speaking or self.cut > began
         if self.alone and (opening := addressed.salutation(earlier)):
+            # A new silent read can be queued between the address and Stop.
+            # Retire only our own blank read, never another pending command.
+            with self.lane:
+                if self.head and self.head.text == "" and self.head.waits:
+                    self.no_head()
             # Recognizers often put a phrase boundary at the comma in "Hey Hermes, stop".
-            # Never borrow that address during another job, approval, quotation or interruption.
+            # A close Stop may interrupt the handoff announcement. Never borrow
+            # that address from playback, a different job, approval or quotation.
             if (not self.mode and not self.pending and not self.active and not self.going and not self.standing
-                    and not (self.head and self.head.text) and not self.trying and not self.part() and self.address_queue_clear() and not talked and not self.far()
+                    and not (self.head and self.head.text) and not self.trying and not self.part() and self.address_queue_clear() and not self.far()
                     and not self.quoting(began) and 0 <= began - until < addressed.OPENING_WAIT and self.piece == (earlier, until)
-                    and addressed.control(opening, text)):
+                    and addressed.control(opening, text)
+                    and (not talked or words.is_stop(text) and wake.clear_source(self.speakers, self.onset, ended))):
                 text = opening + " " + text
                 earlier = ""
             elif self.for_app(text, began, talked) and 0 <= began - until < addressed.OPENING_WAIT:
@@ -4279,6 +4295,7 @@ class Session:
         if said and revision is not None and not self.current_transcript(revision):
             return
         front = self.in_front()                 # asked before his voice is quiet: that counts as well
+        handoff = not quiet and said and self.active and words.is_stop(said) and addressed.wake_target(self.active)
         everybody = everybody or bool(said) and self.means_all(said, front)
         if not quiet:                           # finish() already did this when the microphone closed
             if self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision) is False:
@@ -4332,6 +4349,10 @@ class Session:
             self.answer(False, "stop")
         if agent_note:
             self.speak(agent_note)
+        elif handoff and self.state == "live":
+            # A Stop can cross the handoff before its receipt exists. Do not
+            # claim the remote turn stopped or that nothing was sent.
+            self.speak(f"I stopped waiting for {addressed.NAMES[handoff]}.")
         if self.active and not quiet:
             self.push(t="stopping")
         elif lined and not quiet:               # nobody else reports the end of those, and the bar would go on working on them
@@ -4756,6 +4777,9 @@ class Session:
 
     def speak(self, text, *, retry=None, reply=None, wake_current=None, visible=None):
         cut = self.speech_cut
+        warning = bool(getattr(self, "mic_warning", ""))
+        if warning:
+            self.mic_warning, self.unmoved = "", ""
         text = tongue.say(silent.typed(text))
         if retry is not None:
             # Catch-up can wait for narration. A new request, an acknowledgement
@@ -4789,6 +4813,8 @@ class Session:
                 return False
             if reply and not self.current_reply(reply):
                 return False
+            if warning:
+                self.unmoved = text
             if reader:
                 if wake_current or reply:
                     return self.give(text, sequence=reply[2] if reply else None, private=True)
@@ -4797,6 +4823,7 @@ class Session:
                 agents = self.host.addons.get("agents")
                 scope = (id(agents), agents.session_rules()) if agents else False
                 if self.voice.say(text, reply_current=wake_current, resume_scope=scope) is False:
+                    self.unmoved = ""
                     return False
             elif reply and isinstance(self.voice, speech.LocalVoice):
                 def played():
@@ -4804,6 +4831,7 @@ class Session:
                         reply[0]["heard"] = True
                 if self.voice.say(text, reply_current=lambda: self.current_reply(reply),
                                   sequence=reply[2], played=played) is False:
+                    self.unmoved = ""
                     return False
             else:
                 self.voice.say(text)

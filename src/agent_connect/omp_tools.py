@@ -22,6 +22,7 @@ _PLACEHOLDER = "__TERPPILOT_CONNECTION__"
 # Exact v0.5.0 template, before receiver-side requireReady. Do not rewrite a running bridge.
 _V050 = "9eeea800d41bb3a77e7bf606111bdbb0f178b6fc58ec8d75017dbf656f08e04d"
 _READY_ONLY = "c29cfa6bbba9d097cb667bf8f744c9896eead6d7e527f35473c0f609697a34a1"
+_BEFORE_ABORT = "ea205cd68c5867e7101433ada3de93e3004f78cfd46eb0b457abd9079c9b5bc8"
 _NO_SIGN_IN = "28c98cd2d8331bc4c17bc1e95845273b3c86731d4c14274517697e1bb5784bdd"      # before it said that no model is signed in
 
 
@@ -33,7 +34,7 @@ def installed(text: str) -> str:
     if text == BRIDGE.read_text("utf-8").replace(_PLACEHOLDER, match[1]):
         return match[1]
     template = text[:match.start(1)] + _PLACEHOLDER + text[match.end(1):]
-    return match[1] if hashlib.sha256(template.encode("utf-8")).hexdigest() in (_V050, _READY_ONLY, _NO_SIGN_IN) else ""
+    return match[1] if hashlib.sha256(template.encode("utf-8")).hexdigest() in (_V050, _READY_ONLY, _NO_SIGN_IN, _BEFORE_ABORT) else ""
 
 
 def _read(path: str) -> str:

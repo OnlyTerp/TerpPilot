@@ -115,7 +115,7 @@ class Joined(Direct):
         self.assertTrue(s.jobs.empty())
         s.terppilot.run.assert_not_called()
 
-    def paused_hermes(self, tail, *, gap=1.35, active=False, ahead=False):
+    def paused_hermes(self, tail, *, gap=1.35, active=False, ahead=False, interrupted=False):
         """Two settled local phrases. Run the real deadline if it precedes the next onset."""
         s = self.s
         ad = self.apps["hermes"]
@@ -133,13 +133,23 @@ class Joined(Direct):
         s.played = s.rung = s.in_line = lambda *a: False
         s.later = Mock()
         start = time.perf_counter() - 10
-        s.turn_here("Hey Hermes.", start, start + 1, capture=s.voice_capture())
+        s.turn_here("Hey Hermes!", start, start + 1, capture=s.voice_capture())
         self.assertTrue(s.jobs.empty())
         self.assertTrue(s.later.called)
         if gap > s.later.call_args.args[0]:
             s.turn_over(*s.piece, s.epoch)
             self.assertTrue(s.jobs.empty(), "an address alone cannot be a job")
+        if ahead == "refreshed":
+            s.head = app.Head("")
+            s.jobs.put((s.epoch, "", [], s.head))
+        if interrupted:
+            s.saying = "Hermes Agent has a request in progress."
+            s.cut = start + 1 + gap + .1
+            s.speakers = Mock()
+            self.enterContext(patch.object(wake, "clear_source", return_value=True))
         s.turn_here(tail, start + 1 + gap, start + 2 + gap, capture=s.voice_capture())
+        if ahead == "refreshed":
+            self.assertTrue(s.jobs.get_nowait()[-1].aborted_read)
         if s.piece[0]:
             s.turn_over(*s.piece, s.epoch)
         if not s.jobs.empty():
@@ -154,6 +164,17 @@ class Joined(Direct):
 
     def test_paused_hermes_stop(self):
         self.paused_hermes("Stop.", gap=.352)
+        self.s.stop.assert_not_called()
+        self.assertEqual(self.sink, [("hermes", "abc", "running")])
+
+    def test_stop_across_handoff_speech(self):
+        self.paused_hermes("Stop.", gap=.352, interrupted=True)
+        self.s.stop.assert_not_called()
+        self.assertEqual(self.sink, [("hermes", "abc", "running")])
+        self.assertEqual(self.h.spoken, ["I asked Hermes to stop."])
+
+    def test_silent_read_restarted_between_address_and_stop(self):
+        self.paused_hermes("Stop.", gap=.352, ahead="refreshed")
         self.s.stop.assert_not_called()
         self.assertEqual(self.sink, [("hermes", "abc", "running")])
 
@@ -428,6 +449,22 @@ class Joined(Direct):
         self.assertEqual([e["step"] for e in stages], ["Finding chat","Sending","Sent"])
         self.assertEqual(len({e["id"] for e in stages}), 1)
 
+    def test_named_reply_does_not_answer_a_card(self):
+        ad = self.apps["hermes"]
+        ad.chats = [ad.row()]
+        ad.read = lambda *a, **kw: [dict(role="agent", text="Add tests too?")]
+        self.s.pending = {"question": "Save?"}
+        got = addressed.run(self.s, "Hey Hermes, yes, do that", lambda: False)
+        self.assertIn("open question", got["say"])
+        self.assertFalse(self.sink)
+        self.assertEqual(self.s.pending, {"question": "Save?"})
+
+    def test_named_request_after_a_pause_is_not_a_local_reply(self):
+        for text in ("Hey Terp, open settings", "Hey TerpPilot, stop"):
+            addressed.opened(self.s, "Hey OMP")
+            self.assertEqual(addressed.joined(self.s, text), text)
+        self.assertFalse(self.sink)
+
     def project(self, answer, key):
         ad = self.apps["t3"]
         ad.workspaces.append(dict(ad.workspaces[0], id="b", title="Moon"))
@@ -520,7 +557,7 @@ class Joined(Direct):
         self.turn("Hey OMP, check the build")
         self.assertEqual(self.sink,[("omp","new","check the build")])
 
-    def omp_handoff_interrupted(self, switch, acknowledged):
+    def omp_handoff_interrupted(self, switch, acknowledged, *, spoken=False):
         from agent_connect.core import receipt_for
         from agent_connect.mailbox import Uncertain
 
@@ -544,7 +581,7 @@ class Joined(Direct):
             if switch:
                 s.deliver_turn("Open calculator", time.perf_counter(), s.epoch, s.speech_cut, None)
             else:
-                s.stop()
+                s.stop(said="Stop." if spoken else "")
             if acknowledged:
                 return receipt_for(text)
             raise Uncertain("omp")
@@ -555,7 +592,8 @@ class Joined(Direct):
         with self.assertRaises(Complete):
             s.carry_out()
         self.assertEqual(self.sink, [("abc", "check the build")])
-        self.assertFalse(self.h.spoken or self.h.asked)
+        self.assertEqual(self.h.spoken, ["I stopped waiting for OMP."] if spoken else [])
+        self.assertFalse(self.h.asked)
         self.follow.assert_not_called()
         s.terppilot.run.assert_not_called()
         s.desktop.current.assert_not_called()
@@ -577,6 +615,9 @@ class Joined(Direct):
             self.assertFalse(any(e.get("t") == "agent" for e in self.h.pushed[last:]))
             self.assertEqual([e["text"] for e in self.h.pushed[last:] if e.get("t") == "result"], ["Replacement result."])
         self.assertEqual(old[0]["text"], "", "OMP may have the message. Never claim nothing changed.")
+
+    def test_spoken_stop_while_agent_handoff_is_uncertain(self):
+        self.omp_handoff_interrupted(False, False, spoken=True)
 
     def test_omp_stop_during_ack(self):
         self.omp_handoff_interrupted(False, True)

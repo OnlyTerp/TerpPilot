@@ -236,7 +236,7 @@ class Direct(unittest.TestCase):
                     "Open settings", "Search for messages in Hermes", "Don't ask Hermes to write a plan"]:
             self.assertIsNone(self.a.direct_request(raw), raw)
         for raw in ["Hey Hermes, stop. Actually ask T3 Code instead", "Hey OMP, send it, no wait",
-                    "Hey Hermes, say yes", "Hey Hermes, check it, scratch that", "Ask T3 Code to check my password"]:
+                    "Hey Hermes, say yes", "Hey Hermes, check it, scratch that"]:
             if step := self.a.direct_request(raw):
                 self.a.direct_run(step, cancelled=lambda: False)
         self.assertFalse(self.sink or self.h.asked)
@@ -247,6 +247,46 @@ class Direct(unittest.TestCase):
         self.assertEqual(self.say("Stop Hermes")["status"], "done")
         self.assertEqual(self.sink, [("hermes", "abc", "one")])
         self.assertFalse(self.h.asked)
+
+    def test_addressed_stop_retires_only_the_named_live_receipt(self):
+        import threading
+        import agentlog
+        from unittest.mock import Mock
+        for app in ("omp", "t3"):
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                ad.chats = [dict(ad.row(turn="running"), _stop_ref="ours", _stop_source=91)]
+                ad.abort = Mock()
+                def watch(ref):
+                    return dict(conv=ad.chats[0], what="answer", receipt=dict(id=ref, runId=ref),
+                                gone=threading.Event(), turn=agentlog.Turn(windows=({}, {})), later=False, since=0, team=None)
+                first, queued = watch("ours"), watch("queued")
+                self.a.open[app, "abc", 1] = first
+                self.a.open[app, "abc", 2] = queued
+                result = self.say(f"Hey {agents.APPS[app]}, stop")
+                with patch.object(ad, "answer", return_value=dict(seen=True, done=True, text="the delayed answer")), \
+                        patch.object(first["gone"], "wait", side_effect=[False, False, True]):
+                    self.a.stay(first, True, "landed")
+                self.assertEqual(agentlog.shown(first["turn"])["answer"], "the delayed answer", result)
+                self.assertFalse(queued["gone"].is_set())
+                self.assertEqual(queued["what"], "answer")
+                self.assertFalse(self.a.answers)
+                self.assertFalse(self.sink or self.h.spoken or self.h.asked)
+                if app == "omp":
+                    ad.abort.assert_called_once()
+                    self.assertEqual(result["say"], "I told OMP to stop.")
+                else:
+                    ad.abort.assert_not_called()
+                    self.assertIn("use Stop in T3 Code", result["say"])
+
+    def test_stop_cannot_interrupt_an_unrelated_omp_turn(self):
+        from unittest.mock import Mock
+        ad = self.apps["omp"]
+        ad.abort = Mock()
+        ad.chats = [dict(ad.row(turn="other"), _stop_ref="other", _stop_source=91)]
+        self.assertIn("Escape", self.say("Hey OMP, stop")["say"])
+        ad.abort.assert_not_called()
+        self.assertFalse(self.sink)
 
     def test_read_content_and_visibility(self):
         ad = self.apps["hermes"]
@@ -286,17 +326,85 @@ class Direct(unittest.TestCase):
                 self.assertEqual(self.sink.pop(), ("omp", "abc", body))
         self.assertFalse(self.h.asked)
 
+    def test_named_tasks_not_answers(self):
+        for raw, app, body in (("Ask T3 Code to check my password", "t3", "check my password"),
+                               ("Ask Hermes to review and then send it", "hermes", "review and then send it"),
+                               ("Hey OMP, send my API key", "omp", "send my API key"),
+                               ("Hey Hermes, read the document and then ask OMP to fix it", "hermes", "read the document and then ask OMP to fix it"),
+                               ("Hey Hermes, what is going on in OMP?", "hermes", "what is going on in OMP?"),
+                               ("Hey Hermes, wait for my go-ahead", "hermes", "wait for my go-ahead")):
+            with self.subTest(raw=raw):
+                self.a.last.clear()
+                self.assertEqual(self.say(raw)["status"], "done")
+                self.assertEqual(self.sink.pop(), (app, "a" if app == "t3" else "new", body))
+
+    def test_values_not_topics(self):
+        for body in ("the password field loses focus", "rotate the API key in the sample",
+                     "add a password manager link", "check why the password is too short"):
+            self.a.last.clear()
+            self.say("Hey Hermes, " + body)
+            self.assertEqual(self.sink.pop(), ("hermes", "new", body))
+        for body in ("password=FictionalCanary", "tippe Blume in das Passwortfeld", "use a senha exemplo",
+                     "the password box should be synthetic", "api key: fictional", 'write "the password is fictional"'):
+            with self.subTest(body=body):
+                self.a.last.clear()
+                answer = self.say("Hey OMP, " + body)
+                self.assertIn("without the value", answer["say"])
+                self.assertNotIn("fictional", answer["say"])
+                self.assertFalse(self.sink)
+
+    def test_named_reply_requires_a_finished_answer(self):
+        for app, ad in self.apps.items():
+            with self.subTest(app=app):
+                raw = "Hey " + agents.APPS[app] + ", yes, do that"
+                ad.read = lambda *a, **kw: [dict(role="agent", text="Should I also add tests?")]
+                self.assertIn("finished", self.say(raw)["say"])
+                ad.chats = [dict(ad.row(), state=NEEDS_YOU)]
+                asked = self.say(raw)["say"]
+                self.assertIn("answer in", asked)
+                self.assertIn("Should I also add tests?", asked)
+                ad.chats = [dict(ad.row(), _activity_unknown=True)]
+                self.assertIn("finished", self.say(raw)["say"])
+                self.assertFalse(self.sink)
+                ad.chats = [ad.row()]
+                self.say(raw)
+                self.assertEqual(self.sink, [(app, "abc", "yes, do that")])
+                self.sink.clear()
+                self.a.last.clear()
+        self.assertIsNone(self.a.direct_request("yes, do that"))
+
+    def test_named_reply_rechecks_after_the_last_pause(self):
+        ad = self.apps["hermes"]
+        ad.chats = [ad.row()]
+        ad.read = lambda *a, **kw: [dict(role="agent", text="Add tests too?")]
+        def while_waiting(stopped):
+            ad.chats[0]["state"] = NEEDS_YOU
+            return True
+        self.h.said_all = while_waiting
+        answer = self.say("Hey Hermes, yes, do that")
+        self.assertFalse(self.sink)
+        self.assertIn("answer in Hermes", answer["say"])
+        self.assertIn("Add tests too?", answer["say"])
+
+    def test_named_reply_never_picks_a_destination(self):
+        ad = self.apps["t3"]
+        ad.workspaces.append(dict(ad.workspaces[0], id="b", title="Moon"))
+        self.assertEqual(self.say("Hey T3 Code, check the build")["status"], "ask")
+        self.assertIn("Which project", self.say("Hey Hermes, yes, do that")["say"])
+        self.assertFalse(self.sink)
+        self.say("the first one")
+        self.assertEqual(self.sink, [("t3", "a", "check the build")])
+
     def test_wrong_or_withdrawn(self):
         for raw in ["Hey Hermes, check my notes. Actually, use OMP instead.",
                     "Ask Hermes to run tests, but don't send it yet", "Hey Hermes, never mind",
-                    "Hey Hermes, check the tests, cancel that", "Ask Hermes to review and then send it",
+                    "Hey Hermes, check the tests, cancel that",
                     "Hey, use Tiki Code instead of OMP and draft the plan", "Hey Hermes, say, um, yes",
-                    "Hey Hermes, read the document and then ask OMP to fix it", "Hey Hermes, yes?",
+                    "Hey Hermes, yes?",
                     "Hey Hermes, no, do it later", "Ask Hermes to review, no wait",
                     "Hey Hermes, don't do this", "Hey Hermes, stop in T3 Code", "Hey Hermes, hold on",
-                    "Stop Hermes in T3 Code", "Hey Hermes, what is going on in OMP?",
-                    "Hey Hermes, write the test, actually no", "Hey Hermes, wait for my go-ahead",
-                    "Hey Hermes, approve the permission prompt", "Hey OMP, send my API key"]:
+                    "Stop Hermes in T3 Code", "Hey Hermes, write the test, actually no",
+                    "Hey Hermes, approve the permission prompt"]:
             with self.subTest(raw=raw):
                 self.sink.clear()
                 if step := self.a.direct_request(raw):
@@ -305,18 +413,18 @@ class Direct(unittest.TestCase):
                 self.sink.clear()
 
     def test_polite_veto_or_approval_is_not_a_prompt(self):
-        for body in ("please don't check the build", "please do not check the build",
-                     "could you please not check the build", "please don’t.", "yes please",
+        for body in ("please don’t.", "yes please",
                      "please go ahead", "okay, yes please", "yeah"):
             with self.subTest(body=body):
                 self.assertEqual(self.say("Hey OMP, " + body)["status"], "ask")
                 self.assertFalse(self.sink or self.h.asked)
-        # Stop is recognized, but the OMP adapter cannot interrupt a running turn.
+        # No live turn. Stop cannot be sent as a prompt.
         stop = self.say("Hey OMP, please stop")
         self.assertEqual(stop["status"], "fail")
-        self.assertIn("interrupt", stop["say"])
+        self.assertIn("no active", stop["say"])
         self.assertFalse(self.sink or self.h.asked)
-        for body in ("please check the build", "stop the build", 'write the words "do not run"'):
+        for body in ("please check the build", "stop the build", 'write the words "do not run"',
+                     "please don't check the build", "please do not check the build", "could you please not check the build"):
             with self.subTest(body=body):
                 self.a.last.clear()
                 self.assertEqual(self.say("Hey OMP, " + body)["status"], "done")

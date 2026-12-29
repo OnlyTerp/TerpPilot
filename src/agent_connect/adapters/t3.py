@@ -604,6 +604,7 @@ class T3Adapter(Adapter):
             seen = max(when(t.get("lastVisitedAt")), when((t.get("opens") or {}).get("openedAt")))
             rows.append({"app": "t3", "id": t["id"], "title": " ".join(str(t.get("title") or "").split()) or "(untitled)",
                          "status": t.get("status") or "?", "state": self._state(t, t["id"] in stuck),
+                         "_stop_ref": t.get("latestRunId") if self._works(t) else None,
                          "updated": max(when(x) for x in (said.get("updatedAt"), t.get("latestUserMessageAt"), t.get("latestRunCompletedAt"), t.get("createdAt"))),
                          "steps": t.get("visibleItemCount") or 0, "extra": t.get("worktreePath") or home.get("workspaceRoot") or "",
                          "place": home.get("title") or "", "by": self._by(t, providers, listing=True), "_binding": self._binding(t, providers, home),
