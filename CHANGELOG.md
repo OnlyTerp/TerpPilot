@@ -26,6 +26,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
 - With the voice on your PC, soft last words and a last word after a short breath are heard more often, while stop, yes and no are as quick as before. Try this: "Send the invoice to Karen", and let the end drop.
 - Let go of the call key right on your last word, and that word is no longer lost. With the voice on your PC, what you say while the speech model loads waits for it.
+- Take back what you asked of Hermes, OMP or T3 Code, or give it to another of them, until it has left. If one has it already, you are told. Try this: "Hey OMP, draft a test plan. No, I meant Hermes."
 - If it is unclear which agent or chat you mean, answer the spoken question with its name or number. Desktop access can stay off.
 - A correction finds the request it belongs to, also after you asked for something else, in English, German, Spanish, French, Portuguese and Italian, and from your phone. If it is not clear which one you mean, nothing goes out and you are asked once.
 - Anything but a clear yes closes a question about sending, posting or paying. A question of your own, such as "What time is it?", leaves it open.

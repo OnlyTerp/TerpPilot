@@ -47,7 +47,7 @@ import waits
 from words import DIGITS, has_order                                                              # noqa: E402
 from desktop import BROWSERS                                                                     # noqa: E402
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, Needs, NotOpen, frame_text, strip_frame, when      # noqa: E402
-from agent_connect import procs
+from agent_connect import leaving, procs
 from agent_connect.adapters.hermes import HermesStopRequested
 from agent_connect.adapters.omp import SIGN_IN as OMP_SIGN_IN
 from agent_connect.mailbox import Uncertain
@@ -2771,6 +2771,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or hub is not step.hub or hub.apps.get(app) is not step.adapter
                     or getattr(self.host, "by_phone", False) or getattr(getattr(self.host, "terppilot", None), "guest", None))
 
+        leaving.carry(stopped, cancelled)
         try:
             if stopped() or act == "withdraw":
                 return dict(status="stopped", say="")
@@ -2917,7 +2918,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     return stopped() or (t3 is not None and t3.runtime_key() != runtime)
 
                 state = self.deliver(row, text, True, said=text, keep_closed=False, dispatch_turn=step.turn,
-                                     cancelled=changed, direct=step)
+                                     cancelled=leaving.carry(changed, stopped), direct=step)
                 return dict(status="done", say=f"{APPS[app]} {state}.")
             if step.title:
                 raise ChangedThread()
@@ -2992,6 +2993,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         except ConnectError as e:
             raise pc.Trouble(plain(e)) from None
         return "I asked Hermes to stop. Work already done may remain."
+
+    def recall_hermes(self, turn):
+        """He took a request back when Hermes had it already. That turn is stopped, and no other."""
+        got = self.look(only=["hermes"], exhaustive=True)
+        self.require_lists(got)
+        return self.cancel_hermes(next(r for a in got if a["ok"] for r in a["rows"] if turn and r.get("_live_turn") == turn))
 
     def readdressed(self, order, step):
         """Did he name somebody else after the one this step goes to? "Send this to Alex. Actually, make that Sam". What he corrects inside the message stays part of it."""
@@ -3846,7 +3853,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if (pane or conv["app"] == "omp" or getattr(ad, "checks_dispatch", False) is True
                     or conv["app"] == "codex" and conv.get("_request")
                     or cancelled and conv["app"] in ("codex", "claude", "t3", "agy")):
-                options["cancelled"] = lambda: stopped() or self.veiled(conv)
+                options["cancelled"] = leaving.carry(lambda: stopped() or self.veiled(conv), cancelled)
             if conv["app"] == "omp" and isinstance(direct, _Direct):
                 options["require_ready"] = True
             outgoing = dict(conv, _targeted_stop=True) if targeted_stop and conv["app"] in ("claude", "omp") else conv
@@ -4092,7 +4099,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             folder.mkdir(parents=True, exist_ok=True)
         if model and app in ("t3", "tern"):
             options["model"] = model
-        options["cancelled"] = stopped
+        options["cancelled"] = leaving.carry(stopped, request_stopped)
         try:
             if stopped():
                 raise ChangedThread()

@@ -10,6 +10,7 @@ import secrets
 import time
 from typing import Optional
 
+from . import leaving
 from .core import ConnectError
 
 LIMIT = 200_000     # letters
@@ -85,7 +86,8 @@ def hand_over(folder: str, name: str, message: dict, app: str, wait: float = 5.0
         raise ConnectError(f"{app}: that message is too long")
     base = os.path.join(folder, f"{name}.{secrets.token_hex(8)}")
     letter, refused, done = base + ".msg", base + ".no", base + ".yes"
-    if cancelled and cancelled():
+    leaving.listen(cancelled)
+    if leaving.last_look(cancelled):
         raise ConnectError(STOPPED)
     end = time.monotonic() + wait
     now = int(time.time() * 1000)
@@ -94,9 +96,14 @@ def hand_over(folder: str, name: str, message: dict, app: str, wait: float = 5.0
     except OSError as e:
         raise ConnectError(f"{app}: I could not hand the message over ({e.__class__.__name__})") from e
     while os.path.exists(letter):
-        stopped = bool(cancelled and cancelled())
+        stopped = bool(cancelled and cancelled()) or leaving.wanted_back(cancelled)
         if stopped or time.monotonic() >= end:
-            _withdraw(base, app, stopped)
+            try:
+                _withdraw(base, app, stopped)
+            except ConnectError as e:
+                if str(e) == STOPPED:
+                    leaving.came_back(cancelled)
+                raise
             break
         time.sleep(POLL)
     end = time.monotonic() + RECEIPT

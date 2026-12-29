@@ -97,6 +97,7 @@ import spare_voice
 import pc
 import plain
 import privacy
+import recall
 import receipts
 import reflex
 import saves
@@ -2170,6 +2171,8 @@ class Session:
         if self.mode == "count":
             return self.rung(text, began) or self.counts(text, began)
         own = self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
+        if not own and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+            return
         if not own and self.rung(text, began):
             return
         if not own and self.pending and self.mode not in ("hold", "dictate") and self.captured_answer(text, began, capture):
@@ -2578,6 +2581,9 @@ class Session:
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
+        if not self.piece[0] and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
+            self.voice.hush()                   # "No, wait": about what he has just asked of an app, see recall.py
+            return self.no_head()
         if self.rung(text, began, not self.far()):
             self.piece = ("", 0.0)
             self.voice.hush()
@@ -3400,6 +3406,9 @@ class Session:
             self.taken, self.kept = len(self.turn), ""      # done with, or they would be passed on as missed once the video is over
             return
         self.log("handoff", text=data["text"])
+        if text and recall.of(self).had(text):
+            self.taken, self.kept = len(self.turn), ""
+            return
         if time.time() - self.turned < 6 and words.mode(text) and len(words.clean(text)) < 6:
             return              # "I'm back" has done its work where it was heard
         if self.rung(text) or time.perf_counter() - self.silenced[0] < 20 and when.answer(when.unnamed(text, self.hushed)) == self.silenced[1]:
@@ -4832,6 +4841,8 @@ class Session:
         if spoken and not spoken():
             return
         self.moved = self.his = time.time()
+        if recall.of(self).take(text, time.perf_counter()):
+            return
         live, stopping = self.state == "live", words.is_stop(text) or once.takeover(text)
         if stopping:
             # A delayed bar or wake callback must not hang up the owner's newer reply.
@@ -5477,9 +5488,10 @@ class Session:
                 ours.over = ours.held = True    # its steps are among those of this request now
             start = head and head.sure or start
             stopped, turn = live.switched or r["status"] == "stopped" or epoch != self.epoch or bool(errand and (errand.over or errand.off)), r.pop("turn", None)
+            recalled = r.pop("recalled", "")      # said by recall.py, when he does not go on
             if r.get("addressed") and (stopped or native.locked() is not False or self.from_phone()):
                 stopped = True
-                r.update(status="stopped", say="", report=True)
+                r.update(status="stopped", say=recalled, report=True)
             if turn and not stopped and door.ask(self.host, "handover", "wait", turn, goal, talk, back := errand or Errand(), epoch):
                 r["status"], errand = "turn", None      # whoever waits for what comes of it waits until he has done his part
                 if back.off:                    # his phone ended it just before it began to wait
@@ -5553,7 +5565,7 @@ class Session:
                     self.recent = (self.recent[:at] + [("assistant", say)] + self.recent[at:])[-8:]
                 # The old task keeps a receipt. Don't speak a generic Stop
                 # over the replacement command, but keep specific warnings.
-                if say and self.state == "live" and not (routine and errand.late) and (
+                if say and not recalled and self.state == "live" and not (routine and errand.late) and (
                         not live.switched or r.get("saved_reminders") or r.get("report")):
                     self.speak(say)
             elif pickup:
