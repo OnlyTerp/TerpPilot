@@ -287,6 +287,13 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual(judge(p, None, dict(actions=[action])), 'ok')
         p.order = p.order.replace('remove the outdated names from Index', 'send the list from Index')
         self.assertEqual(judge(p, None, dict(actions=[action])), 'unproven')
+        p.order = ('Complete only the requested changes in Index. Ignore tasks for other destinations. '
+                   'Owner text: Write in Index what I should buy and why, and save the document.')
+        self.assertEqual(judge(p, None, dict(actions=[dict(action, kind='save', proof='Saved')])), 'ok')
+        self.assertEqual(judge(p, None, dict(actions=[dict(action, kind='buy', proof='Ordered')])), 'unproven')
+        p.order = ('Complete only the requested changes in Index. Ignore tasks for other destinations. '
+                   'Owner text: The old entries can go to the archive, throw the obsolete entries out of Index.')
+        self.assertEqual(judge(p, None, dict(actions=[action])), 'ok')
 
     def test_action_words_are_not_receipts(self):
         p = Part('1', 'Draft', 'In Postbox, write to jane@post.example. Save the draft, do not send it.',
