@@ -8,6 +8,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
 
+- **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Plan my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
+
 ### Fixed
 - Try this while dictating in German, Spanish, French, Portuguese or Italian: "Ersetze Dienstag durch Donnerstag." "Cambia martes por jueves." "Remplace mardi par jeudi." "Troca terça por quinta." "Sostituisci martedì con giovedì." It replaces that word in the current text.
 - Try this while dictating: "Spell necessary for me." or "Type rhythm letter by letter." writes the word; "Write twelve dollars fifty in digits." writes $12.50 and "Type noon as numbers." writes 12:00; "Delete the last clause.", "Take off the last list item.", "Delete the last heading." and "Delete the last number." change the text.

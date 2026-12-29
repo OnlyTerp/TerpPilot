@@ -96,6 +96,7 @@ def lesson(clear):
     d.map, d.lock, d.made, d.bends, d.seq, d.n, d.batch, d.acks, d.up, d.making, d.sheet, d.art, d.went, d.drawn_at, d.follower, d.closed = [screen], threading.RLock(), [], [], 0, 0, 1, {}, False, 0, None, None, None, 0, None, True
     d.host = N(push=lambda **k: None, shell=lambda *a, **k: None, screens=lambda: [dict(screen)], brain=lambda name: N(drop=lambda: None))
     l.draw, l.host, l.window, l.near, l.at, l.pens, l.seen, l.looking, l.up, l.batch, l.over, l.free, l.ended, l.began, l.first, l.board, l.ink = d, d.host, bare, screen, screen, {}, (1000, 800), None, False, 1, threading.Event(), False, False, 0, 1, (0, 0, 1, 1), N(at={})
+    l.beats, l.head, l.shown, l.there, l.under, l.again = [], {}, set(), {}, None, False
     def slow(window, on):
         n[0] += 1
         if clear or n[0] == 2: time.sleep(.3)
