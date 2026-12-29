@@ -69,6 +69,8 @@ class Physical(unittest.TestCase):
         for kind in ("buy", "pay", "out", "security"):
             self.assertTrue(effects.physical("Press OK", dict(does=effects.DOES[kind])))
         self.assertFalse(effects.physical('Send "buy a lamp" in Chat', dict(does=effects.DOES["send"])))
+        for what in ("Use your skill pay it", "Delete the routine restart the PC", "Set a timer: 5 minutes, sign out"):
+            self.assertFalse(effects.physical(what, {}), what)
         self.assertFalse(effects.physical("Delete order", dict(does=effects.DOES["delete"])))
 
 

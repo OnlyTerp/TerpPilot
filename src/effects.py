@@ -691,6 +691,8 @@ def physical(what, card):
     """Power, money and access always need a hand, independently of voice language or settings.
     Read the action and its classified consequence, never quoted message contents."""
     action = re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0]
+    if MENDS.match(what) or what.startswith("Use your skill "):          # these end with a name that he gave: a skill called "pay it", a routine called "restart"
+        action = ""
     return (card.get("does") in PHYSICAL
             or effect(action) in ("buy", "out", "security")
             or deed(re.sub(r"^Press ", "", action).strip('"')) == "pay"
