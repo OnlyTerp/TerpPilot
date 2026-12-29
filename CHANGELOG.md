@@ -27,6 +27,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - After the first call in which something worked, the bar tells you once that you can start the next one without a key, with a button to that switch.
 - Try this: switch on **Start with Windows** in Settings, under Keys. TerpPilot then opens when you sign in, for you alone and without an administrator. It is off until you choose it, and `remove.cmd` takes it away.
 - Setup asks one new question: whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC, and what leaves it. Enter is no.
+- The Agents page says which of Hermes Agent, T3 Code and OMP are not on this PC, with a button to get them, and shows the words that call the others.
 
 ### Known gaps
 

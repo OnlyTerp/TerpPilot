@@ -21,6 +21,7 @@ from playwright.async_api import async_playwright, expect
 
 import addressed
 import app
+import choices
 
 good = bad = 0
 
@@ -84,6 +85,51 @@ async def settings(page, s, url):
     check("the bar's button leads straight to the switch", True)
 
 
+async def agents(page, s, url):
+    apps = [dict(app="Codex", ok=False, why="CLI not found (set CODEX_EXE or install Codex)", agents=[]), dict(app="Tern", ok=False, why="Tern is not on this PC", agents=[]),
+            dict(app="OMP", ok=True, why="", agents=[]), dict(app="T3 Code", ok=False, why="T3 Code is not open", agents=[]), dict(app="Antigravity", ok=False, why="Antigravity is not open", agents=[])]
+    asked = []
+    s.choices = SimpleNamespace(asked=asked.append)
+    row = lambda app: page.locator(f".link[data-app={app}]")
+
+    async def show(**here):
+        s.latest["agent", "list"] = m = dict(t="agent", do="list", apps=apps, **here)
+        await s.to_panels(m)
+        await page.wait_for_timeout(200)
+    s.latest["agent", "list"] = dict(t="agent", do="list", apps=apps, here=dict(codex=False, tern=False, hermes=False, omp=True, t3=False))
+    s.settings["wake"] = False
+    await page.goto("about:blank")
+    await page.goto(f"{url}#agents")
+    await page.get_by_text("Antigravity is not open").wait_for()          # the list has come
+    for app, there in ("hermes", False), ("t3", False), ("omp", True):
+        text = await row(app).inner_text()
+        check(f"{app}: {'here, with what to say' if there else 'not here, and it says so'}", ("Not found on this PC" in text) != there and ("Say \u201cHey" in text) == there, text)
+    check("nothing to manage in an app that is not here", await page.get_by_role("button", name="Manage tools").count() == 0)
+    await page.get_by_role("button", name="Get it, Hermes Agent").click()
+    await page.wait_for_timeout(150)
+    check("Get it opens the maker's page, by a name from the list and not by an address", dict(t="choose", do="open", id="hermes") in asked and choices.PLACES["hermes"] == "https://hermesagent.com", asked)
+    body = await page.locator("#main").inner_text()
+    check("no developer's words about Codex", "CODEX_EXE" not in body and "CLI" not in body and "Not found on this PC: Codex, Tern." in body, body[-500:])
+    check("  and an app that is only closed stays closed, not missing", "Antigravity is not open" in body, body[-500:])
+    if shots := os.environ.get("TERPPILOT_SHOTS"):
+        await page.screenshot(path=str(Path(shots) / "panel-agents-none.png"))
+    await show(here=dict(hermes=True, t3=True, omp=True, codex=True, tern=True))
+    texts = [await row(a).inner_text() for a in ("hermes", "t3", "omp")]
+    check("all here: each with the words that call it", [addressed.wake_target(t.split("\u201c")[1]) for t in texts] == ["hermes", "t3", "omp"], texts)
+    check("  and its tools", await page.get_by_role("button", name="Manage tools").count() == 2)
+    await show()
+    check("nobody knows: nothing is claimed", "Not found" not in await page.locator("#main").inner_text())
+    link = page.get_by_role("button", name="switch on Start with a phrase")
+    check("while it does not listen between calls, it says so and leads to the switch", await link.is_visible())
+    await link.click()
+    await expect(page.get_by_role("switch", name="Start with a phrase")).to_be_focused()
+    s.settings["wake"] = True
+    await s.to_panels(dict(t="settings", **s.current_settings()))
+    await page.goto(f"{url}#agents")
+    await expect(page.get_by_text("Start with a phrase is on, so you can say these between calls as well.")).to_be_visible()
+    check("  switched on: it says that instead", await link.count() == 0)
+
+
 async def main(root):
     s = server(root)
     s.loop = asyncio.get_running_loop()
@@ -111,7 +157,7 @@ async def main(root):
             await runner.cleanup()
 
 
-PARTS = [settings]
+PARTS = [settings, agents]
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=SCRATCH) as folder:
         asyncio.run(main(Path(folder)))

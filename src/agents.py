@@ -56,6 +56,7 @@ from words import numbers, shown                                                
 ME, NOTE = "TerpPilot", "your user's voice assistant, on their behalf"
 ASKED = NOTE + ". Reply right here; your first sentence is read out to them"
 APPS = dict(grok="Grok Bot", claude="Claude", codex="Codex", agy="Antigravity", omp="OMP", t3="T3 Code", hermes="Hermes Agent", tern="Tern")
+NO_CODEX = "CLI not found (set CODEX_EXE or install Codex)"         # as adapters/codex.py says it, to somebody who writes programs
 WINDOWS = dict(codex=("Codex", "ChatGPT"), t3=("T3 Code", "T3 Code (Nightly)", "T3 Code (Alpha)"))      # the Codex app's window belongs to ChatGPT.exe
 # How he says them, and how speech recognition writes them.
 CALLED = dict(grok=r"grok ?bots?|grok(?:'s)?|grock ?(?:bot)?", claude=r"claude(?: code| desktop)?|claud", codex=r"codex|code x|codecs",
@@ -2333,7 +2334,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 raise pc.Trouble(f"I could not check every session in {APPS[a['app']]}. Say the session title and app. Nothing was sent.")
             # No local helper installed. A failed read of an installed helper
             # could still conceal a second match and must block the request.
-            if not a["ok"] and a["app"] == "codex" and a["why"] == "CLI not found (set CODEX_EXE or install Codex)":
+            if not a["ok"] and a["app"] == "codex" and a["why"] == NO_CODEX:
                 continue
             if not a["ok"] and not self.absent(a) and not self.private(a["app"]):
                 raise pc.Trouble(f"I could not check {APPS[a['app']]}. Say which app and session you mean.")
@@ -5805,14 +5806,24 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 views = self.shown_t3 = self.panel_views("t3", rows)
             if a["app"] in ("omp", "tern"):
                 views = self.shown_terminal[a["app"]] = self.panel_views(a["app"], rows)
-            apps.append(dict(app=APPS[a["app"]], ok=a["ok"], why=a["why"], agents=[
+            apps.append(dict(app=APPS[a["app"]], ok=a["ok"], why="not found on this PC" if a["why"] == NO_CODEX else a["why"], agents=[
                 dict(id=r["id"], name=r["title"], state=r["state"], last=ago(r.get("updated")), about=about(r), closed=r["status"] == "closed",
                      **(dict(view=views[r["id"]][1]) if views else {}),
                      **(dict(live=r.get("_live_turn")) if r["app"] == "hermes" else
                         dict(provider=APPS[r["by"]]) if r["app"] == "t3" and r.get("by") in APPS else {}))
                 for r in rows[:24]]))
-        self.host.push(t="agent", do="list", apps=apps)
+        self.host.push(t="agent", do="list", apps=apps, here=self.present())
         return apps
+
+    def present(self):
+        """{app: is it on this PC at all}, for those that can tell without being asked over a connection. One that runs somewhere else, or only answers while it is open, is not in here."""
+        out = {}
+        for app in ("codex", "hermes", "omp", "t3", "tern"):
+            try:
+                out[app] = bool(self.hub.apps[app].available())
+            except Exception:                   # then nothing is claimed about it
+                pass
+        return out
 
     def list(self):
         return self.show(self.look())
