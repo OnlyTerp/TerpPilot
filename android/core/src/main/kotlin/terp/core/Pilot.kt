@@ -1401,7 +1401,17 @@ class Pilot(
                 if (goals.isEmpty() || goals.size != strings("goals").size || strings("goals").any { it.isBlank() }) invalid()
             }
             "alarm" -> { need("time"); days ?: invalid() }
-            "timer" -> if ("cancel" !in raw && int("seconds") == null && double("minutes") == null) invalid()
+            "timer" -> {
+                if (listOf("cancel", "seconds", "minutes").count { it in raw } != 1) invalid()
+                when {
+                    "cancel" in raw -> need("cancel")
+                    "seconds" in raw -> if (int("seconds") !in 1..86400) invalid()
+                    else -> {
+                        val seconds = ((double("minutes") ?: invalid()) * 60).roundToInt()
+                        if (seconds !in 1..86400) invalid()
+                    }
+                }
+            }
             "key" -> PhoneKey.of(need("keys")) ?: invalid()
             "set" -> need("value", true)
             "type" -> need("text")
