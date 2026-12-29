@@ -524,7 +524,7 @@ class Ears:
                 if not phrase:
                     before.append(frame)
                     around.append(level)
-                    faint = max(.0007, min(.002, 3 * usual(around))) if prior and at - prior[2] < 1 else .002       # so soon after his last word it may be the next one, and softer
+                    faint = max(.0007, min(.002, 3 * usual(around))) if prior and at - prior[2] < 1 and not self.watch() else .002       # so soon after his last word it may be the next one, and softer
                     loud = loud + 1 if talking else 0
                     if loud >= 2:
                         self.talking, self.since = True, time.perf_counter()

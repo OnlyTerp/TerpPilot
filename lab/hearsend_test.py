@@ -29,7 +29,7 @@ class Clip:
         time.sleep(.2); return c.got
 got = Clip(["Send the invoice.", "", "Send the invoice to Karen."]).play((1, .1), (.6, 0), (.5, .1)); check("two words that are nothing alone are read behind the rest", [t for t, in got] == ["Send the invoice.", "to Karen."], got)
 got = Clip(["Send the invoice.", "", "Send the invoice to Karen."], asked=True).play((1, .1), (.8, 0), (.5, .1)); check("not while a question is open", [t for t, in got] == ["Send the invoice."], got)
-for said, open_ in (("Stop.", False), ("No.", False), ("Yes.", True), ("Yes.", False), ("Yes, I told you.", True), ("Stop, I told you.", False), ("Never mind.", False), ("Bye.", False)):
+for said, open_ in (("Stop.", False), ("No.", False), ("Yes.", True), ("Yes.", False), ("Yes, I told you.", True), ("Stop, I told you.", False), ("That's enough.", False), ("Never mind.", False), ("Bye.", False)):
     c = Clip([said], asked=open_); got = c.play((.7, .1), (.6, .012)); check(f"{said} is handed on as it was read, whatever goes on softly behind it", got and got[0][0] == said and c.asked[0] < 1.4 * 16000, (got, c.asked))
 c = Clip(["Hm the", "Yes."], asked=True); got = c.play((.7, .1), (.6, .012)); check("while a question is open a soft voice holds up nothing at all", c.asked[0] < 1.4 * 16000 and got[0] == ("Hm the",), (got, c.asked))
 c = Clip(["Open the", "Open the calculator."]); got = c.play((.7, .1), (.6, .012)); check("the soft end of an order is read with it", [t for t, in got] == ["Open the calculator."], (got, c.asked))
@@ -44,6 +44,8 @@ def loading(seconds, whole=True, fails=False):
     for i in range(int(seconds * 16000 / 512)): at[0] += .032; e.feed((rng.normal(0, .1 if i > 9 else 0, 512) * 32767).astype(np.int16).tobytes())
     kept = e.sound.qsize(); ready.set(); e.up.wait(5)
     for _ in range(20): at[0] += .032; e.feed(bytes(1024))
+    end = time.time() + 10
+    while not fails and whole and (e.sound.qsize() or e.talking) and time.time() < end: time.sleep(.02)
     time.sleep(.4); ears.time, ears.load = time, load; left = e.sound.qsize(); e.close(); return kept, said, told, left
 kept, said, told, left = loading(1.6); check("what he says while the speech model is loaded is heard once it is there", said and said[0] > 1.2 and not told, (kept, said, told))
 kept, said, told, left = loading(40); check("too much for that: the newest half minute is kept, and he is told once", 900 < kept < 960 and len(told) == 1 and told[0][1], (kept, told))

@@ -17,7 +17,7 @@ JOINS = 2.5                     # so many seconds after his last words he may st
 def settled(text):
     """A stop, a no, a yes, or anything else that only answers, and whatever begins with one: a television may have been written down behind it. No wait of these is touched."""
     first = " ".join(words.clean(text)[:1])
-    return bool(words.quiets(text) or words.is_goodbye(text) or words.verdict(text) is not None or words.only_answer(text) or words.quiets(first) or words.verdict(first) is not None)
+    return bool(words.quiets(text) or words.is_enough(text) or words.is_goodbye(text) or words.verdict(text) is not None or words.only_answer(text) or words.quiets(first) or words.verdict(first) is not None)
 
 
 def rest(had, text):
