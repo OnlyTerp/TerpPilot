@@ -460,7 +460,7 @@ class Outside:
 
     def free(self, only_looks):
         s = self.s
-        if s.terppilot is None or s.active or s.pending or s.trying or not s.jobs.empty():
+        if s.terppilot is None or s.active or s.pending or s.trying or not s.jobs.empty() or not s.terppilot.clear.is_set():       # the last: he may just be saying stop
             return False
         return only_looks or not s.dictation.on and (s.state != "live" or not (s.ears.talking or s.speaking or s.playing) and time.perf_counter() - s.wrote > 1.5)
 
@@ -484,7 +484,7 @@ class Outside:
             if kind == "step":
                 job.step(**f)
         g = TerpPilot(s.hands, None, lambda what, chosen: self.approve(job, what, chosen), seen)
-        g.host, g.roll, g.clear, g.services, g.guest, g.past = s.host, own.roll, own.clear, own.services, self, own.past      # one list, so "undo that" is about whatever changed last
+        g.host, g.roll, g.services, g.guest, g.past = s.host, own.roll, own.services, self, own.past      # one list, so "undo that" is about whatever changed last
         g.gone = lambda epoch=s.job[0]: job.halted or epoch != s.epoch         # as it was when the job was handed in
         try:
             s.terppilot = g                        # so the question belongs to this request, and not to one of his that he stopped before
@@ -517,6 +517,8 @@ class Outside:
             s.log("note", text=f"outside: {e!r}"[:300])
             r = dict(status="error", say=brains.plainly(e) if isinstance(e, (brains.Down, brains.Refused)) else "Something broke inside TerpPilot.")
         s.terppilot, s.desktop.more, s.active = own, more, None
+        for owner in list(g._holds):            # nobody lets go of these any more: what he goes on saying is heard by his own planner
+            g.release(owner)
         g.halted, g.guest, g.approve, g.emit, g.goal = False, None, own.approve, own.emit, ""       # the way back runs with these hands too, and then it is him who asked
         took = round(1000 * (time.perf_counter() - start))
         if r["status"] == "declined":
