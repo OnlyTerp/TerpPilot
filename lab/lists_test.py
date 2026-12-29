@@ -1,6 +1,6 @@
 """Shopping lists, to-do lists and quick notes. No model, no window, no sound.
 
-    python lab/lists_test.py [words real_talk files checked brain app]                        app: through the real session and planner, with a stand-in for the model
+    python lab/lists_test.py [words real_talk files checked brain sources app]                        app: through the real session and planner, with a stand-in for the model
     TERPPILOT_LAB=lists python lab/aside.py lab/lists_test.py panel            the page in the panel, in the hidden test Chrome
 """
 import json, os, shutil, sys, tempfile, threading, time
@@ -151,8 +151,21 @@ def files():
 
     r = Room(shopping="# Friday\r\nmilk\r\neggs\r\n", yes=False); was = r.file("shopping").read_bytes(); check("clearing asks, with all of it, and no is no", r.says("clear my shopping list") == "Okay, I left your shopping list alone." and r.asked == [("Clear your shopping list, 2 things", ["milk", "eggs"])] and r.file("shopping").read_bytes() == was, (r.r, r.asked))
     def meanwhile(): r.k.add({}, "shopping", ["tea"], True); return True
-    r.yes = meanwhile; check("what came on it while the question stood stays", r.says("clear the list") == "Cleared your shopping list. This came on it just now, so it stays: tea." and r.file("shopping").read_bytes() == b"# Friday\r\ntea\r\n", (r.r, r.file("shopping").read_bytes()))
+    r.yes = meanwhile; check("what came on it while the question stood stays", r.says("clear the list") == "Cleared your shopping list, 2 things. This came on it just now, so it stays: tea." and r.file("shopping").read_bytes() == b"# Friday\r\ntea\r\n", (r.r, r.file("shopping").read_bytes()))
     r = Room(shopping="milk\r\n"); was = r.file("shopping").read_bytes(); r.says("empty my shopping list"); check("yes clears it, even one thing asks", r.asked and r.k.items("shopping") == []); r.back(); check("and undo has it back", r.file("shopping").read_bytes() == was); check("empty already: nothing to ask", Room().says("clear my shopping list") == "There is nothing on your shopping list.")
+    def again(): r.says("take milk off my shopping list"); r.k.add({}, "shopping", ["milk"], True); return True
+    r = Room(shopping="milk\r\neggs\r\n", yes=again); said = r.k.serve(lists.Sure(do="list", act="clear", list="shopping")) or r.k.items("shopping"); check("taken off and put on again while the question stood: that is a new one, so it stays", said == ["milk"], (said, r.asked))
+    def twin(): f = r.file("notes"); f.write_bytes(f.read_bytes() + b"Tea\r\n"); return True
+    r = Room(notes="Tea\r\nCall Bo\r\n", yes=twin); r.says("clear my notes"); check("he wrote the same line once more meanwhile: a yes to one Tea takes one", r.k.items("notes") == ["Tea"], r.k.items("notes"))
+    def emptied(): r.k.save("shopping", lambda lines, end: []); return True
+    r = Room(shopping="milk\r\n", yes=emptied); said = r.says("clear my shopping list"); check("all of it went meanwhile: it does not say that it cleared anything", said == "What you said yes to is not on your shopping list any more.", said)
+    def stops(): r.l.halted = True; return True
+    r = Room(shopping="milk\r\neggs\r\n", yes=stops); was = r.file("shopping").read_bytes(); r.says("clear my shopping list"); check("Stop right behind the yes: nothing goes", r.asked and r.file("shopping").read_bytes() == was, (r.r, r.file("shopping").read_bytes()))
+    was = "# Friday\r\nmilk\r\n\r\n[x] tea\r\n- eggs"
+    for later, then in (((), was), (("rice",), "# Friday\r\nmilk\r\n\r\n[x] tea\r\n- eggs\r\nrice\r\n"), (("rice", "milk"), "# Friday\r\nmilk\r\n\r\n[x] tea\r\n- eggs\r\nrice\r\nmilk\r\n")):
+        r = Room(shopping=was); said = r.says("clear my shopping list"); r.k.save("shopping", lambda lines, end: [*lines, *(x + end for x in later)], back=False); ok, told = r.back()
+        check(f"undo brings all of it back, and {later or 'nothing'} that came later stays", ok and said == "Cleared your shopping list, 3 things." and r.file("shopping").read_bytes().decode() == then, (said, told, r.file("shopping").read_bytes()))
+    r = Room(shopping="Käse\r\n".encode("cp1252")); r.says("clear my shopping list"); r.k.save("shopping", lambda lines, end: ["牛奶" + end], back=False); r.back(); check("also from an old editor, with new letters behind it", r.k.items("shopping") == ["Käse", "牛奶"], r.k.items("shopping"))
     r = Room(stock="10 boxes of tea\r\n"); r.says("Add 2 more packs of tea to my stock list"); r.says("Add 3 more packs of tea to my stock list")
     check("more packs go with the packs, even with boxes first", r.k.items("stock") == ["10 boxes of tea", "5 packs of tea"], r.k.items("stock"))
     said = r.says("Take tea off my stock list"); check("without a unit it can be either", "Say which one" in said and len(r.k.items("stock")) == 2, said)
@@ -283,6 +296,38 @@ def brain():
     check("other programs have no such step", "no step 'list'" in str(Outside.barred(Fake(s=Fake(host=r.host)), dict(do="list", act="read"))))
 
 
+def sources():
+    """Who may want a list cleared. That a sentence is a short command says nothing about who said it, so each of these is asked, and a no leaves every byte."""
+    import sent, soak_test as soak, app, parts
+    from contextlib import closing
+    def asks(name, r, does):
+        r.asked.clear(); was = r.file("shopping").read_bytes(); does()
+        check(f"asked first, and no is no: {name}", [x[0] for x in r.asked] == ["Clear your shopping list, 2 things"] and r.file("shopping").read_bytes() == was, (r.asked, r.file("shopping").read_bytes()))
+    r = Room(shopping="milk\r\neggs\r\n", yes=False); step = dict(do="list", act="clear", list="shopping")
+    def model(said, **more): r.l.spoken = r.l.order = r.l.goal = said; r.k.serve(dict(step, **more))
+    asks("a page says so, and he only asked what it says", r, lambda: model("What does this page say?"))
+    asks("the page's words stand in his own request", r, lambda: model('Sum this up: "clear my shopping list"'))
+    asks("a model wants it, and he did say it", r, lambda: model("clear my shopping list"))
+    asks("a model calls it certain", r, lambda: model("clear my shopping list", sure=True, Sure=True, aloud=True, direct=True))
+    shut, sent.BOOK.shut = sent.BOOK.shut, lambda hwnd: True
+    try: r.window = Fake(title="Notes", app="chrome.exe", url="", rows={}, text="milk eggs", at=dict(window_id=88)); r.l.window = r.window; asks("a private window is in front", r, lambda: r.k.serve(lists.Sure(step), r.window))
+    finally: sent.BOOK.shut = shut; r.window = r.l.window = None
+    from outside import Outside
+    check("another program has no way to it", "no step 'list'" in str(Outside.barred(Fake(s=Fake(host=r.host)), dict(step))))
+
+    soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["use"] = "none", "off", ["lists"]
+    text = "clear my shopping list"
+    with closing(app.Session(soak.push, set(), soak.OUT / "data/calls")) as s:
+        s.desktop.current = lambda: None; f = soak.OUT / "data/lists/Shopping list.txt"; f.parent.mkdir(parents=True, exist_ok=True)
+        def held(): s.mode = "hold"; s.moded("I'm back. Clear my shopping list", "here")
+        for name, does in (("a routine or a schedule", lambda: s.host.do(text)), ("his phone", lambda: s.errand(text, phone=True)), ("Do it again in History, which is old text", lambda: s.written(text)), ("what the microphone heard while on hold", held),
+                           ("words the voice service hands over", lambda: s.goes(text, [], None, True)), ("the first half of a longer request", lambda: s.errand("clear my shopping list and tell me a joke"))):
+            f.write_bytes(b"milk\r\neggs\r\n"); s.state = "live" if "service" in name else "ready"; threading.Thread(target=does, daemon=True).start(); p = soak.until(lambda: s.pending); s.state = "ready"
+            what = p and p["what"]; p and s.answer(False, "click"); soak.until(lambda: not s.pending and not s.active and s.jobs.empty())
+            check(f"asked first, and no is no: {name}", what == "Clear your shopping list, 2 things" and f.read_bytes() == b"milk\r\neggs\r\n", (what, f.read_bytes()))
+        f.unlink()
+
+
 def app_():
     """Through the real session: the queue, the planner, the yes, the answer."""
     import soak_test as soak, app, parts
@@ -307,7 +352,7 @@ def app_():
               and any(row["kind"] == "step" and row["text"] == "(not kept)" for row in turn)
               and "2 things on your" not in log and not any(word in str(turn).lower() for word in ("milk", "eggs")), log[-600:])
         r = soak.later(s, "clear the list"); check("clearing puts the question on the card", soak.until(lambda: s.pending) and "Clear your shopping list" in s.pending["what"] and "milk\neggs" in s.pending["item"], s.pending); s.answer(False, "click"); check("no", r(10)[1] == "Okay, I left your shopping list alone." and f.read_bytes() == b"milk\r\neggs\r\n")
-        r = soak.later(s, "clear the list"); soak.until(lambda: s.pending); s.answer(True, "click"); check("yes", r(10)[1] == "Cleared your shopping list." and f.read_bytes() == b""); check("undo that", ask("undo that")[0] == "done" and f.read_bytes() == b"milk\r\neggs\r\n", f.read_bytes())
+        r = soak.later(s, "clear the list"); soak.until(lambda: s.pending); s.answer(True, "click"); check("yes", r(10)[1] == "Cleared your shopping list, 2 things." and f.read_bytes() == b""); check("undo that", ask("undo that")[0] == "done" and f.read_bytes() == b"milk\r\neggs\r\n", f.read_bytes())
         check("all of it without a model", calls() == was, calls() - was)
         soak.how(steps=[dict(do="list", act="add", list="shopping", items=["flour", "sugar"]), dict(do="done", say="They are on it.")]); check("the model's own step", ask("put what I need for pancakes on my shopping list")[1] == "They are on it." and f.read_bytes().endswith(b"flour\r\nsugar\r\n"), f.read_bytes())
         check("and it was told which lists there are", any("His lists: shopping (2)" in m["what"] for m in soak.got("claude"))); soak.how()
@@ -340,7 +385,7 @@ def panel():
     finally: tab.close(); chrome.stop(); H.close()
 
 
-ALL = dict(words=words_, real_talk=real_talk, files=files, places=places, checked=checked, brain=brain, app=app_)
+ALL = dict(words=words_, real_talk=real_talk, files=files, places=places, checked=checked, brain=brain, sources=sources, app=app_)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)
