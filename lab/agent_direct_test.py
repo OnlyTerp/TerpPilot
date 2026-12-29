@@ -709,6 +709,21 @@ class Direct(unittest.TestCase):
             self.assertEqual([p[0]["text"].splitlines()[-1] for p in self.prompts],
                              ["draft the test plan", "list the open bugs", "list the open bugs", "summarize the changes"])
 
+    def test_busy_hermes_recall_second_draft_removes_it_from_disk_at_once(self):
+        from recall import Flight
+        self.busy_chat()
+        self.say("Hey Hermes, list the open bugs")
+        def cancelled():
+            return False
+        cancelled.flight = Flight(None, "hermes", "check the tests")
+        self.say("Hey Hermes, check the tests", cancelled=cancelled)
+        self.assertEqual(len(self.a.left()["kept"]), 2)
+        self.assertTrue(cancelled.flight.take("back"))
+        self.assertEqual([k["text"] for k in self.a.left()["kept"]], ["list the open bugs"])
+        self.assertIn("2", self.say("Hey Hermes, summarize the changes")["say"])
+        self.assertIn("2", self.a.held())
+        self.assertEqual(len(self.prompts), 1)
+
     def test_busy_hermes_stop_removes_the_waiting_request_too(self):
         self.busy_chat()
         self.assertEqual(self.say("Hey Hermes, list the open bugs")["status"], "done")

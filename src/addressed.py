@@ -196,8 +196,15 @@ def sent(session, text, ended):
 def doubt(session, text):
     """"For Hermes?": he paused, and nobody can tell from the words. They are kept until he says."""
     last = session.address_sent
-    session.address_doubt = last, text, time.monotonic() + REPLY_WAIT
+    session.address_doubt = last, text, time.monotonic() + REPLY_WAIT, text
     return f"For {NAMES[wake_target(last.head)]}?"
+
+
+def unsure(session, text, perhaps):
+    """The same, when it sounded like "Hey Hermes" and that is not what was written. perhaps: the request, if it was one."""
+    head, body = parts(perhaps)
+    session.address_doubt = Sent(head, "", 0.0), body, time.monotonic() + REPLY_WAIT, text
+    return f"For {NAMES[wake_target(head)]}?"
 
 
 def told(session, text):
@@ -208,10 +215,10 @@ def told(session, text):
         return text
     if not yes:
         session.address_sent = None
-        return kept[1]
+        return kept[3]
     last = session.address_sent = kept[0]
     last.rest, last.left = kept[1], True
-    return f"{last.head}, {kept[1]}"
+    return f"{last.head}, {kept[1]}" if kept[1] else last.head
 
 
 def whole(session, goal, gone, joins=lambda last: False):
