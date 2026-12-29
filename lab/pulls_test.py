@@ -40,6 +40,12 @@ NOT = ("Merge PR 133.|Can you merge PR 133?|Read the comments on PR 133.|Any new
        "Did Alice approve PR 133?|Did Alice merge PR 133?|Open PR 1 and 2.|Is PR one hundred hundred merged?|Tell me when PR 133 is merged and then merge 134.|How are my PRs doing and what's the weather?|If PR 133 is merged close the tab.|Don't open the PR.|Tell Codex when PR 133 is merged.|Ask Claude how my PRs are doing.")
 
 
+def dropped(a, *window):
+    """He asks to stop waiting: without such words of his nothing is dropped."""
+    a.host.said = a.host.order = "stop waiting for it"
+    return a.serve(dict(act="drop"), *window)
+
+
 def sentences():
     for want, texts in ASKED.items():
         for text in texts.split("|"):
@@ -859,14 +865,14 @@ def waits():
         have(a1=[pull(133, state="merged", mergedAt=iso(30))], b2=[pull(140, "Menus")]); time.sleep(.4); check("merged: he hears it once, and the waiting is over", news == ["Pull request 133 (Fix login) was merged just now."] and not a.eyes and a.peeper is None, (news, a.eyes)); time.sleep(.2); check("not again", len(news) == 1, news); news.clear()
         got = says(lambda: a.serve(quick(a, "Tell me when PR 133 is merged", g), g)); check("what has happened already he hears at once, and how old that is", got.startswith("133 (Fix login) was merged just now. So there is nothing to wait for. T3 Code looked ") and not a.eyes, got)
         says(lambda: a.serve(quick(a, "Tell me when PR 140 is merged", g), g)); W.threads, real_threads = [], W.threads; time.sleep(.3); check("it is out of sight for a moment: it goes on waiting", len(a.eyes) == 1 and not news, (a.eyes, news)); W.threads = real_threads
-        a.serve(quick(a, "stop waiting", g), g); check('"stop waiting" ends it', not a.eyes); a.eyes = [dict(host="github.com", repo="someone/lamp-shop", n=140, until="merged", at=time.time())]; a.forget(0); check("and so does forgetting everything", not a.eyes)
+        dropped(a, g); check('"stop waiting" ends it', not a.eyes); a.eyes = [dict(host="github.com", repo="someone/lamp-shop", n=140, until="merged", at=time.time())]; a.forget(0); check("and so does forgetting everything", not a.eyes)
         a.file = t3.HOME / "open.json"; says(lambda: a.serve(quick(a, "Tell me when PR 140 is merged", g), g)); a.off.set(); b, h, *_ = made(at="a1"); h.say = lambda text, **k: news.append(text); b.file, b.WATCHES = a.file, .05; b.was, b.can_resume = b.left(), True; check("a restart does not lose it", [x["n"] for x in b.eyes] == [140], b.eyes)
         b.resume(); have(b2=[pull(140, "Menus", "closed", closedAt=iso(20))]); time.sleep(.4); check("closed without a merge: he hears that too", news == ["Pull request 140 (Menus) was closed just now and not merged."] and not b.eyes, (news, b.eyes)); check("nothing is left on the disk", not a.file.exists()); b.off.set()
         hides = privacy.names.hides
         for what in ("forget", "hide", "drop", "close"):        # he lets go of it during the call, or right before he hears it
             for late in (False, True):
                 a, h, g = fresh(a1=[pull(133)]); wait(a, g); have(a1=[over()]); then, meant = a.pull, a.meant
-                act = dict(forget=lambda: a.forget(0), hide=lambda: setattr(privacy.names, "hides", lambda app, title="": "it" if "Login" in title else ""), drop=lambda: a.serve(dict(act="drop"), g), close=a.close)[what]
+                act = dict(forget=lambda: a.forget(0), hide=lambda: setattr(privacy.names, "hides", lambda app, title="": "it" if "Login" in title else ""), drop=lambda: dropped(a, g), close=a.close)[what]
                 if late: busy[0] = lambda: act()
                 else: busy[0] = ("call", "Zoom"); a.peep_once(); waited = len(a.eyes); act(); busy[0] = None
                 a.off.is_set() or a.peep_once(); check(f"{what} {'right before he hears it' if late else 'during the call'}: he does not hear it, and it is not what he spoke of", not news and (late or waited == 1) and a.pull in (then, None) and a.meant is meant, (news, a.pull)); privacy.names.hides = hides
@@ -895,7 +901,7 @@ def waits():
         def spoke(text, **k): first.append(text); W.threads[0 if "140" in text else 2]["title"] = "Diary"; privacy.names.hides = lambda app, title="": "it" if "Diary" in title else ""
         login, h.say = W.threads[0]["title"], spoke; a.peep_once(); check("the next one gets a private name while he hears of the first: he does not hear of that one", len(first) == 1 and len(a.eyes) == 1, (first, a.eyes)); W.threads[2]["title"], W.threads[0]["title"], privacy.names.hides = was, login, hides
         for what in ("forget", "drop", "close"):                # the last thing that takes any time is to read his private names
-            a, h, g = fresh(a1=[pull(133)]); wait(a, g); have(a1=[over()]); shy = a.shy; act = dict(forget=lambda: a.forget(0), drop=lambda: a.serve(dict(act="drop"), g), close=a.off.set)[what]; asked = []
+            a, h, g = fresh(a1=[pull(133)]); wait(a, g); have(a1=[over()]); shy = a.shy; act = dict(forget=lambda: a.forget(0), drop=lambda: dropped(a, g), close=a.off.set)[what]; asked = []
             a.shy = lambda p: (asked.append(1), len(asked) > 1 and act(), shy(p))[2]; a.peep_once(); check(f"{what} while his private names are read: nothing is said", len(asked) > 1 and not news, (asked, news))
         a, h, g = fresh(a1=[pull(133)]); a.file = t3.HOME / "off.json"; wait(a, g); have(a1=[over()]); kept = lambda: [x["n"] for x in json.loads(a.file.read_text("utf-8"))["eyes"]] if a.file.exists() else []; seen = []; busy[0] = lambda: seen.append(kept()); h.say = lambda text, **k: (seen.append(kept()), news.append(text)); a.peep_once(); check("the PC goes off at any moment before he heard it: it is still on the disk, and afterwards it is not", seen == [[133], [133]] and kept() == [] and len(news) == 1, (seen, kept()))
         a, h, g = fresh(a1=[pull(133)]); wait(a, g); have(a1=[over()]); say, h.say = h.say, lambda *x, **k: 1 / 0; failed = ""
@@ -1027,7 +1033,7 @@ def watch_queue():
         ask("checks")
         turn = a.pull_turn
         queue.blocked = True
-        answer = a.serve(dict(act="drop"))
+        answer = dropped(a)
         check("a blocked cancellation warns about restart and stops in memory",
               "restart" in answer and not a.eyes and queue.data is not None, answer)
         queue.blocked = False
@@ -1117,7 +1123,7 @@ def watch_queue():
             a.close()
             queue.put(json.dumps(dict(eyes=[eye])))
             a = local()
-            a.serve(dict(act="drop"))
+            dropped(a)
             a.peep_once()
             check("Stop before the first poll leaves nothing to restart", queue.data is None and reads == [["t3"]] and len(news) == 1)
             a.close()

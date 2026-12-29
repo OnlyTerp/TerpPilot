@@ -1954,6 +1954,7 @@ def chief():
     assert told(i, "Portfolio in Antigravity is open again") and len(apps["agy"].sent) == 1 and len(i.asked) == 1       # asked only for what came from the disk
     apps["agy"].down = NotOpen("agy: Antigravity is not open")
     fails(lambda: b.serve(ask("send", "Antigravity", "The tests passed")), "not open")
+    i.said = "stop waiting for Antigravity"
     b.serve(dict(do="agent", act="drop"))
     apps["agy"].down = None
     time.sleep(.6)
