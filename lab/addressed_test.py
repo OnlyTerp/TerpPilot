@@ -181,7 +181,8 @@ class Joined(Direct):
     def test_paused_hermes_expired(self):
         self.paused_hermes("Stop.", gap=6.)
         self.assertFalse(self.sink)
-        self.assertFalse(self.h.spoken)
+        self.assertEqual(self.h.spoken, ["What should Hermes do?"])
+        self.assertIsNone(self.s.address_open)              # "Stop" is no answer to that, and ends the wait
 
     def test_paused_hermes_local_work(self):
         self.paused_hermes("Stop.", gap=.352, active=True)
@@ -1123,6 +1124,30 @@ class Joined(Direct):
                 ad.ensure_outbound(lambda:False)
             self.assertEqual(path.read_text(),"unrelated")
 
+class Pieces(unittest.TestCase):
+    """A request that comes in two pieces, or with the address written another way."""
+
+    def test_full_stop_behind_the_name(self):
+        for text, want in (("Hey Hermes. Draft a plan.", "Hey Hermes, Draft a plan."), ("Hey! Use T3 Code. And check it.", "Hey, use T3 Code, And check it."), ("Hey OMP.", "Hey OMP"), ("Hey, how are you?", "Hey, how are you?")):
+            with self.subTest(text=text):
+                self.assertEqual(addressed.plain(text), want)
+
+    def test_answer_to_what_should_it_do(self):
+        for text, want in (("Draft a plan.", "Hey Hermes, Draft a plan."), ("Stop.", "Stop."), ("No.", "No."), ("Hey OMP, run the tests.", "Hey OMP, run the tests.")):
+            with self.subTest(text=text):
+                session = SimpleNamespace(address_open=None)
+                self.assertEqual(addressed.opened(session, "Hey Hermes"), "What should Hermes do?")
+                self.assertEqual(addressed.joined(session, text), want)
+                self.assertEqual(addressed.joined(session, "Open YouTube."), "Open YouTube.")          # only the next thing he says
+
+    def test_rest_of_a_request(self):
+        session = SimpleNamespace(address_sent=None)
+        addressed.sent(session, "Hey Hermes, run the tests", 10.0)
+        for text, began, want in (("and fix what fails.", 11.0, "Hey Hermes, and fix what fails."), ("and fix what fails.", 13.0, "and fix what fails."), ("Stop.", 11.0, "Stop."), ("Hey OMP, and fix it.", 11.0, "Hey OMP, and fix it.")):
+            with self.subTest(text=text, began=began):
+                self.assertEqual(addressed.followed(session, text, began), want)
+
+
 if __name__ == "__main__":
     unittest.main(defaultTest=[f"Joined.{name}" for name in vars(Joined) if name.startswith("test_")]
-                  + ["Direct"])
+                  + ["Direct", "Pieces"])

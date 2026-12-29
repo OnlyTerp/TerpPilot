@@ -37,14 +37,14 @@ class Hey(agent_wake_test.Proof):
 
     def test_pause_after_hey(self):
         for hey in (5, 7, 8, 12):                               # a quick one is a sixth of a second
-            for pause in (4, 9, 10, 11, 20, 36):
+            for pause in (4, 9, 10, 11, 20, 36, 50):
                 with self.subTest(hey=hey, pause=pause):
                     self.assertTrue(self.speak(hey, pause), self.looks)
 
     def test_long_pause_is_two_breaths(self):
         for hey in (5, 12):
             with self.subTest(hey=hey):
-                self.assertFalse(self.speak(hey, 60))
+                self.assertFalse(self.speak(hey, wake.HELD + 20))
                 self.assertLessEqual(len(self.looks), 2)
 
     def test_noise_costs_no_look(self):

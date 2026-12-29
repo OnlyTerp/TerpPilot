@@ -416,6 +416,7 @@ class Session:
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
+    address_open = address_sent = None      # an app that he named without a request, and until when; the last request to one, and when he had said it. See addressed.joined
     transcript_revision = 0                 # every replacement, even another copy of the same words
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
     alone = False                       # is there no voice service, only this PC's own ears and voice?
@@ -2562,7 +2563,7 @@ class Session:
             if not left or self.far() and not (over or words.is_stop(left) or self.pending and words.verdict(left) is False):
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
-        text = text if self.mode == "dictate" else words.names(text)        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
+        text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
         if self.rung(text, began, not self.far()):
             self.piece = ("", 0.0)
             self.voice.hush()
@@ -2602,8 +2603,12 @@ class Session:
                     and addressed.control(opening, text)):
                 text = opening + " " + text
                 earlier = ""
+            elif self.for_app(text, began, talked) and 0 <= began - until < addressed.OPENING_WAIT:
+                text, earlier = f"{opening}, {text}", ""
             elif addressed.mentions(text) or began - until >= words.patience(earlier) + words.extra():
                 earlier = ""
+        elif self.alone and not earlier:
+            text = addressed.joined(self, text, self.for_app(text, began))
         if self.mode in ("dictate", "count", "hold") and words.is_stop(words.names(text)):
             self.stop(said=words.names(text))
             return
@@ -2667,7 +2672,7 @@ class Session:
             # A pause can outlast the message's continuation window. Use the
             # first phrase's onset, as turn_over does, before stripping a lead.
             literal = words.lead_only(earlier) and self.quoting(self.onset)
-            text = f"{earlier} {text}" if literal else words.continued(earlier, text)
+            text = f"{earlier} {text}" if literal else addressed.plain(words.continued(earlier, text))
         else:
             self.onset = began
             self.breaths.append(0.0)
@@ -2681,6 +2686,9 @@ class Session:
             if self.head and not self.head.text:
                 self.no_head()
             self.later(addressed.OPENING_WAIT)
+            return True
+        if self.alone and addressed.greeting(text):
+            self.later(wake.HELD * ears.FRAME / ears.RATE)
             return True
         if words.lead_only(text):
             self.later((.45 if self.quoting(self.onset) else 8) + words.extra())
@@ -2703,6 +2711,10 @@ class Session:
             wait = max(wait, ended + .75 - time.perf_counter())
         self.later(wait + words.extra())        # at the latest: see rested()
         return True
+
+    def for_app(self, text, began, talked=False):
+        """May these words go to the app that he named just before? Never while a question is open, from over there, or out of what was read to him."""
+        return not (self.mode or self.pending or talked or self.far() or self.quoting(began)) and addressed.belongs(text)
 
     def slowly(self):
         """Some pause for long after words that could have been all of it. Then he gets that long, once two of his last six did."""
@@ -2822,8 +2834,9 @@ class Session:
         entered: int
 
     def deliver_turn(self, text, ended, epoch, cut, head):
-        if self.alone and addressed.salutation(text):
-            return head and head.over(None)
+        if self.alone and (opening := addressed.salutation(text)):
+            head and head.over(None)
+            return self.speak(addressed.opened(self, opening))
         if words.lead_only(text) and not self.quoting(self.onset):
             return head and head.over(None)     # the opening expired without a request
         text = words.ended(text, " ".join(t for who, t in self.recent[-3:] if who == "user"))
@@ -2876,6 +2889,9 @@ class Session:
             self.going, on = None if before is on or asked else head, None
         if asked:
             return head and head.over(None)
+        if self.alone and ended is not None:
+            text = addressed.followed(self, text, self.onset)
+            addressed.sent(self, text, ended)
         self.push(t="job", text=text)
         self.asked = (ended, time.perf_counter())
         if head and head.over(text):
@@ -4086,7 +4102,7 @@ class Session:
             if revision is not None and not self.current_transcript(revision):
                 return False
             self.speech_cut += 1
-            self.wake_result = self.last = None
+            self.wake_result = self.last = self.address_open = self.address_sent = None
             if p := self.pending:
                 # On reconnect even the first syllable must be from the new reading of the question.
                 p.update(put=None, begun=None, heard=None, anew=kept, stopped=not kept)
