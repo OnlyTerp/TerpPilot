@@ -123,8 +123,10 @@ class Reading:
         self.stop = threading.Event()
         self.look = None
         if hasattr(self.p.host, 'push'):
-            self.look = crewlook.Glance(self.p.host.push, {n: x['window_id'] for n, x in choices.items()}, self.busy, lambda: self.p.halted)
-            self.p.host.push(t='reads', text=f'{tongue.bar("Reading")}: ' + ', '.join(document(x['title'])[:40] for x in choices.values()))
+            named = {n: document(x['title']) for n, x in choices.items()}
+            order = sorted(named, key=lambda n: self.goal.casefold().find(named[n].casefold()))          # as he named them
+            self.look = crewlook.Glance(self.p.host.push, {n: choices[n]['window_id'] for n in order}, self.busy, lambda: self.p.halted)
+            self.p.host.push(t='reads', text=f'{tongue.bar("Reading")}: ' + ', '.join(named[n][:40] for n in order))
         parent = threading.current_thread()
         def attach():
             threading.current_thread().by = parent
