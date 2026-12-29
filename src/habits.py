@@ -647,7 +647,7 @@ After these, end with done and no expect.'''
         self.show()
 
     def quick(self, text, window=None):
-        return self.taking(text) or self.short(reflex.plain(text)) or self.about(text) or self.long(text)
+        return self.rehearsal(text) or self.taking(text) or self.short(reflex.plain(text)) or self.about(text) or self.long(text)
 
     def short(self, text):
         said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(text)))
@@ -735,6 +735,8 @@ After these, end with done and no expect.'''
 
     def noted(self, request, result):
         """The host tells every finished request here, so "remember what I just did" has something to remember."""
+        if self.rehearsal(request):
+            return                              # looking through a routine is no demonstrated action or lesson step
         mine, self.touched = self.touched, False
         names = privacy.names.all()
         front = getattr(getattr(self.host, "desktop", None), "front", None)
@@ -767,6 +769,8 @@ After these, end with done and no expect.'''
                 self.save()
 
     def serve(self, step, window=None):
+        if step.get("act") == "rehearse":
+            return self.rehearse(step, window)
         self.touched = True
         do = dict(run=self.run, routine=self.routine, add=self.routine, drop=self.drop, delete=self.delete, keep=self.keep, watch=self.watch, unwatch=self.unwatch,
                   schedule=self.schedule, course=self.picked, once=self.partly, long=self.longer, edit=self.edited, lesson=self.taught, unschedule=self.unschedule, list=self.tell_list, timers=self.clocks).get(str(step.get("act")))
@@ -886,12 +890,81 @@ After these, end with done and no expect.'''
         self.replaces(name, got)
         return self.store(name, got)
 
+    def rehearsal(self, raw):
+        """An explicit rehearsal is consumed even with an unknown name: it must never become a run."""
+        text = re.sub(r"(?i)^(?:please |can you |could you )+", "", raw.strip()).rstrip(" .?!")
+        m = re.fullmatch(r"(?i)(?:show me what (.+?) would do|(?:dry[ -]run|rehearse) (.+))", text)
+        if not m:
+            return None
+        want = m[1] or m[2]
+        # Match the longest complete saved name before interpreting 'with' as a blank.
+        for name in sorted(self.state["routines"], key=len, reverse=True):
+            forms = (name, f"the {name} routine", f"{name} routine")
+            for form in forms:
+                if key(want) == key(form):
+                    return dict(do="habit", act="rehearse", name=name, aloud=True)
+                if hit := re.fullmatch(re.escape(form) + r" (?:with|for|about) (.+)", want, re.I):
+                    return dict(do="habit", act="rehearse", name=name, aloud=True, **{"with": hit[1]})
+        if key(want) in ("this routine", "that routine", "the routine"):
+            want = self.state["course"].get("name") or (next(iter(self.state["routines"])) if len(self.state["routines"]) == 1 else "")
+        return dict(do="habit", act="rehearse", name=want, aloud=True)
+
+    def rehearse(self, step, window=None):
+        """Read and report only. Never enter start/dispatch, the planner, or any add-on's quick/serve."""
+        from teach import Teach
+        name = self.find(step.get("name"))
+        r, what = self.state["routines"][name], step.get("with")
+        if r.get("taught"):
+            asks = [(text, seen, None) for text, seen in Teach(self.host).ready(name, r, what, rehearsal=True)]
+        else:
+            if question := fields.missing(r["steps"], what):
+                raise Trouble(f"{name} needs to know more. {question}")
+            plain = self.plain()
+            try:
+                asks = [(text, None, cue) for text, cue in self.prepare(r["steps"], what, plain, [n for n in self.state["routines"] if n not in plain])]
+            except ValueError as e:
+                raise Trouble(str(e))
+        sight, reason = None, ""
+        try:
+            sight = Teach.snapshot(self.host, window)
+        except (Trouble, Stop, OSError, comtypes.COMError) as e:
+            reason = f"Cannot read the current window: {e}. "
+        out = []
+        def walk(steps, prefix=""):
+            for i, (text, seen, cue) in enumerate(steps, 1):
+                number = f"{prefix}{i}"
+                if seen:
+                    verdict = Teach.inspect(seen, sight)
+                elif not cue:
+                    verdict = Teach.inspect_words(text, sight)
+                elif cue["kind"] == "ask":
+                    verdict = "needs your yes; no question was opened"
+                elif cue["kind"] in ("wait", "say", "end"):
+                    verdict = "would wait" if cue["kind"] == "wait" else "would say these words" if cue["kind"] == "say" else "would end the routine"
+                elif cue["kind"] in ("if", "until"):
+                    if sight is None or cue.get("open"):
+                        verdict = "cannot check this condition from the current window"
+                    else:
+                        verdict = ("condition holds now" if runs.cues.holds(cue, sight.text) else "condition does not hold now") + "; checked again during a real run"
+                else:
+                    verdict = "cannot check this step without running it"
+                out.append(f"{number}. {text}: {verdict}.")
+                if cue and cue["kind"] == "if":
+                    for side, label in (("then", "if true"), ("other", "otherwise")):
+                        if cue[side]:
+                            out.append(f"{label.capitalize()}, checked against the same window now:")
+                            walk([(text, None, inner) for text, inner in cue[side]], number + ".")
+        walk(asks)
+        return f"Rehearsal of {name}, against the window as it is now; later screens are not opened. {reason}" + " ".join(out) + " Nothing was done."
+
     def run(self, step, _, only=None):
         name, what = self.find(step.get("name")), step.get("with")
         what = what if isinstance(what, dict) else one(what, 200)
         text = "; ".join(map(str, what.values())) if isinstance(what, dict) else what
         # A page can say "run pay the rent" as well. What he said about it before is no order; "clean up" is all small words, so there the name itself has to be in it
         said = getattr(self.host, "order", None) or self.host.said or ""
+        if self.rehearsal(said):
+            raise Trouble("you asked for a rehearsal, so I did not start the routine")
         if only is None and (any(k in step for k in ("only", "steps")) or once.limited(key(said), name, self.blank(name))):
             raise Trouble("Which steps should I run? I did not start the whole routine.")
         # A planner can also lose a sign. The word comparison below sees both -.50 and 50 as 50.

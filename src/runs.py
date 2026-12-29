@@ -242,7 +242,7 @@ class Runs:
 
     def whole(self, raw):
         """Is this for us in one piece? Asked before a request is cut in two at an "and"."""
-        return self.taking(raw) or self.about(raw) or self.long(raw)
+        return self.rehearsal(raw) or self.taking(raw) or self.about(raw) or self.long(raw)
 
     # ---- starting ----------------------------------------------------------
     def prepare(self, steps, values, routines, shown=()):
@@ -350,6 +350,8 @@ class Runs:
         bad, start, shown, late, ask, n, ended = [], time.perf_counter(), any(seen for _, seen, _ in asks), False, "", 0, False
         title, on = sentence(name) or "Your request", lambda: self.turn == turn and not self.closed
         try:
+            if len(todo) >= 3 and on() and not self.pausing and (plan := course.preview([asks[i][0] for i in todo])):
+                news(self.host, plan, still=on)
             for at in todo:
                 self.target.step = at
                 self.target.replay = at in windows

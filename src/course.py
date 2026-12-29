@@ -194,6 +194,14 @@ def short(text, n):
     return text if len(text) <= n else text[:n - 3].rstrip(" .!,;:") + "..."
 
 
+def preview(steps):
+    """One sentence before a known long run; short requests pay no speech or wait."""
+    if len(steps) < 3:
+        return ""
+    first, last = (short(x, 55).replace(".", "").replace("!", "").replace("?", "") for x in (steps[0], steps[-1]))
+    return f"I'll {first[:1].lower() + first[1:]}, then work through {len(steps)} steps to {last[:1].lower() + last[1:]} — say 'let me do it' to stop me."
+
+
 def title(s):
     name = short(s["name"], 60)
     return name[:1].upper() + name[1:] if name else "That routine"
