@@ -715,9 +715,7 @@ class HotelWorker(Script):
             row = dict(name=found[1], price=found[2], seen=found[0])
             send(do='answer', say=json.dumps(row))
         else:
-            data = json.loads(core.goal.splitlines()[-1])
-            rows = sorted(data.values(), key=lambda r: int(r['price'].split()[1]))
-            value = '\r\n'.join(r['name'] + '\t' + r['price'] for r in rows)
+            value = json.loads(core.goal.splitlines()[-1])['text'].replace('\n', '\r\n')
             edit = next(n for n, r in core.window.rows.items() if r.get('role') in ('Edit', 'Document'))
             if not core.steps:
                 send(do='set', id=edit, value=value)
