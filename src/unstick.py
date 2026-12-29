@@ -15,7 +15,9 @@ import native
 import proof
 import tongue
 import truth
+import webstate
 import words
+from steps import Flow
 
 ROUTES = ("book", "menus", "help", "web")
 ENDINGS = {"look", "done", "ask", "fail"}
@@ -23,6 +25,12 @@ QUIET = 3           # answers without trouble, and it is over: a long job does n
 WAY = re.compile(r"\bhow (?:do|can|to)\b|\bwhere (?:is|are|do i find|can i find)\b[^?]*\b(?:command|menu|shortcut|help|button|option|setting)s?\b|\b(?:which|what) (?:menu|command|shortcut)\b|"
                  r"\bwie (?:kann|geht|komme|mache|finde|öffne)\b|\bwo (?:ist|sind|finde|steht|gibt)\b[^?]*(?:befehl|menü|tastenkürzel|hilfe|schaltfläche|knopf|einstellung)|\bwelche[rsnm]? (?:menü|befehl|tastenkürzel)|"
                  r"\bcómo (?:puedo|se|hago)\b|\bdónde (?:está|están|encuentro|hay)\b[^?]*(?:comando|menú|atajo|ayuda|botón|opción|ajuste)|\bqué (?:menú|comando|atajo)\b", re.I)
+# "There is no field for a phone number", "Hier ist keine Mail von Anna": what he wants is not there, and no menu brings it. That is told at once. "There is no command for that" is about the way.
+NONE = re.compile(r"\W*(?:sorry,? )?(?:there(?: is| are|['’]s) no\b|i (?:can(?:['’]t|not)|could(?:n['’]t| not)|do(?:n['’]t| not)) (?:see|find) an?y?\b|(?:this|the|your) \w+ (?:has|have|shows?) no\b|no \w+ (?:is|are|here|called|named)\b|"
+                  r"(?:hier |da |es )?(?:ist|sind|gibt es|gibt)(?: hier| da)? kein|ich (?:sehe|finde)(?: hier)? kein|no (?:hay|veo|encuentro)\b|il n['’]y a (?:pas|aucun)|non (?:c['’]è|ci sono)\b|não (?:há|existe))", re.I)
+BY = re.compile(r"\b(?:way|route|how|commands?|menus?|shortcuts?|options?|buttons?|settings?|tools?|features?|functions?|help|instructions?|"
+                r"weg|möglichkeit|befehl\w*|menüs?|tastenkürzel|knopf|schaltfläche\w*|einstellung\w*|funktion\w*|hilfe|forma|manera|modo|comandos?|menús?|atajos?|bot[oó]n(?:es)?|opci[oó]n(?:es)?|ajustes?|ayuda|"
+                r"moyen|façon|commandes?|boutons?|réglages?|aide|menù|pulsant[ei]|impostazion[ei]|opzion[ei]|aiuto|jeito|botão|botões|opç(?:ão|ões)|ajuda)\b", re.I)
 HELP = re.compile(r"\b(?:help|tell me|hilfe|ayuda|aide|aiuto|ajuda|hulp|hjälp|hjælp|hjelp|pomoc|pomoć|pomocník|nápověda|ohje|súgó|ajutor|yardım|bantuan)\b|справк|помощь|помощ|довідк|βοήθεια|עזרה|مساعدة|सहायता|ช่วยเหลือ|trợ giúp|ヘルプ|도움말|帮助|幫助|說明", re.I)
 SEARCHES = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|ecosia|startpage|brave|yahoo|baidu|yandex)\.[a-z.]+$")
 
@@ -31,17 +39,24 @@ WEB = re.compile(r"\b(?:search|google|look (?:it |this |that )?up|web|online|int
 
 def unclear(step):
     """A way that is not known can be looked up. What he wants cannot."""
-    return step.get("do") == "fail" or step.get("do") == "ask" and bool(WAY.search(str(step.get("say", ""))))
+    say = str(step.get("say") or "")
+    return step.get("do") == "fail" and not (NONE.match(say) and not BY.search(say)) or step.get("do") == "ask" and bool(WAY.search(say))
+
+
+def dead(window):
+    """A page that is only an error, such as one that is gone or down. No menu and no help in there leads any further."""
+    return hasattr(window, "tap") and bool(webstate.wrong(window))
 
 
 def control(step, window):
-    """What a step is about. A control keeps that when the numbers change, and the second "Open" is not the first."""
-    rows, id = getattr(window, "rows", {}), step.get("id")
-    row = rows.get(id) if isinstance(id, int) else None
-    what = {k: v for k, v in step.items() if k not in ("say", "expect", "ms", "called", "careful")}
+    """What a step is about. A control keeps that when the numbers change, and the second "Open" is not the first.
+    A text that is still being written is not waited for: it goes in while it comes."""
+    rows, at = getattr(window, "rows", {}), step.get("id")
+    row = rows.get(at) if isinstance(at, int) else None
+    what = {k: id(v) if isinstance(v, Flow) else v for k, v in step.items() if k not in ("say", "expect", "ms", "called", "careful")}
     if row:
         name = lambda r: (r.get("role"), r.get("label"), r.get("automation_id"), r.get("hint"))
-        what["id"] = [*name(row), [i for i, r in rows.items() if name(r) == name(row)].index(id)]
+        what["id"] = [*name(row), [i for i, r in rows.items() if name(r) == name(row)].index(at)]
     return getattr(window, "at", {}).get("window_id"), json.dumps(what, sort_keys=True, ensure_ascii=False, default=str)
 
 
@@ -56,6 +71,7 @@ class Ladder:
         self.failed, self.spent = {}, set()             # steps that did not go, each with what the window showed then; those of them that may have sent something all the same
         self.failures, self.at, self.quiet = 0, -1, 0   # failures: answers in a row that did nothing
         self.note, self.reason, self.kind, self.looked, self.reword, self.worded = "", "", "ask", "", False, False      # looked: the site of the one lookup he said yes to
+        self.stuck = None           # the step that did not go, as he is told of it at the end
         self.warned = False         # a step was held back for a good reason, such as a message that is out already. If the brain gives up after that, it is because of it
         self.asked = self.unsure = None                 # the last press that he had to agree to, and whether nobody knows what came of it
         self.home, self.boxes, self.had, self.began, self.since = 0, (), set(), 0, 0
@@ -63,7 +79,7 @@ class Ladder:
     def begun(self, pilot):
         """Was something done for this request already? Then a brain that gives up is not sent off again: it could write its whole answer once more, and three rows are added twice.
         What it presses while it looks for a way counts only if it adds, sends or deletes."""
-        return bool(self.asked) or self.warned or (self.at < 0 and any(s.get("do") in ("click", "set", "type", "key", "menu", "point") for s in pilot.steps) or
+        return bool(self.asked) or self.warned or (self.at < 0 and any(s.get("do") not in ("scroll", "window") for s in pilot.steps) or
                                     any(d and (truth.ONCE.search(d) or effects.effect(d.partition(" ")[2])) for d in pilot.deeds))
 
     @property
@@ -130,14 +146,14 @@ class Ladder:
         row = rows.get(step.get("id")) if isinstance(step.get("id"), int) else None
         if do in ("set", "type"):
             row = row or getattr(window, "cursor", lambda: None)()
-            box, text = str((row or {}).get("label") or ""), str(step.get("value", step.get("text")) or "")
+            box, text = str((row or {}).get("label") or ""), step.get("value", step.get("text")) or ""
             searches = bool(box) and effects.searchy(box)
             if route == "help" and not searches and not HELP.search(box) and len(pilot.steps) > self.began and self.helped(pilot):
                 return "help was opened just now and this box is not its search, so nothing was typed. Look first"
             if searches and not HELP.search(box):
                 if SEARCHES.search(urlsplit(getattr(window, "url", "") or "").hostname or ""):
                     return "a web search needs his yes to the exact address. Use go for it"
-                if lent := private(text, pilot):
+                if lent := private(text.whole(pilot.check) if isinstance(text, Flow) else str(text), pilot):
                     return f"he did not say {json.dumps(lent[:3], ensure_ascii=False)}, and it stands in his window. Search without that"
         if do == "click" and row and row.get("role") == "Hyperlink" and self.looked:
             to, here = (urlsplit(str(x or "")).hostname for x in (row.get("value"), getattr(window, "url", "")))

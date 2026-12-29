@@ -16,12 +16,14 @@ import contextlib
 import copy
 from difflib import SequenceMatcher
 import json
+import math
 from pathlib import Path
 import queue
 import re
 import threading
 import time
 import urllib.parse
+import weakref
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import activity
@@ -1805,7 +1807,7 @@ class TerpPilot:
         self.reminder_question = False      # keep a reply about the time screen-free, too
         self.mend = lambda e: None          # the brain broke off with this: gives one that can go on, or nothing
         self.renew = None                  # between turns, when the conversation fills up
-        self.roll = Roll()                  # the page that scrolls by itself, if one does
+        self.roll = Roll(gate=self.background)  # each scroll owns its stop generation
         self.steps, self.even = [], 0       # what this job has done so far; up to which entry of the undo list its steps were finished
         self.stuck = None                   # the step that did not go, its name and why, until another one goes
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
@@ -1817,7 +1819,9 @@ class TerpPilot:
         self.draft = None                   # the last thing done, if that was typing into a page: window, box, text. Only that can be erased without a model
         self.gone = lambda: False           # was it stopped before it began? app.py knows
         self.checked, self.serving = 0.0, None      # when it last got on; the add-on that is at work for it right now
-        self.clear = threading.Event()      # cleared the moment something like "stop" is heard; no step runs until that is settled
+        self._hold_lock, self._holds = threading.RLock(), {}
+        self._hold_generation, self._backgrounds = 0, weakref.WeakSet()
+        self.clear = threading.Event()      # notification only; ownership lives in _holds
         self.clear.set()
 
     @property
@@ -1828,13 +1832,100 @@ class TerpPilot:
     @halted.setter
     def halted(self, value):
         self._halted = value
-        if value and getattr(self, "field_question", "") == "asked":
-            self.field_question = "cancelled"
+        if value:
+            if hasattr(self, "_hold_lock"):
+                with self._hold_lock:
+                    self._hold_generation += 1
+                    for entry in self._holds.values():
+                        entry[2].cancel()
+                    self._holds.clear()
+                    self.clear.set()
+            if getattr(self, "field_question", "") == "asked":
+                self.field_question = "cancelled"
 
-    def check(self):
-        self.clear.wait(3)
-        if self.halted or self.gone():
+    def hold(self, owner, reason, *, timeout, on_expiry=None):
+        """Block the next effect until this owner releases it. An abandoned lease stops the job."""
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("a hold needs a finite positive timeout")
+        expired = None
+        with self._hold_lock:
+            if self.halted and not any(gate.generation == self._hold_generation for gate in self._backgrounds):
+                return False
+            old = self._holds.get(owner)
+            if old and time.monotonic() >= old[0]:
+                expired = old
+            else:
+                if old:
+                    old[2].cancel()
+                entry = [time.monotonic() + timeout, reason, None, on_expiry]
+                timer = entry[2] = threading.Timer(timeout, self._expire_hold, (owner, entry))
+                timer.daemon = True
+                self._holds[owner] = entry
+                self.clear.clear()
+                timer.start()
+        if expired:
+            self._expire_hold(owner, expired)
+            return False
+        return True
+
+    def _expire_hold(self, owner, entry):
+        with self._hold_lock:
+            if self._holds.get(owner) is not entry:
+                return
+            self.halted = True                 # never let a failed/slow callback resume an effect
+        if entry[3]:
+            entry[3]()                         # no barrier lock across Session or user callbacks
+
+    def release(self, owner):
+        with self._hold_lock:
+            entry = self._holds.get(owner)
+            if entry is None:
+                return False
+            if time.monotonic() < entry[0]:
+                entry[2].cancel()
+                del self._holds[owner]
+                if not self._holds:
+                    self.clear.set()
+                return True
+        self._expire_hold(owner, entry)
+        return False
+
+    def background(self):
+        """A new background owner survives an old job's end, but not the next Stop."""
+        with self._hold_lock:
+            generation = self._hold_generation
+            def gate(*, cancelled=lambda: False, on_hold=None):
+                try:
+                    self._wait_holds(lambda: door.left() or generation != self._hold_generation or cancelled(), on_hold)
+                    return True
+                except Halt:
+                    return False
+            gate.generation = generation
+            self._backgrounds.add(gate)
+            return gate
+
+    def _wait_holds(self, cancelled, on_hold=None):
+        while True:
+            if cancelled():
+                raise Halt()
+            with self._hold_lock:
+                expired = next(((owner, entry) for owner, entry in self._holds.items()
+                                if time.monotonic() >= entry[0]), None)
+                waiting = bool(self._holds)
+            if expired:
+                self._expire_hold(*expired)
+                raise Halt()
+            if not waiting:
+                break
+            if on_hold:
+                on_hold()
+                on_hold = None
+            self.clear.wait(.02)
+        if cancelled():
             raise Halt()
+
+    def check(self, *, cancelled=lambda: False, on_hold=None):
+        self._wait_holds(lambda: self.halted or self.gone() or cancelled(), on_hold)
         self.checked = time.monotonic()
         if hasattr(self.window, "tap"):
             self.window.quit = lambda: self.halted      # a page that waits for something hears it too
@@ -2252,12 +2343,21 @@ class TerpPilot:
         if do == "timer":
             return None if TIME.search(self.spoken) and len(new) <= max(1, count / 3) and not envelope.outside(note, self.spoken) and not slipped else f'Set {"an alarm" if step.get("alarm") else "a timer"} for "{whole(" ".join(filter(None, (str(step.get("at") or ""), note))))}"'
         if do == "forget":
-            if step.get("look") == "learned" and self.memory and self.host and self.host.owner(do) is self.memory:
-                import recalls
-                rule = recalls.UNLEARN.get(step.get("what")) if isinstance(step.get("what"), str) else None
-                if rule and note == now.strip().casefold().rstrip(".!?") and rule.fullmatch(note):
-                    return None  # unlearn asks with the actual counts before removing anything
-            return None if words.drop_order(now, self.spoken, note) else f'Forget "{whole(note)}"'
+            if step.get("look") in ("topic", "learned") or step.get("all"):
+                return None                     # recalls.py or memory.py asks with every entry that goes and how many
+            gone = []
+            if self.memory is not None:
+                try:
+                    gone = [n for n in self.memory.notes.all(True) if n.casefold() == str(step.get("note") or "").strip().casefold()]
+                except pc.Trouble:
+                    return None                 # memory.py says it cannot be read, no card
+                if len(gone) != 1:
+                    return None                 # nothing goes, or more than one matches: memory.py says so
+                generic = " ".join(words.clean(now)) in ("forget that", "forget it")
+                if not (words.about(gone[0]) & words.about(now) or generic or tongue.rid(now)):
+                    return None                 # his words do not name it: memory.py says so, no card
+                return None if words.drop_order(now, self.spoken, gone[0]) else f'Forget 1 note: "{whole(gone[0])}"'
+            return None if words.drop_order(now, self.spoken, note) else f'Forget 1 note: "{whole(note)}"'
         if len(new) < count:
             return None
         return f'Write down for whoever builds me "{whole(note)}"'
@@ -2400,6 +2500,7 @@ class TerpPilot:
 
     def shortcut(self, keys, window, box=None, agreed=lambda: True):
         """A key with ctrl and the like, in the background. Only a program that looks at no key at all from there has to be in front for a moment."""
+        self.check()
         r = self.knob(chords.press, window, keys, box, agreed)
         return self.keys_in_front(chords.plain(keys), window) if r["text"] == chords.FRONT else r
 
@@ -2410,10 +2511,12 @@ class TerpPilot:
         except ValueError as e:
             return dict(ok=False, ms=0, text=str(e))
         gaming.keys_free()                      # taking the keyboard from a game would send his next keys here, and these to the game if it does not let go
+        self.check()
         return deaf.front(self, window, tool, dict(window.at, **args))
 
     def send(self, window, tool, **args):
         """The driver, for a normal window. A program that would take this without a word and do nothing gets it in the way it hears."""
+        self.check()
         return deaf.deliver(self, window, tool, args)
 
     @staticmethod
@@ -2888,6 +2991,7 @@ class TerpPilot:
                 r = self.knob(knobs.scroll, slid, step.get("way"))
             else:                               # it does not tell where it is, so nobody can say whether this did anything
                 spot = next((i for i, e in window.rows.items() if "scroll" in (e.get("actions") or [])), None)
+                self.check()
                 r = self.hands.call("scroll", **window.at, direction="up" if step.get("way") in ("up", "top") else "down",
                                     amount=50 if step.get("way") in ("top", "bottom") else 3, by="page",
                                     **({} if spot is None else dict(element_token=f"{window.snapshot}:{spot}")))
@@ -2907,11 +3011,13 @@ class TerpPilot:
                     raise Stop("the window changed after approval, so nothing was pressed")
             confirm_window()
             hwnd = window.at["window_id"]
+            self.check()
             pressed = native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row)
             if pressed:
                 r = dict(ok=True, text="", ms=round(1000 * (time.perf_counter() - begun), 1))
             else:
                 confirm_window(changed=pressed is None)     # a dialog can arrive during the button label read
+                self.check()
                 r = self.hands.call("click", **window.at, element_token=f"{window.snapshot}:{step['id']}")
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
@@ -2931,7 +3037,9 @@ class TerpPilot:
             if native.kind(window.at["window_id"]) == tk.KIND:
                 raise tkmenu.Unconfirmed("I couldn't read that menu. Please show me the menu button again.")
             menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
+            self.check()
             with native.keep_focus(window.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) as focus:
+                self.check()
                 r = self.hands.call("invoke_menu", **window.at, path=step["path"])
                 if not r["ok"] and "activated" in r["text"]:        # Windows does not always let another window come to the front. A menu that can be read can be pressed without that
                     r = self.menu_by_name(window, step["path"]) or r
@@ -2939,7 +3047,9 @@ class TerpPilot:
                     self.offers = window.learn(step["path"], menus)
                     if not self.offers:
                         # Some apps close a menu at once unless their window is active. Bring it forward for one read.
+                        self.check()
                         self.hands.call("bring_to_front", **window.at)
+                        self.check()
                         r = self.hands.call("invoke_menu", **window.at, path=step["path"])
                         self.offers = window.learn(step["path"], menus)
             self.focus_ms += focus.ms
@@ -3347,6 +3457,7 @@ class TerpPilot:
         return dict(r, ms=round(1000 * (time.perf_counter() - start), 1))
 
     def put(self, step, window, text):
+        self.check()
         return self.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{step['id']}", value=text)
 
     def menu_by_name(self, window, path):
@@ -3361,12 +3472,14 @@ class TerpPilot:
                 time.sleep(.03)
             if len(hits) != 1:
                 return None
+            self.check()
             r = self.hands.call("click", **window.at, element_token=f"{window.snapshot}:{hits[0]}")
             if not r["ok"]:
                 return None
         return r
 
     def on_page(self, step, window, row, *, spot=None):
+        self.check()
         do, start = step["do"], time.perf_counter()
         flow = step.get(dict(set="value", type="text").get(do))
         try:
@@ -3384,6 +3497,7 @@ class TerpPilot:
                 (window.add if step.get("add") else window.set)(row, str(step["value"]))
             elif do == "type":
                 had = window.value_of(row) if row else ""
+                self.check()
                 window.write(str(step["text"]), bool(row) and window.lines(row))
                 if row and row["role"] == "Edit" and not row["is_password"]:
                     window.landed(row, had, str(step["text"]))
@@ -3398,6 +3512,7 @@ class TerpPilot:
                 at = window.read().rows.get(step["id"]) if step.get("id") else None
                 if step.get("id") and not at:
                     raise Stop(f"there is no control with id {step['id']}")
+                self.check()
                 window.scroll(str(step.get("way") or "down"), at)
             elif do == "menu" and row:
                 if back := knobs.page_menu(window, step["path"], row, self.check):
@@ -3454,6 +3569,7 @@ class TerpPilot:
             if (getattr(self, "tracking_sessions", False) and step["do"] == "agent" and (scope or step.get("act") in ("status", "waiting"))
                     and extra is not None and extra is self.host.addons.get("agents")):
                 read = horizon.SessionRead(step, scope=scope)
+                self.check()
                 back = call(read, window)
                 if read.seen is not None:
                     self.session_incomplete, self.session_partial = read.incomplete, read.partial
@@ -3469,6 +3585,7 @@ class TerpPilot:
                         observed = prior[1] if prior and prior[0] is extra else {}
                         self.session_report = extra, {**observed, **read.seen}
             else:
+                self.check()
                 back = call(step, window)
             went = True
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
@@ -4633,7 +4750,7 @@ class TerpPilot:
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
             glance, had, rethink = None, len(self.steps), False
-            unclear = looking = pressed_already = False       # looking: it was told just now where else to look
+            unclear = looking = slip = False       # looking: it was told just now where else to look
             source_square, before_square = "", None
             drag_window = self.window if game else None
             drag_board = horizon.DragBoard.read(drag_window, game.positions) if game else None
@@ -5368,7 +5485,7 @@ class TerpPilot:
                                 ending = dict(do="look")
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending = step
-                        unclear = bool(recovery) and not local_only and unstick.unclear(step) and not recovery.begun(self)
+                        unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step) and not recovery.begun(self) and not unstick.dead(self.window)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
                 except DirectionChanged:
@@ -5398,7 +5515,8 @@ class TerpPilot:
                     if recovery and isinstance(e, Hint) and not isinstance(e, Aside):
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
-                    if recovery and not (pressed_already or isinstance(e, (His, Hint))):
+                    slip = isinstance(e, (Stop, Aside)) and not pressed_already     # not a step that was only written wrong
+                    if recovery and slip and not isinstance(e, (His, Hint)):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
@@ -5410,6 +5528,10 @@ class TerpPilot:
                         if isinstance(step.get("id"), (list, dict)):      # a list or the like cannot be looked up, and that must not end the job
                             step.pop("id", None)
                         self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], e if isinstance(e, Stop) else "I did not get that step right"
+                        if recovery:
+                            recovery.stuck = self.stuck
+                    elif isinstance(e, Aside):
+                        self.stuck = self.stuck or recovery.stuck       # it was not tried again, and he is told how it went the first time
                 finally:
                     self.lap("steps")
                 if ending and ending.get("do") == "think" and not guard and not trouble:
@@ -5770,7 +5892,7 @@ class TerpPilot:
                 return finish("fail", gone_ + " What I did before that stays." * bool(self.steps))         # no other way round helps, so he hears at once what is missing
             if recovery and trouble and not looking:
                 recovery.doubt(self.pressed)
-                recovery.failures = 0 if len(self.steps) > had else recovery.failures + (fault and not pressed_already)
+                recovery.failures = 0 if len(self.steps) > had else recovery.failures + (fault and (slip or recovery.active))
                 if recovery.reword:             # it may put that in other words
                     recovery.reword, looking = False, True
                 elif recovery.failures >= (1 if recovery.active else 2):

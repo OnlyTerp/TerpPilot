@@ -153,6 +153,18 @@ class GoalLoss(Lab):
             self.say(p, "yes", w, ["user: " + horizon_test.WORK, "assistant: " + r["say"], "user: yes"])
         self.assertIn(horizon_test.WORK, p.brain.prompts[0])
 
+    def test_a_busy_wait_question_takes_a_yes(self):
+        w = rig.Page(dict(role="Button", label="Adjust"), dict(role="Text", label="Exporting..."), title="Practice", url="https://practice.invalid/board")
+        p = self.start(w, lambda text, p: [dict(do="click", id=1), dict(do="look")] if not w.did else [dict(do="look")])
+        with patch.object(horizon_test.horizon, "WAIT_SECONDS", 0):
+            r = self.say(p, "Finish rendering all the layers", w)
+        self.assertIn("Should I keep waiting?", r["say"])
+        self.assertEqual(w.did, ["click Adjust"])
+        p.brain.prompts, p.brain.plan = [], lambda text: [dict(do="fail", say="Enough.")]
+        self.say(p, "yes", w, ["user: Finish rendering all the layers", "assistant: " + r["say"], "user: yes"])
+        self.assertIn("Finish rendering all the layers", p.brain.prompts[0])
+        self.assertIn("Do not start over", p.brain.prompts[0])
+
     def test_where_did_you_stop(self):
         w = Form()
         h = self.halfway(w).host.addons["habits"]
@@ -846,6 +858,37 @@ class Unfinished(Lab):
         watch.record(202)
         self.assertEqual(watch.mark(101), (0, 0))
         self.assertGreater(watch.mark(202)[0], 0)
+
+    def test_only_work_in_the_window_makes_it_wait(self):
+        """A hand on the mouse, or on the key he talks with, cost a pause and one more answer of the model."""
+        from activity import moused, typed
+        down, held = set(), set()
+        key = lambda message, code: typed(message, code, lambda k: k in down, held)
+        self.assertTrue(key(0x100, 0x41))                       # he types
+        down.add(0x41)
+        self.assertTrue(key(0x100, 0x41))                       # and holds it
+        self.assertFalse(key(0x101, 0x41))
+        down.clear()
+        down.add(0x78)
+        self.assertFalse(key(0x100, 0x78))                      # held since before the request: he talks with it
+        self.assertFalse(key(0x101, 0x78))
+        down.clear()
+        for code in (0x10, 0x11, 0x12, 0x5B, 0xA2, 0xA4, 0xA5):
+            self.assertFalse(key(0x104, code))
+        down.update((0x11, 0x12))
+        with patch.object(pilot.activity, "ours", lambda keys: keys == (3, 0x4C)):
+            self.assertFalse(key(0x104, 0x4C))                  # Ctrl+Alt+L hangs up
+            self.assertTrue(key(0x104, 0x4D))
+        self.assertFalse(moused(0x200, lambda k: False))        # it only passes over
+        self.assertTrue(moused(0x200, lambda k: k == 1))        # he drags
+        self.assertEqual([m for m in range(0x201, 0x20F) if moused(m, lambda k: False)], [0x201, 0x204, 0x207, 0x20A, 0x20B, 0x20E])
+
+    def test_our_own_shortcuts_are_known(self):
+        import app
+        server = Fake(keys=dict(name="Ctrl + Alt + L", write=""), holds=Fake(name="Ctrl+Alt+D"), settings=dict(answer="key", press="F9"))
+        self.assertEqual([app.Server.our_key(server, k) for k in ((3, 0x4C), (3, 0x44), (0, 0x78), (3, 0x4B), (0, 0x4C))], [True, True, True, False, False])
+        server.holds, server.settings["answer"] = None, "voice"
+        self.assertEqual([app.Server.our_key(server, k) for k in ((3, 0x4C), (3, 0x44), (0, 0x78))], [True, False, False])
 
     def test_waiting_routine_keeps_its_window_and_can_be_renamed(self):
         p = self.start(Form(), lambda text, p: [])

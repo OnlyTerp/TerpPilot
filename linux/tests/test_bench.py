@@ -43,6 +43,18 @@ def test_judges_by_what_is_there():
     assert judged(g, start, done, after_first=done) == "did not ask first"
 
 
+def test_an_untouched_document_and_a_cleared_field_are_exact():
+    # lab/bench.py scores the published Linux records again, so a run here has to come to the same verdict.
+    wrap = dict(after={"writer.wrap": True})
+    before = {"writer": {"file": "First line.\n\nLast line!", "wrap": False}}
+    for text, verdict in (("First line.\n\nLast line!", "right"), ("first line. last line", "wrong")):
+        assert judged(wrap, before, {"writer": {"file": text, "wrap": True}}) == verdict
+    clear = dict(after={"signup.comment": ""})
+    for text, verdict in (("", "right"), ("...", "wrong"), (" ", "wrong")):
+        assert judged(clear, {"signup": {"comment": "Outside"}}, {"signup": {"comment": text}}) == verdict
+    assert judged(dict(after={"signup.seats": 1}), {"signup": {"seats": 2}}, {"signup": {"seats": True}}) == "wrong"
+
+
 def test_script_finds_the_controls():
     text = 'Window: "x" in "y"\nControls:\n[4] text "Save"\n[7] button "Save note"\n[8] area "Comment"\n[9] tab "Sound"\n[10] checkbox "Sound"\nOpen windows:\n1. "Python" "Stock" (current)\n2. "Python" "Rename album"\n'
     s = bench.Script(['click <Save>\nset <Edit:Comment> "a"\nclick <TabItem:Sound>\npress Save note\nwindow <"Rename album">'])

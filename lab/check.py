@@ -20,7 +20,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
@@ -34,6 +34,7 @@ TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
+TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
@@ -65,6 +66,9 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
 TESTS.append("planes_test.py")
+TESTS.append("ink_test.py")
+ELSEWHERE["ink_page"] = "Chromium on a disposable guest"
+ELSEWHERE["ink_native"] = "Electron and UI Automation on a disposable Windows guest"
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
@@ -87,10 +91,12 @@ TESTS.append("broken_test.py held_habits held_settings missing_plans half_emoji 
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
-TESTS += ["patience_test.py", "patience_planner_test.py"]
+TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
 ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
+TESTS.append("hold_test.py"); STRICT.add("hold")
+TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
@@ -379,6 +385,7 @@ def private(path, text, public=True):
 
 
 TESTS.append("unhurried_test.py")
+TESTS.append("hearsend_test.py"); STRICT.add("hearsend")
 TESTS.append("pc_lang_test.py")
 
 
@@ -730,6 +737,8 @@ TESTS += ["queued_choice_test.py", "omp_speaker_test.py", "speech_origin_test.py
 STRICT |= {"queued_choice", "omp_speaker", "speech_origin"}
 TESTS.append("hermes_stop_flush_test.py")
 STRICT.add("hermes_stop_flush")
+TESTS.append("stop_scope_test.py")
+STRICT.add("stop_scope")
 TESTS.append("agent_self_status_test.py")
 STRICT.add("agent_self_status")
 TESTS.append("cancel_choice_test.py")
@@ -745,10 +754,11 @@ STRICT.add("omp_old_lease")
 TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
+TESTS.append("fast_voice_test.py")
 STRICT.add("agent_whole_request")
-for name in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):
-    TESTS.append(name + "_test.py")
-    STRICT.add(name)
+for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
+    TESTS.append(suite + "_test.py")
+    STRICT.add(suite)
 ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
                            "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 
@@ -787,7 +797,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
             side_by_side([(1, f) for f in beside] + [(busy(t), one, t) for t in picked if not timed(t)], AT_ONCE)
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
-            for p in list(GOING): end(p)
+            for t in [threading.Thread(target=end, args=(p,)) for p in list(GOING)]: t.start()         # leaving the pool waits for them
             raise
     for test, code, text in again:
         second, seconds, more = run(test, tmp)

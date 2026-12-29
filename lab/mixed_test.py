@@ -111,6 +111,9 @@ def pauses(*parts, old=""):
 LONG = "This is a plain sentence that says nothing at all, and it goes on for a while. " * 12
 check("a pause after each sentence: the item is still one after scratch that", pauses("Bullet point milk.", "Bullet point eggs.", "Scratch that.", "Bread.", "Next item, tea."), "- Milk\n- Bread\n- Tea.")
 check("scratch that, twice", pauses("Bullet point milk.", "Next item, eggs.", "Scratch that.", "Scratch that.", "Next item, bread."), "- Milk\n- Bread.")
+for last, want in (("Scratch that.", "- Milk"), ("Next bullet, eggs, scratch that.", "- Milk"), ("Next bullet.", None), ("Eggs.", None)):
+    got = pauses("Bullet point milk.", "Next item, tea.", last) if last.startswith("Scratch") else pauses("Bullet point milk.", last)
+    check("he ends there: a mark with nothing behind it goes only when he took its words back: " + last, dictate.unfilled(got, last), want or got)
 check("a sign in the next item leaves the list a list", pauses("Bullet point 25 eggs.", "Next bullet, hash tag winning."), "- 25 eggs\n- #winning.")
 check("a list goes on behind a long text", pauses("Numbered list. Buy milk.", LONG.strip(), "Next item, pay fifty dollars, no, sixty dollars."), "1. Buy milk. " + LONG.strip() + "\n2. Pay $60.")
 check("what lies far back is not touched", pauses("Pay fifty dollars, no, sixty dollars.", old=LONG.strip()), LONG + "Pay $60.")

@@ -123,7 +123,7 @@ Reads you the headlines of the publishers you chose, from the feeds they put out
 
 ### home
 
-Lights, heating, blinds, doors and locks through your own Home Assistant. It says how something is, changes it, and reads it back. Opening, unlocking, disarming, scenes and whatever it does not know wait for your yes. You give it the address and the name of the environment variable with the token.
+Lights, heating, blinds, doors and locks through your own Home Assistant. It says how something is, changes it, and reads it back. Opening a garage, gate or door, unlocking, disarming, scenes and whatever it does not know wait for your yes; lights, fans, heating and blinds are changed without asking. You give it the address and the name of the environment variable with the token.
 
 - **Say:** *Turn off the office lights.* *Is the garage door open?*
 - **It may:** use the internet; read, change and delete files; know what you and TerpPilot said; keep what it finds out of TerpPilot's own logs

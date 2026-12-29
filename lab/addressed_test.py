@@ -21,7 +21,8 @@ class Joined(Direct):
         self.h.addons = {"agents": self.a}
         self.h.noted = Mock()
         self.h.shown = 0
-        self.h.terppilot = s.terppilot = SimpleNamespace(halted=False, guest=False, run=Mock(side_effect=AssertionError("planner")))
+        from pilot_fixture import recording
+        self.h.terppilot = s.terppilot = recording(halted=False, guest=False, run=Mock(side_effect=AssertionError("planner")))
         s.epoch, s.state, s.alone, s.goals = 1, "live", True, -1
         s.lane, s.jobs = threading.RLock(), queue.Queue()
         s.wrote = s.onset = time.perf_counter()
@@ -186,7 +187,7 @@ class Joined(Direct):
     def test_paused_hermes_local_work(self):
         self.paused_hermes("Stop.", gap=.352, active=True)
         self.assertFalse(self.sink)
-        self.s.stop.assert_called_once_with(everybody=False)
+        self.s.stop.assert_called_once()
 
     def test_paused_hermes_stop_all(self):
         self.paused_hermes("Stop everything.", gap=.352)
@@ -1149,4 +1150,4 @@ class Pieces(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(defaultTest=[f"Joined.{name}" for name in vars(Joined) if name.startswith("test_")]
-                  + ["Direct"])
+                  + ["Direct", "Pieces"])

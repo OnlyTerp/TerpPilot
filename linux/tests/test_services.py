@@ -236,6 +236,24 @@ def test_a_countdown_does_not_care_about_the_clock(timers, clock):
     assert timers.due() == [] and round(timers.all()[0]["at"] - clock.t) == 600
 
 
+def test_only_exact_midnight_can_be_written_as_24(timers):
+    assert T.clock_time("24:00") == T.clock_time("24:00:00") == (0, 0, 0)
+    assert T.clock_time("00:00:01") == (0, 0, 1)
+    for time in ("24:00:01", "24:00:59", "2027-01-05T24:00:01"):
+        with pytest.raises(Trouble):
+            timers.set({"at": time})
+    assert timers.all() == []
+
+
+@pytest.mark.parametrize("step, rings", [
+    ({"at": "2027-01-05T24:00"}, "2027-01-06 00:00"), ({"at": "24:00", "on": "2026-12-31"}, "2027-01-01 00:00"), ({"at": "24:00:00", "on": "today"}, "2026-12-26 00:00"),
+    ({"at": "24:00", "on": "friday"}, "2026-12-26 00:00"), ({"at": "24:00"}, "2026-12-26 00:00"), ({"at": "00:00", "on": "2027-01-05"}, "2027-01-05 00:00"),
+    ({"at": "midnight", "on": "tomorrow"}, "2026-12-26 00:00"), ({"at": "24:00", "days": ["monday"]}, "2026-12-28 00:00")])
+def test_24_00_ends_the_day_it_is_said_with(timers, step, rings):
+    timers.set(step)
+    assert at(timers) == rings
+
+
 def test_an_alarm_goes_by_the_clock_on_the_wall(timers, clock):
     said = timers.set({"at": "7 am", "for": "gym", "alarm": True})
     assert said == "Set for 07:00 tomorrow." and at(timers) == "2026-12-26 07:00"

@@ -173,13 +173,21 @@ def same(is_, want):
     if isinstance(want, list):
         return isinstance(is_, list) and len(is_) == len(want) and all(map(same, is_, want))
     if isinstance(want, str):
-        return isinstance(is_, str) and flat(is_) == flat(want)
+        # A period on its own is not a cleared field.
+        return isinstance(is_, str) and (flat(is_) == flat(want) if want else not is_)
+    if type(want) in (int, float):
+        return type(is_) in (int, float) and is_ == want
     return is_ == want
 
 
 def wanted(task, start):
     """Everything as it was at the start, except for what the job names."""
     want = copy.deepcopy(start)
+    # Switching on word wrap must not get credit for saving a changed document too.
+    writer = want.get("writer")
+    if isinstance(writer, dict) and isinstance(writer.get("file"), str):
+        saved = writer["file"]
+        writer["file"] = lambda actual: actual == saved
     for path, value in task["after"].items():
         above, _, k = path.rpartition(".")
         place = at(want, above)

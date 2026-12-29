@@ -1,11 +1,7 @@
 name = "DBeaver"
 exe = ["dbeaver.exe"]
 tried = false
-sources = [
-  "https://raw.githubusercontent.com/wiki/dbeaver/dbeaver/Shortcuts.md",
-  "https://raw.githubusercontent.com/dbeaver/dbeaver/devel/plugins/org.jkiss.dbeaver.ui.editors.sql/plugin.xml",
-  "https://raw.githubusercontent.com/dbeaver/dbeaver/devel/plugins/org.jkiss.dbeaver.ui.navigator/plugin.xml",
-]
+sources = ["https://dbeaver.com/docs/dbeaver/Shortcuts/"]
 note = "In the SQL editor ctrl+enter executes the statement at the cursor and alt+x the whole script, on the real database: check the connection first. ctrl+d deletes a line there. In the data grid ctrl+d copies the values of the row above over this row, ctrl+s applies the changes and ctrl+r rejects them."
 
 [[do]]

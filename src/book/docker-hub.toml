@@ -27,7 +27,7 @@ url = "https://hub.docker.com/mcp/"
 
 [[place]]
 say = ["ai models", "model catalog", "models"]
-url = "https://hub.docker.com/catalogs/models/"
+url = "https://hub.docker.com/u/ai"
 
 [[place]]
 say = ["hardened images"]

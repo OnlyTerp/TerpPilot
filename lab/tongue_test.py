@@ -10,7 +10,7 @@ import queue, re, sys, tempfile, threading, time, tomllib
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app, bulk, chatgpt, dictate, ears, gaming, habits, hello, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, voice, when, words
+import accounts, app, bulk, chatgpt, dictate, ears, gaming, habits, hello, lists, pilot, narrate, reflex, rest, retouch, speech, system, tongue, tunes, redpen, renew, undo, voice, when, words
 import quiz
 
 import gamefeed
@@ -49,7 +49,7 @@ def known(command):
     if reflex.SKIP_IT.fullmatch(said) or reflex.moves(said) or habits.LEFT.fullmatch(said) or habits.OFF.fullmatch(said): return True         # while a video or a timer runs
     if any(p.fullmatch(said) for p in (gamefeed.HAVE, gamefeed.TELL, *gamefeed.ASKS.values())): return True
     return bool(reflex.find(command, Page(), desktop=Desktop()) or words.mode(command) or words.is_enough(command) or words.is_goodbye(command) or words.SCRATCH.match(said) or words.DONE.match(said)
-                or gaming.SAID.fullmatch(said) or undo.SAID.match(said) or narrate.AGAIN.fullmatch(said) or redpen.ASKS.fullmatch(said) or reflex.PICK.fullmatch(said) or rest.GO.fullmatch(said) or any(r.fullmatch(said) for r in (renew.LOOK, renew.NEWS, renew.UPDATE)) or rest.START.fullmatch(said) or any(p.fullmatch(said) for p, _ in system.CERTAIN)) or command.startswith("click ")
+                or retouch.readings(said, True) or gaming.SAID.fullmatch(said) or undo.SAID.match(said) or narrate.AGAIN.fullmatch(said) or redpen.ASKS.fullmatch(said) or reflex.PICK.fullmatch(said) or rest.GO.fullmatch(said) or any(r.fullmatch(said) for r in (renew.LOOK, renew.NEWS, renew.UPDATE)) or rest.START.fullmatch(said) or any(p.fullmatch(said) for p, _ in system.CERTAIN)) or command.startswith("click ")
 
 FILL = dict(n="7", x="Discord", site="youtube", words="lofi beats", when="tomorrow at 7:30", items="Zebra, Kiwi")
 THERE = {"es": ("mañana a las siete y media", "Zebra y Kiwi"), "de": ("morgen um halb acht", "Zebra und Kiwi"), "fr": ("demain à sept heures et demie", "Zebra et Kiwi"), "pt": ("amanhã às sete e meia", "Zebra e Kiwi"), "it": ("domani alle sette e mezza", "Zebra e Kiwi")}
@@ -571,7 +571,8 @@ tongue.use("es")
 def session():
     s = app.Session.__new__(app.Session); s.pushed, s.told = [], []; s.push = lambda **m: s.pushed.append(m)
     s.ears = Fake(talking=False, sound=object(), since=0., hung_up=False)
-    s.voice, s.terppilot = Fake(say=s.told.append, know=lambda t: None, kind="chatgpt"), Fake(halted=False, sent=0, window=None, brain=Fake(drop=lambda: False), clear=threading.Event(), roll=Fake(on=False, stop=lambda: False))
+    from pilot_fixture import recording
+    s.voice, s.terppilot = Fake(say=s.told.append, know=lambda t: None, kind="chatgpt"), recording(halted=False, sent=0, window=None, brain=Fake(drop=lambda: False), roll=Fake(on=False, stop=lambda: False))
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.alone = queue.Queue(), None, 0.0, "job", "live", 1, False
     s.lane, s.asking, s.log, s.host, s.head, s.last = threading.RLock(), threading.Lock(), lambda *a, **k: None, Fake(stop=lambda: None, heard=lambda t: None), None, None
     s.forget(); return s
@@ -584,7 +585,7 @@ def answer(*lines):
         if who == "it":
             s.on_voice("said", dict(text=text, final=True))
         else:
-            began = s.ears.since = time.perf_counter()
+            began = s.ears.since = time.perf_counter(); s.ears.peak = s.ears.level = 1.0
             capture = s.voice_capture()
             if who == "stale":
                 s.ears.sound = object()

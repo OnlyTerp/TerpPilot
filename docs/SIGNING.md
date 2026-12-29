@@ -22,12 +22,12 @@ On the project's page, **Settings**:
 
 In the folder that you release from, in PowerShell, by yourself and not through an agent:
 
-1. `.venv\Scripts\python lab\release.py key`. It asks for a passphrase of four words or more. Keep that in your password manager. The key goes into `.terppilot-release` in your user folder.
+1. `.venv\Scripts\python lab\release.py key`. It asks for a passphrase of four words or more, 16 letters at least. Keep that in your password manager. The key goes into `.terppilot-release` in your user folder.
 2. `.venv\Scripts\python lab\release.py key E:\folder\spare.pem`, with a USB stick as `E:`. That is the spare. **If both are lost, installed copies can never update themselves again.**
 3. Both print a line. Put the two lines into `KEYS` in `src/signed.py`, the first key first, and commit that. An agent may do it: these halves are public.
 4. Release as always, with `.venv\Scripts\python lab\release.py`. It now asks for the passphrase, so **no agent can release without you any more**.
 
-Copies check this from the version after that one on. It covers "update yourself". The line on the front page and `update.cmd` still go by the checksum alone.
+A copy takes one more update on the checksum alone, the one that brings the key. After that, every copy checks before it takes an update. It covers "update yourself". The line on the front page and `update.cmd` still go by the checksum alone.
 
 ## 3. Apple
 

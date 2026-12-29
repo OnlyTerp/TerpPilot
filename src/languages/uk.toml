@@ -462,6 +462,27 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "leave the call" = ["(покинь|заверши) (дзвінок|зустріч)", "вийди (з дзвінка|із дзвінка|з зустрічі|із зустрічі)"]
 
 [uk.says]
+"Should I save it under another name?" = "Зберегти під іншим ім'ям?"
+"Which name should I use?" = "Яке ім'я використати?"
+"Where should I save it instead?" = "Куди зберегти замість цього?"
+"The file was busy at first, so I pressed Save twice." = "Файл спочатку був зайнятий, тому я двічі натиснув «Зберегти»."
+"Should I press {} once more? It could submit the same thing twice." = "Натиснути {} ще раз? Так можна двічі надіслати те саме."
+"Your text is still in the window." = "Твій текст усе ще у вікні."
+"Your text is still in the form." = "Твій текст усе ще у формі."
+"I cannot confirm your text is still in the form." = "Не можу підтвердити, що твій текст усе ще у формі."
+"I cannot confirm it was saved." = "Не можу підтвердити, що його збережено."
+"I {}, and nothing shows whether it worked." = "Я {}, але ніде не видно, чи це спрацювало."
+"I {}, and the window says: {}" = "Я {}, а вікно каже: {}"
+"I tried it twice." = "Я спробував двічі."
+"The window changed, so I did not press {} again." = "Вікно змінилося, тому я не натиснув {} знову."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Я чекав {} секунд, а програма все ще зайнята. Продовжувати чекати?"
+"I couldn't watch for your typing, so I left the window alone" = "Я не зміг стежити за тим, що ти друкуєш, тому не чіпав вікно"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Я не зміг зрозуміти, ти це сказав чи цей комп'ютер, тому нічого не надіслано. Можна надрукувати"
+"Please confirm with a click or key, not your voice." = "Підтвердь клацанням або клавішею, не голосом."
+"Start phrase unchanged. Ask in a local call on this PC." = "Стартова фраза не змінилася. Попроси її в локальному дзвінку на цьому комп'ютері."
+"Say {} and what you want" = "Скажи {} і що хочеш"
+"When you hang up, say {} and what you want" = "Коли покладеш слухавку, скажи {} і що хочеш"
+"I heard two versions. Please say the app and request again." = "Я почув дві версії. Повтори програму і прохання."
 "I asked Hermes to stop. Work already done may remain." = "Запит на зупинку надіслано агенту Hermes. Уже зроблене може зберегтися."
 "Hermes is still working." = "Hermes ще працює."
 "Hermes had already finished." = "Hermes уже закінчив роботу."
@@ -824,6 +845,9 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живий голос твого тарифу поки вичерпано, тому ця розмова йде власним голосом цього комп'ютера."
 
 [uk.cards]
+"Do {} once more" = "Зробити {} ще раз"
+"Do {} once more, although it was done before the job stopped" = "Зробити {} ще раз, хоча це вже було зроблено до зупинки роботи"
+"Do {} once more, although it was done before the job stopped ({})" = "Зробити {} ще раз, хоча це вже було зроблено до зупинки роботи ({})"
 "Send to Hermes in T3 Code" = "Надіслати агенту Hermes у T3 Code"
 "Send to Hermes Agent" = "Надіслати в Hermes Agent"
 "Send to T3 Code" = "Надіслати в T3 Code"
@@ -1188,6 +1212,13 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 
 # what the bar says in the first minutes
 [uk.bar]
+"Handed off" = "Передано"
+"Sent" = "Надіслано"
+"Checking" = "Перевіряю"
+"Could not verify" = "Не вдалося перевірити"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Не вдалося перевірити результат"
 "Switch it on there, then press Talk" = "Увімкни його там, потім натисни «Говорити»"
 "That did not start. Try once more" = "Не запустилося. Спробуй ще раз"
 "Your plan's voice is used up. Choose another one" = "Голос твого тарифу вичерпано. Вибери інший"

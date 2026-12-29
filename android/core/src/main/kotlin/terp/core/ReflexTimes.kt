@@ -122,6 +122,7 @@ internal object ReflexTimes {
     private val compact = Regex("""(?<=\d|\d )(?:h(?:rs?)?|m(?:ins?)?|s(?:ecs?)?)(?=$| |,|\d)""")
     private val unit = Regex(""" (hours?|hrs?|minutes?|mins?|seconds?|secs?)( and a half(?! (?:minutes?|mins?)\b))?(?=$|,? )""")
     private val decimal = Regex("""(?:\d{1,5}(?:\.\d{1,3})?|\.\d{1,3})""")
+    private val mixedQuarter = Regex("""(.+) and ((?:a |one[- ])quarter|three[- ]quarters?)""")
     private val join = Regex("^,? (?:and )?")
 
     /** Each unit can occur once, largest first. Nothing may follow the last unit. */
@@ -135,7 +136,7 @@ internal object ReflexTimes {
             if (duration.getOrNull(it.range.last + 1)?.isDigit() == true) "$word " else word
         }.flat.replace(dash, " ").replace("half an hour", "half hour")
             .replace("half a minute", "half minute").replace("a half hour", "half hour")
-            .replace("a quarter of an hour", "quarter hour").replace("a quarter hour", "quarter hour")
+            .replace("a quarter of an hour", "quarter hour")
             .replace("three quarters of an hour", "45 minutes")
         when (rest) {
             "quarter of an hour", "one quarter of an hour", "one-quarter of an hour", "one quarter hour", "one-quarter hour" -> return 900
@@ -153,18 +154,25 @@ internal object ReflexTimes {
             if (scale >= previous) return null
             previous = scale
             val value = rest.take(m.range.first)
-            val whole = value.removeSuffix(" and a half")
-            val half = whole != value || m.groupValues[2].isNotEmpty()
-            if (whole != value && m.groupValues[2].isNotEmpty()) return null
+            val mixed = mixedQuarter.matchEntire(value)
+            if (mixed != null && scale == 1) return null
+            val whole = mixed?.groupValues?.get(1) ?: value.removeSuffix(" and a half")
+            val after = m.groupValues[2].isNotEmpty()
+            if (whole != value && after) return null
+            val extra = when {
+                mixed != null -> if (mixed.groupValues[2].startsWith("three")) "0.75" else "0.25"
+                whole != value || after -> "0.5"
+                else -> null
+            }
             val count = when {
-                whole == "a" || whole == "an" -> BigDecimal.ONE
-                (whole == "half" || whole == "a half") && !half -> "0.5".toBigDecimal()
-                whole == "quarter" && !half -> "0.25".toBigDecimal()
+                (whole == "a" || whole == "an") && mixed == null -> BigDecimal.ONE
+                (whole == "half" || whole == "a half") && extra == null -> "0.5".toBigDecimal()
+                (whole == "quarter" || whole == "a quarter") && extra == null -> "0.25".toBigDecimal()
                 decimal.matches(whole) -> whole.toBigDecimal()
                 else -> spokenInt(whole)?.toBigDecimal() ?: return null
             }
-            if (half && count.stripTrailingZeros().scale() > 0) return null
-            total += (if (half) count + "0.5".toBigDecimal() else count) * scale.toBigDecimal()
+            if (extra != null && count.stripTrailingZeros().scale() > 0) return null
+            total += (count + (extra?.toBigDecimal() ?: BigDecimal.ZERO)) * scale.toBigDecimal()
             rest = rest.drop(m.range.last + 1)
             if (rest.isEmpty()) break
             rest = rest.replaceFirst(join, "")

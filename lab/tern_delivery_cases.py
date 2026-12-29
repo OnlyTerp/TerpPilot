@@ -81,7 +81,7 @@ def run(check):
     panes.pop()
 
     a = Agents.__new__(Agents)
-    a.turn, a.off, a.lock = 0, threading.Event(), threading.Lock()
+    a.turn, a.off, a.lock, a.host = 0, threading.Event(), threading.Lock(), Mock(said_all=None)
     a.hub, a.destination_reads, a.kept, a.last = {"tern": ad}, {"tern": threading.Lock()}, [], {}
     a.veiled, a.still_open = lambda _: False, lambda c, **kw: c
     a.book, a.push, a.settle, a.follow = Mock(), Mock(), Mock(), Mock()

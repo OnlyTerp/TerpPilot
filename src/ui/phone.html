@@ -200,7 +200,7 @@ async function waitForYes(t){asking=t;try{sessionStorage.terp=JSON.stringify(t)}
 $('pair-stop').onclick=()=>{asking=null;try{delete sessionStorage.terp}catch{}fill('Stopped. If your PC still asks, press Don\u2019t allow there. For another try you need a new code.');go('pair');$('pair-title').focus()};
 
 /* ---- asking -------------------------------------------------------------------------------------------------------------- */
-const runs=()=>S&&S.job&&S.job.state!=='over',free=()=>S&&!down&&!S.locked&&!busy&&!runs();
+const runs=()=>S&&S.job&&S.job.state!=='over',free=()=>S&&!down&&!S.locked&&!busy&&!stopping;
 const flat=t=>t.replace(/[\s\p{C}]+/gu,'');let fade=0,unsure=null;      // unsure: sent, and no answer came. If it turns up as the request that runs, it did arrive
 function say(text,fine,still){clearTimeout(fade);note=text?{text,fine,still}:null;if(text&&fine)fade=later(()=>{note=null;draw()},20000);if(text)tell(text);draw()}
 async function ask(text){const was=S&&S.job&&S.job.id;heard=text;busy='sending';say('');tell('Sending: '+text);hush();let r=null;

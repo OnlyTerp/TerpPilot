@@ -2,7 +2,7 @@ name = "Bing"
 says = ["bing"]
 site = ["bing.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://raw.githubusercontent.com/R74nCom/R74n-Main/HEAD/sitesearch/search_engines.js"]
+sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://raw.githubusercontent.com/R74nCom/R74n-Main/HEAD/sitesearch/search_engines.js", "https://www.bing.com/"]
 
 [[find]]
 say = ["web", "results"]

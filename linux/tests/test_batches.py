@@ -605,6 +605,26 @@ def test_one_verified_layer_per_reply_can_finish_a_long_batch():
         assert "Render all 18 layers" in prompts[n] and label(n) in prompts[n]
 
 
+def test_a_repaired_step_does_not_spend_later_layers_recovery_attempts():
+    label = lambda n: f"Rendered layers {n}/12"
+    missing = {"do": "click", "id": 999}
+    plan = ([missing] + [[CLICK, LOOK]] * 4) * 3 + [done(label(12))]
+    result, presses, calls = run(plan, label)
+    assert result.status == "done" and presses == 12 and calls == 16
+    result, presses, calls = run([missing] * 3 + plan, label)
+    assert result.status == "unproven" and presses == 0 and calls == 3
+
+
+@pytest.mark.parametrize("button, matches", [("Render next", True), ("Scan next", False)])
+def test_next_must_match_the_requested_operation(button, matches):
+    label = lambda n: f"Rendered layers {n}/12"
+    result, presses, _ = run([[CLICK, LOOK]] * 12 + [done(label(12))], label, button=button)
+    if matches:
+        assert result.status == "done" and presses == 12
+    else:
+        assert result.status == "unproven" and presses < 12
+
+
 def test_a_single_reply_cannot_overrun_a_visible_total():
     label = lambda n: f"Rendered layer {11+n} of 12"
     result, presses, _ = run([[CLICK, CLICK, LOOK], done(label(1))], label)

@@ -448,8 +448,8 @@ def ambiguous():
                   and not r["steps"] and r["calls"] == 1 and r["repairs"] == 0, r)
         r = planned(action, fail, controls=controls, stop=True)
         check("Stop wins before the clarification", r["status"] == "stopped" and not r["say"] and not r["steps"], r)
-    r = planned('{"do":"fail","say":"This app cannot do that."}')
-    check("an explicit limitation stays a failure", r["status"] == "fail" and r["calls"] == 1, r)
+    r = planned(*['{"do":"fail","say":"This app cannot do that."}'] * 2)
+    check("an explicit limitation stays a failure", r["status"] == "fail" and r["say"] == "This app cannot do that." and r["calls"] == 2, r)          # it is sent to look once, and says the same
     r = planned('{"do":"unavailable_tool"}', fail)
     check("an unknown tool is never run or turned into a search", r["status"] == "fail" and not r["steps"] and r["calls"] == 2, r)
 

@@ -28,6 +28,7 @@ import addressed
 import agentlog
 import catchup
 import deeds
+import mends
 import envelope
 import figures
 import native
@@ -382,6 +383,12 @@ def brief(text, most=240, enough=90):
     text = spoken(text)
     end = upto(text, 0, most, enough)
     return text[:end] + ("" if end == len(text) or text[end - 1] in ".!?" else "...")
+
+
+def behind(whole, start):
+    """Where the rest begins when he has heard the start. A heading before it was left out, and is not worth hearing it all again."""
+    at = whole.find(start, 0, len(start) + 300)
+    return at + len(start) if at >= 0 else 0
 
 
 def reply_start(text):
@@ -1553,10 +1560,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         # recent destination vanished, went private or changed profiles.
         if reach and not want and not pull and not several and (len(apps) == 1 and apps[0] in ("hermes", "omp", "claude", "codex") or hosted or apps == ["t3"] and agentlog.T3.fullmatch(text)):
             last = self.last.get(apps[0])
-            if last and time.time() - last[1] < 1800 and (not hosted or last[0].get("by") == "hermes"):
+            if last and (rows or not shut) and time.time() - last[1] < 1800 and (not hosted or last[0].get("by") == "hermes"):
                 old = last[0]
                 current = [r for r in rows if r["id"] == old["id"]]
-                fields = ("app", "title", "by", "_project", "place", "extra", "_file", "_connection")
+                fields = ("app", "by", "_project", "place", "extra", "_file", "_connection")          # not its title: the apps give a new chat its name after the first message
                 if (len(current) != 1 or any(old.get(k) != current[0].get(k) for k in fields)
                         or not (self.same_t3_destination(old, current[0]) if old["app"] == "t3"
                                 else old.get("_binding") == current[0].get("_binding"))):
@@ -2986,6 +2993,24 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise pc.Trouble(plain(e)) from None
         return "I asked Hermes to stop. Work already done may remain."
 
+    def readdressed(self, order, step):
+        """Did he name somebody else after the one this step goes to? "Send this to Alex. Actually, make that Sam". What he corrects inside the message stays part of it."""
+        order = reflex.LITERAL.sub(lambda m: " " * len(m[0]), order)
+        to = step.get("to") or step.get("app") or ""
+        to = {w for n in (to if isinstance(to, list) else [to]) for w in words(n)}
+        core = lambda name: set(words(name)) - FILLER
+        for m in re.finditer(r"[,;:!?\u2026\u2013\u2014]+|\.+(?=\s|$)|\s-+\s", order):
+            before, said = order[:m.start()], order[m.end():].strip()
+            if got := mends.replaced(before, said):
+                old, new = map(core, got)
+                if old & to and not new <= to:
+                    return True
+                continue
+            new = core(mends.called(said) or "")
+            if new and not new <= to and any(new == core(name) for name in [*APPS.values(), *(r["title"] for a in getattr(self, "known", ()) or self.look() or () for r in a["rows"])]):
+                return True
+        return False
+
     def serve(self, step, window=None):
         if getattr(step, "scope", None) is not None:
             return self.project_sessions(step)
@@ -3005,7 +3030,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 return self.cancel_hermes()
             if act in ("new", "send", "ask", "compare", "brief"):
                 # A planner may have split the order after we declined the shortcut.
-                if (address := native_address(original)) and redirected(address["msg"]):
+                if (address := native_address(original)) and redirected(address["msg"]) or self.readdressed(original, step):
                     raise pc.Trouble("Please name one agent and give me the message again. Nothing was sent.")
             if task := self.stop_task(original):
                 if act not in ("send", "ask") or step.get("pack") or step.get("from"):
@@ -3057,6 +3082,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if act == "hook":
             return self.hook(step.get("on") is True)
         if act == "drop":
+            original = getattr(self.host, "order", None) or getattr(self.host, "said", "") or ""
+            if not (re.search(r"\b(?:wait(?:ing)?|agent|agents|claude|codex|antigravity|omp|hermes|t3|tern)\b", original, re.I)
+                    and re.search(r"\b(?:stop|cancel|drop|forget|never ?mind|clear|end)\b", original, re.I)):
+                raise pc.Trouble("he did not ask to stop waiting for an agent, so nothing was dropped")
             for x in list(self.open.values()):
                 self.push("dropped", x["conv"])
             return self.stop()
@@ -3802,6 +3831,11 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise ChangedThread() from None
         if not conv or self.veiled(conv) or stopped():
             raise ChangedThread()
+        if not waiting and (said_all := getattr(self.host, "said_all", None)):
+            if not said_all(stopped):
+                raise pc.Trouble("You went on, so I have not sent it.")
+            if stopped():
+                raise ChangedThread()
         pane = conv if conv["app"] == "tern" else conv.get("_tern")
         if pane and (pane["state"] == NEEDS_YOU or conv["state"] == NEEDS_YOU):
             raise pc.Trouble("That agent is waiting for you. Answer it in Tern first.")
@@ -4455,7 +4489,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 answer = new[0]
                 start = reply_start(answer["text"])
                 whole = spoken(answer["text"])
-                pos = len(start) if whole.startswith(start) else 0
+                pos = behind(whole, start)
                 if told:  # A preview must not advance the explicit-read cursor.
                     answer["pos"] = pos
                 report = f"{speaker(answer['conv'])} answered: {start}" + (" There is more." if pos < len(whole) else "")
@@ -5707,7 +5741,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         reading = self.card == (conv["app"], conv["id"])
         whole = spoken(text)
         prefix = start.removesuffix("...")
-        a["pos"] = len(whole) if reading else len(prefix) if whole.startswith(prefix) else 0
+        a["pos"] = len(whole) if reading else behind(whole, prefix)
         a["heard"] = reading
         left = len(whole) - a["pos"] > 40
         if (reading or left) and "digest" not in conv:      # no history digest in the voice model's context
@@ -6195,6 +6229,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         to = " and ".join(to) if isinstance(to, list) else to
         return dict(send=f"Told {to}", ask=f"Asked {to}", compare=f"Comparing {to}", new=f"Started a chat in {to}", brief=f"Writing a briefing for {to}", check=f"Checking {to}", changed=f"Looked at what {to} changed", read=f"Read {to}", go=f"Opened {to}", which="Looked who that is", more="Read the answer", told="Looked up what was sent", day="Looked up what the agents did", doing=f"Looked at {to}", yet="Not there yet", hook="Claude Code's settings", watch=f"Watching {to}", pulls="Looked at your pull requests", catchup="Reading your chats",
                     drop="Stopped waiting", show="Here are your agents").get(step.get("act"), "Checked your agents")
+
+    def stop_notice(self):
+        """Only known, accepted work; stopping our wait is not a remote abort."""
+        with self.lock:
+            apps = {x["conv"]["app"] for x in self.open.values() if not x["gone"].is_set()}
+        names = ", ".join(APPS[a] for a in sorted(apps) if a in APPS)
+        control = "press Escape there" if apps == {"omp"} else "use Stop in that app" if len(apps) == 1 else "use Stop in those apps"
+        return f"I stopped listening for it; {names} may still be working: {control}." if names else ""
 
     def cancellable(self):
         """Independent work an explicit Stop everything can still cancel."""

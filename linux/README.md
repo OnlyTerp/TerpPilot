@@ -70,7 +70,8 @@ Use the same installer on Omarchy. It uses Arch's `pacman` packages. From a term
 If the shortcut is unavailable, try **Talk** in the app first. `./terppilot bind` prints a manual **toggle** binding. Only add it if you need a manual shortcut.
 When `~/.config/hypr/hyprland.lua` exists, the hint uses `bindings.lua` if present, otherwise `hyprland.lua`. The login hint similarly prefers `autostart.lua`.
 Older setups get `hyprland.conf` syntax. Check that your main config loads the file before adding a line. The [Hyprland config check](lab/hypr_config.py)
-exercises the generated Lua bindings. A full Omarchy desktop session remains unverified.
+exercises the generated Lua bindings. The Talk key, talking and the sound check were tried on one Omarchy laptop, and the [app check](lab/app_live.py) passed
+on Omarchy in a virtual machine. The rest of the desktop remains unverified.
 
 Building a status bar widget? [Subscribe to live status changes](docs/MANUAL.md#live-status-for-widgets) over the local socket.
 
@@ -256,7 +257,7 @@ TerpPilot has no server, no account and no statistics. `terppilot doctor --repor
 
 ## How well it works
 
-Measured on 25 December 2026, on the version before its first release. Everything ran on virtual desktops, on two kinds of machine: GitHub's Ubuntu 24.04, and a shared server with 4 cores that was very busy, so its times are rather too long.
+The first table was measured on 25 December 2026, on the version before its first release. All of that ran on virtual desktops, on two kinds of machine: GitHub's Ubuntu 24.04, and a shared server with 4 cores that was very busy, so its times are rather too long.
 
 <!-- RESULTS START: only numbers that were measured. Say on what machine -->
 
@@ -270,11 +271,23 @@ Measured on 25 December 2026, on the version before its first release. Everythin
 | Practice jobs with ready answers in place of a brain (the server) | 48 of 48 right. This shows that hands and checks work. It says nothing about how good a model is |
 | Hearing (the server) | 5 of 113 words wrong with Parakeet, spoken by a computer voice, not by a person |
 
+**With real models,** on 28 December 2026, at repository preview `1958e12d` (0.5.0, Linux package 0.1.0): 48 everyday jobs in practice windows and pages, three times each, on a virtual desktop. The test scores the final state and whether Terp asked first when required. Times are medians for successful single-turn jobs without a required confirmation.
+
+| Brain | Right | Each run, of 48 | First action | Last action |
+|---|---|---|---|---|
+| Claude Sonnet 5.6, Claude plan | **144 of 144** | 48, 48, 48 | 1.6 s | 2.3 s |
+| Claude Opus 5.6, Claude plan | **141 of 144** | 47, 47, 47 | 1.0 s | 1.4 s |
+| DeepSeek V4.1 Flash (Derisked), self-hosted | **128 of 144** | 41, 42, 45 | 1.0 s | 1.8 s |
+
+**Terp was repaired with these same jobs, so expect less from jobs it has never seen.** [What went wrong, and the records](docs/MANUAL.md#with-real-models)
+
 <!-- RESULTS END -->
 
-**Not measured yet:** any real brain in real jobs, and so how often it gets a longer request right.
+**Not measured yet:** longer requests in real apps, instead of practice windows.
 
-**Not tried yet:** a real PC with a real screen, a live microphone and a real voice, a graphics card of any maker, real websites with somebody signed in, Plasma 6, NixOS, and games.
+**One contributor tried** talking and the sound check, on a ThinkPad T14 Gen 2i with Omarchy, its own microphone and loudspeakers, and wired headphones. [How that went](docs/MANUAL.md#on-a-real-laptop)
+
+**Not tried yet:** other real PCs, a separate graphics card, real websites with somebody signed in, Plasma 6, NixOS, and games.
 The [manual](docs/MANUAL.md#what-was-tested) has the full list.
 
 ## Work on it

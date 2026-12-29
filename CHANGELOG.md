@@ -9,15 +9,36 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
 
 ### Fixed
+- Try this while dictating in German, Spanish, French, Portuguese or Italian: "Ersetze Dienstag durch Donnerstag." "Cambia martes por jueves." "Remplace mardi par jeudi." "Troca terça por quinta." "Sostituisci martedì con giovedì." It replaces that word in the current text.
+- Try this while dictating: "Spell necessary for me." or "Type rhythm letter by letter." writes the word; "Write twelve dollars fifty in digits." writes $12.50 and "Type noon as numbers." writes 12:00; "Delete the last clause.", "Take off the last list item.", "Delete the last heading." and "Delete the last number." change the text.
+- Try this while dictating: "Split the last paragraph." or "Translate that into French." If it cannot do the edit you asked for, it says so and types nothing; ordinary sentences like "Change is hard." are still written down.
+- Try this: "Go through all 40 rows in budget.xlsx and update the status column." Before a long row-by-row job or a whole form it says the plan; "let me do it" stops it.
+- **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.
+- **Linux: "stop" counts up to the last look.** If you say it while the result is being checked, you no longer hear that the job is done.
+- Try this: "Take this down: book the flight." Or "Write this exactly where the cursor is: Thank you." Dictation starts from more of the ways people ask for it, in English, German, Spanish, French, Portuguese and Italian, and the first words behind them are typed as said.
+- Try this while dictating: "Add a period after thanks." or "Change the client to the team in this text." Commands that name a word like thanks, or say "in this text" or "from what I typed", change that text instead of being typed into it.
 
 - Try this with wake listening on: "Hey Hermes", take a breath, "draft a test plan for the login page." The whole request now reaches the app you named, with a pause behind the name or in the middle of it, and far more voices wake it. The same goes for "Hey OMP" and "Hey T3 Code". Say only the name and it asks what the app should do. If it is unsure what you said behind the name, it asks too, and sends nothing.
+- With the voice on your PC, say "Send the invoice to Karen" and let the end drop. The last words are heard much more often now when they are soft, or come after a short breath. Stop, yes and no are as quick as before.
+- Hold the call key, say "What is the weather tomorrow?" and let go right on the last word. That word is no longer lost.
+- With the voice on your PC, change the language and start talking at once. What you say while the speech model loads waits for it.
+- On Mac, try a long draft, stop, restart TerpPilot and say “continue” in the same unchanged window. The request and attempted steps stay together; only checked progress earns more turns.
+- On Mac, try “Open Microsoft … Word” with a pause and a soft last word. Commands wait for final recognition; speech-server audio keeps quieter endings and half a second before speech starts.
+- On Mac, try Test Model with a keyless `http://machine.tailnet.ts.net:port/v1` server over Tailscale. Other remote HTTP addresses and sending keys without HTTPS stay blocked.
+- Setup no longer leaves unused window-menu language files behind after a download. Try this: run `install.cmd -Keep`; only the English menu files remain.
+- Try this: "Send this to Alex", then "actually, make that Sam". Alex no longer gets it, whether you say or type it, also when the question about Alex is already open. Anything but a clear yes closes a question about sending, posting or paying.
+- Try this: "Send this to Alex", "open the calculator", then "make that Sam". The correction finds the request it belongs to, in English, German, Spanish, French, Portuguese and Italian, and from your phone. If it is not clear which one you mean, nothing goes out and you are asked once.
+- Try this: "Tell Hermes to run the tests", then "no, wait". If you are still talking, or your sentence did not sound over, a message that needs no yes waits up to half a second for the rest. Other messages go out as fast as before.
 - Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
+- Try this: "Explain this page and draw as you talk." The first finished shape appears before the rest of its sentence arrives. Marks use the controls' real places, follow them, and disappear when a control changes or hides. Text-only local models can point by control number too.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
-- Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
-- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true`; hard requests stay with your usual brain and a failed helper never silently switches services.
+- Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, and says which steps it cannot check, such as those for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
+- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true` under `[brain]`; hard requests stay with your usual brain and a failed helper never silently switches services.
+- Try this: "Download the invoice." While the page says it is still loading, uploading, downloading or queued, it waits by itself for up to five minutes, then asks whether to keep waiting. A progress bar or queue number that moves does not count as progress.
 - Try this: "Press the Generate button when it becomes active, even in 20 minutes." It waits up to two hours, where ten minutes was the most before. "Press the Generate button in 20 minutes" waits first and presses then.
+- **What an add-on writes down is kept** when a virus scanner looks at the file at that moment: your hours, scores, snippets, who lives where, and the project folders that git, repo, build, codefind and review remember. Try this: "Count my hours."
 - While it waits for a button, ask "What are you waiting for?" You hear which button and until when, and it goes on waiting.
 - If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
 - Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
@@ -45,9 +66,18 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this in an ordinary program: "Show me the late orders." When no short command fits, your model starts about 0.1 seconds sooner, because the window is read once and not twice.
 - Try this on a page that keeps changing, such as a live chat: "Check the invoice." It no longer waits 0.4 seconds for the page to stand still before your model starts.
 - With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
+- Try this: "Forget the second note and open the door." If a model proposes forgetting several notes, corrections or quick ways when you named just one, it asks which one instead of offering a card for all of them. Taking a sticky note off also needs your words to name what the note is on.
+- Try this after dictating a list: "Scratch that." Taking back the last item no longer leaves an empty dash behind.
+- Try this: "Clear my shopping list." It still asks first, then tells you how many things went. If you take milk off and put it on again while it asks, the new milk stays. Stop right after your yes leaves the list alone.
+- Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
+- Try this: "Forget all my notes." The card names every note that goes and how many notes, corrections and quick ways there are. If you named one note, a model cannot turn it into all of them or into a different note.
+- Try this: "Stop watching for the build." A model cannot stop every watcher, take a schedule off, drop a routine step, drop waiting agent messages, forget your Obsidian vault or undo an Obsidian note, or forget a skill, on a sentence that did not ask for it.
+- **Linux: 24:00 is the end of the day.** Try this: "Wake me on 5 January at 24:00." It now rings when the 5th ends, not when it starts. A time that does not exist, such as 24:00:01, is refused instead of being set for just after midnight.
+- Set the voice of your PC to talk fast, then ask "What time is it?" It no longer swallows the first word of the answer.
 
 ### Known gaps
 
+- On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
 - Most words on the bar and in Settings are still in English.
 
 ## 0.5.1

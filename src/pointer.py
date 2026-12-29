@@ -301,9 +301,7 @@ class Pointer:
         if on():
             glide.now.way = way                       # only another way: it does not stand still for that
         else:
-            Glide(self.mouse, self.host.screens(), way, lambda why: self.host.push(t="note", text=why))
-        if getattr(self.host.terppilot, "halted", False):       # "stop" just as it began
-            let_go()
+            Glide(self.mouse, self.host.screens(), way, lambda why: self.host.push(t="note", text=why), gate=self.host.terppilot.background())
         self.last, self.outcome = (way, ""), "The mouse is moving until you say stop."
 
     def do_pace(self, step, window):

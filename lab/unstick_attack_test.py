@@ -9,6 +9,7 @@ What counts is the state of the practice app, never what the planner says.
 from here import LAB, ROOT
 import json
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -491,6 +492,26 @@ class Held(unittest.TestCase):
         self.assertLessEqual(sum(told), unstick.QUIET, told)
         for p in r.prompts:
             self.assertLess(len(p.partition(ROUTE)[2]), 900)
+
+    def test_a_long_text_goes_in_while_it_is_written(self):
+        came, waited, text = threading.Event(), [], "Dear Ada, thank you for your letter of last week. " * 4
+        w = App(dict(label="Message", role="Edit"))
+        w.flow = w.write = lambda *a, **k: came.set()
+        b = Script(None)
+
+        def ask(prompt, on_text=None, picture=None):
+            line = json.dumps(dict(do="set", id=1, value=text)) + "\n"
+            on_text(line[:150])
+            waited.append(came.wait(3))
+            on_text(line[150:] + '{"do":"fail","say":"enough"}\n')
+            return dict(final="", text="", first=1, total=1)
+        b.ask = ask
+        p = pilot.TerpPilot(rig.Driver(w), b, lambda *a: False)
+        p.pours = lambda *a: True
+        p.pour = lambda step, window, flow: (next(flow.pieces()), came.set(), flow.whole(), dict(ok=True, ms=1, text="", data={}))[-1]
+        p.on_page = lambda step, window, row, **k: p.pour(step, window, step["value"])
+        p.run("Write a letter to Ada", w, 2)
+        self.assertEqual(waited, [True])
 
     def test_a_box_that_came_up_is_closed_and_one_with_text_is_not(self):
         for fills in False, True:

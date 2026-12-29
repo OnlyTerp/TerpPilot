@@ -28,6 +28,7 @@
   .group { transition: opacity .15s linear; }
   .cover:not(.away) { transition: none; }       /* there at once when its word scrolls into view */
   .away { opacity: 0; }
+  .group.hidden { visibility: hidden; transition: none; }
   #digits text { font-weight: 700; font-variant-numeric: tabular-nums; fill: #b6ff3b; stroke: #10130a; stroke-linejoin: round; paint-order: stroke; }
   #digits path { fill: none; }
   #touch rect { fill: none; }
@@ -39,7 +40,7 @@
     font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; text-shadow: 0 0 2px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.85), 0 0 9px rgba(0,0,0,.6); }
   #words div { min-height: 1.36em; }          /* both lines keep their place, so nothing moves when the second one begins */
   #words .dim { color: #d3d5cd; }
-  @media (prefers-reduced-motion: reduce) { #words { transition: none; } #touch .pointer { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { #words, .group { transition: none; } #touch .pointer { transition: none; } }
 </style>
 <svg id="ink" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 <svg id="digits" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
@@ -212,7 +213,7 @@ const middle = pts => [pts.reduce((a, v) => a + v[0], 0) / pts.length, pts.reduc
 // ---- what draw.py asks for
 function put(g, dx, dy, show) {
   g.setAttribute("transform", dx || dy ? `translate(${R(dx)} ${R(dy)})` : "");
-  g.classList.toggle("away", show === false || show === 0);
+  g.classList.toggle("hidden", show === false || show === 0);
 }
 /* a part of a diagram that makes room: where it lies, and the way from where it was */
 const lies = p => {

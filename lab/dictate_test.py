@@ -44,6 +44,10 @@ WRITTEN = {        # as the listener writes it down -> as it should stand in the
     'The example reads "Keep this. Delete the last sentence." Keep the example.': 'The example reads "Keep this. Delete the last sentence." Keep the example.',
     'The example reads "Keep this. Scratch that." Keep the example.': 'The example reads "Keep this. Scratch that." Keep the example.',
     "To do: bullet point read the docs, bullet point send the message, scratch that.": "To do:\n- Read the docs",
+    "- milk\n- eggs, scratch that.": "- Milk\n-",
+    "- milk\n- eggs. Delete the last sentence.": "- Milk\n-",
+    "Shopping list:\n- milk\n- eggs. Delete the last sentence.": "Shopping list:\n- Milk\n-",          # finish() takes that mark away when nothing more comes, see mixed_test
+    "It rains. Delete the last sentence. The sun is out.": "The sun is out.",
     "Let's meet on Tuesday, no, make that Thursday, at the coffee place.": "Let's meet on Thursday at the coffee place.",
     "Let's meet on Tuesday. No, make that Thursday.": "Let's meet on Thursday.",
     "Let's meet on Tuesday. No, make that Thursday, at the coffee place.": "Let's meet on Thursday at the coffee place.",
