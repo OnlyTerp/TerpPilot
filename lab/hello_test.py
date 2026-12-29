@@ -95,15 +95,12 @@ def shortcuts():
     for text in ("Show numbers", "Click 14", "Hide numbers", "Type how do I click by number?", "How do I click by number in Excel?", "What are the numbers on the screen?", "How can I type instead of speaking and send a message?"):
         check(f"not a help request: {text}", not asking(help_, text))
     check("help needs no screen read or action", not reads and not h.pushed)
-    with patch.object(hello.practice, "Practice") as child:
-        child.return_value.order.return_value = "Practice is open in its own window."
-        check("practice opens without a model", answer("let me practise") == child.return_value.order.return_value)
+    with patch.object(hello.practice, "Room") as child:
+        check("practice opens without a model", "Nothing in it is real" in answer("let me practise"))
         check("opened practice is not offered over and over", "practice" in help_.told_ and help_.tip(None) != "let me practise")
-        child.return_value.order.assert_called_once_with("open")
-        answer("practice write hello")
-        child.return_value.order.assert_called_with("write hello")
-        answer("practice send real mail")
-        child.return_value.order.assert_called_with("unknown")
+        child.return_value.open.assert_called_once_with()
+        check("app.py can open it before any other work", help_.practises("Let me practise.") and child.return_value.open.call_count == 2 and not help_.practises("Write hello there."))
+        check("words of an ordinary day stay ordinary", not asking(help_, "practice send real mail") and not asking(help_, "write hello there"))
         help_.stop()
         child.return_value.stop.assert_called_once()
         help_.close()

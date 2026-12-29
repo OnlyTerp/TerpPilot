@@ -1,349 +1,482 @@
-"""A disposable lesson. No desktop driver, model, network or saved user data.
+"""The first two minutes: a made-up chat in which somebody new talks to TerpPilot exactly as he will later, and sees it work.
 
-The real assistant passes only explicitly named practice orders to a separate
-window. Everything else typed here stays here, including unrecognised orders.
+    TEXT      every word of it, what stands there and what is said, in one place
+    Lesson    the chat and what he has done in it. Only rules: no window, no model, no clock
+    Room      the open window. While it is open, all he says and types goes to the lesson and to nothing else
+
+The words mean here what they mean everywhere: yes, no and stop are judged by the same rules (words.py), the card is made by the same code (effects.py) and stands in the same bar.
+Nothing is sent and nothing is kept, not even in the log of the call. After the last step what he says is real again, and the window says so. See ui/practice.html for how it looks.
 """
-import json
-import queue
-import subprocess
-import sys
+import re
+import secrets
 import threading
-from pathlib import Path
+import time
 
-ORDERS = ("write hello", "change it to hello there", "send practice note", "yes", "no",
-          "start counting", "stop", "restart", "skip")
+import access
+import effects
+import reflex
+import silent
+import words
+
+NAME = "Sam"
+HEARD = [NAME, f"hello {NAME}"]              # as with the names on a real window, the ears know which ones can come
+TEXT = dict(
+    title="TerpPilot practice", name="Practice", safe="Nothing here is real.",
+    friend=NAME, send="Send", empty=f"Message to {NAME}", talk=f"Practice chat with {NAME}, who is made up", sent="Sent", reply="Hey! There you are.",
+    type="Type instead", again="Practise once more", heard="You said", real="Practice is over. What you say now is real. Try one:",
+    did=["Talked", "Corrected", "Approved", "Stopped"],
+    # He scrolls up through these: (is it his own, what it says)
+    old=[(0, "Happy new year!"), (1, "You too! Any plans?"), (0, "Learn to cook one good soup."), (1, "Just one?"), (0, "One good one."), (1, "Fair."), (0, "Did you find your keys?"), (1, "In the fridge. Do not ask."), (0, "I have to ask."), (1, "I was carrying milk."),
+         (0, "The new bakery is open."), (1, "Is it good?"), (0, "The rolls are."), (1, "I will be there at eight."), (0, "It opens at nine."), (1, "Then nine."), (0, "Can you water my plants next week?"), (1, "Sure. All of them?"), (0, "All four."), (1, "There were six."),
+         (0, "There were."), (1, "I will be careful."), (0, "Thank you!"), (1, "The tall one looks happier now."), (0, "It likes you."), (1, "It likes water."), (0, "The soup is getting better."), (1, "Can I try it?"), (0, "Give it one more week."), (1, "That good?"),
+         (0, "Not yet."), (0, "Train is late again."), (1, "Mine too."), (0, "Are you there?")],
+    # For each step: what stands over the sentence, the sentence, and the same for somebody who types. A sentence in quotes is one to say
+    steps=dict(
+        talk=dict(lead="The bar down there is TerpPilot.", say="Press Talk", note="Then just talk to it."),
+        write=dict(lead="It is listening. Say", say="\u201cwrite hello there\u201d", typed="Type this, then press Enter"),
+        fix=dict(lead="Changed your mind? Say", say=f"\u201cno, make that hello {NAME}\u201d", typed="Changed your mind? Type"),
+        send=dict(lead="Now say", say="\u201csend it\u201d", typed="Now type"),
+        yes=dict(lead="It asks before it sends. Say", say="\u201cyes\u201d", typed="It asks before it sends. Press", press="Alt + Y", typed_note="Or click Send on the card."),
+        scroll=dict(lead=f"{NAME} got it. Now say", say="\u201ckeep scrolling up\u201d", typed=f"{NAME} got it. Now type"),
+        stop=dict(lead="You can always stop it. Say", say="\u201cstop\u201d", typed="You can always stop it. Type"),
+        real=dict(lead="Practice waits.", say="This one is real", note="Read the question on the bar, then click your answer."),
+        over=dict(lead="", say="That is how it works")),
+    key="Or press {}.", alone="Say",
+    # Why nothing happened, or what did
+    unknown="Try the words above.", after="That works once practice is over.", more="Go on.", nothing="There is nothing to stop yet.", empty_box="Write something first.", left="Nothing was sent.", told="Say yes or no.", told_typed="Press Alt + Y for yes, or Alt + N for no.",
+    how="That one needs your AI. Here, say the new words.", once="Say \u201ckeep\u201d too, and it goes on by itself.", top="That was all of it. Say it again, then stop it.",
+    mute="I hear nothing. Is your microphone on?", mumble="I hear sound, but no words. Come a little closer.", slow="Take your time. You can type it too.",
+    # What stands on the bar
+    wrote="Wrote \u201c{}\u201d", changed="Changed it to \u201c{}\u201d", went=f"Sent to {NAME}", scrolls="Scrolling up", stopped="Stopped",
+    failed="Practice could not open. Try again, or run install.cmd -Keep", busy="Close practice first")
+
+OPEN = re.compile(r"(?:(?:please|can we|can you|i want to|i'd like to|i would like to|hey|ok|okay) )*(?:(?:let me|let us|let's|can i|could i) practi[sc]e|(?:open|start|show me|begin) (?:the )?practi[sc]e(?: window| mode)?|practi[sc]e(?: mode| once more| again))(?: (?:again|once more|please|now))*")
+CLOSE = re.compile(r"(?:(?:please|ok|okay|no) )*(?:(?:close|skip|end|quit|leave|exit|stop|finish|cancel)(?: (?:the|this))? (?:practi[sc](?:e|ing)(?: window| mode)?|lesson|window)|(?:i'm|i am) done(?: practi[sc]ing)?|(?:skip|close)(?: (?:it|this))?)(?: (?:please|now|thanks|thank you))*")
+AGAIN = re.compile(r"(?:start (?:over|again)|restart|(?:once more |again )?from the (?:start|beginning))(?: please)?")
+CALLED = re.compile(r"(?i)^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:terp ?pilot|terp)\b[\s,.!:]*(?=\w)")
+WRITE = re.compile(r"(?is)^\W*(?:(?:please|can you|could you|and|now|okay|ok|just|say|then)\W+)*(?:write|type|say)(?: down)?\W+(.+)$")
+NO = r"(?:(?:no|nope|nah|oh|wait|sorry|actually|well|um|uh|and|please|okay|ok|yes|instead)\W+)*"
+CHANGE = re.compile(rf"(?is)^\W*{NO}(?:(?:make|change|turn|switch) (?:that|it|this)(?:\W+(?:to|into|say))?|i meant?|(?:write|type|say)(?: instead)?|replace (?:it|that) with|rather)\W+(.+)$")
+RATHER = re.compile(r"(?is)^\W*(?:(?:no|nope|sorry|wait|actually)\W+)+(?!(?:don't|do not|not|never|leave|keep|stop|cancel|thanks|thank|send|write|wait)\b)(.+)$")
+HOW = re.compile(r"(?:(?:a (?:bit|little)|much) )?(?:(?:more|less) \w+|shorter|longer|nicer|kinder|friendlier|warmer|politer|funnier|simpler|better|sound .+)")
+SEND = re.compile(r"(?:(?:please|ok|okay|now|yes|yeah|and|then|good|great|perfect|just|you can) )*(?:send|submit)(?: (?:it|that|this|(?:the|that|this|my) message|message))?(?: (?:off|now|please|to (?:sam|him|her)|terp))*")
+AND_SEND = re.compile(r"(?is)^(.+?)\W+(?:and )?(?:then )?send (?:it|that)\W*$")
+ONCE = re.compile(r"(?:please )?(?:scroll|go|move)(?: (?:up|down|back|a bit|a little|further|more))*")
+# He takes a breath behind these: what comes next belongs to them
+BEGUN = re.compile(r"(?:(?:no|nope|wait|um|uh|oh|sorry|actually|well|ok|okay|and|please) ?)+|(?:(?:no|wait|sorry|actually) )*(?:make|change|turn) (?:that|it)(?: to| into)?|(?:please |say )?(?:write|type)(?: down)?")
+BREATH = 4              # seconds
 
 
 def command(text):
-    text = text.strip().lower().rstrip(".!?")
-    if text in ("let me practise", "let me practice", "open practice", "open practise"):
-        return "open"
-    for prefix in ("practice ", "practise "):
-        if text.startswith(prefix):
-            return text[len(prefix):] if text[len(prefix):] in ORDERS else "unknown"
-    if text.startswith(("let me practise ", "let me practice ")):
-        return "unknown"
-    return None
+    """Does he want to practise?"""
+    return "open" if OPEN.fullmatch(reflex.plain(text)) else None
+
+
+def meant(text):
+    """What he said, where the ears wrote down another word that sounds just the same: "Right hello there", "high Sam". It is shown to him, and "right" would look as if nobody had listened."""
+    text = text.strip(" \"\u201c\u201d")          # whoever types may take the quotation marks along
+    text = re.sub(r"(?i)^(\W*(?:say\W+)?)(r)i(?:ght|te)\b(?=\W+\w)", lambda m: m[1] + ("W" if m[2] == "R" else "w") + "rite", words.names(text).strip())
+    return re.sub(rf"(?i)\b(h)igh(?=\W+{NAME}\b)", r"\1i", text)
+
+
+def tidy(text):
+    """As he would have written it: "hi Sam." is "Hi Sam"."""
+    text = " ".join(text.split()).strip(" \"\u201c\u201d,;:-")[:200]
+    if text.endswith(".") and not re.search(r"[.!?].", text):
+        text = text[:-1]
+    return text[:1].upper() + text[1:]
 
 
 class Lesson:
-    def __init__(self):
-        self.stage = self.count = 0
-        self.text, self.sent = "", []
-        self.pending = self.running = False
-        self.note = "Nothing here can send a real message or change another app."
+    """hear() gives what came of his words: wrote, changed, asks, sent, left, scrolls, stopped, again, close, more if he is not done yet, or nothing. `note` says why, if it was nothing."""
 
-    def order(self, text):
-        text = text.strip().lower().rstrip(".!?")
-        text = command(text) or text
-        if text == "restart":
+    def __init__(self):
+        self.draft, self.sent, self.note = "", [], ""
+        self.card = self.rolling = False
+        self.did = set()
+
+    @property
+    def step(self):
+        """The first thing that he has not done yet. In whatever order he does them, all four are asked for once."""
+        if self.card or self.rolling:
+            return "yes" if self.card else "stop"
+        if "corrected" not in self.did:
+            return "fix" if self.draft else "write"
+        if "approved" not in self.did:
+            return "send" if self.draft else "write"
+        return "over" if "stopped" in self.did else "scroll"
+
+    def ask(self):
+        self.card = True
+        return "asks"
+
+    def put(self, text, act):
+        act = "wrote" if tidy(text) == self.draft else act          # heard twice, or said again: nothing is corrected by that
+        self.draft, self.card = tidy(text), False
+        self.did |= {"talked", "corrected"} if act == "changed" else {"talked"}
+        return act
+
+    def hear(self, text, typed=False, late=False):
+        """typed: then a yes is none, as everywhere: for that the card has its keys. late: he had begun to say it before the card was there, so it cannot be the answer to it."""
+        self.note = ""
+        text = CALLED.sub("", meant(text)).strip()
+        said = reflex.plain(text)
+        if CLOSE.fullmatch(said) or words.is_goodbye(text):
+            return "close"
+        if AGAIN.fullmatch(said):
             self.__init__()
-        elif text in ("stop", "no", "skip"):
-            if self.running:
-                self.stage = 4
-            self.pending = self.running = False
-            self.note = "Stopped. Nothing is waiting for your yes. You can retry or leave."
-        elif self.stage == 0 and text == "write hello":
-            self.text, self.stage = "Hello", 1
-            self.note = "You asked; the practice form changed. Now correct it."
-        elif self.stage == 1 and text == "change it to hello there":
-            self.text, self.stage = "Hello there", 2
-            self.note = "Corrected. Check the words before you approve anything."
-        elif self.stage == 2 and text == "send practice note":
-            self.pending = True
-            self.note = "Add ‘Hello there’ to the practice list? Nothing leaves this window. Waiting is not a yes."
-        elif self.pending and text == "yes":
-            self.pending = False
-            self.sent.append(self.text)
-            self.stage = 3
-            self.note = "Added to this practice list only. Your three tasks are done. Next: stopping."
-        elif self.stage == 3 and text == "start counting":
-            self.running = True
-            self.note = "Counting here only. Stop it now; you do not have to wait for a task to finish."
-        else:
-            self.note = "That did nothing. Use the example below, Restart, or Skip practice."
+            return "again"
+        if words.is_stop(text) or words.called_off(text) == "":
+            return self.stop()
+        if self.rolling:                        # it goes on until he stops it, as it does for real
+            self.note = TEXT["unknown"]
+            return ""
+        if not self.card and BEGUN.fullmatch(" ".join(words.clean(text))):
+            self.note = TEXT["more"]
+            return "more"
+        new = CHANGE.match(text) or RATHER.match(text) if self.draft else None
+        if new and HOW.fullmatch(reflex.plain(new[1])):
+            self.note = TEXT["how"]
+            return ""
+        if new and tidy(new[1]):
+            return self.put(new[1], "changed")
+        if self.card:
+            yes = words.verdict(text)
+            if yes is False:
+                return self.answer(False)
+            if yes and not typed and not late:
+                return self.answer(True)
+            self.note = TEXT["told_typed" if typed else "told"]
+            return ""
+        if SEND.fullmatch(said):
+            if self.draft:
+                return self.ask()
+            self.note = TEXT["empty_box"]
+            return ""
+        if reflex.rolls(said):
+            self.rolling = True
+            return "scrolls"
+        if ONCE.fullmatch(said):
+            self.note = TEXT["once"]
+            return ""
+        if m := WRITE.match(text):
+            if both := AND_SEND.match(m[1]):
+                self.put(both[1], "wrote")
+                return self.ask()
+            if tidy(m[1]):
+                return self.put(m[1], "wrote")
+        self.note = TEXT["after" if words.has_order(text) or reflex.shaped(said) else "unknown"]
+        return ""
 
-    def tick(self):
-        if self.running:
-            self.count += 1
-
-
-class Practice:
-    """One child with a bounded ready check; never imports Tk into the app thread."""
-    def __init__(self):
-        self.proc = None
-        self.lock = threading.RLock()
-
-    def order(self, order):
-        with self.lock:
-            if order != "open" and order not in ORDERS:
-                return "That is not a practice order. Use the example in the practice window, or say ‘let me practise’."
-            if self.proc is None or self.proc.poll() is not None:
-                if order != "open":
-                    return "Practice is closed. Say ‘let me practise’ to open it again."
-                self.close()
-                ready = queue.Queue()
-                try:
-                    self.proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--window"],
-                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                                 text=True, encoding="utf-8", bufsize=1,
-                                                 creationflags=0x08000000 if sys.platform == "win32" else 0)
-                except OSError:
-                    return "Practice could not open. Try again, or keep using TerpPilot without it."
-                proc = self.proc
-                threading.Thread(target=lambda: ready.put(proc.stdout.readline()), daemon=True).start()
-                try:
-                    opened = ready.get(timeout=5).strip() == "ready"
-                except queue.Empty:
-                    opened = False
-                if not opened:
-                    self.close()
-                    return "Practice could not open. Try again, or keep using TerpPilot without it."
-            try:
-                self.proc.stdin.write(json.dumps(order) + "\n")
-                self.proc.stdin.flush()
-            except (OSError, ValueError):
-                return "Practice closed. Say ‘let me practise’ to start again."
-            return ("Practice is open in its own window. Follow its examples or choose Skip practice." if order == "open"
-                    else "Practice received your order. Check its window for the result.")
+    def answer(self, yes):
+        if not self.card:
+            return ""
+        self.card = False
+        if not yes:
+            self.note = TEXT["left"]
+            return "left"
+        self.did.add("approved")
+        self.sent, self.draft = [*self.sent, self.draft], ""
+        return "sent"
 
     def stop(self):
-        if self.proc is not None and self.proc.poll() is None:
-            self.order("stop")
+        if self.card:
+            return self.answer(False)
+        if not self.rolling:
+            self.note = TEXT["nothing"]
+            return ""
+        self.rolling = False
+        self.did.add("stopped")
+        return "stopped"
 
-    def close(self):
+
+class Room:
+    """The window, and the door in front of everything else. app.py asks takes() before it does anything with his words."""
+    COMES, GRACE, MUTE, MUMBLE, SLOW = 12, .5, 7, 6, 25           # seconds: until the window has to be there; what he says right behind his last word here is still for here; without any sound; with sound and no words; without a word
+
+    def __init__(self, host, three=lambda: [], over=lambda: None):
+        """three: what he could try for real. over: is told when practice is closed."""
+        self.host, self.s, self.three, self.over = host, host.s, three, over
+        self.lock = threading.RLock()
+        self.on, self.shown = False, False      # on: his words belong here. shown: is the window there, also once practice is over
+        self.lesson, self.until, self.tries = Lesson(), -1.0, []
+        self.hand = self.real = self.live = False
+        self.trouble, self.key, self.of, self.asked = "", "", "", 0.0
+        self.last, self.heard, self.good, self.n = 0.0, "", False, 0
+        self.began, self.gone, self.came = 0.0, 0.0, False          # when the voice service began to write; when the window is given up; was it ever there
+        self.cards, self.line, self.was, self.thread, self.ended, self.piece = set(), "", "", None, 0.0, ("", 0.0)
+
+    # ---- the door ---------------------------------------------------------
+    def takes(self, text, began=None, ended=None, typed=False):
+        """Are these words for practice? Whatever goes wrong in here, they are for nobody else."""
         with self.lock:
-            if self.proc is not None:
-                if self.proc.poll() is None:
-                    self.proc.terminate()
-                    try:
-                        self.proc.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
-                        self.proc.kill()
-                        self.proc.wait(timeout=2)
-                for pipe in (self.proc.stdin, self.proc.stdout):
-                    pipe.close()
-                self.proc = None
-
-
-class Window:
-    BG, PANEL, INK, DIM, LIME = "#0e100e", "#1b1e1a", "#f5f6ef", "#b2b5aa", "#b6ff3b"
-    STEPS = (("1 of 3 · Talk or type", "write hello"),
-             ("2 of 3 · Correct", "change it to hello there"),
-             ("3 of 3 · Approve", "send practice note"),
-             ("One more thing · Stop", "start counting"),
-             ("You’re ready", ""))
-
-    def __init__(self, root, scale=None):
-        import tkinter as tk
-        self.tk, self.root, self.lesson = tk, root, Lesson()
-        self.scale = scale or max(1, root.winfo_fpixels("1i") / 96)
-        self.inbox = queue.Queue()
-        self.poll_id = self.tick_id = None
-        root.protocol("WM_DELETE_WINDOW", self.close)
-        root.title("TerpPilot · Practice only")
-        root.configure(bg=self.BG)
-        width = min(self.px(620), root.winfo_screenwidth() - 40)
-        height = min(self.px(690), root.winfo_screenheight() - 60)
-        root.geometry(f"{width}x{height}")
-        root.minsize(min(self.px(420), width), min(self.px(420), height))
-        # No animation, even when reduced motion is off. A small screen scrolls;
-        # the two escape controls stay outside the scrolling lesson.
-        foot = tk.Frame(root, bg=self.BG)
-        foot.pack(side="bottom", fill="x", padx=self.px(20), pady=self.px(12))
-        self.button(foot, "Skip practice", self.close).pack(side="right")
-        self.button(foot, "Restart", lambda: self.order("restart")).pack(side="left")
-        self.stop_button = self.button(foot, "Stop practice", lambda: self.order("stop"))
-        self.stop_button.pack(side="left", padx=self.px(6))
-        self.canvas = tk.Canvas(root, bg=self.BG, highlightthickness=0)
-        scroll = tk.Scrollbar(root, command=self.canvas.yview)
-        scroll.pack(side="right", fill="y")
-        self.canvas.configure(yscrollcommand=scroll.set)
-        self.canvas.pack(fill="both", expand=True)
-        self.body = tk.Frame(self.canvas, bg=self.BG, padx=self.px(24), pady=self.px(18))
-        self.inner = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
-        self.canvas.bind("<Configure>", self.resize)
-        self.body.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.labels = []
-        self.label("Practise with TerpPilot", 26, self.INK)
-        self.label("A safe place to try. No real messages, files or accounts. Close or skip at any time.", 14)
-        self.heading = self.label("", 20, self.INK)
-        self.instruction = self.label("", 14)
-        self.example = self.label("", 16, self.LIME)
-        self.entry_label = self.label("Type the example here, then press Enter", 14, self.INK)
-        self.entry = tk.Entry(self.body, bg=self.PANEL, fg=self.INK, insertbackground=self.INK,
-                              font=self.font(16), relief="flat", highlightthickness=2,
-                              highlightbackground=self.PANEL, highlightcolor=self.LIME)
-        self.entry.pack(fill="x", ipady=self.px(8), pady=self.px(5))
-        self.entry.bind("<Return>", self.submit)
-        self.label("Practice form · Message", 14, self.INK)
-        self.value = tk.StringVar()
-        self.form = tk.Entry(self.body, textvariable=self.value, state="readonly", readonlybackground=self.PANEL,
-                             fg=self.INK, font=self.font(16), relief="flat", takefocus=True,
-                             highlightthickness=2, highlightbackground=self.PANEL, highlightcolor=self.LIME)
-        self.form.pack(fill="x", pady=self.px(5), ipady=self.px(8))
-        self.label("Practice list · only in this window", 14, self.INK)
-        self.items = tk.Listbox(self.body, height=1, bg=self.PANEL, fg=self.INK, font=self.font(15),
-                               relief="flat", highlightthickness=1, highlightcolor=self.LIME,
-                               highlightbackground=self.PANEL, exportselection=False)
-        self.items.pack(fill="x", pady=self.px(5))
-        self.send = self.button(self.body, "Send practice note", lambda: self.order("send practice note"))
-        self.send.pack(anchor="w", pady=self.px(5))
-        self.approval = tk.Frame(self.body, bg=self.BG)
-        self.button(self.approval, "No", lambda: self.order("no")).pack(side="left", padx=(0, self.px(8)))
-        self.button(self.approval, "Yes — practice only", lambda: self.order("yes")).pack(side="left")
-        self.status = self.label("", 14)
-        self.counter = self.label("", 16, self.INK)
-        root.bind("<Escape>", self.escape)
-        root.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"))
-        root.bind("<Button-4>", lambda e: self.canvas.yview_scroll(-1, "units"))
-        root.bind("<Button-5>", lambda e: self.canvas.yview_scroll(1, "units"))
-        root.bind("<FocusIn>", self.reveal, add="+")
-        self.stopped = False
-        self.render()
-        self.entry.focus_set()
-        self.poll_id = root.after(40, self.poll)
-        self.tick_id = root.after(1000, self.tick)
-
-    def px(self, n):
-        return round(n * self.scale)
-
-    def font(self, n):
-        return ("Segoe UI", -self.px(n))
-
-    def label(self, text, size, color=None):
-        label = self.tk.Label(self.body, text=text, bg=self.BG, fg=color or self.DIM,
-                              font=self.font(size), anchor="w", justify="left", wraplength=self.px(550))
-        label.pack(fill="x", pady=self.px(3))
-        self.labels.append(label)
-        return label
-
-    def button(self, parent, text, action):
-        button = self.tk.Button(parent, text=text, command=action, bg=self.PANEL, fg=self.INK,
-                                activebackground="#282d25", activeforeground=self.INK, relief="flat",
-                                font=self.font(14), padx=self.px(12), pady=self.px(8),
-                                highlightthickness=2, highlightbackground=self.BG, highlightcolor=self.LIME)
-        button.bind("<Return>", lambda e: button.invoke())
-        return button
-
-    def resize(self, event):
-        self.canvas.itemconfigure(self.inner, width=event.width)
-        for label in self.labels:
-            label.configure(wraplength=max(100, event.width - self.px(52)))
-
-    def reveal(self, event):
-        if event.widget is self.body or not str(event.widget).startswith(str(self.body) + "."):
-            return
-        self.root.update_idletasks()
-        y = event.widget.winfo_rooty() - self.body.winfo_rooty()
-        top = self.canvas.canvasy(0)
-        height = event.widget.winfo_height()
-        if y < top or y + height > top + self.canvas.winfo_height():
-            self.canvas.yview_moveto(max(0, y - self.px(12)) / max(1, self.body.winfo_height()))
-
-    def submit(self, event=None):
-        text = self.entry.get()
-        self.entry.delete(0, "end")
-        self.order(text)
-        return "break"
-
-    def order(self, text):
-        if text == "open":
-            self.root.deiconify()
-            self.root.lift()
-            self.entry.focus_set()
-            return
-        if text.strip().lower() in ("skip", "practice skip", "practise skip"):
-            self.close()
-            return
-        self.lesson.order(text)
-        self.stopped = False
-        self.render()
-
-    def render(self):
-        lesson = self.lesson
-        heading, example = self.STEPS[lesson.stage]
-        self.heading.configure(text=heading)
-        if lesson.pending:
-            example = "yes (or no to cancel)"
-        if lesson.running:
-            example = "stop"
-        hint = "Say ‘practice " + example.split(" (")[0] + "’ in a call, or type below."
-        if lesson.stage == 3:
-            hint = "Say ‘practice " + example + "’ or type below. In real work, say ‘stop’ or press Escape twice. Stopping is not undo."
-        elif lesson.stage == 4:
-            example = "restart"
-            hint = "You talked, corrected, approved and stopped. Open this again with ‘let me practise’, or Practice in the main window."
-        self.entry_label.configure(text="Try again below, or close with Skip practice" if lesson.stage == 4 else "Type the example here, then press Enter")
-        self.instruction.configure(text=hint)
-        self.example.configure(text=example)
-        self.value.set(lesson.text)
-        self.items.delete(0, "end")
-        for item in lesson.sent:
-            self.items.insert("end", item)
-        self.send.configure(state="normal" if lesson.stage == 2 and not lesson.pending else "disabled")
-        if lesson.pending:
-            self.approval.pack(after=self.send, anchor="w", pady=self.px(5))
-        else:
-            self.approval.pack_forget()
-        self.status.configure(text=lesson.note)
-        self.counter.configure(text=f"Practice counter: {lesson.count}" if lesson.stage >= 3 else "")
-
-    def escape(self, event=None):
-        if self.stopped:
-            self.close()
-        else:
-            self.lesson.order("stop")
-            self.stopped = True
-            self.render()
-            self.status.configure(text="Stopped. Escape again closes practice. Restart tries again.")
-        return "break"
-
-    def tick(self):
-        self.lesson.tick()
-        if self.lesson.stage >= 3:
-            self.counter.configure(text=f"Practice counter: {self.lesson.count}")
-        self.tick_id = self.root.after(1000, self.tick)
-
-    def poll(self):
-        try:
-            while True:
-                order = self.inbox.get_nowait()
-                if order is None:
-                    self.close()
-                    return
-                self.order(order)
-                if order == "skip":
-                    return
-        except queue.Empty:
-            pass
-        self.poll_id = self.root.after(40, self.poll)
-
-    def close(self):
-        for timer in (self.poll_id, self.tick_id):
-            if timer is not None:
-                self.root.after_cancel(timer)
-        self.root.destroy()
-
-
-def main():
-    import tkinter as tk
-    root = tk.Tk()
-    window = Window(root)
-    def incoming():
-        for line in sys.stdin:
+            if not self.on:
+                return began is not None and began <= self.until
+            self.s.moved = time.time()
             try:
-                order = json.loads(line)
-            except ValueError:
-                continue
-            if order == "open" or order in ORDERS:
-                window.inbox.put(order)
-        window.inbox.put(None)
-    threading.Thread(target=incoming, daemon=True).start()
-    root.update()
-    print("ready", flush=True)
-    root.mainloop()
+                if command(text):
+                    self.s.push(t="shell", do="open-practice")
+                else:
+                    self.hear(text, began, ended, typed)
+            except Exception as e:
+                self.s.survive("practice", e)
+            return True
 
+    def hearing(self, text, final):
+        """What the voice service writes down, where this PC has no ears of its own."""
+        now = time.perf_counter()
+        if self.began >= 0:
+            self.began = self.began or now
+        if final:
+            began, self.began = self.began, 0.0
+            if began > 0:
+                self.takes(text, began, now)
 
-if __name__ == "__main__":
-    main()
+    def answers(self, yes, of):
+        """A click on a card. Only the one that stands there now counts, and ours says nothing about any other question."""
+        with self.lock:
+            if not of or of not in self.cards:
+                return False
+            if self.on and of == self.of and self.lesson.card:
+                self.did(self.lesson.answer(yes))
+            return True
+
+    busy = property(lambda self: self.on and (self.lesson.card or self.lesson.rolling))
+
+    # ---- open and close ---------------------------------------------------
+    def open(self):
+        with self.lock:
+            s = self.s
+            if not self.on:
+                self.on, s.room, self.lesson, self.until = True, self, Lesson(), -1.0
+                self.cards, self.of, self.tries, self.line = set(), "", [], ""
+                self.heard, self.good, self.trouble, self.real = "", False, "", False
+                self.came, self.was = self.shown, "hush" if s.mode == "hush" else ""
+                self.last, self.gone = time.perf_counter(), 0.0 if self.shown else time.perf_counter() + self.COMES
+                self.hand, self.live = s.voice.kind == "none" or silent.on, s.state == "live"
+                self.began = -1.0 if s.turn else 0.0        # what the voice service is still writing down is how he asked for this
+                s.no_head()
+                s.discard_piece()
+                self.quiet(True)
+                self.show()
+                self.hint()
+                if not self.thread or not self.thread.is_alive():
+                    self.thread = threading.Thread(target=self.watch, daemon=True)
+                    self.thread.start()
+                if self.shown and self.hand:
+                    self.box()
+            s.push(t="shell", do="open-practice")
+
+    def quiet(self, on):
+        """The voice hears nothing of practice, and says nothing in it."""
+        if on != (self.s.mode == "practice"):
+            self.s.set_mode("practice" if on else self.was)
+
+    def finish(self):
+        """All done: from here on his words are real. The window stays with three of them, until he uses one."""
+        self.on, self.until, self.ended = False, time.perf_counter() + self.GRACE, time.time()
+        self.quiet(False)
+        self.over()
+
+    def close(self, window=True):
+        with self.lock:
+            was, self.on = self.on, False
+            if was:
+                self.until = time.perf_counter() + self.GRACE
+                if self.lesson.card:
+                    self.bar(t="held", yes=False, gone=False)
+                self.lesson = Lesson()
+                self.quiet(False)
+                self.over()
+            self.shown = False
+            if window:
+                self.s.push(t="shell", do="close-practice")
+
+    def there(self, on, key=""):
+        """The window has come, or has gone. A page that starts anew is back within a moment."""
+        with self.lock:
+            self.shown, self.key, self.gone = on, key or self.key, 0.0 if on else time.perf_counter() + 2
+            if on:
+                self.came = True
+                self.show()
+                if self.on and self.hand:
+                    self.box()
+
+    def stop(self):
+        """Stop on the bar, or Escape twice."""
+        with self.lock:
+            if self.busy:
+                self.did(self.lesson.stop())
+
+    # ---- what he says -----------------------------------------------------
+    def hear(self, text, began, ended, typed):
+        now = time.perf_counter()
+        self.last, self.trouble, self.hand = now, "", typed
+        if self.real and not (self.busy and words.is_stop(text) or CLOSE.fullmatch(reflex.plain(text))):          # he may take it for one of ours. No word of his answers it
+            return
+        text, began_, (earlier, until) = meant(text), began or now, self.piece
+        if earlier and began_ - until < BREATH and not self.lesson.card:
+            text = f"{earlier.rstrip(' .,;:')}{',' if earlier.casefold().startswith(('no', 'wait', 'sorry')) and len(earlier.split()) == 1 else ''} {text[:1].lower() + text[1:]}"
+        self.bar(t="heard", text=text, final=True)
+        act = self.lesson.hear(text, typed, late=not typed and (began is None or began <= self.asked))
+        self.piece = (text, ended or now) if act == "more" else ("", 0.0)
+        self.did(act, text, round(1000 * max(0, now - (ended or now))))
+
+    def did(self, act, text="", ms=None):
+        """What came of it, on the real bar and in the window. Without words it was a click or a key."""
+        now = time.perf_counter()
+        ms = round(1000 * (now - self.last)) if ms is None else ms
+        one, wrote = self.lesson, act in ("wrote", "changed")
+        if act == "close":
+            return self.close()
+        if self.of and not one.card:
+            self.of = ""
+            self.bar(t="held", yes=act == "sent")
+        self.line = line = TEXT[act].format(one.draft) if wrote else dict(sent=TEXT["went"], stopped=TEXT["stopped"], scrolls=TEXT["scrolls"]).get(act, "")
+        self.last = now
+        if act == "scrolls":
+            self.bar(t="working", text=text)
+            self.bar(t="step", text=line)
+        elif line:
+            self.bar(t="result", status="stopped" if act == "stopped" else "done", text=line if act == "stopped" else "Done: " + line, ms=ms)
+        if act == "sent":                       # looking at the window in front can take a moment, and nobody waits for it
+            threading.Thread(target=self.ahead, daemon=True).start()
+        if one.step == "over":
+            self.finish()
+        self.show(text.rstrip("."), bool(act) and act not in ("left", "more"))
+        if act == "asks":
+            self.card()
+        self.hint()
+        if self.on and self.hand:
+            self.box()
+
+    def ahead(self):
+        some = self.three()
+        with self.lock:
+            self.tries = some
+            if not self.on and self.shown:
+                self.show()
+
+    def card(self):
+        """The same card that stands there for a real message, made by the same code. Not while a real question is open: that one comes first."""
+        with self.s.showing:
+            if self.s.pending:
+                return
+            what, row = f'{TEXT["send"]}: "{self.lesson.draft}"', dict(id=1, role="Button", label=TEXT["send"], enabled=True)
+            to = dict(id=2, role="Edit", label="To", value=NAME)
+            card = effects.card(what, row, [to, row], TEXT["name"], self.lesson.draft, label=TEXT["send"])
+            self.of = secrets.token_hex(8)
+            self.cards.add(self.of)
+            self.bar(**{k: v for k, v in card.items() if v}, t="hold", item="", of=self.of)
+            self.asked = time.perf_counter()
+
+    # ---- the bar and the window -------------------------------------------
+    def bar(self, **m):
+        self.s.push(t="practice bar", m=m)
+
+    def box(self):
+        """He types, so the box on the bar opens again once what he wrote is done, or the card gets the keyboard."""
+        def again(n=self.n):
+            with self.lock:
+                if self.on and self.hand and n == self.n:
+                    self.bar(t="write", on=True)
+        t = threading.Timer(.7, again)
+        t.daemon = True
+        t.start()
+
+    def hint(self):
+        if self.on:
+            self.bar(t="tip", text=self.words()["say"].strip("\u201c\u201d"))
+
+    def words(self):
+        """What stands in the window now."""
+        step = "real" if self.real else self.lesson.step
+        if step != "real" and not self.live and not self.hand and self.on:
+            step = "talk"
+        text = TEXT["steps"][step]
+        typed = self.hand and "typed" in text
+        note = step != "real" and (self.lesson.note or TEXT.get(self.trouble, "")) or text.get("typed_note" if typed else "note", "")
+        if step == "talk" and self.key and not self.lesson.note:
+            note = TEXT["key"].format(self.key)
+        return dict(step=step, lead=text["typed"] if typed else text["lead"] if self.trouble != "mute" else TEXT["alone"], say=text.get("press", text["say"]) if typed else text["say"], note=note)
+
+    def show(self, heard="", good=False):
+        if heard:
+            self.n, self.heard, self.good = self.n + 1, heard, good
+        one, now = self.lesson, self.words()
+        self.s.push(t="practice", words=TEXT, **now, n=self.n, heard=self.heard, good=self.good, did=self.line, draft=one.draft, sent=one.sent, rolling=one.rolling,
+                    type=self.on and not self.hand and not self.real, deaf=self.trouble in ("mute", "mumble"), three=self.tries, size=access.wants["size"], contrast=access.wants["contrast"])
+
+    def clicked(self, d):
+        """What the window itself asks for."""
+        with self.lock:
+            kind, s = d.get("t"), self.s
+            if kind == "hand" and self.on:
+                self.hand, self.trouble, self.last = True, "", time.perf_counter()
+                self.show()
+                self.hint()
+                self.bar(t="write", on=True)
+            elif kind == "esc":
+                self.did(self.lesson.stop()) if self.busy else self.close()
+            elif kind == "top" and self.on and self.lesson.rolling:
+                self.lesson.rolling, self.lesson.note = False, TEXT["top"]
+                self.bar(t="result", status="done", text="Done: " + TEXT["scrolls"], ms=round(1000 * (time.perf_counter() - self.last)))
+                self.show()
+            elif kind == "bye":
+                self.close(False)
+            elif kind == "again" and not self.on:
+                self.open()
+            elif kind == "try" and not self.on and type(n := d.get("n")) is int and 0 <= n < len(self.tries):
+                text = self.tries[n]
+                self.close()
+                threading.Thread(target=s.written, args=(text,), daemon=True).start()
+
+    # ---- while it is open -------------------------------------------------
+    def watch(self):
+        while True:
+            time.sleep(.1)
+            with self.lock:
+                try:
+                    if not self.look():
+                        return
+                except Exception as e:
+                    self.s.survive("practice", e)
+
+    def look(self):
+        """Ten times a second. False once there is no window any more."""
+        s, now = self.s, time.perf_counter()
+        if self.gone and now > self.gone:
+            self.close()
+            if not self.came:
+                s.push(t="note", text=TEXT["failed"])
+            return False
+        if not self.on:
+            if self.shown and (s.active or s.outcome and s.outcome[0] > self.ended):        # it does something real, and the window would stand before it
+                self.close()
+            return self.shown or bool(self.gone)
+        live, real, was = s.state == "live", bool(s.pending), (self.live, self.real, self.hand, self.trouble)
+        if live and not self.live:
+            self.last = now
+        self.live, self.real = live, real
+        if live and s.mode != "practice":       # a call that has just begun knows nothing of it yet
+            self.quiet(True)
+        self.hand = self.hand or s.drafting
+        self.trouble = self.wrong(now) if live and not (self.hand or real) else ""
+        if was != (self.live, self.real, self.hand, self.trouble):
+            self.lesson.note = "" if self.trouble else self.lesson.note
+            self.show()
+            self.hint()
+            if was[1] and not real and self.lesson.card:        # the real one is answered, so ours stands there again
+                self.card()
+        return True
+
+    def wrong(self, now):
+        """Why nothing comes of what he says, if that is so."""
+        heard, since = self.s.heard_from, now - self.last
+        if self.lesson.rolling:
+            return ""
+        if not heard and since > self.MUTE:
+            return "mute"
+        if heard > self.last and now - heard > self.MUMBLE:
+            return "mumble"
+        return "slow" if since > self.SLOW else ""

@@ -1,22 +1,21 @@
 # Your first few minutes
 
-Say **“let me practise”**, or type it with **Ctrl+Alt+K**. You can also choose
-**Practice** in TerpPilot’s main window. A small practice window opens with
-three tasks: put words in a form, correct them, and approve adding them to its
-own list. Then try a short, separate lesson on stopping.
+Say **"let me practise"**, or type it with **Ctrl+Alt+K**. **Practice** in TerpPilot's main window opens it too.
 
-Nothing in that window sends a real message, changes another app, or saves your
-practice text. Its examples work with every model and with no model. Type the
-example in its box and press **Enter**, or say the exact **“practice …”** example
-during a call. Voice still needs your chosen speech service; typing needs none.
-The example changes after each task. Tab moves between controls; Enter or Space
-presses a focused button. A **yes** only works while its practice question is
-waiting. Silence never counts.
+A window opens with a chat in it. Sam, the friend in it, is made up. One sentence at a time stands there in big letters. Say it, and watch TerpPilot do it:
 
-**Skip practice** closes it immediately. **Restart** clears the lesson.
-**Escape** stops practice and cancels its pending yes; Escape again closes it.
-You can open it again later with the same words or button. This lesson does not
-change your real approval settings. In real work, follow the approval card.
+1. **"Write hello there."** It writes that into the chat.
+2. **"No, make that hello Sam."** It changes it.
+3. **"Send it."** It asks first, with the same card as for a real message. Say **"yes"**.
+4. **"Keep scrolling up."** Then **"stop"**.
+
+These are the words you use later as well, and you may say it your own way: "write see you at nine" works too.
+
+**Nothing in there is real.** While the window is open, all you say or type goes to it and to no other app, and none of it is kept. If something real needs your yes meanwhile, the window says so, and only a click or a key answers it.
+
+**No microphone, or it hears nothing?** Press **Type instead**. The card takes no typed yes: press **Alt+Y**, or click.
+
+When you have done all four, practice is over and what you say is real again. The window shows three things to try. To leave earlier, close it, press **Escape** or say "close practice". It needs no AI model, and speaks only English so far.
 
 ## Ten things to say next
 

@@ -53,6 +53,7 @@ ANYWHERE = [("draw", "draw me how a rocket flies"), ("workers", "have an agent c
 SURE = [("", "set a timer for ten minutes"), ("system", "take a screenshot"), ("", "turn it down a bit")]
 BROWSER = "open YouTube"
 LATER = {"what are my agents doing"}           # nothing to see for somebody who has just begun
+SAFE_APPS = [("spotify", "Spotify"), ("notepad", "Notepad"), ("calculator", "Calculator"), ("paint", "Paint")]          # to open one of these is no harm, and everybody sees at once that it worked
 
 YOU = r"(?: (?:terp|terppilot|terp ?pilot|terp))?"
 HERE = r"(?: (?:for me|here|in here|with (?:this|it)|on this (?:page|site)|in this (?:app|window|program)|right now))"
@@ -165,7 +166,7 @@ class Hello:
         self.level, self.skip = lambda: LESSONS, lambda: None       # until begin(): nobody is taught anything
         self.shown, self.counts, self.given = "", False, []
         self.missed = 0                             # how many failed before anything worked
-        self.practice = None
+        self.room = None                            # the practice window, see practice.py
         self.talked = 0.0                           # when a question of his was last answered
         self.quiet, self.scrolls, self.typed, self.greeted, self.asked = 0.0, [], 0, 0.0, 0.0
         try:
@@ -293,8 +294,8 @@ class Hello:
         last, due = None, []
         while self.teaching and not self.closed.wait(.4):
             s, now = self.host.s, time.time()
-            if s.active or s.pending or not s.jobs.empty():
-                continue                            # never in the way of real work
+            if s.active or s.pending or not s.jobs.empty() or self.room and self.room.on:
+                continue                            # never in the way of real work, nor of practice
             front = self.host.desktop.front
             here = front, re.sub(r"[\W\d_]+", "", title(front)) if front else "", self.host.live, self.level(), online(), tongue.code       # a clock or a counter in the title is no other page
             if here != last:
@@ -335,8 +336,8 @@ class Hello:
     def quick(self, text, window):
         said = getattr(self.host, "asked", text)       # as he said it: "what now" without its "now" is nothing, and other languages need their accents
         does = lambda act, **more: dict(do="hello", act=act, **more)
-        if order := practice.command(text):
-            return does("practice", order=order)
+        if practice.command(text):
+            return does("practice")
         if AROUND.fullmatch(text) and not self.theirs(text, window) or asks("around", said):
             return does("around")
         whole = " ".join(words.clean(said))         # "no more tips" is "more tips" without its "no"
@@ -382,12 +383,8 @@ class Hello:
         # These are questions about TerpPilot itself. No need to inspect the window.
         tips = tongue.ALL.get(tongue.code, {}).get("shortcuts", {})
         if step["act"] == "practice":
-            if self.practice is None:
-                self.practice = practice.Practice()
-            answer = self.practice.order(step["order"])
-            if step["order"] == "open" and answer.startswith("Practice is open") and "practice" not in (self.told_ or []):
-                self.keep("practice")
-            return answer
+            self.practise()
+            return "Practice is open. Nothing in it is real."
         if step["act"] == "numbers":
             if "digits" not in self.host.addons:
                 return tips.get("missing", "Check \u201cNumbers on buttons\u201d under Add-ons in Settings. It isn't running.")
@@ -504,15 +501,48 @@ class Hello:
     def around(self):
         return ""
 
+    # ---- practice ---------------------------------------------------------
+    def practises(self, text):
+        """app.py asks this before anything else: his next words are for practice, and may not wait in line behind this request."""
+        if not practice.command(text):
+            return False
+        self.practise()
+        return True
+
+    def practise(self):
+        self.room = self.room or practice.Room(self.host, self.for_real, self.practised)
+        if "practice" not in (self.told_ or []):
+            self.keep("practice")
+        self.room.open()
+
+    def practised(self):
+        """It is over: the bar goes back to the thing to try that fits the window in front."""
+        self.shown = ""
+        self.offer(None)
+
+    def for_real(self):
+        """Three things to say once practice is over: what fits the window that he had in front, and an app that is on this PC."""
+        window = self.look()
+        three = self.three(window)
+        try:
+            have = self.host.desktop.installed()
+        except Exception as e:                      # no driver: then what works everywhere
+            self.host.log("note", text=f"hello: {e!r}"[:200])
+            have = {}
+        app = next((f"open {name}" for key, name in SAFE_APPS if key in have and not have[key].get("ambiguous") and (window is None or key not in (window.app or "").casefold())), "")
+        if app and not self.place(window):          # nothing it knows is open, so the second one would only be a timer
+            three[1] = app
+        return list(dict.fromkeys(three + self.sure()))[:3]
+
     def stop(self):
-        """A real stop also stops the disposable practice counter and cancels its yes."""
-        if self.practice is not None:
-            self.practice.stop()
+        """Stop on the bar and Escape twice end what goes on in practice as well."""
+        if self.room is not None:
+            self.room.stop()
 
     def close(self):
         self.closed.set()
-        if self.practice is not None:
-            self.practice.close()
+        if self.room is not None:
+            self.room.close()
 
 
 def listed(some):
