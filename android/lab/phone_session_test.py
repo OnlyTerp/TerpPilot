@@ -38,22 +38,34 @@ class RealPhoneGuardTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "--serial"):
             phone.choose(self.rtl_devices, None, True)
 
+    def test_lab_targets_only_the_debug_installation(self):
+        self.assertEqual("com.onlyterp.terppilot.debug", phone.APP)
+        self.assertEqual(phone.APP + "/com.onlyterp.terppilot.lab.Lab", phone.LAB)
+        self.assertEqual(phone.APP + "/com.onlyterp.terppilot.hands.Hands", phone.SERVICE)
+        self.assertEqual(phone.APP + "/com.onlyterp.terppilot.ui.MainActivity",
+                         phone.drill.component(phone.APP, "ui.MainActivity"))
+        release = "Bound services:{Service[label=TerpPilot, id=com.onlyterp.terppilot/.hands.Hands]}\n"
+        self.assertEqual({"bound": False, "crashed": True},
+                         phone.accessibility_state(release + "Crashed services:{" + phone.SERVICE + "}\n"))
+        other = "Bound services:{Service[id=com.onlyterp.terppilot.debug.extra/.hands.Hands]}\n"
+        self.assertFalse(phone.accessibility_state(other)["bound"])
+
     def test_accessibility_state_parses_single_line_multiline_and_crashed(self):
         self.assertEqual(
             {"bound": True, "crashed": False},
-            phone.accessibility_state("Bound services:{Service[label=TerpPilot]}\nCrashed services:{}\n"),
+            phone.accessibility_state("Bound services:{Service[label=TerpPilot Debug]}\nCrashed services:{}\n"),
         )
         multiline = (
             "User state[0]:\n"
             "  Bound services:\n"
-            "    Service[id=com.onlyterp.terppilot/.hands.Hands]\n"
+            "    Service[id=com.onlyterp.terppilot.debug/com.onlyterp.terppilot.hands.Hands]\n"
             "  Enabled services:{}\n"
             "  Crashed services:{}\n"
         )
         self.assertEqual({"bound": True, "crashed": False}, phone.accessibility_state(multiline))
         crashed = (
             "Bound services:{Service[label=Other]}\n"
-            "Crashed services:{com.onlyterp.terppilot/.hands.Hands}\n"
+            "Crashed services:{com.onlyterp.terppilot.debug/com.onlyterp.terppilot.hands.Hands}\n"
         )
         self.assertEqual({"bound": False, "crashed": True}, phone.accessibility_state(crashed))
 
@@ -149,7 +161,7 @@ class SessionScriptTest(unittest.TestCase):
         self.assertEqual("com.sec.android.app.clockpackage", session.parse_foreground_package(win))
         self.assertEqual(48120, session.parse_pss_kb("  TOTAL PSS:   48120    TOTAL RSS: 99000\n"))
         self.assertEqual(31200, session.parse_pss_kb("        TOTAL    31200    12000\n"))
-        self.assertIsNone(session.parse_pss_kb("No process found for: com.onlyterp.terppilot"))
+        self.assertIsNone(session.parse_pss_kb("No process found for: com.onlyterp.terppilot.debug"))
         self.assertEqual(
             ["com.sec.android.app.sbrowser/.SBrowserMainActivity"],
             session.parse_components("priority=0 preferredOrder=0\n  com.sec.android.app.sbrowser/.SBrowserMainActivity\n"),
@@ -183,7 +195,7 @@ class SessionScriptTest(unittest.TestCase):
                 "shell dumpsys accessibility": "Bound services:{}\nCrashed services:{}\n",
                 "shell dumpsys window": "mCurrentFocus=Window{1 u0 com.sec.android.app.launcher/.Launcher}\n",
                 "shell dumpsys connectivity": "NetworkAgentInfo{TRANSPORT_WIFI VALIDATED}",
-                "shell dumpsys meminfo com.onlyterp.terppilot": "No process found for: com.onlyterp.terppilot",
+                "shell dumpsys meminfo com.onlyterp.terppilot.debug": "No process found for: com.onlyterp.terppilot.debug",
                 "shell settings get secure voice_recognition_service": "com.google.android.as/.Recognition",
                 "shell settings get secure voice_interaction_service": "null",
                 "shell settings get secure assistant": "null",
@@ -215,7 +227,7 @@ class SessionScriptTest(unittest.TestCase):
     @patch("phone_session.time.sleep")
     @patch("phone.subprocess.run")
     def test_install_omits_auto_grant_and_waits_for_manual_accessibility(self, run, sleep):
-        polls = iter(["Bound services:{}\n", "Bound services:{Service[label=TerpPilot]}\n"])
+        polls = iter(["Bound services:{}\n", "Bound services:{Service[label=TerpPilot Debug]}\n"])
 
         def fake_adb(cmd, **kwargs):
             if cmd == ["adb", "devices"]:
@@ -226,10 +238,10 @@ class SessionScriptTest(unittest.TestCase):
                 return reply("Success")
             shell = " ".join(cmd[3:])
             if shell == "shell dumpsys accessibility":
-                return reply(next(polls, "Bound services:{Service[label=TerpPilot]}\n"))
+                return reply(next(polls, "Bound services:{Service[label=TerpPilot Debug]}\n"))
             if shell == "shell dumpsys window":
-                return reply("mCurrentFocus=Window{1 u0 com.onlyterp.terppilot/.ui.MainActivity}\n")
-            if shell == "shell dumpsys meminfo com.onlyterp.terppilot":
+                return reply("mCurrentFocus=Window{1 u0 com.onlyterp.terppilot.debug/com.onlyterp.terppilot.ui.MainActivity}\n")
+            if shell == "shell dumpsys meminfo com.onlyterp.terppilot.debug":
                 return reply("TOTAL PSS: 52100\n")
             if shell == "shell wm size":
                 return reply("Physical size: 1440x3120")
@@ -263,7 +275,7 @@ class SessionScriptTest(unittest.TestCase):
 
     @patch("phone.subprocess.run")
     def test_cleanup_verifies_removal_and_fails_when_leftovers_remain(self, run):
-        installed = {phone.APP, phone.PRACTICE, "com.android.settings"}
+        installed = {phone.APP, phone.PRACTICE, "com.android.settings", "com.onlyterp.terppilot"}
         bound = {"on": True}
         enabled_setting = {"val": phone.SERVICE}
 
@@ -282,7 +294,7 @@ class SessionScriptTest(unittest.TestCase):
             if shell == "shell pm list packages":
                 return reply("\n".join(f"package:{p}" for p in sorted(installed)))
             if shell == "shell dumpsys accessibility":
-                return reply("Bound services:{Service[label=TerpPilot]}\n" if bound["on"] else "Bound services:{}\n")
+                return reply("Bound services:{Service[label=TerpPilot Debug]}\n" if bound["on"] else "Bound services:{}\n")
             if shell == "shell settings get secure enabled_accessibility_services":
                 return reply(enabled_setting["val"])
             if shell == "shell dumpsys window":
@@ -297,6 +309,8 @@ class SessionScriptTest(unittest.TestCase):
             ])
             self.assertEqual(0, rc)
             self.assertEqual(FAKE_PNG, (Path(out_dir) / "99-home-after-cleanup.png").read_bytes())
+
+            self.assertEqual({"com.android.settings", "com.onlyterp.terppilot"}, installed)
 
             # Now simulate an unclean state where the app remains listed in enabled_accessibility_services.
             enabled_setting["val"] = phone.SERVICE
@@ -317,8 +331,8 @@ class SessionScriptTest(unittest.TestCase):
             if shell == "shell dumpsys window":
                 return reply("mCurrentFocus=Window{1 u0 com.android.settings/.SubSettings Secret}\n")
             if shell == "shell dumpsys accessibility":
-                return reply("Bound services:{Service[label=TerpPilot]}\n")
-            if shell == "shell dumpsys meminfo com.onlyterp.terppilot":
+                return reply("Bound services:{Service[label=TerpPilot Debug]}\n")
+            if shell == "shell dumpsys meminfo com.onlyterp.terppilot.debug":
                 return reply("TOTAL PSS: 41000\n")
             if shell == "shell wm size":
                 return reply("Physical size: 1440x3120")

@@ -10,6 +10,11 @@ import release
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_rejects_debug_application_id(self):
+        root = ET.fromstring('<manifest package="com.onlyterp.terppilot.debug"><application/></manifest>')
+        with self.assertRaisesRegex(ValueError, "application ID"):
+            release.check_manifest(root)
+
     def test_manifest(self):
         for extra in (
             '<uses-permission android:name="android.permission.DUMP"/>',
@@ -23,7 +28,7 @@ class ReleaseTest(unittest.TestCase):
             '<service android:exported="true" android:name="com.onlyterp.terppilot.widgets.TalkTile"/>',
         ):
             with self.subTest(extra=extra):
-                root = ET.fromstring(f'<manifest xmlns:android="{release.A[1:-1]}"><application android:allowBackup="false" '
+                root = ET.fromstring(f'<manifest package="com.onlyterp.terppilot" xmlns:android="{release.A[1:-1]}"><application android:allowBackup="false" '
                                      'android:fullBackupContent="false" android:dataExtractionRules="@xml/nothing_leaves" '
                                      'android:networkSecurityConfig="@xml/network"/></manifest>')
                 release.check_manifest(root)
@@ -37,6 +42,22 @@ class ReleaseTest(unittest.TestCase):
                     root.append(node)
                 with self.assertRaises(ValueError):
                     release.check_manifest(root)
+
+    def test_missing_or_outdated_notices(self):
+        licence = (release.ROOT.parent / "LICENSE").read_bytes()
+        notice = (release.ROOT / "NOTICE").read_bytes()
+        with tempfile.TemporaryDirectory() as folder:
+            apk = Path(folder) / "test.apk"
+            for missing in ("assets/LICENSE", "assets/android/NOTICE"):
+                for stale in (False, True):
+                    with self.subTest(missing=missing, stale=stale), ZipFile(apk, "w") as archive:
+                        for name, content in (("assets/LICENSE", licence), ("assets/android/NOTICE", notice)):
+                            if name != missing:
+                                archive.writestr(name, content)
+                            elif stale:
+                                archive.writestr(name, b"old")
+                        with self.assertRaisesRegex(ValueError, missing):
+                            release.check_notices(archive)
 
     def test_size_and_debug_data(self):
         with tempfile.TemporaryDirectory() as folder, patch("builtins.print"):

@@ -17,10 +17,10 @@ import time
 import drill
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "com.onlyterp.terppilot"
+APP = drill.NAMESPACE + ".debug"
 PRACTICE = "com.onlyterp.practice"
-SERVICE = APP + "/.hands.Hands"
-LAB = APP + "/.lab.Lab"
+SERVICE = drill.component(APP, "hands.Hands")
+LAB = drill.component(APP, "lab.Lab")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
@@ -88,7 +88,7 @@ def accessibility_state(dump):
 
     def has_app(name):
         body = "\n".join(sections.get(name, ()))
-        return APP in body or "label=TerpPilot" in body
+        return bool(re.search(rf"(?<![\w.]){re.escape(APP)}(?![\w.])|\blabel=TerpPilot Debug(?=[,\]}}]|$)", body))
 
     return {"bound": has_app("Bound services"), "crashed": has_app("Crashed services")}
 
@@ -299,10 +299,10 @@ class Lab:
                 require(len(files) == 1, "Expected one debug APK for " + module)
                 self.adb("install", "-r", "-g", "-t", str(files[0]))
             self.adb("shell", "am", "start", "-W", "-a", "android.settings.ACCESSIBILITY_SETTINGS")
-            print("In emulator Accessibility settings, enable TerpPilot. Waiting up to five minutes.", flush=True)
+            print("In emulator Accessibility settings, enable TerpPilot Debug. Waiting up to five minutes.", flush=True)
             deadline = time.monotonic() + 300
             while time.monotonic() < deadline:
-                if "label=TerpPilot" in self.adb("shell", "dumpsys accessibility | grep 'Bound services'"):
+                if accessibility_state(self.adb("shell", "dumpsys", "accessibility"))["bound"]:
                     return
                 time.sleep(2)
             raise RuntimeError("TerpPilot did not connect. Check Accessibility settings on the emulator.")

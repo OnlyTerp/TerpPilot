@@ -8,7 +8,8 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile, BadZipFile
 
 sys.dont_write_bytecode = True
-from phone import ROOT, build, options
+from phone import APP as DEBUG_APP, ROOT, build, options
+import release
 
 DEBUG = "com.onlyterp.terppilot.lab.Lab"
 DUMP = "android.permission.DUMP"
@@ -140,6 +141,8 @@ def check_packages():
     for variant in ("debug", "release"):
         manifest, = (build / "intermediates/packaged_manifests" / variant).glob("*/AndroidManifest.xml")
         tree = ET.parse(manifest)
+        if variant == "debug" and tree.getroot().get("package") != DEBUG_APP:
+            problems.append("debug: unexpected application ID")
         receivers = tree.findall("application/receiver")
         names = [r.get(ANDROID + "name") for r in receivers]
         if any(p.get(ANDROID + "name") == DUMP for p in tree.findall("uses-permission")):
@@ -153,7 +156,18 @@ def check_packages():
         elif debug_names.intersection(names):
             problems.append("release: test receiver in packaged manifest")
         apk, = (build / "outputs/apk" / variant).glob("*.apk")
+        if variant == "release":
+            # Inspect what Gradle just built, without a second build or any signing.
+            try:
+                release.check_manifest(tree.getroot())
+                release.check_apk(apk)
+            except ValueError as exc:
+                problems.append(f"release: {exc}")
         with ZipFile(apk) as archive:
+            try:
+                release.check_notices(archive)
+            except ValueError as exc:
+                problems.append(f"{variant}: {exc}")
             if ("assets/everyday.json" in archive.namelist()) != (variant == "debug"):
                 problems.append(f"{variant}: unexpected everyday test data")
             binary = archive.read("AndroidManifest.xml")
@@ -195,7 +209,7 @@ def main():
             issues = ["Cannot inspect " + description]
         problems.extend(issues)
         print(description, "FAIL" if issues else "OK", flush=True)
-    for test in ("everyday_test.py", "check_test.py"):
+    for test in ("everyday_test.py", "check_test.py", "release_test.py", "phone_session_test.py"):
         if subprocess.run([sys.executable, "-B", str(ROOT / "lab" / test)],
                           stderr=subprocess.STDOUT).returncode:
             problems.append(f"{test} failed")

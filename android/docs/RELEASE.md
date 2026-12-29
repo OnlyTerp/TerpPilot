@@ -4,11 +4,13 @@
 
 ## Before the first release
 
-The package is `com.onlyterp.terppilot`. It uses Accessibility to read and act in other apps. Check the current [Google Play Accessibility policy](https://support.google.com/googleplay/android-developer/answer/10964491) before considering store distribution. Check [Android developer verification](https://developer.android.com/developer-verification/guides) for the intended devices and countries.
+The release package is `com.onlyterp.terppilot`. It uses Accessibility to read and act in other apps. Check the current [Google Play Accessibility policy](https://support.google.com/googleplay/android-developer/answer/10964491) before considering store distribution. Check [Android developer verification](https://developer.android.com/developer-verification/guides) for the intended devices and countries.
 
 ## Make the signing key once
 
-Keep the keystore and its password outside the repository. Back them up securely. Updates need the same signing identity. A debug install normally has a different key. Removing an incompatible install erases the user’s data.
+Keep the keystore and its password outside the repository. Back them up securely. Updates need the same signing identity. TerpPilot Debug uses the separate ID `com.onlyterp.terppilot.debug` and has its own settings and permissions. The lab tools target this debug ID. Older debug builds shared the release ID. Installing the new debug build leaves them in place and does not migrate their data. Do not uninstall an older build unless you intend to erase its data.
+
+The APK stores compressed DEX files to stay within the existing download limit. Android can extract them at install time, so download size does not measure installed size. The normal Android check runs the release manifest and APK checks on the unsigned build without signing it.
 
 Run this in a private directory outside the repository. Java’s `keytool` asks for a password and certificate details. The certificate is public.
 

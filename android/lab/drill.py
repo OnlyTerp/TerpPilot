@@ -2,6 +2,14 @@
 import re
 import time
 
+NAMESPACE = "com.onlyterp.terppilot"
+
+
+def component(app, name):
+    # The debug suffix changes the installed ID, not the Kotlin class name.
+    return f"{app}/{NAMESPACE}.{name}"
+
+
 PAGES = dict.fromkeys(("bubble", "shade", "notice", "home", "away", "launcher", "pages", "changed", "side", "side-size", "keys",
                        "rotate", "large", "no-alarm", "alarm", "bluetooth", "read", "code", "private", "locked"), "chat")
 PAGES["twice"] = "list"
@@ -56,7 +64,7 @@ class Drill:
 
     def type(self, side, resize=False):
         if side:
-            self.shell("am start -W -a android.intent.action.ASSIST -n", self.app + "/.ui.Assistant")
+            self.shell("am start -W -a android.intent.action.ASSIST -n", component(self.app, "ui.Assistant"))
             self.state(side="true")
             # The assistant ignores touches that began in the first half second.
             start = time.monotonic()
@@ -105,7 +113,7 @@ class Drill:
                 self.state(**same, page="1")
         if name in ("shade", "notice", "home"):
             if name == "home":
-                self.shell("am start -W -n", self.app + "/.ui.MainActivity")
+                self.shell("am start -W -n", component(self.app, "ui.MainActivity"))
             else:
                 self.shell("cmd statusbar expand-notifications")
             self.state(**same, front="own" if name == "home" else "system", card="null", frame="false", covered="true", page="0")
@@ -166,7 +174,7 @@ class Drill:
         return self.wait(probe, lambda r: fields(r).items() >= wanted.items(), 3)
 
     def open_page(self, page):
-        self.shell("am start -W -n", self.app + "/.ui.MainActivity", "--es page", page)
+        self.shell("am start -W -n", component(self.app, "ui.MainActivity"), "--es page", page)
         self.state(front="own")
 
     def control(self, name):
@@ -363,7 +371,7 @@ class Drill:
                 try:
                     self.type(True, resize=True)
                 finally:
-                    self.shell("am start -W -n", self.app + "/.ui.MainActivity")
+                    self.shell("am start -W -n", component(self.app, "ui.MainActivity"))
                 self.state(side="false", mode="IDLE")
             elif name == "keys":
                 self.ready("enter")

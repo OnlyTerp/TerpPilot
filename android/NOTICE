@@ -3,6 +3,12 @@ Copyright 2026 OnlyTerp
 
 Licensed under the Apache License, Version 2.0 (see ../LICENSE).
 
+The Android app preview is a contribution by giBiLatoR, built on TerpPilot
+with substantial AI assistance. The fork contributes its implementation,
+tests and original artwork under the same Apache License, Version 2.0.
+The project name and package namespace do not imply that the upstream
+maintainer authored or endorsed the preview.
+
 TerpPilot is an independent project. It is not made, endorsed or supported by Google, Anthropic, OpenAI, Mistral or anybody else named here.
 Product names are used only to say what it works with.
 
@@ -11,6 +17,9 @@ The source folder contains the Gradle wrapper (gradle/wrapper, gradlew, gradlew.
 Built into the app
   AndroidX and Jetpack Compose, The Android Open Source Project     Apache-2.0
   Kotlin, kotlinx.coroutines, kotlinx.serialization, JetBrains      Apache-2.0
+  JetBrains annotations                                           Apache-2.0
+  Guava ListenableFuture, Google                                  Apache-2.0
+  JSpecify annotations                                            Apache-2.0
 
 Used only to build and test it, not in the app
   Android Gradle plugin, Google                                     Apache-2.0

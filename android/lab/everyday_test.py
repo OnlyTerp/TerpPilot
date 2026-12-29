@@ -86,7 +86,7 @@ class RunnerTest(unittest.TestCase):
         def reply(output=""):
             return SimpleNamespace(returncode=0, stdout=output)
         run.side_effect = [reply(self.one), reply("ranchu"), reply(), reply(), reply(), reply(), reply(),
-                           reply("Bound services:{Service[label=TerpPilot]}")]
+                           reply("Bound services:{Service[label=TerpPilot Debug]}")]
         lab = phone.Lab(phone.options().parse_args([]))
         with TemporaryDirectory() as folder, patch("phone.ROOT", Path(folder)), patch("builtins.print") as prompt:
             for module in ("app", "practice"):

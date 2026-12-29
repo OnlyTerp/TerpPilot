@@ -35,6 +35,8 @@ QUERIES = {
 
 
 def check_manifest(root):
+    if root.get("package") != APP.rstrip("."):
+        raise ValueError("Unexpected release application ID")
     app = root.find("application")
     for attr, want in {"debuggable": "false", "testOnly": "false", "allowBackup": "false", "fullBackupContent": "false",
                        "dataExtractionRules": "@xml/nothing_leaves", "networkSecurityConfig": "@xml/network"}.items():
@@ -73,6 +75,12 @@ def check_size(path):
     if size * 10 > BASE_BYTES * 11:
         raise ValueError(f"{size} bytes exceeds the 10% growth allowance")
     return size
+
+
+def check_notices(archive):
+    for name, source in (("assets/LICENSE", ROOT.parent / "LICENSE"), ("assets/android/NOTICE", ROOT / "NOTICE")):
+        if name not in archive.namelist() or archive.read(name) != source.read_bytes():
+            raise ValueError("Missing or outdated " + name)
 
 
 def check_apk(path):
@@ -123,6 +131,8 @@ def main():
     check_manifest(ET.parse(manifest).getroot())
     apk = BUILD / "outputs/apk/release/app-release-unsigned.apk"
     check_apk(apk)
+    with ZipFile(apk) as archive:
+        check_notices(archive)
     if store:
         apk = sign(apk, Path(store).resolve())
     else:

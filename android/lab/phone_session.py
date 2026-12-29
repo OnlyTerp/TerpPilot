@@ -66,7 +66,7 @@ STEPS = (
         ("03-accessibility-prompt.png", "04-terppilot-connected.png"),
         (
             "Run: python -B lab/phone_session.py install --serial SERIAL --real-phone --out DIR --no-build",
-            "In Settings -> Accessibility -> Installed apps -> TerpPilot, toggle on manually (note any Restricted setting wording; never set a PIN/pattern).",
+            "In Settings -> Accessibility -> Installed apps -> TerpPilot Debug, toggle on manually (note any Restricted setting wording; never set a PIN/pattern).",
             "Complete TerpPilot Welcome with No brain for now and Answer out loud off.",
         ),
     ),
@@ -105,7 +105,7 @@ STEPS = (
         ("exact One UI battery menu wording", "accessibility bound and crashed=false after wake", "PSS memory (KB)"),
         ("16-battery-limits.png", "17-after-wake.png"),
         (
-            "Inspect Settings -> Battery -> Background usage limits and Settings -> Apps -> TerpPilot -> Battery.",
+            "Inspect Settings -> Battery -> Background usage limits and Settings -> Apps -> TerpPilot Debug -> Battery.",
             "Toggle screen off and on via the RTL power button (no PIN/pattern), then verify the bubble returns cleanly.",
             "Run check --label after-wake and capture both screenshots.",
         ),
@@ -141,9 +141,9 @@ FORBIDDEN = (
 )
 
 REMOVE_AT_END = (
-    "Uninstall com.onlyterp.terppilot (removes its Accessibility service, history, notes, routines and preferences).",
+    f"Uninstall {APP} (removes its Accessibility service, history, notes, routines and preferences).",
     "Uninstall com.onlyterp.practice.",
-    "Verify pm list packages contains neither package and dumpsys accessibility / enabled_accessibility_services contain no com.onlyterp.terppilot entry.",
+    f"Verify pm list packages contains neither package and dumpsys accessibility / enabled_accessibility_services contain no {APP} entry.",
     "Cancel any test timer/alarm in Clock, restore Screen resolution if changed, and confirm no test files in Downloads or Screenshots.",
     "Disconnect Remote Debug Bridge in the web client, close rdb.exe, and end the RTL session.",
 )
@@ -339,7 +339,7 @@ def cmd_install(args):
         install_ms[module] = int((time.monotonic() - start) * 1000)
 
     device.adb("shell", "am", "start", "-W", "-a", "android.settings.ACCESSIBILITY_SETTINGS")
-    print("Enable TerpPilot manually in Accessibility settings. Waiting up to "
+    print("Enable TerpPilot Debug manually in Accessibility settings. Waiting up to "
           f"{args.wait_seconds}s. Never set a PIN/pattern on a borrowed phone.", flush=True)
     wait_start = time.monotonic()
     deadline = wait_start + args.wait_seconds

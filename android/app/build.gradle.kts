@@ -3,6 +3,25 @@ plugins {
     alias(libs.plugins.compose)
 }
 
+abstract class PreviewNotices : DefaultTask() {
+    @get:InputFile abstract val licence: RegularFileProperty
+    @get:InputFile abstract val notice: RegularFileProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction fun copyNotices() {
+        licence.get().asFile.copyTo(assets.file("LICENSE").get().asFile, overwrite = true)
+        notice.get().asFile.copyTo(assets.file("android/NOTICE").get().asFile, overwrite = true)
+    }
+}
+
+val previewNotices = tasks.register<PreviewNotices>("previewNotices") {
+    licence.set(rootProject.layout.projectDirectory.file("../LICENSE"))
+    notice.set(rootProject.layout.projectDirectory.file("NOTICE"))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(previewNotices, PreviewNotices::assets)
+}
+
 abstract class EverydayCases : DefaultTask() {
     @get:InputFile abstract val cases: RegularFileProperty
     @get:OutputDirectory abstract val assets: DirectoryProperty
@@ -30,7 +49,10 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true; buildConfig = true }
+    // Compress DEX in the APK without dropping locales or CPU architectures.
+    packaging.dex.useLegacyPackaging = true
     buildTypes {
+        debug { applicationIdSuffix = ".debug" }
         release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
