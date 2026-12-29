@@ -185,7 +185,15 @@ def main(args):
     seen = json.loads((OUT / "his.json").read_text())
     downs, ups = [(a, t) for m, a, t in seen if m == 0x100], [a for m, a, t in seen if m == 0x101]
     good = [a for a, _ in downs] == [a for a, _ in sent]
+    chars = bytes(a for m, a, t in seen if m == 0x102).upper()
+    if good and not outside and chars != bytes(a for a, _ in sent):
+        print("the keys are right, but not the letters:", chars[:80])
+        good = False
     pairs = sorted(a for a, _ in downs) == sorted(ups)
+    if not pairs:
+        import collections
+        more, less = collections.Counter(ups) - collections.Counter(a for a, _ in downs), collections.Counter(a for a, _ in downs) - collections.Counter(ups)
+        print("ups too many:", dict(more), "missing:", dict(less))
     late = sorted(1000 * (t - s) for (_, t), (_, s) in zip(downs, sent)) if good and not outside else []
     moments = list(leases.HERE.moments)
     broke = [m for m in moments if m[1]]

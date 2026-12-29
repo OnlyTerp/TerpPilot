@@ -287,8 +287,9 @@ class keep_focus:
     def __enter__(self):
         if leases.HERE.crew:
             import front                        # here, because it needs this file
-            self.turn = front.Turn(self.target)
-        self.before, self.start = u.GetForegroundWindow(), time.perf_counter()
+            self.turn, bring = front.Turn(self.target), self.bring
+            self.bring = lambda **at: self.turn.back() or bring(**at)
+        self.before, self.start = self.turn.his if self.turn else u.GetForegroundWindow(), time.perf_counter()
         self.original, self.destination = self.identity(self.before), self.identity(self.target)
         self.owner = home(self.target)
         self.owner_id = self.identity(self.owner)

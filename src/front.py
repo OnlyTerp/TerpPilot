@@ -56,7 +56,7 @@ ROOM = 256                      # keys. More than anybody types in the time it c
 
 
 class Helper:
-    """Runs in its own process. Told "on WINDOW MARK" and "off"; says "up", "ok", "no", "key", "off"."""
+    """Runs in its own process. Told "on HIS MARK OTHER", "back" and "off"; says "up", "ok", "no", "key", "back", "off"."""
 
     def __init__(self):
         self.u, self.k = u, k = c.WinDLL("user32"), c.WinDLL("kernel32")
@@ -67,7 +67,7 @@ class Helper:
                               (u.PeekMessageW, [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT], w.BOOL), (u.GetMessageW, [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT], w.BOOL), (k.GetModuleHandleW, [w.LPCWSTR], w.HMODULE)):
             f.argtypes, f.restype = args, back
         self.kept, self.n, self.sent = (Input * ROOM)(), 0, 0            # what he pressed: how many came, how many have gone on
-        self.hooks, self.his, self.also, self.broke, self.probed, self.lost = [], None, 0, False, 0.0, 0
+        self.hooks, self.his, self.also, self.broke, self.probed, self.lost, self.theirs = [], None, 0, False, 0.0, 0, {}         # theirs: the keys that the mate holds right now
         self.calls = [self.proc(self.key), self.proc(self.mouse)]
         self.message, self.me = w.MSG(), k.GetCurrentThreadId()
 
@@ -87,6 +87,12 @@ class Helper:
                     self.lost += 1
                 self.broke = True
                 return 1
+            elif self.broke:
+                return 1                        # the mate is a moment late: its key would go into his window
+            elif e.flags & 0x80:
+                self.theirs.pop(e.vk, None)
+            else:
+                self.theirs[e.vk] = e.scan, e.flags & 1
         return self.u.CallNextHookEx(None, code, message, at)
 
     def mouse(self, code, message, at):
@@ -99,8 +105,8 @@ class Helper:
         while self.u.PeekMessageW(c.byref(self.message), None, 0, 0, 1):
             pass
 
-    def on(self, his, also):
-        self.his, self.also, self.broke, self.probed, self.n, self.sent, self.lost = his, also, False, 0.0, 0, 0, 0
+    def on(self, his, also, other):
+        self.his, self.also, self.broke, self.probed, self.n, self.sent, self.lost, self.theirs = his, also, False, 0.0, 0, 0, 0, {}
         for kind, call in zip((13, 14), self.calls):
             if not (hook := self.u.SetWindowsHookExW(kind, call, self.k.GetModuleHandleW(None), 0)):
                 self.off()
@@ -113,22 +119,28 @@ class Helper:
         if not self.probed:
             self.off()
             return "no answer"
+        if not self.broke:
+            self.bring(other)                   # if this does not work, the driver has ways of its own
         return f"ok {1000 * (self.probed - begun):.2f}"
 
-    def back(self):
-        """His window to the front again."""
-        u, his = self.u, self.his
+    def bring(self, hwnd):
+        """This window to the front, and is it there? Windows lets those do it that share their input with the one in front."""
+        u = self.u
         front = u.GetForegroundWindow()
-        if not his or front == his or not u.IsWindow(his):
+        if front == hwnd:
             return True
-        them = {u.GetWindowThreadProcessId(x, None) for x in (front, his) if x} - {0, self.me}
+        them = {u.GetWindowThreadProcessId(x, None) for x in (front, hwnd) if x} - {0, self.me}
         joined = [t for t in them if u.AttachThreadInput(self.me, t, True)]
         try:
-            u.SetForegroundWindow(his)
+            u.SetForegroundWindow(hwnd)
         finally:
             for t in joined:
                 u.AttachThreadInput(self.me, t, False)
-        return u.GetForegroundWindow() == his
+        return u.GetForegroundWindow() == hwnd
+
+    def back(self):
+        """His window to the front again."""
+        return not self.his or not self.u.IsWindow(self.his) or self.bring(self.his)
 
     def hand_on(self):
         """What he pressed, to his window, in its order. What he presses meanwhile stands behind it."""
@@ -144,11 +156,19 @@ class Helper:
         for hook in self.hooks:
             self.u.UnhookWindowsHookEx(hook)
         self.hooks.clear()
+        if self.sent < self.n and self.back():          # one came in while Windows took the hook away
+            while self.sent < self.n:
+                self.u.SendInput(1, c.byref(self.kept[self.sent]), c.sizeof(Input))
+                self.sent += 1
         c.memset(self.kept, 0, c.sizeof(self.kept))
         self.n = self.sent = 0
 
     def end(self):
         """He pressed something: the moment is over."""
+        for vk, (scan, far) in self.theirs.items():          # a ctrl that the mate holds would make a shortcut of his letter
+            unicode = vk == 0xE7
+            self.u.SendInput(1, c.byref(Input(1, Payload(key=Key(0 if unicode else vk, scan, 2 | far | 4 * unicode, 0, MARK)))), c.sizeof(Input))
+        self.theirs.clear()
         end = time.perf_counter() + 1.5         # TerpPilot tries it its own way as well
         while not self.back() and time.perf_counter() < end:
             self.pump()
@@ -157,6 +177,7 @@ class Helper:
             self.hand_on()
         else:
             self.lost += self.n - self.sent     # better none than into a window they are not meant for
+            self.sent = self.n
         self.off()
 
     def run(self):
@@ -187,7 +208,9 @@ class Helper:
             while told:
                 what, *more = told.pop(0)
                 if what == "on":
-                    say(self.on(int(more[0]), int(more[1])))
+                    say(self.on(*map(int, more)))
+                elif what == "back":
+                    say(f"back {int(bool(self.back()))}")
                 elif what == "off":
                     broke, lost = self.broke, self.lost
                     if self.hooks:
@@ -243,14 +266,17 @@ class Watch:
         self.good = self.good and r != ["late"]
         return r
 
-    def on(self, his):
+    def on(self, his, other):
         self.broke.clear()
-        r = self.good and self.ask(f"on {his or 0} {also}", .3) or ["no"]
+        r = self.good and self.ask(f"on {his or 0} {also} {other}", .3) or ["no"]
         if r[0] != "ok":
             self.good or self.close()
             return False
         self.delay = float(r[1])
-        return self.delay < 25                  # Windows drops a hook that is late, and then his key would go to the wrong window
+        if self.delay < 25:
+            return True
+        self.off()                              # Windows drops a hook that is late, and then his key would go to the wrong window
+        return False
 
     def off(self):
         """Gives (did he press something, how many keys were lost)."""
@@ -361,8 +387,11 @@ class Turn:
                     raise leases.Taken("the user does not want another window in front while they are here, so nothing was sent. Do it another way or leave this part to them")
                 if idle >= PAUSE and not any(native.u.GetAsyncKeyState(x) & 0x8000 for x in range(1, 255)):
                     why = reserved(his, idle)
+                    here.look()                 # asking all that can take a moment, and he may be back
+                    if here.clock() - here.touched < PAUSE:
+                        continue
                     if not why:
-                        if it.good and it.on(his):
+                        if it.good and it.on(his, target):
                             self.watch = it
                             break
                         why = "I could not look out for the user's keys"
@@ -377,9 +406,9 @@ class Turn:
             self.lease.release()
             raise
 
-    def pressed(self):
-        """Did he press something, so that this is over?"""
-        return bool(self.watch and self.watch.broke.is_set())
+    def back(self):
+        """His window to the front again, by the helper. Did it work?"""
+        return bool(self.watch) and self.watch.good and self.watch.ask("back", .3) == ["back", "1"]
 
     def over(self):
         if self.done:

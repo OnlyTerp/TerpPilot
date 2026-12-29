@@ -389,7 +389,7 @@ def front(me, window, tool, args):
         u.GetCursorPos(c.byref(mouse))
         with native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
             me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
-            up = me.hands.call("bring_to_front", **window.at)
+            up = dict(ok=True) if crew and u.GetForegroundWindow() == hwnd else me.hands.call("bring_to_front", **window.at)
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()

@@ -146,8 +146,11 @@ class Session:
     def let_go(self, token):
         with self.lock:
             if token in self.held:
-                # Releases deliberately bypass foreground and Stop checks.
-                self.backend.send(self.held[token])
+                # Releases deliberately bypass foreground and Stop checks. In a crew front.py has let go of it already
+                # when the user pressed something, and a second release would go into his window.
+                import leases
+                if not (leases.HERE.crew and token[0] == "key" and not self.backend.down(token)):
+                    self.backend.send(self.held[token])
                 self.backend.disarm(token)
                 del self.held[token]
 
@@ -771,7 +774,14 @@ class Windows:
             with clip.open():
                 if any((clip.raw(number) or b"")[:len(value)] != value for number, value in borrow.QUIET):
                     raise DeliveryError("the clipboard privacy markers were not retained; nothing was pasted")
-            yield
+            try:
+                yield
+            except BaseException:
+                # The paste may still wait in the window's queue. It must not find his things there.
+                for _ in range(3):
+                    time.sleep(.01)
+                    self.u.SendMessageTimeoutW(self.hwnd, 0, 0, 0, 2, 300, c.byref(c.c_size_t()))
+                raise
 
     def text_reader(self, focus):
         # UIA is imported only in the foreground typing path, on its caller's COM
