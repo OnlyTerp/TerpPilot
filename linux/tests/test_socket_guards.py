@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import terp.app as app_module
@@ -31,9 +33,42 @@ def call(app, **message):
     return Desk(app).handle(message, USER, lambda _: True)
 
 
-def test_mute_want_and_expectation():
-    app = make_app()
-    app.phase, app.open, app.muted = "listening", True, False
+@pytest.fixture
+def app():
+    a = make_app()
+    a._thread.start()
+    try:
+        yield a
+    finally:
+        a.over.set()
+        a._do(lambda: None)
+        a._thread.join(2)
+
+
+def test_guard_cannot_run_on_a_socket_thread_after_shutdown():
+    a = make_app()
+    a.over.set()
+    assert not call(a, cmd="talk", want=True)["ok"]
+    assert not a.open
+
+
+def test_want_does_not_report_a_blocked_change_as_done(app):
+    app.locked = True
+    assert not call(app, cmd="talk", want=True)["ok"]
+    assert not app.open
+    assert not call(app, cmd="mute", want=True)["ok"]
+    assert not app.muted
+
+
+def test_agent_cannot_use_guards_to_query_hidden_state(app):
+    app.settings["agents"] = True
+    assert "guards" not in call(app, cmd="status", agent=True)
+    assert not call(app, cmd="talk", agent=True, want=True, expect={"muted": False})["ok"]
+    assert not app.open
+
+
+def test_mute_want_and_expectation(app):
+    assert call(app, cmd="talk", want=True)["ok"]
     assert call(app, cmd="mute", want=True, expect={"open": True, "muted": False, "asked": None})["ok"]
     assert app.muted is True
     assert not call(app, cmd="mute", want=False, expect={"open": True, "muted": False, "asked": None})["ok"]
@@ -45,9 +80,8 @@ def test_mute_want_and_expectation():
     assert not call(app, cmd="mute", want=False, expect={"open": True, "muted": True, "asked": 1.5})["ok"]
 
 
-def test_talk_want_and_expectation():
-    app = make_app()
-    app.phase, app.open, app.muted = "listening", True, False
+def test_talk_want_and_expectation(app):
+    assert call(app, cmd="talk", want=True)["ok"]
     assert call(app, cmd="talk", want=False, expect={"open": True, "asked": None})["ok"]
     assert app.open is False
     assert not call(app, cmd="talk", want=True, expect={"open": True, "asked": None})["ok"]
@@ -57,24 +91,23 @@ def test_talk_want_and_expectation():
     assert not call(app, cmd="talk", want=True, expect={"open": False, "asked": None})["ok"]
 
 
-def test_stop_needs_the_same_question():
-    app = make_app()
-    app.phase, app.open, app.muted, app.asked_at = "holding", True, False, 42.0
+def test_stop_needs_the_same_question(app):
+    asked = time.time()
+    app.phase, app.open, app.muted, app.asked_at = "holding", True, False, asked
     stopped = []
     app._stop = lambda: stopped.append(True)
     assert not call(app, cmd="stop", expect={"asked": 41.0})["ok"]
     assert not call(app, cmd="stop", expect={"asked": None})["ok"]
     assert stopped == []
-    assert call(app, cmd="stop", expect={"asked": 42.0})["ok"]
+    assert call(app, cmd="stop", expect={"asked": asked})["ok"]
     assert stopped == [True]
     app.phase = "working"
     assert call(app, cmd="stop", expect={"asked": None})["ok"]
     assert stopped == [True, True]
-    assert not call(app, cmd="stop", expect={"asked": 42.0})["ok"]
+    assert not call(app, cmd="stop", expect={"asked": asked})["ok"]
 
 
-def test_empty_expect_and_want_on_stop_are_refused():
-    app = make_app()
+def test_empty_expect_and_want_on_stop_are_refused(app):
     app.phase, app.open, app.muted = "asleep", False, False
     assert not call(app, cmd="stop", expect={})["ok"]
     assert not call(app, cmd="stop", want=True, expect={"asked": None})["ok"]

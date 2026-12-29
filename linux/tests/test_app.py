@@ -2293,7 +2293,7 @@ def test_guarded_talk_checks_setup_when_pressed(terp, face):
     terp.settings["ready"] = True
     release.set()
     worker.join(4)
-    assert result == [(True, None)] and not terp.state()["open"] and "start" not in terp.v.did
+    assert len(result) == 1 and not result[0][0] and not terp.state()["open"] and "start" not in terp.v.did
     assert terp.guarded("talk", True, {"open": False, "asked": None}) == (True, None)
     assert until(lambda: terp.state()["open"]) and terp.v.did.count("start") == 1
 

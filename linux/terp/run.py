@@ -80,10 +80,10 @@ class Desk:
                     feed.publish(state)
 
     def _status(self, view: dict, agent: bool) -> dict:
-        reply = dict(ok=True, version=__version__, state=view, guards=True)
+        reply = dict(ok=True, version=__version__, state=view)
         if not agent:
             a = self.app
-            reply.update(pid=os.getpid(), parts=dict(a.parts.told(), window="yes" if self.window() else "no"),
+            reply.update(guards=True, pid=os.getpid(), parts=dict(a.parts.told(), window="yes" if self.window() else "no"),
                          took=dict(a.parts.took), problems=[dict(part=p, why=sentence(w)) for p, w in list(a.parts.problems.items())])
         return reply
 
@@ -150,7 +150,9 @@ class Desk:
         if cmd == "subscribe":
             agent = bool(m.get("agent"))
             return ipc.Subscription(lambda send, connected: self._subscribe(peer, agent, send, connected))
-        if cmd in ("talk", "mute", "stop"):
+        if cmd in ("talk", "mute", "stop") and ("want" in m or "expect" in m):
+            if m.get("agent"):
+                return dict(ok=False, error="State checks are for widgets only.")
             if cmd == "stop" and "want" in m:
                 return dict(ok=False, error="want is only for talk and mute.")
             want = m.get("want")
@@ -161,9 +163,8 @@ class Desk:
                 expect = m["expect"]
                 if not isinstance(expect, dict) or not expect:
                     return dict(ok=False, error="expect must be an object with a field to check.")
-            if want is not None or expect is not None:
-                ok, problem = a.guarded(cmd, want, expect)
-                return dict(ok=True) if ok else dict(ok=False, error=problem or "The command was refused.")
+            ok, problem = a.guarded(cmd, want, expect)
+            return dict(ok=True) if ok else dict(ok=False, error=problem)
         if cmd == "talk":
             a.toggle()
         elif cmd == "hold":
