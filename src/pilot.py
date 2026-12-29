@@ -4130,7 +4130,7 @@ class TerpPilot:
         went: this request stopped for something only he could do, and he has done it. See handover.py.
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
-        self.wait_status = ""
+        self.wait_status, self.talk = "", tuple(talk or ())
         after = None
         if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal, talk)):
             if quick:
@@ -4492,6 +4492,8 @@ class TerpPilot:
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
+            if not (quick or self.guest or armed) and self.host and door.ask(self.host, "playit", "whole", goal):
+                return self.reflex(goal, start, desktop)         # "find me a good song by Yeat and play it"
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
                 return None                     # "wake me at seven and play music": the music is for seven, too. "Ein Timer auf 1 Stunde und 30 Minuten" is one timer
@@ -6804,7 +6806,7 @@ class TerpPilot:
                 self.serve(extra, page)
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
-                if extra["do"] == "pointed" and text.endswith("?"):         # two things were as near
+                if extra["do"] in ("pointed", "playit") and text.endswith("?"):         # two things were as near
                     self.open = True
                     return end("ask", text, quick=False)
                 return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])
