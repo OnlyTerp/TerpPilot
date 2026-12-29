@@ -2807,10 +2807,10 @@ def research_web_needs_its_own_yes():
     url = "https://www.google.com/search?q=Practice+layout"
     for yes in (False, True):
         ladder, asked = unstick.Ladder(), []
-        ladder.at = 3
-        p = Fake(window=Fake(rows={}, url=""), check=lambda: None, approve=lambda what, chosen: asked.append(chosen) or yes)
-        if bool(ladder.question_for(dict(do="go", url=url), p)) == yes or asked != [url]: return False
-        if not ladder.question_for(dict(do="go", url=url), p) or asked != [url]: return False
+        ladder.at, ladder.note = 3, "web"
+        p = Fake(window=Fake(rows={}, url="", title="", text="Practice", at={}, app="practice.exe"), spoken="arrange the layout", goal="arrange the layout", check=lambda: None, approve=lambda what, chosen: asked.append(chosen) or yes)
+        if bool(ladder.held(dict(do="go", url=url), p)) == yes or asked != [url]: return False
+        if not ladder.held(dict(do="go", url=url), p) or asked != [url]: return False
     return True
 bad = 0
 came = {}
