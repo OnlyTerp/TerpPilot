@@ -24,6 +24,7 @@ import tongue
 # The names are colours, so that they can be said. Every one can be read with dark letters on it and seen on white and on black, and no two are equally bright
 TONES = {"blue": "#5c9dff", "coral": "#ff8370", "green": "#52c97a", "violet": "#b79bff", "amber": "#ffc247", "teal": "#2fb5bd"}
 ENDED = "done", "failed", "stopped"
+HANDS_OFF = *ENDED, "waiting"            # it is not working in its window, and he may be: no mark on it, and no picture of it
 SAYS = {"asks": "asks you", "waiting": "waits", "blocked": "waits", "checking": "checks", "done": "done", "failed": "did not work", "stopped": "stopped"}
 BEAT, SENDS, PICTURES = .1, .1, 1.0      # seconds between two looks at the windows, two messages to the pages, two pictures of one window
 KEEP, SMALL, ROWS = 3, 480, 200          # steps a tile shows, how wide its picture is, and how much of a table goes to the pages
@@ -102,6 +103,8 @@ class Look:
                 else:
                     m.ended = 0
                 m.row = dict(r)
+                if (r.get("hwnd") or 0) != (was.get("hwnd") or 0) or r.get("state") in HANDS_OFF:
+                    self.drop(m)
                 if m.row != was and m.at:
                     self.show(r["id"], m)
                 if r.get("state") == "stopped":
@@ -115,16 +118,24 @@ class Look:
             if m.row.get("state") in ENDED:
                 return
             m.at = x, y
-            if hwnd is not None:
+            if hwnd is not None and hwnd != m.row.get("hwnd"):
                 m.row["hwnd"] = hwnd
+                self.drop(m)
             self.show(id, m, down)
             self.run()
+
+    def drop(self, m):
+        """Its picture goes, here and on the page: it belongs to a window that is not its own any more."""
+        if m.shot:
+            m.shot, m.fresh, self.due = "", True, True
+        m.shot_at = 0
 
     def stop(self, id=None):
         with self.lock:
             for k, m in list(self.mates.items()):
                 if id in (None, k):
                     m.row["state"], m.ended = "stopped", m.ended or time.time()
+                    self.drop(m)
                     self.away(k, m)
             self.due = True
         self.wake.set()
@@ -135,6 +146,7 @@ class Look:
             for k, m in self.mates.items():
                 if m.row.get("state") not in ENDED:
                     m.row["state"], m.ended = "stopped", time.time()
+                    self.drop(m)
                     self.away(k, m)
             self.more = dict(self.more, took=round(took), touched=touched, over=True, text=text, **(dict(result=dict(title=str(result.get("title") or ""), columns=[str(x) for x in result["columns"]], rows=[[str(x) for x in r] for r in result["rows"][:ROWS]])) if result else {}))
             self.send()
@@ -174,7 +186,7 @@ class Look:
     def hold(self, id, m):
         """The corners of its window, wherever he has moved it, and only those that nothing covers."""
         hwnd = m.row.get("hwnd") or 0
-        at = box(hwnd) if hwnd and m.row.get("state") not in ENDED else None
+        at = box(hwnd) if hwnd and m.row.get("state") not in HANDS_OFF else None
         now = None
         if at:
             x, y, wide, high = at
@@ -219,7 +231,7 @@ class Look:
                     self.hold(id, m)
                     if m.at and m.row.get("state") not in ENDED:
                         self.show(id, m)            # it says something only if the place is covered now, or seen again
-                shoot = next((x for x in sorted(self.mates.items(), key=lambda x: x[1].shot_at) if self.panel and x[1].row.get("hwnd") and x[1].row.get("state") not in ENDED and time.monotonic() - x[1].shot_at > PICTURES), None)
+                shoot = next((x for x in sorted(self.mates.items(), key=lambda x: x[1].shot_at) if self.panel and x[1].row.get("hwnd") and x[1].row.get("state") not in HANDS_OFF and time.monotonic() - x[1].shot_at > PICTURES), None)
                 wait = SENDS - (time.monotonic() - self.last)
                 if self.due and wait <= 0:
                     self.send()
@@ -239,6 +251,8 @@ class Look:
             shot = ""
         with self.lock:
             m.shot_at = time.monotonic()
+            if hwnd != (m.row.get("hwnd") or 0) or m.row.get("state") in HANDS_OFF:
+                shot = ""                           # it works in another window by now, or not at all: this is a picture of something else
             if shot != m.shot and self.panel:
                 m.shot, m.fresh, self.due = shot, True, True
 

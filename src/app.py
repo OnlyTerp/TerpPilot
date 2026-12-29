@@ -5501,14 +5501,14 @@ class Session:
         except brains.Refused as refusal:
             return dict(status="declined", say=brains.plainly(refusal) if isinstance(refusal, brains.Unchecked)
                         else f"{refusal.who} turned that question down.", calls=1, steps=[])
-        if crew.cancelled() or epoch != self.epoch or self.terppilot.gone() or self.gone or native.locked() is not False:
+        if self.dictation.on or crew.cancelled() or epoch != self.epoch or self.terppilot.gone() or self.gone or native.locked() is not False:
             return dict(status="stopped", say="", calls=0, steps=[])
         if not plan:
             return
         if self.crew_mode == "ask" and not self.approve("Work in parallel in separate windows", [p.title for p in plan.parts]):
             return dict(status="declined", say="I left those windows alone.", calls=0, steps=[])
         with self.lane:
-            if self.crew or crew.cancelled() or self.terppilot.gone() or self.gone or epoch != self.epoch or native.locked() is not False:
+            if self.crew or self.dictation.on or crew.cancelled() or self.terppilot.gone() or self.gone or epoch != self.epoch or native.locked() is not False:
                 return dict(status="stopped", say="", calls=0, steps=[])
             job = crew.start(goal, plan)
         return dict(status="working", crew=job.id, say="", calls=0, steps=[])

@@ -2570,6 +2570,9 @@ class TerpPilot:
         if mark[0] <= self.input_marks.get(hwnd, 0):
             self.input_fields[hwnd] = current
             return
+        if leases.HERE.crew and leases.me().managed:
+            leases.HERE.worked(hwnd)
+            self.check()
         before = self.input_fields.get(hwnd, current)
         self.emit("note", text="I'll wait while you use this window. Say stop to leave it.")
         began = time.perf_counter()
@@ -3846,6 +3849,7 @@ class TerpPilot:
         self.project_context = context
         return True
 
+    @leases.request
     def run(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None, returning=None, voice_app=None):
         """Carry out one goal. With a desktop, the brain may also change windows, open apps and answer questions.
         With quick, only what needs no model is done; otherwise nothing happens and nothing is returned. With quick="part" only what begun.KINDS names: this is the first part of
