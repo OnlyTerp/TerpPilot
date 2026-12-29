@@ -102,6 +102,7 @@ import spare
 import speech
 from speech import AGENT_REPLY
 from speakers import Speakers
+from listening import Listening
 from whose import Whose
 import terppilot
 import system
@@ -541,6 +542,9 @@ class Session:
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
         self.wake, self.standin = wake.Wake(self), fallback.Spare(self)
+        self.listening = Listening(self)
+        if not os.environ.get("TERPPILOT_LAB"):
+            self.listening.start()
         self.limited.begin() if self.limited else self.warm_search()
         threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.watch_idle, daemon=True).start()
@@ -1643,10 +1647,14 @@ class Session:
             if self.state == "live":
                 self.ears.feed(bytes(12 * 1024))        # quiet, so half a sentence from before does not wait there and become a request afterwards
 
+    listening = None
+
     def sound(self, data):
         """The microphone, while a call or a dictation is on."""
         if silent.on:
             return
+        if self.listening:
+            self.listening.feed(data)
         data = self.speakers.clean(data)
         if self.dictation.on:
             self.dictation.feed(data)
@@ -2169,7 +2177,7 @@ class Session:
                 if ended <= getattr(self, "address_ended", -1):
                     return                      # duplicate final of this capture, not a new utterance
                 self.address_ended = ended
-        if not (earlier and began - until < .8) and (self.in_line(text, began) or self.beside(text)):
+        if not (earlier and began - until < .8) and (self.side_question(text) or self.in_line(text, began) or self.beside(text)):
             with self.lane:                     # the words of the job that runs may still be on their way from the voice service, so these come behind them
                 self.handed, self.kept, self.owed, self.piece = (self.handed if self.claim else []) + words.clean(text), "", 0.0, ("", 0.0)
                 return self.spend(text, ended)
@@ -2546,6 +2554,8 @@ class Session:
             self.piece = ("", 0.0)
             self.voice.hush()
             return self.no_head()
+        if not self.piece[0] and not self.far() and self.side_question(text):
+            return True
         if not (self.piece[0] and began - self.piece[1] < .8) and self.in_line(text, began):
             self.piece = ("", 0.0)
             return self.no_head()
@@ -2873,11 +2883,33 @@ class Session:
         except RuntimeError as e:
             self.log("note", text=str(e))
 
+    def side_question(self, text, *, preview=False):
+        """Only local, read-only answers. No planner, action dispatcher or approval is entered."""
+        if not (self.active or self.pending or not self.jobs.empty()) or self.mode in ("hold", "dictate", "count"):
+            return False
+        line = " ".join(words.clean(text))
+        if tongue.QUOTATION.search(text):
+            return False
+        if re.fullmatch(r"(?:how far (?:are you|along are you)|how(?:'s| is) it going|what(?:'s| is) the progress|are you done(?: yet)?)", line):
+            answer = ("I am waiting for your confirmation; the job has not continued." if self.pending else
+                      f"Still working on {self.active}. I don't have a completion estimate." if self.active else
+                      "Your request is waiting to start.")
+        else:
+            import sums
+            answer = sums.answer(text, bare=False)
+        if not answer:
+            return False
+        if preview:
+            return True
+        self.push(t="note", text=answer)
+        self.speak(answer)
+        return True
+
     def beside(self, text):
         """A job runs on the PC, and this is for the teammate that an add-on has in a game: "come back". It is done at once and the job goes on.
         Or that teammate itself is asking "like this?", and he says how else: "one higher". Then its question is over, as a no.
         Only what the add-on is certain about, and only when it needs no window. An answer to an open question stays one, and so does the rest of a sentence."""
-        if self.silent_now(text):
+        if self.silent_now(text) or self.side_question(text):
             return True
         on, asks, works = self.going, self.pending, self.active or not self.jobs.empty()
         asks = asks if asks and not asks.get("job") and str(asks.get("who")).startswith("The add-on ") else None
@@ -3290,7 +3322,7 @@ class Session:
         if (getattr(self.terppilot, "live_task", None) and not self.pending
                 and SOUNDS.search(" ".join(words.clean(tongue.en(text)))) and self.beside(text)):
             return
-        if self.steer(text, now, confirmed=True):
+        if self.side_question(text) or self.steer(text, now, confirmed=True):
             return
         if self.adds(text, since if now - until < within() + 1 else now - within(),
                      self.ear - .3 if self.ear else now, service=True):
@@ -3580,6 +3612,14 @@ class Session:
             return
         if words.is_stop(text):
             self.voice_app = None
+        if preview and self.side_question(text, preview=True):
+            return
+        if (not preview and not stale() and not self.alone
+                and self.turn[self.taken:] == words.clean(text) and self.side_question(text)):
+            with self.lane:
+                if not stale():
+                    self.handed, self.taken = words.clean(text), len(self.turn)
+            return
         if self.rung(text, began) or self.in_line(text, began):
             return
         if self.ends(text):
@@ -3610,6 +3650,8 @@ class Session:
             return
         asked, put = p.get("at"), p.get("put")
         yes = self.verdict(p, text)
+        if yes and (p.get("card") or {}).get("physical"):
+            return
         # A pause is enough to stop or decline. It is never a final yes,
         # even when this PC heard "yes" in the same microphone capture.
         if preview and yes is not False:
@@ -3990,6 +4032,9 @@ class Session:
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or what, of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
+        if effects.physical(what, card):
+            p["card"].update(physical=True, press=True)
+            p["question"] = question = question + " " + tongue.say("Please confirm with a click or key, not your voice.")
         action = of[0]
         if isinstance(action, system.terminal.Typed) and action.text != words.shown(action.text) and not item:
             # The speaker can summarize the lines, but the card must keep their exact order and spacing.
@@ -4012,7 +4057,7 @@ class Session:
         with self.showing:
             if access.wants["answer"] != "usual":
                 p["card"]["manual"] = True
-            if access.wants["answer"] == "rest":
+            if access.wants["answer"] == "rest" and not p["card"].get("physical"):
                 p["card"]["dwell"] = secrets.token_hex(8)
             self.pending, tongue.asked = p, True
             if p["job"] and self.terppilot.halted:     # it was stopped just before it could ask
@@ -4021,7 +4066,7 @@ class Session:
             self.push(**p["card"])
         if not defer:
             self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
-        if others:
+        if p["card"].get("press"):
             self.push(t="press", how=p["card"]["press"])
         if access.wants["answer"] == "key":
             access.Press(p["done"], self.push, p["card"]["of"])
@@ -4076,6 +4121,8 @@ class Session:
         if not p:
             return
         dwell = bool(yes and of and of == p["card"].get("dwell"))
+        if yes and p["card"].get("physical") and (dwell or of != p["card"]["of"]):
+            return
         if (of is not None and of != p["card"]["of"] and not dwell) or (yes and not of and access.manual(p.get("card"))):
             return
         if yes and not p["done"].is_set() and self.hurried(p, now):
@@ -4130,6 +4177,8 @@ class Session:
     def answer(self, yes, how, p=None):
         p = p or self.pending
         if p and not p["done"].is_set():
+            if yes and (p.get("card") or {}).get("physical") and how != "click":
+                return
             p["yes"], p["how"], self.answered = bool(yes), how, time.perf_counter()
             if yes and how == "click" and p.get("job"):
                 self.whose.clicked(self.active or "")
@@ -5470,6 +5519,8 @@ class Session:
     def close(self):
         self.gone = True
         self.end()
+        if self.listening:
+            self.listening.close()
         if short := self.limited:
             short.close()
         self.spare.close()
