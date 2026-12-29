@@ -12,9 +12,12 @@ import crewlook
 import desktop
 import host
 import leases
+import ledger
+import meter
 import native
 import outside
 import parts
+import pc
 import pilot
 import privacy
 import rooms
@@ -184,6 +187,7 @@ class Core(pilot.TerpPilot):
     def think(self, prompt, lines):
         mate = self.mate
         threading.current_thread().crew_process = mate.attach
+        threading.current_thread().crew_question = mate.question
         with mate.room.enter(), sent.BOOK.for_mate(mate.request, self, mate.desktop):
             if self.gone() or not mate.desktop.windows() or privacy.names.shut(mate.desktop.front, getattr(self.window, 'url', None)):
                 self.halted = True
@@ -205,7 +209,10 @@ class Job:
         self.crew, self.goal, self.plan = crew, goal, plan
         self.id = secrets.token_hex(8)
         self.epoch = crew.s.epoch
-        self.started = time.monotonic()
+        self.budget = crew.budget or meter.CrewBudget(getattr(crew.s, 'data', None))
+        self.started = self.budget.started
+        self.limited = self.warned = False
+        self.provisional = False
         self.done, self.off, self.wake = threading.Event(), threading.Event(), threading.Event()
         self.look = crewlook.Look(crew.s.push, private=self.private, ours=lambda: crew.s.crew_windows)
         self.rows, self.running, self.claims, self.ledger = {}, {}, {}, {}
@@ -214,11 +221,17 @@ class Job:
         self.speech, self.result = '', None
         self.shown = None
         self.retired = []
-        self.width = min(len(NAMES), max(1, plan.width))
+        self.width = min(self.budget.width, len(NAMES), max(1, plan.width))
         self.visible = {}
         self.register(plan)
         self.owner = crew.s.terppilot
         self.request = sent.BOOK.current()
+        self.record = ledger.CrewRecord(self, crew.previous)
+        self.checkpointing = set()
+        self.earlier = crew.previous['checked'] if crew.previous else {}
+        for key, value in self.earlier.items():
+            self.rows[key].state, self.rows[key].says = 'done', 'Checked earlier'
+            self.claims[key] = dict(claim=value)
         self.owner.past.begin()
         self.number = self.owner.past.job
 
@@ -253,6 +266,21 @@ class Job:
 
     def gone(self):
         return self.off.is_set() or self.epoch != self.crew.s.epoch or self.crew.s.gone or self.crew.cancelled()
+
+    def question(self, mate):
+        if mate.off.is_set() or self.gone() or self.budget.check(question=True):
+            self.wake.set()
+            raise pilot.Halt()
+
+    def allowance(self):
+        exhausted = self.budget.check()
+        if exhausted:
+            self.crew.stop(limit=exhausted)
+            return False
+        if self.budget.warned and not self.warned and not self.gone():
+            self.warned = True
+            self.crew.notice(f'This job has used 80% of its {self.budget.warned} limit.')
+        return True
 
     def elapsed(self):
         return round(1000 * (time.monotonic() - self.started))
@@ -294,6 +322,7 @@ class Job:
         self.visible[slot] = part.id
         row.name, row.tone = NAMES[slot], NAMES[slot].lower()
         mate = Mate(row.name, row.tone, part, None, attempt=attempt, slot=slot)
+        mate.question = lambda: self.question(mate)
         self.running[part.id] = mate
         row.state, row.says = 'working', 'Looking again' if attempt > 1 else 'Getting ready'
         mate.thread = threading.Thread(target=self.crew.work, args=(self, mate), name='Crew ' + row.name, daemon=True)
@@ -306,6 +335,8 @@ class Job:
             if self.gone() or any(deadline <= now for deadline in self.holds.values()):
                 self.crew.stop()
                 return False
+            if self.checkpointing:
+                return True                    # a checked dependency is not ready until its receipt is durable
             for key, mate in list(self.running.items()):
                 row = self.rows[key]
                 if row.state in FINAL:
@@ -333,15 +364,23 @@ class Job:
                 if any(state in FINAL and state != 'done' for state in needs):
                     row.state, row.says = 'blocked', 'Missing earlier result'
                 elif all(state == 'done' for state in needs) and len(self.running) < self.width and not self.holds:
+                    if not self.budget.admit():
+                        if not self.running:
+                            self.crew.stop(limit='part')
+                            return False
+                        break
                     self.start(part, 1)
             return any(row.state not in FINAL for row in self.rows.values())
 
     def lead(self):
         try:
+            self.record.write()
             while True:
                 self.wake.clear()
                 if self.gone() or native.locked() is not False:
                     self.crew.stop()
+                    break
+                if not self.allowance():
                     break
                 active = self.schedule()
                 self.show()
@@ -349,7 +388,7 @@ class Job:
                     break
                 self.wake.wait(.05)
             if not self.gone():
-                self.speech, self.result = crewmind.join(self.plan, self.claims)
+                self.speech, self.result = crewmind.join(self.plan, self.claims, earlier=self.earlier)
                 with self.crew.lock:
                     for key in self.claims:
                         if key not in self.result['results'] and self.rows[key].state == 'done' and key != 'index':
@@ -373,6 +412,14 @@ class Crew:
         self.job = None
         self.bindings = {}
         self.pages = ()
+        self.previous = self.budget = None
+        self.extended = False
+
+    def notice(self, text):
+        self.s.push(t='note', text=text)
+        if self.s.state == 'live' and not self.s.pending and not self.s.active:
+            self.s.tell(text, current=lambda: self.s.crew is self and not self.s.pending and
+                        self.job.epoch == self.s.epoch and not self.s.gone and native.locked() is False)
 
     def cancelled(self):
         # Windows resumes the workers and the sleep monitor in no particular order.
@@ -385,13 +432,23 @@ class Crew:
         if self.cancelled():
             return None
         self.bindings = {str(w['window_id']): w['pid'] for w in windows}
+        self.budget = meter.CrewBudget(getattr(self.s, 'data', None))
         if re.search(r'\b(?:these|the open)\s+(?:web\s*)?pages\b', goal, re.I):
             self.pages = tuple(str(w['window_id']) for w in windows if w['app'].casefold() in desktop.BROWSERS)
             limits['open_pages'] = len(self.pages)
+        if self.previous:
+            self.budget.more = self.extended
+            plan = ledger.crew_plan(self.previous)
+            plan.width = min(plan.width, limits['pc'], limits['slots'])
+            return plan
         planner = Mate('Lead', '', None, None)
+        def reserve():
+            if planner.off.is_set() or self.budget.check(question=True):
+                raise pilot.Halt()
         finished, answer = threading.Event(), []
         def decide():
             threading.current_thread().crew_process = planner.attach
+            threading.current_thread().crew_question = reserve
             try:
                 answer.append(crewmind.plan(goal, windows, Advice(planner, setup), limits))
             except brain.Refused as refusal:
@@ -467,6 +524,11 @@ class Crew:
     def command(self, text):
         if words.is_stop(text):
             return False
+        if (re.fullmatch(r'use as much as you need[.!]?', text.strip(), re.I)
+                and not self.s.from_phone() and not self.s.pending and not self.job.gone()):
+            self.job.budget.more = True
+            self.notice('I’ll give this job more time and model questions.')
+            return True
         order = words.crew_order(text, [vars(row) for row in self.status(visible=True)])
         return bool(order and self.control(order))
 
@@ -501,12 +563,16 @@ class Crew:
         closer.start()
         self.job.retired.extend((closer, mate.thread))
 
-    def stop(self, who=None):
+    def stop(self, who=None, *, limit=''):
         with self.lock:
             job = self.job
             if not job or job.done.is_set():
                 return False
             if who is None:
+                if limit and job.gone():
+                    return False
+                job.limited = bool(limit)
+                job.speech = f'I reached the {limit} limit. Should I go on with it?' if limit else ''
                 job.off.set()
             elif who not in job.rows:
                 who = next((k for k in job.visible.values() if job.rows[k].name.casefold() == str(who).casefold()), '')
@@ -671,6 +737,15 @@ class Crew:
             if privacy.names.shut(view.front, getattr(window, 'url', None)):
                 raise pilot.Private('That window is private.')
             outside.Outside.shown(window)
+            if job.budget.check():
+                job.wake.set()
+                raise pilot.Halt()
+            commit = ledger.commits(step, row)
+            if job.record.trail.get(key) and (commit or step['do'] in ('click', 'key', 'menu', 'point', 'type')):
+                what = ledger.words_of(step, row)
+                if not core.approve(f'This part may already have gone through. Do this again: {what}', [part.title]):
+                    raise pilot.Stop('I left that step alone.')
+                core.check()
             if editable:
                 editable = (step['do'] == 'set' and (row or {}).get('role') in ('Edit', 'Document')
                             or step['do'] == 'key' and str(step.get('keys')).lower() == 'ctrl+s'
@@ -685,13 +760,19 @@ class Crew:
                     raise pilot.Halt()
                 effects = job.ledger[key]
                 effect = dict(id=f'{job.id}:{key}:{len(effects) + 1}', step=step['do'], hwnd=view.front)
+                if commit:
+                    effect['maybe'] = ledger.words_of(step, row)
                 effects.append(effect)
+            job.record.write()
             self.s.log('dispatch', crew=job.id, part=key, **effect)
             mate.pressing = row  # journaling an intent isn't a press; wait for the driver receipt
             core.check()        # a stop or screen lock may have crossed the journal write
         core.crew_dispatch = dispatch
         inputs = {k: job.claims[k] for k in part.needs}
         order = crewmind.order(part, inputs)
+        if self.previous:
+            order += ('\nThis part was interrupted. Inspect the current window first. Plan only the missing steps. '
+                      'Do not repeat anything already sent, ordered, deleted or entered.')
         mate.request = sent.BOOK.branch(order, mate.name, job.request)
         with sent.BOOK.for_mate(mate.request, core, view):
             try:
@@ -784,6 +865,7 @@ class Crew:
         key = mate.part.id
         claim, retry = None, False
         threading.current_thread().crew_process = mate.attach
+        threading.current_thread().crew_question = mate.question
         try:
             mate.room = rooms.open('here', name=f'crew-{mate.slot + 1}')
             with mate.room.enter():
@@ -829,13 +911,27 @@ class Crew:
                             elif claim:
                                 job.claims[key] = claim
                                 row.state, row.says = 'done', 'Checked'
+                                job.checkpointing.add(key)
                             else:
                                 row.state, row.says = 'failed', 'Could not verify'
-                        job.wake.set()
+                try:
+                    if claim:
+                        job.record.write()
+                except (OSError, pc.Trouble) as error:
+                    self.s.log('fault', error=type(error).__name__, crew=job.id)
+                    self.stop()
+                finally:
+                    with self.lock:
+                        job.checkpointing.discard(key)
+                    job.wake.set()
 
     def finish(self, job):
         s = self.s
         try:
+            try:
+                job.record.write(final=True)
+            except (OSError, pc.Trouble) as error:
+                s.log('fault', error=type(error).__name__, crew=job.id)
             # Publish one undo group. Closures re-read the original window through
             # the ordinary driver, not a now closed room or a stale worker token.
             owner, past = job.owner, job.owner.past
@@ -852,6 +948,11 @@ class Crew:
                     past.done.sort(key=lambda d: d.at)
                     del past.done[:-500]
             job.show()
+            if job.limited and job.epoch == s.epoch and not s.gone and native.locked() is False:
+                job.look.over(job.elapsed(), None, job.speech)
+                if job.limited:
+                    self.notice(job.speech)
+                return
             if job.gone() or native.locked() is not False:
                 job.look.over(job.elapsed(), None, 'Stopped.')
                 return
