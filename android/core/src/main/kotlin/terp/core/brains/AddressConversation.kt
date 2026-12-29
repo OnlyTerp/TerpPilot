@@ -23,7 +23,10 @@ internal class Conversation(
     private val key: () -> String?,
     private val anthropic: Boolean,
     private val firstWordMs: Long = 60_000,
+    private val plan: ChatGptPlan? = null,
 ) {
+    init { require(plan == null || address == resource && !anthropic) }
+
     private val turns = Mutex()
     private val history = mutableListOf<JsonObject>()
     private var generation = 0
@@ -53,12 +56,12 @@ internal class Conversation(
             }
             try {
                 if (model.isBlank()) throw Down(Line(Line.Key.BRAIN_CHOOSE_MODEL))
-                val secret = try { key() } catch (e: CancellationException) {
+                val secret = plan?.access() ?: try { key() } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     throw Down(Line(Line.Key.BRAIN_CHECK_KEY))
                 }
-                val body = buildJsonObject {
+                val body = if (plan != null) planInput(model, rules, prior, text) else buildJsonObject {
                     put("model", model)
                     put("stream", true)
                     if (anthropic) {
@@ -71,7 +74,7 @@ internal class Conversation(
                         add(message("user", content(text, picture)))
                     }
                 }
-                val path = if (anthropic) "/v1/messages" else "/chat/completions"
+                val path = if (plan != null) "/responses" else if (anthropic) "/v1/messages" else "/chat/completions"
                 val answer = coroutineScope {
                     // Heartbeats and private reasoning can keep a socket alive without answering.
                     val timer = launch {
@@ -79,11 +82,12 @@ internal class Conversation(
                         throw Down(Line(Line.Key.BRAIN_SLOW_START))
                     }
                     try {
-                        call(address, path, secret, body.toString().encodeToByteArray(), anthropic) { input, check ->
-                            reply(input, anthropic, check) { piece ->
+                        call(address, path, secret, body.toString().encodeToByteArray(), anthropic, plan != null) { input, check ->
+                            val emit: (String) -> Unit = { piece ->
                                 if (piece.hasAnswerText()) timer.cancel()
                                 onText(piece)
                             }
+                            if (plan != null) planReply(input, check, emit) else reply(input, anthropic, check, emit)
                         }
                     } finally {
                         timer.cancel()

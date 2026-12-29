@@ -1885,7 +1885,7 @@ def stop_question(text):
     if len(clauses) > 1 and any(is_stop(part) for part in clauses[1:]):
         return False
     said = stop_text(text).lstrip("¿")
-    return bool(re.match(r"^(?:(?:please|hey|terp ?pilot|terp|wait|oh|so) )*(?:should|did|does|is|are|was|were|why|how|when|where|what|who|which|can|could|would|will|wie|warum|wann|wer|wo|was|hat|soll|kann|peux|pourquoi|comment|quand|est ce|posso|devo|puoi|puedes|deberia|cuando|cuanto|como|por que|que|quando|ja|o que|come|cosa|perche|si e|se detuvo)\b", said))
+    return bool(re.match(r"^(?:(?:please|hey|terp ?pilot|terp|wait|oh|so) )*(?:should|did|does|is|are|was|were|why|how|when|where|what|who|which|can|could|would|will|wie|warum|wann|wer|wo|was|hat|soll|kann|peux|pourquoi|comment|quand|est ce|posso|devo|puoi|puedes|deberia|cuando|cuanto|como|por que|que|quando|o que|come|cosa|perche|si e|se detuvo)\b", said))
 
 
 def stop_keys(text):

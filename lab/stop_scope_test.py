@@ -223,6 +223,61 @@ class Stops(unittest.TestCase):
             s.stop(everybody=True)
         self.assertEqual(observed, [dict.fromkeys(moving, False)])
 
+    def beside(self, work="", **kw):
+        """A session with a teammate at work beside the PC and an answer of his agents that is waited for. What is left of both after a stop is in `on`."""
+        import app
+        s, on = session(work), {"mate", "agents"}
+        s.epoch, on_stop = 1, lambda **k: on.intersection_update({"agents"} | {a.about["name"] for a in k.get("spare", ())})
+        mate = Fake(about=dict(name="mate", may=[]))
+        s.host.stop, s.host.busy, s.ringing = on_stop, lambda: "mate" in on, False
+        s.host.addons["agents"] = Fake(cancellable=lambda: "agents" in on, letgo=lambda: None, stop=lambda: on.discard("agents"),
+            stop_notice=lambda: "I stopped listening for it; Codex may still be working: use Stop in that app." if "agents" in on else "")
+        from unittest.mock import patch
+        p = patch.object(app.extras, "those", side_effect=lambda host, what: [mate] if what == "busy" and "mate" in on else [])
+        p.start()
+        self.addCleanup(p.stop)
+        for k, v in kw.items():
+            setattr(s, k, v)
+        return s, on
+
+    def test_plain_stop_ends_what_is_in_front_first(self):
+        for way in ("said", "typed"):
+            say = lambda s, text: s.called_off(text, time.perf_counter()) if way == "said" else s.written(text)
+            for name, work, more in (("a job", "scroll down the page", {}), ("his voice", "", dict(speaking=True)),
+                                     ("a card", "", dict(pending=dict(what='Press "Send"', done=threading.Event(), card={}, shown=0.0)))):
+                with self.subTest(way=way, name=name):
+                    s, on = self.beside(work, **more)
+                    say(s, "Stop.")
+                    self.assertTrue(s.terppilot.halted)
+                    self.assertEqual(on, {"mate", "agents"})
+                    self.assertFalse(s.told, "nobody asked for the agents")
+                    s.active, s.speaking, s.pending = "", False, None
+                    say(s, "Stop.")
+                    self.assertFalse(on, "said again right away it ends the helpers as well")
+                    self.assertIn("may still be working", " ".join(s.told))
+            with self.subTest(way=way, name="nothing in front"):
+                s, on = self.beside()
+                say(s, "Stop.")
+                self.assertFalse(on)
+                self.assertIn("may still be working", " ".join(s.told))
+            with self.subTest(way=way, name="everything"):
+                s, on = self.beside("scroll down the page")
+                say(s, "Stop everything.")
+                self.assertFalse(on)
+                self.assertIn("may still be working", " ".join(s.told))
+            with self.subTest(way=way, name="a new job in between"):
+                s, on = self.beside("scroll down the page")
+                say(s, "Stop.")
+                s.active, s.terppilot.halted = "open the shop", False
+                say(s, "Stop.")
+                self.assertTrue(s.terppilot.halted)
+                self.assertEqual(on, {"mate", "agents"})
+            with self.subTest(way=way, name="a teammate at his mouse"):
+                s, on = self.beside("scroll down the page")
+                s.terppilot.beside = {"mate"}
+                say(s, "Stop.")
+                self.assertEqual(on, {"agents"})
+
     def test_plain_stop_retires_wait_not_remote_turn(self):
         s = session()
         remote = dict(running=True, listening=True)

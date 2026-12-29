@@ -2001,9 +2001,12 @@ def chief():
     a.close()
     def lets_go(a, h):
         hours(a, h)
-        h.approve = lambda what, item="": "does not go out" in a.serve(dict(do="agent", act="drop"))        # "stop", and a yes behind it
+        def approve(what, item=""):
+            h.said = "stop waiting for my agents"
+            return "does not go out" in a.serve(dict(do="agent", act="drop"))        # he lets go of it, and a yes comes behind
+        h.approve = approve
     a, h, app, asked = late("tell Claude the tests passed", "Claude", "The tests passed", lets_go)
-    assert not app.sent and not a.kept
+    assert not app.sent and not a.kept, (app.sent, a.kept, h.asked, h.spoken)
     a.close()
     a, h, apps = desk()
     for title, app, place in (("Claude Code pricing", "claude", "Claude Code pricing in Claude"), ("Claude", "claude", "Claude"), ("the billing one in Codex", "codex", "the billing one in Codex")):

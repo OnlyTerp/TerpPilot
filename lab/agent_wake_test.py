@@ -16,7 +16,7 @@ class Proof(Joined):
             self.w=s.wake=wake.Wake(s)
         self.w.use(True,'Hey Terp')
         self.w.sound.get_nowait()
-        self.w.judge=SimpleNamespace(address='hermes')
+        self.w.judge=SimpleNamespace(address='hermes',alone=False,again=False,lead=0.,request=lambda *a:'')
         self.enterContext(patch.object(wake.ears,'voices',return_value=None))
         self.enterContext(patch.object(wake.words,'extra',return_value=0))
         self.text='Hey Hermes, draft a test plan.'
@@ -57,6 +57,19 @@ class Proof(Joined):
     def test_handoff(self):
         self.begin();self.settle()
         self.assertEqual(self.sink,[('hermes','new','draft a test plan.')],str((self.dispatched,self.h.pushed)))
+    def test_breath_after_name(self):
+        self.text='Hey Hermes.'
+        self.begin();self.frames(wake.DONE+10)
+        self.assertEqual(self.w.mode,'said')                    # still his turn: only the name so far
+        self.assertFalse(self.handlers)
+        self.text='Hey Hermes. Draft a test plan.'
+        self.frames(13,True);self.settle()
+        self.assertEqual([(x[0],x[2].lower()) for x in self.sink],[('hermes','draft a test plan.')])
+    def test_name_lost_when_read(self):
+        self.text='Hey homies, draft a test plan.'
+        self.w.judge.request=lambda *a:'Hey Hermes, draft a test plan.'
+        self.begin();self.settle()
+        self.assertEqual(self.sink,[('hermes','new','draft a test plan.')])
     def test_monitor_retry(self):
         self.s.speakers=SimpleNamespace(failed="unavailable")
         self.w.look()
@@ -181,10 +194,14 @@ class Proof(Joined):
         self.queued=lambda:self.w.use(False,'Hey Terp')
         self.begin();self.settle()
         self.assertFalse(self.sink)
+    def asks(self):
+        """Never sent on a guess, and never dropped without a word."""
+        self.assertFalse(self.sink)
+        self.assertIn('What should Hermes do?',str(self.h.pushed))
     def test_changed_address(self):
         self.text='Hey OMP, check the build.'
-        self.begin();self.settle()
-        self.assertFalse(self.handlers)
+        self.begin();self.frames(80);self.settle()
+        self.asks()
     def test_hangup(self):
         self.begin();self.settle(self.w.hang_up)
         self.assertFalse(self.sink)
@@ -238,8 +255,8 @@ class Proof(Joined):
         self.assertFalse(self.sink)
     def test_no_destination(self):
         self.text='review the tests'
-        self.begin();self.settle()
-        self.assertFalse(self.handlers)
+        self.begin();self.frames(80);self.settle()
+        self.asks()
     def test_omp(self):
         self.text='Hey OMP, check the build'
         self.w.judge.address='omp'
