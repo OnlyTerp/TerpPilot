@@ -301,9 +301,25 @@ RECEIPTS = {
 }
 
 
+def status_boxes(press, window):
+    """What a program writes into a status box of its own is a value and no label. Only a box that is there once, was not filled in for this press, and says something else by now."""
+    def boxes(rows):
+        out = {}
+        for i, row in rows.items():
+            if row['role'] == 'Edit' and row.get('label') and not row.get('is_password'):
+                key = row['label']
+                out[key] = None if key in out else (i, str(row.get('value') or ''))
+        return {k: v for k, v in out.items() if v}
+    before = boxes(press.rows)
+    return {proof.flat(text): ' '.join(text.split()) for name, (_, text) in boxes(window.rows).items()
+            if text and name in before and before[name][0] not in press.filled and proof.flat(before[name][1]) != proof.flat(text)}
+
+
 def confirms(kind, press, window):
     """Match a new, affirmative receipt to the data at the time of this press."""
     new = press.new(window)
+    if kind == 'press' and not hasattr(window, 'tap'):
+        new = {**status_boxes(press, window), **new}
     if not new or any(proof.bad(raw) or proof.UNSENT.fullmatch(raw) or proof.BUSY.fullmatch(raw)
                       or proof.WAITS.search(raw) for k, raw in new.items() if k not in press.typed):
         return False

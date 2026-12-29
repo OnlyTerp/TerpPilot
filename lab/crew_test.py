@@ -598,6 +598,23 @@ class Flow(unittest.TestCase):
         press('press', 'done', ['Entry recorded', '10:03 ciao'])
         press('press', 'unproven', ['Entry recorded', '10:03 other'])
 
+    def test_a_status_box_of_the_program_itself_is_read_too(self):
+        """Vault Desk writes "Entry recorded" as the value of a box, and the line in its list says which."""
+        def press(status, said, line, before='Ready', twin=False):
+            rows = {8: dict(role='Button', label='Submit'), 9: dict(role='Edit', label='Note', value=''),
+                    12: dict(role='Edit', label='Status', value=before), **({13: dict(role='Edit', label='Status', value='')} if twin else {})}
+            w = Box(at=dict(window_id=1), title='Vault Desk', rows=rows, text='', labels=[])
+            p = crew.proof.Press(dict(do='click', id=8), 'Submit', w, [dict(do='set', id=9, value='key 7029 handed to pavel')])
+            w.rows = {8: dict(role='ListItem', label=line), 9: rows[8], 10: rows[9], 13: dict(rows[12], value=said), **({14: rows[13]} if twin else {})}
+            a = dict(kind='press', acknowledged=True, status='unproven')
+            crew.receipt(Box(receipt=(a, p, None), core=Box(pressed=p)), w)
+            self.assertEqual(a['status'], status, (said, line, before))
+        press('done', 'Entry recorded', '09:03  key 7029 handed to pavel')
+        press('unproven', 'Entry recorded', '09:03  key 1111 handed to dario')
+        press('unproven', 'Entry recorded', '09:03  key 7029 handed to pavel', before='Entry recorded')
+        press('unproven', 'Entry recorded', '09:03  key 7029 handed to pavel', twin=True)
+        press('unproven', 'Rejected: use a real mouse click in front', '09:02  Keys returned')
+
     def test_acknowledged_send_without_copy_is_not_done_or_safe_to_replay(self):
         with Practice(2, 'normal', 0).use() as p:
             part = p.plan.parts[0]
