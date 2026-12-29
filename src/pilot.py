@@ -1859,6 +1859,7 @@ class TerpPilot:
         self.order = ""                     # of these, what counts as an order now, see words.order
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
+        self.naming_as = None               # the folder window, and the real name that a file is given there
         self.named = None                   # the folder window where a file just got another name, and after how many steps
         self.ledger = ledger.Ledger(self)   # how far a long job got, see ledger.py
         self.saw = None, {}                 # the controls by the numbers the brain knows them by: which window, and role and name of each
@@ -2163,6 +2164,16 @@ class TerpPilot:
             return f"Press {keys}" + (f': {whole(" > ".join(means))}' if means else "")
         return None
 
+    def real_names(self, window):
+        """For File Explorer with the endings hidden: what the files are really called, and what came of a new name. The list showed "notes" for notes.txt, and it was renamed again and again."""
+        import carry                            # it needs page, which needs this
+        at = window.at["window_id"]
+        if native.kind(at) != "CabinetWClass" or not (names := carry.real_names(at, {r.get("label") for r in window.rows.values() if r["role"] in ("ListItem", "DataItem")})):
+            return ""
+        now = self.naming_as[1] if self.naming_as and self.naming_as[0] == at and self.naming_as[1] in names and not carry.renaming(at) else ""
+        return (f"\nWindows hides the endings of files here. Their real names: {json.dumps(names[:60], ensure_ascii=False)}" + (f" and {len(names) - 60} more" if len(names) > 60 else "")
+                + (f"\nThe file is now called {json.dumps(now, ensure_ascii=False)}. Its ending is hidden, so the renaming is done." if now else ""))
+
     def new_name(self, step, window_id):
         """A step in File Explorer while a file gets another name. The box for that closes by itself when anything takes the keyboard, and the name counts then. The enter that comes a moment later had
         no box any more: it was held as a message to be sent, with a question that nobody expected, and on the file itself it would open it. So the window is looked at instead."""
@@ -2175,7 +2186,16 @@ class TerpPilot:
             return step
         self.named = window_id, len(self.steps) + 1
         name = step[k].whole(self.check) if isinstance(step.get(k), Flow) else step.get(k)
-        return dict(step, **{k: carry.new_name(window_id, name, step["do"] == "set")}) if isinstance(name, str) else step
+        if not isinstance(name, str):
+            return step
+        text, hidden = carry.new_name(window_id, name, step["do"] == "set")
+        if hidden and text == naming[0]:        # it was asked for again and again, because the list never shows the ending
+            self.told.append(f"This file is called {json.dumps(text + hidden, ensure_ascii=False)} already. Windows hides the ending {hidden} here, so the list shows {json.dumps(text, ensure_ascii=False)}. There is nothing left to rename")
+            return dict(do="look")
+        self.naming_as = window_id, text + hidden
+        if text != name:
+            self.told.append(f"Windows hides the ending {hidden} here. So the file will be called {json.dumps(text + hidden, ensure_ascii=False)}, and the list will show {json.dumps(text, ensure_ascii=False)}" if hidden else f"The ending stood in the box already, so only {json.dumps(text, ensure_ascii=False)} was typed")
+        return dict(step, **{k: text})
 
     def renames(self, old, new, window):
         """Enter in the box where File Explorer takes a new name. That sends nothing, and it can be undone. Asked is only when the file becomes one that runs, or when the name was read somewhere and he did not say it."""
@@ -4553,6 +4573,8 @@ class TerpPilot:
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
             view += knobs.named(w, goal) + lies(w, view) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
+                view += self.real_names(w)
             pages.add(w, view)
             self.draft_news(w)
             return view

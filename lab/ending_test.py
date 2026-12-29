@@ -44,7 +44,7 @@ def folder(name, typed, whole, hidden):
             if name.endswith(".txt") and (e.CurrentName == stem) == bool(hidden): return f"Windows shows {e.CurrentName}", 0
             e.GetCurrentPattern(10010).QueryInterface(U.IUIAutomationSelectionItemPattern).Select(); e.SetFocus(); time.sleep(.3); press(0x71)
             if not system.until(lambda: carry.renaming(top), 5, .1): return "no box for the name", 0
-            began = time.perf_counter(); text = carry.new_name(top, typed, whole) if hasattr(carry, "new_name") else typed; took = time.perf_counter() - began
+            began = time.perf_counter(); text = carry.new_name(top, typed, whole)[0] if hasattr(carry, "new_name") else typed; took = time.perf_counter() - began
             native.u.SendMessageW(focus(top), 0xC if whole else 0xC2, 0 if whole else 1, c.c_wchar_p(text)); time.sleep(.2); press(0x0D); time.sleep(.8)
             return " ".join(x.name for x in Path(d).iterdir()), took
         finally:
