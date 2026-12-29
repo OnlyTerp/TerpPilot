@@ -14,6 +14,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- "Don't save it!" while it works no longer brings up "Stop it?" and ends the whole job. From that moment nothing is saved, and it goes on with the rest. The same goes for "don't send it" and "don't delete that", also in German, Spanish, French, Italian and Portuguese. If it was done already, it says so, and offers to take it back where it can. "Now save it" allows it again. Try this while it works: "Don't save it!"
 - Some models, such as DeepSeek when it thinks first, sent their steps in a form that TerpPilot did not read, and the job ended with "gave no answer". Try this with such a model: "Find the price of the lamp and put it into my list."
 - After a job over several windows, a small or quick model now gets the list of what was really done before it may say that it is finished. So it no longer counts a draft that it never wrote. Large models are no longer asked to compare first, and finish sooner.
 - A new name for a file or a folder in File Explorer is no longer asked about as if it were sent to somebody. It still asks when the file would become a program, or when the new name was read somewhere and you did not say it. Try this with a file selected: "Rename this to Summer plan."

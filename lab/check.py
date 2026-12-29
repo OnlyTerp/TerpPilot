@@ -101,6 +101,7 @@ TESTS.append("stopping_test.py")
 TESTS.append("hold_test.py"); STRICT.add("hold")
 TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
 TESTS.append("doubt_test.py"); STRICT.add("doubt")
+TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["doubt_corpus"] = "one-shot post-freeze qualification: --output must name a new receipt directory"
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
