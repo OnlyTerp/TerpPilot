@@ -343,7 +343,7 @@ class Direct(unittest.TestCase):
             self.assertEqual(self.say("Hey T3 Code, add project folder " + folder)["status"], "ask")
         self.assertEqual(created, [])
         self.assertEqual(self.say("Hey T3 Code, add project folder T colon backslash Work backslash Beacon")["status"], "answer")
-        self.assertEqual(created, [Path(r"T:\Work\Beacon")])
+        self.assertEqual(created, [Path("T:/") / "Work" / "Beacon"])
         self.assertFalse(self.sink or self.h.asked)
 
     def test_voice_project(self):

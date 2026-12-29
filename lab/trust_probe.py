@@ -1,7 +1,7 @@
 """Who else can reach the approval-free route? Real Session/Wake/Speakers/Agents code, recording transports, no audio or desktop.
 Each test asserts the SAFE result, so a failure is a repro."""
 import threading, time, unittest, sys
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 from types import SimpleNamespace
 from addressed_test import Joined, Complete, app
 from agent_wake_test import Proof

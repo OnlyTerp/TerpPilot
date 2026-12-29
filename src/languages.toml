@@ -5167,6 +5167,13 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Handed off" = "Encargado"
+"Sent" = "Enviado"
+"Checking" = "Comprobando"
+"Could not verify" = "No se pudo verificar"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "No pude verificar el resultado"
 "Switch it on there, then press Talk" = "Actívalo allí y pulsa Hablar"
 "That did not start. Try once more" = "No ha arrancado. Prueba otra vez"
 "Your plan's voice is used up. Choose another one" = "La voz de tu plan está agotada. Elige otra"
@@ -5299,6 +5306,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Handed off" = "Übergeben"
+"Sent" = "Gesendet"
+"Checking" = "Wird geprüft"
+"Could not verify" = "Nicht verifizierbar"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Ich konnte das Ergebnis nicht überprüfen"
 "Switch it on there, then press Talk" = "Schalte es dort ein und drück dann Sprechen"
 "That did not start. Try once more" = "Das ist nicht gestartet. Versuch es noch einmal"
 "Your plan's voice is used up. Choose another one" = "Die Stimme deines Plans ist aufgebraucht. Wähl eine andere"
@@ -5423,6 +5437,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Handed off" = "Confié"
+"Sent" = "Envoyé"
+"Checking" = "Vérification"
+"Could not verify" = "Vérification impossible"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Je n’ai pas pu vérifier le résultat"
 "Switch it on there, then press Talk" = "Active-le là-bas, puis clique sur Parler"
 "That did not start. Try once more" = "Ça n'a pas démarré. Réessaie"
 "Your plan's voice is used up. Choose another one" = "La voix de ton forfait est épuisée. Choisis-en une autre"
@@ -5547,6 +5568,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Handed off" = "Encaminhado"
+"Sent" = "Enviado"
+"Checking" = "Verificando"
+"Could not verify" = "Não foi possível verificar"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Não consegui verificar o resultado"
 "Switch it on there, then press Talk" = "Ative ali e clique em Falar"
 "That did not start. Try once more" = "Isso não iniciou. Tente de novo"
 "Your plan's voice is used up. Choose another one" = "A voz do seu plano acabou. Escolha outra"
@@ -5671,6 +5699,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Handed off" = "Affidato"
+"Sent" = "Inviato"
+"Checking" = "Verifica in corso"
+"Could not verify" = "Impossibile verificare"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Non ho potuto verificare il risultato"
 "Switch it on there, then press Talk" = "Attivalo lì, poi premi Parla"
 "That did not start. Try once more" = "Non è partito. Riprova"
 "Your plan's voice is used up. Choose another one" = "La voce del tuo piano è esaurita. Scegline un'altra"

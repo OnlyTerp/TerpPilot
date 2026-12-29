@@ -5105,7 +5105,7 @@ class Session:
                     if text and (not r.get("addressed") or (
                             epoch == self.epoch and speech == self.speech_cut and not self.terppilot.gone()
                             and not self.from_phone() and native.locked() is False)):
-                        line = gaming.brief(self, text) if r["status"] in ("done", "answer") else text
+                        spoken = gaming.brief(self, text) if r["status"] in ("done", "answer") else text
                         valid = getattr(errand, "wake_valid", None) if r.get("addressed") else None
                         # Only the command that woke this call may cross its connection boundary.
                         # A normal typed request must not play on the next call.
@@ -5114,9 +5114,9 @@ class Session:
                             with self.showing:
                                 if self.state != "live" and valid() and not silent.on and epoch == self.epoch and speech == self.speech_cut:
                                     visible = getattr(errand, "still_visible", None)
-                                    self.wake_result = (line, valid, self.soon, epoch, speech, visible, names)
-                                    line = ""
-                        if line and (not valid or valid() and epoch == self.epoch and speech == self.speech_cut):
+                                    self.wake_result = (spoken, valid, self.soon, epoch, speech, visible, names)
+                                    spoken = ""
+                        if spoken and (not valid or valid() and epoch == self.epoch and speech == self.speech_cut):
                             if r.get("addressed") or scope is not None:
                                 # The speech queue and retry can outlive this iteration.
                                 def current(epoch=epoch, speech=speech, valid=valid, visible=status_visible, scoped=scope is not None):
@@ -5125,9 +5125,9 @@ class Session:
                                                  and not getattr(self.terppilot, "guest", None)
                                                  and not silent.on and native.locked() is False)
                                             and (not valid or valid()) and visible())
-                                self.tell(line, current=current)
+                                self.tell(spoken, current=current)
                             else:
-                                self.tell(line)
+                                self.tell(spoken)
                 if (r["status"] == "done" or getattr(getattr(self.terppilot, "kept", None), "state", "no") != "no") and not errand and getattr(self.terppilot, "pressed", None):
                     threading.Thread(target=self.look_on, args=(epoch,), daemon=True).start()
             if self.goals >= FRESH or self.goals >= 0 and full(self.terppilot):

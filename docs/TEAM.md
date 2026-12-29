@@ -96,7 +96,7 @@ Use [Hermes with ACP](https://hermesagent.com/docs/user-guide/features/acp) and 
 - **“Start a new Hermes chat to compare the two options.”** keeps a separate conversation. Hermes has its own tools, account and billing. TerpPilot declines requests from Hermes to grant extra ACP permissions.
 - **“Stop Hermes.”** asks to interrupt a running standalone turn. If TerpPilot lists several, say which one. You can also use **Stop** beside the chat in **Agents**. Earlier work can remain.
 - **“Start a T3 Code thread with Hermes in the Lamp Shop project to check README.md.”** starts a thread after showing the project, folder and message. Name the exact project or leave it out if only one project fits.
-- **“Ask Hermes in T3 Code to review the tests.”** addresses a thread running Hermes there. Check the provider shown beside the thread. A title can mention Hermes even when Codex is doing the work.
+- To message a Hermes thread inside T3 Code, use its exact thread title. A direct request naming both Hermes and T3 Code currently asks you to restate one destination; it does not guess between them. Check the provider shown beside the thread. A title can mention Hermes even when Codex is doing the work.
 
 The **Agents** list shows standalone Hermes chats started through TerpPilot. If there are none, an explicit status question can report when a request or reply last appeared in a visible local terminal session for the active profile. That time alone cannot tell you whether Hermes is still working or let TerpPilot write to that session.
 

@@ -2,7 +2,7 @@
 import threading, time, unittest, sys
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
-from addressed_test import Joined, Complete, app
+from addressed_test import Complete, app
 from origin_test import Origin, Ordinary
 from trust_probe import Trust, RAW
 import host as host_module

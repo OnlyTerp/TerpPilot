@@ -13,6 +13,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Direct agent replies are read back only for the current request. Stop, locking Windows or turning listening off cancels pending voice work. Work an agent already accepted may continue. Try this: "Hey OMP, what's your status?"
 - More ordinary multi-part requests stay together, and more requests meant for another recipient ask for clarification. You can name the agent again when answering a destination question. Try this: "Hey Hermes, run the tests and tell me what failed."
 - When an agent answers two pending questions together, overlapping reply checks no longer read the same answer twice. Try this: "Ask Codex whether the tests pass."
+- A temporary model connection failure while managing sessions no longer interrupts recovery with an unrelated error.
+- The hands-free delivery labels now follow the Spanish, German, French, Portuguese and Italian interface language.
 
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.

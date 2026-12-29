@@ -2736,6 +2736,7 @@ def project_reply(answer, *, changed=False):
     sent, booked, outcome = [], [], []
     a = agents.Agents.__new__(agents.Agents)
     a.host, a.off, a.turn = s.host, threading.Event(), 0
+    a.lock, a._direct_choice, a._direct_generation = threading.RLock(), None, 0
     s.host.addons["agents"] = a
     a.private, a.session_rules = lambda *args: False, lambda: (1, 1)
     a.hub = agents.Hub.__new__(agents.Hub)
