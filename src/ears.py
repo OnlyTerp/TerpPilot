@@ -450,6 +450,7 @@ class Ears:
         missing = ""                            # what is wrong with ElevenLabs, as he was told
         lately, loud, quiet, began, text = collections.deque(maxlen=110), 0, 0, 0.0, ""     # how loud the last 3.5 s were
         talks, top, levels, closer, first, burst, near_at, behind = voices(), 0.0, [], 0, 0, 0, -99, 0
+        took = saved = 0.0                      # seconds: how long the last reading took, and how far ahead it is because some were left out
 
         def tell(who, *what):
             if came <= self.hung_up or self.sound is not sound:   # he hung up or changed ears while the model was still reading
@@ -465,7 +466,9 @@ class Ears:
             else:
                 self.far.begin(phrase, self.names.hints if self.names else lambda: ())
         while model:
+            start = time.perf_counter()
             got = sound.get()
+            saved = max(0.0, saved - (time.perf_counter() - start))
             if got is None or got[1] is None:
                 self.talking = False
                 nearby.shut(model)
@@ -503,7 +506,7 @@ class Ears:
                         self.talking, self.since = True, time.perf_counter()
                         self.peak = near
                         phrase, quiet, text, began, top, self.level, levels, closer = list(before), 0, "", at - 2 * FRAME / RATE, held, 1.0, [], 0
-                        burst, near_at, over = 0, -99, OVER
+                        burst, near_at, over, cut = 0, -99, OVER, 0
                         if self.names:
                             self.names.far = bool(self.far) or isinstance(model, nearby.Hears) and model.names
                             self.names.look()
@@ -536,10 +539,21 @@ class Ears:
                     self.level = usual(levels)
                 if talking and loud == SURE:
                     tell(self.begins)
-                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False) and time.perf_counter() - at < .4:      # on a slow PC the last look took longer than he needed to go on talking: another would only make the whole sentence later
+                if talking and loud in SO_FAR and self.watch() and not getattr(model, "slow", False) and time.perf_counter() + saved - at < .4:      # on a slow PC the last look took longer than he needed to go on talking: another would only make the whole sentence later. Time that was saved does not go into more looks either
+                    asked = time.perf_counter()
                     tell(self.partly, words_in(np.concatenate(phrase)))
+                    took = time.perf_counter() - asked
                 full = self.whole and len(phrase) * FRAME > self.longest        # he talks and talks: what there is goes on its way, and the rest follows
-                if full or quiet == READ:       # too long for a short command: nothing, and not just its first half
+                if full or not quiet:
+                    saved += took if cut else 0
+                    cut, till = len(phrase) if full else 0, at
+                elif quiet == READ:
+                    cut, till = len(phrase), at
+                # On a slow PC more sound came in during the last reading. It comes first: if he went on, this reading would be thrown away. What is read stays the same.
+                # Not with "any" language: there each reading may change the language of the next. Nor with ElevenLabs, which reads along by itself
+                if cut and (full or quiet == OVER or len(rest) + len(new) * sound.qsize() < FRAME or self.far or tongue.pick == "any"):       # too long for a short command: nothing, and not just its first half
+                    phrase, more, cut, asked = phrase[:cut], phrase[cut:], 0, time.perf_counter()
+                    calm = quiet - len(more)
                     self.sure = None
                     if self.ending and not full:
                         tell(lambda: setattr(self, "sure", float(self.ending(np.concatenate(phrase)))))
@@ -562,10 +576,10 @@ class Ears:
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
                     if text and self.when and (POINTS.search(text) or tongue.has("points", text)):
                         length = len(phrase) * FRAME / RATE
-                        start = at - length
+                        start = till - length
                         by_it = not self.best and text == mine or not self.best and mine is None              # the model on this PC wrote this down itself, so it knows when each word was said
-                        tell(self.when, self.timed(model, text, start, length, quiet * FRAME / RATE) if by_it else spread(text, start + min(.2, length / 4), start + length - quiet * FRAME / RATE))
-                    if text and burst and quiet == READ and len(phrase) - burst < 48:     # a short "stop" right on top of its own voice: read by itself as well
+                        tell(self.when, self.timed(model, text, start, length, calm * FRAME / RATE) if by_it else spread(text, start + min(.2, length / 4), start + length - calm * FRAME / RATE))
+                    if text and burst and calm == READ and len(phrase) - burst < 48:     # a short "stop" right on top of its own voice: read by itself as well
                         last = words_in(np.concatenate(phrase[max(0, burst - 5):]))
                         if words.quiets(last):
                             text += " " + last
@@ -574,6 +588,7 @@ class Ears:
                     # A first read of "Yes, cancel that" can be just "Yes".
                     # Keep the phrase for another read if speech resumes.
                     over = CONFIRM if text and self.approving() and words.verdict(text) is True else OVER
+                    phrase, took = phrase + more, time.perf_counter() - asked
                 if full or quiet >= over:
                     before.clear()
                     before.extend(phrase[-(OVER - READ):] if quiet >= OVER else ())     # not in what was read: if he goes on softly, his next word began here
