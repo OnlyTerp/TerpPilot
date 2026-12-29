@@ -336,7 +336,7 @@ def mind(role, m, ask):
         return
     made = []
     try:
-        lines = "\n".join(f"Row {i}: nothing to see here, this only fills the space that a real request takes." for i in range(700 if m["use"] == "local" else 5))
+        lines = "\n".join(f"Row {i}: nothing to see here, this only fills the space that a real request takes." for i in range(700 if m["use"] == "local" and not os.environ.get("TERPPILOT_BRIEF") else 5))          # renew.py sets that
 
         def talk():
             for last in False, True:

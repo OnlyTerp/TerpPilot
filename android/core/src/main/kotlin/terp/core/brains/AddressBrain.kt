@@ -37,13 +37,40 @@ class AddressBrain(
                 if (response?.containsKey("error") == true) throw problem(0, text, models = true)
                 val data = response?.get("data") as? JsonArray
                     ?: throw Down(Line(Line.Key.BRAIN_CHECK_MODEL_ADDRESS))
-                val names = data.mapNotNull { item ->
-                    val id = (item as? JsonObject)?.get("id") as? JsonPrimitive
-                    id?.content?.takeIf { id.isString && it.isNotBlank() }
-                }
+                val names = data.mapNotNull { (it as? JsonObject)?.let(::chatId) }
                 if (names.isEmpty()) throw Down(Line(Line.Key.BRAIN_LOAD_MODEL))
                 names.distinct()
             }
+
+        // Most compatible servers publish only an id. Keep unfamiliar models available.
+        private val nonChat = setOf("embed", "embedding", "embeddings", "rerank", "reranker",
+            "image", "image-generation", "image-generations", "video", "audio", "speech",
+            "tts", "text-to-speech", "transcription", "speech-to-text", "moderation")
+        private val serviceId = Regex("""(?:text-embedding-.+|nomic-embed-text|bge-m3|all-minilm|bge-reranker-.+|whisper-1|tts-1(?:-hd)?|dall-e-[23]|gpt-image-1|gpt-4o(?:-mini)?-(?:transcribe|tts)|omni-moderation-latest)""")
+
+        private val hidden = Regex("""[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]""")
+        private fun label(text: String) = text.trim().lowercase().replace('_', '-')
+
+        private fun chatId(item: JsonObject): String? {
+            val raw = (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+            val id = raw.trim()
+            if (id.isEmpty() || hidden.containsMatchIn(raw) || id.equals("koboldcpp/inactive", true)) return null
+            val type = (item["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.substringAfterLast('/')
+            if (!type.isNullOrBlank() && label(type) in nonChat) return null
+
+            // A service can produce text without supporting chat. Otherwise prefer declared outputs to a name guess.
+            val architecture = item["architecture"] as? JsonObject
+            val outputs = architecture?.get("output_modalities") as? JsonArray ?: item["output_modalities"] as? JsonArray
+            if (!outputs.isNullOrEmpty()) {
+                return if (outputs.all { it is JsonPrimitive && label(it.content) in nonChat }) null else id
+            }
+            val modality = (architecture?.get("modality") as? JsonPrimitive)?.content?.substringAfter("->", "")
+            if (!modality.isNullOrBlank()) {
+                return if (modality.splitToSequence('+').all { label(it) in nonChat }) null else id
+            }
+            if (type.isNullOrBlank() && serviceId.matches(id.substringAfterLast('/').substringBefore(':').lowercase())) return null
+            return id
+        }
 
         /** Why this address cannot be used, as a translatable [Line], or nothing. Does not look up names. */
         fun wrongLine(address: String): Line? = try {

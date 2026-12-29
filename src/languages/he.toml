@@ -7,6 +7,10 @@
 # speaks to the user in the plural, so nobody is a he or a she.
 
 [he]
+windows_all = ["כל החלונות הפתוחים"]
+windows_except = ["חוץ מ", "למעט", "מלבד", "בלי", "דלג על"]
+windows_not = ["לא", "אל", "ולא", "ואל", "אף פעם"]
+windows_but = ["אבל", "אך"]
 local_sources = ["במייל שלי", "בהערות שלי", "בדואר שלי", "בפתקים שלי"]
 before = ["קודם", "לפני כן"]
 name = "עברית"
@@ -497,6 +501,8 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "Stopped before I changed anything." = "עצרתי לפני ששיניתי משהו."
 "Stopped in the middle of a step, so part of it may be there." = "עצרתי באמצע צעד, אז ייתכן שחלק ממנו כבר בוצע."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "עצרתי באמצע צעד, אז ייתכן שחלק ממנו כבר בוצע. אמרו \"בטל את הפעולה\" ואחזיר את המצב לקדמותו."
+"That came too late, it is already done." = "זה הגיע מאוחר מדי, זה כבר בוצע."
+"That came too late, it is already done. Say undo that and I take it back." = "זה הגיע מאוחר מדי, זה כבר בוצע. אמרו \"בטל את הפעולה\" ואחזיר את המצב לקדמותו."
 "I did not do it: {}. Nothing was sent or changed." = "לא עשיתי את זה: {}. שום דבר לא נשלח ולא השתנה."
 "Okay, I left that page alone." = "בסדר, לא נגעתי בדף הזה."
 "I did not do it: {}. What I had done before that stays." = "לא עשיתי את זה: {}. מה שעשיתי לפני כן נשאר."
@@ -1181,6 +1187,32 @@ over = ["(סיים|תסיים) את המבחן", "אין יותר שאלות", "
 
 # what the bar says in the first minutes
 [he.bar]
+"Searching {}" = "מחפש {}"
+"Reading {} of {}" = "קורא {} מתוך {}"
+"Writing" = "כותב"
+"Writing the table" = "ממלא את הטבלה"
+"Saving" = "שומר"
+"Reading" = "קורא"
+"Clicking" = "לוחץ"
+"{} at work" = "{} בעבודה"
+"asks you" = "שואל אותך"
+"waits" = "ממתין"
+"checks" = "בודק"
+"done" = "מוכן"
+"did not work" = "לא הצליח"
+"stopped" = "נעצר"
+"{} of {} done" = "{} מתוך {} מוכנים"
+"Not done: {}" = "לא הצליחו: {}"
+"Your mouse was yours" = "העכבר נשאר שלך"
+"1 more question waits" = "עוד שאלה 1 ממתינה"
+"{} more questions wait" = "עוד {} שאלות ממתינות"
+"The others go on" = "האחרים ממשיכים"
+"Show me" = "הראה לי"
+"Show each one" = "הצג כל אחד"
+"Show the table" = "הצג את הטבלה"
+"Nobody is at work" = "אף אחד לא עובד עכשיו"
+"{} at once: {}." = "{} בבת אחת: {}."
+"step {} of {}" = "שלב {} מתוך {}"
 "Handed off" = "נמסר"
 "Sent" = "נשלח"
 "Checking" = "בודק"
@@ -1360,3 +1392,20 @@ easy = "משהו קל להתחלה: “{}”."
 "which of these is best?" = "מה מהם הכי טוב?"
 "explain the formula in this cell" = "תסביר את הנוסחה בתא הזה"
 "write hi, but don't send it" = "תכתוב היי, אבל אל תשלח"
+
+[he.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["כחול", "הכחול"]
+coral = ["אלמוג", "האלמוג"]
+green = ["ירוק", "הירוק"]
+violet = ["סגול", "הסגול"]
+amber = ["ענבר", "הענבר"]
+teal = ["טורקיז", "הטורקיז"]
+one = ["את", "זה של", "של", "עם", "הסמן", "זה"]
+use = ["(תפעיל|הפעל|קח) {n} [ביחד|בבת אחת|סמנים]"]
+alone = ["(תעשה|עשה) [את זה ]לבד", "בלי עזרה"]
+who = ["מי עובד [עכשיו]", "מה כולם עושים"]
+what = ["מה {x} עושה", "מה עושה {x}", "איפה {x} עומד"]
+stop = ["(תעצור|עצור|בטל) [את ]{x}"]
+show = ["(תראה|הראה) [לי ][את ]{x}", "איפה {x}"]
+pause = ["(תשהה את כולם|כולם בהפסקה|הפסקה לכולם)"]
+go = ["(כולם להמשיך|תמשיכו כולם)"]

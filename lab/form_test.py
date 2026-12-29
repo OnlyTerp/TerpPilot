@@ -114,7 +114,7 @@ class Brain:
 
 def closing(goal, gone, home, *answers, label="OK"):
     """The planner in window 2, which belongs to home. The first press closes the windows in gone."""
-    up, clicks = {1, 2}, []; native.u = Fake(IsWindow=lambda h: h in up, IsWindowVisible=lambda h: h in up, IsWindowEnabled=lambda h: True)
+    up, clicks = {1, 2}, []; native.u = Fake(IsWindow=lambda h: h in up, IsWindowVisible=lambda h: h in up, IsWindowEnabled=lambda h: True, EnumWindows=lambda *a: 1)
     def window(n):
         w = Fake(at=dict(window_id=n, pid=1), rows={0: dict(role="Button", label="OK")}, text="OK", title=f"w{n}", app="x", options={}, blind=False, old=False, snapshot=1, describe=lambda: f"Window {n}", holds=lambda c: False, home=home if n == 2 else None)
         def read():

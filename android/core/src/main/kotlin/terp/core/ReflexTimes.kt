@@ -137,7 +137,16 @@ internal object ReflexTimes {
     private val mixedQuarter = Regex("""(.+) and ((?:a |one[- ])quarter|three[- ]quarters?)""")
     private val join = Regex("^,? (?:and )?")
 
-    /** Each unit can occur once, largest first. Nothing may follow the last unit. */
+    // “One minute thirty” and “1h05” omit the final, smaller unit.
+    private fun trailingAmount(text: String): Int? {
+        val digits = text.removePrefix("oh ")
+        if (digits.firstOrNull()?.isDigit() == true && digits.length > 2) return null
+        val n = spokenInt(digits) ?: return null
+        if (digits != text) return n.takeIf { it in 1..9 && digits.all(Char::isLetter) }
+        return n.takeIf { it in 1..59 }
+    }
+
+    /** Each unit can occur once, largest first. */
     private fun seconds(duration: String): Int? {
         var rest = compact.replace(duration) {
             val word = when (it.value.first()) {
@@ -187,6 +196,13 @@ internal object ReflexTimes {
             total += (count + (extra?.toBigDecimal() ?: BigDecimal.ZERO)) * scale.toBigDecimal()
             rest = rest.drop(m.range.last + 1)
             if (rest.isEmpty()) break
+            if (rest.startsWith(' ') && scale >= 60 && extra == null && count.signum() > 0 && count.scale() == 0) {
+                val tail = trailingAmount(rest.drop(1))
+                if (tail != null) {
+                    total += (tail * (scale / 60)).toBigDecimal()
+                    break
+                }
+            }
             rest = rest.replaceFirst(join, "")
             if (rest.isEmpty()) return null
         }

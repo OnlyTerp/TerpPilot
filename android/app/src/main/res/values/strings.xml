@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">TerpPilot Preview</string>
+    <string name="preview">This build only shows this screen. It cannot listen, read other apps or connect to the internet.</string>
+</resources>

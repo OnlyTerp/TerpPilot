@@ -49,6 +49,10 @@ never = ["no", "(mai|ni|sense|cap)", "com (puc|es|em|ho|bloquejo|surto|podria)",
 spares = ["llista de la compra", "historial de compra", "instal·lacions", "instal·lació", "instal·lat", "instal·lada", "instal·lats", "instal·lades", "elimina el filtre", "elimina els filtres", "eliminar filtres", "eliminar els filtres", "suprimeix el filtre", "suprimeix els filtres", "esborra el filtre", "esborra els filtres", "esborrar filtres", "esborrar els filtres", "esborra la cerca", "esborrar la cerca", "com enviar", "com pagar", "com comprar", "com eliminar", "com esborrar", "com suprimir", "com desinstal·lar", "com cancel·lar", "pendent d'enviar", "pendents d'enviar", "pendent de pagar", "pendents de pagar", "apaga el micròfon", "apaga la càmera", "desactiva el so", "desactivar el so", "desactiva el micròfon", "desactivar el micròfon", "desactiva la càmera", "desactivar la càmera", "desactiva els subtítols", "bloqueja els anuncis", "bloqueja anuncis", "bloquejar anuncis", "bloquejar els anuncis"]
 
 [ca]
+windows_all = ["totes les finestres obertes"]
+windows_except = ["excepte", "menys", "tret de", "sense", "omet"]
+windows_not = ["no", "mai", "ni"]
+windows_but = ["però"]
 local_sources = ["al meu correu", "a les meves notes", "a la meva safata d'entrada", "als meus correus"]
 here = ["aquí", "en aquest", "en aquesta", "dins d'aquest", "dins d'aquesta"]
 before = ["abans", "primer", "prèviament"]
@@ -345,6 +349,8 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "Stopped before I changed anything." = "Ho he aturat abans de canviar res."
 "Stopped in the middle of a step, so part of it may be there." = "Ho he aturat a mig pas, i pot ser que n'hagi quedat una part."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Ho he aturat a mig pas, i pot ser que n'hagi quedat una part. Digues desfés-ho i ho trec."
+"That came too late, it is already done." = "Ha arribat massa tard, ja està fet."
+"That came too late, it is already done. Say undo that and I take it back." = "Ha arribat massa tard, ja està fet. Digues desfés-ho i ho trec."
 "I did not do it: {}. Nothing was sent or changed." = "No ho he fet: {}. No s'ha enviat ni canviat res."
 "Okay, I left that page alone." = "D'acord, no he obert aquesta pàgina."
 "I did not do it: {}. What I had done before that stays." = "No ho he fet: {}. El que havia fet abans es queda."
@@ -1026,6 +1032,32 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Searching {}" = "Cercant {}"
+"Reading {} of {}" = "Llegint {} de {}"
+"Writing" = "Escrivint"
+"Writing the table" = "Escrivint la taula"
+"Saving" = "Desant"
+"Reading" = "Llegint"
+"Clicking" = "Prement"
+"{} at work" = "{} treballant"
+"asks you" = "et pregunta"
+"waits" = "espera"
+"checks" = "comprova"
+"done" = "fet"
+"did not work" = "no ha sortit"
+"stopped" = "aturat"
+"{} of {} done" = "{} de {} fets"
+"Not done: {}" = "Sense fer: {}"
+"Your mouse was yours" = "El ratolí ha estat només teu"
+"1 more question waits" = "Espera 1 pregunta més"
+"{} more questions wait" = "Esperen {} preguntes més"
+"The others go on" = "Els altres continuen"
+"Show me" = "Mostra'm"
+"Show each one" = "Mostra cadascun"
+"Show the table" = "Mostra la taula"
+"Nobody is at work" = "Ningú no treballa ara"
+"{} at once: {}." = "{} alhora: {}."
+"step {} of {}" = "pas {} de {}"
 "Handed off" = "Lliurat"
 "Sent" = "Enviat"
 "Checking" = "Comprovant"
@@ -1205,3 +1237,20 @@ easy = "Una cosa fàcil per començar: «{}»."
 "which of these is best?" = "quin d'aquests és el millor?"
 "explain the formula in this cell" = "explica la fórmula d'aquesta cel·la"
 "write hi, but don't send it" = "escriu hola, però no ho enviïs"
+
+[ca.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blau", "El blau"]
+coral = ["Corall"]
+green = ["Verd"]
+violet = ["Violeta"]
+amber = ["Ambre"]
+teal = ["Turquesa"]
+one = ["el", "la", "els", "les", "el de", "la de", "el del", "que fa", "punter", "amb", "per"]
+use = ["(fes servir|usa|utilitza) {n} [alhora|a la vegada|mans|punters]"]
+alone = ["fes-ho (sol|sola|tu sol)", "sense ajuda"]
+who = ["qui (treballa|està treballant|fa què)", "què fan [tots]"]
+what = ["què (fa|està fent) {x}", "com va {x}"]
+stop = ["(atura|cancel·la|acaba) {x}"]
+show = ["(mostra'm|ensenya'm|mostra) {x}", "on és {x}"]
+pause = ["(pausa per a tothom|tothom en pausa|posa'ls tots en pausa)"]
+go = ["(continueu tots|tothom endavant|que continuïn tots)"]

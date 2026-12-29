@@ -2,6 +2,10 @@
 # From four letters on tongue.py sees no difference. Shorter words ("să", "și", "în") stand here in both ways, and [ro.presses] has every way to write a word.
 
 [ro]
+windows_all = ["toate ferestrele deschise"]
+windows_except = ["cu excepția", "în afară de", "fără", "exceptând", "ignoră"]
+windows_not = ["nu", "nici", "niciodată"]
+windows_but = ["dar"]
 ordinary = ["alt", "pară"]
 before = ["mai întâi", "întâi", "înainte", "în prealabil"]
 name = "Română"
@@ -362,6 +366,8 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "Stopped before I changed anything." = "M-am oprit înainte să schimb ceva."
 "Stopped in the middle of a step, so part of it may be there." = "M-am oprit în mijlocul unui pas, așa că o parte din el s-ar putea să fie deja făcută."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "M-am oprit în mijlocul unui pas, așa că o parte din el s-ar putea să fie deja făcută. Spune „anulează ce ai făcut” și dau înapoi."
+"That came too late, it is already done." = "A venit prea târziu, este deja făcut."
+"That came too late, it is already done. Say undo that and I take it back." = "A venit prea târziu, este deja făcut. Spune „anulează ce ai făcut” și dau înapoi."
 "I did not do it: {}. Nothing was sent or changed." = "Nu am făcut asta: {}. Nu s-a trimis și nu s-a schimbat nimic."
 "Okay, I left that page alone." = "Bine, nu am deschis pagina aceea."
 "I did not do it: {}. What I had done before that stays." = "Nu am făcut asta: {}. Ce făcusem înainte rămâne."
@@ -1149,6 +1155,32 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Searching {}" = "Caut {}"
+"Reading {} of {}" = "Citesc {} din {}"
+"Writing" = "Scriu"
+"Writing the table" = "Completez tabelul"
+"Saving" = "Salvez"
+"Reading" = "Citesc"
+"Clicking" = "Apăs"
+"{} at work" = "{} la lucru"
+"asks you" = "te întreabă"
+"waits" = "așteaptă"
+"checks" = "verifică"
+"done" = "gata"
+"did not work" = "nu a reușit"
+"stopped" = "oprit"
+"{} of {} done" = "{} din {} gata"
+"Not done: {}" = "Nereușite: {}"
+"Your mouse was yours" = "Mouse-ul a fost doar al tău"
+"1 more question waits" = "Mai așteaptă 1 întrebare"
+"{} more questions wait" = "Mai așteaptă întrebări: {}"
+"The others go on" = "Ceilalți continuă"
+"Show me" = "Arată-mi"
+"Show each one" = "Arată fiecare"
+"Show the table" = "Arată tabelul"
+"Nobody is at work" = "Nimeni nu lucrează acum"
+"{} at once: {}." = "{} deodată: {}."
+"step {} of {}" = "pasul {} din {}"
 "Handed off" = "Predat"
 "Sent" = "Trimis"
 "Checking" = "Se verifică"
@@ -1328,3 +1360,20 @@ easy = "Ceva ușor pentru început: „{}”."
 "which of these is best?" = "care dintre ele e cel mai bun?"
 "explain the formula in this cell" = "explică formula din celula asta"
 "write hi, but don't send it" = "scrie salut, dar nu trimite"
+
+[ro.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Albastru", "Albastrul"]
+coral = ["Coral", "Coralul"]
+green = ["Verde", "Verdele"]
+violet = ["Violet", "Violetul"]
+amber = ["Chihlimbar", "Chihlimbarul"]
+teal = ["Turcoaz", "Turcoazul"]
+one = ["cel", "cea", "pe", "cel cu", "cea cu", "cu", "pentru", "cursorul"]
+use = ["(folosește|ia) {n} [deodată|simultan|mâini|cursoare]"]
+alone = ["fă-o (singur|singură)", "fă asta singur", "fără ajutor"]
+who = ["cine (lucrează|ce face) [acum]", "ce fac toți"]
+what = ["ce face {x}", "cum merge {x}", "unde a ajuns {x}"]
+stop = ["(oprește|anulează|termină) [pe ]{x}"]
+show = ["(arată-mi|arată) {x}", "unde este {x}"]
+pause = ["(pune pe toți pe pauză|toată lumea pauză|pauză pentru toți)"]
+go = ["(continuați toți|toată lumea continuă|toți mai departe)"]

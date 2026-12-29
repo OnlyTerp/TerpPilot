@@ -63,6 +63,8 @@
 #             told: what is in the list "watch" and can also be a plain question, "tell me the time". Without one of the words in "event", or another one of "watch", he is asked first
 #             yes_send, yes_delete: a yes that says to what, "schick es ab", is none to a question about the opposite. A file of its own needs only what effects.py does not know from buttons and drop does not have
 #             keep: he wants something remembered, "merk dir". lesson: he shows how something is done, "schau mir zu". drop: a note is to go, "lösch die Notiz". Without them only the English words count
+#   crew      several at work at once. blue ... teal: how each is called in this language, every form, and the first is the name that stands on its pointer. one: small words around a name, "the one with the hotel".
+#             use, alone, who, what, stop, show, pause, go: whole sentences, {n} is how many and {x} which of them. These only count while several are at work, or beside a request
 #   wrong     may be left out. What a page says when a press or a form did not work. A list that is being worked through counts that one as not done.
 #             These hold whatever language is chosen. Whole phrases where a word alone can stand in any text
 
@@ -494,6 +496,10 @@ wait = ["(aspetta|aspetti) [un attimo|un momento|un secondo|un po']", "(fammi|la
 over = ["(termina|terminare|ferma|fermare|finisci|finire) (il test|il quiz)", "basta [domande|per oggi|così]", "niente più domande"]
 
 [es]
+windows_all = ["todas las ventanas abiertas"]
+windows_except = ["excepto", "salvo", "menos", "excluye", "sin", "omite"]
+windows_not = ["no", "nunca", "ni", "tampoco"]
+windows_but = ["pero"]
 name = "Español"
 english = "Spanish"
 windows = 0x0A
@@ -930,6 +936,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Stopped before I changed anything." = "Parado antes de cambiar nada."
 "Stopped in the middle of a step, so part of it may be there." = "Parado a mitad de un paso, así que puede haber quedado una parte."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Parado a mitad de un paso, así que puede haber quedado una parte. Di deshazlo y lo quito."
+"That came too late, it is already done." = "Ha llegado tarde, ya está hecho."
+"That came too late, it is already done. Say undo that and I take it back." = "Ha llegado tarde, ya está hecho. Di deshazlo y lo quito."
 "I did not do it: {}. Nothing was sent or changed." = "No lo he hecho: {}. No se ha enviado ni cambiado nada."
 "Okay, I left that page alone." = "Vale, no he abierto esa página."
 "I did not do it: {}. What I had done before that stays." = "No lo he hecho: {}. Lo que hice antes se queda."
@@ -1473,6 +1481,10 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "the agent" = "el agente"
 
 [de]
+windows_all = ["alle offenen fenster", "alle geöffneten fenster"]
+windows_except = ["außer", "bis auf", "ohne", "ausgenommen", "überspringe"]
+windows_not = ["nicht", "nie", "kein", "keine", "keinen", "keines", "weder", "noch"]
+windows_but = ["aber", "sondern"]
 name = "Deutsch"
 english = "German"
 windows = 0x07
@@ -1908,6 +1920,8 @@ every = ["jeden {d}", "{d}s"]
 "Stopped before I changed anything." = "Gestoppt, bevor sich etwas geändert hat."
 "Stopped in the middle of a step, so part of it may be there." = "Mitten in einem Schritt gestoppt, ein Teil davon kann also schon da sein."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Mitten in einem Schritt gestoppt, ein Teil davon kann also schon da sein. Sag mach das rückgängig, dann nehme ich es zurück."
+"That came too late, it is already done." = "Das kam zu spät, es ist schon passiert."
+"That came too late, it is already done. Say undo that and I take it back." = "Das kam zu spät, es ist schon passiert. Sag mach das rückgängig, dann nehme ich es zurück."
 "I did not do it: {}. Nothing was sent or changed." = "Ich habe es nicht getan: {}. Nichts wurde gesendet oder geändert."
 "Okay, I left that page alone." = "Okay, ich habe die Seite nicht geöffnet."
 "I did not do it: {}. What I had done before that stays." = "Ich habe es nicht getan: {}. Was ich davor gemacht habe, bleibt."
@@ -2450,6 +2464,10 @@ every = ["jeden {d}", "{d}s"]
 "the agent" = "dem Agenten"
 
 [fr]
+windows_all = ["toutes les fenêtres ouvertes"]
+windows_except = ["sauf", "excepté", "sans", "à part", "ignore", "exclure"]
+windows_not = ["pas", "ne", "non", "jamais", "ni", "aucune", "plus"]
+windows_but = ["mais"]
 name = "Français"
 english = "French"
 windows = 0x0C
@@ -2886,6 +2904,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Stopped before I changed anything." = "Arrêté avant de changer quoi que ce soit."
 "Stopped in the middle of a step, so part of it may be there." = "Arrêté au milieu d'une étape, il peut donc en rester une partie."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Arrêté au milieu d'une étape, il peut donc en rester une partie. Dis annule ça et je l'enlève."
+"That came too late, it is already done." = "C'est arrivé trop tard, c'est déjà fait."
+"That came too late, it is already done. Say undo that and I take it back." = "C'est arrivé trop tard, c'est déjà fait. Dis annule ça et je l'enlève."
 "I did not do it: {}. Nothing was sent or changed." = "Je ne l'ai pas fait : {}. Rien n'a été envoyé ni changé."
 "Okay, I left that page alone." = "D'accord, je n'ai pas ouvert cette page."
 "I did not do it: {}. What I had done before that stays." = "Je ne l'ai pas fait : {}. Ce que j'ai fait avant reste."
@@ -3428,6 +3448,10 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "the agent" = "l'agent"
 
 [pt]
+windows_all = ["todas as janelas abertas"]
+windows_except = ["exceto", "menos", "salvo", "sem", "ignore"]
+windows_not = ["não", "nunca", "nem"]
+windows_but = ["mas"]
 name = "Português"
 english = "Portuguese"
 windows = 0x16
@@ -3866,6 +3890,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Stopped before I changed anything." = "Parei antes de mudar qualquer coisa."
 "Stopped in the middle of a step, so part of it may be there." = "Parei no meio de um passo, então pode ter ficado uma parte."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Parei no meio de um passo, então pode ter ficado uma parte. Diga desfaz isso e eu tiro."
+"That came too late, it is already done." = "Chegou tarde demais, já está feito."
+"That came too late, it is already done. Say undo that and I take it back." = "Chegou tarde demais, já está feito. Diga desfaz isso e eu tiro."
 "I did not do it: {}. Nothing was sent or changed." = "Não fiz: {}. Nada foi enviado nem mudado."
 "Okay, I left that page alone." = "Certo, não abri essa página."
 "I did not do it: {}. What I had done before that stays." = "Não fiz: {}. O que fiz antes fica."
@@ -4408,6 +4434,10 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "the agent" = "o agente"
 
 [it]
+windows_all = ["tutte le finestre aperte"]
+windows_except = ["tranne", "eccetto", "escluso", "senza", "ignora"]
+windows_not = ["non", "mai", "né", "nessuna"]
+windows_but = ["ma"]
 name = "Italiano"
 english = "Italian"
 windows = 0x10
@@ -4843,6 +4873,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Stopped before I changed anything." = "Fermato prima di cambiare qualcosa."
 "Stopped in the middle of a step, so part of it may be there." = "Fermato a metà di un passo, quindi può esserne rimasta una parte."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Fermato a metà di un passo, quindi può esserne rimasta una parte. Di' annulla e la tolgo."
+"That came too late, it is already done." = "È arrivato troppo tardi, è già fatto."
+"That came too late, it is already done. Say undo that and I take it back." = "È arrivato troppo tardi, è già fatto. Di' annulla e la tolgo."
 "I did not do it: {}. Nothing was sent or changed." = "Non l'ho fatto: {}. Niente è stato inviato o cambiato."
 "Okay, I left that page alone." = "Va bene, non ho aperto quella pagina."
 "I did not do it: {}. What I had done before that stays." = "Non l'ho fatto: {}. Quello che ho fatto prima resta."
@@ -5389,6 +5421,32 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Searching {}" = "Buscando {}"
+"Reading {} of {}" = "Leyendo {} de {}"
+"Writing" = "Escribiendo"
+"Writing the table" = "Escribiendo tabla"
+"Saving" = "Guardando"
+"Reading" = "Leyendo"
+"Clicking" = "Pulsando"
+"{} at work" = "{} trabajando"
+"asks you" = "te pregunta"
+"waits" = "espera"
+"checks" = "comprueba"
+"done" = "listo"
+"did not work" = "no salió"
+"stopped" = "parado"
+"{} of {} done" = "{} de {} listos"
+"Not done: {}" = "Sin hacer: {}"
+"Your mouse was yours" = "Tu ratón fue solo tuyo"
+"1 more question waits" = "1 pregunta más espera"
+"{} more questions wait" = "{} preguntas más esperan"
+"The others go on" = "Los demás siguen"
+"Show me" = "Muéstrame"
+"Show each one" = "Mostrar cada uno"
+"Show the table" = "Ver la tabla"
+"Nobody is at work" = "Nadie está trabajando"
+"{} at once: {}." = "{} a la vez: {}."
+"step {} of {}" = "paso {} de {}"
 "Handed off" = "Encargado"
 "Sent" = "Enviado"
 "Checking" = "Comprobando"
@@ -5529,6 +5587,32 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Searching {}" = "Suche {}"
+"Reading {} of {}" = "Lese {} von {}"
+"Writing" = "Schreibe"
+"Writing the table" = "Schreibe Tabelle"
+"Saving" = "Speichere"
+"Reading" = "Lese"
+"Clicking" = "Klicke"
+"{} at work" = "{} bei der Arbeit"
+"asks you" = "fragt dich"
+"waits" = "wartet"
+"checks" = "prüft"
+"done" = "fertig"
+"did not work" = "hat nicht geklappt"
+"stopped" = "gestoppt"
+"{} of {} done" = "{} von {} fertig"
+"Not done: {}" = "Nicht geschafft: {}"
+"Your mouse was yours" = "Deine Maus gehörte dir"
+"1 more question waits" = "1 weitere Frage wartet"
+"{} more questions wait" = "{} weitere Fragen warten"
+"The others go on" = "Die anderen machen weiter"
+"Show me" = "Zeig es mir"
+"Show each one" = "Alle einzeln zeigen"
+"Show the table" = "Tabelle zeigen"
+"Nobody is at work" = "Niemand arbeitet gerade"
+"{} at once: {}." = "{} auf einmal: {}."
+"step {} of {}" = "Schritt {} von {}"
 "Handed off" = "Übergeben"
 "Sent" = "Gesendet"
 "Checking" = "Wird geprüft"
@@ -5661,6 +5745,32 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Searching {}" = "Recherche {}"
+"Reading {} of {}" = "Lecture {} sur {}"
+"Writing" = "Écriture"
+"Writing the table" = "Écriture du tableau"
+"Saving" = "Enregistrement"
+"Reading" = "Lecture"
+"Clicking" = "Clic"
+"{} at work" = "{} au travail"
+"asks you" = "te demande"
+"waits" = "attend"
+"checks" = "vérifie"
+"done" = "terminé"
+"did not work" = "n'a pas marché"
+"stopped" = "arrêté"
+"{} of {} done" = "{} sur {} terminés"
+"Not done: {}" = "Pas fait : {}"
+"Your mouse was yours" = "Ta souris est restée à toi"
+"1 more question waits" = "1 autre question attend"
+"{} more questions wait" = "{} autres questions attendent"
+"The others go on" = "Les autres continuent"
+"Show me" = "Montre-moi"
+"Show each one" = "Montrer chacun"
+"Show the table" = "Voir le tableau"
+"Nobody is at work" = "Personne ne travaille"
+"{} at once: {}." = "{} à la fois : {}."
+"step {} of {}" = "étape {} sur {}"
 "Handed off" = "Confié"
 "Sent" = "Envoyé"
 "Checking" = "Vérification"
@@ -5793,6 +5903,32 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Searching {}" = "Procurando {}"
+"Reading {} of {}" = "Lendo {} de {}"
+"Writing" = "Escrevendo"
+"Writing the table" = "Escrevendo a tabela"
+"Saving" = "Salvando"
+"Reading" = "Lendo"
+"Clicking" = "Clicando"
+"{} at work" = "{} a trabalhar"
+"asks you" = "pergunta-te"
+"waits" = "espera"
+"checks" = "verifica"
+"done" = "pronto"
+"did not work" = "não deu certo"
+"stopped" = "parado"
+"{} of {} done" = "{} de {} prontos"
+"Not done: {}" = "Por fazer: {}"
+"Your mouse was yours" = "O teu rato foi só teu"
+"1 more question waits" = "Mais 1 pergunta espera"
+"{} more questions wait" = "Mais {} perguntas esperam"
+"The others go on" = "Os outros continuam"
+"Show me" = "Mostra-me"
+"Show each one" = "Mostrar cada um"
+"Show the table" = "Ver a tabela"
+"Nobody is at work" = "Ninguém está a trabalhar"
+"{} at once: {}." = "{} ao mesmo tempo: {}."
+"step {} of {}" = "passo {} de {}"
 "Handed off" = "Encaminhado"
 "Sent" = "Enviado"
 "Checking" = "Verificando"
@@ -5925,6 +6061,32 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Searching {}" = "Cerco {}"
+"Reading {} of {}" = "Leggo {} di {}"
+"Writing" = "Scrivo"
+"Writing the table" = "Scrivo la tabella"
+"Saving" = "Salvo"
+"Reading" = "Leggo"
+"Clicking" = "Premo"
+"{} at work" = "{} al lavoro"
+"asks you" = "ti chiede"
+"waits" = "aspetta"
+"checks" = "controlla"
+"done" = "fatto"
+"did not work" = "non è riuscito"
+"stopped" = "fermato"
+"{} of {} done" = "{} di {} fatti"
+"Not done: {}" = "Non fatti: {}"
+"Your mouse was yours" = "Il mouse è rimasto tuo"
+"1 more question waits" = "1 altra domanda aspetta"
+"{} more questions wait" = "Altre {} domande aspettano"
+"The others go on" = "Gli altri continuano"
+"Show me" = "Mostrami"
+"Show each one" = "Mostra uno per uno"
+"Show the table" = "Mostra la tabella"
+"Nobody is at work" = "Nessuno sta lavorando"
+"{} at once: {}." = "{} insieme: {}."
+"step {} of {}" = "passo {} di {}"
 "Handed off" = "Affidato"
 "Sent" = "Inviato"
 "Checking" = "Verifica in corso"
@@ -6055,3 +6217,88 @@ every = ["ogni {d}", "tutti i {d}"]
 "Downloading {}. English until then." = "Scarico {}. Fino ad allora, in inglese."
 "That did not work. Check the internet connection." = "Non ha funzionato. Controlla la connessione a internet."
 "Try again" = "Riprova"
+
+[es.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Azul"]
+coral = ["Coral"]
+green = ["Verde"]
+violet = ["Violeta"]
+amber = ["Ámbar"]
+teal = ["Turquesa"]
+one = ["el", "la", "los", "las", "el de", "la de", "el del", "los de", "uno", "una", "que hace", "puntero", "con", "para"]
+use = ["(usa|utiliza|usad) {n} [a la vez|manos|punteros]"]
+alone = ["hazlo [tú ](solo|sola)", "(hazlo|que lo haga) uno solo", "hazlo sin ayuda"]
+who = ["quién (está|están) (trabajando|haciendo qué)", "quién trabaja", "(qué|quiénes) están haciendo [todos]"]
+what = ["qué (hace|está haciendo) {x}", "(cómo|por dónde) va {x}"]
+stop = ["(para|detén|parad|cancela|termina) [a ]{x}"]
+show = ["(muéstrame|enséñame|muestra) [a ]{x}", "dónde está {x}"]
+pause = ["(pausa|pausad|para un momento) a todos", "pausa para todos", "todos en pausa"]
+go = ["(seguid|sigan|continuad|continúen) todos", "que sigan todos", "todos adelante"]
+
+[de.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blau", "Blaue", "Blauen", "Blauer"]
+coral = ["Koralle"]
+green = ["Grün", "Grüne", "Grünen", "Grüner"]
+violet = ["Violett", "Violette", "Violetten", "Lila"]
+amber = ["Bernstein"]
+teal = ["Türkis", "Türkise", "Türkisen"]
+one = ["der", "die", "das", "den", "dem", "mit", "für", "vom", "von", "zeiger", "bei"]
+use = ["(nimm|benutz|benutze|verwende) {n} [auf einmal|gleichzeitig|zeiger|hände]", "mach es mit {n}", "zu {n}"]
+alone = ["mach (es|das) (allein|alleine|selbst)", "allein", "ohne helfer"]
+who = ["wer (arbeitet|ist gerade dran|macht was) [gerade|alles]", "was machen (alle|sie) [gerade]"]
+what = ["was macht {x} [gerade]", "wie weit ist {x}"]
+stop = ["(stopp|stoppe|halt|halte|beende) {x} [an]", "{x} (stoppen|anhalten|beenden)"]
+show = ["(zeig|zeige) [mir ]{x}", "wo ist {x}"]
+pause = ["(alle|alles) [kurz ](pause|anhalten|pausieren)", "pause für alle", "(halt|haltet) alle an"]
+go = ["(alle|alles) (weiter|weitermachen)", "macht alle weiter"]
+
+[fr.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Bleu", "Bleue"]
+coral = ["Corail"]
+green = ["Vert", "Verte"]
+violet = ["Violet", "Violette"]
+amber = ["Ambre"]
+teal = ["Turquoise"]
+one = ["le", "la", "les", "celui de", "celle de", "celui du", "celui de la", "celui qui fait", "pointeur", "avec", "pour"]
+use = ["(utilise|prends|mets) {n} [à la fois|en même temps|mains|pointeurs]", "mets-en {n}"]
+alone = ["fais-le (tout seul|toute seule|seul|seule)", "fais ça (tout seul|seul)", "sans aide"]
+who = ["qui (travaille|est au travail|fait quoi)", "(que|qu'est-ce que) (font-ils|vous faites) [tous]"]
+what = ["que fait {x}", "qu'est-ce que fait {x}", "où en est {x}"]
+stop = ["(arrête|stoppe|annule|termine) {x}"]
+show = ["(montre|montre-moi) {x}", "où est {x}"]
+pause = ["(mets|mettez) tout le monde en pause", "(tout le monde|tous) en pause", "pause pour tous"]
+go = ["(tout le monde|tous) (continue|continuent|reprend)", "continuez tous", "reprenez tous"]
+
+[pt.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Azul"]
+coral = ["Coral"]
+green = ["Verde"]
+violet = ["Violeta"]
+amber = ["Âmbar"]
+teal = ["Turquesa"]
+one = ["o", "a", "os", "as", "o do", "o da", "a do", "o de", "que faz", "ponteiro", "com", "para"]
+use = ["(usa|use|utiliza) {n} [ao mesmo tempo|mãos|ponteiros|de uma vez]"]
+alone = ["(faz|faça|faz isso|faça isso) (sozinho|sozinha)", "sem ajuda"]
+who = ["quem (está|estão) (trabalhando|a trabalhar)", "quem trabalha", "o que [é que ]todos estão (fazendo|a fazer)"]
+what = ["o que [é que ][o ]{x} está (fazendo|a fazer)", "o que está [o ]{x} a fazer", "o que faz [o ]{x}", "como vai [o ]{x}"]
+stop = ["(para|pare|cancela|cancele|termina) [com ]{x}"]
+show = ["(mostra|mostre|mostra-me|me mostra) {x}", "onde está {x}"]
+pause = ["(pausa|pause|pausem) (todos|toda a gente|todo mundo)", "todos em pausa"]
+go = ["(continuem|continua|seguem) todos", "todos continuam", "podem todos continuar"]
+
+[it.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blu"]
+coral = ["Corallo"]
+green = ["Verde"]
+violet = ["Viola"]
+amber = ["Ambra"]
+teal = ["Turchese"]
+one = ["il", "lo", "la", "i", "gli", "le", "quello di", "quello del", "quello dell'", "quella di", "quello con", "puntatore", "con", "per"]
+use = ["(usa|usane|usate) {n} [insieme|alla volta|mani|puntatori]"]
+alone = ["(fallo|fai) da (solo|sola)", "senza aiuto"]
+who = ["chi (lavora|sta lavorando|fa cosa)", "(che cosa|cosa) (fanno|stanno facendo) [tutti]"]
+what = ["(che cosa|cosa|che) (fa|sta facendo) {x}", "a che punto è {x}"]
+stop = ["(ferma|blocca|annulla|interrompi) {x}"]
+show = ["(mostrami|fammi vedere|mostra) {x}", "dov'è {x}"]
+pause = ["(metti|mettete) tutti in pausa", "tutti in pausa", "pausa per tutti"]
+go = ["(continuate|riprendete|proseguite) tutti", "tutti avanti"]

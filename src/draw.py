@@ -1567,7 +1567,7 @@ class Lesson:
                     break
                 time.sleep(.02)
                 continue
-            beat, said, begun, drawn = self.beats[k], None, time.perf_counter(), 0
+            beat, said, begun, drawn, busy = self.beats[k], None, time.perf_counter(), 0, 0.0
             if beat.get("opening") and not self.free and (beat.get("at") or beat["done"]) and self.easel.framed(self.head):
                 self.sketch([])                                 # the pitch or the board is there before the first piece on it
             while not self.over.is_set():
@@ -1583,6 +1583,9 @@ class Lesson:
                         self.host.say(beat["say"], exact=True)
                 count = len(self.narration) - base if said is not None else 0
                 heard = said is not None and self.voiced >= said
+                if heard:                                       # when he cut the voice off, the rest of this line is never said. The clock goes on once his question is over, and after two minutes whatever holds it up
+                    busy = now if self.host.engaged else busy
+                    heard = now - max(busy, self.voiced) < 3 and now - self.voiced < 120
                 at = 0 if said is None else (now - said - .35) * PACE
                 if heard:                                       # once speech is reported, a pause must pause the pen too
                     at = max(0, self.spot - base) + min(1, max(0, now - self.voiced) * PACE)
