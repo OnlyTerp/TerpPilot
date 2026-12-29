@@ -25,6 +25,7 @@ import unicodedata
 from urllib.parse import quote, unquote, urlencode, urljoin
 
 import fence
+import reach
 
 WAIT, REACH = 20, 5             # seconds for all of it, and for one address to answer at all
 MOST = 2_000_000                # bytes of an answer
@@ -243,17 +244,8 @@ def once(site, name, port, safe, own, path, how, body, more, end):
     clock.daemon = True
     clock.start()
     try:
-        for n, (family, kind, proto, _, at) in enumerate(found):
-            s = held[0] = socket.socket(family, kind, proto)
-            try:
-                s.settimeout(min(REACH, max(.01, end - time.monotonic())))       # Windows does not end a connect when somebody shuts the socket
-                s.connect(at)
-                still()
-                break
-            except OSError:
-                s.close()
-                if n == len(found) - 1 or over.is_set():
-                    raise
+        s = held[0] = reach.first(found, REACH, end)            # only those that ways() has looked at. It keeps the time by itself: Windows does not end a connect when somebody shuts the socket
+        still()
         s.settimeout(WAIT)
         if safe:
             s = held[0] = ssl.create_default_context().wrap_socket(s, server_hostname=name.strip("[]"), do_handshake_on_connect=False)

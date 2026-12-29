@@ -21,6 +21,7 @@ import ics
 import parts
 import pc
 import privacy
+import reach
 import reflex
 import tongue
 import words
@@ -328,7 +329,7 @@ class Feed:
             try:
                 ask = urllib.request.Request(self.secret, headers={"User-Agent": "TerpPilot", "Accept": "text/calendar, */*", **({"If-None-Match": self.tag} if self.tag and self.cal else {})})
                 way = [urllib.request.ProxyHandler({})] if parts.at_home(dict(address=self.secret)) else [parts.through()]
-                with urllib.request.build_opener(Straight, *way).open(ask, timeout=8) as r:
+                with urllib.request.build_opener(Straight, *way, *reach.BOTH).open(ask, timeout=8) as r:
                     raw = bytearray()
                     while more := r.read1(2 ** 16):          # what is there: read waits until it is full, and a server that drips would hold this for hours
                         raw += more

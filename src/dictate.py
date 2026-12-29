@@ -1776,6 +1776,7 @@ class Dictation:
         self.due = False                            # an order after a tap, that ends with his next long pause
         self.latest = None                          # what was read last, and what was heard in it
         self.checked = None                         # the look at a slow box after the end, see late()
+        self.owed, self.calm = 0, 0.0               # on a slow PC: so many of these pieces wait to be read together, see catch_up(); and no look before this moment, see heard()
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.speller, self.reading = spelling.Speller(self), ""       # "spell t e r p", and what the last reading made of all of it
         self.picked, self.amend = False, None                         # see retouch.py: he selected something by voice; the last change by voice, for "undo that"
@@ -1946,8 +1947,9 @@ class Dictation:
     def settle(self, line=""):
         """The last sentences stay as they are now."""
         if self.refused:
-            self.raw, self.cur, self.sofar = "", [], ""
+            self.raw, self.cur, self.sofar, self.owed = "", [], "", 0
             return
+        self.catch_up()
         listed, was = tongue.code == "en" and (self.dashed or bool(DASHED.search(self.old[-200:] + " " + self.raw))), self.all(self.raw)
         if line:
             was = was.rstrip(" ,") + line
@@ -1990,12 +1992,14 @@ class Dictation:
         elif self.speller.take(text):
             pass
         elif (num := figures.command(text)):
+            self.settle()                       # what he said before it stays
             self.raw = num
             self.settle()
             self.tell(num)
         elif tongue.code in ("es", "de", "fr", "pt", "it") and (line := tongue.breaks(text)) in ("\n", "\n\n"):
             # A short pause after "una" can split "una nueva línea de metro".
             # Once a break stands alone, don't let the next breath turn it back into prose.
+            self.catch_up()
             if self.raw and tongue.known(tongue.code).before_line.search(self.raw.rstrip()):
                 return False
             self.settle(line)
@@ -2060,6 +2064,9 @@ class Dictation:
 
     def show(self, text, whole=False, back=False):
         """Bring the box in step. Words that cannot go anywhere yet are kept until he has clicked into a box."""
+        if whole and self.owed and self.on:
+            self.catch_up()
+            text = self.text
         if not self.on or self.asked or self.looked and self.looked.is_alive() or self.private():
             return
         if self.key or (self.mark or self.picked) and not whole and not self.box:
@@ -2170,6 +2177,7 @@ class Dictation:
         self.speller.word()
         if self.waiting():                      # he ends it himself before the pause is over: an order all the same, and never words over what is marked
             self.asked = self.asked or self.text
+        self.refused or self.catch_up()
         raw = self.raw
         self.settle()
         if raw and (left := unfilled(self.text, raw)) != self.text:
@@ -2342,7 +2350,7 @@ class Dictation:
                     elif self.due and still > longer:
                         self.asked = self.text
                         self.finish()
-                    elif self.raw and not self.key and not self.due and still > (94 if self.box and self.box.reads else REST) + longer:
+                    elif (self.raw or self.owed) and not self.key and not self.due and still > (94 if self.box and self.box.reads else REST) + longer:
                         self.settle()                                   # a long rest: these sentences are finished
                         last = ""
                     elif still > IDLE and not self.key:                 # he forgot it: the microphone closes
@@ -2360,8 +2368,11 @@ class Dictation:
                         self.due = True
                     still, loud, last = 0, 0, self.raw
                     before.clear()
+            if self.owed and self.on and not self.now and self.sound.empty():
+                self.catch_up()                 # he is silent, and nothing waits any more
+                self.show(self.text, True)
             at = time.perf_counter()
-            if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8 and (not self.ending or sum(len(p[1]) for p in self.cur) + FRAME * len(self.now) > MOST):       # once he has let go only the end counts, and a look at the middle would hold it up
+            if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8 and (not self.ending and at > self.calm or sum(len(p[1]) for p in self.cur) + FRAME * len(self.now) > MOST):       # once he has let go only the end counts, and a look at the middle would hold it up
                 got = self.heard(np.concatenate([p[1] for p in self.cur] + self.now))
                 read_at, took, self.reading = time.perf_counter(), time.perf_counter() - at, got
                 sure, last = got if self.key else agreed(last, got), got
@@ -2387,8 +2398,19 @@ class Dictation:
         """What is said in it. The very same sound is not read twice in a row: the last look while he speaks is often all of it already. With "any" language each reading is also a vote on which one it is."""
         key = tongue.pick, tongue.code, len(sound)
         if tongue.pick == "any" or not self.latest or self.latest[0] != key or not np.array_equal(self.latest[1], sound):
+            at = time.perf_counter()
             self.latest = key, sound, hear(self.model, sound)
+            end = time.perf_counter()
+            if end - at > 1.5 and tongue.pick != "any":         # without a graphics card, in most languages. A look so soon again would hold up what he says next, and he would wait for it at the end
+                self.calm = end + 2 * (end - at)
         return self.latest[2]
+
+    def catch_up(self):
+        """Reads together what breath() put off. Always before somebody needs these words, and only in the thread that listens."""
+        if self.owed:
+            n, self.owed = self.owed, 0
+            self.raw = self.heard(np.concatenate([p[1] for p in self.cur[:n]]))
+            self.text, self.sofar = self.all(self.raw), ""
 
     def rested(self, frames):
         """A pause after a complete sentence in a native writing field."""
@@ -2399,6 +2421,7 @@ class Dictation:
         if (tongue.code != "en" or self.key or self.mark or self.picked or self.refused or
                 not box or box.page or not box.at_once or not box.reads or box.style != "plain"):
             return False
+        self.catch_up()
         line = self.text.rsplit("\n", 1)[-1]
         return (not self.dashed and self.literal_end < len(self.text) and not outline.ITEM.match(line)
                 and line.endswith((".", "?", "!")) and not line.endswith("..") and not TITLE.search(line)
@@ -2434,13 +2457,18 @@ class Dictation:
             self.cur = [[0, piece]]
         if len(self.cur) > 1 and sum(len(p[1]) for p in self.cur) > LONG:           # two halves are read, so nobody needs all of it in one
             cut = max(range(1, len(self.cur)), key=lambda k: self.cur[k][0])        # at the longest pause
-            left = self.cur[cut:]
+            left, self.owed = self.cur[cut:], 0
             self.raw = self.heard(np.concatenate([p[1] for p in self.cur[:cut]]))
             self.settle()
-            self.cur, self.raw = left, self.heard(np.concatenate([p[1] for p in left]))
+            self.cur, alone = left, None if tongue.pick == "any" else alone         # there it has a vote once more, see heard()
+        if len(self.cur) > 1 or alone is None:
+            self.owed = len(self.cur)
+            if self.sound.qsize() * FRAME > 3 * RATE and (self.key or self.box) and not self.wrong and tongue.pick != "any":
+                return                          # three seconds of sound wait already. Most often he has said more, and the next reading has this in it. Any sooner, and his words would come later into the box on a PC that nearly keeps up
+            self.catch_up()
         else:
-            self.raw = alone if len(self.cur) == 1 else self.heard(np.concatenate([p[1] for p in self.cur]))
-        self.text, self.sofar = self.all(self.raw), ""
+            self.raw = alone
+            self.text, self.sofar = self.all(self.raw), ""
         if not self.key and not self.box and self.order(self.text):         # after a tap nobody lets go, so the first breath ends the order
             if words.extra():
                 self.due = True
@@ -2453,7 +2481,7 @@ class Dictation:
         """He never takes a breath. Cut at the quietest moment, before it gets too long to read in one go."""
         a = len(self.now) // 2
         at = min(range(a, max(a + 1, len(self.now) - 8)), key=lambda i: float(np.mean(self.now[i] ** 2)))
-        first, self.now = self.now[:at], self.now[at:]
+        first, self.now, self.owed = self.now[:at], self.now[at:], 0
         self.raw = self.heard(np.concatenate([p[1] for p in self.cur] + first))
         self.settle()
 
