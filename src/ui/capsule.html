@@ -246,7 +246,7 @@ function sized(){const z=Math.max(1,Math.min((A.size||100)/100,(screen.availHeig
  const room=Math.min(screen.availHeight,innerHeight||9999)/z+'px';if(B.style.getPropertyValue('--room')!==room)B.style.setProperty('--room',room);const tight=z>1&&(screen.availHeight-16)/z<620;if(root.classList.contains('tight')!==tight)root.classList.toggle('tight',tight);
  if(z===zoom)return;zoom=z;B.style.setProperty('--zoom',z);if(rise)rise.cancel();rise=null;tall=0;host.grow(z);width=0;stir();paint()}
 function beside(m){const rests=m.shut!==A.shut,other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested();if(holding){if(A.answer!=='usual')manual=true;aim(keys)}}sized();if(rests)paint()}      // a dialog reads itself out only when the keyboard is in it
-function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
+function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(rough&&rough.s)rough.s.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* Something is wrong with the microphone. That stays until it is put right or he does something else, but not over a film. The button beside it opens the page of Windows where he can change it, and once Windows lets the bar hear, it says so by itself. */
 const BARRED='Windows blocked the microphone. Allow it in Settings, then try again.',AILS=[[/^Windows blocked the microphone/,'microphone'],[/^(Your microphone is silent|The microphone is gone)/,'sound'],[/^Another program holds the microphone/,'held']];
 const ails=t=>(AILS.find(x=>x[0].test(t))||[])[1]||'',ill=()=>busy||holding||kind==='you'?'':ails(text[0]),page=()=>{const p=ill();return !host.settings||p==='held'||own||yours||fix||cure||typing&&$('box').value.trim()?'':p};
@@ -449,7 +449,7 @@ function on(m){counted(m);
  case'hears':listens(m.text);break;
  case'line':lined(m.rows);break;
  case'replay':replay(m);break;
- case'speak':m.stop?hushed():m.go?goOn():aloud(m);break;
+ case'speak':m.stop?hushed():m.go?goOn():m.hold?hold(true):aloud(m);break;
  case'answer':if(m.of&&m.of!==dialed)break;if(pc&&!pc.here&&m.sdp==='local')stays();if(pc&&pc.here){tries=0;mood='listening';if(!catching)say('Listening','','quiet');send({t:'open'});listen();break}if(pc){const me=pc;me.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(e=>{if(me===pc)fail(e)})}break;
  case'failed':if(m.of&&m.of!==dialed)break;fix=quiet?'':m.fix||'';if(m.page)withAid(m.why,m.page);fail(m.why);if(!quiet)kind='it';paint();break;      // it: all of it, how to go on stands at its end
  case'signed in':fix='';say('Signed in to '+m.who,byHand()?'':'Click Talk and go on','it');break;
@@ -779,7 +779,7 @@ function take(on,m){
   if(!current()||mic){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
   mic=s;ear=meter(mic);near=tap(mic)}catch(e){failed(e,s);return}
   known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
-function shut(){if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null}
+function shut(){smoothly();if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null}
 function fail(why){if(quiet)return hang('',true);lost();why=typeof why==='string'?why:deafWhy(why);hang(afar&&why===afar?afar:cut(why,140),true);cue('fail')}
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
 function lost(back=false){send({t:'end',dropped:true,back})}
@@ -805,7 +805,7 @@ function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{
   s.getAudioTracks()[0].enabled=!muted&&!A.shut;
   // Keep the working input until its replacement can actually forward samples.
   next=tap(s);const level=waiting?null:meter(s),old=near;
-  mic=s;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();
+  smoothly();mic=s;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();
   voiced();known();if(waiting)return;if(live()||mood==='listening')listen();pass('Using the other microphone')}
  catch(e){if(s&&s!==mic){s.getTracks().forEach(t=>t.stop());if(next)next.close()}if(stale())return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
   if(over&&!waiting)pass(gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
@@ -820,14 +820,26 @@ function hang(why,kept){dialed++;opening=false;if(!kept){clearGlance();trail=bla
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function bytesOf(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<a.length;i++)a[i]=b.charCodeAt(i);return a}       // the plain way is the quick one, and he waits for it
-function aloud(m){if(quiet)return;const mine=round,on=()=>mine===round&&pc,ready=Promise.resolve().then(()=>ctx.decodeAudioData(bytesOf(m.wav).buffer));ready.catch(none);
+function aloud(m){if(quiet)return;roughly();const mine=round,on=()=>mine===round&&pc,ready=Promise.resolve().then(()=>ctx.decodeAudioData(bytesOf(m.wav).buffer));ready.catch(none);
  line=line.then(async()=>{const b=await ready;if(!on())return;play={b,n:m.n,from:0};if(m.gap)await wait(1000*m.gap);for(let k=0;(held||A.talks&&A.mode==='voice'&&k++<200)&&on();)await wait(20);if(!on())return;        // not into the screen reader's words, for four seconds at most
  await new Promise(r=>{play.done=r;sing();send({t:'spoke',n:m.n})});if(on()){play=null;send({t:'spoke',n:m.n,over:true})}}).catch(()=>{if(on()){play=null;send({t:'spoke',n:m.n,failed:true})}})}
 function sing(){const p=play,s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=p.b;s.connect(g);out&&g.connect(out);g.connect(ctx.destination);p.s=s;p.g=g;p.at=ctx.currentTime-p.from;s.onended=()=>p.s===s&&p.done();s.start(0,p.from)}
 function fade(){const p=play,t=ctx&&ctx.currentTime;if(!p||!p.s)return;const s=p.s;p.s=null;p.from=Math.max(0,t-p.at-.35);p.g.gain.setTargetAtTime(0,t,.005);s.stop(t+.05)}
-function hold(){if(held||!play)return;held=true;const p=play,at=p.s&&ctx.currentTime-p.at;fade();if(at)send({t:'paused',n:p.n,heard:Math.min(1,at/p.b.duration)})}
+function hold(heard){if(held||!play)return;held=true;if(heard)heldAt=now();const p=play,at=p.s&&ctx.currentTime-p.at;fade();if(at)send({t:'paused',n:p.n,heard:Math.min(1,at/p.b.duration)})}
 function goOn(){if(held){held=false;if(play&&play.done)sing()}}
 function hushed(){round++;line=Promise.resolve();fade();if(held)fooled=0;play=null;held=false}
+/* What he says while this voice talks goes with it when the browser takes it out of the microphone, until it is quiet. So for as long as it talks, and 2.5 s after, the program also gets the microphone
+   as it is, and beside it what is played here: beside.py finds him in that. The same microphone and no second question. It opens with the first words in a call and closes with the call, and between them nothing is sent. */
+let rough=null,heldAt=0,ratio=0;
+function smoothly(){const r=rough;rough=null;if(r&&r.s){r.s.getTracks().forEach(t=>t.stop());r.c.close().catch(none)}}
+function roughly(){if(rough||test&&!pretend.rough||!mic||!out||!pc||!pc.here)return;const mine=rough={},of=mic;
+ (test?pretend.rough():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})).then(s=>{if(rough!==mine||of!==mic||!out)return s.getTracks().forEach(t=>t.stop());
+  const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),m=c.createChannelMerger(2),n=c.createScriptProcessor(512,2,1),last=[];let till=0;mine.s=s;mine.c=c;hear();
+  c.createMediaStreamSource(s).connect(m,0,0);c.createMediaStreamSource(out.stream).connect(m,0,1);m.connect(n);n.connect(c.destination);
+  n.onaudioprocess=e=>{if(rough!==mine)return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
+   const x=e.inputBuffer.getChannelData(0),y=e.inputBuffer.getChannelData(1),b=new Int16Array(1024);let sum=0;for(let i=0;i<512;i++){sum+=x[i]*x[i];b[i]=Math.max(-1,Math.min(1,x[i]))*32767;b[i+512]=Math.max(-1,Math.min(1,y[i]))*32767}
+   const t=now(),v=ear?ear.level():0;if(play)till=t+2500;else if(t>till&&v>.05&&v<1&&sum>5e-5){const g=v/5/Math.sqrt(sum/512);ratio=ratio?ratio*.95+g*.05:g}        // how much louder the browser makes him
+   last.push(b.buffer);if(last.length>40)last.shift();if(t<till&&ws&&ws.readyState===1){if(last.length>1)send({t:'rough',ratio});last.splice(0).forEach(b=>ws.send(b))}}}).catch(()=>{if(rough===mine)mine.none=true})}       // without it everything is as it was
 /* What the PC played a moment ago, once more. The program made it slower already */
 let once=null;
 async function replay(m){if(once){const s=once.s;once=null;if(s){s.onended=null;s.stop()}}if(m.stop)return;const me=once={},back=(d,failed)=>send({t:'hears',n:m.n,do:d,failed});if(quiet){once=null;return back('over',true)}
@@ -838,7 +850,7 @@ async function replay(m){if(once){const s=once.s;once=null;if(s){s.onended=null;
    and after four times in a row only words count: some speakers are louder than whoever talks.
    Whether it was words, the ears say. Were they not even listening, it asks after a while */
 function cutIn(){let since=0,quiet=0,top=0;wake=.04;fooled=0;const me=pc,t=setInterval(()=>{if(!ear||me!==pc)return clearInterval(t);const l=muted||way==='hold'?0:ear.level(),n=now();
- if(held){top=Math.max(top,l);if(l>wake)quiet=n;if(n-quiet>1500){quiet+=300;send({t:'cough'})}}else{if(top&&play)wake=++fooled>3?1:Math.min(.2,Math.max(wake,1.3*top));top=0;since=l>wake?since||n:0;if(since&&n-since>=25&&play){since=0;quiet=n;top=l;hold()}}},5)}
+ if(held){quiet=Math.max(quiet,heldAt);top=Math.max(top,l);if(l>wake)quiet=n;if(n-quiet>1500){quiet+=300;send({t:'cough'})}}else{if(top&&play)wake=++fooled>3?1:Math.min(.2,Math.max(wake,1.3*top));top=0;since=l>wake?since||n:0;if(since&&n-since>=25&&play){since=0;quiet=n;top=l;hold()}}},5)}
 /* The headphones were pulled out, or another program took them for itself: the page's sound stops then, with whatever was being said, until it is told to go on. */
 setInterval(()=>{if(ctx&&(pc||own)&&ctx.state==='suspended')ctx.resume().catch(none)},1000);
 /* ---- sound --------------------------------------------------------------------------------------------------------- */

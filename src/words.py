@@ -545,6 +545,12 @@ def quiets(text):
     return bool(is_stop(text) or says_no(text) or mode(text) in ("hush", "hold") or HUSH.match(" ".join(clean(tongue.en(text)))))
 
 
+def within(heard, saying):
+    """Are these words, just so, a part of what the voice said?"""
+    few, own = clean(heard), clean(saying)
+    return bool(few) and any(own[i:i + len(few)] == few for i in range(len(own)))
+
+
 def sounds_own(few, own):
     """Can these few words be a wrong hearing of what the voice said at that place? "stop" of "the top"."""
     n = len(few)

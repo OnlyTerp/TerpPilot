@@ -1,0 +1,127 @@
+"""He talks while the program does (src/beside.py). All of the sound here is made up: hummed syllables as voices, and rooms from dying noise. No microphone, no model."""
+import importlib
+import queue
+import sys
+import types
+from pathlib import Path
+
+import numpy as np
+
+sys.path[:0] = [str(Path(__file__).resolve().parent / "elsewhere"), str(Path(__file__).resolve().parents[1] / "src")]
+import beside  # noqa: E402
+import words  # noqa: E402
+
+RATE, good, all_ = beside.RATE, 0, 0
+
+
+def check(what, ok, more=""):
+    global good, all_
+    good, all_ = good + bool(ok), all_ + 1
+    print("ok  " if ok else "BAD ", what, "" if ok else more)
+
+
+def voice(seconds, pitch, seed):
+    """Hummed syllables, each with its own pitch and colour."""
+    g, out = np.random.default_rng(seed), []
+    while sum(map(len, out)) < seconds * RATE:
+        n = int(g.uniform(.12, .3) * RATE)
+        t, f = np.arange(n) / RATE, pitch * g.uniform(.8, 1.3)
+        tops = g.uniform(300, 3000, 3)
+        s = sum(np.sin(2 * np.pi * f * k * t + g.uniform(0, 6)) * sum(np.exp(-((f * k - top) / 250) ** 2) for top in tops) for k in range(1, int(7000 / f)))
+        out += [(s + .15 * g.standard_normal(n)) * np.hanning(n), np.zeros(int(g.uniform(.02, .08) * RATE))]
+    x = np.concatenate(out)[:int(seconds * RATE)]
+    return (.08 * x / np.sqrt(np.mean(x ** 2))).astype(np.float32)
+
+
+def room(delay, seed):
+    """The way from the loudspeaker to the microphone: so many ms, and then it dies away."""
+    g, n = np.random.default_rng(seed), int(.2 * RATE)
+    h = g.standard_normal(n) * np.exp(-np.arange(n) / RATE * 30) * .1
+    h[0] = 1
+    return np.concatenate((np.zeros(int(delay * RATE / 1000)), h)).astype(np.float32)
+
+
+def played(ours, his=None, at=0.0, way=None, loud=1.0, seconds=5.0):
+    """Puts it through, block by block. Gives what it found, when, and what the ears got."""
+    n = int(seconds * RATE) // 512 * 512
+    o, mic = np.zeros(n, np.float32), .0003 * np.random.default_rng(1).standard_normal(n).astype(np.float32)
+    o[RATE // 2:][:len(ours)] = ours[:n - RATE // 2]
+    if way is not None:
+        mic += loud * np.convolve(o, way)[:n].astype(np.float32)
+    if his is not None:
+        a = RATE // 2 + int(at * RATE)
+        mic[a:a + len(his)] += his[:n - a]
+    found, got = [], []
+    b = beside.Beside(found.append, lambda sound, end, anew: got.append((sound, end, anew)), lambda: lambda x: float(np.sqrt(np.mean(x ** 2)) > .004) if len(x) else 0.0, lambda: .08)
+    talks, now = b.voices(), 100.0
+    for i in range(0, n, 512):
+        now = 100 + (i + 512) / RATE
+        b.take(np.concatenate((mic[i:i + 512], o[i:i + 512])), now, talks)
+    return b, [t - 100.5 for t in found], got
+
+
+ours, his = voice(3, 190, 1), voice(.8, 110, 2)
+for delay in (20, 120, 300):
+    b, found, got = played(ours, his, 1.8, room(delay, delay))
+    check(f"he is found over its voice, {delay} ms away", len(found) == 1 and abs(found[0] - 1.8) < .3, found)
+    first = got[0] if got else (np.zeros(1), 0, False)
+    check("  and the ears get it anew, from before he began", first[2] and first[1] - len(first[0]) / RATE < 102.3 and not any(anew for _, _, anew in got[1:]), first[1:])
+    check("  so that phrase has its beginning", b.covers(102.3) and not b.nobody(102.3) and not b.covers(100.2))
+    b, found, got = played(ours, None, 0, room(delay, delay))
+    check("  and its own voice alone is nobody", not found and not got and (b.nobody(102.3) or delay == 300), (found, [(round(t - 100.5, 2), bool(x)) for t, x in b.seen if x], b.echo.there, len(b.seen)))
+b, found, _ = played(ours, his, 1.8)
+check("with headphones he is found as well", len(found) == 1 and abs(found[0] - 1.8) < .3 and b.echo.there is False, (found, b.echo.there))
+check("  and nothing is called its own", not b.nobody(102.3) and not b.too_new(100.6))
+b, found, _ = played(ours, .4 * his, 1.8, room(60, 5), .5)
+check("a softer voice", len(found) == 1, found)
+b, _, _ = played(ours, None, 0, room(60, 5))
+check("the first second of its voice is too new", b.too_new(100.8) and not b.too_new(102.3) and not b.too_new(100.0))
+
+b = beside.Beside()
+check("nothing runs before it talks", b.thread is None and not b.on and not b.covers(1.0) and not b.nobody(1.0) and not b.too_new(1.0))
+
+check("words out of what it said", words.within("No.", "No, that is not possible.") and not words.within("Stop.", "No, that is not possible.") and not words.within("", "No."))
+
+app = importlib.import_module("app")
+
+
+def session(**how):
+    s = app.Session.__new__(app.Session)
+    s.pushed, s.fed = [], []
+    s.__dict__.update(dict(state="live", alone=True, pending=None, mode="", saying="No, that is not possible.", dictation=types.SimpleNamespace(on=False), speakers=types.SimpleNamespace(on=True, sounding=-99.0),
+                           push=lambda **m: s.pushed.append(m), log=lambda *a, **k: None,
+                           under=types.SimpleNamespace(on=False, sure=12.0, nobody=lambda t: False, too_new=lambda t: False, covers=lambda t: False, feed=lambda d, t: s.fed.append(d), close=lambda: s.fed.append(None))), **how)
+    return s
+
+
+s = session()
+s.heard_beside(0.0)
+check("its voice is held, not thrown away", s.pushed == [{"t": "speak", "hold": True}], s.pushed)
+s.both(b"x")
+check("both tracks are looked at in a call", s.fed == [b"x"])
+for what, how in (("while he dictates", dict(dictation=types.SimpleNamespace(on=True))), ("on hold", dict(mode="hold")), ("outside a call", dict(state="off")), ("with a voice service", dict(alone=False)),
+                  ("while another program plays", dict(speakers=types.SimpleNamespace(on=True, sounding=app.time.perf_counter())))):
+    s = session(**how)
+    s.both(b"x")
+    check("but not " + what, s.fed == [], s.fed)
+
+s = session()
+check("his stop counts", not s.its_own("Stop.", 1.0) and not s.its_own("No.", 1.0))
+s.under.too_new = lambda t: True
+check("its own first word does not, nor a yes nobody asked for", s.its_own("No.", 1.0) and s.its_own("Yes.", 1.0))
+check("a stop that it did not say counts there too", not s.its_own("Stop.", 1.0))
+s.pending = {"at": 0}
+check("a yes to a question goes on to where it is asked for again", not s.its_own("Yes.", 1.0))
+s = session()
+s.under.nobody = lambda t: True
+check("what was left of its own voice is nobody's words", s.its_own("Okay.", 1.0))
+
+import ears  # noqa: E402
+e = ears.Ears.__new__(ears.Ears)
+e.model, e.sound = True, queue.Queue()
+e.instead(np.full(512, .5, np.float32), 7.0, True)
+at, sound, *anew = e.sound.get_nowait()
+check("the ears get it with its time, and begin anew", at == 7.0 and anew == [True] and len(sound), (at, anew))
+
+print(f"{good} of {all_}")
+sys.exit(good != all_)

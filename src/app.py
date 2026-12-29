@@ -58,6 +58,7 @@ import accounts
 import agentlog
 import begun
 import bell
+import beside
 import brain as brains
 import busy
 import callers
@@ -124,7 +125,7 @@ from host import ADDONS, Host, instructions
 from stage import fell, film, shell
 import terppilot
 from desktop import Desktop
-from ears import Ears
+from ears import Ears, voices
 from likely import Around
 from hands import Ready as Hands
 from pilot import LOCAL_TURNS, Halt, TerpPilot, Stop, full, opened_app
@@ -441,6 +442,7 @@ class Session:
     wake_generation = 0
     leaving = None                              # the call that he said goodbye to
     spoke = broke_off = 0.0     # when its own voice last began to talk; when the window made it quiet because he does
+    under = beside.Beside()        # finds him under its own voice
     lost = 0.0              # when he had last said something that could not be read, if that may have been for an app
     unclear = -99.0         # when he was last told that a request may have come out of this PC
     address_maybe = None    # the request that is being said now may be for an app: with that address, and as the beginning of it was written
@@ -511,6 +513,7 @@ class Session:
         handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
+        self.under = beside.Beside(self.heard_beside, lambda sound, at, anew: self.ears.instead(sound, at, anew), voices, lambda: self.near)
         self.speakers.start(window_pid or os.getpid(),
                             lambda: self.state == "live" or self.dictation.on or self.wake and (self.wake.monitor_wanted or self.wake.mode == "held"),
                             lambda why: self.log("note", text=why))
@@ -1731,8 +1734,25 @@ class Session:
             self.dictation.feed(data)
         elif self.wake and self.wake.takes(data):
             pass
-        elif self.state == "live":
+        elif self.state == "live" and not self.under.on:
             self.ears.feed(data)
+
+    def both(self, data):
+        """The microphone as it is and what this program plays, both at once, while it talks. Not while another program plays: taking that out as well is not possible here."""
+        if silent.on or self.state != "live" or not self.alone or self.dictation.on or self.mode == "hold" or self.speakers.on and time.perf_counter() - self.speakers.sounding < 2:
+            return self.under.close() if self.under.on else None
+        self.under.feed(data, time.perf_counter())
+
+    def its_own(self, text, began):
+        """Is that what was left of its own voice, by the sound of it? A yes to a question is not lost for that: settled() asks for it once more."""
+        if not self.alone or self.pending and words.verdict(text):
+            return False
+        return self.under.nobody(began) or self.under.too_new(began) and (words.verdict(text) is True or words.within(text, self.saying))
+
+    def heard_beside(self, since):
+        """Somebody talks over its voice. That is quiet at once, and goes on if there were no words."""
+        self.log("beside", ms=round(1000 * (time.perf_counter() - since)), sure=round(self.under.sure, 1))
+        self.push(t="speak", hold=True)
 
     def on_voice(self, kind, data):
         cut = data if kind == "cut" else data.get("cut") if kind == "said" else None
@@ -2706,6 +2726,9 @@ class Session:
             over = close and (words.is_enough(left) or words.says_no(left) or words.mode(left) in ("hush", "hold"))      # a word or two of his in the middle of its own
             if not left or self.far() and not (over or words.is_stop(left) or self.pending and words.verdict(left) is False):
                 return
+            if self.its_own(left, began):
+                self.log("beside", own=True)
+                return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else addressed.plain(words.names(text))        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
         if (not self.piece[0] or recall.of(self).began[0] and addressed.salutation(self.piece[0])) and not self.quoting(began) and recall.of(self).take(text, began, self.far()):
@@ -2935,6 +2958,8 @@ class Session:
     def beginless(self, text, began, lost=0.0):
         """May the beginning of this be missing, and with it the name of the app it is for? The window takes its own voice out of the microphone, and with that whatever he says over it, until it is quiet.
         If he was first, it stops at once and nothing is lost. Only while he talks to such apps: anybody else may cut in as he likes, and so may a stop, a yes, a no or a short command."""
+        if self.under.covers(began):
+            return False
         with addressed._LOCK:
             last = self.address_sent
         until = self.broke_off if self.broke_off > self.spoke else None if self.speaking else self.stilled         # None: it still talks
@@ -4446,6 +4471,9 @@ class Session:
             if stale():
                 return
             doubt = yes and access.doubt(asked, began, others)
+            if yes and self.alone and (self.under.nobody(began) or self.under.too_new(began)):         # it wrote "Yes" for what was left of its own voice
+                self.log("beside", nobody=True)
+                return self.speak("Was that you? Please say it again.")
             why = yes and not doubt and not others and self.whose.doubt(asked, began)
             if stale():
                 return
@@ -7000,7 +7028,7 @@ class Server:
         async def take(m, d):
             if d is None:                       # the microphone, for this PC's own ears
                 if self.session and self.socket is ws:
-                    self.session.sound(m.data)
+                    (self.session.both if len(m.data) == beside.PAIR else self.session.sound)(m.data)
                 return
             if d["t"] == "wake checked":
                 s = self.session
@@ -7020,7 +7048,9 @@ class Server:
                 return
             if s is None:
                 return
-            if d["t"] == "drafting":
+            if d["t"] == "rough":           # the microphone as it is comes next, and the browser makes him so many times louder
+                s.under.ratio = float(d.get("ratio") or 0)
+            elif d["t"] == "drafting":
                 s.drafting = d.get("on") is True
             elif d["t"] == "offer":
                 s.call += 1

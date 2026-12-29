@@ -464,6 +464,11 @@ class Ears:
         elif self.model or self.whole and not self.up.is_set() and self.keeps():       # half a number at the end says nothing, and must not stop the rest
             self.sound.put((at or time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
 
+    def instead(self, sound, at, anew):
+        """The same moments as another track has them, see beside.py. anew: what was heard since the first of these samples does not count."""
+        if self.model:
+            self.sound.put((at, sound, anew))
+
     def hears_now(self):
         """Is somebody talking, or are his words being read? And how far has the sound been heard."""
         return self.talking, self.at if not self.sound.empty() else time.perf_counter()
@@ -576,7 +581,7 @@ class Ears:
                         self.far = None
                     self.model = model = None
                 return
-            came, new = got
+            came, new, *instead = got
             if came <= self.hung_up:
                 if phrase and self.far:
                     self.far.drop()
@@ -586,6 +591,11 @@ class Ears:
                 self.said.clear()
                 voiced.clear()
                 continue
+            if instead and instead[0]:              # the same moments, heard better
+                phrase, rest, loud, behind = [], rest[:0], 0, 0
+                before.clear()
+                if self.far:
+                    self.far.drop()
             rest = np.concatenate((rest, new))
             while len(rest) >= FRAME and came > self.hung_up:
                 frame, rest = rest[:FRAME], rest[FRAME:]
