@@ -6,7 +6,7 @@ On Windows it asks Windows itself, so there it also shows that ChangeTime moves 
 What is counted is files opened and bytes read, never time.
 """
 from here import LAB, ROOT, SCRATCH
-import base64, contextlib, ctypes, hashlib, json, os, random, shutil, stat, sys, tempfile, time
+import base64, contextlib, ctypes, hashlib, json, mmap, os, random, shutil, stat, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
@@ -34,6 +34,9 @@ class Linux:
     def GetFileInformationByHandleEx(s, h, what, out, size):
         x = os.fstat(h); at = lambda ns: ns // 100 + 116444736000000000
         out._obj[:] = {0: (at(x.st_ctime_ns), at(x.st_atime_ns), at(x.st_mtime_ns), at(x.st_ctime_ns), 32), 1: (x.st_blocks * 512, x.st_size, x.st_nlink), 18: (x.st_dev, x.st_ino, 0)}[what]; return 1
+    def DeviceIoControl(s, h, code, a, b, out, *_):
+        """A journal in which every change of a file has a number of its own."""
+        out._obj[0 if code == 0x900F4 else 3] = 7 if code == 0x900F4 else os.fstat(h).st_ctime_ns; return 1
     def GetVolumeInformationByHandleW(s, h, *a): a[-2].value = s.kind; return 1
     def GetFinalPathNameByHandleW(s, h, out, n, how): out.value = os.path.realpath(s.name[h]); return len(out.value)
     def GetDriveTypeW(s, root): return s.drive
@@ -51,7 +54,9 @@ class PC:
         if path in s.locked or path in s.writing and not share & 2: return copies.NONE
         h = s.real.CreateFileW(path, access, share, *rest); s.paths[h] = path; s.calls += 1; return h
     def GetFileInformationByHandleEx(s, h, what, out, size):
-        ok = s.real.GetFileInformationByHandleEx(h, what, out, size)
+        return s.told(h, what, out, s.real.GetFileInformationByHandleEx(h, what, out, size))
+    def DeviceIoControl(s, h, code, a, b, out, *rest): return s.told(h, code, out, s.real.DeviceIoControl(h, code, a, b, out, *rest))
+    def told(s, h, what, out, ok):
         for (path, kind, n), x in s.says.items():
             if kind == what and path == s.paths[h]: out._obj[n] = x(out._obj[n]) if callable(x) else x
         return ok
@@ -88,6 +93,7 @@ def put(path, data, when=T):
     path.write_bytes(data); os.utime(path, (when, when)); return path
 def over(path, data, when=T): new = put(path.with_name("new one"), data, when); path.chmod(stat.S_IWRITE | stat.S_IREAD); os.replace(new, path); return path
 def link(at, to): __import__("_winapi").CreateJunction(str(to), str(at)) if WINDOWS else os.symlink(to, at)
+def gone(top): shutil.rmtree(top, onerror=lambda f, path, e: (os.chmod(path, stat.S_IWRITE), f(path)))          # read-only files too
 def unlink(at): os.rmdir(at) if WINDOWS else os.unlink(at)
 
 
@@ -144,12 +150,30 @@ def edits():
         check(f"{side}: two of them swapped are read again", len(w.pc.opened) >= 4, w.pc.opened)
         w = fresh("write " + side); mine = w.src if side == "original" else w.copy; name = str(mine / "a.txt")
         # A program that keeps the file open: Windows may note the change only when it is closed
-        frozen = asks(w.pc, name, 0)[3]; put(mine / "a.txt", b"new text"); w.pc.says = {(copies.long(name), 0, 3): frozen}; w.pc.writing = {copies.long(name)}; r = w.run()
+        still = unnoted(w.pc, name); put(mine / "a.txt", b"new text"); w.pc.says = still; w.pc.writing = {copies.long(name)}; r = w.run()
         check(f"{side}: still open for writing, and Windows has not noted the edit yet: read", r["changed"] == 1 and (w.copy / "a.txt").read_bytes() == (w.src / "a.txt").read_bytes(), r)
 
 
+def through_memory():
+    """A program writes through memory and never flushes: ChangeTime stays as it was, on NTFS too. Only the journal has it."""
+    for side in ("original", "copy"):
+        w = fresh("memory " + side); path = (w.src if side == "original" else w.copy) / "a.txt"; name = copies.long(str(path)); w.pc.says = {(name, 0, 3): asks(w.pc, str(path), 0)[3]}; put(path, b"new text"); r = w.run()
+        check(f"{side}: an edit that only the journal has is found", r["changed"] == 1 and (w.copy / "a.txt").read_bytes() == (w.src / "a.txt").read_bytes(), (r, w.pc.opened))
+        if WINDOWS:
+            w = fresh("really memory " + side, data=bytes(300_000)); path = (w.src if side == "original" else w.copy) / "a.txt"; was = [asks(w.pc, str(path), x) for x in (0, JOURNAL)]
+            with open(path, "r+b") as f:
+                with mmap.mmap(f.fileno(), 0) as m: m[:3] = b"new"
+            for _ in range(300):
+                if asks(w.pc, str(path), JOURNAL) != was[1]: break
+                time.sleep(.1)
+            print("     ChangeTime " + ("stood still" if asks(w.pc, str(path), 0)[3] == was[0][3] else "moved")); r = w.run(); check(f"{side}: and a real one, by Windows itself", r["changed"] == 1 and (w.copy / "a.txt").read_bytes() == (w.src / "a.txt").read_bytes(), r)
+
+
+DRIVE, JOURNAL = 0x900F4, 0x900EB          # what the journal says about the drive, and about a file
 def asks(pc, path, what):
-    x = {0: ctypes.c_longlong * 5, 1: ctypes.c_longlong * 3, 18: ctypes.c_ulonglong * 3}[what](); h = pc.real.CreateFileW(copies.long(path), 0x80, 7, None, 3, 0, None); pc.real.GetFileInformationByHandleEx(h, what, ctypes.byref(x), ctypes.sizeof(x)); pc.real.CloseHandle(h); return list(x)
+    x = {0: ctypes.c_longlong * 5, 1: ctypes.c_longlong * 3, 18: ctypes.c_ulonglong * 3, JOURNAL: ctypes.c_longlong * 128}[what](); h = pc.real.CreateFileW(copies.long(path), 0x80, 7, None, 3, 0, None); n = ctypes.c_uint32()
+    pc.real.DeviceIoControl(h, what, None, 0, ctypes.byref(x), ctypes.sizeof(x), ctypes.byref(n), None) if what == JOURNAL else pc.real.GetFileInformationByHandleEx(h, what, ctypes.byref(x), ctypes.sizeof(x)); pc.real.CloseHandle(h); return list(x)
+def unnoted(pc, path): return {(copies.long(path), what, 3): asks(pc, path, what)[3] for what in (0, JOURNAL)}
 
 
 def each_sign():
@@ -157,7 +181,7 @@ def each_sign():
     for side in ("original", "copy"):
         w = fresh("sign " + side, ["a.txt"]); path = str((w.src if side == "original" else w.copy) / "a.txt"); name = copies.long(path)
         w.run(); check(f"{side}: nothing changed, nothing read", not w.pc.opened)
-        for what, n, sign in ((1, 1, "size"), (0, 2, "write time"), (18, 1, "file number"), (18, 2, "second half of the file number"), (18, 0, "volume"), (0, 3, "ChangeTime")):
+        for what, n, sign in ((1, 1, "size"), (0, 2, "write time"), (18, 1, "file number"), (18, 2, "second half of the file number"), (18, 0, "volume"), (0, 3, "ChangeTime"), (JOURNAL, 3, "place in the journal")):
             now = asks(w.pc, path, what)[n]; w.pc.says = {(name, what, n): now - 1 if sign == "ChangeTime" else now + 1}; w.run()
             check(f"{side}: another {sign} alone is enough to read both", w.reads(w.src / "a.txt", w.copy / "a.txt"), w.pc.opened); w.pc.says = {}; w.run()
 
@@ -177,6 +201,9 @@ def cannot_tell():
         def says(h, *a, kind=kind): a[-2].value = kind; return 1
         w.pc.GetVolumeInformationByHandleW, w.pc.GetDriveTypeW = says, lambda root, drive=drive: drive; w.run(); w.pc.calls = 0; w.run(); w.run()
         check(f"{name}: read every time, and Windows is asked once in a run", len(w.pc.opened) == 60 and w.pc.read == 60 * 4 and w.pc.calls == 2 and not w.book.exists(), (len(w.pc.opened), w.pc.calls))
+    for name, no in ("keeps no journal", (DRIVE, JOURNAL)), ("says nothing about a file", (JOURNAL,)):
+        w = World(name); put(w.src / "a.txt", b"text"); w.pc.DeviceIoControl = lambda h, code, *a, no=no, pc=w.pc: code not in no and PC.DeviceIoControl(pc, h, code, *a); [w.run() for _ in range(3)]; check(f"a drive that {name}: read every time", len(w.pc.opened) == 2 and not w.book.exists(), w.pc.opened)
+    w = fresh("new journal", ["a.txt"]); w.pc.says = {(copies.long(str(x / "a.txt")), DRIVE, 0): 99 for x in (w.src, w.copy)}; w.run(); check("the journal was made anew: everything is read", len(w.pc.opened) == 2)
     w = World("one side"); put(w.src / "a.txt", b"text"); w.pc.says = {(copies.long(str(w.copy / "a.txt")), 18, 0): 7}
     def says(h, *a): a[-2].value = "exFAT" if str(w.to) in w.pc.paths[h] else "NTFS"; return 1
     w.pc.GetVolumeInformationByHandleW = says; [w.run() for _ in range(3)]; check("only the stick is of the other kind: both are read", len(w.pc.opened) == 2 and w.pc.read == 8)
@@ -295,8 +322,8 @@ def places():
     except OSError as e: r = e          # said as "something went wrong", as before
     w.pc.at = None; check("the drive is pulled out in the middle", not w.to.exists(), r); [put(w.top / f"drawer/Documents/{n}.txt", b"bad text") for n in range(9)]; os.replace(w.top / "drawer", w.to); r = w.run(); check("and is back with other copies: every one is found", r["changed"] == 9, r)
     # another drive with the same names under the same path; the same one, formatted and filled again: everything is as before but the volume, and what is in the files
-    w = fresh("other drive"); was = {x: {n: asks(w.pc, str(w.copy / x), n) for n in (0, 1, 18)} for x in ("a.txt", "b.txt")}; os.replace(w.to, w.top / "drawer"); [put(w.copy / x, b"bad text") for x in was]
-    def like_before(volume): w.pc.says = {(copies.long(str(w.copy / x)), what, n): v[what][n] + (volume if what == 18 and n == 0 else 0) for x, v in was.items() for what, n in ((0, 2), (0, 3), (1, 1), (18, 0), (18, 1), (18, 2))}
+    w = fresh("other drive"); was = {x: {n: asks(w.pc, str(w.copy / x), n) for n in (0, 1, 18, JOURNAL)} for x in ("a.txt", "b.txt")}; os.replace(w.to, w.top / "drawer"); [put(w.copy / x, b"bad text") for x in was]
+    def like_before(volume): w.pc.says = {(copies.long(str(w.copy / x)), what, n): v[what][n] + (volume if what == 18 and n == 0 else 0) for x, v in was.items() for what, n in ((0, 2), (0, 3), (JOURNAL, 3), (1, 1), (18, 0), (18, 1), (18, 2))}
     like_before(1); r = w.run(); check("another drive, or this one formatted, with the same numbers and times on every file: read, and put right", r["changed"] == 2 and (w.copy / "a.txt").read_bytes() == b"old text", r)
     w = fresh("letter"); new = w.top / "F"; os.replace(w.to, new); w.plan["root"] = str(new); w.to, w.copy = new, new / "Documents"; r = w.run(); check("the same drive in another place: everything is read once", r["same"] == 2 and w.pc.read == 32, w.pc.read); w.run(); check("   and then not any more", w.pc.read == 0)
 
@@ -311,7 +338,7 @@ def app():
         w.book.unlink(missing_ok=True); text is None or w.book.write_bytes(text); said = checked()
         check(f"Check my backup, with a record that is {name}: both sides of everything are read, and it stays as it is", "2 matches" in said and w.pc.read == 32 and len(w.pc.opened) == 4 and (w.book.read_bytes() if w.book.exists() else None) == text, (said, w.pc.read))
     # the disk damaged a copy: nobody touched it, so Windows has noted nothing
-    w.book.write_bytes(book); path = str(w.copy / "a.txt"); same = {(copies.long(path), 0, 3): asks(w.pc, path, 0)[3]}; put(w.copy / "a.txt", b"rot text"); w.pc.says = same
+    w.book.write_bytes(book); path = str(w.copy / "a.txt"); same = unnoted(w.pc, path); put(w.copy / "a.txt", b"rot text"); w.pc.says = same
     w.run(); check("a copy that the disk damaged is not found by the next run", w.pc.read == 0); said = checked(); check("Check my backup finds it, and takes the record away", "1 different" in said and not w.book.exists(), said)
     r = w.run(); check("so the next run puts it right", r["changed"] == 1 and (w.copy / "a.txt").read_bytes() == b"old text", r); w.pc.says = {}
     w.settled(); w.book.with_suffix(".new").write_text("half"); b.back(b.plans["1"]); check("the backup is stopped: its record goes with the plan", not list((data / "backups").iterdir()), list((data / "backups").iterdir()))
@@ -343,7 +370,7 @@ def edit(w, op, side, x, y, data, when):
             except Killed: pass
             finally: w.pc.at, copies.shutil = None, real
     elif not there and not side: pass
-    elif op == "swap folders" and (top / "sub").is_dir() and not (top / "sub").is_symlink(): os.replace(top / "sub", w.top / "aside"); shutil.copytree(w.top / "aside", top / "sub"); shutil.rmtree(w.top / "aside")
+    elif op == "swap folders" and (top / "sub").is_dir() and os.path.realpath(top / "sub") == str(top / "sub"): os.replace(top / "sub", w.top / "aside"); shutil.copytree(w.top / "aside", top / "sub"); gone(w.top / "aside")
     elif op == "away and back" and (top / "sub").exists(): os.replace(top / "sub", w.top / "aside"); os.replace(w.top / "aside", top / "sub")
     elif op == "link" and not side:
         if (w.top / "linked").exists(): unlink(w.copy / "sub"); os.replace(w.top / "linked", w.copy / "sub")
@@ -363,7 +390,7 @@ def edit(w, op, side, x, y, data, when):
     elif op == "read-only": a.chmod(stat.S_IREAD if a.stat().st_mode & stat.S_IWRITE else stat.S_IWRITE | stat.S_IREAD)
     elif op == "hard link" and (w.src / x).is_file(): (w.copy / x).is_file() and ((w.copy / x).chmod(stat.S_IWRITE | stat.S_IREAD), (w.copy / x).unlink()); (w.copy / x).parent.is_dir() and os.link(w.src / x, w.copy / x)
     elif op == "locked": w.pc.locked = {copies.long(str(a))}
-    elif op == "writing": path = copies.long(str(a)); w.pc.says[path, 0, 3] = asks(w.pc, str(a), 0)[3]; put(a, data[:a.stat().st_size].ljust(a.stat().st_size, b"."), keeps(a)); w.pc.writing.add(path)
+    elif op == "writing": path = copies.long(str(a)); w.pc.says.update(unnoted(w.pc, str(a))); put(a, data[:a.stat().st_size].ljust(a.stat().st_size, b"."), keeps(a)); w.pc.writing.add(path)
 
 
 OPS = "keep keep keep edit touch both both over over swap moved_over delete read-only hard_link locked writing swap_folders away_and_back link record clock ended new".replace("_", "\0").split()
@@ -383,7 +410,7 @@ def sequence(seed, name, before, says=lambda pc: None, runs=6):
                 for w in (new, old): edit(w, *op)
             done.append("run")
         return read
-    finally: [shutil.rmtree(w.top, onerror=lambda f, path, e: (os.chmod(path, stat.S_IWRITE), f(path))) for w in (new, old)]
+    finally: [gone(w.top) for w in (new, old)]
 
 
 def anything(n, before=copies):
@@ -398,6 +425,6 @@ def anything(n, before=copies):
 
 
 if __name__ == "__main__":
-    try: [part() for part in (counts, edits, each_sign, cannot_tell, held, meanwhile, ended, damaged, ages, places, app)]; anything(int(sys.argv[1]) if len(sys.argv) > 1 else 40)
-    finally: shutil.rmtree(copies.long(str(HERE)), onerror=lambda f, path, e: (os.chmod(path, stat.S_IWRITE), f(path)))
+    try: [part() for part in (counts, edits, through_memory, each_sign, cannot_tell, held, meanwhile, ended, damaged, ages, places, app)]; anything(int(sys.argv[1]) if len(sys.argv) > 1 else 40)
+    finally: gone(copies.long(str(HERE)))
     print(f"{sum(good)}/{len(good)}", flush=True); os._exit(not all(good))

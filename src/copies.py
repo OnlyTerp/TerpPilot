@@ -28,6 +28,7 @@ k.CreateMutexW.argtypes, k.CreateMutexW.restype = [c.c_void_p, w.BOOL, w.LPCWSTR
 k.WaitForSingleObject.argtypes, k.ReleaseMutex.argtypes, k.CloseHandle.argtypes = [c.c_void_p, w.DWORD], [c.c_void_p], [c.c_void_p]
 k.CreateFileW.argtypes, k.CreateFileW.restype = [w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, c.c_void_p], c.c_void_p
 k.GetFileInformationByHandleEx.argtypes, k.GetFinalPathNameByHandleW.argtypes = [c.c_void_p, c.c_int, c.c_void_p, w.DWORD], [c.c_void_p, w.LPWSTR, w.DWORD, w.DWORD]
+k.DeviceIoControl.argtypes = [c.c_void_p, w.DWORD, c.c_void_p, w.DWORD, c.c_void_p, w.DWORD, c.c_void_p, c.c_void_p]
 k.GetVolumeInformationByHandleW.argtypes = [c.c_void_p, w.LPWSTR, w.DWORD, c.c_void_p, c.c_void_p, c.c_void_p, w.LPWSTR, w.DWORD]
 NONE = c.c_void_p(-1).value
 LINKS = 0xA0000003, 0xA000000C                  # a folder that is really somewhere else
@@ -137,7 +138,8 @@ class Seen:
     """What was read in full and found the same on both sides, so that it is not read again at every run while nothing has touched either file.
 
     Only a help: without it, or with one that is damaged or belongs to another plan, everything is read. Size and write time prove nothing, because an edit can keep both. Windows notes
-    every change in a third time of its own, ChangeTime, but only its own kinds of drive can be trusted with that, so a file anywhere else is read as ever.
+    changes in a third time of its own, ChangeTime, but not those a program makes through memory and never flushes. Those stand only in the change journal of the drive, a second or so later. So a
+    file has to be on one of Windows' own kinds of drive, and one that keeps a journal, as C: does. Anywhere else it is read as ever.
     There are no names in it, only fingerprints: of both paths and of all that Windows says about both files. If any of it is different, the fingerprint is another one, and nobody knows that.
     """
 
@@ -183,15 +185,21 @@ class Seen:
             # None is no time, one in the future is from a wrong clock, and in the last two seconds another edit could get the same one
             if not 0 < times[3] < time.time_ns() // 100 + 116444736000000000 - 20_000_000:
                 return None
-            return *id, sizes[1], times[2], times[3]
+            entry = self.journal(h, 0x900EB, 3)          # where the journal last names this file. 0: not since there is this journal
+            return None if entry is None else (*id, sizes[1], times[2], times[3], self.drives[drive, id[0]], entry)
         finally:
             k.CloseHandle(h)
 
     @staticmethod
-    def reliable(drive, h):
-        """Is this one of Windows' own kinds of drive, in or on this PC? FAT and exFAT have no such time, and what a server says about it is anybody's guess."""
+    def journal(h, code, n):
+        """One number of what the journal says: about the drive (0x900F4) or about this file (0x900EB). None if the drive keeps none."""
+        out, got = (c.c_longlong * 128)(), w.DWORD()
+        return out[n] if k.DeviceIoControl(h, code, None, 0, c.byref(out), c.sizeof(out), c.byref(got), None) else None
+
+    def reliable(self, drive, h):
+        """The number of the drive's journal, if this is one of Windows' own kinds of drive, in or on this PC. FAT and exFAT have no such time, and what a server says about it is anybody's guess."""
         kind = c.create_unicode_buffer(261)
-        return k.GetDriveTypeW(drive + "\\") in (2, 3) and bool(k.GetVolumeInformationByHandleW(h, None, 0, None, None, None, kind, 261)) and kind.value in ("NTFS", "ReFS")
+        return k.GetDriveTypeW(drive + "\\") in (2, 3) and bool(k.GetVolumeInformationByHandleW(h, None, 0, None, None, None, kind, 261)) and kind.value in ("NTFS", "ReFS") and self.journal(h, 0x900F4, 0)
 
     def mark(self, src, dst):
         """The fingerprint of these two as they are now, or None."""

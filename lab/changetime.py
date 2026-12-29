@@ -3,6 +3,7 @@
     .venv\\Scripts\\python lab\\changetime.py C:\\Temp E:\\folder \\\\server\\share\\folder
 
 Name a folder on each drive to try: one on NTFS, one on a stick with exFAT or FAT32, one in the network, also as a letter if there is one. It works in a new folder in there, which is gone afterwards, and takes about a minute for each.
+A plain external drive often has no journal: `fsutil usn createjournal m=33554432 a=4194304 E:` gives it one.
 Every edit keeps the size and puts the write time back. On a drive that a backup relies on each one has to be noticed. On any other the answers are only shown, and what has to be right is that nothing is relied on.
 It ends with 0 if all is well.
 """
@@ -16,12 +17,12 @@ k.SetFileInformationByHandle.argtypes = [c.c_void_p, c.c_int, c.c_void_p, c.c_ui
 
 
 def says(path):
-    """What Windows says about a file, without the rule that it has to be two seconds old: volume, number, size, write time, ChangeTime."""
+    """What Windows says about a file, without the rule that it has to be two seconds old: volume, number, size, write time, ChangeTime, and its place in the drive's journal."""
     h = k.CreateFileW(copies.long(str(path)), 0x80, 7, None, 3, 0, None)
     if h in (None, copies.NONE): raise c.WinError(c.get_last_error())
     times, sizes, id = (c.c_longlong * 5)(), (c.c_longlong * 3)(), (c.c_ulonglong * 3)()
-    got = [bool(k.GetFileInformationByHandleEx(h, n, c.byref(x), c.sizeof(x))) for n, x in ((0, times), (1, sizes), (18, id))]; k.CloseHandle(h)
-    return got, (*id, sizes[1], times[2], times[3])
+    got = [bool(k.GetFileInformationByHandleEx(h, n, c.byref(x), c.sizeof(x))) for n, x in ((0, times), (1, sizes), (18, id))]; entry = copies.Seen.journal(h, 0x900EB, 3); k.CloseHandle(h)
+    return got, (*id, sizes[1], times[2], times[3], entry)
 
 
 def back(path): os.utime(path, (T, T))
@@ -61,17 +62,17 @@ def one(folder):
     def fresh(name): path = top / name; path.write_bytes(bytes(SIZE)); back(path); return path
     try:
         path = fresh("first"); seen, kind = copies.Seen(top / "1.json", dict(id=1, root="", below="", **{"from": []})), c.create_unicode_buffer(261); time.sleep(2.5)
-        h = k.CreateFileW(copies.long(str(path)), 0x80, 7, None, 3, 0, None); k.GetVolumeInformationByHandleW(h, None, 0, None, None, None, kind, 261); k.CloseHandle(h); relied = seen.state(str(path)) is not None
-        drive = k.GetDriveTypeW(os.path.splitdrive(str(path))[0] + "\\"); print(f"\n{folder}: {kind.value or '?'}, {({2: 'can be pulled out', 3: 'a disk of this PC', 4: 'in the network'}).get(drive, drive)}. A backup {'relies on what Windows notes here' if relied else 'reads everything here at every run'}. Windows answers {says(path)}")
-        told(not relied or kind.value in ("NTFS", "ReFS") and drive in (2, 3) and not str(path).startswith("\\\\"), "it relies only on NTFS and ReFS on a drive of this PC")
-        if kind.value in ("NTFS", "ReFS") and drive in (2, 3) and not relied: told(False, "this one could be relied on, and is not: every run reads all of it")
+        h = k.CreateFileW(copies.long(str(path)), 0x80, 7, None, 3, 0, None); k.GetVolumeInformationByHandleW(h, None, 0, None, None, None, kind, 261); journal = copies.Seen.journal(h, 0x900F4, 0); k.CloseHandle(h); relied = seen.state(str(path)) is not None
+        drive = k.GetDriveTypeW(os.path.splitdrive(str(path))[0] + "\\"); print(f"\n{folder}: {kind.value or '?'} {'with' if journal else 'without'} a journal, {({2: 'can be pulled out', 3: 'a disk of this PC', 4: 'in the network'}).get(drive, drive)}. A backup {'relies on what Windows notes here' if relied else 'reads everything here at every run'}. Windows answers {says(path)}")
+        told(not relied or journal and kind.value in ("NTFS", "ReFS") and drive in (2, 3) and not str(path).startswith("\\\\"), "it relies only on NTFS and ReFS with a journal on a drive of this PC")
+        if journal and kind.value in ("NTFS", "ReFS") and drive in (2, 3) and not relied: told(False, "this one could be relied on, and is not: every run reads all of it")
         for name, edit in EDITS.items():
             path = fresh("a file"); time.sleep(.05); was = says(path)[1]
             try: edit(path)
             except OSError as e: print(f"      {name}: not possible here ({e})"); path.unlink(missing_ok=True); continue
             at = time.time()
             while (now := says(path)[1]) == was and time.time() - at < 12: time.sleep(.1)
-            waited = time.time() - at; text = f"{name}: " + ("not noticed" if now == was else "noticed" + f" after {waited:.1f} s" * (waited > .1) + (", by ChangeTime" if now[5] != was[5] else ", by its number only" if now[:3] != was[:3] else ", but not by ChangeTime"))
+            waited = time.time() - at; text = f"{name}: " + ("not noticed" if now == was else "noticed" + f" after {waited:.1f} s" * (waited > .1) + (", by ChangeTime" if now[5] != was[5] else ", by the journal only" if now[6] != was[6] else ", by its number only" if now[:3] != was[:3] else ", but not by ChangeTime"))
             told(now != was, text) if relied else print("      " + text)
             path.unlink()
         # while a program has it open, or in memory, the change may be noted later. Then it must not be relied on
