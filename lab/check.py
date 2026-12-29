@@ -787,7 +787,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
             side_by_side([(1, f) for f in beside] + [(busy(t), one, t) for t in picked if not timed(t)], AT_ONCE)
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
-            for p in list(GOING): end(p)
+            for t in [threading.Thread(target=end, args=(p,)) for p in list(GOING)]: t.start()         # leaving the pool waits for them
             raise
     for test, code, text in again:
         second, seconds, more = run(test, tmp)
