@@ -233,6 +233,17 @@ class OpenPlans(unittest.TestCase):
             self.assertEqual([item for p in work.parts for item in p.assigned], stores)
             self.assertEqual(len(work.parts), lanes+1)
 
+    def test_this_page_is_local_not_a_prior_result(self):
+        reads = [task('Extract the desk lamp price in EUR from the shop on this page', f'page {i}')
+                 for i in range(1, 4)]
+        writer = task('Save the results', 'Prices.tsv', mode='table', needs=[1, 2, 3])
+        goal = 'Compare prices across these pages. Save the prices in the open Prices.tsv.'
+        graph = plan(goal, brain=Planner(dict(parts=reads + [writer], join='table')), limits={'open_pages': 3})
+        self.assertIsNotNone(graph)
+        self.assertEqual([p.needs for p in graph.parts], [[], [], [], ['1', '2', '3']])
+        reads[1]['order'] = 'Use the result from the previous shop on this page'
+        self.assertIsNone(plan(goal, brain=Planner(dict(parts=reads + [writer], join='table')), limits={'open_pages': 3}))
+
     def test_tab_delimiter_not_window(self):
         goal = ('Compare the desk lamp prices from the three shops on these pages. Put the shop name and price in EUR '
                 'in the open Lisbon Table.tsv, cheapest first. Use one tab between the two fields, one line per shop, '
@@ -309,6 +320,19 @@ class OpenPlans(unittest.TestCase):
         self.assertEqual(graph.parts[-1].needs, ['1', '2'])
         self.assertNotEqual(graph.parts[0].order, graph.parts[1].order)
         self.assertIsNone(plan('Research tidal currents on one site and write a report', brain=Planner(answer)))
+
+    def test_read_mate_leaves_provenance_to_core(self):
+        p = Part('1', 'Fare', 'Read fare', 'page 2', gives='row', fields=['fare'])
+        prompt = mind.order(p, {})
+        self.assertIn('Omit where and when', prompt)
+        reading = dict(where='https://rail.example/rates', when=168.924, text='Weekend fare €18')
+        proof = dict(readings=[reading])
+        answer = dict(fare='€18', seen='Weekend fare €18')
+        claim = mind.report(p, json.dumps(answer), proof)
+        self.assertEqual(claim, dict(answer, where=reading['where'], when=reading['when']))
+        self.assertEqual(judge(p, claim, proof), 'ok')
+        self.assertIsNone(mind.report(p, dict(answer, where='page 2'), proof))
+        self.assertIsNone(mind.report(p, dict(answer, when=169), proof))
 
     def test_observation(self):
         p = Part('1', 'Price', 'Read the price', 'web', gives='row', fields=['name', 'price'])
