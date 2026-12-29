@@ -666,6 +666,14 @@ class LeadView(desktop.Desktop):
         super().__init__(hands, eyes=eyes, only=set(allowed.values()), watch=False)
         self.allowed_windows, self.record = allowed, record
 
+    @staticmethod
+    def starting_window(reader, apps, rows, previous):
+        # Re-enter through the ordinary note-source constraint, not whichever
+        # reader happened to fail first. Never infer a note from a page title.
+        if apps and (chosen := reader.note_windows(apps, rows, None)) and len(chosen) == 1:
+            return chosen[0]['window_id']
+        return previous
+
     def windows(self, age=2):
         return [r for r in super().windows(age)
                 if self.allowed_windows.get(r['window_id']) == r['pid']
@@ -2044,6 +2052,7 @@ class Crew:
                     return
             job.recovery_stage = 'start'
             first = job.targets.get(key, (next(iter(live)),))[0]
+            first = view.starting_window(core.host.addons['across'], across.note_apps(job.goal), live.values(), first)
             core.window = window = view.beside(live[first])
             core.transfer = job.handoff()
             written = set()

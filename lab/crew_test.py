@@ -730,6 +730,20 @@ class Parallel(unittest.TestCase):
             job.off.set()
             self.assertIsNone(job.recovery_key())
 
+    def test_lead_begins_in_the_unique_requested_note_without_choosing_between_two(self):
+        with Practice(2, 'plain', 0).use() as p:
+            p.rows[0]['app_name'] = 'browser.exe'
+            view = crew.LeadView(None, None, {1: 101, 2: 102}, None)
+            view.shy = lambda hwnd: hwnd in p.private
+            notebook = crew.across.Across(Box(desktop=view))
+            pick = lambda: view.starting_window(notebook, ('notepad.exe',), p.rows, 1)
+            self.assertEqual(pick(), 2)
+            p.private.add(2)
+            self.assertEqual(pick(), 1)
+            p.private.clear()
+            p.rows.append(dict(p.rows[1], window_id=3))
+            self.assertEqual(pick(), 1)
+
     def test_lead_does_not_accept_a_model_only_success_for_missing_output(self):
         with Practice(2, 'plain', 0).use() as p:
             job = crew.Job(p.c, p.goal, p.plan)
