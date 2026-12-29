@@ -299,7 +299,9 @@ if "count" not in sys.argv:
         got, c = top(**args); check("the headline", how, got[0] == want, got)
     got, c = top("Press OK: Delete 3 files?", "OK", around="Files\nDelete 3 files?\nThe whole library goes as well.", dialog=True); check("the headline", "what else the dialog says is on the card", "whole library" in c["about"], c)
     a, b = (effects.card('Send: "Noon?"', dict(role="Button", label="Send"), mail(to), label="Send") for to in ("ada@practice.test", "eve@practice.test")); check("the headline", "a yes for Ada is none for Eve", effects.asked(a) != effects.asked(b) and effects.asked(a) == effects.asked(dict(a)), (a, b))
-    rows = {n: dict(role="ListItem", label=f"{n}.txt", selected=True) for n in range(40)}; L = TerpPilot.__new__(TerpPilot); L.typed, L.guest, L.memory, L.filled, L.looked, L.spoken = None, None, None, {}, {}, "delete these"
+    rows = {n: dict(role="ListItem", label=f"{n}.txt", selected=True) for n in range(40)}
+    L = TerpPilot(None, None, None)
+    L.spoken = "delete these"
     for says, want in [("500 items\n500 items selected\n2 MB", "Delete 500 items?"), ("", "Delete 40 items or more?")]:
         c = L.beside(dict(do="key", keys="shift+delete"), Fake(rows=rows, app="explorer.exe", title="Files", text=says, at=dict(window_id=1)), "Press shift+delete"); check("the headline", f"Explorer with more selected than can be seen: {want}", c.get("head") == want, c)
     for said, new in [("send it to ada@practice.test", None), ("send it to ben@practice.test", "ada@practice.test")]:      # the headline and what is not in his request, on one card

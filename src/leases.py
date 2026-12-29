@@ -485,6 +485,17 @@ class Leases:
                 return HIM
         elif thing[0] == "thread":
             return next((o.member for x, o in self.held.items() if x[0] == "window" and o.thread == thing[1] and (o.busy or o.count) and o.member is not m), None)
+        elif thing[0] == "browser_focus":
+            # Each browser process has its own keyboard. Native drop-downs
+            # and menus (pid None) also need focus across process boundaries.
+            if thing[1] is not None:
+                popup = ("browser_focus", None)
+                other = self.held.get(popup)
+                if other and other.member is not m and not self._over(popup, other):
+                    return other.member
+            else:
+                return next((o.member for x, o in self.held.items() if x[0] == "browser_focus"
+                             and o.member is not m and not self._over(x, o)), None)
 
     def _blocked(self, ticket):
         m = ticket.member

@@ -828,6 +828,12 @@ def _targets(goal, sentences, width, small, brain, emit):
     graph = None
     try:
         for line in lines:
+            if rows and len(covered) == len(sentences) and line.isdecimal():
+                # Some providers append the no-plan sentinel to a complete
+                # graph. Never let it hide another instruction or missing row.
+                if next(lines, None) is not None:
+                    return
+                break
             if not rows and line.startswith(('{', '```')):
                 return _decode(_json('\n'.join([line, *lines])), goal, width, 0, small, None) or None
             m = re.fullmatch(r'([rw])\s+([\w.-]+)\s*\|\s*(\d{1,2}(?:,\s*\d{1,2})*)\s*\|\s*(-|\d{1,2}(?:,\s*\d{1,2})*)', line)
@@ -1401,7 +1407,8 @@ def _quotes(note):
 
 def _note(part, answer, evidence):
     """Select quotations only from the core's own readings, including earlier viewports."""
-    if not _string(answer, 8192) or answer.lstrip().startswith(('{', '[', '```')):
+    observed = evidence.get('observed')
+    if not observed and (not _string(answer, 8192) or answer.lstrip().startswith(('{', '[', '```'))):
         return
     rows = list(_readings(evidence))
     items = evidence.get('items') or tuple(dict.fromkeys(
@@ -1411,7 +1418,8 @@ def _note(part, answer, evidence):
     if items:
         # UIA can expose a second copy of the same captions at the foot
         # of window.text. The replay already checked uniqueness in labels.
-        observed = evidence.get('observed')
+        if observed and len(observed) != len(items):
+            return
         for i, item in enumerate(items):
             for row in rows:
                 value = observed[i] if observed else listing(item, row['text'].splitlines())
@@ -1423,7 +1431,7 @@ def _note(part, answer, evidence):
                     continue
                 # Prose often groups results on one line, or simply announces
                 # completion. Check each named item's own clause, not the line.
-                if named := _match(item, answer):
+                if not observed and (named := _match(item, answer)):
                     tail = answer[named.end():]
                     stop = min((m.start() for other in items if other != item and (m := _match(other, tail))),
                                default=len(tail))
@@ -1451,6 +1459,10 @@ def _note(part, answer, evidence):
             else:
                 return
     if quotes and len(quotes) <= 80 and sum(len(q['text']) for q in quotes) <= 16384:
+        if observed:
+            # A complete replay is its own answer, not an interpretation
+            # by a model that only has the last viewport in front of it.
+            answer = '\n'.join(q['text'] for q in quotes)
         if any(not any(_visible(raw, _separate(q['text'])) for q in quotes) for raw, _ in _amounts(answer)):
             return
         return dict(answer=answer, seen=quotes, where=part.where, when=max(q['when'] for q in quotes))
@@ -1463,7 +1475,7 @@ def report(part, say, evidence):
     if action := _actions(part, evidence):
         return action[1]
     raw = _json(say) if isinstance(say, str) else say
-    if part.mode == 'read' and part.gives == 'row' and not part.assigned and raw is None:
+    if part.mode == 'read' and part.gives == 'row' and not part.assigned and (raw is None or evidence.get('observed')):
         note = _note(part, say, evidence)
         if note or evidence.get('items'):
             return note
@@ -1920,7 +1932,9 @@ def review_saved(data, text, evidence, brain):
 def _final(part, row, text, evidence, brain):
     if not text:
         return 'redo(read the saved result)'
-    if part.needs and (part.gives == 'table' or any(isinstance(v, dict) and v.get('seen')
+    # A form snapshot includes ids, toolbar labels and unrelated records.
+    # Only a document is a projection whose entire contents were requested.
+    if part.needs and not evidence.get('form') and (part.gives == 'table' or any(isinstance(v, dict) and v.get('seen')
                                                    for v in evidence.get('inputs', {}).values())):
         if _saved_text(row.get('document', row['text'])) != _saved_text(text):
             return 'redo(saved file differs from the open document)'

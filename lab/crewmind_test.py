@@ -667,6 +667,18 @@ class OpenPlans(unittest.TestCase):
         graph = mind._targets(' '.join(lines), lines, 4, False, Wire(), None)
         self.assertEqual([(p.where, p.mode) for p in graph.parts], [('calendar', 'read'), ('mail', 'read')])
 
+    def test_form_review_does_not_count_unrelated_controls_as_saved_fields(self):
+        p = Part('2', 'Record', 'Save the measurements', 'Record', ['1'], mode='write',
+                 request='Copy the length into Record and save.')
+        proof = dict(inputs={'1': dict(where='Source', seen='Length 18 cm')}, form=True,
+                     actions=[dict(kind='save', status='done', where='Record', when=1,
+                                   dispatched=True, proof='Saved')],
+                     readings=[dict(where='Record', when=3, text='Record\n[47] Length 18 cm\nSaved')], saved_at=2)
+        self.assertEqual(judge(p, None, proof, Planner(dict(ok=True))), 'ok')
+        proof['readings'][0]['text'] = 'Record\n[47] Length 81 cm\nSaved'
+        self.assertNotEqual(judge(p, None, proof, Planner(dict(ok=False, at='Length 81 cm',
+                                                                fault='expected 18 cm'))), 'ok')
+
     def test_review_uses_document_value_not_toolbar(self):
         part = Part('1', 'Notes', 'Write the notes and save.', 'Notes', mode='write', request='Write the notes.')
         page = dict(where='Notes', when=3, text='Text Editor\nPlan meeting\nPage right', document='Plan meeting')
@@ -819,7 +831,7 @@ class OpenPlans(unittest.TestCase):
                 'Explain the differences below. Then save.')
         class Wire:
             def stream(self, prompt):
-                yield 'r East | 2 | -\nr West | 2 | -\nw Log | 2,3,4 | 1,2'
+                yield 'r East | 2 | -\nr West | 2 | -\nw Log | 2,3,4 | 1,2\n0'
         parts = []
         graph = mind._targets(goal, [s + '.' for s in goal[:-1].split('. ')], 3, False, Wire(), parts.append)
         self.assertEqual(graph.parts[-1].needs, ['1', '2'])
@@ -910,6 +922,10 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(judge(p, dict(claim, answer=answer.replace('€2.10', '€1.20')), proof), 'ok')
         self.assertNotEqual(judge(p, claim, dict(proof, readings=proof['readings'][:1])), 'ok')
         self.assertNotEqual(judge(p, claim, dict(proof, observed=('€1.20', '€3.30'))), 'ok')
+        recovered = mind.report(p, 'Azure X3 was not found.', proof)
+        self.assertEqual(judge(p, recovered, proof), 'ok')
+        self.assertIn('€2.10', recovered['answer'])
+        self.assertNotIn('not found', recovered['answer'])
 
     def test_quote_keeps_contiguous_source_whitespace(self):
         p = Part('1', 'Lamp', 'Read price', 'page 1', gives='row', fields=['shop', 'price'])

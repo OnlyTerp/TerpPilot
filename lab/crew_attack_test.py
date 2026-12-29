@@ -37,9 +37,16 @@ class Ownership(unittest.TestCase):
             with self.table.join('coral'):
                 with self.assertRaises(leases.Taken):
                     coral.on_page(dict(do='click'), two, None)
-                coral.on_page(dict(do='click'), three, None)
+                if row:
+                    with self.assertRaises(leases.Taken):
+                        coral.on_page(dict(do='click'), three, None)
+                else:
+                    coral.on_page(dict(do='click'), three, None)
+                    with self.assertRaises(leases.Taken):
+                        coral.on_page(dict(do='set'), three, dict(role='ComboBox'))
         with patch.object(crew.pilot.TerpPilot, 'on_page', paint):
             blue.on_page(dict(do='set'), one, None)
+            blue.on_page(dict(do='set'), one, dict(role='ComboBox'))
             with self.table.join('coral'):
                 coral.on_page(dict(do='click'), two, None)
         self.assertEqual(clicked, [3, 2])
