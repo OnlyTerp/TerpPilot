@@ -13,6 +13,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Some models, such as DeepSeek when it thinks first, sent their steps in a form that TerpPilot did not read, and the job ended with "gave no answer". Try this with such a model: "Find the price of the lamp and put it into my list."
+- After a job over several windows, a small or quick model now gets the list of what was really done before it may say that it is finished. So it no longer counts a draft that it never wrote. Large models are no longer asked to compare first, and finish sooner.
 - A new name for a file or a folder in File Explorer is no longer asked about as if it were sent to somebody. It still asks when the file would become a program, or when the new name was read somewhere and you did not say it. Try this with a file selected: "Rename this to Summer plan."
 - On a web page with only a line or two on it, such as "Thank you" or a sign-in, the first step no longer waits three seconds. An empty page and one that is still loading are waited for as before. Try this on a short page: "What does this page say?"
 - Try this on a page of results: "Which is cheapest?" A monitor marked "4K USD 299" costs 299 dollars. In "45K USD 99 reviews", the reviews still don't count as the price.
