@@ -21,6 +21,7 @@ u.GetWindowThreadProcessId.argtypes, u.GetWindowThreadProcessId.restype = [w.HWN
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 u.PeekMessageW.argtypes = [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT]
 IDLE = 60                                           # seconds nobody asked about a program: it is no longer listened to
+JUST = .25                                          # seconds for which one reading does for everybody who is asked about the same words
 
 
 def owner(hwnd):
@@ -125,7 +126,7 @@ class Fresh:
     TELL = {"CabinetWClass", "#32770"}          # Explorer and the usual dialogs, which announce everything as a page does. Others are read every time
 
     def sleeping(self, hwnd):
-        return hasattr(self, "tap") and native.kind(hwnd) == "Chrome_WidgetWin_1" and not native.u.IsIconic(w.HWND(hwnd)) and native.covered(hwnd)
+        return hasattr(self, "tap") and native.kind(hwnd) == "Chrome_WidgetWin_1" and not native.u.IsIconic(w.HWND(hwnd)) and native.covered(hwnd) and native.buried(hwnd)
 
     def now(self):
         if self.sleeping(self.at["window_id"]):
@@ -162,6 +163,19 @@ class Fresh:
             return False
         self.__dict__.update(was, rows=dict(was["rows"]))
         return True
+
+    def lately(self):
+        """Did this very object read its window just now, and was nothing done there since? The rules for short commands look first, and when they find nothing the brain is told of the same window:
+        reading all of it a second time took 0.13 s in an ordinary program, and showed the same. A window that announces its changes is asked whether there were any, see recent(), unless they never end."""
+        hwnd = self.at["window_id"]
+        known = self.keeps.of(hwnd)
+        last = known.last
+        return bool(last and last[4]["labels"] is getattr(self, "labels", None) and last[0] > known.stirred and time.perf_counter() - last[3] < JUST and not getattr(self, "old", False) and self.read_out
+                    and last[2] == frame_of(hwnd) and (last[1] is None or self.up()) and not self.sleeping(hwnd) and self.holds_still(last[4]))
+
+    def up(self):
+        """Is it certain that what changes here changes by itself?"""
+        return False
 
     def holds_still(self, was):
         return True

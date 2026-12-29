@@ -22,6 +22,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Select the first paragraph in Word and say "Add a paragraph here." The new paragraph follows the one you selected.
 - Try this on a range with different styles: "Make these cells bold." If it cannot save the old formatting for Undo, it leaves the cells alone.
 - Try this: "Sort by date." A row called Totals, or Total with spaces around it, stays at the bottom.
+- Try this in an ordinary program: "Show me the late orders." When no short command fits, your model starts about 0.1 seconds sooner, because the window is read once and not twice.
+- Try this on a page that keeps changing, such as a live chat: "Check the invoice." It no longer waits 0.4 seconds for the page to stand still before your model starts.
+- With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
 
 ### Known gaps
 
