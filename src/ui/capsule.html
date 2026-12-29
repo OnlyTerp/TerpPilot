@@ -103,6 +103,8 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 #chips{display:flex;gap:6px;justify-content:center;max-width:100%}#chips:empty{display:none}
 .chip{display:flex;align-items:center;gap:9px;height:34px;padding:0 14px 0 12px;border-radius:17px;background:var(--solid);box-shadow:var(--shade);font-size:13px;max-width:330px;min-width:0;animation:in .2s var(--ease)}
 .chip:hover{background:#1d1f19}.chip span{display:flex;gap:7px;min-width:0}.chip b,.chip em{font:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip b{flex-shrink:99999}.chip em{color:var(--dim)}      /* too narrow for both: what it is doing stays */
+#glance{pointer-events:none;order:-1;max-width:min(300px,100%);height:30px;gap:8px;padding:0 12px}
+#glance b{font-weight:600;flex-shrink:0}#glance em{unicode-bidi:plaintext}
 .state{flex:none;width:8px;height:8px;border-radius:50%;background:var(--off)}
 .state.waiting{background:none;box-shadow:inset 0 0 0 2px var(--lime)}.state.replied{background:var(--lime)}.state.needs{background:var(--amber)}.state.failed{background:var(--red)}
 @keyframes in{from{opacity:0;transform:translateY(4px)}}
@@ -305,7 +307,8 @@ function paint(){
  far(!tiny&&!typing&&!rings&&!holding&&!(busy?flash==='stopped':yours));
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
  /* two lines at most: of what is being said the newest two, of anything else the first two, also of a tip in another language, which takes more letters, and of why it did not start; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
- const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=(holding||yours&&text[0]===yours||(over||(mine||!live())&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
+ /* Keep every numbered destination readable while he decides, even after the small chip expires. */
+ const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!((kind==='tip'||poked)&&lines.length)?1:2,box=$('line'),whole=(holding||yours&&text[0]===yours||(over||(mine||!live()||answer?.choice&&text[0]===answer.text)&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
  if(whole){if(box.textContent!==line||box.querySelector('div'))box.textContent=line}
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
@@ -417,8 +420,22 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
-function on(m){counted(m);switch(m.t){
+ ws.onclose=()=>{if(!n){phrase='';unwait(true);ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+let latestReply=0,coveredReply=0;
+function on(m){counted(m);
+ if(m.t==='job')coveredReply=latestReply;
+ const seq=m.agentReply===true&&Number.isSafeInteger(m.replySequence)&&m.replySequence>0?m.replySequence:0;
+ if(seq&&(m.t==='said'||m.t==='saying')){
+  latestReply=Math.max(seq,latestReply);
+  if(busy||stopping()||answer?.choice&&text[0]===answer.text||!busy&&flash==='stopped')coveredReply=latestReply;
+ }
+ // Late narration must not erase the Stop acknowledgement or re-enable Stop while cancellation is pending.
+ if((m.t==='said'||m.t==='saying')&&(stopping()||!busy&&flash==='stopped'))return;
+ // An agent can finish while another job or a choice owns the line. Keep its final words available to a reader.
+ if(m.agentReply===true&&(m.t==='said'||m.t==='saying')&&(busy||answer?.choice&&text[0]===answer.text||seq&&(seq<=coveredReply||seq<latestReply))){
+  if(A.mode==='text'&&m.text&&(m.t==='said'?m.final:!holding&&(!live()||way||m.quiet)))tellReader(m.text);
+  return}
+ switch(m.t){
  case'warming':mood='warming';fix=cure='';retry=false;say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';rest();arm();break;
  case'silent':silence(m);break;
@@ -443,6 +460,7 @@ function on(m){counted(m);switch(m.t){
  case'toggle':pc?end():opening?hang('',true):ready?call():early();break;
  case'talk':byHold(m);break;
  case'wait':phrase=m.phrase;if(!phrase)unwait(m.on);arm();if(ready&&!live()&&!own&&(resting()||kind==='tip'))rest();break;
+ case'wake check':if(waiting&&near)near.wakeCheck=m.of;break;
  case'woke':if(quiet)break;if(how!=='none')call();sound().catch(none);blip();break;
  case'catch':catching=m.on;voiced();if(m.on)say('Listening',m.sub||'','quiet');else if(!busy&&!holding&&text[0]==='Listening')opening||mood==='calling'?pass('Connecting'):rest();break;
  case'write':byKey();break;
@@ -450,7 +468,8 @@ function on(m){counted(m);switch(m.t){
  case'heard':heard(m);break;
  case'access':beside(m);break;
  case'onekey':if(m.of!==of_||!holding)break;if(m.lost){const why=A.press+' belongs to another program. Click, or press '+(writeKey||'the keyboard button on the bar')+', then Alt + Y or Alt + N';mark(null);aim(keys,why);if(A.mode)tellReader(why,true)}else pick();break;
- case'said':if(m.text&&!holding)say(m.text,'','it',busy&&time,!m.final);else if(m.text&&m.final&&A.mode==='text')tellReader(m.text);break;
+ case'said':if(!m.final&&answer?.choice&&text[0]===answer.text&&answer.text.startsWith(m.text))break; // the first spoken sentence must not erase the list
+  if(m.text&&!holding)say(m.text,'','it',busy&&time,!m.final);else if(m.text&&m.final&&A.mode==='text')tellReader(m.text);break;
  case'saying':if((!live()||way||m.quiet)&&!holding){late={text:m.text,at:now()};say(m.text,'','it')}break;
  case'mode':way=m.to;if(apart!==(way==='hold'&&!!m.here)){apart=!apart;voiced()}if(!take(way==='dictate'||way==='count'&&!!(pc&&pc.getSenders),m))break;hear();B.dataset.way=way;if(way==='hold')say('On hold','Say \u201cI\u2019m back\u201d','quiet');else if(m.text)say(m.text,m.sub??'','','',way==='count'&&A.mode==='text');else if(!holding)rest();break;      // the count comes as a sentence of its own, and the reader need not have both
  case'job':if(!m.waits)blip();flash='';if(ready&&!(lacks&&fix==='claude'))fix='';      // Limited only repeats a sign-in prompt when the account state changes
@@ -465,7 +484,7 @@ function on(m){counted(m);switch(m.t){
  case'habit':if(['run','ran','fired','missed','lost'].includes(m.do)&&m.text&&!holding){if(!m.do.startsWith('r'))late={text:m.text,at:now()};say(m.text,m.do==='run'&&m.of?`Step ${m.step} of ${m.of}`:'')}break;
  case'teach':eyes=m.do==='off'?null:[m.text,m.do==='step'?`Step ${m.n}. ${quiet?'Type':'Say'} ${till} at the end`:`Do it once, then ${quiet?'type':'say'} ${till=m.end||'done'}`];if(eyes)watch();else if(busy==='watching'){busy='';rest()}break;
  case'turn':yours=m.text;if(!busy&&!holding)rest();break;
- case'stopping':flash='stopped';say('Stopping');break;
+ case'stopping':clearGlance();flash='stopped';say('Stopping');break;
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();comes();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
  case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page)withAid(m.text,m.page);say(m.text,'','quiet')}break;
@@ -482,8 +501,8 @@ function on(m){counted(m);switch(m.t){
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
- case'result':trail.over=true;busy='';from=turn;answer={ask:wanted,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
-  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}outcome(m);endCue(m);offers(m);if(eyes)watch();break;
+ case'result':if(m.status==='stopped')clearGlance();trail.over=true;busy='';from=turn;answer={ask:wanted,choice:m.status==='ask'&&direct?.ask,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
+  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||answer.choice||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}outcome(m);endCue(m);offers(m);if(eyes)watch();break;
  case'ended':if(m.why)hang(m.why,m.kept);break;
  case'work':if(m.do==='card')worker(m);break;
  case'agent':agent(m);break;
@@ -499,15 +518,59 @@ function head(what,gap='this'){const q=quoted(what);return (q?what.replace('"'+q
    A box over the bar while something is new, then one dot on it. Opened: who, what he asked, all of the answer, and a line to write back.
    All of it lives in this page's memory only. */
 const crew=new Map(),boxes=new Map(),SHORT=5000,LONG=30000,MINUTE=60000;let cur=null,drawn='',tabbed='';
+/* Session sends ordered progress and one status per direct request. Its id is not a
+   conversation: never put it in the reply list, or use its text as a command. */
+const glance=document.createElement('div');glance.id='glance';glance.className='chip';glance.setAttribute('role','status');
+glance.dataset.solid='passive'; // Keep it on the monitor with the pill, but pass clicks through to the app beneath.
+let direct=null;
+function clearGlance(){if(!direct)return;direct=null;glance.remove();glance.replaceChildren();glance.ariaLabel=''}
+function expireGlance(){if(direct&&direct.done&&now()>=direct.until)clearGlance()}
+function glimpse(m){
+ const start=m.do==='progress',receipt=m.do==='sent',same=direct&&direct.app===m.app&&direct.id===m.id;
+ if(!m.app||!m.id)return;
+ if(receipt&&direct)return;
+ if(start&&(same?direct.done||!(m.phase>direct.phase):m.phase>1))return;
+ if(!start&&!receipt&&(!same||direct.done))return;
+ if(m.state==='stopped')return clearGlance();
+ const state=start?'waiting':m.state==='ask'?'needs':m.ok?'replied':'failed';
+ let line=receipt?(m.dispatch_only?'Handed off':'Sent'):String(m.step||'').replace(/\s+/g,' ').trim();
+ if(line==='Checking '+m.app)line='Checking';
+ const label=cut(line||(start?'Checking':m.ok?'Done':'Could not verify'),80);
+ const chat=receipt?m.id:same&&direct.chat;
+ direct={app:m.app,id:m.id,phase:m.phase||1,done:!start,ask:state==='needs',until:now()+SHORT,chat,binding:start&&m.phase!==1};
+ const name=document.createElement('b'),step=document.createElement('em');
+ glance.ariaLive=live()&&A.mode!=='text'?'off':'polite';      // the voice has the call, except beside a reader speaking for it
+ name.textContent=m.app;step.textContent=label;glance.ariaLabel=m.app+': '+label;
+ glance.replaceChildren(dot(state),name,step);
+ if(!glance.isConnected)$('chips').append(glance);
+ if(crew.size)crews()}
 function mate(id,f){let a=crew.get(id);if(!a)crew.set(id,a={key:id,log:[],state:'',step:'',unread:false,until:0,draft:''});return Object.assign(a,f,{at:now(),clock:new Date()})}
 const note=(a,who,text)=>{if(text)a.log.push({who,text});a.log.splice(0,a.log.length-40)};
-function news(a,state,step){a.state=state;a.step=step;a.unread=cur!==a.key;a.until=now()+(quiet?LONG:SHORT);if(A.mode&&!live())tellReader(a.name+' '+step)}
+// Session titles can be workspace names. Keep those inside the opened conversation.
+function chipName(a,identify=false){
+ if(a.work||a.alone||!a.app)return a.name;
+ const app=a.app==='Hermes Agent'?'Hermes':a.app;
+ if(['Hermes','OMP','T3 Code'].includes(app))return app;
+ // A title such as "My OMP" in Codex must not look like a reply from OMP.
+ const title=a.name.trim(),plain=title.normalize('NFKC').replace(/\p{Cf}/gu,'');
+ if(!plain||/\b(?:o[\s.-]*m[\s.-]*p|hermes|t[\s.-]*3(?:[\s.-]*code)?|codex|claude|antigravity|tern|grok)\b/i.test(plain))return app;
+ return identify?app+' · '+title:title}
+function news(a,state,step){a.state=state;a.step=step;a.unread=cur!==a.key;a.until=now()+(quiet?LONG:SHORT);if(A.mode&&!live())tellReader(chipName(a,true)+' '+step)}
 function agent(m){const id=m.app+'/'+m.id;if(m.do==='list'||m.do==='hook')return;if(m.do==='trouble')return say(cap(m.why)+'.','','it');
+ if(m.do==='progress'||m.do==='status')return glimpse(m);
+ // A waiting receipt precedes its reply. A different chat in the same app stays behind the dot.
+ if(direct&&(m.app===direct.app||m.app==='Hermes Agent'&&direct.app==='Hermes')){
+  // Only bind during Sending (or legacy unphased progress). Overlapping turns have no reply token.
+  if(m.do==='sent'&&m.ok&&m.waiting){
+   if(direct.binding){direct.binding=false;if(!['waiting','needs'].includes(crew.get(id)?.state))direct.chat=m.id}
+   else if(!direct.done||direct.chat===m.id)direct.chat=null}
+  if(direct.chat&&direct.chat===m.id&&(['answer','needs','done'].includes(m.do)||m.do==='sent'&&m.ok===false))clearGlance()}
  if(m.do==='dropped'){const a=crew.get(id);if(a&&(a.state==='waiting'||a.state==='needs')){a.state=a.step='';if(!a.log.some(x=>x.who==='them'))crew.delete(id)}return crews(1)}
- if(m.do==='sent'&&m.ok!==false&&!m.waiting&&!crew.has(id))return;       // only told something: nothing comes back
+ if(m.do==='sent'&&m.ok!==false&&!m.waiting&&!crew.has(id))return m.ok&&glimpse(m);
  const a=mate(id,{app:m.app,id:m.id}),mine=a.log[a.log.length-1];a.name=m.name||a.name||m.app;a.alone=!!m.alone;
  if(m.do==='sent'){if(mine&&mine.sending)mine.sending=false;else note(a,'me',m.text);
-  if(m.ok===false){news(a,'failed','did not arrive');note(a,'bad',cap(m.why||'It did not arrive')+'.')}else if(m.waiting){a.state='waiting';a.step='answering';a.until=now()+LONG}}
+  // Losing the reply watch can report this same failure after confirmed delivery.
+  if(m.ok===false){news(a,'failed','couldn’t verify');note(a,'bad',cap(m.why||'I couldn’t verify the result')+'.')}else if(m.waiting){a.state='waiting';a.step='waiting for reply';a.until=now()+LONG}}
  if(m.do==='needs'){news(a,'needs',m.step||'needs you');a.until=now()+LONG;note(a,'note',m.why||'It needs you in the app before it can go on.')}
  if(m.do==='answer'){news(a,m.more?'waiting':'replied',m.more?'on it':'replied');note(a,m.text?'them':'note',m.text||'It is done, but wrote nothing back.')}
  if(m.do==='done'){const need=m.state==='needs_you';news(a,need?'needs':'replied',need?'needs you':'done');note(a,'note',need?'It stopped and needs you in the app.':'It is done.')}
@@ -520,16 +583,16 @@ function worker(m){const id='work/'+m.id,was=crew.get(id),over_=['done','stopped
   else{const good=m.state==='done';news(a,good?'replied':'failed',good?'done':'failed');note(a,good?'them':'bad',m.result||(good?'Done.':'It failed.'))}}
  crews(fresh)}
 const dot=s=>{const i=document.createElement('i');i.className='state '+s;return i};
-function crews(fresh){const t=now();sized();
+function crews(fresh){const t=now();expireGlance();sized();
  for(const[k,a]of crew)if(cur!==k&&a.state!=='waiting'&&t>a.until&&t-a.at>(a.unread?30*MINUTE:a.log.length?10*MINUTE:0))crew.delete(k);
- const all=[...crew.values()].reverse(),shown=cur?[]:all.filter(a=>a.until>t||over).slice(0,3);
+ const all=[...crew.values()].reverse(),shown=cur||direct?[]:all.filter(a=>a.until>t||over).slice(0,3);
  for(const[k,b]of boxes)if(!shown.some(a=>a.key===k)){b.remove();boxes.delete(k)}
  for(const a of shown){let b=boxes.get(a.key);if(!b){b=document.createElement('button');b.className='chip';b.dataset.solid='';b.append(dot(''),document.createElement('span'));b.onclick=()=>card(a.key);boxes.set(a.key,b);$('chips').append(b)}
-  const name=shown.length>2?cut(a.name,24):a.name,sig=a.state+'/'+name+'/'+a.step;if(b.sig!==sig){b.sig=sig;b.firstChild.className='state '+a.state;const n=document.createElement('b'),e=document.createElement('em');n.textContent=name;e.textContent=cut(a.step||'',26);b.title=a.name+': '+a.step;b.lastChild.replaceChildren(n,e)}}
+  const label=chipName(a),name=shown.length>2?cut(label,24):label,sig=a.state+'/'+label+'/'+name+'/'+a.step;if(b.sig!==sig){b.sig=sig;b.firstChild.className='state '+a.state;const n=document.createElement('b'),e=document.createElement('em');n.textContent=name;e.textContent=cut(a.step||'',26);b.title=label+': '+a.step;b.ariaLabel=chipName(a,true)+': '+a.step;b.lastChild.replaceChildren(n,e)}}
  /* the dot stands for whatever has no box of its own right now; it stays put while the mouse is near, so it can be hit */
- const rest=cur?[]:all.filter(a=>(a.unread||a.state==='waiting'||a.state==='needs')&&a.until<=t),n=rest.filter(a=>a.unread).length,d=$('dot'),i=d.firstChild;
+ const rest=cur?[]:all.filter(a=>(a.unread||a.state==='waiting'||a.state==='needs')&&(direct||a.until<=t)),n=rest.filter(a=>a.unread).length,d=$('dot'),i=d.firstChild;
  const top=rest.find(a=>a.state==='needs')||rest.find(a=>a.unread)||rest[0];if(d.hidden===!!top)d.hidden=!top;
- if(top&&d.sig!==(d.sig=[top.key,top.state,top.name,top.step,n].join('/'))){d.className=top.state==='needs'?'needs':!n?'waiting':top.state==='failed'?'failed':'';i.className=n>1?'n':'';i.textContent=n>1?Math.min(n,9):'';d.title=d.ariaLabel=n>1?n+' agents have something for you':top.name+' '+top.step;d.onclick=()=>card(top.key)}
+ if(top&&d.sig!==(d.sig=[top.key,top.state,top.name,top.step,n].join('/'))){d.className=top.state==='needs'?'needs':!n?'waiting':top.state==='failed'?'failed':'';i.className=n>1?'n':'';i.textContent=n>1?Math.min(n,9):'';d.title=d.ariaLabel=n>1?n+' agents have something for you':chipName(top,true)+' '+top.step;d.onclick=()=>card(top.key)}
  roomy();if(cur&&fresh)fill()}
 function card(id){const a=crew.get(id);if(!a)return;keep();cur=id;a.unread=false;if(a.state!=='waiting')a.until=0;$('card').hidden=false;crews();fill(true);send({t:'agent',do:'card',app:a.app,id:a.work?'':a.id});
  grab(a.work||a.alone?$('talk'):$('back'))}
@@ -688,16 +751,16 @@ const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e
 /* A call with this PC's own voice. Also where the live one was asked for and cannot be had (spare_voice.py): that connection is given up before a sound went out */
 function stays(){const was=pc;pc={here:1,close:hushed};if(was)was.close();out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn()}
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
-let aside=false,newest={};
+let aside=false,newest={},dictationTurn=0;
 let apart=false;      // "hold on a second": he talks to somebody else, and this PC's own ears wait for "I'm back"
 /* What the voice service hears: the microphone, or silence while the words are for this PC alone. */
 function voiced(){const s=pc&&pc.getSenders&&pc.getSenders()[0];if(s&&mic)s.replaceTrack(aside||apart||catching?null:mic.getAudioTracks()[0]).catch(none)}
 /* Waiting for his start phrase (wake.py): the microphone goes to this PC's own ears alone, and a call or a dictation takes over the one that is open. */
-let phrase='',waiting=false,arming=false,catching=false,quietly=false;      // quietly: he had muted it when the PC was locked
-async function arm(){if(quiet||!phrase||!ready||mic||pc||own||opening||arming)return;arming=true;
- try{const s=await mike();if(!phrase||mic||pc||own||opening)s.getTracks().forEach(t=>t.stop());else{mic=s;if(quietly)hush(true);quietly=false;near=tap(s);waiting=true;known();if(resting()||kind==='tip')rest();else paint()}}
- catch(e){if(resting())happened(deafWhy(e),'quiet')}finally{arming=false}}
-function unwait(on){if(!on)quietly=false;if(waiting){quietly=!!on&&muted;if(muted)host.muted(false);waiting=muted=false;muteLooks();shut();if(resting())rest()}}
+let phrase='',waiting=false,arming=false,armEpoch=0,catching=false,quietly=false;      // quietly: he had muted it when the PC was locked
+async function arm(){if(quiet||!phrase||!ready||mic||pc||own||opening||arming)return;arming=true;const attempt=armEpoch;
+ try{const s=await mike();if(attempt!==armEpoch||quiet||!ready||!phrase||mic||pc||own||opening){if(mic!==s)s.getTracks().forEach(t=>t.stop())}else{mic=s;try{if(quietly)hush(true);near=tap(s)}catch(e){if(mic===s)shut();throw e}quietly=false;waiting=true;known();if(resting()||kind==='tip')rest();else paint()}}
+ catch(e){if(attempt===armEpoch&&!quiet&&!mic&&resting())happened(deafWhy(e),'quiet')}finally{arming=false;if(attempt!==armEpoch)arm()}}
+function unwait(on){armEpoch++;if(!on)quietly=false;if(waiting){quietly=!!on&&muted;if(muted)host.muted(false);waiting=muted=false;muteLooks();shut();if(resting())rest()}}
 /* The call key, held: he is heard for as long as it is down. A tap starts and ends a call as always. */
 let keyed=false,talking=false,was=false;
 function byHold(m){if(m.on){if(mood==='broken')return need();was=!!pc||opening;talking=true;if(was){hush(false);if(!busy&&!holding)say('Listening','','quiet')}else call();return}
@@ -708,9 +771,13 @@ function take(on,m){
   if(on!==aside){aside=on;voiced();if(!on&&keyed&&!talking)hush(true)}return true}
  if(on===own)return !on||!!mic;
  own=on;if(!on){shut();setTimeout(arm);return true}
- if(waiting){waiting=false;hush(false);sound().catch(none);ear=meter(mic);return true}
- if(!holding)say('One moment','','quiet');(async()=>{let s;try{sound().catch(none);s=await mike()}catch(e){if(own)send({t:'dictate',do:'drop',why:deafWhy(e)});return}
-  if(!own||pc||mic)return s.getTracks().forEach(t=>t.stop());mic=s;ear=meter(mic);near=tap(mic);known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
+ const attempt=++dictationTurn,current=()=>own&&attempt===dictationTurn&&!pc;
+ const failed=(e,s)=>{if(!current())return;if(s&&mic===s)shut();send({t:'dictate',do:'drop',why:deafWhy(e)})};
+ if(waiting){waiting=false;try{hush(false);sound().catch(none);ear=meter(mic);return true}catch(e){failed(e,mic);return false}}
+ if(!holding)say('One moment','','quiet');(async()=>{let s;try{sound().catch(none);s=await mike();
+  if(!current()||mic){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
+  mic=s;ear=meter(mic);near=tap(mic)}catch(e){failed(e,s);return}
+  known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
 function shut(){if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null}
 function fail(why){if(quiet)return hang('',true);lost();why=typeof why==='string'?why:deafWhy(why);hang(afar&&why===afar?afar:cut(why,140),true);cue('fail')}
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
@@ -723,31 +790,38 @@ function early(){if(mood==='broken')return need();const [line]=text,on=!soon;soo
 /* The microphone Windows uses. When it is unplugged, or he plugs in another one, the call goes on with the one that is there now. */
 const mike=async()=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();const s=await(test?pretend():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();return s};
 /* Silent begins or ends. A call that is just coming up is over too: whatever still waits for the microphone gets none */
-function silence(m){const was=resting();quiet=m.on;if(quiet){if(ready)fix='';replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
+function silence(m){const was=resting();quiet=m.on;if(quiet){armEpoch++;if(ready)fix='';replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
 const chosen=async()=>{const d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId==='default');return d?d.label+d.groupId:''};
 let using='',plugs,tried=0,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself
-const known=async()=>{if(!mic)return;hear();mic.getAudioTracks()[0].onended=changed;using=await chosen()};
+const known=async()=>{const m=mic;if(!m)return;hear();m.getAudioTracks()[0].onended=changed;const name=await chosen();if(m===mic)using=name};
 /* A Bluetooth headset that was only just switched on can take seconds to begin, so it is tried again for a while. Until then the one before it goes on, if it is still there. */
-function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
- try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;     // from here on nothing is waited for: he may hang up or turn Silent on meanwhile, and this one would stay open
-  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;voiced();near=tap(s);known();if(waiting)return;ear=meter(s);if(live()||mood==='listening')listen();pass('Using the other microphone')}
- catch(e){if(me!==pc||!mic)return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
+function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||quiet)return;
+ const before=mic,me=pc,held=own,idle=waiting,stale=()=>mic!==before||me!==pc||opening||quiet||held!==own||idle!==waiting;
+ let s,next;
+ try{if(before.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using||stale())return;
+  s=await mike();if(stale()){if(s!==mic)s.getTracks().forEach(t=>t.stop());return}
+  s.getAudioTracks()[0].enabled=!muted&&!A.shut;
+  // Keep the working input until its replacement can actually forward samples.
+  next=tap(s);const level=waiting?null:meter(s),old=near;
+  mic=s;near=next;ear=level;before.getTracks().forEach(t=>t.stop());old.close();
+  voiced();known();if(waiting)return;if(live()||mood==='listening')listen();pass('Using the other microphone')}
+ catch(e){if(s&&s!==mic){s.getTracks().forEach(t=>t.stop());if(next)next.close()}if(stale())return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
   if(over&&!waiting)pass(gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */
 async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==='audioinput');if(deaf!==was)kind==='tip'?rest():paint()}
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}
 function end(){send({t:'end'});hang()}
 function recall(...how){const k=keyed,m=muted;hang(...how);keyed=k;call(m)}      // somebody who holds the key, or had muted it, does not find the microphone open afterwards
-function hang(why,kept){dialed++;opening=false;if(!kept){trail=blank();busy='';count=null;holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';muteLooks();
+function hang(why,kept){dialed++;opening=false;if(!kept){clearGlance();trail=blank();busy='';count=null;holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';muteLooks();
  shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(why)happened(why,'it');else if(!kept||!busy&&!holding)say(ready?calmed=quiet?'Silent':'Terp':'Waking up','','quiet');else paint();setTimeout(arm)}
 /* speech made on this PC, one sentence after the other. The moment you talk it is quiet; if that was only a cough, it goes on from a little before */
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function bytesOf(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<a.length;i++)a[i]=b.charCodeAt(i);return a}       // the plain way is the quick one, and he waits for it
-function aloud(m){if(quiet)return;const mine=round,on=()=>mine===round&&pc,ready=ctx.decodeAudioData(bytesOf(m.wav).buffer);ready.catch(()=>{});
+function aloud(m){if(quiet)return;const mine=round,on=()=>mine===round&&pc,ready=Promise.resolve().then(()=>ctx.decodeAudioData(bytesOf(m.wav).buffer));ready.catch(none);
  line=line.then(async()=>{const b=await ready;if(!on())return;play={b,n:m.n,from:0};if(m.gap)await wait(1000*m.gap);for(let k=0;(held||A.talks&&A.mode==='voice'&&k++<200)&&on();)await wait(20);if(!on())return;        // not into the screen reader's words, for four seconds at most
- await new Promise(r=>{play.done=r;send({t:'spoke',n:m.n});sing()});if(on()){play=null;send({t:'spoke',n:m.n,over:true})}}).catch(()=>send({t:'spoke',n:m.n,over:true}))}
+ await new Promise(r=>{play.done=r;sing();send({t:'spoke',n:m.n})});if(on()){play=null;send({t:'spoke',n:m.n,over:true})}}).catch(()=>{if(on()){play=null;send({t:'spoke',n:m.n,failed:true})}})}
 function sing(){const p=play,s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=p.b;s.connect(g);out&&g.connect(out);g.connect(ctx.destination);p.s=s;p.g=g;p.at=ctx.currentTime-p.from;s.onended=()=>p.s===s&&p.done();s.start(0,p.from)}
 function fade(){const p=play,t=ctx&&ctx.currentTime;if(!p||!p.s)return;const s=p.s;p.s=null;p.from=Math.max(0,t-p.at-.35);p.g.gain.setTargetAtTime(0,t,.005);s.stop(t+.05)}
 function hold(){if(held||!play)return;held=true;const p=play,at=p.s&&ctx.currentTime-p.at;fade();if(at)send({t:'paused',n:p.n,heard:Math.min(1,at/p.b.duration)})}
@@ -791,8 +865,11 @@ function meter(stream){stir();const n=ctx.createAnalyser();n.fftSize=512;n.smoot
  return{level(){n.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.min(1,Math.sqrt(s/512)*5)},bands(){n.getByteFrequencyData(f);return f}}}
 /* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open.
    It plays nothing, so it has no output: with one, headphones pulled out or taken over by another program would stop it, and he was not heard for the rest of the call. */
-function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),n=c.createScriptProcessor(512,1,1);c.createMediaStreamSource(stream).connect(n);n.connect(c.destination);
- n.onaudioprocess=e=>{const f=e.inputBuffer.getChannelData(0),b=new Int16Array(f.length);for(let i=0;i<f.length;i++)b[i]=Math.max(-1,Math.min(1,f[i]))*32767;if(ws&&ws.readyState===1)ws.send(b.buffer)};return c}
+function wakeChecked(c,stream){
+ const of=c.wakeCheck,t=stream.getAudioTracks()[0];c.wakeCheck=null;
+ if(c===near&&ready&&waiting&&!quiet&&!muted&&!A.shut&&!own&&!pc&&!opening&&t?.enabled&&!t.muted&&t.readyState==='live')send({t:'wake checked',of})}
+function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}});try{const n=c.createScriptProcessor(512,1,1);c.createMediaStreamSource(stream).connect(n);n.connect(c.destination);
+ n.onaudioprocess=e=>{if(mic!==stream)return;const f=e.inputBuffer.getChannelData(0),b=new Int16Array(f.length);for(let i=0;i<f.length;i++)b[i]=Math.max(-1,Math.min(1,f[i]))*32767;if(ws&&ws.readyState===1){ws.send(b.buffer);if(c.wakeCheck!=null)wakeChecked(c,stream)}};return c}catch(e){c.close().catch(none);throw e}}
 /* tests only: computer-made clips instead of the microphone */
 function pretend(){const d=ctx.createMediaStreamDestination(),g=ctx.createGain();g.gain.value=0;const o=ctx.createOscillator();o.connect(g).connect(d);pretend.was?.stop();pretend.was=o;o.start();
  feed=async n=>{const b=await ctx.decodeAudioData(await(await fetch(`/clip/${n}?k=${encodeURIComponent(key)}`)).arrayBuffer());const s=ctx.createBufferSource();s.buffer=b;s.connect(d);s.onended=()=>send({t:'clip end',clip:n});s.start();send({t:'clip start',clip:n})};return d.stream}

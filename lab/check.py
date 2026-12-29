@@ -681,6 +681,31 @@ TESTS.append("pc_kbd_test.py")
 TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
 STRICT.add("delivery")
+TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
+          "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
+STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
+TESTS += ["agent_end_test.py", "agent_watch_failure_test.py", "speech_delivery_test.py"]
+STRICT |= {"agent_end", "agent_watch_failure", "speech_delivery"}
+TESTS += ["queued_choice_test.py", "omp_speaker_test.py", "speech_origin_test.py"]
+STRICT |= {"queued_choice", "omp_speaker", "speech_origin"}
+TESTS.append("hermes_stop_flush_test.py")
+STRICT.add("hermes_stop_flush")
+TESTS.append("agent_self_status_test.py")
+STRICT.add("agent_self_status")
+TESTS.append("cancel_choice_test.py")
+STRICT.add("cancel_choice")
+TESTS.append("affirm_choice_test.py")
+STRICT.add("affirm_choice")
+TESTS.append("queued_hermes_test.py")
+STRICT.add("queued_hermes")
+TESTS.append("service_choice_test.py")
+STRICT.add("service_choice")
+TESTS.append("omp_old_lease_test.py")
+STRICT.add("omp_old_lease")
+TESTS.append("t3_standalone_test.py")
+STRICT.add("t3_standalone")
+ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
+                           "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 
 
 def failures(text):

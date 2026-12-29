@@ -13,6 +13,7 @@ import time
 
 import numpy as np
 
+import addressed
 import ears
 import likely
 import native
@@ -31,6 +32,12 @@ FITS = -6.8             # how much less likely than the first words the phrase m
 HISS = np.random.default_rng(1).normal(0, .001, 30 * RATE).astype(np.float32)
 
 
+def preference(text):
+    """Require an explicit instruction about listening between calls."""
+    match = re.fullmatch(r"(?i)(?:please[ ,]+)?turn (on|off) (?:my )?start phrase listening(?: between calls)?[.!]?", " ".join(text.split()))
+    return match[1].lower() == "on" if match else None
+
+
 def usable(phrase):
     """Why this cannot be the phrase, or nothing. A short one is said all day, and a stop or a yes has to stay what it is."""
     if len(likely.sound(phrase)) < 5 or len(phrase.split()) < 2:
@@ -44,6 +51,21 @@ def usable(phrase):
 VERB = re.compile(r"(?i)(?:turn|type|tap|tell|try|take|play|open|close|put)$")      # "Hey, turn it up" is his phrase with half of it lost, and what he wants begins at "turn"
 TURNS = re.compile(r"(?i)(?!turn\b)|turn (?:(?:it|this|that|these|those|them|the|my|off|on|up|down|left|right|to|back|around|over|everything|all)\b|(?!(?:turn|scroll|put|pile|page|tell|what)\b).*\b(?:on|off|up|down)(?:,? please)?\W*$)")     # "Hey, turn open Discord" and "Hey, turn stop" is the whole phrase, written down wrong
 AGAIN = .2              # how far the phrase may be off where it is only looked for a second time: "Hey Terp! Hey Turb, what time is it?"
+
+
+def monitor_ready(monitor, began, *, verified_hold=False):
+    """Was this monitor running when the sound began? No audio comparison here."""
+    if getattr(monitor, "failed", None):
+        return False
+    if not getattr(monitor, "required", False):
+        return True
+    since = getattr(monitor, "monitor_since", None)
+    return (monitor.on or verified_hold) and since is not None and began >= since
+
+
+def clear_source(monitor, began, ended):
+    """A disconnected monitor cannot certify silence, even during a restart."""
+    return monitor_ready(monitor, began) and monitor.theirs(began, ended) is False and monitor_ready(monitor, began)
 
 
 def behind(text, phrase):
@@ -80,12 +102,39 @@ class Phrase:
     def hears(self, sound):
         """True, False, or None: that may be the start of it, and he paused. "Pilot, wake up" is said like that."""
         from faster_whisper.audio import pad_or_trim
+        original = sound
         if self.slow:                           # after perfect silence, which only noise suppression makes, the small model loses the first words
             sound = sound + HISS[:len(sound)]
         taken = self.model.encode(pad_or_trim(self.model.feature_extractor(sound)[:, :-1], self.wide))
         got = self.model.model.generate(taken, [self.start], beam_size=1, max_length=len(self.start) + 4 * len(self.phrase.split()) + 6)[0]
         said = self.tokens.decode(got.sequences_ids[0]).split()
-        said = said[:1] if len(set(words.clean(" ".join(said)))) == 1 else said         # the small model writes a single word twice
+        # Only while wake listening is already enabled. Require a literal address
+        # here and the same destination in the settled, longer transcription.
+        self.address = addressed.wake_target(" ".join(said))
+        # On base.en a breath after “Hey OMP” can leave only “Hey” in the
+        # short noisy decode. Recheck the original locally, with no name
+        # hints. The settled transcript still has to name the same app.
+        heard = words.clean(" ".join(said))
+        local = self.slow and not getattr(self.model, "many", False) and len(original) >= RATE
+        # A short configured phrase can cut "Hey, use T3 Code" just before "Code".
+        # Permit one more look at this breath, never a wake from the prefix.
+        self.short_name = local and bool(re.fullmatch(r"(?i)hey[ ,]+(?:(?:use|ask|tell) +)?t3[.!]?", " ".join(said)))
+        if local and (set(heard) == {"hey"} or len(heard) >= 3 and set(heard) == {"a"}
+                      or heard in (["hey", "use"], ["hey", "ask"], ["hey", "tell"])):
+            self.address = addressed.wake_target(ears.read(self.model, original))
+        elif local and heard and heard[0] == "use" and set(heard) <= {"use", "to"}:
+            # A repeated fragment only earns a local, unhinted reread. Require
+            # the full T3 address both here and in the settled request.
+            if addressed.wake_target(ears.read(self.model, original)) == "t3":
+                self.address = "t3"
+        elif local and heard == ["hey", "o"]:
+            # The short noisy decode can stop after the first letter of OMP.
+            # Require the full address in the original audio and the settled request.
+            if addressed.wake_target(ears.read(self.model, original)) == "omp":
+                self.address = "omp"
+        if self.address:
+            return True
+        said = said[:1] if len(set(heard)) == 1 else said         # the small model writes a single word twice
         far, n = min(((float(self.names.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(self.phrase.split()) + 1) + 1)), default=(1, 0))
         if n == len(said) < len(self.phrase.split()) and self.starts.near(likely.sound(" ".join(said))).min() < min(.45, far):       # "Pilot, wakeup" is two words and yet all of it
             return None
@@ -103,6 +152,7 @@ class Wake:
     """One thread takes in the sound, so that what he does and what he says come in the order in which they happened."""
 
     hung_up = -1.0
+    monitor_wanted = False
 
     def __init__(self, session):
         self.s, self.sound, self.phrase, self.told = session, queue.Queue(), "", None
@@ -122,10 +172,17 @@ class Wake:
     def look(self):
         """Should it wait for the phrase now? Asked every two seconds; the bar opens and closes the microphone."""
         model = getattr(self.s.ears, "model", None)
-        want = self.phrase if self.phrase and model and not getattr(model, "lacks", False) and not native.locked() else ""
+        want = self.phrase if self.phrase and model and not getattr(model, "lacks", False) and native.locked() is False else ""
+        # The monitor must start and retry while the microphone is still closed.
+        self.monitor_wanted = bool(want)
+        if want and not monitor_ready(self.s.speakers, time.perf_counter()):
+            want = ""
         if not want and not self.mode:
             self.judge = None                   # it holds on to the model, and with it to the memory on the graphics card
         if want != self.told:
+            if self.told and self.mode != "held":
+                # Discard captured speech and queued requests even if wake is immediately re-enabled.
+                self.hang_up()
             self.told = want
             self.s.push(t="wait", phrase=want, on=bool(self.phrase))
             if want:
@@ -172,11 +229,13 @@ class Wake:
                 if self.s.state != "live" and time.monotonic() - self.renewed > 600 and getattr(self.s.ears, "model", None):
                     self.renewed, self.judge = time.monotonic(), None        # after a sleep the graphics card may have forgotten the model, and without a call nobody else would notice
                     self.s.ears.anew()
+                    self.look()  # Withdraw the listener while the replacement model loads.
 
     def fresh(self):
         self.before, self.kept, self.rest = collections.deque(maxlen=8), [], np.zeros(0, np.float32)
         self.loud, self.quiet, self.usual, self.close_by, self.deaf, self.said = 0, 0, 0.0, 0, False, []
         self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
+        self.extra_name = 0
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
 
     def catch(self, mode, sub=""):
@@ -200,6 +259,7 @@ class Wake:
         if x == "ready":                        # with a speech server as his ears, this PC's own model is loaded only now
             if self.s.ears.model and not ears.own(self.s.ears.model):
                 self.s.push(t="note", text="The start phrase needs a speech model on this PC, and there is none")
+                self.look()  # Loading local speech marked this model unavailable.
             return
         if x == "press":
             return self.fresh()
@@ -281,6 +341,7 @@ class Wake:
             self.loud = self.loud + 1 if on else 0
             if self.loud >= 2:
                 self.kept, self.quiet, self.levels, self.close_by = list(self.before), 0, [], 0
+                self.extra_name = 0
             return
         self.kept.append(frame)
         self.loud, self.quiet = self.loud + on, 0 if on else self.quiet + 1
@@ -289,14 +350,18 @@ class Wake:
             self.kept, self.levels, self.loud, self.close_by = self.kept[-9:], [], 4, 0
         if on:
             self.levels.append(level)
-        full = len(self.kept) > 24 + 3.5 * len(self.phrase) + self.more()         # longer than anybody needs for it
+        full = len(self.kept) > 24 + 3.5 * len(self.phrase) + self.more() + self.extra_name
         if self.quiet == REST or full:
             # A video on this PC does not begin a call. That is asked before the look, which can take seconds on a busy PC: what was playing is only remembered for eight. And where nobody can tell, he says it again
-            heard = self.loud > 7 and self.s.speakers.theirs(self.since_first(), self.at) is False and self.affords() and self.hears(np.concatenate(self.kept))
+            self.short_name = False
+            heard = self.loud > 7 and clear_source(self.s.speakers, self.since_first(), self.at) and self.affords() and self.hears(np.concatenate(self.kept))
             if self.at <= self.hung_up or self.s.state == "live" or self.mode:
                 return                          # Talk, Stop or hang-up while the model was looking
-            if heard:
+            if heard and monitor_ready(self.s.speakers, self.since_first()):
                 return self.woke()
+            if full and on and not self.extra_name and self.short_name:
+                self.extra_name = REST * 2
+                return
             if heard is None and not full:
                 return
             self.usual, self.deaf, self.close_by = max(.7 * self.usual, ears.usual(self.levels) if self.levels else 0.0), True, 0       # the loudest of the last few
@@ -317,12 +382,14 @@ class Wake:
         if not judge or judge.model is not model or (judge.phrase, judge.code) != (self.told, tongue.code):
             judge = self.judge = Phrase(model, self.told)
         yes = judge.hears(sound)
+        self.short_name = getattr(judge, "short_name", False)
         self.spare = max(-.5, self.spare - (time.process_time() - start) / (os.cpu_count() or 4))      # one slow look on a busy PC does not make it deaf for minutes
         return yes
 
     def woke(self):
         self.catch("said")
         self.called = self.told
+        self.address = getattr(self.judge, "address", "")
         self.since, self.first, self.quiet, self.loud = time.monotonic(), True, min(self.quiet, REST), 0
         self.guess, self.ahead = None, False
         self.s.brief()
@@ -352,7 +419,12 @@ class Wake:
         if self.quiet >= DONE + self.more() and (self.first or self.loud > 3) or len(self.kept) >= LONG or self.more() and self.quiet == DONE and self.loud > 3 and self.stops():
             self.said = []
             text = self.read()
-            text = behind(text, self.called) if self.first else text
+            if self.first and getattr(self, "address", ""):
+                if addressed.wake_target(text) != self.address:
+                    self.over()
+                    return
+            elif self.first:
+                text = behind(text, self.called)
             self.first, self.kept, self.loud, self.guess = False, self.kept[-8:], 0, None
             if text and self.hand(text):
                 self.since = time.monotonic()
@@ -365,10 +437,19 @@ class Wake:
 
     def hand(self, text):
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
-        s, at = self.s, self.at
+        s, at, began = self.s, self.at, self.began
+        if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
+            return False
+        checked = self.mode == "said" or addressed.candidate(s, text)
+        monitor = s.speakers if checked else None
+        if checked and not clear_source(monitor, began, at):
+            return False
+        # Releasing Talk can close an already verified capture. A restart invalidates it.
+        held, recheck = self.mode == "held", checked and not words.is_stop(text)
         def still():
-            return at > self.hung_up
-        if not still() or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, self.began, at) or not still():
+            return at > self.hung_up and (not recheck or (
+                monitor is s.speakers and monitor_ready(monitor, began, verified_hold=held)))
+        if not still():
             return False
         p = s.pending
         if p and words.only_answer(text) and not words.is_stop(text):
@@ -380,6 +461,8 @@ class Wake:
             if not still():
                 return
             self.request.still = still          # checked again when it gets its turn in the queue
+            # The last captured frame predates recognition and any wait for this thread.
+            self.request.entered = int(at * 1_000_000_000)
             self.spoken = True
             try:
                 s.written(text[:4000])

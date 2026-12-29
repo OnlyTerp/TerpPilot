@@ -29,6 +29,7 @@ VOICES = parts.HERE.parent / "data" / "voices"
 ASKS = re.compile(r"(?s)\bShould I\b.*\?$")       # a question that waits for his yes, see question() in app.py: read out in full
 heard = lambda text, share: share >= .85 and (1 - share) * len(text) < 15       # whoever cuts in on the last word has heard the sentence. Of a very long one the last seventh is many words
 OFF = "The voice is off in the setup. Type to me instead."
+AGENT_REPLY = object()       # local callback provenance, never serialized
 
 
 class Silent:
@@ -58,11 +59,12 @@ class LocalVoice(Silent):
     pace = 0.0                                  # the seconds this voice needs to make a letter, as last measured. 0: not known yet
     quick = 0.0                                 # and how many of them it says in a second
     english = True                              # was that a voice that is given everything in English words? See Reader.wav
+    finished = 0                                # last sentence the player acknowledged to its end
 
     def __init__(self, on_event, push, want=None):
         """want: another [voice] table than the one in force."""
         self.on_event, self.push, self.live, self.n = on_event, push, False, 0
-        self.lines, self.lock, self.saying = queue.Queue(), threading.RLock(), []      # saying: [number, text, has it begun, how much of it he has heard] of what is on its way or being said
+        self.lines, self.lock, self.saying = queue.Queue(), threading.RLock(), []      # saying: [number, text, begun, share heard, question group, agent reply]
         self.want = want
         self.least, self.ahead = 0, dict(text="", at=0, cut=False)
         threading.Thread(target=self.talk, daemon=True).start()
@@ -72,9 +74,11 @@ class LocalVoice(Silent):
         self.live = True
         return "local"
 
-    def say(self, text):
+    def say(self, text, *, reply_current=None, sequence=None, played=None, resume_scope=None):
         text = text.removeprefix("[read] ").strip()
         with self.lock:
+            if reply_current is not None and not reply_current():
+                return False
             a = self.ahead
             if a["at"] and text.startswith(a["text"].strip()):      # the end of what was said while it was being written
                 self.ahead = dict(text="", at=0, cut=False)
@@ -83,7 +87,18 @@ class LocalVoice(Silent):
                     rest, text = aloud.pieces(text), ""
                     if rest:
                         self.on_event("cut", dict(heard="", rest=rest, more=a.get("left")))
-            self.put(text, whole=bool(ASKS.search(text)) or tongue.asks(text))
+            before = len(self.saying)
+            self.put(text, whole=bool(ASKS.search(text)) or tongue.asks(text),
+                     sequence=sequence if reply_current is not None else None)
+            if reply_current and len(self.saying) > before:
+                # Only actual playback of every line counts. Failed, text-only and
+                # hushed lines leave a gap. No references survive a cleared queue.
+                new = self.saying[before:]
+                pending = {line[0] for line in new}
+                for line in new:
+                    line.append((reply_current, pending, played))
+                    if resume_scope is not None:
+                        line.append(resume_scope)
 
     def flow(self):
         """For an answer that is still being written: gives what to call with each bit of it. Every finished sentence is said already, and say() with all of it adds the rest."""
@@ -98,18 +113,34 @@ class LocalVoice(Silent):
                     self.put(new)
         return add
 
-    def put(self, text, whole=False):
+    def put(self, text, whole=False, *, sequence=None):
         if not self.live:
             return
         with self.lock:                         # all of it or nothing: a hush in between would leave its end
             lines = aloud.pieces(text, least=self.least, whole=whole)
             if lines and not whole and not self.saying:         # he waits for the first of them
                 lines[:1] = aloud.opening(lines[0], self.pace, self.least, self.quick, aloud.spoken if self.english else aloud.tidy)
+            question = self.n + 1 if whole else None
             for line in lines:
                 if aloud.tidy(line):
                     self.n += 1
-                    self.saying.append([self.n, line, False, 0])
+                    self.saying.append([self.n, line, False, 0, question, sequence])
                     self.lines.put((self.n, line, whole))
+
+    def _current(self, n):
+        """Called under lock before synthesis, dispatch and acknowledgement."""
+        line = next((s for s in self.saying if s[0] == n), None)
+        if line is None or len(line) <= 6:
+            return line
+        check, pending, _ = line[6]
+        try:
+            if check():
+                return line
+        except Exception:
+            pass
+        # Retire just this reply. Unrelated queued announcements remain eligible.
+        self.saying[:] = [s for s in self.saying if len(s) <= 6 or s[6][1] is not pending]
+        return None
 
     def talk(self):
         engine = spare = None
@@ -127,6 +158,8 @@ class LocalVoice(Silent):
                 self.engine = None
                 return
             with self.lock:
+                if self._current(n) is None:
+                    continue
                 before = next((self.saying[i - 1][1] if i else "" for i, s in enumerate(self.saying) if s[0] == n), None)
                 halt = self.halt = threading.Event() if before is not None and isinstance(engine, Server) else None
             if before is None:                  # hushed meanwhile
@@ -140,8 +173,13 @@ class LocalVoice(Silent):
                 if isinstance(mine, Reader):    # "speak slower" holds from the next sentence on
                     mine.fit(self.want or parts.now()["voice"])
                 if not mine.speaks(tongue.code):                # and an English one cannot be understood: he reads it
-                    self.push(t="saying", text=" ".join(s[1] for s in list(self.saying)))
-                    self.spoke(n, True)
+                    with self.lock:
+                        line = self._current(n)
+                        if line is None:
+                            continue
+                        self.push(t="saying", text=" ".join(s[1] for s in self.saying),
+                                  **({"agentReply": True, "replySequence": line[5]} if line[5] else {}))
+                    self.spoke(n, True, audible=False)
                     continue
                 try:
                     wav = mine.wav(line, whole, halt=halt) if isinstance(mine, Server) else mine.wav(line, whole)
@@ -159,26 +197,77 @@ class LocalVoice(Silent):
                     self.quick = many * struct.unpack("<I", wav[28:32])[0] / max(1, len(wav) - 44)         # wav[28:32]: its bytes a second
                 gap = 0 if not before else .3 if before[-1] in ".!?\"'”" else .12        # for a breath, and the rest was cut off the sound
                 with self.lock:                 # nothing of it may arrive after the word to stop
-                    if any(s[0] == n for s in self.saying):
+                    if self._current(n) is not None:
                         self.push(t="speak", n=n, gap=gap, wav=base64.b64encode(wav).decode())
             except Exception as e:
                 engine = None                   # a new one for the next sentence
                 self.on_event("note", f"could not say that: {e!r}"[:300])
-                self.spoke(n, True)
+                self.failed(n)
 
-    def spoke(self, n, over):
+    def failed(self, n):
+        """A failed sentence was never played. Nor may the end of a question ask for a yes without its details."""
+        with self.lock:
+            failed = next((s for s in self.saying if s[0] == n), None)
+            if failed is None:                  # already hushed
+                return
+            question = failed[4]
+            if question is not None:
+                partial = any(s[4] == question and s[2] for s in self.saying)
+                played = [s for s in self.saying if s[2]] if partial else []
+                self.saying = [s for s in self.saying if s[4] != question and (not partial or s[0] > n)]
+            else:
+                partial = False
+                self.saying.remove(failed)
+            if partial:
+                # A prefix was playing. End it as interrupted, with no question for "go on" to repeat.
+                text = " ".join(s[1] for s in played)
+                origin = self.origin(played[-1], played)
+                cut = dict(heard=" ".join(s[1] for s in played if s[3] == 1), rest=[])
+            elif self.saying and self.saying[-1][0] == self.finished:
+                # The preceding audio finished while this sentence was still being made.
+                text = " ".join(s[1] for s in self.saying if s[2])
+                origin = self.origin(self.saying[-1], self.saying)
+                self.saying = []
+                cut = None
+            else:
+                return
+        self.on_event("said", dict(text=text, final=True, **origin, **(dict(cut=cut) if cut else {})))
+
+    @staticmethod
+    def origin(line, batch):
+        # A transcript joins multiple sentences. Only the current line owns
+        # a playback receipt, but any guarded line makes the text private.
+        if any(len(s) > 6 for s in batch):
+            return {"_origin": AGENT_REPLY, "_sequence": line[5] if line else None}
+        return {}
+
+    def spoke(self, n, over, *, audible=True):
         """The window began a sentence, or finished it. What is on the screen and what counts as said goes by that."""
         with self.lock:
-            at = next((i for i, s in enumerate(self.saying) if s[0] == n), None)
-            if at is None:
+            line = self._current(n)
+            if line is None:
                 return
+            at = self.saying.index(line)
             self.saying[at][2] = True
+            if over:
+                self.finished = n
             for s in self.saying[:at + bool(over)]:
                 s[3] = 1
             text, last = " ".join(s[1] for s in self.saying if s[2]), over and at == len(self.saying) - 1
+            origin = self.origin(self.saying[at], self.saying)
+            played = None
+            if over and audible and len(self.saying[at]) > 6:
+                _, pending, acknowledge = self.saying[at][6]
+                if n not in pending:
+                    return
+                pending.discard(n)
+                if not pending:
+                    played = acknowledge
             if last:
                 self.saying = []
-        self.on_event("said", dict(text=text, final=last))
+        if played:
+            played()
+        self.on_event("said", dict(text=text, final=last, **origin))
 
     def paused(self, n, share):
         """The window went quiet in the middle of a sentence. share: how much of that he has heard."""
@@ -198,9 +287,16 @@ class LocalVoice(Silent):
         if was:                                 # what it had begun to say counts as said
             text, at = " ".join(s[1] for s in was if s[2]), next((i for i, s in enumerate(was) if not heard(s[1], s[3])), len(was))
             cut = dict(heard=" ".join(s[1] for s in was[:at]), rest=[s[1] for s in was[at:]])
+            # A cut may span more than one announcement. Never attach a newer
+            # chat's permission to an older sentence.
+            # A live reply has a one-use owner, not a reusable status scope.
+            scopes = [s[7] if len(s) > 7 else False for s in was if len(s) > 6]
+            if scopes:
+                cut["scope"] = scopes[0] if all(x == scopes[0] for x in scopes) else False
             self.ahead["left"] = bool(cut["rest"])
             if text:
-                self.on_event("said", dict(text=text, final=True, **(dict(cut=cut) if cut["rest"] else {})))
+                origin = self.origin(next((s for s in reversed(was) if s[2]), None), was)
+                self.on_event("said", dict(text=text, final=True, **origin, **(dict(cut=cut) if cut["rest"] else {})))
             else:
                 self.on_event("cut", cut)
         return bool(was)

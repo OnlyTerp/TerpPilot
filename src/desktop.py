@@ -134,7 +134,8 @@ class Desktop:
         self.taken, self.prior, self.sent = None, None, (None, 0.0)     # what look() made of self.front; the window he worked in before that one; and the last one that was brought up for him, and when
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
-        threading.Thread(target=self.watch, daemon=True).start()
+        if os.environ.get("TERPPILOT_VOICE_COMPANION") != "1":
+            threading.Thread(target=self.watch, daemon=True).start()
 
     def start(self, command):
         """Hand a program or an address to Windows. An address opens in the browser somebody uses every day, so a test that lost its practice browser stops here."""
@@ -278,6 +279,8 @@ class Desktop:
     def windows(self, age=2):
         """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed.
         age: seconds after which it is asked for in any case. Whoever waits for a new window wants less, in case the driver notices something that Windows did not tell."""
+        if os.environ.get("TERPPILOT_VOICE_COMPANION") == "1":
+            return []
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
         if now != names or not listed or time.perf_counter() - when > age or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
             when = time.perf_counter()

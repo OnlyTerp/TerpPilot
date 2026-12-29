@@ -16,6 +16,7 @@ def said(*parts):
     ears.read = lambda model, sound, names=None: reads.append((now[0], len(sound) // FRAME)) or f"Hey Terp, words {len(reads)}."
     s = Fake(ears=Fake(model="m", feed=lambda d: None), names=None, state="over", voice=Fake(kind="chatgpt"), push=lambda **k: None, brief=lambda: None, survive=lambda *a: bad.append(repr(a)))
     w = wake.Wake.__new__(wake.Wake); w.s, w.mode, w.told, w.at = s, "", "Hey Terp", 0.0; w.fresh(); w.hand = lambda text: handed.append((now[0], text)) or True
+    w.judge = Fake(phrase=w.told, address="")
     w.kept, w.levels = [np.full(FRAME, VOICE, np.float32)] * 30, []; w.top = VOICE; w.woke()
     for level, many in parts:
         for _ in range(many): now[0] += 1; w.goes_on(np.full(FRAME, level, np.float32))

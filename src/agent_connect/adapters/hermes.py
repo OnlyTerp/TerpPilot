@@ -28,6 +28,14 @@ _CHANGED = "That Hermes chat or its working folder changed. Choose the chat agai
 _MAX_TEXT = 128_000
 
 
+class HermesStopRequested(ConnectError):
+    """Stop was queued locally for this receipt. No remote outcome is implied."""
+
+    def __init__(self, message, latest):
+        super().__init__(message)
+        self.latest = latest
+
+
 def default_home() -> Path:
     if os.name == "nt":
         return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "hermes"
@@ -83,6 +91,7 @@ class _Turn:
     error: str = ""
     seen: bool = False
     cancelled: bool = False
+    stop_requested: bool = False
     finished: threading.Event = field(default_factory=threading.Event)
 
 
@@ -102,10 +111,19 @@ class _Chat:
 
     def row(self):
         latest = self.recent[-1] if self.recent else None
-        status = WORKING if self.turn else NEEDS_YOU if latest and latest.error else rest_state(self.updated) if latest else IDLE
-        return dict(app="hermes", id=self.id, title=self.title, status="open", state=status,
+        status = (WORKING if self.turn else IDLE if not latest or latest.stop_requested else
+                  NEEDS_YOU if latest.error else rest_state(self.updated))
+        row = dict(app="hermes", id=self.id, title=self.title, status="open", state=status,
                     updated=self.updated, steps=len(self.history), extra=self.cwd, place=Path(self.cwd).name,
-                    _binding=self.binding, _live_turn=self.turn.receipt["id"] if self.turn else "")
+                    _binding=self.binding, _live_turn=self.turn.receipt["id"] if self.turn else "",
+                    _activity_unknown=not self.turn and (not latest or latest.stop_requested),
+                    _status_revision=self.revision)
+        if self.turn and self.turn.cancelled:
+            if self.turn.stop_requested:
+                row["_stopping"] = "pending"
+            else:
+                row.update(_stopping="unconfirmed", state=NEEDS_YOU)
+        return row
 
     def add(self, message):
         self.clipped |= len(self.history) == self.history.maxlen
@@ -213,6 +231,69 @@ class HermesAdapter(Adapter):
                 return ThreadList([], limit)
             self._check()
             return ThreadList([c.row() for c in sorted(self._chats.values(), key=lambda c: -c.updated)], limit)
+
+    def local_status(self, hidden, cancelled):
+        """Explicit local question only. Never index outside chats or make them writable."""
+        import contextlib
+        import sqlite3
+        home = self.home()
+        path = home / "state.db"
+        if cancelled() or not path.is_file() or path.resolve() != path.absolute():
+            return ""
+        key = home.name if home.parent.name == "profiles" else "default"
+        try:
+            with contextlib.closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=.2)) as db:
+                db.execute("PRAGMA query_only=ON")
+                db.execute("PRAGMA trusted_schema=OFF")
+                db.set_progress_handler(lambda: int(cancelled()), 20000)
+                # Only role and time, never message text, tools, gateway or child sessions.
+                # Require the known privacy columns. Newer schemas may add
+                # separate visibility flags or group/thread routing metadata.
+                columns = {c[1].lower() for c in db.execute("PRAGMA table_info(sessions)")}
+                optional = {"is_hidden": "s.is_hidden=0", "is_archived": "s.is_archived=0",
+                            "group_id": "s.group_id IS NULL", "thread_id": "s.thread_id IS NULL",
+                            "chat_type": "s.chat_type IS NULL"}
+                extra = "".join(" AND " + rule for key, rule in optional.items() if key in columns)
+                if "model_config" in columns:
+                    # Hermes v30 marks delegated children even with a CLI source.
+                    extra += """ AND CASE WHEN s.model_config IS NULL THEN 1
+                                        WHEN json_valid(s.model_config) THEN
+                                            json_type(s.model_config)='object'
+                                            AND json_extract(s.model_config,'$._delegate_from') IS NULL
+                                        ELSE 0 END"""
+                fields = {c[1].lower() for c in db.execute("PRAGMA table_info(messages)")}
+                flags = {"active": "m.active=1", "compacted": "m.compacted=0",
+                         "_compressed_summary": "m._compressed_summary=0",
+                         "tool_calls": "coalesce(m.tool_calls,'') IN ('','[]','null')",
+                         "finish_reason": "coalesce(m.finish_reason,'') NOT IN ('tool_calls','tool_use')"}
+                extra += "".join(" AND " + rule for field, rule in flags.items() if field in fields)
+                row = db.execute(f"""
+                    SELECT s.title, s.cwd, s.ended_at, m.role, m.timestamp
+                    FROM sessions s JOIN messages m ON s.id=m.session_id
+                    WHERE s.source='cli' AND s.hidden=0 AND s.archived=0
+                      AND s.parent_session_id IS NULL AND s.chat_id IS NULL
+                      AND coalesce(nullif(s.profile_name,''),'default')=?
+                      AND m.role IN ('user','assistant')
+                      AND typeof(m.timestamp) IN ('integer','real') AND m.timestamp BETWEEN 0 AND ?
+                      {extra}
+                    ORDER BY m.timestamp DESC, m.id DESC LIMIT 1
+                """, (key, time.time())).fetchone()
+        except (OSError, sqlite3.Error):
+            return ""
+        if not row or cancelled() or self.home() != home:
+            return ""
+        title, folder, ended, role, at = row
+        if any(value is not None and not isinstance(value, str) for value in (title, folder)):
+            return ""
+        if ended is not None and (not isinstance(ended, (float, int)) or not at <= ended <= time.time()):
+            return ""
+        if hidden(title or "", folder or "") or cancelled() or self.home() != home or at <= 0:
+            return ""
+        minutes = int((time.time() - at) / 60)
+        ago = "less than a minute ago" if not minutes else "one minute ago" if minutes == 1 else f"{minutes} minutes ago"
+        event = "Hermes replied" if role == "assistant" else "The last request came in"
+        return f"{event} {ago} in the local Hermes terminal. " + (
+            "That session ended." if ended is not None else "I can't verify whether it's still running.")
 
     def _chat(self, conv):
         self._check()
@@ -465,6 +546,8 @@ class HermesAdapter(Adapter):
         if not turn:
             raise ConnectError(_UNKNOWN)
         if turn.error:
+            if turn.stop_requested:
+                raise HermesStopRequested(turn.error, latest=turn is c.recent[-1])
             raise ConnectError(turn.error)
         return turn
 
@@ -480,16 +563,19 @@ class HermesAdapter(Adapter):
             turn = self._receipt(conv, receipt)
             return dict(seen=turn.seen, done=turn.finished.is_set(), text=turn.answer if turn.finished.is_set() else "")
 
-    @staticmethod
-    def _cancel(turn):
-        if not turn or turn.finished.is_set():
-            return False
-        turn.cancelled = True
-        try:
-            turn.wire.notify("session/cancel", dict(sessionId=turn.session))
-        except ConnectError:
-            turn.wire.close()
-            return None
+    def _cancel(self, turn):
+        # Publish the outcome of queueing Stop before a poll can read the
+        # terminal error. Never hold this lock waiting for the reply thread.
+        with self._lock:
+            if not turn or turn.finished.is_set() or turn.error or turn.cancelled:
+                return False
+            turn.cancelled = True
+            try:
+                turn.wire.notify("session/cancel", dict(sessionId=turn.session))
+            except ConnectError:
+                turn.wire.close()
+                return None
+            turn.stop_requested = True
         if not turn.finished.wait(1):
             turn.wire.close()
         return True
@@ -499,6 +585,8 @@ class HermesAdapter(Adapter):
             turn = self._chat(conv).turn
             if turn and conv.get("_live_turn") != turn.receipt["id"]:
                 raise ConnectError("Hermes moved to another turn. Choose the chat again.")
+            if turn and turn.cancelled:
+                raise ConnectError("I can't confirm that Hermes has stopped yet.")
         sent = self._cancel(turn)
         if sent is None:
             raise ConnectError("I lost contact with Hermes. Check the chat to see whether it stopped.")

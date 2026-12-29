@@ -5,6 +5,7 @@ What is there and not ours stays as it is, and is said.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -18,14 +19,20 @@ from .mailbox import write
 
 BRIDGE = Path(__file__).with_name("bridges") / "omp.ts"
 _PLACEHOLDER = "__TERPPILOT_CONNECTION__"
+# Exact v0.5.0 template, before receiver-side requireReady. Do not rewrite a running bridge.
+_V050 = "9eeea800d41bb3a77e7bf606111bdbb0f178b6fc58ec8d75017dbf656f08e04d"
+_READY_ONLY = "c29cfa6bbba9d097cb667bf8f744c9896eead6d7e527f35473c0f609697a34a1"
 
 
 def installed(text: str) -> str:
     """Only a verbatim copy with our installation ID is ours to remove."""
     match = re.search(r'^const CONNECTION = "([0-9a-f]{32})";$', text, re.M)
-    if match and text == BRIDGE.read_text("utf-8").replace(_PLACEHOLDER, match[1]):
+    if not match:
+        return ""
+    if text == BRIDGE.read_text("utf-8").replace(_PLACEHOLDER, match[1]):
         return match[1]
-    return ""
+    template = text[:match.start(1)] + _PLACEHOLDER + text[match.end(1):]
+    return match[1] if hashlib.sha256(template.encode("utf-8")).hexdigest() in (_V050, _READY_ONLY) else ""
 
 
 def _read(path: str) -> str:
