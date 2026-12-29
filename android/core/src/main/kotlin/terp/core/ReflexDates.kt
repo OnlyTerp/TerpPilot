@@ -117,10 +117,13 @@ internal object ReflexDates {
 
     private val clock = Regex("""\b\d{1,2}:\d{2}(?::\d{2})?\b""")
 
+    // In "Flight 45 may be delayed", the number belongs to the flight.
+    private val modalMay = Regex("""\bmay (?=(?:be|have|not (?:be|have|open|close|leave|arrive))\b)""")
+
     fun impossible(text: String): Boolean {
         fun invalid(day: Int, month: Month, year: String) =
             day !in 1..month.length(year.isEmpty() || Year.isLeap(year.toLong()))
-        for (match in date.findAll(clock.replace(text, "#"))) {
+        for (match in date.findAll(modalMay.replace(clock.replace(text, "#"), "#"))) {
             val (d, m, otherMonth, otherDay, year) = match.destructured
             if (invalid(number(d + otherDay), months.getValue(m + otherMonth), year)) return true
         }
