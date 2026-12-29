@@ -248,6 +248,18 @@ def session():
     t.hear("No, I meant OMP.")
     t.wait()
     check(t.sink == [("omp", "new", "check the build.")], "an old correction is never about a new request", t.seen())
+    for back, sent, told in (("No, wait.", [], "I have not sent it to Hermes."), ("No, I meant OMP.", [("omp", "new", "draft a test plan.")], None)):
+        for gap in (.2, 3.0):           # while it waits for the rest of his sentence, and while Hermes starts
+            t = Talk(4)             # one that was not understood, and a proper one behind it: what he says now is about the proper one
+            t.hear("Hey Hermes, fix the login. Use OMP instead of curl.")
+            t.until(lambda: any("more than one destination" in x for x in t.said))
+            t.until(lambda: not t.s.active)
+            t.hear("Hey Hermes, draft a test plan.")
+            t.until(lambda: t.s.active)
+            time.sleep(gap)
+            t.hear(back)
+            t.wait()
+            check(t.sink == sent and not t.c.brain.goals and (not told or t.said[-1] == told) and not any("What should" in x for x in t.said), f"after one that was not understood, {back!r} is about the new one ({gap} s)", t.seen())
     t = Talk()                      # what he adds goes along when it is moved
     t.hear("Hey OMP, draft a test plan.")
     t.until(lambda: t.s.active)
