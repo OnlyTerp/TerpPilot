@@ -77,6 +77,7 @@ import mends
 import doctor
 import door
 import effects
+import handover
 import held
 import addressed
 import atlogin
@@ -119,6 +120,7 @@ import undo
 import veil
 import wake
 import when
+import went
 import words
 from host import ADDONS, Host, instructions
 from stage import fell, film, shell
@@ -6397,6 +6399,7 @@ class Server:
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
         self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
+        self.windows, self.came = {}, None      # their handles in Windows, as the Electron program names them; and the window he was in when the text box opened
         self.keys, self.rekey, self.nextkeys = {}, {}, {}
         self.keys_lock = threading.Lock()
         self.holds = None                       # the key for dictation, once it works
@@ -6547,6 +6550,38 @@ class Server:
                 await ws.send_json(m)
             except (ConnectionError, RuntimeError, AttributeError):
                 pass
+
+    def works_in(self):
+        """The window that gets the keyboard back when the bar's text box closes: the one in front, or while that is the bar itself, the last one he worked in.
+        Never one that Windows keeps out of sight or that takes no keyboard, such as the driver's pointer: it lies right over the window he sees."""
+        bar, desk, every = self.windows.get("capsule"), getattr(self.session, "desktop", None), []
+
+        def fits(hwnd):
+            at = native.w.HWND(hwnd)
+            return bool(hwnd) and hwnd != bar and native.u.IsWindowVisible(at) and not native.u.IsIconic(at) and not native.u.GetWindowLongW(at, -20) & 0x08000000 and not native.shape(hwnd)[5]
+
+        front = native.u.GetForegroundWindow()
+        if front != bar:
+            self.came = front
+        for hwnd in (self.came, getattr(desk, "front", None), getattr(desk, "prior", None)):
+            if fits(hwnd):
+                return hwnd
+        native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
+        return next((hwnd for hwnd in every if fits(hwnd) and not went.bare(hwnd)), None)
+
+    def goes_back(self):
+        """That window, for the bar to lie down right above it. Windows lets no program put its own window directly behind one that runs as administrator, and those have
+        some that nobody sees above the real one. Then it is the top one of these, and again: true, because their order holds only for now."""
+        hwnd, pid = self.works_in(), native.w.DWORD()
+        if not hwnd:
+            return dict(window=None)
+        native.u.GetWindowThreadProcessId(native.w.HWND(hwnd), ctypes.byref(pid))
+        if not handover.above(pid.value):
+            return dict(window=hwnd)
+        top, over, bar = hwnd, native.over(hwnd), self.windows.get("capsule")
+        while over and (over == bar or not native.u.IsWindowVisible(native.w.HWND(over))):
+            top, over = top if over == bar else over, native.over(over)
+        return dict(window=top, again=True)
 
     def shortcuts(self, pressed):
         self.keys = dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=self.talk, server=self, setting="callkey"),
@@ -7229,6 +7264,14 @@ class Server:
             elif d["t"] == "phone":
                 if role == "panel":
                     await self.phone_asked(ws, d)
+            elif d["t"] == "front":
+                if role == "shell":
+                    for _ in range(10):         # between two windows there is none for a moment
+                        if native.u.GetForegroundWindow():
+                            break
+                        await asyncio.sleep(.01)
+                    with contextlib.suppress(ConnectionError, RuntimeError):
+                        await ws.send_json(dict(t="shell", do="front", **self.goes_back()))
             elif d["t"] == "draw empty":        # nothing left on that screen, so its window goes away
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
@@ -7940,6 +7983,8 @@ def main(server=None, data=DATA, more=(), ready=None):
             """Windows lets the program whose key was pressed take the keyboard, and only that one. The text box is in another program, so the right is passed on."""
             if not hwnd:
                 native.u.AllowSetForegroundWindow(window.pid)
+                if what == "write" and native.u.GetForegroundWindow() != server.windows.get("capsule"):        # known before the box opens: asking would take a moment, in which that right can go
+                    server.push(t="shell", do="front", **server.goes_back())
             elif what == "write":
                 native.u.SetForegroundWindow(hwnd)
             server.push(t=what)

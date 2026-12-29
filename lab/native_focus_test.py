@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import native
+import page
 
 
 class Focus(unittest.TestCase):
@@ -119,6 +120,56 @@ class Focus(unittest.TestCase):
             self.front = 2
         self.assertFalse(focus.back)
         self.assertEqual(self.calls, [(100, 1)] * 3)
+
+
+class Beside(unittest.TestCase):
+    """He types in one window of the browser, and something is pressed in another one of the same browser."""
+    def setUp(self):
+        self.front, self.calls, self.soft = 1, [], []
+        self.threads = {1: 7, 2: 7, 3: 9}
+        def identity(hwnd, out):
+            hwnd = getattr(hwnd, "value", hwnd)
+            if out: out._obj.value = self.threads[hwnd] * 10
+            return self.threads[hwnd]
+        api = Fake(GetForegroundWindow=lambda: self.front, IsWindow=lambda h: True, GetWindowLongW=lambda *a: 0, GetWindowThreadProcessId=identity)
+        for module in (native, page):
+            self.enterContext(patch.object(module, "u", api))
+        self.enterContext(patch.object(native, "home", lambda h: None))
+        self.enterContext(patch.object(page.Page, "fox", False))
+        self.p = page.Page.__new__(page.Page)
+        self.p.at, self.p.hands, self.p.firm = dict(pid=70, window_id=2), Fake(call=self.call), False
+        self.p.reach, self.p.stir, self.p.touch = lambda r: (5, 5), lambda: None, self.touch
+
+    def call(self, tool, pid, window_id):
+        self.calls.append(tool)
+        self.front = window_id
+
+    def touch(self, *a, **k):
+        self.calls.append("mouse")
+        if self.threads[self.front] == 7:       # Windows lets a program bring up a window of its own while it has the keyboard
+            self.front = 2
+
+    def row(self, role, action="press", opens=False):
+        legacy = Fake(CurrentDefaultAction=action, DoDefaultAction=lambda: self.soft.append(role))
+        el = Fake(GetCurrentPattern=lambda n: Fake(QueryInterface=lambda _: legacy), GetCurrentPropertyValue=lambda n: opens, CurrentIsEnabled=True)
+        return dict(web=True, role=role, label="It", el=el)
+
+    def test_a_button_is_pressed_without_the_mouse(self):
+        self.p.click(self.row("Button"))
+        self.assertEqual((self.front, self.calls, self.soft), (1, [], ["Button"]))
+
+    def test_what_needs_the_mouse_gives_the_keyboard_back(self):
+        for row in (self.row("Edit"), self.row("Button", opens=True), self.row("Button", action="")):
+            self.calls.clear()
+            self.p.click(row)
+            self.assertEqual((self.front, self.calls, self.soft), (1, ["mouse", "bring_to_front"], []))
+
+    def test_in_front_or_in_another_program_nothing_is_different(self):
+        for front in (2, 3):
+            self.front = front
+            self.calls.clear()
+            self.p.click(self.row("Button"))
+            self.assertEqual((self.front, self.calls, self.soft), (front, ["mouse"], []))
 
 
 if __name__ == "__main__":

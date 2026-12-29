@@ -605,6 +605,11 @@ def home(hwnd):
     return c.WINFUNCTYPE(w.HWND, w.HWND, w.UINT)(("GetWindow", u))(hwnd, 4)
 
 
+def over(hwnd):
+    """The window right above this one, also one that nobody sees."""
+    return c.WINFUNCTYPE(w.HWND, w.HWND, w.UINT)(("GetWindow", u))(hwnd, 3)
+
+
 def popups(hwnd):
     """The windows that wait for an answer in front of this one, which cannot be used until then. Also "Replace it?" over its "Save as", and a message that belongs to no
     window: .NET gives it none when its program was not in front, as after a press from here, and only switches off the other windows of its thread."""

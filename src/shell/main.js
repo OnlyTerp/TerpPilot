@@ -256,12 +256,25 @@ function room() {
     if (was !== o.told) { o.told = was; o.w.webContents.send('shell', m) }
   }
 }
-let writes = false
-function typing(on) {
+/* setFocusable hands the keyboard to the next window down, whatever that is: the taskbar, or one that nobody sees and that types nowhere, such as Cua Driver's own pointer.
+   So for this moment the bar goes right above the window he is in. Only the program can see which one that is: it says so with the shortcut, and else it is asked. */
+let writes = false, his = null, again = false, named = -1e9, turn = 0, asked = null
+const front = m => { his = m.window || null; again = !!m.again; named = Date.now(); asked && asked() }
+const whose = () => new Promise(done => { asked = () => { asked = null; done() }; say({ t: 'front' }); setTimeout(done, 150) })
+function above() {
+  capsule.setAlwaysOnTop(false)
+  try { return !!his && (capsule.moveAbove(`window:${his}:0`), true) } catch { return false }       // that one is closed by now
+}
+async function typing(on) {
   if (!capsule || on === writes) return writes
   writes = on
-  capsule.setAlwaysOnTop(false)       // setFocusable hands the keyboard to the next window down; for this moment that is the one he is in, not the taskbar
-  capsule.setFocusable(on); capsule.setSkipTaskbar(true); capsule.setAlwaysOnTop(true, 'screen-saver')
+  const mine = ++turn, had = !on && capsule.isFocused()
+  // Enter and Esc: at once, to where he came from. He went elsewhere himself: only the program knows where to, and he must not be pulled back
+  if (!(had ? !again && above() : on && Date.now() - named < 500)) {
+    his = null; await whose()
+    if (mine !== turn || !capsule) return writes
+  }
+  above(); capsule.setFocusable(on); capsule.setSkipTaskbar(true); capsule.setAlwaysOnTop(true, 'screen-saver')
   if (on) capsule.focus()
   return on && capsule.isFocused()
 }
@@ -426,6 +439,7 @@ const ORDER = {
   'clicked': m => capsule && !capsule.isDestroyed() && clicked(m),
   'let-go': letGo,
   'full': m => { film = m.box || null; full() },
+  front,
   'reader': m => app.setAccessibilitySupportEnabled(!!m.on),        // beside a screen reader the pages tell Windows what is on them, without waiting to be found
   'avoid': m => avoid(m), 'avoid-end': () => avoid(null), 'quit': () => leave('asked')
 }

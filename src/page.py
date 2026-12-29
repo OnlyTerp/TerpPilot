@@ -2238,8 +2238,42 @@ class Page(Window):
         if was:
             time.sleep(.03)                     # pressed at once, it still hits what was there
 
+    def beside(self):
+        """Is he in another window of this very browser? A press here then takes the keyboard to this window: Windows only stops another program from doing that."""
+        if self.fox:                            # it has a way of its own, see gecko.wake
+            return False
+        his, me = u.GetForegroundWindow(), self.at["window_id"]
+        return bool(his) and his != me and native.home(his) != me and u.GetWindowThreadProcessId(his, None) == u.GetWindowThreadProcessId(w.HWND(me), None)
+
+    def aside(self):
+        """Around a press: if it takes the keyboard from him that way, he gets it back at once."""
+        return native.keep_focus(self.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) if self.beside() else contextlib.nullcontext()
+
+    def softly(self, r):
+        """Presses it as a screen reader does. That leaves the keyboard where he types, so not even one letter of his goes astray. Gives whether it did.
+        Not what opens a list: pages often wait for the mouse there."""
+        if r["role"] not in ("Button", "Hyperlink", "CheckBox", "RadioButton") or not self.beside():
+            return False
+        try:
+            press = r["el"].GetCurrentPattern(10018)
+            if not press or r["el"].GetCurrentPropertyValue(30028) or not r["el"].CurrentIsEnabled:
+                return False
+            press = press.QueryInterface(U.IUIAutomationLegacyIAccessiblePattern)
+            if not press.CurrentDefaultAction:
+                return False
+            self.stir()
+        except (comtypes.COMError, ValueError, AttributeError):
+            return False
+        with contextlib.suppress(comtypes.COMError):        # it may have been pressed all the same, so never a second time with the mouse
+            press.DoDefaultAction()
+        return True
+
+    def tap(self, *a, **more):
+        with self.aside():
+            return self.touch(*a, **more)
+
     @native.single
-    def tap(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
+    def touch(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
         """top: it is a part of the browser itself and not of the page, such as a line of the list under the address field.
         still: asked while the button is down. A page only counts a press when it goes down and up on the same thing, so if this says no, it goes up somewhere else and nothing was pressed."""
         self.stir()
@@ -2481,10 +2515,10 @@ class Page(Window):
             x, y = self.reach(r)
             try:
                 if not self.firm:
-                    return self.tap(x, y, r.get("win"))
+                    return not r.get("win") and self.softly(r) or self.tap(x, y, r.get("win"))
                 self.lies_at(r, x, y)
                 if not r.get("win") and self.takes_it(r, x, y):
-                    return self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
+                    return self.softly(r) or self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
                 if again and not r.get("win"):  # the page is moving, or a part of this control is drawn by something else: that is the same the next time
                     time.sleep(.04)
                     continue
@@ -2538,7 +2572,8 @@ class Page(Window):
             elif r["role"] != "Button" or not re.match(r"(?i)play\b", r["el"].CurrentName or "") or "ytp-" not in (r["el"].CurrentClassName or ""):
                 return False
             self.stir()
-            r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            with self.aside():
+                r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
             import deck
             deck.begun(self)
             return True
