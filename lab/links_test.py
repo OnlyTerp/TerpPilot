@@ -393,6 +393,16 @@ class Reviews(unittest.TestCase):
         self.probe.assert_not_called()
         self.assertEqual(json.loads(self.settings.read_bytes()), settings)
 
+    def test_a_scanner_that_looks_at_the_file_for_a_moment(self):
+        self.select()
+        token = self.review()
+        import threading
+        import win32file
+        h = win32file.CreateFile(str(self.settings), win32file.GENERIC_READ | win32file.GENERIC_WRITE,
+                                 win32file.FILE_SHARE_READ | win32file.FILE_SHARE_WRITE, None, win32file.OPEN_EXISTING, 0, None)
+        threading.Timer(.3, h.Close).start()
+        self.apply(token)
+
     def test_profile_installation_and_switch_are_rechecked(self):
         token = self.review()
         self.argv = (str(self.root / "another-hermes.exe"), "acp")
