@@ -36,6 +36,16 @@ def kept(cancelled):
     return bool(flight and flight.withdrawn)
 
 
+def waits(cancelled, withdraw):
+    """The flight stays recallable. Remove its saved copy even if it is not at the front."""
+    if flight := getattr(cancelled, "flight", None):
+        with flight.lock:
+            if not flight.withdrawn:
+                flight.waits = withdraw
+                return
+        withdraw()
+
+
 def join(cancelled, first, text):
     """This message goes out as the end of another one that still waits here. From now on they are one."""
     flight, whole = getattr(cancelled, "flight", None), getattr(first, "flight", None)

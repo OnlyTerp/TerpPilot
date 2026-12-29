@@ -42,7 +42,12 @@ class Host:
 
 def kept_in(file):
     """What stands in the file of the open messages. Answers stay a while, to be read again after a restart."""
-    return {k: v for k, v in json.loads(file.read_text("utf-8")).items() if v} if file.exists() else {}
+    for again in range(50):                     # Windows lets nobody read it in the moment it is put in place
+        try:
+            return {k: v for k, v in json.loads(file.read_text("utf-8")).items() if v} if file.exists() else {}
+        except PermissionError:
+            time.sleep(.02)
+    raise PermissionError(file)
 
 
 class App(Adapter):
@@ -1295,7 +1300,7 @@ def delivery_privacy():
         a = object.__new__(Agents)
         a.host, a.lock, a.off = Host(), threading.RLock(), threading.Event()
         a.was, a.open, a.kept, a.last, a.file = dict(kept=[], open=[]), {}, [], {}, None
-        a.answers = {}
+        a.answers, a.contacts = {}, {}
         a.writing, a.sums, a.destination_reads = set(), 0, {"codex": threading.Lock()}
         a.eyes = []
         a.look = lambda **kw: [dict(app="codex", ok=True, rows=[row])]
@@ -2166,7 +2171,7 @@ def on_it():
     # both say so: he hears that once. He takes one of them over himself: the other one's answer is told all the same. He lets go: nothing more
     a, h, apps = desk("ask Claude and Codex what we should charge and tell me where they disagree", yes=True); a.serve(dict(ask, act="compare", to=["Claude", "Codex"], text="What should we charge?"))
     apps["claude"].words("c1", "Let me check."); apps["codex"].words("x1", "Let me check.")
-    assert until(lambda: sum(bool(d.get("more")) for d in h.pushed) == 2, 12) and len(h.spoken) == 1 and "together" in h.spoken[0], h.spoken
+    assert until(lambda: sum(bool(d.get("more")) for d in h.pushed) == 2 and h.spoken, 12) and len(h.spoken) == 1 and "together" in h.spoken[0], h.spoken
     apps["codex"].put("x1", "user", "leave it"); apps["claude"].words("c1", "Ten dollars.")
     assert until(lambda: len(h.spoken) == 2, 12) and "Ten dollars" in h.spoken[1] and "took it from there" in h.spoken[1], h.spoken; a.close()
     a, h, x = fresh(); x.words("x1", "On it."); assert until(lambda: h.spoken)

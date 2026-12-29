@@ -27,11 +27,11 @@ app.brains.make = host.make = lambda *a, **k: Planner()
 class Practice:
     """A part that works."""
     DO, PROMPT = {"practice"}, "For practice."
-    def __init__(self, h): self.host, self.stops, self.did = h, 0, []
+    def __init__(self, h): self.host, self.stops, self.did, self.at = h, 0, [], ""
     def quick(self, text, window): return dict(do="practice", act=text.split()[1]) if text.startswith("practice ") else None
     def serve(self, step, window):
         if step["act"] == "ask": self.did.append(self.host.approve("Delete the practice file", "")); return "Deleted." if self.did[-1] else "Left alone."
-        n = self.stops
+        n, self.at = self.stops, step["act"]     # from here on it hears a stop
         while step["act"] == "long" and self.stops == n: time.sleep(.01)
         return "Practised."
     def busy(self): return False
@@ -88,7 +88,7 @@ def case(s, name, way):
         for yes, says in (False, "Left alone."), (True, "Deleted."):
             box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice ask")), daemon=True).start(); up = until(lambda: s.pending, 6); card = [m for m in seen if m["t"] == "hold"][-1:]; ok("the card asks", box, up and card and card[0]["what"] == "Delete the practice file")
             time.sleep(.05); early = bool(p.did[len(box) + yes:]) and not box; s.answer(yes, "click"); until(lambda: box, 12); ok("yes is yes and no is no", box, box and box[0][1] == says and not early and s.pending is None)
-        n = p.stops; box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice long")), daemon=True).start(); until(lambda: s.terppilot.serving, 4); t = time.time(); r = within(6, s.stop); t = time.time() - t; until(lambda: box, 8); ok("stop stops", (r, round(t, 2), box), r is None and t < QUICK * soak.SLOW and p.stops > n and box and box[0][0] == "stopped")
+        n = p.stops; box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice long")), daemon=True).start(); until(lambda: s.terppilot.serving and p.at == "long", 4); t = time.time(); r = within(6, s.stop); t = time.time() - t; until(lambda: box, 8); ok("stop stops", (r, round(t, 2), box), r is None and t < QUICK * soak.SLOW and p.stops > n and box and box[0][0] == "stopped")
         s.timers.add(1, "tea"); ok("a timer rings", seen[-3:], until(lambda: [m for m in seen if m["t"] == "ring"], 6)); within(4, s.quieted)
         s.state = "live"; s.opened = s.counted = time.monotonic(); s.moved = time.time()          # and in a call
         for what, f, *a in (("the voice's words", s.on_voice, "said", dict(text="It is done, all of it.", final=True)), ("he cuts in", s.cut_short, dict(heard="It is", rest=["done, all of it"])), ("speaking", s.speak, "Hello."), ("what a new call knows", s.before), ("the silence is watched", s.limits),

@@ -556,12 +556,20 @@ class Joined(Direct):
         new = ad.new
         ad.new = lambda *a, **k: (goes_on(), new(*a, **k))[1]
         self.turn("Hey Hermes, find out who wrote this file.")
-        ad.chats, ad.after_turn = [ad.row(turn="running")], lambda conv, cancelled: ad.row()
-        waits = self.enterContext(patch.object(self.a, "wait_for"))
+        free, sent = threading.Event(), threading.Event()
+        ad.chats = [ad.row(turn="running")]
+        def after_turn(conv, cancelled):
+            self.assertTrue(free.wait(3))
+            ad.chats = [ad.row()]
+            return ad.chats[0]
+        ad.after_turn = after_turn
+        self.follow.side_effect = lambda *a, **k: sent.set()
         got = addressed.run(s, turn["rest"], lambda: False)
         self.assertEqual(got["status"], "done")
-        self.assertFalse(self.h.asked)
-        self.assertEqual(waits.call_args.kwargs["rest"], ["and when it was last changed."])
+        self.assertFalse(self.h.asked or sent.is_set())
+        free.set()
+        self.assertTrue(sent.wait(3))
+        self.assertEqual(self.sink[-1], ("hermes", "abc", "and when it was last changed."))
 
     def test_end_of_a_request_that_failed(self):
         s = self.s

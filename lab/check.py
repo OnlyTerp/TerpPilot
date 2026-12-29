@@ -35,7 +35,7 @@ TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
-TESTS += ["recall_test.py meaning session senders", "recall_test.py race"]; STRICT.add("recall")
+TESTS += ["recall_test.py meaning session senders", *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
@@ -125,7 +125,7 @@ for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"): TESTS[TESTS.ind
 TESTS.append("longtalk_test.py rules en")
 TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
-TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
+TESTS[8:8] = ["renew_test.py words download look news stage signature leaving switch", "renew_test.py owners cut trouble git session"]; STRICT.add("renew")
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
@@ -215,7 +215,7 @@ TESTS.append("spare_test.py")
 TESTS.append("verified_test.py"); STRICT.add("verified")          # when a picture may go to TrustedRouter, and when not
 TESTS.append("madeup_test.py")
 TESTS.insert(12, "addon_escape_test.py"); STRICT.add("addon_escape")
-TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
+TESTS.insert(12, "incall_test.py"); TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
 ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short` takes five minutes, the whole day an hour"
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"

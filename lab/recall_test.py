@@ -4,7 +4,7 @@
     python lab/recall_test.py meaning     which words take a request back
     python lab/recall_test.py session     the real Session and Agents, with a program that is reached slowly or at once
     python lab/recall_test.py senders     the last look in the real senders for the three programs
-    python lab/recall_test.py race [N]    the same with every step slowed down at random, 320 times
+    python lab/recall_test.py race [A B]  the same with every step slowed down at random, 320 times, or only the runs from A to B
 
 Made up: the three programs, the sound, the microphone and the clock of his words. Nothing on this PC is opened or sent.
 """
@@ -12,11 +12,10 @@ import random, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace as Fake
-from unittest.mock import patch
 
 import rightperson_test as R
 import agents, native, tongue
-from agent_direct_test import Hub, Local, SCRATCH, receipt_for
+from agent_direct_test import Hub, Local, SCRATCH
 from agent_connect.core import ConnectError
 try:
     from agent_connect import leaving
@@ -95,10 +94,10 @@ class Talk:
         return dict(sent=self.sink, brain=self.c.brain.goals, said=self.said)
 
 
-def talk(first, *then, wait=0.0, gap=.3, left=False):
+def talk(first, *then, wait=0.0, gap=.3, left=False, idle=False):
     t = Talk(wait)
     t.hear(first)
-    t.until(lambda: t.sink if left else t.s.active)
+    idle or t.until(lambda: t.sink if left else t.s.active)
     for x in then:
         time.sleep(gap)
         t.hear(x)
@@ -121,11 +120,25 @@ def meaning():
             check(recall.meant(text) == "hermes", f"{text!r} moves it", recall.meant(text))
     tongue.code = "en"
     check(recall.meant("No, check the build instead.") == "else", "another task")
+    for text, what in [("No, not Hermes, T3 Code.", "t3"), ("No, not Hermes T3 Code.", "t3"), ("Not Hermes. T3 Code.", "t3"), ("Nein, nicht Hermes, sondern OMP.", "omp"), ("No, not Hermes.", "who"), ("No wait, ask OMT instead.", "who")]:
+        check(recall.meant(text) == what, f"{text!r}: {what}", recall.meant(text))
+    for code, texts in dict(en=("T3 Code, not Hermes.", "No, T3 Code, not Hermes.", "To T3 Code, not to Hermes.", "I said T3 Code.", "No, I said T3 Code.", "I said T3 Code, not Hermes.", "I want T3 Code, not Hermes.", "That was for T3 Code.", "Send it to T3 Code, not Hermes.",
+                                "T3 Code instead of Hermes.", "Wrong one, T3 Code.", "Not to Hermes, to T3 Code.", "Actually T3 Code."), de=("Nein, nicht Hermes, T3 Code.", "T3 Code, nicht Hermes.", "Ich sagte T3 Code.", "Ich habe T3 Code gesagt."), es=("No, Hermes no, T3 Code.", "He dicho T3 Code."),
+                            fr=("Non, pas Hermes, T3 Code.", "J'ai dit T3 Code."), it=("No, non Hermes, T3 Code.", "Ho detto T3 Code."), pt=("T3 Code, n\u00e3o Hermes.", "Eu disse T3 Code.")).items():
+        tongue.code = code
+        for text in texts:
+            check(recall.meant(text) == "t3", f"{text!r} means T3 Code", recall.meant(text))
+    tongue.code = "en"
+    for text in ("I said that Hermes is slow.", "Compare Hermes, not OMP.", "I said hello to Hermes.", "Is T3 Code open?", "T3 Code.", "Open T3 Code, not Chrome.", "Close Hermes, not T3 Code.", "Hermes is not OMP."):
+        check(not recall.meant(text), f"{text!r} moves nothing", recall.meant(text))
+    for text, what in [("Hey Hermes, check the build. No wait, ask OMP instead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMP instead. dead.", "omp"), ("Hey Hermes, check the build. No wait, ask OMT instead.", "who"), ("Hey Hermes, no wait, hail and felist the open bugs.", "else")]:
+        check((recall.within(text) or "   ")[2] == what, f"{text!r}: {what}", recall.within(text))
+    check(recall.called_again("Hey Hermes, no wait, hey OMP, list the open bugs.") == "hey OMP, list the open bugs.", "the last name he called counts")
     check(recall.meant("Anselt that.", True) == "back" and not recall.meant("Anselt that."), "a misheard \"cancel that\" counts only while it is here")
     for text in ("Actually, also run the linter.", "Wait for my okay before you push.", "Don't touch the tests.", "And then tell me.", "Also check the settings page.", "Make it shorter.", "No rush.", "No problem.", "Send that.", "Yes.", "Open Chrome.",
                  "Ask Hermes to check the build.", "Tell OMP to wait for the tests.", "What is Hermes doing?", "And make sure no test waits.", "Check that.", "Handle that."):
         check(not recall.meant(text, True), f"{text!r} is no such thing", recall.meant(text, True))
-    for text in ("Hey Hermes, draft a test plan.", "Hey OMP, don't send it to staging.", "Hey Hermes, write a letter. No jokes.", "Hey OMP, compare it with Claude. No, Hermes.", "Hey Hermes, wait for the build, then deploy.", "Hey OMP, tell me: yes or no."):
+    for text in ("Hey Hermes, draft a test plan.", "Hey OMP, don't send it to staging.", "Hey Hermes, write a letter. No jokes.", "Hey OMP, compare it with Claude. No, Hermes.", "Hey Hermes, wait for the build, then deploy.", "Hey OMP, tell me: yes or no.", "Hey Hermes, review the login page. No wait, the settings page.", "Hey Hermes, no, wait for the build first.", "Hey Hermes, run the tests. No wait time is needed.", "Hey OMP, ask Hermes for the file.", "Hey Hermes, fix the login. Use OMP instead of curl."):
         check(recall.within(text) is None, f"{text!r} is one ordinary request", recall.within(text))
 
 
@@ -144,6 +157,17 @@ def session():
             cases.append((f"moved in {wait} s: {' '.join(moved)}", lambda t: t.sink == [("hermes", "new", "draft a test plan.")], "Hey OMP, draft a test plan.", *moved, dict(wait=wait)))
     cases += [("said in one breath: to Hermes", lambda t: t.sink == [("hermes", "new", "draft a test plan.")], "Hey OMP, draft a test plan. No, I meant Hermes.", {}),
               ("said in one breath: not at all", lambda t: not t.sink and "not sent" in " ".join(t.said), "Hey OMP, draft a test plan. No, wait.", {}),
+              ("in one breath: ask OMP instead", lambda t: t.sink == [("omp", "new", "check the build.")], "Hey Hermes, check the build. No wait, ask OMP instead.", {}),
+              ("in one breath, and called anew", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, no wait, hey OMP, list the open bugs.", {}),
+              ("the name was misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "check the build.")] and any("Who should get it" in x for x in t.said), "Hey Hermes, check the build. No wait, ask OMT instead.", "OMP.", dict(gap=4)),
+              ("ruled out, and another named", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No, not Hermes T3 Code.", dict(wait=3)),
+              ("ruled out in two phrases", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "Not Hermes.", "T3 Code.", dict(wait=3)),
+              ("I said another one", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "I said T3 Code.", dict(wait=3)),
+              ("nothing sent yet: the other one is asked what to do, and gets it", lambda t: t.sink == [("t3", "a", "check the build.")] and "What should T3 Code do?" in t.said, "Hey Hermes.", "No, not Hermes, T3 Code.", "check the build.", dict(gap=4, idle=True)),
+              ("Hermes has it: T3 Code is offered", lambda t: t.apps_got() == ["hermes"] and t.said[-1] == "Hermes already has it. Should T3 Code get it as well?", "Hey Hermes, draft a test plan.", "T3 Code, not Hermes.", dict(left=True, gap=1)),
+              ("Hermes has it, in two phrases", lambda t: t.apps_got() == ["hermes", "t3"], "Hey Hermes, draft a test plan.", "No, not Hermes.", "T3 Code.", dict(left=True, gap=1.5)),
+              ("not understood, so nothing to take back", lambda t: not t.sink and t.said[-1] == "I have not sent it.", "Hey Hermes, fix the login. Use OMP instead of curl.", "No, wait.", dict(gap=5, idle=True)),
+              ("called another one behind it", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, draft a test plan.", "No wait, hey OMP, list the open bugs.", dict(wait=3)),
               ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
               ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),
               ("OMP has it, and no", lambda t: t.apps_got() == ["omp"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "No.", dict(gap=1.2, left=True)),
@@ -166,13 +190,13 @@ def session():
     check(not early and t.apps_got() == ["hermes"], "while he is talking it waits for his words", (early, t.seen()))
     t = Talk(1.5)                   # two requests: only the newer one
     t.hear("Hey OMP, check the build.")
-    t.until(lambda: t.s.active)
+    t.until(lambda: t.s.active and t.s.going and t.s.going.begun)
     t.hear("Hey Hermes, draft a test plan.")
     t.until(lambda: not t.s.piece[0] and not t.s.jobs.empty(), 4)
     t.hear("No, wait.")
     t.wait()
     check(t.apps_got() == ["omp"], "of two requests only the newer one is taken back", t.seen())
-    for back in (True, False, "and more"):      # Hermes is busy: he says yes to sending it later, and takes it back while it waits
+    for back in (True, False, "and more", "cancel"):      # Hermes is busy: he takes it back while it waits
         t = Talk()
         ad, free = t.apps["hermes"], threading.Event()
         ad.chats = [ad.row(turn="one")]
@@ -183,7 +207,7 @@ def session():
                     raise ConnectError("Stopped, so nothing was sent.")
             return ad.row()
         ad.after_turn = after_turn
-        t.s.host.approve = lambda *a, **k: True
+        t.s.host.approve = lambda *a, **k: False
         t.a._unlocked_for_reply = lambda: True
         t.hear("Hey Hermes, check the build.")
         t.a.last["hermes"] = ad.chats[0], time.time()
@@ -192,12 +216,14 @@ def session():
             t.hear("and list the risks.")
             t.until(lambda: "That goes along with it." in t.said)
         if back:
-            t.hear("No, wait.")
+            if back == "cancel":
+                t.s.recalls.flight.over -= 70
+            t.hear("Cancel that." if back == "cancel" else "No, wait.")
         ad.chats = [ad.row()]
         free.set()
         t.wait()
         if back:
-            check(t.s.recalls.flight.sent and (back is True or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
+            check(t.s.recalls.flight.sent and (back != "and more" or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
         else:
             check(t.apps_got() == ["hermes"], "and it goes out when he does not take it back", t.seen())
     t = Talk()                      # what he adds goes along when it is moved
@@ -208,6 +234,12 @@ def session():
     t.hear("No, I meant Hermes.")
     t.wait()
     check(t.apps_got() == ["hermes"] and "list the risks" in t.sink[0][2], "what he added goes along to the other app", t.seen())
+    t = Talk()                      # it is with OMP: these mean what they always did
+    t.hear("Hey OMP, draft a test plan.")
+    t.until(lambda: t.s.recalls.flight and t.s.recalls.flight.over)
+    t.s.recalls.flight.left = False         # a program that never said whether it left
+    for text in ("Undo that.", "Skip.", "Hold on a second.", "No, the other one."):
+        check(not t.s.recalls.take(text, time.perf_counter()), f"{text!r} keeps its meaning when no message is on its way")
     took = []
     for _ in range(3):
         t, start = Talk(), time.perf_counter()
@@ -260,7 +292,23 @@ def senders():
     time.sleep(.5)
     check(not f.left and not read.exists() and "nothing was sent" in str(got), "T3's command is ended without the text when he took it back while it started", (got, read.exists()))
 
-    from hermes_test import FakeACP
+    script = read.parent / "t3.py"              # all of the way, with a real command that is started like T3's own
+    script.write_text(f"import json, sys; d = sys.stdin.buffer.read(); open({str(read)!r}, 'ab').write(d); print(json.dumps(dict(ok=1)))", "utf-8")
+    cmd = read.parent / "t3.cmd"
+    cmd.write_text(f'@"{sys.executable}" "{script}" %*\r\n', "utf-8")
+    ad._check_access, ad.available, ad._command = lambda: None, lambda: True, lambda: str(cmd)
+    for back in (False, True):
+        read.unlink(missing_ok=True)
+        f, c = flying("t3")
+        if back:
+            threading.Timer(.15, f.take, ("back",)).start()
+        try:
+            got = ad._t3("thread", "send", "abc", "-", text="hello", cancelled=c)
+        except ConnectError as e:
+            got = str(e)
+        time.sleep(.5)
+        check(got == {"ok": 1} and read.read_bytes() == b"hello" and f.left if not back else not read.exists() and not f.left, f"T3's whole way, {'taken back while its command started: nothing' if back else 'written once'}", (got, read.exists()))
+
     f, c = flying()
     f.take("back")
     check(leaving.held(c, "turn"), "Hermes: held")
@@ -274,7 +322,7 @@ def senders():
     check(not out and got == "Stopped before sending to Hermes.", "Hermes' line: nothing is written after he took it back", (out, got))
 
 
-def race(n=320):
+def race(first=0, last=320):
     """At every step a delay, each time another. Never both, never one that he had taken back before it left, and he is always told."""
     tongue.code = "de"
     def one(seed):
@@ -307,9 +355,10 @@ def race(n=320):
             ok = len(got) == had and ("have not sent it" in said if not had else "already has it" in said or "may already have it" in said)
         return ok and not t.c.brain.goals, seed, first, back, had, t.seen()
     with ThreadPoolExecutor(8) as pool:
-        got = list(pool.map(one, range(n)))
+        got = list(pool.map(one, range(first, last)))
     bad = [x[1:] for x in got if not x[0]]
     late = sum(bool(x[4]) for x in got)
+    n = last - first
     check(not bad, f"{n} slowed runs, {n - late} taken back in time and {late} too late", (len(bad), bad[:6]))
 
 
