@@ -635,30 +635,6 @@ class OpenPlans(unittest.TestCase):
         graph = mind._targets(' '.join(lines), lines, 4, False, Wire(), None)
         self.assertEqual([(p.where, p.mode) for p in graph.parts], [('calendar', 'read'), ('mail', 'read')])
 
-    def test_rank_requires_complete_same_source_and_correct_constraint(self):
-        p = Part('1', 'Hotels', 'Find the best rated hotel under 130 dollars a night.', 'Hotels',
-                 fields=['result'], gives='row')
-        def page(text, when):
-            return dict(where='https://stay.example', when=when, text=text)
-        a = page('Found: 3 hotels in Dublin\nHarbour Home $130 per night - 5 stars\nAdd to cart Harbour Home', 1)
-        b = page('Green Inn $96 per night - 4.1 stars\nAdd to cart Green Inn\n'
-                 'Dove Nest $118 per night - 4.3 stars\nAdd to cart Dove Nest', 2)
-        proof = dict(readings=[a, b])
-        claim = mind.ranked(p, proof['readings'])
-        self.assertIn('Dove Nest', claim['result'])
-        self.assertEqual(judge(p, claim, proof), 'ok')
-        self.assertNotEqual(judge(p, dict(claim, result='Green Inn'), proof), 'ok')
-        self.assertFalse(mind.ranked(p, [a]))
-        self.assertFalse(mind.ranked(p, [a, dict(b, where='https://other.example')]))
-        p.order = 'Find the best rated restaurant with a table at 7 pm.'
-        p.where = 'Restaurants'
-        menus = page('Found: 2 restaurants\nCedar Thai - 4.8 stars - about $42 a person\nReserve Cedar 18:00\n'
-                     'Oak Grill - 4.1 stars - about $35 a person\nReserve Oak 19:00', 1)
-        result = mind.ranked(p, [menus])
-        self.assertIn('Oak', result['result'])
-        self.assertIn('19:00', result['result'])
-        self.assertNotIn('Cedar', result['result'])
-
     def test_review_uses_document_value_not_toolbar(self):
         part = Part('1', 'Notes', 'Write the notes and save.', 'Notes', mode='write', request='Write the notes.')
         page = dict(where='Notes', when=3, text='Text Editor\nPlan meeting\nPage right', document='Plan meeting')
@@ -667,20 +643,6 @@ class OpenPlans(unittest.TestCase):
                                   proof='Saved')], readings=[page], saved_at=2)
         self.assertEqual(judge(part, None, proof, lead), 'ok')
         self.assertNotIn('Page right', lead.prompts[0])
-
-    def test_tell_verified_calendar_clash_but_not_adjacent_or_tomorrow(self):
-        part = Part('1', 'Calendar', 'Check today and tell me what clashes', 'Calendar', gives='row', fields=['result'])
-        text = ('Team review, Today 10:00 to 11:00\nCall with Isa, Today 10:30 to 11:00\n'
-                'Break, Today 11:00 to 11:30\nAppointment, Tomorrow 10:00 to 12:00')
-        evidence = dict(readings=[dict(where='Calendar', when=1, text=text)])
-        claim = dict(where='Calendar', when=1, seen=text, result='Team review')
-        speech, _ = join(Plan([part], 'results'), {'1': dict(claim=claim, evidence=evidence)})
-        self.assertIn('Team review overlaps Call with Isa at 10:30.', speech)
-        self.assertNotIn('Appointment', speech)
-        self.assertNotIn('Break', speech)
-        evidence['readings'][0]['text'] = 'Unavailable'
-        speech, _ = join(Plan([part], 'results'), {'1': dict(claim=claim, evidence=evidence)})
-        self.assertNotIn('Isa', speech)
 
     def test_upcoming_named_dates_respect_weekday_and_explicit_year(self):
         today = mind.date(2026, 12, 29)
@@ -694,21 +656,31 @@ class OpenPlans(unittest.TestCase):
         reports = {'1': dict(where='elm.example', result={'Lamp': '$10.20', 'Fan': '$3.00'}),
                    '2': dict(where='oak.example', result={'Fan': '$4.75', 'Lamp': '$7.52'})}
         header = 'Item\tStore\tCost'
-        text = mind.comparison(part, reports, header)
+        recipe = dict(per='pair', columns=['item', 'source', 'value'], sort=['value'], headings=[],
+                      delimiter='\t', choice='Oak', note='Oak has the lower total at $12.27.')
+        generated = mind.layout(part, reports, header, Planner(recipe))
+        text = mind.comparison(part, reports, header, generated)
         self.assertEqual(text.splitlines()[:-1], [header, 'Fan\tElm\t$3.00', 'Fan\tOak\t$4.75',
                                                  'Lamp\tOak\t$7.52', 'Lamp\tElm\t$10.20'])
         self.assertIn('Oak', text.splitlines()[-1])
         self.assertIn('$12.27', text.splitlines()[-1])
-        self.assertIsNone(mind.comparison(part, reports, header + '\nMy notes'))
+        self.assertIsNone(mind.comparison(part, reports, header + '\nMy notes', recipe))
+        self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Oak for $12.17')))
+        self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Elm for $12.27')))
+        pivot = dict(recipe, per='item', columns=['Oak', 'item', 'Elm'], sort=['-item'], note='', choice='')
+        self.assertEqual(mind.comparison(part, reports, '', pivot), '$7.52\tLamp\t$10.20\n$4.75\tFan\t$3.00')
+        other = dict(recipe, columns=['value', 'source', 'item'], sort=['-source', 'item'], note='', choice='')
+        self.assertEqual(mind.comparison(part, reports, 'Preis\tAnbieter\tWare', other).splitlines()[1],
+                         '$4.75\tOak\tFan')
         proof = dict(actions=[dict(kind='save', dispatched=True, status='done', proof='Saved', where='file', when=1)],
                      readings=[dict(text=text, where='file', when=3)], saved_at=2, file_readback=text,
-                     inputs=reports, comparison_header=header)
+                     inputs=reports, comparison_header=header, layout=recipe)
         self.assertEqual(judge(part, None, proof), 'ok')
         self.assertNotEqual(judge(part, None, dict(proof, file_readback=text.replace('$12.27', '$12.17'))), 'ok')
         reports['1']['result']['Lamp'] = '£4.90'
-        self.assertIsNone(mind.comparison(part, reports, header))
+        self.assertIsNone(mind.comparison(part, reports, header, recipe))
         del reports['1']['result']['Lamp']
-        self.assertIsNone(mind.comparison(part, reports, header))
+        self.assertIsNone(mind.comparison(part, reports, header, recipe))
 
     def test_offscreen_price_rows_keep_their_own_names_and_amounts(self):
         part = Part('1', 'Store', 'Look up prices', 'Store', gives='row', fields=['result'])

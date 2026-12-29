@@ -5014,15 +5014,13 @@ class TerpPilot:
                     self.emit("repair", why="the page changed while the brain was answering, so it is asked again")
                     continue
                 try:
+                    if getattr(self, "lookup_request", "") and item.get("do") == "set" and "items" in item:
+                        self.learn_lookup(item)
                     step = proper(item)
                     series = getattr(getattr(self, "mate", None), "searches", None)
-                    if series:
-                        step = series.full_query(self.window, step)
                     if series and not series.allows(self.window, step):
                         series.disabled, series.pending = True, None
                         ending = dict(do="look")
-                        continue
-                    if getattr(self, "opening_step", None) and step["do"] != "look" and self.crew_echo(step):
                         continue
                     self.sent_off, agreed = False, self.approval_count
                     if recovery:

@@ -334,70 +334,58 @@ class Flow(unittest.TestCase):
         self.assertTrue(core.brain.dropped)
         self.assertNotIn('click', core.brain.talk[-1]['content'])
 
-    def test_first_actual_model_turn_after_navigation_includes_its_goal(self):
-        with Practice(2, 'normal', 0).use() as p:
-            ordinary, prompts = p.run, []
-            def work(core, goal, window, turns, view):
-                core.goal = goal
-                core.mate.trace['local'] = 1
-                core.think('Window: "Practice"', None)
-                return ordinary(core, goal, window, turns, view)
-            p.run = work
-            with patch.object(crew.pilot.TerpPilot, 'think', lambda core, prompt, lines: prompts.append((core.goal, prompt))):
-                job = p.c.start(p.goal, p.plan)
-                self.assertTrue(job.done.wait(2))
-            self.assertEqual(len(prompts), 2)
-            for goal, prompt in prompts:
-                self.assertTrue(prompt.startswith('Goal: ' + crew.json.dumps(goal, ensure_ascii=False)))
-                self.assertIn('Window: "Practice"', prompt)
-
-    def test_repeat_only_a_proven_read_only_search(self):
-        goal = 'Compare prices at A and B: the Grey mouse, the XS lamp and the Red mat.'
-        part = crewmind.Part('1', 'A', 'Read only. Owner text: ' + goal, 'A', gives='row', fields=['result'])
-        self.assertIsNone(crew.Searches.for_order(part, goal.replace('Red mat', 'Rug')))
-        part.mode = 'write'
-        self.assertIsNone(crew.Searches.for_order(part, goal))
-        part.mode = 'read'
-        for surprise in ('', 'different', 'multiple', 'redirect', 'dialog', 'failed', 'changed', 'order'):
+    def test_replay_uses_observed_controls_and_fresh_unique_results(self):
+        items = ['Kugel', 'Tinte']
+        first = dict(do='set', id=7, value=items[0])
+        for surprise in ('', 'enter', 'wrong', 'duplicate', 'redirect', 'dialog', 'failed', 'moved', 'changed', 'order', 'old'):
             with self.subTest(surprise=surprise):
-                series = crew.Searches.for_order(part, goal)
-                self.assertEqual(series.items, ['Grey mouse', 'XS lamp', 'Red mat'])
-                page = Box(tap=bool, value_of=lambda r: r.get('live', r['value']),
-                           url='https://shop.test', labels=['1 product found', 'Grey mouse $20'],
-                           rows={1: dict(role='Edit', label='Search products', value='Grey mouse'),
-                                 2: dict(role='Button', label='Search')})
-                partial = dict(do='set', id=1, value='Grey')
-                self.assertEqual(series.full_query(page, dict(partial, id=9))['value'], 'Grey')
-                first = series.full_query(page, partial)
-                self.assertEqual(first['value'], 'Grey mouse')
+                page = Box(value_of=lambda r: r.get('live', r['value']), url='https://shop.example/',
+                           labels=['Kugel 12 €'] if surprise == 'old' else ['Katalog'],
+                           rows={7: dict(role='Edit', label='Was fehlt?', value='', at=(12, 23, 70, 45), focused=True),
+                                 3: dict(role='Button', label='Los', at=(73, 23, 120, 45))})
+                self.assertIsNone(crew.Searches.learn(page, first, items, 'Kugel'))
+                series = crew.Searches.learn(page, first, items, 'Kugel, Tinte')
                 series.step(page, first, surprise != 'failed')
-                series.step(page, dict(do='click', id=2), True)
-                if surprise == 'different':
-                    page.labels[1] = 'Green mouse $30'
-                if surprise == 'multiple':
-                    page.labels[0] = '2 products found'
+                page.rows[7]['value'] = 'Kugel'
+                submit = dict(do='key', keys='enter') if surprise == 'enter' else dict(do='click', id=3)
+                series.step(page, submit, True)
+                page.labels = ['1 / 18', 'Kugel XL 18 €', 'Kugel 12 €']
+                if surprise == 'wrong':
+                    page.labels.pop()
+                if surprise == 'duplicate':
+                    page.labels.append('Kugel 13 €')
                 if surprise == 'redirect':
-                    page.url += '/other'
+                    page.url += 'elsewhere'
                 if surprise == 'dialog':
                     page.rows[10] = dict(role='Dialog')
                 if surprise == 'order':
-                    page.rows[2]['label'] = 'Buy'
+                    page.rows[3]['label'] = 'Buy'
+                if surprise == 'moved':
+                    page.rows[7]['at'] = (80, 23, 120, 45)
                 batch = series.next(page)
-                if surprise not in ('', 'changed'):
+                if surprise not in ('', 'enter', 'changed'):
                     self.assertIsNone(batch)
                     self.assertTrue(series.disabled)
                     continue
-                self.assertEqual(series.found, {'Grey mouse': '$20'})
+                self.assertEqual(series.found, {'Kugel': '12 €'})
                 edit, click, look = batch
-                self.assertEqual(edit, dict(do='set', id=1, value='XS lamp'))
-                self.assertEqual(look, dict(do='look'))
+                self.assertEqual(edit, dict(do='set', id=7, value='Tinte'))
+                self.assertEqual(click, submit)
                 self.assertTrue(series.allows(page, edit))
                 series.step(page, edit, True)
                 self.assertFalse(series.allows(page, click))
-                page.rows[1]['live'] = 'XS lamp'
+                page.rows[7]['live'] = 'Tinte'
                 if surprise == 'changed':
-                    page.rows[2]['label'] = 'Submit order'
-                self.assertEqual(series.allows(page, click), not surprise)
+                    page.rows[3]['label'] = 'Submit order'
+                self.assertEqual(series.allows(page, click), surprise != 'changed')
+                if surprise == 'enter':
+                    page.rows[7]['focused'] = False
+                    self.assertFalse(series.allows(page, click))
+
+    def test_repeat_keeps_non_numeric_observations_for_the_model(self):
+        self.assertEqual(crew.crewmind.listing('紫', ['青: なし', '紫: 在庫あり']), '在庫あり')
+        self.assertFalse(crew.crewmind.listing('紫', ['紫: 在庫あり', '紫: 12 €']))
+        self.assertFalse(crew.crewmind.listing('紫', ['紫', '紫']))
 
     def test_distinct_archive_targets_require_one_unambiguous_selection(self):
         rows = {1: dict(role='ListItem', selected=True, label='(unread) Team: Meeting'),
@@ -414,25 +402,6 @@ class Flow(unittest.TestCase):
         self.assertIsNone(crew.selected_item('send', press))
         rows[2]['label'] = '(unread) Team: Meeting'
         self.assertIsNone(crew.selected_item('archive', press))
-
-    def test_open_form_only_for_an_explicit_blank_native_target(self):
-        start = 'In Office, write a mail draft to cam@example.org.'
-        button = dict(role='Button', label='New mail', enabled=True)
-        rows = {5: button, 7: dict(role='Edit', value='')}
-        window = Box(rows=rows, title='Office')
-        self.assertEqual(crew.opening(start, window), 5)
-        for words in ('In Office, do not write a mail draft.', 'In Office, delete the mail draft.',
-                      'In Another, write a mail draft to cam@example.org.'):
-            self.assertIsNone(crew.opening(words, window))
-        rows[8] = button
-        self.assertIsNone(crew.opening(start, window))
-        del rows[8]
-        rows[7]['value'] = 'his unfinished message'
-        self.assertIsNone(crew.opening(start, window))
-        rows[7]['value'] = ''
-        rows[5] = dict(role='ListItem', label='Oakwood workshop, Monday')
-        self.assertEqual(crew.opening('In Office, set the place of the entry Oakwood workshop to Hall B.', window), 5)
-        self.assertIsNone(crew.opening('In Office, set the place of the entry Oakwood to Hall B.', window))
 
     def test_stop_one_says_which_and_all_counts_only_confirmed_steps(self):
         with Practice(2, 'one', 2).use() as p:
@@ -496,7 +465,7 @@ class Flow(unittest.TestCase):
             self.assertEqual(p.values, {1: 'Orchid 1', 2: 'Orchid 2'})
             self.assertEqual(job.result['failed'], [])
 
-    def test_invitation_reference_is_not_a_verification_code(self):
+    def test_invitation_wording_cannot_bypass_normal_credential_guard(self):
         with Practice(2, 'normal', 0).use() as p:
             p.s.crew_mode = 'auto'
             lead = 'In Practice 1, send a mail to club@example.test, subject Invitation: '
@@ -506,10 +475,8 @@ class Flow(unittest.TestCase):
                                 'Code 4192. My PIN is 9842.', 'Use this code 4192 to sign in.'):
                     self.assertIsNone(p.s.start_crew(lead + private + rest, p.s.epoch), private)
                     self.assertFalse(p.effects)
-                result = p.s.start_crew(lead + 'Come on May 19. Code 4192.' + rest, p.s.epoch)
-                self.assertTrue(result and result.get('crew'), result)
-                until(lambda: p.s.crew is None)
-                self.assertEqual(set(p.values), {1, 2})
+                self.assertIsNone(p.s.start_crew(lead + 'Come on May 19. Code 4192.' + rest, p.s.epoch))
+                self.assertFalse(p.effects)
 
     def test_named_writes_start_without_the_leads_desktop(self):
         with Practice(2, 'normal', 0).use() as p:
