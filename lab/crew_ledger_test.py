@@ -84,6 +84,22 @@ def resume(p, said='Go on with it'):
 
 
 class Recovery(unittest.TestCase):
+    def test_offer_after_target_loss_resumes_only_that_part(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), 2, 'close') as p:
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(2))
+            p.closed.add(1)
+            p.go.set()
+            self.assertTrue(job.done.wait(2))
+            self.assertIn('Shall I do Practice 1 again?', job.speech)
+            self.assertEqual(set(p.values), {2})
+            p.closed.clear()
+            p.case = 'normal'
+            again = resume(p, 'Go on with it')
+            self.assertTrue(again.done.wait(3))
+            self.assertEqual([i for i, *_ in p.effects], [2, 1])
+            self.assertFalse(p.h.unfinished())
+
     def test_no_leaves_dependents_alone_even_when_another_part_resumes(self):
         with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), 4, 'cards') as p:
             p.plan.parts[1].needs = ['1']

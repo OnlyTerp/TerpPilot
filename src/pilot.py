@@ -4947,6 +4947,8 @@ class TerpPilot:
                     continue
                 try:
                     step = proper(item)
+                    if getattr(self, "opening_step", None) and step["do"] != "look" and self.crew_echo(step):
+                        continue
                     self.sent_off, agreed = False, self.approval_count
                     if recovery:
                         if recovery.again(step, self):
@@ -6972,6 +6974,8 @@ class TerpPilot:
                 self.stepped()
 
         def feed(text):
+            if text and getattr(self, "crew_dispatch", None):
+                self.mate.mark("token")
             if getattr(lines, "unwanted", False):       # given up while the question was on its way
                 getattr(self.brain, "drop", bool)()
             if raw is not None:

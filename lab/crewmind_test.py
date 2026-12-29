@@ -22,6 +22,12 @@ class Brain:
 
 
 class Split(unittest.TestCase):
+    def test_one_folder_is_one_writer_not_a_planning_question(self):
+        b = Brain()
+        goal = 'Sort the folder Incoming: move receipts into Bills, notes into Notes and photos into Albums.'
+        self.assertIsNone(plan(goal, [], b, dict(pc=4, slots=4)))
+        self.assertFalse(b.questions)
+
     def test_solo(self):
         b = Brain()
         for goal in ('Open my calendar', 'Do it alone: compare 5 hotels', 'Compare 3 + 5',
@@ -292,7 +298,8 @@ class OpenPlans(unittest.TestCase):
             changed = dict(actions=[action | change])
             self.assertEqual(judge(p, result, changed), 'unproven')
             speech, data = join(Plan([p], 'results'), {'1': dict(claim=result, evidence=changed)})
-            self.assertIn('sent, but the program shows no copy', speech.lower())
+            self.assertIn('Send pressed', speech)
+            self.assertNotIn('Sent', speech)
             self.assertFalse(data['failed'])
             self.assertFalse(data['results'])
             self.assertIn('1', data['unproven'])

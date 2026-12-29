@@ -281,6 +281,37 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_open_form_only_for_an_explicit_blank_native_target(self):
+        start = 'In Office, write a mail draft to cam@example.org.'
+        button = dict(role='Button', label='New mail', enabled=True)
+        rows = {5: button, 7: dict(role='Edit', value='')}
+        window = Box(rows=rows, title='Office')
+        self.assertEqual(crew.opening(start, window), 5)
+        for words in ('In Office, do not write a mail draft.', 'In Office, delete the mail draft.',
+                      'In Another, write a mail draft to cam@example.org.'):
+            self.assertIsNone(crew.opening(words, window))
+        rows[8] = button
+        self.assertIsNone(crew.opening(start, window))
+        del rows[8]
+        rows[7]['value'] = 'his unfinished message'
+        self.assertIsNone(crew.opening(start, window))
+        rows[7]['value'] = ''
+        rows[5] = dict(role='ListItem', label='Oakwood workshop, Monday')
+        self.assertEqual(crew.opening('In Office, set the place of the entry Oakwood workshop to Hall B.', window), 5)
+        self.assertIsNone(crew.opening('In Office, set the place of the entry Oakwood to Hall B.', window))
+
+    def test_stop_one_says_which_and_all_counts_only_confirmed_steps(self):
+        with Practice(2, 'one', 2).use() as p:
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(2))
+            until(lambda: '2' in job.claims)
+            p.c.stop('Blue')
+            p.go.set()
+            self.assertTrue(job.done.wait(2))
+            self.assertIn('Stopped, as you said: Practice 1', job.speech)
+            self.assertNotIn('Not verified', job.speech)
+            self.assertEqual(job.stop_summary(), 'Stopped. 1 step had already run.')
+
     def test_lost_window_does_not_swallow_report_or_other_undo(self):
         with Practice(2, 'normal', 0).use() as p:
             ordinary = p.run
@@ -416,10 +447,31 @@ class Flow(unittest.TestCase):
             p.run = work
             job = p.c.start(p.goal, p.plan)
             self.assertTrue(job.done.wait(2), p.logs)
-            self.assertIn('Sent, but the program shows no copy', job.speech)
+            self.assertIn('Send pressed', job.speech)
+            self.assertNotIn('Sent', job.speech)
             self.assertNotIn('1', job.claims)
             self.assertIn('maybe', job.ledger['1'][0])
             self.assertTrue(job.actions['1'][0]['approved'])
+
+    def test_dialog_is_not_a_send_receipt_or_permission_to_answer(self):
+        with Practice(2, 'normal', 0).use() as p:
+            part = p.plan.parts[0]
+            part.mode, part.fields, part.order = 'write', ['result'], 'In Mail, send the note.'
+            ordinary = p.run
+            def work(core, goal, window, turns, desktop):
+                if core.mate.part is not part:
+                    return ordinary(core, goal, window, turns, desktop)
+                step = dict(do='click', id=1)
+                core.crew_dispatch(step, window, dict(role='Button', label='Send'), approved=True)
+                core.emit('step', step=step, ok=True, ms=1)
+                return dict(status='done', say='Sent.')
+            p.run = work
+            with patch.object(native, 'popups', return_value=[3]), patch.object(native, 'home', return_value=1):
+                job = p.c.start(p.goal, p.plan)
+                self.assertTrue(job.done.wait(2))
+            self.assertIn('dialog', job.speech)
+            self.assertNotIn('Sent', job.speech)
+            self.assertEqual(len(job.ledger['1']), 1)
 
     def test_stream_works_before_last_token_and_never_falls_back(self):
         for broken in (False, True):

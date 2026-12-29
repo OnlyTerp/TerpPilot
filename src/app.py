@@ -4592,6 +4592,8 @@ class Session:
             self.speak(f"I stopped waiting for {addressed.NAMES[handoff]}.")
         if self.active and not quiet:
             self.push(t="stopping")
+        elif crew and not quiet and crew.job:
+            self.push(t="result", status="stopped", text=crew.job.stop_summary(), ms=crew.job.elapsed())
         elif lined and not quiet:               # nobody else reports the end of those, and the bar would go on working on them
             self.push(t="result", status="stopped", text="Stopped before I changed anything.", ms=0)
 

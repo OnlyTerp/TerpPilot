@@ -79,6 +79,12 @@ class Mate:
     readings: list = field(default_factory=list)
     resting: bool = False
     declined: bool = False
+    trace: dict = field(default_factory=dict)
+    entered: int = 0
+
+    def mark(self, stage):
+        if stage not in self.trace:
+            self.trace[stage] = round((time.perf_counter_ns() - self.entered) / 1_000_000)
 
     def interrupted(self):
         return self.member is not None and self.member.interrupted
@@ -140,6 +146,7 @@ class Advice:
             mate.review = brain.make('brain', system, setup=self.setup or spare.setup('brain') or parts.now())
         if mate.off.is_set():
             raise pilot.Halt()
+        mate.mark('question')
         if receive is None:
             return mate.review.ask(text)
         return mate.review.ask(text, receive)
@@ -167,6 +174,8 @@ class Advice:
                     yield piece.get('text', '')
                 return
             if piece:
+                if not received:
+                    self.mate.mark('token')
                 received = True
                 yield piece
 
@@ -348,8 +357,62 @@ class Boundary:
             return 'Only the assigned window is available. Do not change windows or call services.'
 
 
+def opening(words, window):
+    """A local first step, never a submission. Use only his exact app and a live native form."""
+    if not words or not window.title or hasattr(window, 'tap'):
+        return
+    prefix = re.match(r'In (?:the )?' + re.escape(window.title) + r',\s+', words, re.I)
+    if not prefix:
+        return
+    order = words[prefix.end():]
+    new = re.match(r'(?:write|compose|send|add|create) (?:a |an |the )?(?:new )?(mail|email|message|entry|event|item|contact|appointment)\b', order, re.I)
+    select = re.match(r'set (?:the [\w -]+? of (?:the )?(?:entry )?)?([^,;:\n]{3,80}?) to ', order, re.I)
+    if not (new or select):
+        return
+    match = None
+    for i, row in window.rows.items():
+        role = row['role']
+        if row.get('is_password') or role in ('Edit', 'Document', 'ComboBox') and row.get('value'):
+            return
+        label = (row.get('label') or '').casefold()
+        if new:
+            if role != 'Button' or label != 'new ' + new[1].casefold():
+                continue
+        elif role != 'ListItem' or label.partition(',')[0] != select[1].casefold():
+            continue
+        if match is not None or not row.get('enabled', True) or row.get('selected') or row.get('seen'):
+            return
+        match = i
+    return match
+
+
+def pending_dialog(target):
+    """Only classify a question. Never grant its buttons authority or speak arbitrary dialog text."""
+    hwnd, pid = target
+    if native.keep_focus.identity(hwnd)[1] != pid:
+        return
+    for child in native.popups(hwnd):
+        if native.home(child) != hwnd:
+            continue
+        if native.keep_focus.identity(child)[1] == pid and not privacy.names.shut(child):
+            message, _ = native.message(child)
+            if re.search(r'\bwithout (?:saving )?a copy\b', message, re.I):
+                return 'copy'
+        return 'pending'
+
+
 class Core(pilot.TerpPilot):
     owner_words = ''
+    opening_step = None
+    can_open = False
+
+    def crew_echo(self, step):
+        """A model sometimes suggests the very selection just made. Never click it twice."""
+        opened, self.opening_step = self.opening_step, None
+        if not opened or step.get('do') != 'click' or step.get('id') != opened[0]:
+            return False
+        row = self.window.rows.get(opened[0])
+        return bool(row and (row['role'], row.get('label')) == opened[1:])
 
     def wish(self):
         return self.owner_words
@@ -370,6 +433,15 @@ class Core(pilot.TerpPilot):
             if self.gone() or not mate.desktop.windows() or privacy.names.shut(mate.desktop.front, getattr(self.window, 'url', None)):
                 self.halted = True
                 return lines.put(('end', 0))
+            if self.can_open:
+                self.can_open = False
+                if not self.steps and (i := opening(self.owner_words, self.window)) is not None:
+                    mate.mark('local')
+                    lines.put(('step', dict(do='click', id=i)))
+                    lines.put(('step', dict(do='look')))
+                    lines.put(('end', 2))
+                    return
+            mate.mark('model')
             start = time.monotonic()
             try:
                 return super().think(prompt, lines)
@@ -400,6 +472,8 @@ class Job:
         self.touched = self.activity = None
         self.model = self.checking = self.waited = self.front = 0
         self.unproven, self.actions, self.declined = {}, {}, {}
+        self.stopped, self.timeline = {}, {}
+        self.completed = 0
         self.retiring, self.launch = [], []
         self.done, self.off, self.wake = threading.Event(), threading.Event(), threading.Event()
         self.look = crewlook.Look(crew.s.push, private=self.private, ours=lambda: crew.s.crew_windows)
@@ -476,11 +550,33 @@ class Job:
     def elapsed(self):
         return round(1000 * (time.monotonic() - self.started))
 
+    def stop_summary(self):
+        n = self.completed
+        return f"Stopped. {n} step{'s' if n != 1 else ''} had already run." if n else 'Stopped.'
+
+    def retry_offer(self):
+        """Use the ordinary unfinished-job route; never map a bare yes to a new action."""
+        if self.provisional or self.unproven or self.stopped or not self.record.habits:
+            return ''
+        left = self.rows.keys() - self.claims.keys() - self.declined.keys()
+        if len(left) != 1:
+            return ''
+        key, = left
+        target = self.targets.get(key)
+        if (not target or native.keep_focus.identity(target[0])[1] == target[1]
+                or any(e.get('maybe') for e in self.ledger[key]) or self.record.trail.get(key)):
+            return ''
+        run = self.record.habits.crew_run('go on with it')
+        if run and run['id'] == self.record.key:
+            return f' Shall I do {self.rows[key].title} again? Say “go on with it”.'
+        return ''
+
     def timing(self):
         """Milliseconds. Worker durations overlap; first includes request routing."""
         return dict(plan=self.crew.plan_ms, first=self.first, model=round(self.model * 1000),
                     leases=round(self.waited * 1000), front=round(self.front * 1000),
-                    checking=round(self.checking * 1000), join=round(self.joined * 1000, 2))
+                    checking=round(self.checking * 1000), join=round(self.joined * 1000, 2),
+                    planning=self.crew.plan_trace, timeline=self.timeline)
 
     def extend(self):
         """Only the lead installs parts. An invalid tail can never replay the request solo."""
@@ -543,6 +639,9 @@ class Job:
         row.name, row.tone = NAMES[slot], NAMES[slot].lower()
         mate = self.crew.warm.pop(slot, None) or Mate(row.name, row.tone, part, None, attempt=attempt, slot=slot)
         mate.part, mate.last = part, time.monotonic()
+        mate.entered = self.crew.entered
+        mate.mark('accepted')
+        self.timeline.setdefault(part.id, mate.trace)
         mate.question = lambda: self.question(mate)
         self.running[part.id] = mate
         row.state, row.says = 'working', 'Looking again' if attempt > 1 else 'Getting ready'
@@ -650,7 +749,7 @@ class Job:
                 self.wake.wait(.05)
             if not self.gone():
                 start = time.monotonic()
-                self.speech, self.result = crewmind.join(self.plan, self.claims | self.unproven | self.declined, earlier=self.earlier)
+                self.speech, self.result = crewmind.join(self.plan, self.claims | self.unproven | self.declined | self.stopped, earlier=self.earlier)
                 self.joined = time.monotonic() - start
                 if self.incomplete:
                     self.result['failed'].append('Finish the plan')
@@ -694,6 +793,7 @@ class Crew:
         self.updates = queue.SimpleQueue()
         self.streaming = False
         self.plan_ms = 0
+        self.plan_trace = {}
         self.entered = time.perf_counter_ns()
 
     def warning(self, budget):
@@ -743,8 +843,10 @@ class Crew:
             plan = ledger.crew_plan(self.previous)
             plan.width = min(plan.width, limits['pc'], limits['slots'])
             return plan
-        self.planner_mate = planner = Mate('Lead', '', None, None)
+        self.planner_mate = planner = Mate('Lead', '', None, None, entered=self.entered, trace=self.plan_trace)
         def publish(item):
+            if isinstance(item, crewmind.Part):
+                planner.mark('part')
             self.updates.put(item)
             if self.job:
                 self.job.wake.set()
@@ -760,11 +862,12 @@ class Crew:
                                 or epoch != self.s.epoch or self.s.terppilot.gone()):
                             return
                         name = NAMES[slot]
-                        mate = self.warm[slot] = Mate(name, name.lower(), None, None, slot=slot)
+                        mate = self.warm[slot] = Mate(name, name.lower(), None, None, slot=slot, entered=self.entered)
                         mate.warming = threading.Thread(target=self.prepare, args=(mate,), name='Prepare ' + name, daemon=True)
                         mate.warming.start()
         if direct:
             self.plan_ms = round(1000 * (time.monotonic() - self.budget.started))
+            planner.mark('part')
             prepare(direct.width)
             return direct
         def reserve():
@@ -784,6 +887,8 @@ class Crew:
                 self.s.log('fault', error=type(error).__name__)
             finally:
                 self.plan_ms = round(1000 * (time.monotonic() - self.budget.started))
+                if answer and isinstance(answer, crewmind.Plan):
+                    planner.mark('part')
                 publish(answer)
                 planner.close()
         threading.Thread(target=decide, daemon=True, name='Crew planning').start()
@@ -826,6 +931,7 @@ class Crew:
                 if not mate.off.is_set():
                     mate.room.hands().call('set_agent_cursor_enabled', enabled=False)
                     mate.brain = self.planner(mate)
+                    mate.mark('warm')
         except (RuntimeError, OSError, pilot.Stop) as error:
             self.s.log('fault', error=type(error).__name__)
         finally:
@@ -952,6 +1058,8 @@ class Crew:
                 if who is None or who == key:
                     if row.state not in FINAL:
                         row.state, row.says = 'stopped', 'Stopped'
+                        if who is not None:
+                            job.stopped[key] = dict(evidence=dict(stopped=True))
                         if mate := job.running.get(key):
                             self.revoke(mate)
                         found = True
@@ -1003,8 +1111,13 @@ class Crew:
                     row = self.job.rows[mate.part.id]
                     row.step, row.n, mate.last = step, row.n + 1, time.monotonic()
                     pressing, mate.pressing = mate.pressing, None
-                    if fields['ok'] and self.job.first is None:
-                        self.job.first = round((time.perf_counter_ns() - self.entered) / 1_000_000)
+                    if fields['ok'] and pressing is not None:
+                        self.job.completed += 1
+                        mate.mark('done')
+                        if self.job.first is None:
+                            self.job.first = mate.trace['done']
+                        if step == 'click' and 'local' in mate.trace and 'model' not in mate.trace:
+                            mate.core.opening_step = fields['step']['id'], pressing['role'], pressing.get('label')
                     if mate.receipt and mate.receipt[0]['status'] == 'dispatching':
                         mate.receipt[0].update(acknowledged=bool(fields['ok']), status='unproven')
                     if fields['ok'] and step in ('set', 'type'):
@@ -1105,13 +1218,19 @@ class Crew:
         view = mate.desktop = View(hands, target, self.s.desktop.eyes)
         def observe(w):
             self.record(mate, w)
+            mate.mark('read')
             if key not in job.before and not job.ledger[key]:
                 job.before[key] = mate.readings[-1]['text']
+                focus = next((r for r in getattr(w, 'rows', {}).values() if r.get('focused')), None)
+                if focus:
+                    core.point(focus, False)
         view.record = observe
         window = view.current()
         core = mate.core = Core(hands, None, self.approve(mate), self.emit(mate))
         core.mate, core.look, core.guest, core.been = mate, job.look, Boundary(), []
         core.owner_words = owner_words(job.goal, part.words)
+        core.can_open = (part.mode == 'write' and not part.needs and not self.previous
+                         and mate.attempt == 1 and key not in job.interrupted)
         core.host = host.Host.for_mate(self.s.host, core, view)
         core.gone = view.quit = lambda: (mate.off.is_set() or mate.declined or mate.core is not core or mate.interrupted()
                                         or job.gone() or native.locked() is not False)
@@ -1182,6 +1301,7 @@ class Crew:
             job.record.write()
             self.s.log('dispatch', crew=job.id, part=key, **effect)
             mate.pressing = row  # journaling an intent isn't a press; wait for the driver receipt
+            mate.mark('act')
             core.check()        # a stop or screen lock may have crossed the journal write
             if job.budget.check():
                 job.wake.set()
@@ -1319,13 +1439,20 @@ class Crew:
                  and re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', target['title'], re.I))
         if named or any(x and re.search(r'(?<!\w)' + re.escape(x) + r'(?!\w)', job.goal, re.I) for x in names):
             leases.HERE.allow(mate.owner, hwnd)
+        mate.mark('found')
         self.change(mate, 'working', 'Waiting for window')
         with leases.HERE.take(mate.owner, leases.window(hwnd), wait=20, why=mate.name, stay=True):
             with self.lock:
                 if mate.off.is_set() or job.gone():
                     return
                 job.rows[key].hwnd = hwnd
-            return self.run(job, mate, target)
+            mate.mark('lease')
+            try:
+                return self.run(job, mate, target)
+            finally:
+                if mate.receipt and not job.gone() and not mate.off.is_set() and not mate.interrupted():
+                    if dialog := pending_dialog((hwnd, target['pid'])):
+                        mate.receipt[0]['dialog'] = dialog
 
     def pause(self, job, mate, hwnd):
         """Withdraw the old authority, including undo. Rejoin with clean hands in the same room."""
@@ -1436,6 +1563,8 @@ class Crew:
         try:
             try:
                 job.record.write(final=True)
+                if not job.gone():
+                    job.speech += job.retry_offer()
             except (OSError, pc.Trouble) as error:
                 s.log('fault', error=type(error).__name__, crew=job.id)
             # Publish one undo group. Closures re-read the original window through

@@ -175,6 +175,10 @@ def candidate(goal):
     text = _plain(goal).strip()
     if SMALL.match(text) or SINGLE.search(TAB_SEPARATOR.sub('separator', text)) or PORTAL.search(text):
         return False
+    # One source folder has one selection and one context menu. Destination
+    # categories do not make separate writers; don't even ask for a split.
+    if re.match(r'(?:please )?(?:sort|organi[sz]e|tidy) (?:the |this |my )?(?:folder|directory)\b', text):
+        return False
     if re.search(r'\b(?:compare|add|subtract) \d+ (?:and|[+-]) \d+\b', text):
         return False
     if (re.match(r'(?:open|start|launch|ouvre|abre|offne|apri|abra|demarre|starte|avvia|inici[ae])\b', text)
@@ -1054,8 +1058,8 @@ def _full_names(part, claim, text):
             yield k, matches.pop()
 
 
-_ACTIONS = {'send': 'Sent, but the program shows no copy', 'archive': 'Archive pressed, but the move is not visible',
-            'buy': 'Order submitted, but the program shows no receipt', 'save': 'Save pressed, but the program shows no confirmation',
+_ACTIONS = {'send': 'Send pressed, but the program shows no copy', 'archive': 'Archive pressed, but the move is not visible',
+            'buy': 'Order pressed, but the program shows no receipt', 'save': 'Save pressed, but the program shows no confirmation',
             'delete': 'Delete pressed, but removal is not visible', 'move': 'Move pressed, but the destination is not visible',
             'post': 'Publish pressed, but publication is not visible', 'press': 'Pressed, but the effect is not visible'}
 _ACTION = re.compile(r'(?<![\w@./-])(send|archive|delete|move|post|publish|press|buy|order|save)\b(?![.@/]\w)'
@@ -1087,6 +1091,11 @@ def _actions(part, evidence):
         return 'redo(action not completed)', None
     kind = dispatched[0]['kind']
     expected, wanted = _intent(part.order)
+    for action in dispatched:
+        if action.get('dialog'):
+            question = (' asks whether to continue without saving a copy' if action['dialog'] == 'copy'
+                        else ' is waiting for your answer')
+            return 'unproven', f"A dialog in {part.title}{question}. I could not confirm the {action['kind']}"
     if any(a.get('acknowledged') is False and a.get('status') != 'done' for a in dispatched):
         return 'unproven', kind.capitalize() + ' attempted, but the program did not acknowledge it'
     if expected != kind and (expected or kind == 'send' and re.search(r'\b(?:do not|never|don[’\']t) send\b', part.order, re.I)):
@@ -1458,10 +1467,13 @@ def join(plan, claims, *, earlier=None):
     """
     accepted, failed, seen, unproven = {}, [], set(), {}
     parts = {p.id: p for p in plan.parts}
-    declined = {}
+    declined, stopped = {}, []
     for part in plan.parts:
         report = claims.get(part.id)
         evidence = report.get('evidence') if isinstance(report, dict) else None
+        if isinstance(evidence, dict) and evidence.get('stopped') is True:
+            stopped.append(part.title)
+            continue
         if (isinstance(evidence, dict) and evidence.get('declined') is True
                 or any(k in declined for k in part.needs)):
             declined[part.id] = part.title
@@ -1559,4 +1571,8 @@ def join(plan, claims, *, earlier=None):
         result['declined'] = list(declined.values())
         notice = 'Left alone, as you said: ' + ', '.join(result['declined']) + '.'
         speech = (speech + ' ' if failed or results or unproven else '') + notice
+    if stopped:
+        result['stopped'] = stopped
+        notice = 'Stopped, as you said: ' + ', '.join(stopped) + '.'
+        speech = (speech + ' ' if failed or results or unproven or declined else '') + notice
     return speech, result
