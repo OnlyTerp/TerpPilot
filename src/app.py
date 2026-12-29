@@ -3690,6 +3690,7 @@ class Session:
             return True
         return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
                     or self.verdict(p, plain) or self.verdict(p, words.steadied(plain)) or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
+                    or words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
                     or words.named_stop(text) and self.verdict(p, text) is None
                     or door.ask(self.host, "narrate", "again", text))
 
