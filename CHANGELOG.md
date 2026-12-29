@@ -17,7 +17,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - After you type a request into the bar, your keyboard is back in the window you were in the moment you press Enter. It could end up in a window that nobody sees, and what you typed next was lost until you clicked somewhere. Try this in Notepad: press Ctrl+Alt+K, type "What time is it?", press Enter and go on writing.
-- When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other. While you type, a window that is only needed on the way stays behind yours as well.
 - "Stop" ends a request at once, also in the middle of reading a very long page, a big PDF or a program that does not answer, and while it types a long text. Before, it could take a second or more, and more letters could follow. Try this on a long page: "Read all of this and sum it up", and then "stop".
 - A file whose ending Windows hides is renamed once, not several times. Try this with a text file selected: "Rename this to Summer.txt."
 - "Stop" ends a request at once, also in the middle of reading a very long page, a big PDF or a program that does not answer, and while it types a long text. Before, it could take a second or more, and more letters could follow. If something was half done, such as some of the files renamed, that is told in one line after it. Try this on a long page: "Read all of this and sum it up", and then "stop".

@@ -581,7 +581,7 @@ def cell_guard():
         events = []
         browser = Fake(at={"window_id": 10}, point=lambda _: (2, 3), fox=False,
                        stir=lambda: events.append("wake"), strays=lambda *a: False)
-        browser.tap = page.Page.touch.__get__(browser)
+        browser.tap = page.Page.tap.__get__(browser)
         def guard(*a):
             if when in events:
                 raise pc.Trouble("you went to another tab")
