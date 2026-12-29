@@ -763,8 +763,10 @@ NAME = r"[A-Za-z_][A-Za-z0-9_]{2,60}"
 
 def keyish(text, new=False):
     """Is this a key itself, put where a name belongs? A name that is set in Windows is a name, whatever it looks like, but not a new one: he may have mixed up the two boxes there. Many copy the whole line: NAME=key, or Bearer and the key."""
-    if "://" not in text and len(words := re.split(r"[\s=]+", text.strip("\"'; "))) > 1:
-        return keyish(words[-1].strip("\"'"), new)
+    words = [w for w in re.split(r"[\s=,;]+", text.strip("\"'; ")) if w]
+    if len(words) > 1:
+        return any(keyish(w.strip("\"'"), new) for w in words)
+    text = text.strip("\"'")
     sure = lambda x: x.startswith(("sk-", "sk_")) or parts.SHAPE.match(x) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", x)
     looks, mixed = sure(text), re.fullmatch(r"(?=.*[a-z])(?=.*[A-Z])\w{20,}", text)
     if not mixed and not looks:                # an ordinary variable name needs no lookup before the destination is known
