@@ -10,7 +10,7 @@ internal object ReflexTimes {
     private val timer = Regex(BEGIN + "timer (?:for |of |to )?(.+?)" + LABEL)
     private val lasting = Regex(BEGIN + "(.+?) timer" + LABEL)
     private val named = Regex("(?:set|start|create) (?:an? (?!minute |hour |second )|the |my )?([a-z]+(?: [a-z]+)?) timer for (.+)")
-    private val another = Regex("^(set|start|make|create|give me|put on) (?:me )?(?:another|an extra|one more) ")
+    private val another = Regex("^(set|start|make|create|add|give me|put on) (?:me )?(?:another|an extra|one more) ")
     private val cancel = Regex("(?:cancel|stop) (?:the |my )?([a-z]+(?: [a-z]+)?) timer")
     private val alarm = Regex("(?:${BEGIN}alarm(?: clock)? (?:for |at )?|wake me (?:up )?(?:at |by )?)(.+?)$LABEL")
     private val unclear = Regex("""\b(?:an?|the|my|all|timers?|alarms?|seconds?|minutes?|hours?|secs?|mins?|hrs?|at|in|for|to|from|on|then|or|and|but|not|don't|never|if|when|after|before|every|tomorrow|today|tonight|later|instead|please|now)\b""")

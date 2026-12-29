@@ -9,7 +9,9 @@ class AnotherTimerTest {
 
     @Test fun additionalIsNotTheName() {
         for (words in listOf("Set another timer for 5 minutes", "Start an extra timer for five minutes",
-            "Set one more timer for 5 minutes", "Set another 5 minute timer", "Create one more five minute timer"))
+            "Set one more timer for 5 minutes", "Add another timer for 5 minutes",
+            "Add another five minute timer", "Add an extra timer for five minutes",
+            "Set another 5 minute timer", "Create one more five minute timer"))
             assertEquals(words, timer(""), read(words))
     }
 
@@ -18,7 +20,8 @@ class AnotherTimerTest {
             "Start another timer for 5 minutes for pasta", "Set a timer for five minutes called pasta"))
             assertEquals(words, timer("pasta"), read(words))
         assertEquals(timer("extra"), read("Set a timer for five minutes called extra"))
-        for (words in listOf("Add another 5 minutes to my timer", "Extend my timer by five minutes",
+        for (words in listOf("Add another 5 minutes to my timer", "Add one more minute to the pasta timer",
+            "Add an extra 5 minutes to the timer", "Extend my timer by five minutes",
             "Set another timer for 5 minutes tomorrow", "Set another timer for 5 minutes and stop the old one"))
             assertNull(words, read(words))
     }
