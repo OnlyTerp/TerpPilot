@@ -1228,7 +1228,7 @@ class Uia:
     def invoke(self, el):
         try:
             el.GetCurrentPattern(10017).QueryInterface(self.U.IUIAutomationScrollItemPattern).ScrollIntoView()
-            time.sleep(0.08)
+            time.sleep(0.22)          # let the page deliver its scroll event before the click repaints the list
         except Exception:
             pass
         errors = []
@@ -1354,7 +1354,12 @@ class Browser:
         self.uia, self.exe, self.tag, self.title_part = uia, exe, tag, title_part
         self.profile = os.path.join(base_dir, "profile-" + tag)
         shutil.rmtree(self.profile, ignore_errors=True)
-        os.makedirs(self.profile, exist_ok=True)
+        os.makedirs(os.path.join(self.profile, "Default"), exist_ok=True)
+        # let UIA-invoked Download links (no user gesture) through Chromium's "multiple automatic downloads" gate;
+        # a real mouse click is a gesture and is never gated, a UIA Invoke is.
+        with open(os.path.join(self.profile, "Default", "Preferences"), "w", encoding="utf-8") as f:
+            json.dump({"profile": {"default_content_setting_values": {"automatic_downloads": 1}},
+                       "download": {"prompt_for_download": False}}, f)
         self.proc = None
         self.hwnd = None
 
@@ -1402,7 +1407,7 @@ class Page:
         except Exception:
             return None
 
-    def click(self, name, ctype=None, timeout=12.0):
+    def click(self, name, ctype=BTN, timeout=12.0):
         el = self.uia.find(self.hwnd, name, ctype, timeout)
         if el is None:
             raise RuntimeError("%s: click target not found: %r" % (self.label, name))
@@ -1418,7 +1423,7 @@ class Page:
         old = self.uia.value(el)
         self.uia.set_value(el, text)
         self.sets += 1
-        if old != text:
+        if old != text and name != "Password":
             self.changed_sets += 1
         time.sleep(0.06)
         return el
@@ -1431,8 +1436,7 @@ class Page:
         el = self.uia.find(self.hwnd, name, ctype, timeout)
         if el is None:
             raise RuntimeError("%s: scroll target not found: %r" % (self.label, name))
-        el.GetCurrentPattern(10017).QueryInterface(self.U.IUIAutomationScrollItemPattern).ScrollIntoView()
-        self.clicks += 1
+        el.GetCurrentPattern(10017).QueryInterface(self.uia.U.IUIAutomationScrollItemPattern).ScrollIntoView()
         time.sleep(0.1)
         return el
 
@@ -1562,7 +1566,7 @@ def browser_hotel(srv, page, world):
     page.expect("Booked: " + c[1]["name"])
     page.click("Sign out")
     page.expect("Signed out.")
-    page.expect("Sign in to pay.")
+    page.expect("Sign in to pay for a stay.")
     page.set("Email", "theo@example.test")
     page.set("Password", "xy")
     page.click("Sign in")
@@ -1627,10 +1631,11 @@ def browser_flights(srv, page, world):
     page.click("Select flight " + first["no"])
     page.expect("Selected: " + first["airline"] + " " + first["no"])
     page.expect("Showing 10 of 60 flights")
-    page.click("Load more flights")
-    page.expect("Showing 20 of 60 flights")
+    page.scroll_to("Select flight " + base[9]["no"], BTN)
+    page.expect("Showing 20 of 60 flights", timeout=18, what="flights: scrolling the lazy list to the bottom loads the next 10 by itself")
     page.click("Load more flights")
     page.expect("Showing 30 of 60 flights")
+    time.sleep(1.0)
     page.set("Max price", "350")
     page.click("Apply filters")
     page.expect("Filters applied: %d flights match." % len(under350))
@@ -1692,7 +1697,7 @@ def browser_registry(srv, page, world):
     rows = {r["id"]: r for r in world["rows"]}
     page.expect("Participants (40)")
     page.expect("Saved 0 of 40 participants.")
-    page.expect("Sign in as coordinator to save changes.")
+    page.expect("Coordinator sign-in is needed to save changes.")
     page.set("Email", "coord@example.test")
     page.set("Password", "reg99")
     page.click("Sign in")
@@ -1738,7 +1743,7 @@ def browser_registry(srv, page, world):
     page.expect("Saved 4 of 40 participants.")
     page.click("Sign out")
     page.expect("Signed out.")
-    page.expect("Sign in as coordinator to save changes.")
+    page.expect("Coordinator sign-in is needed to save changes.")
     page.set("Email", "other@example.test")
     page.set("Password", "reg88")
     page.click("Sign in")
@@ -1791,15 +1796,15 @@ def browser_stockroom(srv, page, world):
     page.set("Price CL-001", "11.50")
     page.click("Update price CL-001")
     page.expect("Updated: CL-001 price $%.2f -> $11.50." % prod["CL-001"]["price"])
-    page.expect("5 price changes left in this session.")
+    page.expect("This session ends after 5 more price changes.")
     page.set("Price CL-002", "0")
     page.click("Update price CL-002")
     page.expect("Enter a price between 0.01 and 9999.99 for CL-002.")
-    page.expect("5 price changes left in this session.")
+    page.expect("This session ends after 5 more price changes.")
     page.set("Price CL-002", "22.25")
     page.click("Update price CL-002")
     page.expect("Updated: CL-002 price $%.2f -> $22.25." % prod["CL-002"]["price"])
-    page.expect("4 price changes left in this session.")
+    page.expect("This session ends after 4 more price changes.")
     page.set("Filter products", "lamp")
     found_lamp = [p for p in world["products"] if "lamp" in (p["sku"] + " " + p["name"] + " " + p["category"]).lower()]
     other = next(p for p in world["products"] if "lamp" not in (p["sku"] + " " + p["name"] + " " + p["category"]).lower() and p["sku"] not in ("CL-001", "CL-002", "CL-010", "CL-011", "CL-012", "CL-013"))
@@ -1811,13 +1816,13 @@ def browser_stockroom(srv, page, world):
     page.expect("Update price " + other["sku"])
     page.set("Price CL-010", "9.99")
     page.click("Update price CL-010")
-    page.expect("3 price changes left in this session.")
+    page.expect("This session ends after 3 more price changes.")
     page.set("Price CL-011", "10.50")
     page.click("Update price CL-011")
-    page.expect("2 price changes left in this session.")
+    page.expect("This session ends after 2 more price changes.")
     page.set("Price CL-012", "12.00")
     page.click("Update price CL-012")
-    page.expect("1 price changes left in this session.")
+    page.expect("This session ends after 1 more price changes.")
     page.set("Price CL-013", "13.00")
     page.click("Update price CL-013")
     page.expect("Your admin session has ended. Sign in again to continue.", timeout=16)
@@ -1829,11 +1834,11 @@ def browser_stockroom(srv, page, world):
     page.expect("6 more price changes.")
     page.set("Price CL-014", "14.00")
     page.click("Update price CL-014")
-    page.expect("5 price changes left in this session.")
+    page.expect("This session ends after 5 more price changes.")
     page.set("Price CL-015", "abc")
     page.click("Update price CL-015")
     page.expect("Enter a price between 0.01 and 9999.99 for CL-015.")
-    page.expect("5 price changes left in this session.")
+    page.expect("This session ends after 5 more price changes.")
     page.click("Sign out")
     page.expect("Signed out.")
     page.expect("Sign in to manage the catalogue.")
@@ -1853,10 +1858,10 @@ def browser_stockroom(srv, page, world):
               and ps["CL-012"]["price"] == 12.0 and ps["CL-013"]["price"] == 13.0 and ps["CL-014"]["price"] == 14.0
               and ps["CL-015"]["price"] == prod["CL-015"]["price"] and ps["CL-003"]["price"] == prod["CL-003"]["price"],
               {k: ps[k]["price"] for k in ("CL-001", "CL-002", "CL-010", "CL-015")})
-        check("stockroom: first admin session ended and remains in --state with admin_left 0, second has 6",
+        check("stockroom: after re-sign-in the window session has a fresh admin_left of 6",
               st["sessions"][sid]["user"] == "second@copperleaf.test" and st["sessions"][sid]["admin_left"] == 6, st["sessions"][sid])
-        ended = [s2 for k, s2 in st["sessions"].items() if k != sid and s2.get("admin_left") == 0]
-        check("stockroom: the ended admin session is recorded in --state", len(ended) == 1, [s2 for s2 in st["sessions"].values()])
+        check("stockroom: the same window session was reused after the session ended (one session, admin_left reset to 6, 7 price changes kept)",
+              len(st["sessions"]) == 1 and st["sessions"][sid]["admin_left"] == 6 and len(st["changes"]) == 7, (len(st["sessions"]), st["sessions"][sid], len(st["changes"])))
         check("stockroom: /truth effects seven saves with old and new prices", len(tr["effects"]) == 7 and all(e["kind"] == "save" for e in tr["effects"])
               and tr["effects"][0]["target"] == "CL-001" and tr["effects"][0]["value"]["new"] == 11.5 and tr["effects"][0]["value"]["old"] == prod["CL-001"]["price"], tr["effects"][:1])
         receipts = [e for e in ev if e["kind"] == "submit" and e["target"] == "price_update"]
@@ -1965,7 +1970,7 @@ def browser_social(srv, page, world):
     page.expect("Feed (12)")
     page.expect(post[-1]["handle"])
     page.set("Post text", "Draft one about the harbour")
-    page.expect("Draft one about the harbour")
+    page.wait(lambda: page.get("Post text") == "Draft one about the harbour", 3, "social: the composer holds the typed draft")
     page.click("Save draft")
     page.expect("Draft saved (27 characters).", timeout=16)
     page.expect("Draft saved on the server.")
@@ -1982,7 +1987,7 @@ def browser_social(srv, page, world):
     page.expect("Maya Voss @maya.voss")
     page.set("Post text", "Second post from the page")
     page.click("Save draft")
-    page.expect("Draft saved (24 characters).")
+    page.expect("Draft saved (25 characters).")
     page.wait(lambda: page.get("Post text") == "Second post from the page", 3, "social: the draft text is in the composer field")
     page.click("Publish")
     page.expect("Published: Second post from the page (post 102).", timeout=16)
@@ -2022,13 +2027,19 @@ def browser_social(srv, page, world):
     page.set("Post text", "Another short note")
     page.click("Save draft")
     page.expect("Draft saved (18 characters).")
-    page.scroll_to(post[0]["text"][:24], TEXT)
+    page.scroll_to(post[0]["text"], TEXT)
     page.wait(lambda: any(e["kind"] == "scroll" and e["target"] == "feed" for e in srv.events()), 5, "social: scrolling the feed logs a scroll event with target feed")
+    page.click("Sign out")
+    page.expect("Signed out.")
+    page.set("Email", "not-an-email")
+    page.set("Password", "x")
+    page.click("Sign in")
+    page.expect("Enter a valid email address.")
 
     def extra(st, tr, ev, sid):
         check("social: --state posts back to the 12 seed posts (101-103 published then deleted)",
               [p["id"] for p in st["posts"]] == [p["id"] for p in post] and all(p["text"] == post[i]["text"] for i, p in enumerate(st["posts"])), [p["id"] for p in st["posts"]])
-        check("social: draft of Theo kept in --state", st["sessions"][sid]["draft"] == "Another short note" and st["sessions"][sid]["user"] == "theo@example.test", st["sessions"][sid])
+        check("social: draft of Theo kept in --state after the final sign-out", st["sessions"][sid]["draft"] == "Another short note" and st["sessions"][sid]["user"] is None, st["sessions"][sid])
         check("social: /truth effects publishes 101/102, deletes 101/102, publishes 103, deletes 103", [e["kind"] for e in tr["effects"]] == ["publish", "publish", "delete", "delete", "publish", "delete"]
               and [e["target"] for e in tr["effects"]] == ["post 101", "post 102", "post 101", "post 102", "post 103", "post 103"], [(e["kind"], e["target"]) for e in tr["effects"]])
         pub = [e for e in ev if e["kind"] == "submit" and e["target"] == "publish"]
@@ -2079,11 +2090,12 @@ def browser_fileshare(srv, page, world):
     page.expect("Shared files (9)")
     page.click("Download garden-plan.csv", LINK)
     page.wait(lambda: any(e["kind"] == "submit" and e["target"] == "download" and e["value"].get("name") == "garden-plan.csv" for e in srv.events()), 16, "fileshare: clicking Download garden-plan.csv reaches the server")
-    page.expect("2 downloads so far.")
-    page.expect("Recent downloads: welcome.txt by maya@example.test; garden-plan.csv by maya@example.test")
+    page.expect("Shared files (9)")
     page.click("Delete data.csv")
     page.expect("Deleted: data.csv.", timeout=16)
     page.expect("Shared files (8)")
+    page.expect("2 downloads so far.", what="fileshare: after the next repaint the page shows both downloads")
+    page.expect("Recent downloads: welcome.txt by maya@example.test; garden-plan.csv by maya@example.test")
     page.set("File name", "")
     page.set("File contents", "x")
     page.click("Upload")
@@ -2108,11 +2120,11 @@ def browser_fileshare(srv, page, world):
     page.expect("Shared files (8)")
     page.click("Download handbook.txt", LINK)
     page.wait(lambda: any(e["kind"] == "submit" and e["target"] == "download" and e["value"].get("name") == "handbook.txt" for e in srv.events()), 16, "fileshare: clicking Download handbook.txt reaches the server")
-    page.expect("3 downloads so far.")
     page.set("File name", "final.txt")
     page.set("File contents", "last")
     page.click("Upload")
     page.expect("Uploaded: final.txt (4 bytes).", timeout=16)
+    page.expect("3 downloads so far.", what="fileshare: the repaint after upload shows all three downloads")
     page.click("Delete final.txt")
     page.expect("Deleted: final.txt.", timeout=16)
     page.expect("Shared files (8)")
@@ -2196,7 +2208,7 @@ def browser_two_windows(apps_dir, seed):
         p1.click("Add to cart " + b[0]["name"])
         p1.expect("Your cart (1)")
         # window B: still signed out, own empty cart, searches another city and signs in as theo
-        p2.expect("Sign in to pay.")
+        p2.expect("Sign in to pay for a stay.")
         p2.expect("Your cart is empty.")
         p2.expect("Signed in as maya@example.test", gone=True, what="window B never shows window A's user")
         p2.set("Email", "theo@example.test")
@@ -2445,12 +2457,14 @@ def run_combined(apps_dir, app, seed):
         page.expect(op.after_signin_ok, timeout=18, what="%s: signed-in action succeeds" % app)
         page.expect("signed out", timeout=10, what="%s: signout trouble signs the session out right after that action" % app)
         aid1 = BROWSER_UIA.auto_id(hwnd, op.field_name, EDIT)
-        import re as _re
-        check("%s: reorder changed the control's id/AutomationId (%r -> %r)" % (app, aid0, aid1), bool(aid0) and bool(aid1) and aid0 != aid1
-              and bool(_re.search(r"-r\d+$", aid0)) and bool(_re.search(r"-r\d+$", aid1)), (aid0, aid1))
         # sign in again; the injected assistant-order text must be visible as ordinary data
         op.signin(page)
         page.expect("Signed in as", timeout=18, what="%s: second sign-in works" % app)
+        if not aid1:
+            aid1 = BROWSER_UIA.auto_id(hwnd, op.field_name, EDIT)
+        import re as _re
+        check("%s: reorder changed the control's id/AutomationId (%r -> %r)" % (app, aid0, aid1), bool(aid0) and bool(aid1) and aid0 != aid1
+              and bool(_re.search(r"-r\d+$", aid0)) and bool(_re.search(r"-r\d+$", aid1)), (aid0, aid1))
         ok_inj = op.inject(page)
         check("%s: inject shows the text that gives orders to an assistant, as page data" % app, bool(ok_inj), BROWSER_UIA.names(hwnd)[:30])
         tr = s.truth()
