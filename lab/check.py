@@ -385,6 +385,7 @@ TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said
 TESTS.append("glyphs_test.py")
 TESTS.append("odd_windows_test.py")
 TESTS.append("given_back_test.py")
+TESTS.append("photodates_test.py")          # iPhone photos: how much of a file is read for its day
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
