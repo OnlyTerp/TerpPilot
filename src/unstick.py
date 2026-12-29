@@ -15,6 +15,7 @@ import native
 import proof
 import tongue
 import truth
+import webstate
 import words
 
 ROUTES = ("book", "menus", "help", "web")
@@ -32,6 +33,11 @@ WEB = re.compile(r"\b(?:search|google|look (?:it |this |that )?up|web|online|int
 def unclear(step):
     """A way that is not known can be looked up. What he wants cannot."""
     return step.get("do") == "fail" or step.get("do") == "ask" and bool(WAY.search(str(step.get("say", ""))))
+
+
+def dead(window):
+    """A page that is only an error, such as one that is gone or down. No menu and no help in there leads any further."""
+    return hasattr(window, "tap") and bool(webstate.wrong(window))
 
 
 def control(step, window):

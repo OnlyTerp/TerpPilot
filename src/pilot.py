@@ -5368,7 +5368,7 @@ class TerpPilot:
                                 ending = dict(do="look")
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending = step
-                        unclear = bool(recovery) and not local_only and unstick.unclear(step) and not recovery.begun(self)
+                        unclear = bool(recovery) and not local_only and unstick.unclear(step) and not recovery.begun(self) and not unstick.dead(self.window)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
                 except DirectionChanged:
