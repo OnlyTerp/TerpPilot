@@ -134,6 +134,7 @@ def rules():
     a = agents.Agents.__new__(agents.Agents)
     a.hub = Fake(apps={})
     a.host, a.lock, a.off, a.file = s.host, threading.RLock(), threading.Event(), s.data / "agents_open.json"
+    a.contacts, a.last = {}, {}
     a.sums = a.reads = 1           # a summary was in flight when the owner asked to forget
     a.kept, a.was, a.open, a.answers, a.latest = [dict(name="shop", text="just now", at=now)], dict(kept=[], open=[]), {}, {}, None
     h = Fake(path=s.data / "habits.json", unread=False, all_runs=lambda: [], waiting=[], state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
