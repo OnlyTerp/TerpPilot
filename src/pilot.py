@@ -4142,6 +4142,7 @@ class TerpPilot:
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         self.came = []                      # what the steps of this request brought back so far
+        self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
         self.trail, self.goal, self.taken, self.ahead = [], goal, None, []
         self.glanced = None                 # the window that the rules for short commands have just read for this request, and in which they did nothing
@@ -4571,6 +4572,7 @@ class TerpPilot:
             view = None if reading else f"The window in front cannot be read ({e})."
         if reading:
             view, together = reading.finish(view, met)
+        first_reading = reading
         progress = horizon.Progress(self.window, goal) if turns is LOCAL_TURNS else None
         observer = progress
         if turns is LOCAL_TURNS:
@@ -5983,6 +5985,9 @@ class TerpPilot:
                 return finish(kind, ending.get("say", ""))
             if kind == "think" and not trouble:
                 came += self.told           # whoever thinks about it has to know it
+                if (first_reading and first_reading.texts and first_reading.goal == goal
+                        and not scope.omitted and ending.get("needs") != "web"):
+                    self.read_together = first_reading
                 return finish(kind, "", needs=ending.get("needs"))
             if kind in GOING and not trouble:
                 acted = True

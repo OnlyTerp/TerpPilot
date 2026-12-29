@@ -120,6 +120,7 @@ class Reading:
         self.opened, self.lost = opened, False
         self.before = self.p.lately, self.p.been, self.p.saw
         self.goal, self.missing = self.p.goal, missing
+        self.continued = {}
         self.current = next((n for n,x in choices.items() if x['window_id'] == self.p.window.at['window_id']), None)
         if self.current is None:
             self.current = next(iter(choices))
@@ -207,7 +208,14 @@ class Reading:
         if (type(n) is not int or type(offset) is not int or n not in self.texts or not 0 < offset < len(self.texts[n])
                 or self.goal != self.p.goal or not self.still(n)):
             raise pilot.Hint('The reading is no longer available. Look again.')
-        return self.chunk(n, offset)
+        part = self.chunk(n, offset)
+        self.continued[part] = n
+        return part
+
+    def for_thinker(self):
+        """Only what the planner saw, from windows still eligible at handoff."""
+        current = self.inventory()
+        return {n: self.chunk(n) for n in self.texts if not self.state(n, current)}
 
     def inventory(self):
         current = {x['window_id']: x for x in self.d.windows(age=0)}

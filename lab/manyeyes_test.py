@@ -42,6 +42,79 @@ class FirstLook(unittest.TestCase):
         self.result = self.p.run(goal, self.w[1], pilot.LOCAL_TURNS, self.desktop)
         return self.brain.prompts
 
+    def thought(self, needs, scope=None):
+        import app
+        sent = []
+        session = app.Session.__new__(app.Session)
+        session.host, session.notes = SimpleNamespace(), SimpleNamespace(fit=lambda *_: [])
+        session.terppilot, session.desktop = self.p, self.desktop
+        session.alone, session.pictures = False, 0
+        session.push, session.speak = lambda **kw: None, lambda _: None
+        session.draws, session.check_search = lambda _: False, lambda _: None
+        brain = SimpleNamespace(runs=dict(use='claude'), ask=lambda text, *a, **kw:
+                                sent.append(text) or dict(final='Ready.', search='hits'))
+        with patch.object(app.gaming, 'closed', return_value=None), patch.object(app.gaming, 'playing', return_value=False):
+            session.thought(brain, self.p.goal, [], needs, scope)
+        prompt, = sent
+        return prompt
+
+    def test_thinker_gets_the_same_named_windows(self):
+        first, = self.job('Vergleiche Aster, Beryl und Clove.', [dict(do='think', needs='window')])
+        self.assertEqual(self.result['status'], 'think')
+        prompt = self.thought(self.result['needs'])
+        for n in (1, 2, 3):
+            label = f'Window {n} ("{self.w[n].title}")'
+            self.assertIn(label, first)
+            self.assertIn(label, prompt)
+            self.assertEqual(prompt.count(f'report {n}'), 1)
+        self.assertNotIn('report 4', prompt)
+
+    def test_thinker_sees_even_the_first_long_window_but_not_unread_text(self):
+        for n, w in self.w.items():
+            w.words = f'report {n} ' + 'x' * 6200 + ' unread tail'
+        self.job('Compare Aster, Beryl, Clove and Dolomite.', [dict(do='think', needs='nothing')])
+        prompt = self.thought('nothing')
+        for n in self.w:
+            self.assertIn(f'report {n}', prompt)
+        self.assertNotIn('unread tail', prompt)
+
+    def test_thinker_rechecks_privacy_including_continuations(self):
+        self.w[2].words = 'report 2 ' + 'x' * 6200 + ' private tail'
+        self.job('Compare Aster, Beryl and Clove.', [dict(do='look', window=2, offset=6000)],
+                 [dict(do='think', needs='window')])
+        self.assertIn('private tail', self.thought('window'))
+        self.private.update((1, 2))
+        prompt = self.thought('window')
+        self.assertIn('report 3', prompt)
+        self.assertNotIn('private tail', prompt)
+        self.assertNotIn('report 1', prompt)
+        self.assertNotIn('report 2', prompt)
+
+    def test_thinker_rejects_a_replaced_tab_even_with_the_same_title(self):
+        self.w[2].open_tab = lambda: 21
+        with patch('page.tabs', return_value=[dict(id=21, selected=True)]) as tabs:
+            first, = self.job('Compare Aster and Beryl.', [dict(do='think', needs='nothing')])
+            self.assertIn('report 2', first)
+            tabs.return_value = [dict(id=22, selected=True)]
+            prompt = self.thought('nothing')
+        self.assertIn('report 1', prompt)
+        self.assertNotIn('report 2', prompt)
+
+    def test_thinker_for_a_single_window_is_unchanged(self):
+        self.job('Read Aster.', [dict(do='think', needs='window')])
+        prompt = self.thought('window')
+        self.assertIn('The window in front of them:', prompt)
+        self.assertIn('report 1', prompt)
+        self.assertNotIn('report 2', prompt)
+
+    def test_no_window_bundle_for_web_or_restricted_thinker(self):
+        self.job('Compare Aster and Beryl.', [dict(do='think', needs='nothing')])
+        self.assertNotIn('report ', self.thought('web'))
+        scope = SimpleNamespace(omitted=True, for_thinker=lambda: ['allowed'])
+        prompt = self.thought('nothing', scope)
+        self.assertIn('allowed', prompt)
+        self.assertNotIn('report ', prompt)
+
     def test_one_turn_no_other_windows(self):
         first, = self.job('Compare Beryl, Clove and Dolomite.')
         for n in (2,3,4):
