@@ -2,6 +2,10 @@
 # Two spellings of one word are both right and both stand on buttons: "hủy" and "huỷ", "xóa" and "xoá", "ủy" and "uỷ". Short words keep their accents when they are compared, so each list has both.
 # "dừng" is stop, "đừng" is don't, "đúng" is right and "dùng" is use. "đúng" is neither a yes nor politeness here: the ears can take "đừng gửi" for "đúng, gửi".
 [vi]
+windows_all = ["tất cả các cửa sổ đang mở", "mọi cửa sổ đang mở"]
+windows_except = ["ngoại trừ", "trừ", "bỏ qua", "không kể"]
+windows_not = ["không", "đừng", "chớ", "không được"]
+windows_but = ["nhưng"]
 before = ["trước", "trước tiên"]
 name = "Tiếng Việt"
 english = "Vietnamese"

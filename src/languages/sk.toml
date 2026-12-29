@@ -2,6 +2,10 @@
 # What it says has no "-l som" and no "-l si" in it: those would make a he or a she of TerpPilot or of the user.
 
 [sk]
+windows_all = ["všetky otvorené okná"]
+windows_except = ["okrem", "mimo", "bez", "vynechaj"]
+windows_not = ["nie", "nikdy", "ani", "nečítaj", "neotváraj"]
+windows_but = ["ale"]
 sender_prefix = ["e-mail od", "email od", "mail od"]
 before = ["najprv", "najskôr", "predtým"]
 name = "Slovenčina"

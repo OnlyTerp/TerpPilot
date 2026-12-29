@@ -3,6 +3,10 @@
 # "{words} ara" alone is not here on purpose: "annemi ara" is a call and not a search.
 
 [tr]
+windows_all = ["tüm açık pencereler", "tüm açık pencereleri", "açık olan tüm pencereler"]
+windows_except = ["hariç", "dışında", "atla"]
+windows_not = ["değil", "hayır", "asla", "okuma", "okumadan", "açma", "istemiyorum"]
+windows_but = ["ama", "fakat"]
 ordinary = ["para", "alt", "dost", "başta"]
 before = ["önce", "öncesinde"]
 name = "Türkçe"

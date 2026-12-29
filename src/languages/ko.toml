@@ -5,6 +5,10 @@
 # and what one answers to that is "해 줘", with or without a "네" in front.
 
 [ko]
+windows_all = ["열려 있는 모든 창", "열린 모든 창", "열려있는 모든 창"]
+windows_except = ["제외", "빼고", "말고", "건너뛰"]
+windows_not = ["마세요", "마", "말아", "않", "안", "아니", "못", "금지"]
+windows_but = ["하지만"]
 before = ["먼저", "그 전에", "우선"]
 name = "한국어"
 english = "Korean"

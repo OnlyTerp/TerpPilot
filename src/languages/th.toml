@@ -2,6 +2,10 @@
 # That is why short words are missing on purpose: "ที" also ends "นาที", "ค่า" also ends "ตั้งค่า", "รอ" also stands in "กรอก" and "รอบ".
 
 [th]
+windows_all = ["หน้าต่างที่เปิดอยู่ทั้งหมด", "ทุกหน้าต่างที่เปิดอยู่"]
+windows_except = ["ยกเว้น", "เว้นแต่", "ข้าม"]
+windows_not = ["ไม่", "อย่า", "ห้าม", "มิ"]
+windows_but = ["แต่"]
 local_sources = ["ในอีเมลของฉัน", "ในโน้ตของฉัน", "ในบันทึกของฉัน", "ในกล่องจดหมายของฉัน"]
 before = ["ก่อน"]
 name = "ไทย"

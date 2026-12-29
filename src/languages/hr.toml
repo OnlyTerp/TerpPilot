@@ -1,4 +1,8 @@
 [hr]
+windows_all = ["svi otvoreni prozori", "sve otvorene prozore"]
+windows_except = ["osim", "bez", "izuzev", "preskoči"]
+windows_not = ["ne", "nemoj", "nikad", "niti", "ni"]
+windows_but = ["ali"]
 sender_prefix = ["e-mail od", "email od", "mail od"]
 ordinary = ["para"]
 before = ["prvo", "najprije", "prije toga"]

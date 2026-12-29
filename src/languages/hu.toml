@@ -2,6 +2,10 @@
 # Hyphens count as spaces, so "YouTube-ot" is "youtube ot" and "Discordot" is one word: the endings stand behind the holes in both ways.
 
 [hu]
+windows_all = ["minden megnyitott ablak", "az összes nyitott ablak", "az összes megnyitott ablakot"]
+windows_except = ["kivéve", "kivételével", "nélkül", "hagyd ki"]
+windows_not = ["nem", "ne", "soha", "se", "sem"]
+windows_but = ["de"]
 local_sources = ["a leveleimben", "az e-mailjeimben", "a beérkező üzeneteimben", "a postafiókomban", "a jegyzeteimben", "a saját e-mailjeim között", "a saját postafiókomban", "a saját leveleim között"]
 local_verbs = ["keress", "keresd", "keressen", "rákeresnél", "nézd meg"]
 search_lessons = ["guglizd ki hogyan kereshetek {source}", "keress rá a neten hogyan keressek {source}"]

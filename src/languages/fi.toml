@@ -3,6 +3,10 @@
 # Names get endings ("avata YouTuben", "mene Gmailiin", "etsi YouTubesta"), so many patterns have one right behind the hole. A name like "TV:n" comes here as "tv n".
 
 [fi]
+windows_all = ["kaikki avoimet ikkunat", "kaikki avoinna olevat ikkunat"]
+windows_except = ["paitsi", "lukuun ottamatta", "ilman", "ohita"]
+windows_not = ["ei", "älä", "en", "älkää", "ettei", "ei koskaan"]
+windows_but = ["mutta"]
 ordinary = ["pari"]
 before = ["ensin", "ennen", "sitä ennen"]
 name = "Suomi"

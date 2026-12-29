@@ -1,5 +1,9 @@
 # Russian. What each list is for: ../languages.toml and README.md. He is called "ты", and TerpPilot never says whether it is a he or a she, so there is no "я нажал".
 [ru]
+windows_all = ["все открытые окна"]
+windows_except = ["кроме", "за исключением", "без", "пропусти", "исключая"]
+windows_not = ["не", "нет", "ни", "никогда", "нельзя"]
+windows_but = ["но", "а"]
 ordinary = ["отказ"]
 before = ["сначала", "сперва", "перед этим", "прежде"]
 name = "Русский"

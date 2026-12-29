@@ -6,6 +6,10 @@
 # Its sentences end with a full stop and not with a danda, because the program looks for one in front of the question that waits for a yes.
 
 [hi]
+windows_all = ["सभी खुली विंडो", "सभी खुली खिड़कियाँ", "सभी खुली विंडोज़"]
+windows_except = ["को छोड़कर", "छोड़कर", "के अलावा", "बिना"]
+windows_not = ["नहीं", "मत", "ना", "न", "कभी नहीं"]
+windows_but = ["लेकिन", "परंतु"]
 before = ["पहले"]
 name = "हिन्दी"
 english = "Hindi"

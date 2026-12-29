@@ -2,6 +2,10 @@
 # An article is an ending here, so [bg] the has only the words that stand in front of a name. "да" is a yes and also the "to" of "искам да ...": what ends with that is in no, never in yes.
 
 [bg]
+windows_all = ["всички отворени прозорци"]
+windows_except = ["освен", "без", "с изключение на", "пропусни"]
+windows_not = ["не", "нито", "никога"]
+windows_but = ["но"]
 sender_prefix = ["имейл от"]
 before = ["първо", "преди това", "най-напред"]
 name = "Български"

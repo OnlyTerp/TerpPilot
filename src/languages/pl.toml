@@ -1,6 +1,10 @@
 # Polish. The comment at the top of ../languages.toml explains every list, README.md here the rest.
 
 [pl]
+windows_all = ["wszystkie otwarte okna"]
+windows_except = ["oprócz", "poza", "z wyjątkiem", "bez", "pomiń"]
+windows_not = ["nie", "nigdy", "ani"]
+windows_but = ["ale"]
 ordinary = ["para", "parę"]
 before = ["najpierw", "przedtem", "wcześniej"]
 name = "Polski"

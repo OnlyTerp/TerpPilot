@@ -10,6 +10,10 @@
 #   no        "はいはい" and what stands behind a "はい" on the phone or to somebody else ("はい、ありがとうございます") are in it, because "please" words may stand around a yes
 #   spares    Only whole names of things. None may leave a "確定" or "支払う" without its guard: "注文内容を確認して確定する" stays held
 [ja]
+windows_all = ["開いているすべてのウィンドウ", "すべての開いているウィンドウ", "開いている全てのウィンドウ"]
+windows_except = ["以外", "除いて", "除く", "を除き", "抜きで", "無視"]
+windows_not = ["ない", "ません", "ず", "禁止", "しない", "なく", "なかった"]
+windows_but = ["しかし", "ただし"]
 before = ["先に", "その前に", "まず"]
 name = "日本語"
 english = "Japanese"

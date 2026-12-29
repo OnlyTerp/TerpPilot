@@ -4,6 +4,10 @@
 # What people say while they listen is no yes: 好, 好的, 嗯, 行, 对, 是, 可以. And "帮我确认" is "look it up for me", so it is in no.
 
 [zh]
+windows_all = ["所有打开的窗口", "所有已打开的窗口", "所有開啟的視窗", "所有打开的窗户"]
+windows_except = ["除了", "除外", "以外", "跳过", "忽略", "除去"]
+windows_not = ["不", "别", "不要", "勿", "未", "没有", "禁止", "無", "別"]
+windows_but = ["但是", "但"]
 before = ["先", "之前", "首先"]
 name = "中文"
 english = "Chinese"

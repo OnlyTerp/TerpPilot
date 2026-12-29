@@ -1,6 +1,10 @@
 # Ukrainian. What each list means stands at the top of ../languages.toml, and [uk.presses] in README.md beside this file.
 # He is spoken to with "ти". Nothing in says tells whether he or TerpPilot is a man or a woman: "Натиснуто", "Не вдалося", never "я натиснув".
 [uk]
+windows_all = ["усі відкриті вікна", "всі відкриті вікна"]
+windows_except = ["крім", "окрім", "за винятком", "без", "пропусти"]
+windows_not = ["не", "ні", "ніколи", "не можна"]
+windows_but = ["але", "а"]
 before = ["спочатку", "спершу", "перед цим"]
 name = "Українська"
 english = "Ukrainian"

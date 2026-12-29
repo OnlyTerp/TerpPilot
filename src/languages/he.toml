@@ -7,6 +7,10 @@
 # speaks to the user in the plural, so nobody is a he or a she.
 
 [he]
+windows_all = ["כל החלונות הפתוחים"]
+windows_except = ["חוץ מ", "למעט", "מלבד", "בלי", "דלג על"]
+windows_not = ["לא", "אל", "ולא", "ואל", "אף פעם"]
+windows_but = ["אבל", "אך"]
 local_sources = ["במייל שלי", "בהערות שלי", "בדואר שלי", "בפתקים שלי"]
 before = ["קודם", "לפני כן"]
 name = "עברית"

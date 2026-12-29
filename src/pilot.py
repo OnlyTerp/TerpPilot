@@ -4472,19 +4472,19 @@ class TerpPilot:
         said = "\nRecent talk: " + json.dumps(list(talk), ensure_ascii=False) if talk and not (self.session_scope or scope.omitted) else ""
         reading, together = None, ""
         if (local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning or went or led or self.steps)
-                and hasattr(desktop, "numbers") and hasattr(desktop, "at") and hasattr(desktop, "shy")):
+                and len(getattr(desktop, "numbers", ())) >= 2 and hasattr(desktop, "at") and hasattr(desktop, "shy")):
             import manyeyes
             choices = manyeyes.select(goal, desktop)
-            if choices == {}:
+            if choices and not choices[0]:
                 return clarify("I couldn't read the windows you named. Please bring one I can use to the front.", 0)
             if choices:
-                reading = manyeyes.Reading(self, desktop, choices)
+                reading = manyeyes.Reading(self, desktop, *choices)
         try:
             view = look(True)
         except Stop as e:
             if not desktop:
                 raise
-            view = f"The window in front cannot be read ({e})."
+            view = None if reading else f"The window in front cannot be read ({e})."
         if reading:
             view, together = reading.finish(view, met)
         progress = horizon.Progress(self.window, goal) if turns is LOCAL_TURNS else None

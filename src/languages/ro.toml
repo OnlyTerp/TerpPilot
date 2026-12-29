@@ -2,6 +2,10 @@
 # From four letters on tongue.py sees no difference. Shorter words ("să", "și", "în") stand here in both ways, and [ro.presses] has every way to write a word.
 
 [ro]
+windows_all = ["toate ferestrele deschise"]
+windows_except = ["cu excepția", "în afară de", "fără", "exceptând", "ignoră"]
+windows_not = ["nu", "nici", "niciodată"]
+windows_but = ["dar"]
 ordinary = ["alt", "pară"]
 before = ["mai întâi", "întâi", "înainte", "în prealabil"]
 name = "Română"

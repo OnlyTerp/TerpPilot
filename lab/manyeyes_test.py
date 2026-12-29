@@ -115,10 +115,107 @@ class FirstLook(unittest.TestCase):
                              value='' if i == 1 else w.url + f'&page={i}', at=(i*45, 450, i*45+36, 480))
         with patch('sites.once', return_value=(200, 'utf-8', b'<html><body>Next result<script>secret</script></body></html>', '')) as get:
             first, = self.job('Compare the first 2 pages of results in Aster and Beryl.')
-        self.assertIn('Next result', first)
+        self.assertNotIn('Next result', first)
         self.assertNotIn('secret', first)
-        self.assertEqual(get.call_count,1)
+        get.assert_not_called()
         self.assertFalse(w.did)
+
+    def test_structure_not_english(self):
+        first, = self.job('Aster sowie Beryl')
+        self.assertIn('report 2', first)
+        self.assertNotIn('report 3', first)
+
+    def test_source_target(self):
+        first, = self.job('Copy the total from Aster into Beryl.')
+        self.assertIn('report 1', first)
+        self.assertIn('report 2', first)
+
+    def test_local_scope(self):
+        import manyeyes
+        import tongue
+        for code, every, excluding, negative in (
+            ('en', 'all open windows', 'except', 'not'),
+            ('es', 'todas las ventanas abiertas', 'excepto', 'no'),
+            ('de', 'alle offenen fenster', 'außer', 'nicht'),
+            ('fr', 'toutes les fenêtres ouvertes', 'sauf', 'pas'),
+            ('pt', 'todas as janelas abertas', 'exceto', 'não'),
+            ('it', 'tutte le finestre aperte', 'tranne', 'non'),
+            ('ar', 'كل النوافذ المفتوحة', 'باستثناء', 'لا'),
+            ('bg', 'всички отворени прозорци', 'освен', 'не'),
+            ('ca', 'totes les finestres obertes', 'excepte', 'no'),
+            ('cs', 'všechna otevřená okna', 'kromě', 'ne'),
+            ('da', 'alle åbne vinduer', 'undtagen', 'ikke'),
+            ('el', 'όλα τα ανοιχτά παράθυρα', 'εκτός από', 'μην'),
+            ('fi', 'kaikki avoimet ikkunat', 'paitsi', 'ei'),
+            ('he', 'כל החלונות הפתוחים', 'חוץ מ', 'לא'),
+            ('hi', 'सभी खुली विंडो', 'को छोड़कर', 'नहीं'),
+            ('hr', 'svi otvoreni prozori', 'osim', 'ne'),
+            ('hu', 'minden megnyitott ablak', 'kivéve', 'nem'),
+            ('id', 'semua jendela yang terbuka', 'kecuali', 'tidak'),
+            ('ja', '開いているすべてのウィンドウ', '以外', 'ない'),
+            ('ko', '열려 있는 모든 창', '제외', '마세요'),
+            ('nl', 'alle open vensters', 'behalve', 'niet'),
+            ('no', 'alle åpne vinduer', 'unntatt', 'ikke'),
+            ('pl', 'wszystkie otwarte okna', 'oprócz', 'nie'),
+            ('ro', 'toate ferestrele deschise', 'cu excepția', 'nu'),
+            ('ru', 'все открытые окна', 'кроме', 'не'),
+            ('sk', 'všetky otvorené okná', 'okrem', 'nie'),
+            ('sv', 'alla öppna fönster', 'utom', 'inte'),
+            ('th', 'หน้าต่างที่เปิดอยู่ทั้งหมด', 'ยกเว้น', 'ไม่'),
+            ('tr', 'tüm açık pencereler', 'hariç', 'değil'),
+            ('uk', 'усі відкриті вікна', 'крім', 'не'),
+            ('vi', 'tất cả các cửa sổ đang mở', 'ngoại trừ', 'không'),
+            ('zh', '所有打开的窗口', '除了', '不'),
+        ):
+            with self.subTest(code=code), patch.object(tongue, 'code', code):
+                def chosen(goal):
+                    result = manyeyes.select(goal, self.desktop)
+                    return set(result[0]) if result else set()
+                self.assertEqual(chosen(every), {1, 2, 3, 4})
+                self.assertEqual(chosen(f'{every}, {excluding} Clove'), {1, 2, 4})
+                self.assertEqual(chosen(f'Aster Beryl; Clove {negative}'), {1, 2})
+                self.assertEqual(chosen(f'Aster Beryl; {negative} Clove'), {1, 2})
+                self.assertNotIn(4, chosen(f'{negative} {every}; Aster Beryl'))
+
+    def test_unavailable_is_reported(self):
+        self.hidden.add(2)
+        first, = self.job('Compare Aster and Beryl.')
+        self.assertIn('could not read', first)
+        self.assertFalse(self.w[2].reads)
+        self.assertNotIn('report 2', first)
+
+    def test_primary_failure(self):
+        def closed():
+            raise pilot.Stop('closed')
+        self.w[1].before = closed
+        first, = self.job('Compare Aster and Beryl.')
+        self.assertIn('could not read', first)
+        self.assertIn('report 2', first)
+
+    def test_one_open_window_does_not_enumerate_again(self):
+        self.desktop.numbers = {1: 1}
+        with patch.object(self.desktop, 'windows', side_effect=AssertionError('unexpected enumeration')):
+            first, = self.job('Tell me about Aster.')
+        self.assertIn('report 1', first)
+
+    def test_exclusion_list(self):
+        first, = self.job('Read all open windows except Clove, Dolomite.')
+        self.assertIn('report 2', first)
+        self.assertFalse(self.w[3].reads or self.w[4].reads)
+
+    def test_following_text_not_another_page(self):
+        w = self.w[2]
+        w.doc = object()
+        with patch('across.everything', return_value=['report 2', 'below the viewport']):
+            first, = self.job('Aster Beryl')
+        self.assertIn('below the viewport', first)
+
+    def test_compact_scripts(self):
+        import manyeyes
+        import tongue
+        for c, goal in [('zh','比较Aster和Beryl。不要看Clove'), ('ja','AsterとBerylを比較。Cloveを読まない')]:
+            with self.subTest(code=c), patch.object(tongue, 'code', c):
+                self.assertEqual(set(manyeyes.select(goal, self.desktop)[0]), {1, 2})
 
     def test_ordinary_single_step_still_works(self):
         self.job('Search Aster and Beryl for blue.', [rig.into(1, 'blue'), rig.click(2), dict(do='look')])

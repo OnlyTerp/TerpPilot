@@ -496,6 +496,10 @@ wait = ["(aspetta|aspetti) [un attimo|un momento|un secondo|un po']", "(fammi|la
 over = ["(termina|terminare|ferma|fermare|finisci|finire) (il test|il quiz)", "basta [domande|per oggi|così]", "niente più domande"]
 
 [es]
+windows_all = ["todas las ventanas abiertas"]
+windows_except = ["excepto", "salvo", "menos", "excluye", "sin", "omite"]
+windows_not = ["no", "nunca", "ni", "tampoco"]
+windows_but = ["pero"]
 name = "Español"
 english = "Spanish"
 windows = 0x0A
@@ -1475,6 +1479,10 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "the agent" = "el agente"
 
 [de]
+windows_all = ["alle offenen fenster", "alle geöffneten fenster"]
+windows_except = ["außer", "bis auf", "ohne", "ausgenommen", "überspringe"]
+windows_not = ["nicht", "nie", "kein", "keine", "keinen", "keines", "weder", "noch"]
+windows_but = ["aber", "sondern"]
 name = "Deutsch"
 english = "German"
 windows = 0x07
@@ -2452,6 +2460,10 @@ every = ["jeden {d}", "{d}s"]
 "the agent" = "dem Agenten"
 
 [fr]
+windows_all = ["toutes les fenêtres ouvertes"]
+windows_except = ["sauf", "excepté", "sans", "à part", "ignore", "exclure"]
+windows_not = ["pas", "ne", "non", "jamais", "ni", "aucune", "plus"]
+windows_but = ["mais"]
 name = "Français"
 english = "French"
 windows = 0x0C
@@ -3430,6 +3442,10 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "the agent" = "l'agent"
 
 [pt]
+windows_all = ["todas as janelas abertas"]
+windows_except = ["exceto", "menos", "salvo", "sem", "ignore"]
+windows_not = ["não", "nunca", "nem"]
+windows_but = ["mas"]
 name = "Português"
 english = "Portuguese"
 windows = 0x16
@@ -4410,6 +4426,10 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "the agent" = "o agente"
 
 [it]
+windows_all = ["tutte le finestre aperte"]
+windows_except = ["tranne", "eccetto", "escluso", "senza", "ignora"]
+windows_not = ["non", "mai", "né", "nessuna"]
+windows_but = ["ma"]
 name = "Italiano"
 english = "Italian"
 windows = 0x10

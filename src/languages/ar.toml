@@ -2,6 +2,10 @@
 # Vowel signs do not count and أ إ آ are ا, so every word stands here once, without them.
 # "and" is glued to the next word here. The words with و at the end of "points" keep "افتح يوتيوب وديسكورد" from being taken for one long name: then the brain gets all of it.
 [ar]
+windows_all = ["كل النوافذ المفتوحة", "جميع النوافذ المفتوحة"]
+windows_except = ["باستثناء", "إلا", "ما عدا", "عدا", "بدون", "تجاهل"]
+windows_not = ["لا", "ولا", "لم", "لن", "ليس", "ما", "مش", "لست", "أبدا"]
+windows_but = ["لكن", "ولكن"]
 local_sources = ["في بريدي", "في ملاحظاتي", "في رسائلي", "في صندوق الوارد الخاص بي"]
 before = ["أولا", "قبل ذلك"]
 name = "العربية"
