@@ -15,7 +15,7 @@
        {t:"draw", op:"here", at:{screen: [x, y, w, h]}}     where each monitor lies among the others
        {t:"draw", k:"cursor", x, y, down}     in the pixels of all monitors together: a pointer that glides along while a hand works in the background
        {t:"draw", k:"cursor", who, name, tone, x, y, down, state, says, away}     the same for one of several that work at once (crewlook.py). who: whose. down false: that is where it goes now, down true: it presses there now.
-           away: its place cannot be seen, so its tag waits at the edge ("film": nothing of it is shown, a film or a game has the whole screen). gone: it is over, who "*" for all of them
+           away: its place cannot be seen, so its tag waits at the edge ("film": nothing of it is shown, a film or a game has the whole screen). gone: it is over, who "*" for all of them; slowly: it fades
        {t:"draw", k:"hold", who, tone, rect:[x, y, w, h], seen:[tl, tr, br, bl]}     the corners of the window that one holds, those that no other window covers. No rect: it lets go
        {t:"captions", screen, lines:[[text, dim], ...], wide, size, up}     the words of what plays, from captions.py. No lines: they go
   out  "draw ready" (connected), "draw done" {seq, n} (these shapes are in place), "digits done" {seq}, "draw empty" (nothing left: the window may hide), "captions shown"
@@ -42,6 +42,7 @@
   #touch .pointer.off { opacity: 0; transition: transform 60ms linear, opacity .3s cubic-bezier(.6, 0, .8, .7); }     /* hardly dims in the short gap between two strokes */
   /* Several at work at once, each with its name. Only transform and opacity move, so the graphics side does it alone and this page sleeps in between. */
   #mates { position: fixed; inset: 0; overflow: hidden; contain: strict; }
+  :is(#mates, #holds):empty { display: none; }          /* and while only one is at work, this page is what it always was */
   .mate { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
   .mate .arrow { position: absolute; left: -3px; top: -3px; width: 26px; height: 30px; overflow: visible; transform-origin: 3px 3px; }
   .mate .arrow path { fill: var(--tone); stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
@@ -419,7 +420,7 @@ function go(m, to, soon) {
   m.run.onfinish = () => { m.run = null; };
 }
 function mate(e) {
-  if (e.gone) { for (const id of e.who === "*" ? [...mates.keys()] : [e.who]) part(id); return; }
+  if (e.gone) { for (const id of e.who === "*" ? [...mates.keys()] : [e.who]) part(id, e.slowly); return; }
   if (!here) return;
   let m = mates.get(e.who);
   const to = [(e.x - here[0]) / S, (e.y - here[1]) / S], fresh = !m;

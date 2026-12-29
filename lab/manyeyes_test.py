@@ -35,10 +35,11 @@ class FirstLook(unittest.TestCase):
             describe=lambda w: 'Open windows:\n' + ', '.join(f'{n}: {x.title}' for n,x in self.w.items()),
             known=self.w.get, rolling=lambda: False, shy=self.private.__contains__, numbers={i:i for i in self.w})
 
-    def job(self, goal, *turns):
+    def job(self, goal, *turns, host=None):
         steps = iter(turns)
         self.brain = Script(lambda _: next(steps, [dict(do='answer', say='Ready.')]))
         self.p = pilot.TerpPilot(rig.Driver(self.w[1]), self.brain, lambda *args: False)
+        self.p.host = host
         self.result = self.p.run(goal, self.w[1], pilot.LOCAL_TURNS, self.desktop)
         return self.brain.prompts
 
@@ -476,6 +477,19 @@ class FirstLook(unittest.TestCase):
         for c, goal in [('zh','比较Aster和Beryl。不要看Clove'), ('ja','AsterとBerylを比較。Cloveを読まない')]:
             with self.subTest(code=c), patch.object(tongue, 'code', c):
                 self.assertEqual(set(manyeyes.select(goal, self.desktop)[0]), {1, 2})
+
+    def test_what_he_sees_of_it(self):
+        def seen(goal):
+            sent, looks = [], []
+            with patch('crewlook.Glance', lambda push, windows, *how: looks.append(windows) or SimpleNamespace(read=lambda n=None: None)):
+                self.job(goal, host=SimpleNamespace(push=lambda **m: sent.append(m)))
+            return sent, looks
+        sent, looks = seen('Compare Clove and Aster.')
+        self.assertEqual([m['text'] for m in sent if m['t'] == 'reads'], ['Reading: Clove, Aster'])
+        self.assertEqual([list(x.values()) for x in looks], [[3, 1]])
+        self.w[1].title = 'Aster.txt - Notepad'
+        self.assertEqual(seen('Compare Clove and Aster.')[0][0]['text'], 'Reading: Clove, Aster')
+        self.assertEqual(seen('Tell me about Aster.'), ([], []))
 
     def test_ordinary_single_step_still_works(self):
         self.job('Search Aster and Beryl for blue.', [rig.into(1, 'blue'), rig.click(2), dict(do='look')])

@@ -521,6 +521,7 @@ function on(m){counted(m);
  case'thinking':busy='thinking';say(m.web?'Checking the web':m.picture?'Looking at it':'Thinking it through','','',time);break;
  /* do: something that was tried. Without it, it only says what it waits for */
  case'step':if(!holding)stepped(m),say(m.text,m.ok===false&&m.do?'Did not work':'','',time);break;
+ case'reads':if(busy&&!holding&&!stopping())say(wanted,m.text,'',time);break;      // his words stay, and which windows it looks at stands under them
  case'bulk':if(!holding)say(m.text,m.item||'','',time);break;
  case'guide':if(m.do==='step'&&!holding)say(m.say,m.done?'Done':'Step '+m.n+(m.of?' of '+m.of:''));break;
  case'habit':if(['run','ran','fired','missed','lost'].includes(m.do)&&m.text&&!holding){if(!m.do.startsWith('r'))late={text:m.text,at:now()};say(m.text,m.do==='run'&&m.of?`Step ${m.step} of ${m.of}`:'')}break;
