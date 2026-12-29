@@ -2277,7 +2277,7 @@ class TerpPilot:
         """Text it typed that may go out with the next press. What was typed into a search box is not that."""
         return self.typed[1] if self.typed and self.typed[1] and not effects.searchy(self.typed[0]) else ""
 
-    def sensitive(self, row, window):
+    def sensitive(self, row, window, id=None):
         """A sensitive commitment or an unsolicited public signal, before any input."""
         if row["role"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image"):
             return None
@@ -2294,8 +2294,11 @@ class TerpPilot:
             raise Stop(effects.SENSITIVE_WHY[kind])
         if kind:
             return f"{label}: {effects.SENSITIVE_WHY[kind]}"
-        if kind := effects.public(label):
-            if self.guest or any(effects.public(x.get("name")) for x in self.trail) or not effects.public_named(kind, self.wish(), window, label):
+        if kind := effects.signal(dict(row, label=label), window):
+            had = [effects.public(x.get("name")) for x in self.trail if effects.public(x.get("name"))]
+            if kind == "repost" and row["role"] == "MenuItem" and had == ["repost"] and effects.public(self.trail[-1].get("name")):
+                return None                     # that button only opened the menu, and this is the same one act
+            if self.guest or had or not effects.public_named(kind, self.wish(), window, label, row.get("id") if id is None else id):
                 return f"{label}: Others will see this, and this one action was not clearly requested"
         return None
 
@@ -2313,8 +2316,10 @@ class TerpPilot:
             names |= {read_as(row)}
         if role in ("Edit", "ComboBox"):
             return None
-        if what := self.sensitive(dict(row, label=called(row)), window):
+        if what := self.sensitive(dict(row, label=called(row)), window, id):
             return what
+        if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
+            return None                         # he asked for exactly this one, see signals.py
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
         deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else lambda x: None
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK

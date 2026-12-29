@@ -18,6 +18,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - The warning that your microphone sends only silence no longer comes up when the microphone works. A microphone with noise removal sends real silence between your words, and that was taken for a fault. Try this: say "Hey Terp" after a quiet minute, and look at the bar.
+- When you ask for one like, upvote, follow, star, repost or subscription yourself, it is done without a second question, as long as it is clear which one you mean. Try this: "Like that picture" or "Upvote the first post."
 - After you type a request into the bar, your keyboard is back in the window you were in the moment you press Enter. It could end up in a window that nobody sees, and what you typed next was lost until you clicked somewhere. Try this in Notepad: press Ctrl+Alt+K, type "What time is it?", press Enter and go on writing. While you type, a window that is only needed on the way stays behind yours.
 - If your AI gives up on something as simple as opening a link that is right there, TerpPilot opens it itself. Anything that sends, buys, deletes, publishes, signs in or needs your yes is left alone, as before. Try this on a news page: "Open the story about the storm."
 - A file whose ending Windows hides is renamed once, not several times. Try this with a text file selected: "Rename this to Summer.txt."
