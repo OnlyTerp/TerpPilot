@@ -48,6 +48,18 @@ def mentions(text, name):
     return f' {name} ' in f' {text} ' or tongue.code == 'ko' and name in text
 
 
+def named(text, *, outside=None):
+    """Only a veto on shortcuts. Titles need neither a driver listing nor a page read."""
+    first = None
+    for hwnd, _, title in native.titles():
+        if hwnd == outside or not any(mentions(text, name) for name in names(title)):
+            continue
+        if outside is not None or first is not None:
+            return True
+        first = hwnd
+    return False
+
+
 @lru_cache(None)
 def rules(code):
     table = ENGLISH if code == 'en' else tongue.ALL[code]

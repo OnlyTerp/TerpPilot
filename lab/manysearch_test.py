@@ -60,6 +60,72 @@ class Search(unittest.TestCase):
     def search(self, queries='oak', windows=(1,2)):
         return self.job(self.goal, [dict(do='search', windows=list(windows), queries=queries)])
 
+    def shops(self):
+        self.a.title = 'Harbor Shop'
+        self.a.tabs = [dict(id=20, role='TabItem', label=self.a.title, selected=True)]
+        self.a.rows[1]['label'] = 'Search Harbor Shop'
+        self.b.title = 'North Books.txt - Writer'
+        self.w[3].title = 'City Library - Edge'
+        self.desktop.has = lambda _: False
+        self.desktop.elsewhere = lambda *a: None
+
+    def test_sentence_from_release_notes(self):
+        self.shops()
+        for goal in ('Compare the prices in these three shops.',
+                     'Search North Books and City Library for Atlas and tell me what each found.'):
+            with self.subTest(goal=goal):
+                first, = self.job(goal)
+                self.assertIn(goal, first)
+                self.assertFalse(self.a.did)
+                if 'Atlas' in goal:
+                    piece = pilot.tongue.parts(goal)[0]
+                    self.assertIsNone(pilot.reflex.find(piece, self.a, desktop=self.desktop))
+                    self.assertIn('"do":"search"', first)
+                    for title in (self.b.title, self.w[3].title):
+                        self.assertIn(title, first)
+
+    def test_sentence_never_searches_the_wrong_shop(self):
+        self.shops()
+        for goal in ('Search north books for atlas', 'Search for Atlas in North Books',
+                     'Search both shops for Atlas', 'Search these three shops for Atlas',
+                     'Search for Atlas in all three shops', 'Look for Atlas in both windows',
+                     'Search all three sites for Atlas', 'Search both tabs for Atlas',
+                     'Search for Atlas on those pages', 'Search for Atlas in North Books and City Library',
+                     'Search "North Books" for Atlas', 'Search for Atlas in "City Library"'):
+            with self.subTest(goal=goal):
+                self.assertIsNone(pilot.reflex.find(goal, self.a, desktop=self.desktop))
+        with patch.object(pilot.native, 'titles', side_effect=AssertionError('simple search needs no inventory')):
+            self.assertEqual(pilot.reflex.find('Search for Atlas', self.a, desktop=self.desktop).value[1], 'atlas')
+        literal = pilot.reflex.find('Search for "North Books and City Library"', self.a, desktop=self.desktop)
+        self.assertEqual(literal.value[1], 'North Books and City Library')
+
+    def test_sentence_local_search_places(self):
+        self.shops()
+        scopes = dict(es='ambas tiendas', de='beiden Fenstern', fr='ces trois sites', pt='as duas lojas',
+                      it='entrambe le schede', ar='المتجرين', bg='двата магазина', ca='les dues pestanyes',
+                      cs='obou oknech', da='begge butikker', el='όλες τις σελίδες', fi='molemmista kaupoista',
+                      he='בשתי החנויות', hi='दोनों दुकानों', hr='obje trgovine', hu='mindkét boltban',
+                      id='kedua toko', ja='両方の店', ko='두 창에서', nl='beide winkels', no='begge vinduene',
+                      pl='obu sklepach', ro='ambele magazine', ru='обоих окнах', sk='oboch obchodoch',
+                      sv='båda flikarna', th='ร้านค้าทั้งสอง', tr='iki mağazada', uk='обох магазинах',
+                      vi='cả hai cửa hàng', zh='两个商店')
+        for code, scope in scopes.items():
+            with self.subTest(code=code), patch.object(pilot.tongue, 'code', code):
+                # The command is translated; the topic and its place are not.
+                goal = 'search for Atlas ' + scope
+                self.assertIsNone(pilot.reflex.find(goal, self.a, desktop=self.desktop))
+
+    def test_sentence_yields_before_the_first_piece(self):
+        self.shops()
+        self.desktop.has = lambda _: True
+        for goal in ('Open North Books and open City Library', 'Copy North Books and City Library',
+                     'What does North Books say about City Library?', 'Read North Books and City Library',
+                     'Compare North Books with City Library'):
+            with self.subTest(goal=goal):
+                self.assertIsNone(pilot.reflex.find(goal, self.a, desktop=self.desktop))
+                self.assertIn(goal, self.job(goal)[0])
+                self.assertFalse(self.a.did)
+
     def test_two_matches_and_none_rebuilt_and_slow(self):
         self.a.delay = .21
         def rebuild():

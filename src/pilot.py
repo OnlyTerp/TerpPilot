@@ -4482,8 +4482,8 @@ class TerpPilot:
 
         def hurried(goal):
             nonlocal second
-            if source or local and horizon.watching(goal):
-                return None
+            if source or local and horizon.watching(goal) or reflex.several(goal, desktop):
+                return None                     # do not execute the first half before noticing the other window
             told, armed = len(already), getattr(getattr(self.host, "teach", None), "armed", None)
             if self.shy and (armed or self.recollect("starts", begun.text if begun else goal)):
                 return None                     # he shows how something is done, or all of this has a way of its own that worked last time and begins where he is now

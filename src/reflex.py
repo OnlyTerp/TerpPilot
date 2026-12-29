@@ -1495,6 +1495,60 @@ def local_search(text):
                 or m and m[4] and _SEARCH_WITHIN.match(topic))
 
 
+def several(text, desktop):
+    """No single-window shortcut owns a sentence naming two open windows."""
+    if not hasattr(desktop, "windows"):
+        return False
+    said = tongue.plain(_SEARCH_LITERAL.sub(" ", text))
+    if said.count(" ") < 2 or re.fullmatch(r"(?:search|look) for \S+", said):
+        return False
+    import manyeyes
+    return manyeyes.named(said)
+
+
+@lru_cache(None)
+def search_places(code):
+    if code == "en":
+        many = "both all these those several multiple each every two three four five six seven eight nine ten".split()
+        places = "windows shops stores tabs pages sites websites".split()
+        dual = ()
+    else:
+        table = tongue.ALL[code]
+        many = table["windows_many"] + table["numbers"]["words"][2:]
+        places, dual = table["windows_places"], table.get("windows_dual", ())
+    count = rf"(?:{tongue.either(many)}|[2-9]|\d{{2,}})"
+    noun = rf"(?:{tongue.either(places)})"
+    gap = r"(?: \S+){0,3} "
+    body = count + gap + noun
+    if code == "th":
+        body += "|" + noun + gap + count
+    end = "" if code == "ko" else r"(?!\S)"
+    return re.compile(rf"(?<!\S)(?:{body}|{tongue.either(dual)}){end}")
+
+
+def elsewhere_search(text, what, before, page, desktop):
+    """In 'search X for Y' or 'search for Y in X', don't type X into the front box."""
+    said = tongue.plain(text)
+    if search_places("en").search(said) or tongue.code != "en" and search_places(tongue.code).search(said):
+        return True
+    prefix = what.partition(" for ")[0] if before and " for " in what else ""
+    suffix = re.search(r"\b(?:in|on|at|across|through|from) (.+)", said)
+    place = prefix or (suffix[1] if suffix else "")
+    if not place and tongue.code != "en":
+        place = said                  # a translated command still has its original topic and prepositions
+    if not place:
+        return False
+    if hasattr(desktop, "windows"):
+        import manyeyes
+        front = (getattr(page, "at", None) or {}).get("window_id") or getattr(desktop, "front", 0)
+        if manyeyes.named(place, outside=front):
+            return True
+    # A list of destinations, or a named source unavailable in the inventory.
+    # "Search gifts for dad" and "search for salt and pepper" remain topics.
+    return bool(prefix and (HELD in prefix or " and " in prefix or re.search(r"\b[A-Z][\w.-]+ +[A-Z][\w.-]+ +for\b", text))
+                or re.search(r"\b(?:in|on|at|across|through|from) (?:.+ and .+|" + HELD + r")", what))
+
+
 def hunt(text, page, look, tabs, recent, desktop):
     """Search where he is, in the page's own box, or on the site he named."""
     if re.match(r"\W*(?i:hey|okay|ok|hi)\b[ ,]+(?i:google|siri|alexa|cortana)\b", text or ""):
@@ -1512,6 +1566,8 @@ def hunt(text, page, look, tabs, recent, desktop):
     if not m or ODD.search(text) or len(parts(text)) > 1 or m[8] and tongue.code != "en":
         return None                                 # "Google ist heute langsam" is a remark. "Google mal Wetter Wien" has come here as "search google for ..."
     what, site = next(g for g in (m[2], m[4], m[6], m[9]) if g), next((g for g in (m[1], m[3], m[5], m[7], m[8]) if g), None)
+    if not site and elsewhere_search(text, what, m[4], page, desktop):
+        return None
     what = re.sub(r"^(?:(?:um|uh|uhm) )+(?=\w)", "", what)
     what = re.sub(r"\b(the|a|an|that|this|some|my) (?:(?:um|uh|uhm) )*(?:\1 |(?<=m |h ))(?=\w)", r"\1 ", what) if tongue.code == "en" else what         # "the, um, the dinosaur song"
     # An explicit box can receive a bare category, never a query scoped to that category.
@@ -1582,7 +1638,7 @@ def find(text, page, look=None, desktop=None):
     """What to do for these words in this window, or nothing. look() reads the window and gives what is visible; it is only called
     when the words are about something in it, because the tabs alone are ten times faster to read. desktop knows the
     installed apps and the tabs of other browser windows."""
-    if tongue.code == "en" and TAKES_BACK.search(text):
+    if tongue.code == "en" and TAKES_BACK.search(text) or several(text, desktop):
         return None
     if ambiguous(text) or LITERAL.search(text) and any(LITERAL.match(p) for p in sentences(text)):
         # plain() would turn 'Open Disc. "Open Discord."' into "open discord".
