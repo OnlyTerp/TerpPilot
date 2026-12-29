@@ -4071,9 +4071,10 @@ class TerpPilot:
                 self.ledger.end(done)
                 self.activity, self.input_hooks = existing, previous_hooks
 
-    def _work(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None, returning=None, *, after=None, voice_app=None, led=None):
+    def _work(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None, returning=None, *, after=None, voice_app=None, led=None, single=False):
         """led: he said go on, and this is the long job that he means. Only what he says now is an order of his: the words of that job are what the brain is told."""
         start = time.perf_counter()
+        initial_windows = getattr(desktop, "listed", None) if not single and turns is LOCAL_TURNS else None
         choosing = self.open and not self.chess_question and not self.guest
         answering = choosing and bool(talk)
         local_reply = choosing and self.search_question
@@ -4539,13 +4540,17 @@ class TerpPilot:
             return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
         said = "\nRecent talk: " + json.dumps(list(talk), ensure_ascii=False) if talk and not (self.session_scope or scope.omitted) else ""
         reading, together = None, ""
-        if (local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning or went or led or self.steps)
+        if (not single and local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning
+                or went or led or begun or after or self.steps or already or self.ahead)
+                and (self.renew or not isinstance(self.brain, (brains.Numbered, brains.FastPlanner)))
                 and len(getattr(desktop, "numbers", ())) >= 2 and hasattr(desktop, "at") and hasattr(desktop, "shy")):
             import manyeyes
-            choices = manyeyes.select(goal, desktop)
-            if choices and not choices[0]:
-                return clarify("I couldn't read the windows you named. Please bring one I can use to the front.", 0)
-            if choices:
+            choices = manyeyes.select(goal, desktop, self.window.at, initial_windows)
+            if choices is manyeyes.CLOSED:
+                self.window = desktop.current()
+            elif choices:
+                if not choices[0]:
+                    return clarify("I couldn't read the windows you named. Please bring one I can use to the front.", 0)
                 reading = manyeyes.Reading(self, desktop, *choices)
         try:
             view = look(True)
@@ -4852,6 +4857,33 @@ class TerpPilot:
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
 
+        def ordinary(discarded):
+            """No step has run. A lost window invalidates the whole speculative
+            turn, including its inventory, proof baseline and planner history."""
+            self.lately, self.been, self.saw = discarded.before
+            if calls:
+                if self.renew:
+                    if not self.renew():
+                        return finish("stopped", "") if self.halted or self.gone() else finish("fail", "I couldn't start a separate conversation. Please try again.")
+                elif isinstance(self.brain, brains.Web):
+                    # A standalone HTTP planner has no app to renew it. A fresh
+                    # conversation on the same client contains only its rules.
+                    self.brain.talk[:] = [m for m in self.brain.talk if m["role"] == "system"]
+                self.sent = 0
+            self.shown = self.telling = self.pictured = self.sheet = None
+            self.read_up = None, 0, set()
+            self.ledger.job = None
+            current = desktop.current()
+            if self.halted or self.gone():
+                return finish("stopped", "")
+            elapsed = round(1000 * (time.perf_counter() - start))
+            result = self._work(goal, current, LOCAL_TURNS, desktop, talk, second=second, late=late, voice_app=voice_app, single=True)
+            result["calls"] += calls
+            result["total_ms"] += elapsed
+            if result.get("first_action_ms") is not None:
+                result["first_action_ms"] += elapsed
+            return result
+
         def board_ending():
             # A verified result ends play even when nobody asked for a recap.
             # Recheck before another click, including one already in the plan.
@@ -4939,6 +4971,8 @@ class TerpPilot:
             # Also check after a voice correction, before any planner call.
             if not self.separate_project(scope):
                 return finish("fail", "I couldn't start a separate conversation. Please try again.")
+            if reading and not (acted or self.steps) and reading.closed():
+                return ordinary(reading)
             calls, known_report, self.unfolded, before, manual = calls + 1, self.report, "", len(self.steps), ""
             # Re-evaluate the corrected transcript on every planning turn.
             local_only = local_lookup(goal)
@@ -5045,6 +5079,10 @@ class TerpPilot:
                         behind.append(item)
                         if not cut and (len(behind) >= BEHIND or any(isinstance(v, Flow) for v in item.values())):
                             cut, kept = True, self.drop()       # a long text, or a plan in which some small models go round for minutes, and none of it would run
+                    continue
+                if reading and not (acted or self.steps) and reading.closed():
+                    # Drain even a multi-step answer without dispatching its first step.
+                    stale, kept = True, self.drop()
                     continue
                 if live and live.hints[0] != rule:
                     # The answer predates a new restriction. Reread in place,
@@ -5755,6 +5793,8 @@ class TerpPilot:
                     manual = self.more(step.get("do"))
             if self.halted and (progress or not ending) or progress and self.gone():
                 return finish("stopped", "")
+            if reading and not (acted or self.steps or self.told or misheard or more) and reading.closed():
+                return ordinary(reading)
             if lines.words is not None:
                 left_open, compares = open_lines(lines.words), not re.search(r"(?m)^\s*[-*•]", "".join(lines.words))      # it may look first, and compare in the answer after that
             if misheard or broke:
@@ -5841,6 +5881,7 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            switch_reading = reading if kind == "window" and not (acted or self.steps or more or misheard) else None
             if reading and not (kind == "look" and "offset" in ending):
                 # A first reading is not a watch. Reconcile a vanished document
                 # before an idle look can wait on an unrelated, unchanged page.
@@ -5850,6 +5891,8 @@ class TerpPilot:
                         changed = reading.changes()
                     except (Stop, OSError, RuntimeError):
                         changed = ["I couldn't verify the open windows."]
+                    if reading.lost:
+                        return ordinary(reading)
                     if changed:
                         self.told.extend(changed)
                         kind, ending = "look", dict(do="look")
@@ -5995,6 +6038,8 @@ class TerpPilot:
                 except AppChanged as e:
                     return finish("ask", str(e), app_changed=True)
                 except (Stop, OSError, ValueError, knobs.COMError) as e:
+                    if switch_reading and not self.steps and switch_reading.closed():
+                        return ordinary(switch_reading)
                     self.emit("fault", error=e)
                     if self.halted:
                         return finish("stopped", "")

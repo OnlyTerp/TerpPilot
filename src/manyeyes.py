@@ -16,6 +16,7 @@ import tongue
 
 
 LIMIT = 6000
+CLOSED = object()
 ENGLISH = {
     'windows_all': ('all open windows', 'all the open windows', 'all my open windows', 'every open window', 'all of the open windows', 'all of my open windows'),
     'windows_except': ('except', 'exclude', 'excluding', 'without', 'ignore', 'skip', 'avoid', 'leave out', 'apart from'),
@@ -51,11 +52,18 @@ def rules(code):
     return tuple(phrase(k) for k in ENGLISH)
 
 
-def select(goal, desktop):
+def select(goal, desktop, front=None, previous=None):
     try:
         listed = desktop.windows()
     except (pilot.Stop, RuntimeError, OSError):
         return None
+    opened = {(x['window_id'], x['pid']) for x in listed}
+    # Numbers live longer than windows. Compare the inventory from the start
+    # of this request, not every number this desktop has ever handed out.
+    if (front and (front['window_id'], front['pid']) not in opened or
+            previous and any(x['window_id'] in desktop.numbers and (x['window_id'], x['pid']) not in opened
+                             for x in previous[1])):
+        return CLOSED
     if len(listed) < 2:
         return None
     named = {x['window_id']: names(x['title']) for x in listed}
@@ -95,7 +103,7 @@ def select(goal, desktop):
             choices[n] = x
         else:
             missing.append(n)
-    return choices, missing
+    return choices, missing, opened
 
 
 def visible(x, desktop):
@@ -107,8 +115,10 @@ def visible(x, desktop):
 
 
 class Reading:
-    def __init__(self, pilot_, desktop, choices, missing):
+    def __init__(self, pilot_, desktop, choices, missing, opened):
         self.p, self.d, self.choices = pilot_, desktop, choices
+        self.opened, self.lost = opened, False
+        self.before = self.p.lately, self.p.been, self.p.saw
         self.goal, self.missing = self.p.goal, missing
         self.current = next((n for n,x in choices.items() if x['window_id'] == self.p.window.at['window_id']), None)
         if self.current is None:
@@ -200,7 +210,18 @@ class Reading:
         return self.chunk(n, offset)
 
     def inventory(self):
-        return {x['window_id']: x for x in self.d.windows(age=0)}
+        current = {x['window_id']: x for x in self.d.windows(age=0)}
+        self.lost |= any(h not in current or current[h]['pid'] != pid for h, pid in self.opened)
+        return current
+
+    def closed(self):
+        """The prompt includes the inventory too, not just the pages we read."""
+        if not self.lost:
+            try:
+                self.lost = not self.opened.issubset((x['window_id'], x['pid']) for x in self.d.windows())
+            except (pilot.Stop, OSError, RuntimeError):
+                self.lost = True
+        return self.lost
 
     def state(self, n, current):
         x = self.choices[n]
@@ -239,22 +260,18 @@ class Reading:
         try:
             pending = set(self.jobs.values())
             check_at = time.monotonic() + .15
-            lost = {}
             while pending and not self.stopped():
                 _, pending = wait(pending, timeout=.015)
                 if pending and time.monotonic() >= check_at:
-                    # A driver reading a window that was closed can be the last
-                    # thing to hear about it. Don't hold the other results for it.
-                    now = {x['window_id'] for x in self.d.windows()}
-                    for n, job in self.jobs.items():
-                        if job in pending and self.choices[n]['window_id'] not in now:
-                            lost[n] = 'not open'
-                            pending.remove(job)
-                            job.cancel()
+                    # A driver may be the last to hear that its window closed.
+                    if self.closed():
+                        return '', ''
                     check_at = time.monotonic() + .15
             if self.stopped():
                 return '', ''
             current = self.inventory()
+            if self.lost:
+                return '', ''
             # Reading all open windows does not name any one of them for writing.
             order = tongue.plain(LITERAL.sub(' ', self.goal))
             counts = Counter(name for y in current.values() for name in names(y['title']))
@@ -265,9 +282,6 @@ class Reading:
                 other.append(self.unavailable(n, 'minimized; could not read it' if n in minimized else 'could not read it'))
             for n,x in self.choices.items():
                 try:
-                    if n in lost:
-                        other.append(self.unavailable(n, lost[n]))
-                        continue
                     result = self.jobs[n].result()
                     if not result:
                         raise pilot.Stop('window unavailable')
