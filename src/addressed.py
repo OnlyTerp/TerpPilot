@@ -1,8 +1,10 @@
 """Final local requests only. No planner or inbound tool calls enter here."""
 import re
+import threading
 import time
 import uuid
 
+import reflex
 import words
 
 NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
@@ -50,7 +52,11 @@ def wake_target(text):
 
 OPENING_WAIT = 2.5
 REPLY_WAIT = 30         # seconds he has to say what the app should do, once he was asked
-WENT_ON = 2.0           # so soon after a request the rest of it may still come
+HOLD = 1.6              # seconds of quiet behind his last word before a request leaves for an app. Until then what he adds goes with it
+RIGHT_BEHIND = 3.0      # what he says so soon after a request is part of it, whatever it is
+PERHAPS = 6.0           # and up to here it may be: "and the notes beside it" is. For anything else he is asked, unless it is plainly for this PC
+_TERP = re.compile(r"(?i)^\W*(?:(?:hey|hi|ok|okay|yo)\W+)?(?:terp(?: ?pilot)?|pilot)\b")
+_LOCK = threading.RLock()
 
 
 # One such word behind the address, and nothing else, is what the speech model makes of a breath, or the first word of what comes after it
@@ -114,16 +120,116 @@ def joined(session, text, may=True):
     return f"{head}, {text}" if may and time.monotonic() < until and belongs(text) else text
 
 
-def followed(session, text, began):
-    """The end of a request that is on its way already goes to the same app, and not to somebody who knows nothing of it. began: when he began to say it."""
-    head, body, ended = session.address_sent or ("", "", 0.0)
-    return f"{head}, {text}" if head and 0 <= began - ended < WENT_ON and belongs(text) and words.goes_on(body, text) else text
+class Sent:
+    """A request that he gave to an app. ended: when he had said the last word of it, by the sound and not by when that was read: without a graphics card this is seconds later."""
+
+    def __init__(self, head, body, ended, before=""):
+        self.head, self.body, self.ended = head, body, ended
+        self.before = before                    # what the app got already, if this is an addition to it
+        self.said = words.clean(body)           # what is on its way in the queue
+        self.left = False                       # it is with the app, or over: what he says now needs a way of its own
+        self.refused = 0.0                      # nothing of it went out, and since then he was asked something
+        self.failed = False                     # it could not be sent, or nobody knows, and he was told
+        self.rest = ""                          # the words that go after it, as they were passed on
+        self.chat = None                        # where it went
+
+    @property
+    def all(self):
+        return f"{self.before} {self.body}".strip()
+
+
+def follows(session, text, began):
+    """Is this the rest of what he just gave to an app? None if not. False: perhaps. Otherwise the request for that app, or "" if it goes out together with the beginning.
+    began: when he began to say it. Whatever its grammar: "run the tests" behind a comma is no order for this PC."""
+    with _LOCK:
+        last = session.address_sent
+        if not last or not 0 <= began - last.ended + .2 < PERHAPS or not belongs(text) or mine(session, text):
+            return None
+        if last.refused and began >= last.refused and choosing(session):
+            return None                         # an answer to "Which chat?"
+        if began - last.ended >= RIGHT_BEHIND and not re.match(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b", text):
+            return None if reflex.shaped(reflex.gist(text)) else False
+        if last.failed:
+            return ""                           # half a request helps nobody
+        if not last.left:
+            last.body = f"{last.body} {text}"
+            return ""
+        last.rest = text
+        return f"{last.head}, {text}"
+
+
+def mine(session, text):
+    """Does he call this PC: "Hey Terp", or his own phrase?"""
+    own = words.clean(getattr(session.wake, "own_phrase", "") or "")
+    return bool(_TERP.match(text)) or bool(own) and words.clean(text)[:len(own)] == own
+
+
+def reaches(session, ended):
+    """He went on, and it is part of the request already: that one waits from here."""
+    with _LOCK:
+        if last := session.address_sent:
+            last.ended = max(last.ended, ended)
 
 
 def sent(session, text, ended):
-    """Remembers for a moment what goes to which app. ended: when he had said it."""
+    """Remembers what goes to which app. ended: when he had said it."""
     head, body = parts(text)
-    session.address_sent = (head, body, ended) if head and body else None
+    with _LOCK:
+        last, session.address_sent = session.address_sent, None
+        if head and body:
+            more = last and last.rest and wake_target(last.head) == wake_target(head) and words.clean(body)[:len(words.clean(last.rest))] == words.clean(last.rest)
+            session.address_sent = Sent(head, f"{last.body} {body}" if more and last.refused else body, ended, last.all if more and not last.refused else "")
+            session.address_sent.said = words.clean(body)
+            session.address_sent.chat = last.chat if more else None
+
+
+def doubt(session, text):
+    """"For Hermes?": he paused, and nobody can tell from the words. They are kept until he says."""
+    last = session.address_sent
+    session.address_doubt = last, text, time.monotonic() + REPLY_WAIT
+    return f"For {NAMES[wake_target(last.head)]}?"
+
+
+def told(session, text):
+    """His answer to that: the words that were kept, for the app or for this PC. Anything else is a request of its own."""
+    kept, session.address_doubt = session.address_doubt, None
+    yes = words.verdict(text) if kept and time.monotonic() < kept[2] else None
+    if yes is None or not (words.only_answer(text) or affirmative(text)):
+        return text
+    if not yes:
+        session.address_sent = None
+        return kept[1]
+    last = session.address_sent = kept[0]
+    last.rest, last.left = kept[1], True
+    return f"{last.head}, {kept[1]}"
+
+
+def whole(session, goal, gone):
+    """Waits until he has said all of it, and gives the request, or None if it is none that he has just spoken. What he says after that is an addition."""
+    last, start = session.address_sent, time.perf_counter()
+    if not last or last.left or parts(goal)[0] != last.head or words.clean(parts(goal)[1]) != last.said:
+        return None
+    until = last.ended
+    while not gone():
+        with _LOCK:
+            if last.ended != until:
+                until, start = last.ended, time.perf_counter()
+            talks, heard = session.hears_now()
+            if not talks and heard >= last.ended + HOLD + words.extra() or time.perf_counter() - start > 15:       # that long only somebody else goes on, or a television
+                last.left = True
+                break
+        time.sleep(.02)
+    with _LOCK:
+        last.left = True
+        if gone() and session.address_sent is last:
+            session.address_sent = None         # he took it back: what he says now begins anew
+    return last
+
+
+def handed(session, last):
+    """This request has had its turn, whatever came of it."""
+    if last:
+        last.left = True
 
 
 def control(opening, text):
@@ -142,6 +248,11 @@ def affirmative(text):
     """A bare assent answers neither which project nor which chat."""
     reply = " ".join(text.casefold().split()).rstrip(".!?, ").removesuffix(" please").rstrip(",")
     return reply in ("yes", "ok", "okay", "go ahead")
+
+
+def choosing(session):
+    agents = getattr(session.host, "addons", {}).get("agents")
+    return bool(agents and getattr(agents, "direct_pending", lambda: False)())
 
 
 def candidate(session, text):
@@ -216,13 +327,24 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
             return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
     if (head := salutation(goal)) and not gone():
         return dict(status="ask", say=opened(session, head), calls=0, steps=[], report=True, addressed=True)
+    last, before = None, goal
+    if agents.asks_only(goal):                  # what an agent is doing, or a stop, waits for nothing
+        handed(session, session.address_sent)
+    else:
+        if last := whole(session, goal, gone):
+            goal = f"{last.head}, {last.body}"
+            if goal != before:
+                session.push(t="working", text=goal)
     # A stale turn must not take a choice that belongs to a newer turn.
     with agents.lock:
         if gone():
             return dict(status="stopped", say="", calls=0, steps=[], addressed=True)
-        step = agents.direct_request(goal, entered=entered)
+        if last and last.before:
+            step = agents.direct_addition(f"{last.head}, {last.all}", last.body, last.chat, entered=entered)
+        else:
+            step = agents.direct_request(goal, entered=entered)
     if step is None:
-        return
+        return dict(status="ask", say="Please give me one agent and the exact task again.", calls=0, steps=[], report=True, addressed=True) if goal != before else None
     app = step["app"]
     event = dict(t="agent", app=NAMES[app], id=uuid.uuid4().hex)
 
@@ -262,7 +384,11 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
         if cancelled() or result["status"] == "stopped":
             return stopped()
         say, status = result["say"], result["status"]
+        if last:
+            last.refused, last.failed, last.chat = time.perf_counter() if status == "ask" else 0.0, status == "fail", agents.where_to(app)
     except Exception:
+        if last:
+            last.failed = True
         if cancelled():
             return stopped()
         say, status = f"I couldn't verify the result in {NAMES[app]}. I haven't retried.", "fail"
