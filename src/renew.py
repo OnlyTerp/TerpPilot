@@ -569,6 +569,8 @@ class Renew:
         code, _, error = ran(new, "-c", "import sys; sys.path.insert(0, '.'); import app")
         if code:
             return (error.strip().splitlines() or ["it does not start"])[-1][:200]
+        if b"TERPPILOT_BRIEF" in (new / "doctor.py").read_bytes():      # how much his model can read stays the same, and a slow one takes minutes over the long question. Both copies get the same one, so with a version that only has the long one this asks that too
+            env["TERPPILOT_BRIEF"] = "1"
         found = bad(new)
         before = bad(ROOT / "src") if found else {}
         return "; ".join(f"{name}, {seen}" for name, seen in found.items() if name not in before)[:300]
