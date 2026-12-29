@@ -16,11 +16,16 @@ object ReflexApps {
     private val insidePlayer = pattern("""\S $INSIDE \S""")
     // A step for directions only carries a place and one way to travel.
     private val travelOption = pattern("""\S (?:riding|taking) (?:(?:a|the|my) )?(?:bike|bicycle)\b|\S taking (?:(?:a|the) )?(?:public transport(?:ation)?|bus|train|subway|metro|tram|ferry)\b""")
-    private val routeLimit = pattern("""\S (?:inside|within|avoid|avoiding|through|past|leaving|departing|arriving|every|fastest|quickest|shortest|scenic)\b|\b(?:walking|cycling|biking|driving|transit)(?: route| mode)?$|\b(?:now|today|tonight)$""")
+    private const val TRAVEL = "(?:walking|cycling|biking|driving|transit)"
+    private val routeLimit = pattern(
+        """\S (?:inside|within|avoid|avoiding|through|past|leaving|departing|arriving|every|fastest|quickest|shortest|scenic)\b|""" +
+            """\b(?:$TRAVEL|now|today|tonight)$|\b(?:$TRAVEL|bike|bicycle|cycle|walk|drive) (?:route|mode|directions)$"""
+    )
+    private const val MAP_PREFIX = "(?:use (?:google )?maps to )?"
     // Consume extra spaces in the command suffix without flattening a quoted place.
     private const val MAP_SUFFIX = " +(?:with|using|in|on) +(?:(?:a|the) +map|(?:google +)?maps)"
     private val place = pattern("(?:show(?: me)?|find|locate) (.+?)$MAP_SUFFIX")
-    private val directionsHome = pattern("(?:(?:get(?: me)?|give me|show(?: me)?) )?(walking|cycling|driving|transit) directions home(?:$MAP_SUFFIX)?")
+    private val directionsHome = pattern("$MAP_PREFIX(?:(?:get(?: me)?|give me|show(?: me)?) )?(walking|cycling|driving|transit) directions home(?:$MAP_SUFFIX)?")
     private fun travelMode(mode: String) = when (mode.lowercase()) {
         "walking", "walk" -> "walk"
         "cycling", "bike", "cycle" -> "bike"
@@ -28,7 +33,7 @@ object ReflexApps {
         else -> "drive"
     }
 
-    private val route = pattern("(?:use (?:google )?maps to )?(?:(?:get |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate|drive|(walk|bike|cycle)) to (.+?)(?:$MAP_SUFFIX)?")
+    private val route = pattern("$MAP_PREFIX(?:(?:get |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate|drive|(walk|bike|cycle)) to (.+?)(?:$MAP_SUFFIX)?")
     // "Cycle to" can mean switching controls. Keep quoted names and explicit Maps requests literal.
     private val cycleControl = pattern(
         """(?:.+ )?(?:settings?|timers?|alarms?|alarm ?clocks?|stop ?watch|modes?|themes?|tabs?|apps?|brightness|volume|""" +
