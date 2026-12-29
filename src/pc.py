@@ -89,7 +89,7 @@ KEEPS = {}                      # small file -> its lock: two that write the sam
 def keep(path, text, *, before_replace=None):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
     with KEEPS.setdefault(os.path.normcase(path), threading.Lock()):
-        new = path.with_name(path.name + ".new")
+        new = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.new")     # two programs saving at once must not share one temporary copy
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(new, "wb") if isinstance(text, bytes) else open(new, "w", encoding="utf-8", errors="replace") as f:         # a name on the screen can be cut off in the middle of an emoji. That half cannot be written, and must not cost all the rest
