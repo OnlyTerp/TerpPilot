@@ -186,6 +186,14 @@ class Job:
         at = max((i for i, e in enumerate(self.did) if e.get("go")), default=-1)
         return list({e["box"]: e for e in self.did[at + 1:] if e.get("box")}.values())
 
+    def over(self, step, row, steps):
+        """Would the first thing that is written after the stop go over an entry that was saved before it? Only while nothing was pressed since."""
+        if not self.old or "over" in self.warned or step["do"] != "set" or not (row or {}).get("value") or any(s["do"] in ("click", "key", "menu", "point") for s in steps):
+            return False
+        at = max((i for i, e in enumerate(self.did) if e.get("go")), default=-1)
+        had = next((e.get("mark") for e in reversed(self.did[:max(at, 0)]) if e.get("box") == label(step, row)[:120]), "")
+        return bool(had) and self.mark(proof.flat(row["value"])) == had != self.mark(proof.flat(str(step.get("value"))))
+
     def check(self, window, moved, pressed=None):
         """What can be said of the steps now. moved: the program saw something new after them."""
         live = self.live()
@@ -346,6 +354,9 @@ class Ledger:
             job.placed = any(s["do"] in ("window", "open", "tab", "go") for s in p.steps) or job.here(p.window)
             if not job.placed:
                 return f"this is not the window that the job stopped in. That was {json.dumps(job.window(), ensure_ascii=False)}. Nothing was pressed here. Go to that window first, or ask"
+        if job.over(step, row, p.steps):
+            job.warned.add("over")
+            return f"{json.dumps(label(step, row)[:80], ensure_ascii=False)} still shows what was saved or sent already, before the job stopped. Writing here can change that one. For another entry press what makes a new one first, such as New or Add. If this form is right, write the step again"
         sending = None
         if commits(step, row):
             here = place(p.window) if row is not None else {}
