@@ -591,6 +591,19 @@ def new_name(window_id, text, whole):
     return text[:-len(ending)] if ending.startswith(".") and text.casefold().endswith(ending.casefold()) and len(text) > len(ending) else text, hidden
 
 
+def real_names(window_id, shown):
+    """The files in this folder window that are called more than the list shows, because Windows hides their endings. shown: what the list says. Not on another PC, which may take long to answer."""
+    path = shows(window_id, "")[0]
+    if not path or path.startswith("\\\\"):
+        return []
+    try:
+        with os.scandir(path) as there:
+            names = [x.name for x, _ in zip(there, range(5000))]
+    except OSError:
+        return []
+    return [x for x in names if x not in shown and "." in x[1:] and x.rpartition(".")[0] in shown]
+
+
 def folders(quick=False):
     """The folder windows that are open, every tab: the window, the folder it shows, and the things picked out in it, by path.
     quick: without what is picked out, which takes a second for 1,500 things, and without a look at the folder, which can lie on a server that does not answer."""

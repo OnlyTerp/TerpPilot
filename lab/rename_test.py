@@ -76,6 +76,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         check("a hidden ending is told", step["value"] == ("Lion" if hides else "Lion.txt") and (any('called "Lion.txt"' in x and 'show "Lion"' in x for x in agent.told) == hides), (step, agent.told))
         agent.told.clear(); step = agent.new_name(dict(do="set", id=1, value="Zoo.txt"), mine)
         check("the name that it has already is nothing to do", not hides or step == dict(do="look") and 'called "Zoo.txt" already' in agent.told[0], (step, agent.told))
+        began = time.perf_counter(); g = pilot.Window(h, pid.value, mine).read(); g.app = "explorer.exe"; began = time.perf_counter(); seen = agent.real_names(g); took = time.perf_counter() - began
+        check(f"the list is told with the real names ({1000 * took:.0f} ms)", ("Zoo.txt" in seen) == hides and "now called" not in seen and took < .3, (took, seen)); press(0x1B); time.sleep(.5)
+        os.rename(mail, Path(d, "Lion.txt")); time.sleep(1.5); agent.naming_as = mine, "Lion.txt"; g.read(); seen = agent.real_names(g); check("and what the file is called now", ('now called "Lion.txt"' in seen) == hides, seen)
+        os.rename(Path(d, "Lion.txt"), mail); time.sleep(1.5); g.read(); check("not if it did not get that name", "now called" not in agent.real_names(g)); pick(item(mine, "Zoo.txt")); press(0x71); system.until(lambda: carry.renaming(mine), 5, .1)
         agent.told.clear(); check("another way to write it is a rename", agent.new_name(dict(do="set", id=1, value="ZOO.txt"), mine)["do"] == "set"); agent.steps.append(dict(do="click", id=1))
         press(0x1B); time.sleep(.5); agent.new_name(dict(do="type", text="lake"), mine); agent.named = (mine, len(agent.steps)); check("enter when the box has closed by itself is a look", agent.new_name(enter, mine) == dict(do="look"), agent.new_name(enter, mine))
         agent.steps.append(dict(do="click", id=1)); check("and after another step it is an enter again", agent.new_name(enter, mine) == enter)
