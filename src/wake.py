@@ -681,7 +681,7 @@ class Wake:
         text = addressed.plain(text)
         if at > self.hung_up and not s.played(text, began, at) and recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
             return True
-        text = addressed.joined(s, text, not s.pending)
+        text = addressed.joined(s, recall.of(s).opening() or text, not s.pending)
         if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
             s.log("lost", why="from before, no words, or its own voice")
             return False
