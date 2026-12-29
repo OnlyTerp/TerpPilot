@@ -226,6 +226,8 @@ class Recall:
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
             waits = f.waits and not f.left      # it goes out when Hermes is free
+            if waits and words.clean(text) in (["cancel", "that"], ["cancel", "it"]):
+                what = "back"
             if f.over and not (waits and (now - f.over < LATELY or what in (*APPS, "who") or self.surely(text))):
                 if now - f.over > LATELY or not f.left and what not in (*APPS, "who") or what in ("stop", "else") or what == "back" and not self.surely(text):
                     return False                # by now this can be an answer to what the app said, or about something else
@@ -244,7 +246,7 @@ class Recall:
     @staticmethod
     def surely(text):
         said = words.clean(text)
-        return bool(_TELL.fullmatch(text)) or bool(_WAITS.fullmatch(text)) and bool({"no", "nope", "nah", "nein", "non", "n\u00e3o", "nao"}.intersection(said))
+        return said in (["cancel", "that"], ["cancel", "it"]) or bool(_TELL.fullmatch(text)) or bool(_WAITS.fullmatch(text)) and bool({"no", "nope", "nah", "nein", "non", "n\u00e3o", "nao"}.intersection(said))
 
     def mark(self, text):
         self.spent = " ".join(words.clean(text)), time.perf_counter()
