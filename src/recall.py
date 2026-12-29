@@ -33,7 +33,7 @@ _ELSE = re.compile(r"(?i)\W*(?:(?:oh|um|uh|ah|actually|wait)\W+)*(?:(?:no|nope|n
                    r"(?:quiero|quise) decir\b|je (?:veux|voulais) dire\b|(?:quero|quis) dizer\b|(?:intendevo|volevo dire)\b)")
 _MISHEARD = "cancel that", "cancel it", "no wait", "never mind", "scratch that", "don't send it", "don't send that"
 _NAMES = dict(hermes=r"hermes", omp=r"o[ .-]*m[ .-]*p", t3=r"(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code")
-_ONLY = {app: re.compile(rf"(?i)\W*(?:[\w'’]+\W+){{0,3}}{name}\.?(?:\W+(?:instead|please|bitte|stattdessen))?\W*") for app, name in _NAMES.items()}
+_ONLY = {app: re.compile(rf"(?i)\W*(?:\w+(?:['’]\w+)*\W+){{0,3}}{name}\.?(?:\W+(?:instead|please|bitte|stattdessen))?\W*") for app, name in _NAMES.items()}
 
 _ANY = "(?:" + "|".join(_NAMES.values()) + ")"
 _NOT = re.compile(rf"(?i)\W*(?:(?:no|nope|nein|non|não|nao|sorry|wait|oh)\W+)*(?:not|no|nicht|pas|non|não|nao)\s+(?:(?:to|for|an|für|a|à|para|per)\s+)?(?P<out>{_ANY})(?:\W+(?:(?:but|sondern|mais|sino|mas|ma|to|an|a|à)\s+)*(?P<app>{_ANY}))?\W*")
@@ -99,7 +99,7 @@ class Flight:
         self.session, self.app, self.body, self.act, self.exact, self.job = session, app, body, act, exact, job
         self.lock = threading.Lock()
         self.withdrawn = self.late = ""         # what he said before it left, and after
-        self.left, self.sent, self.over = False, False, 0.0     # over: when we were done with it
+        self.waits, self.left, self.sent, self.over = False, False, False, 0.0     # over: when we were done with it
         self.at = 0.0                           # when he took it back
         self.along = None                       # the request it goes out with, as the end of it
         self.turn = None                        # what Hermes calls it, to stop that and nothing else
@@ -225,7 +225,7 @@ class Recall:
             what = meant(text, unsent=not f.left)
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
-            waits = f.sent and not f.left       # it goes out when Hermes is free
+            waits = f.waits and not f.left      # it goes out when Hermes is free
             if f.over and not (waits and (now - f.over < LATELY or what in (*APPS, "who") or self.surely(text))):
                 if now - f.over > LATELY or not f.left and what not in (*APPS, "who") or what in ("stop", "else") or what == "back" and not self.surely(text):
                     return False                # by now this can be an answer to what the app said, or about something else

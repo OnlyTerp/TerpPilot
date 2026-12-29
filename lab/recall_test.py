@@ -4,7 +4,7 @@
     python lab/recall_test.py meaning     which words take a request back
     python lab/recall_test.py session     the real Session and Agents, with a program that is reached slowly or at once
     python lab/recall_test.py senders     the last look in the real senders for the three programs
-    python lab/recall_test.py race [N]    the same with every step slowed down at random, 320 times
+    python lab/recall_test.py race [A B]  the same with every step slowed down at random, 320 times, or only the runs from A to B
 
 Made up: the three programs, the sound, the microphone and the clock of his words. Nothing on this PC is opened or sent.
 """
@@ -219,6 +219,12 @@ def session():
     t.hear("No, I meant Hermes.")
     t.wait()
     check(t.apps_got() == ["hermes"] and "list the risks" in t.sink[0][2], "what he added goes along to the other app", t.seen())
+    t = Talk()                      # it is with OMP: these mean what they always did
+    t.hear("Hey OMP, draft a test plan.")
+    t.until(lambda: t.s.recalls.flight and t.s.recalls.flight.over)
+    t.s.recalls.flight.left = False         # a program that never said whether it left
+    for text in ("Undo that.", "Skip.", "Hold on a second.", "No, the other one."):
+        check(not t.s.recalls.take(text, time.perf_counter()), f"{text!r} keeps its meaning when no message is on its way")
     took = []
     for _ in range(3):
         t, start = Talk(), time.perf_counter()
@@ -301,7 +307,7 @@ def senders():
     check(not out and got == "Stopped before sending to Hermes.", "Hermes' line: nothing is written after he took it back", (out, got))
 
 
-def race(n=320):
+def race(first=0, last=320):
     """At every step a delay, each time another. Never both, never one that he had taken back before it left, and he is always told."""
     tongue.code = "de"
     def one(seed):
@@ -334,9 +340,10 @@ def race(n=320):
             ok = len(got) == had and ("have not sent it" in said if not had else "already has it" in said or "may already have it" in said)
         return ok and not t.c.brain.goals, seed, first, back, had, t.seen()
     with ThreadPoolExecutor(8) as pool:
-        got = list(pool.map(one, range(n)))
+        got = list(pool.map(one, range(first, last)))
     bad = [x[1:] for x in got if not x[0]]
     late = sum(bool(x[4]) for x in got)
+    n = last - first
     check(not bad, f"{n} slowed runs, {n - late} taken back in time and {late} too late", (len(bad), bad[:6]))
 
 
