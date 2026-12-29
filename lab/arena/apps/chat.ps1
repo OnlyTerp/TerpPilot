@@ -72,6 +72,10 @@ public static class Arena {
     }
     static void Write(StringBuilder sb, object v) {
         if (v == null) { sb.Append("null"); return; }
+        if (v.GetType().FullName == "System.Management.Automation.PSObject") {
+            System.Reflection.PropertyInfo pi = v.GetType().GetProperty("BaseObject");
+            if (pi != null) { object inner = pi.GetValue(v, null); Write(sb, inner == null ? null : inner); return; }
+        }
         string s = v as string;
         if (s != null) { WriteString(sb, s); return; }
         if (v is bool) { sb.Append(((bool)v) ? "true" : "false"); return; }
