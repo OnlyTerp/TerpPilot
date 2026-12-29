@@ -638,6 +638,24 @@ class Direct(unittest.TestCase):
         self.assertTrue(self.wires[0].started.wait(2))
         return ad
 
+    def test_busy_hermes_second_request_during_first_chat_startup(self):
+        ad = self.hermes_peer("quiet")
+        self.work = (self.h.data / "agents" / "hermes").resolve()
+        self.enterContext(patch.object(self.a, "_unlocked_for_reply", return_value=True))
+        first = agents.time.perf_counter_ns()
+        opening = self.a.direct_request("Hey Hermes, draft a test plan", entered=first)
+        during = agents.time.perf_counter_ns()
+        result = self.a.direct_run(opening, cancelled=lambda: False)
+        self.assertEqual(result["status"], "done", result)
+        self.assertTrue(self.wires[0].started.wait(2))
+        def request(at):
+            step = self.a.direct_request("Hey Hermes, list the open bugs", entered=at)
+            return self.a.direct_run(step, cancelled=lambda: False)
+        self.assertEqual(request(first - 1)["status"], "fail", "older input cannot select a chat that did not exist")
+        self.assertEqual(request(during)["say"], "Hermes gets it next.")
+        self.assertEqual([k["text"] for k in self.a.kept], ["list the open bugs"])
+        self.assertEqual(self.a.kept[0]["id"], ad.list()[0]["id"])
+
     def test_busy_hermes_fifo_survives_goodbye_and_a_failed_turn(self):
         ad = self.busy_chat()
         self.h.s = SimpleNamespace(epoch=1)
