@@ -85,6 +85,24 @@ class SideQuestions(unittest.TestCase):
                         self.assertTrue(p["done"].is_set())
                         self.assertFalse(p["yes"])
 
+    def test_unfinished_yes_keeps_card_without_approving(self):
+        import tongue
+        self.addCleanup(tongue.use, "en")
+        for lang, yes, join in (("en", "Yes", "and"), ("de", "Ja", "und"),
+                                ("es", "Sí", "y"), ("fr", "Oui", "et"),
+                                ("pt", "Sim", "e"), ("it", "Sì", "e")):
+            tongue.use(lang)
+            for ending, kept in ((join, True), (join + " Sam", False)):
+                with self.subTest(lang=lang, ending=ending):
+                    s = self.session(True)
+                    p = s.pending
+                    p["what"] = "Send this to Alex"
+                    text = yes + ", " + ending
+                    self.assertIsNone(s.verdict(p, text))
+                    self.assertEqual(s.overtaken(p, text), not kept)
+                    self.assertEqual(p["done"].is_set(), not kept)
+                    self.assertFalse(p["yes"])
+
     def test_service_side_answer_retires_unfinished_yes(self):
         s = self.session(True)
         p = s.pending

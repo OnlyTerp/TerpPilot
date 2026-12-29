@@ -25,6 +25,7 @@ def fresh(voice=Voice):
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch = queue.Queue(), None, 0.0, None, "live", 1
     s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, feed=lambda data: None); s.lane = threading.RLock(); s.outcome, s.asked, s.log = None, (0.0, 0.0), lambda *a, **k: None
     s.host, s.asking = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, awaits=lambda t: False, addons={}, around=lambda: ''), threading.Lock()
+    s.host.quick = lambda text, window, wait=None: Host.quick(s.host, text, window, wait)
     s.quiet, s.moved, s.file, s.last, s.tell_front, s.head = None, 0, None, None, lambda: None, None; s.alone = False
     s.refresh = lambda: None                # the real one starts Claude Code and asks it something
     s.forget()
@@ -1566,7 +1567,7 @@ def stop_playing_the_active_game():
                            ("Stop playing chess, then open Calculator.", ["open Calculator."]),
                            ("Stop playing chess, then explain the phases of the moon.", ["explain the phases of the moon."]),
                            ("Stop playing chess, then read the next paragraph.", ["read the next paragraph."]),
-                           ("Stop playing chess, then what time is it?", ["what time is it?"]),
+                           ("Stop playing chess, then what time is it?", []),
                            ("Stop playing the game of chess.", []), ("Stop playing the chess game.", []),
                            ("Stop chess and open Notes.", ["open Notes."]),
                            ("Stop playing an open notepad.", [])):
@@ -1580,15 +1581,20 @@ def stop_playing_the_active_game():
             else:
                 part(s, text); hand(s, text); hear(s, text)
             if not s.terppilot.halted or [job[1] for job in s.jobs.queue] != expected: return False
+            if text.endswith("what time is it?") and not any("It's " in answer for answer in s.told): return False
     s = steer_game()
     if s.cancellation("Stop playing and open Notepad.", s.active, asked=True) is not None: return False
-    for text in ("Stop playing music.", "Don't stop playing.", 'Type "Stop playing."', "Stop playing after this move."):
+    for text in ("Don't stop playing.", 'Type "Stop playing."', "Stop playing after this move."):
         s = steer_game()
         if s.called_off(text, time.perf_counter()) is not None or s.terppilot.halted: return False
-    s = steer_game()
-    s.active = "Finish filling the form."
-    if s.called_off("Stop chess and open Notes.", time.perf_counter()) is not None: return False
-    return s.called_off("Stop playing.", time.perf_counter()) is None and not s.terppilot.halted
+    for text, active, rest in (("Stop playing music.", "All right. I want you to win this game of chess.", ""),
+                               ("Stop chess and open Notes.", "Finish filling the form.", "open Notes."),
+                               ("Stop playing.", "Finish filling the form.", "")):
+        s = steer_game()
+        s.active = active
+        remainder = s.called_off(text, time.perf_counter())
+        if remainder is None or words.clean(remainder) != words.clean(rest) or s.terppilot.halted or not s.told: return False
+    return True
 
 
 def a_game_stop_needs_its_whole_turn():
@@ -2790,7 +2796,9 @@ def project_reply(answer, *, changed=False):
         if worker.is_alive() or s.pending or scope.listed or not s.jobs.empty():
             return False
         if answer == "Stop.":
-            return s.terppilot.halted and p["how"] == "stop" and outcome == [pc.Declined] and not sent and not booked
+            # The local capture may decline the card before the final stop
+            # retires the whole job. Neither ordering may send or keep running.
+            return s.terppilot.halted and p["how"] in ("stop", "voice") and outcome == [pc.Declined] and not sent and not booked
         if p["how"] != "voice" or s.terppilot.halted:
             return False
         if answer == "No.":
