@@ -406,6 +406,12 @@ class CountChanged(Stop):
     """The planner's batch evidence no longer permits this press."""
 
 
+def unproven(extra):
+    """What an add-on says of its last step when nobody could see whether that worked. Of somebody else's add-on the word can mean anything."""
+    said = getattr(extra, "unproven", "")
+    return said if isinstance(said, str) and not isinstance(extra, extras.Extra) else ""
+
+
 class Unsure(Stop):
     """An add-on looked and it is not that simple. Nothing was done, so the brain takes it."""
 
@@ -3638,7 +3644,7 @@ class TerpPilot:
         self.emit("step", step=step, ok=True, ms=ms, name=None)
         self.steps.append(dict(step, ms=ms))
         self.even = self.past.count
-        self.served += not (step["do"] == "page" and step.get("find"))        # that was only a look, and proves nothing
+        self.served += not (step["do"] == "page" and step.get("find") or bool(unproven(extra)))        # that was only a look, or nobody saw whether it worked, and proves nothing
 
     def midway(self):
         """He said stop in the middle of a step. Gives whether something of it may be there, and whether "undo that" can take it away."""
@@ -6175,6 +6181,8 @@ class TerpPilot:
     def honest(self):
         """What can be said about the last press when nobody knows whether it worked."""
         press = self.pressed
+        if self.steps and self.host and (hazy := unproven(self.host.owner(self.steps[-1]["do"]))):
+            return hazy
         if (kept := self.unsaved()) and kept.press is press and kept.state != "asks":
             return kept.say()
         if press and press.no:
