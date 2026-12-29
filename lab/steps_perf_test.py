@@ -77,7 +77,7 @@ for name, body in {"one line": P * 130, "no spaces": "これはとても長い�
 # ---- and it reads the same after every piece ----
 for name, text in {
     "a path at the beginning": 'type "C:\\new\\file ' + P + "\\new\\file \\n" + P + '"\n',
-    "a path in the middle, broken anywhere": 'type "' + P + "D:\\Data\\new\\table " + P + 'D:\\Data\\new"\n',
+    "a path in the middle, broken anywhere": 'type "' + P + "C:\\Data\\new\\table " + P + 'C:\\Data\\new"\n',
     "a server at the beginning": 'type "\\\\server\\share ' + P + "\\q \\n" + P + '"\n',
     "words in quotes that were not doubled": 'type "' + P + 'He said "hi there, this is a long one" to me. ' + P + '"\nclick 3\n',
     "a quoted word that is never closed": 'type "' + P + 'a "word ' + P + "\n" + P + '"\nclick 3\n',
