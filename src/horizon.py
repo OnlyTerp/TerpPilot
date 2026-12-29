@@ -3707,7 +3707,7 @@ class Progress:
         self.idle = 0 if new or acted else self.idle + 1
         return new
 
-    def still(self, window, stopped, read, wait, game=False, notice=None, pending=None):
+    def still(self, window, stopped, read, wait, game=False, notice=None, pending=None, most=60):
         """A live busy status waits without another model answer. Only time
         spent waiting is charged; changed percentages never renew the budget.
         Empty looks and action loops keep their existing short patience."""
@@ -3721,7 +3721,7 @@ class Progress:
         where, before = target(window), scene(window, busy=not game)
         bounded = bool(signal and not game)
         began = time.monotonic()
-        end = began + (self.wait_left if bounded else 60 if window is not None and wait else delay)
+        end = began + (self.wait_left if bounded else most if window is not None and wait else delay)
         if signal and notice:
             notice("Waiting for " + signal + (
                 f", for up to {max(0, int(self.wait_left))} more seconds." if bounded else ".") + " Say Stop to cancel.")
