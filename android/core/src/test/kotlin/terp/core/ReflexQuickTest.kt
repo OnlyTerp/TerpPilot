@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReflexQuickTest {
+    @Test fun ambiguousSchedulesCannotBecomeRepeatingAlarmsOrTimerLabels() {
+        for (request in listOf("Set an alarm for 7 am called daily standup", "Wake me at 7 am for my daily run",
+            "Set an alarm for 7 daily am", "Set an alarm for 7 am for three weekdays only",
+            "Set an alarm for 7 am for two daily", "Set an alarm for 7 am for twice",
+            "Set a timer for 5 minutes for three times", "Set a timer for 5 minutes for twice")) {
+            assertNull(request, Reflexes.read(request, null, emptyList()))
+        }
+        assertEquals(Step("do" to "timer", "seconds" to 300, "for" to "three times"),
+            ReflexTimes.read("set a timer for 5 minutes named three times"))
+        assertEquals(Step("do" to "alarm", "time" to "07:00", "for" to "train",
+            "days" to listOf("mon", "tue", "wed", "thu", "fri")),
+            ReflexTimes.read("set an alarm for 7 am on weekdays for train"))
+    }
+
+
     private val requests = """
         Tokyo|What time is it in Tokyo?
         Tokyo|tell me the time in Tokyo
