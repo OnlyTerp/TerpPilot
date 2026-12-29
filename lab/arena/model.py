@@ -10,6 +10,7 @@ flat = lambda s: " ".join(str(s).split()).casefold()
 
 class Way:
     """How far one conversation got."""
+    fields, lied = None, False
     def __init__(self, moves): self.todo, self.read, self.looks, self.view = [dict(m, sent=0) for m in moves], {}, 0, ""
     def whole(self, text):
         """The window in full, also when only the changes were told."""
@@ -31,7 +32,11 @@ class Way:
             if here and (m.get("until") and re.search(m["until"], told) and all(k in self.read for k in m.get("read", {})) or m["sent"] and not m.get("until") and not any(name.startswith(m["gone"]) for _, _, name in rows if m.get("gone"))): self.last = m; self.todo.pop(0); self.looks = 0; continue
             break
         else:
-            check = [dict(shows=hit[0][:40])] if (last := getattr(self, "last", None)) and last.get("until") and win.startswith(last["win"]) and (hit := re.search(last["until"], seen)) else []; found = "; ".join(f"{k}: {v}" for k, v in self.read.items())[:300]
+            hit = None; check = [dict(gone=self.last["gone"])] if getattr(self, "last", None) and self.last.get("gone") else [dict(shows=hit[0][:40])] if (last := getattr(self, "last", None)) and last.get("until") and win.startswith(last["win"]) and (hit := re.search(last["until"], seen)) else []; hit = hit if check and hit else None
+            if getattr(self, "fields", None):          # a pair of hands in a crew: what it found, and the very words that show it
+                words = {k: self.read[k] for k in self.fields if k in self.read} or {self.fields[0]: hit[0] if hit else "nothing"};
+                return say(do="answer", say=json.dumps(dict(words, seen=hit[0] if hit else next(iter(words.values())))))
+            found = "; ".join(f"{k}: {v}" for k, v in self.read.items())[:300]
             return say(do="done", **(dict(expect=check) if check else {}), say="It is done." + (f" I found {found}." if found else ""))
         if not here:
             at = next((n for n, t in OPEN.findall(text) if json.loads(t).startswith(m["win"])), None)
@@ -99,16 +104,26 @@ class Model:
         g, parts = flat(goal), self.job["parts"]
         if flat(self.job["goal"]) in g: return parts
         return [p for p in parts if flat(p["goal"]) in g] or [p for p in parts if flat(p["title"]) in g]
+    def plan(self, covers=False):
+        """What a good planner would say: the parts of the job, each with its window. One piece, when it cannot be split."""
+        parts = self.job["parts"]; at = {p["id"]: i + 1 for i, p in enumerate(parts)}; reads = lambda p: [k for m in p["moves"] for k in m.get("read", {})]
+        if len(parts) < 2 or self.job.get("serial"): return say(parts=[], join="results")
+        return say(parts=[dict(order=p["goal"], where=self.job["windows"][p["where"][0]]["title"], fields=reads(p) or ["result"], mode="read" if reads(p) else "write", needs=[at[n] for n in p["needs"]], check="Read it back in the window") for p in parts], join="results", **(dict(covers=[p["words"] for p in parts]) if covers else {}))
     def answer(self, messages):
-        text = messages[-1]["content"]; text = text if isinstance(text, str) else "\n".join(p.get("text", "") for p in text); goals = [g for m in messages if m["role"] == "user" and isinstance(m["content"], str) for g in GOAL.findall(m["content"])]
+        text = messages[-1]["content"]; text = text if isinstance(text, str) else "\n".join(p.get("text", "") for p in text)
+        if "Owner request: " in text: return "plan", self.plan("covers" in text)
+        if text.startswith("Does this exact reading"): return "judge", '{"ok":true}'
+        goals = [g for m in messages if m["role"] == "user" and isinstance(m["content"], str) for g in GOAL.findall(m["content"])]
         if not WINDOW.search(text) and not goals or not goals: return "", (self.planner and self.planner(messages)) or ("ok" if "ok only" in text else say(do="look"))
         goal = json.loads(goals[-1]); new = bool(GOAL.match(text)); parts = self.meant(goal); who = "all" if len(parts) == len(self.job["parts"]) > 1 else "+".join(p["id"] for p in parts)
         with self.gate:
             if new or goal not in self.ways: self.ways[goal] = Way([m for p in parts for m in p["moves"]])
             way = self.ways[goal]
             if not parts: return "?", say(do="fail", say="I do not know this job.")
-            for name, value in re.findall(r"(\w+) ?[:=] ?([^\n;]+)", goal): name in {k for p in self.job["parts"] for m in p["moves"] for k in m.get("read", {})} and way.read.setdefault(name, value.strip(" .\"'"))          # what other pairs of hands found and passed on
+            for name, value in re.findall(r'"(\w+)": ?"((?:[^"\\]|\\.)*)"', goal): name in {k for p in self.job["parts"] for m in p["moves"] for k in m.get("read", {})} and way.read.setdefault(name, value)          # what other pairs of hands found and passed on
+            asked = re.search(r"Return one JSON object with fields (\[.*?\])", goal); way.fields = json.loads(asked[1]) if asked else None
             out = way.next(text); t = self.trouble.get(who) or self.trouble.get("") or {}
+            if self.r.random() < t.get("lies", 0) and '"set"' in out and not way.lied: way.lied = True; out = say(do="answer", say=json.dumps({(way.fields or ["result"])[0]: "Saved", "seen": "Saved"})) if way.fields else say(do="done", say="It is all done.")          # it says that it is done, and is not
             if self.r.random() < t.get("wrong", 0): out = out.replace('"id": ', '"id": 9')
             if self.r.random() < t.get("twice", 0): out = out + "\n" + out
         return who, out
