@@ -7,6 +7,7 @@ A run is a plain dict that is kept in a file, so it is still there after a resta
     at              the step it stopped at, or is at now
     how, why        failed, stopped, late, paused, closed or finished, and the reason in words. how is "" while it runs, and still "" if the program ended in the middle
     when            when something last happened to it
+    led, goal       a model worked on it: the steps are what it did, and these are his words for all of it. Only pilot.py goes on with that one, see ledger.py
 
     new, mark, stop         write it down as it goes
     left, open, can         what is still to do, and what he may do with it
@@ -130,6 +131,8 @@ def plan(run, act, step=None):
     s = look(run)
     if not s:
         raise ValueError("There is no routine to go on with.")
+    if s.get("led"):
+        raise ValueError("That was one long request and no routine. He can say: go on with the task.")
     n, at, who, some = len(s["steps"]), s["at"], title(s), rest(s)
     if step is not None and (type(step) is not int or not 0 <= step < n):
         raise ValueError(f"{who} has only {n} step{'s' * (n > 1)}.")
@@ -177,6 +180,8 @@ def can(run, going=False):
     s = look(run)
     if not s:
         return []
+    if s.get("led"):
+        return ["forget"] * open(run)
     if going:
         return ["pause"]
     some = rest(s)
@@ -214,6 +219,8 @@ def tell(run, going=False):
     s = look(run)
     if not s:
         return "There is no routine to go on with."
+    if s.get("led"):
+        return led(s)
     n, at, who, bad, old = len(s["steps"]), s["at"], title(s), failed(s), age(s)
     step = lambda i: f"step {i + 1}, {short(s['steps'][i], 60)}"
     here, why, name, fresh = f"step {at + 1} of {n}, {short(s['steps'][at], 60)}", short(s["why"], 120), label(s), old < SOON
@@ -239,6 +246,17 @@ def tell(run, going=False):
     if old >= LONG:
         return text
     return text + " Say " + either([("try again" if at in bad else "go on") if fresh else f"go on with {name}", "skip it" if fresh else f"skip step {at + 1}", "start over" if fresh else f"start {name} over"]) + "."
+
+
+def led(s):
+    """The same for one long request. Its last step stands for all that is still to do."""
+    n, at, old, why = s["state"].count("done"), s["at"], age(s), short(s["why"], 120)
+    text = f"Your request \"{short(str(s.get('goal') or ''), 80)}\" " + ("was not finished when I was closed" if s["how"] in ("closed", "") else "stopped before it was finished") + f". {n} step{'s are' if n != 1 else ' is'} done and checked."
+    if at < len(s["steps"]) - 1:
+        text += f" I could not check this one: {short(s['steps'][at], 60)}."
+    if why and s["how"] == "failed":
+        text += f" The last thing I said was: {why}."
+    return text + ("" if old >= LONG else " Say go on." if old < SOON else " Say go on with the task.")
 
 
 # ---- understanding him -----------------------------------------------------
@@ -354,6 +372,11 @@ def forms(said, s, going=False):
     """What he said, and the same with @ for the routine."""
     name = called(s)
     yield said
+    if s.get("led"):                            # it has no name, and "where you left off" can only be about work
+        yield swapped(r"(?:(?:the|my|that|this|your) )?(?:(?:last|long|whole|same) )?(?:task|job)", said)
+        if re.fullmatch(rf"(?:{GO}|pick (?:it )?(?:back )?up) {WHERE}", said):
+            yield "go on with @"
+        return
     if " routine" in said:
         his = re.escape(name)
         yield swapped(r"(?:(?:the|my|that|this) )?(?:(?:last|whole|entire) )?" + (rf"(?:{his} )?routine(?:(?: called)? {his})?" if name else "routine"), said)
@@ -405,6 +428,16 @@ def quick(said, run, going=False):
             if got and not (righted and got not in ("resume", "again")):
                 return dict(act=got) if step is None or got in ("resume", "over", "where") else dict(act=got, step=step)
     return None
+
+
+def resumes(said, run):
+    """Does he want to go on with the long request that a model worked on? A yes counts only for our own question whether it should."""
+    s = look(run)
+    if not s or not s.get("led"):
+        return False
+    if s.get("asks") is True and age(s) < SOON and words.verdict(said) is True:
+        return True
+    return (quick(said, run) or {}).get("act") == "resume"
 
 
 def settle(act, step, s, some, going, left_):

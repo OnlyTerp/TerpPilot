@@ -755,6 +755,8 @@ class Privacy:
         except Trouble:
             held.append(s.notes.path.name)
         since or meter.book.forget()
+        if book := getattr(s.terppilot, "ledger", None):
+            book.forget(since)                  # before the habits below: a long job under way must not write itself down again
         past = s.terppilot.past
         s.terppilot.brought = [x for x in getattr(s.terppilot, "brought", ()) if x[0] < since]
         with past.lock:
