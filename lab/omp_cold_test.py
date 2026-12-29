@@ -166,7 +166,7 @@ class Cold(unittest.TestCase):
         self.enterContext(patch.object(self.a, "seen", agents.Agents.seen.__get__(self.a)))
         self.enterContext(patch.object(native, "locked", return_value=False))
         self.h.addons = {"agents": self.a}
-        session = SimpleNamespace(host=self.h, push=self.h.push, from_phone=lambda: False,
+        session = SimpleNamespace(address_sent=None, host=self.h, push=self.h.push, from_phone=lambda: False,
                                   terppilot=SimpleNamespace(halted=False, guest=False))
         def accept(folder, name, msg, app, *, cancelled):
             self.send(folder, name, msg, app, cancelled=cancelled)

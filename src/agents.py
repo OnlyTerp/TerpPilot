@@ -683,6 +683,7 @@ class _Direct(dict):
         self.adapter = self.hub.apps.get(app)
         self.original = dict(self)
         self.title, self.project, self.selected = title, project, selected
+        self.follows = None                     # the chat that it is an addition to
 
     def check_omp_target(self, adapter, ident=None):
         if self["act"] == "ask" and hasattr(adapter, "implicit_target"):
@@ -2622,6 +2623,27 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 step.entered = entered
             return step
 
+    def asks_only(self, raw):
+        """Is it about what an agent is doing, or a stop for it, and no work?"""
+        parsed = _addressed(raw)
+        return bool(self.status_question(raw) or parsed and parsed[1] in ("status", "cancel"))
+
+    def where_to(self, app):
+        """The chat that the last message to this app went to."""
+        with self.lock:
+            last = self.last.get(app)
+            return last and (last[0]["app"], last[0]["id"])
+
+    def direct_addition(self, whole, text, chat, *, entered=None):
+        """He went on after his request had left. The rest goes to the same chat, word for word. Whether it may go at all is judged by the whole request: "to save and close" alone is none."""
+        with self.lock:
+            step = self.direct_request(whole, entered=entered)
+            if step is None or step["act"] not in ("ask", "new") or step.selected:
+                return step
+            more = _Direct(self, step["app"], "ask", text)
+            more.generation, more.entered, more.follows = step.generation, entered, chat
+            return more
+
     def _direct_parse(self, raw, pending):
         if app := self.status_question(raw):
             return _Direct(self, app, "status")
@@ -2883,6 +2905,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                         or sum(_choice_name(approval_label(r["title"])) == label for r in rows) != 1):
                     raise ChangedThread()
                 rows = [selected]  # still_open compares the original binding, including the live turn.
+            if step.follows:
+                rows = [r for r in rows if (r["app"], r["id"]) == step.follows]
+                if len(rows) != 1:
+                    raise pc.Trouble(f"I could not send the end of your request. That {APPS[app]} chat is not there any more.")
             if len(rows) > 1:
                 return self._direct_which(step, rows, "chat", stopped, runtime)
             if act == "cancel":
@@ -2892,7 +2918,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             with self.lock:
                 last = self.last.get(app)
                 changed_at = self._hermes_changed_at
-            if not step.selected:
+            if not step.selected and not step.follows:
                 continuing = (app == "hermes" and re.match(
                     rf"(?i){KINDLY}(?:continue|resume|go on|keep going|pick up where|"
                     r"(?:keep working on|finish|do|make|wrap(?: up)?|use|go with) (?:it|that|this)|"
