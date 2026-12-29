@@ -21,6 +21,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - With the voice on your PC, say "Send the invoice to Karen" and let the end drop. The last words are heard much more often now when they are soft, or come after a short breath. Stop, yes and no are as quick as before.
 - Hold the call key, say "What is the weather tomorrow?" and let go right on the last word. That word is no longer lost.
 - With the voice on your PC, change the language and start talking at once. What you say while the speech model loads waits for it.
+- On Mac, try a long draft, stop, restart TerpPilot and say “continue” in the same unchanged window. The request and attempted steps stay together; only checked progress earns more turns.
+- On Mac, try “Open Microsoft … Word” with a pause and a soft last word. Commands wait for final recognition; speech-server audio keeps quieter endings and half a second before speech starts.
+- On Mac, try Test Model with a keyless `http://machine.tailnet.ts.net:port/v1` server over Tailscale. Other remote HTTP addresses and sending keys without HTTPS stay blocked.
 - Setup no longer leaves unused window-menu language files behind after a download. Try this: run `install.cmd -Keep`; only the English menu files remain.
 - Try this: "Send this to Alex", then "actually, make that Sam". Alex no longer gets it, whether you say or type it, also when the question about Alex is already open. Anything but a clear yes closes a question about sending, posting or paying.
 - Try this: "Send this to Alex", "open the calculator", then "make that Sam". The correction finds the request it belongs to, in English, German, Spanish, French, Portuguese and Italian, and from your phone. If it is not clear which one you mean, nothing goes out and you are asked once.

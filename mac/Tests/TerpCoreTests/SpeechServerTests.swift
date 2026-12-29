@@ -1270,12 +1270,12 @@ import Testing
         for _ in 0..<250 { try #require(buffer.append(voice) == nil) } // five seconds, uninterrupted
         for _ in 0..<18 { #expect(buffer.append(quiet) == nil) }
         let utterance = try #require(buffer.append(quiet)) // 380 ms of silence
-        #expect(utterance.count == quiet.count + 250 * voice.count + 4000)
+        #expect(utterance.count == quiet.count + 250 * voice.count + 19 * quiet.count)
         #expect(!buffer.hasSpeech)
 
         let softer = [Float](repeating: 0.02, count: 320)
         for _ in 0..<10 { #expect(buffer.append(softer) == nil) }
-        #expect(buffer.flush()?.count == 10 * softer.count)
+        #expect(buffer.flush()?.count == 19 * quiet.count + 10 * softer.count)
     }
 
     @Test func speechBufferAdaptsToNoiseFloorRejectsImpulsesAndTrimsTailPad() {
@@ -1296,14 +1296,14 @@ import Testing
         #expect(adaptive.append(music05) == nil)
         #expect(!adaptive.hasSpeech)
 
-        // Real speech at 0.25 triggers and flushes once signal drops back to noise floor; tail is trimmed to 0.1s (1600 samples).
+        // Real speech triggers; nonzero quiet may contain a soft word and is retained.
         let speech = [Float](repeating: 0.25, count: 1600)
         #expect(adaptive.append(speech) == nil)
         #expect(adaptive.hasSpeech)
         #expect(adaptive.append(music05) == nil) // 100 ms quiet
-        let flushed = adaptive.append(music05)  // 200 ms quiet >= silenceSeconds -> flushes with 100 ms tail pad
+        let flushed = adaptive.append(music05)  // 200 ms quiet reaches the endpoint
         #expect(flushed != nil)
-        #expect((flushed?.count ?? 0) == 800 + 1600 + 1600) // 0.05s preRoll + 0.1s speech + 0.1s tailPad
+        #expect((flushed?.count ?? 0) == 800 + 1600 + 3200) // pre-roll, speech, all nonzero quiet
 
         // 2. Impulse gate: 20 ms loud impulse + 200 ms silence has < minSpeechSeconds (50 ms) voiced audio -> nil.
         let impulse = [Float](repeating: 0.25, count: 320) // 20 ms

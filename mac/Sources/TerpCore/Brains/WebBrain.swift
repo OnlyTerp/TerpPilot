@@ -58,13 +58,13 @@ public final class WebBrain: Brain, @unchecked Sendable {
         switch e.code {
         case .cannotFindHost, .dnsLookupFailed:
             if tailnet(who) {
-                "This Mac can't find \(who). Open Tailscale, connect this Mac to your tailnet, and check that MagicDNS is on. Keep the HTTPS URL and your model's API path."
+                "This Mac can't find \(who). Open Tailscale, connect this Mac to your tailnet, and check that MagicDNS is on. Keep the configured address, port and your model's API path."
             } else {
                 "This Mac can't find a machine called \(who). A name from your ssh settings does not count here; use its IP address."
             }
         case .appTransportSecurityRequiresSecureConnection:
             if tailnet(who) {
-                "App Transport Security blocked HTTP to \(who) in TerpPilot. The Tailscale tunnel can be connected and still hit this rule. Enter the HTTPS URL from Tailscale Serve, keeping your model’s API path."
+                "App Transport Security blocked HTTP to \(who). Use the current packaged TerpPilot app, which allows keyless HTTP to .ts.net names. For a server requiring a key, enter the HTTPS URL from Tailscale Serve, keeping your model’s API path."
             } else {
                 "App Transport Security blocked HTTP to \(who) in TerpPilot. Use the server’s HTTPS address."
             }
@@ -90,6 +90,11 @@ public final class WebBrain: Brain, @unchecked Sendable {
               ["http", "https"].contains(scheme), base.host?.isEmpty == false,
               base.user == nil, base.password == nil else { throw Down("That is not a working address for a model.") }
         base.scheme = scheme
+        // ATS matches the canonical DNS name in the app's scoped exception.
+        // A final DNS root dot must not select a different transport policy.
+        if let host = base.host, tailnet(host) {
+            base.host = host.lowercased().hasSuffix(".") ? String(host.lowercased().dropLast()) : host.lowercased()
+        }
         if base.percentEncodedPath.hasSuffix("/"), !base.percentEncodedPath.hasSuffix("//") {
             base.percentEncodedPath.removeLast()
         }
