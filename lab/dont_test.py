@@ -10,6 +10,7 @@ import time
 import unittest
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB, LAB + "/voice"]
+import bars
 import injection_test as rig
 import pauses_test
 import pilot
@@ -59,13 +60,13 @@ class Job:
         s.push = lambda **m: self.pushed.append(m)
         s.played = s.doubtful = lambda *a, **k: False
         self.page.hit = lambda name: name == NAMES[button] and when == "after" and self.say()
-        gate = p.let_out
+        gate = p.bars.let_out
 
         def last_moment(kinds, name, *a, **k):  # every check before the press is behind it
             if when == "during" and name == NAMES[button] and not self.spoken:
                 self.say()
             return gate(kinds, name, *a, **k)
-        p.let_out = last_moment
+        p.bars.let_out = last_moment
         s.jobs.put((s.epoch, goal, [], None))
         end = time.perf_counter() + 25
         while not self.finished() and time.perf_counter() < end:
@@ -196,27 +197,27 @@ class Dont(unittest.TestCase):
         self.assertEqual(words.forbids('Write "don\'t save it"')[0], set())
 
     def test_a_new_request_starts_without_it(self):
-        p = rig.Rig(Page(), [], "").L
+        p = bars.Bars()
         p.forbid({"save"}, set(), "Don't save it", time.perf_counter() - 9)
-        self.assertRaises(pilot.Barred, p.heed_bar, {"save"})
+        self.assertRaises(bars.Said, p.heed, {"save"})
         p.new_order(time.perf_counter() - 1)
-        p.heed_bar({"save"})
+        p.heed({"save"})
 
     def test_undo_is_offered_only_for_what_that_step_did(self):
         past = undo.Past()
         past.begin()
         past.add("text", "the text in Notes", lambda: None)
-        pressed = pilot.Leaving({"save"}, "Save", past.count)
+        pressed = bars.Leaving({"save"}, "Save", past.count)
         past.add("press", "I pressed Save")
         pressed.end(True, past.count)
         self.assertFalse(pressed.back(past))
-        gone = pilot.Leaving({"delete"}, "files", past.count)
+        gone = bars.Leaving({"delete"}, "files", past.count)
         past.add("files", "the file", lambda: None)
         gone.end(True, past.count)
         self.assertTrue(gone.back(past))
 
     def test_a_save_that_only_asked_for_a_name_is_not_done(self):
-        asks = pilot.Leaving({"save"}, "Save", 0, Fake(state="asks"))
+        asks = bars.Leaving({"save"}, "Save", 0, Fake(state="asks"))
         asks.end(True, 0)
         self.assertFalse(asks.settled(0))
 

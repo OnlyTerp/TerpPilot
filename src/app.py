@@ -3051,7 +3051,7 @@ class Session:
         head.text, head.ready = whole or f"{head.text} {more}", 0.0
         self.active = head.text
         self.push(t="working", text=head.text)
-        hands.told_bars()
+        hands.bars.told()
         return head.text
 
     def unfinished(self, head):
@@ -3501,14 +3501,16 @@ class Session:
         if (not (kinds or wants) or self.mode in ("dictate", "hold") or self.far() or self.quoting(began) or addressed.mentions(text)
                 or self.terppilot.halted or not (self.active or self.going or not self.jobs.empty())):
             return
-        late = self.terppilot.forbid(kinds, wants, text, began)
+        late = self.terppilot.bars.forbid(kinds, wants, text, began)
+        if late:
+            self.terppilot.told.append(f"He said {json.dumps(text, ensure_ascii=False)}, but that was done already. He is told so, and how to take it back. Do not take it back yourself, and do not do it again.")
         for deed in late:
             self.too_late(deed)
-        if (p := self.pending) and p.get("job") and self.terppilot.asking(kinds):
+        if (p := self.pending) and p.get("job") and self.terppilot.bars.asking(kinds):
             self.answer(False, "voice", p)      # the question was about just that
 
     def too_late(self, deed):
-        """Says once that something he does not want is done already. deed: see TerpPilot.forbid. One that is only just leaving is waited for."""
+        """Says once that something he does not want is done already. deed: see bars.py. One that is only just leaving is waited for."""
         epoch = self.epoch
 
         def tell():
@@ -3529,7 +3531,7 @@ class Session:
         same = " ".join(words.clean(text))
         if self.told_late[0] == same and time.perf_counter() - self.told_late[1] < 5:
             return True                         # the other listener wrote it down as well
-        gone = self.terppilot.went_out(kinds)
+        gone = self.terppilot.bars.went_out(kinds)
         if not gone:
             return False
         self.told_late = same, time.perf_counter()
@@ -5695,7 +5697,7 @@ class Session:
             if goal:                            # reading ahead is no request: what is still being said about the last one stays as private as it was
                 self.wake_result = None
                 self.last, self.hush = None, False
-            self.terppilot.new_order(more.began or more.ended if more else None)
+            self.terppilot.bars.new_order(more.began or more.ended if more else None)
             slow = threading.Timer(4, lambda: self.active == (more.text if more else goal) and time.time() > self.host.shown and not self.pending and not self.pondering and self.speak(random.choice(WAIT)))
             slow.daemon = True
             had = getattr(self.terppilot, "steps", ())     # those of the request before this one

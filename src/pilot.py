@@ -28,6 +28,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import activity
 import alike
+import bars
 import begun
 import brain as brains
 import byname
@@ -339,33 +340,8 @@ class Hint(Stop):
     """A second look held a step back. The text is for the brain, so he never hears it."""
 
 
-SENDS = re.compile(r"(?i)^\W*(?:submit|reply|share|forward|tweet|antworten|teilen|weiterleiten|responder|compartir|reenviar|partager|transférer|compartilhar|partilhar|encaminhar|rispondi|condividi|inoltra)\b")
-ORDERS = dict(save=re.compile(r"\b(?:save|remember|export)\b"), send=re.compile(r"\b(?:send|ask|reply|post|submit|publish|share|forward)\b"), delete=re.compile(r"\b(?:delete|remove|erase|trash|forget|wipe|empty)\b"))
-
-
 class Barred(Hint):
-    """He has just said not to do that: "don't save it". The job goes on without it."""
-
-
-class Leaving:
-    """A step that saves, sends or deletes, from the moment it is let through. It can no longer be held then, only be taken back."""
-
-    def __init__(self, kinds, name, count, save=None):
-        self.kinds, self.name, self.count, self.save = kinds, name, count, save
-        self.over, self.ok, self.told, self.last = threading.Event(), False, False, count
-
-    def end(self, ok, count):
-        self.ok, self.last = ok, count
-        self.over.set()
-
-    def settled(self, wait):
-        """Is it really done? A save that only brought up a question is not."""
-        return self.over.wait(wait) and self.ok and not (self.save and self.save.state in ("asks", "no"))
-
-    def back(self, past):
-        """Would "undo that" bring back what this step did, and not only what was typed before it?"""
-        return bool(past and past.offer(past.job) and any(
-            self.count < d.n <= self.last and d.job == past.job and d.back and d.kind != "page" and not getattr(d.back, "nothing", False) for d in past.done))
+    """He has just said not to do that, see bars.py. The job goes on without it."""
 
 
 class Aside(Hint):
@@ -1864,9 +1840,7 @@ class TerpPilot:
     def __init__(self, hands, brain, approve, emit=lambda kind, **f: None):
         self.hands, self.brain, self.approve, self.emit = hands, brain, approve, emit
         self.halted, self.busy, self.window = False, threading.Lock(), None
-        self.bars, self.unbarred = {}, {}   # what he said not to do while it worked: save, send, delete. With when he said it, his words, and whether it holds only until the brain knows them
-        self.weighed = set()                # what the step is that he is being asked about
-        self.barring, self.leaving, self.gone_out = threading.RLock(), None, []       # the step of such a kind that is on its way, and those that are done
+        self.bars = bars.Bars()             # what he said not to do while it worked
         self.sent = 0                       # a job can fail before the first planner request
         self.project_context = None
         self.posed = None                   # the lines of the last question that went to the brain
@@ -2032,102 +2006,6 @@ class TerpPilot:
         self.checked = time.monotonic()
         if hasattr(self.window, "tap"):
             self.window.quit = lambda: self.halted      # a page that waits for something hears it too
-
-    # ---- what he said not to do -------------------------------------------
-    def forbid(self, kinds, wants, said, began):
-        """"Don't save it": from now on no step of that kind is let through. Gives those it comes too late for."""
-        with self.barring:
-            for kind in wants - kinds:
-                if kind in self.bars and began > self.bars[kind][0]:
-                    del self.bars[kind]
-                    self.unbarred[kind] = began, ""
-            for kind in kinds:
-                at, words_then = self.unbarred.get(kind, (-1e9, ""))
-                if began <= at or words_then == words.clean(said) and began - at < 5:
-                    continue                    # the slower listener writes down what is settled by now
-                self.bars[kind] = began, said, kind == "delete" or kind in wants
-            late = [d for d in [*self.gone_out, *([self.leaving] if self.leaving else [])] if d.kinds & kinds and not d.told] if kinds else []
-            for d in late:
-                d.told = True
-        if late:
-            self.told.append(f"He said {json.dumps(said, ensure_ascii=False)}, but that was done already. He is told so, and how to take it back. Do not take it back yourself, and do not do it again.")
-        return late[-1:]
-
-    def told_bars(self):
-        """The brain knows his words now. What it deletes after that, he means: "delete these, but not that one"."""
-        with self.barring:
-            for kind in [k for k, (_, _, once) in self.bars.items() if once]:
-                at, said, _ = self.bars.pop(kind)
-                self.unbarred[kind] = at, words.clean(said)
-
-    def new_order(self, began):
-        """A new request. What he said about the one before does not hold for it, only what he said since it began."""
-        with self.barring:
-            since = began or time.perf_counter()
-            self.bars = {k: b for k, b in self.bars.items() if b[0] > since}
-            self.gone_out = []
-
-    def barred(self, kinds):
-        return next((self.bars[k] for k in kinds if k in self.bars), None)
-
-    def asking(self, kinds):
-        """Is the question that is open now about a step of these kinds?"""
-        return bool(self.weighed & set(kinds))
-
-    def went_out(self, kinds):
-        with self.barring:
-            late = [d for d in self.gone_out if d.kinds & kinds and not d.told]
-            for d in late:
-                d.told = True
-        return late
-
-    def heed_bar(self, kinds):
-        if bar := self.barred(kinds):
-            raise Barred(f"not done: he has just said {json.dumps(bar[1][:80], ensure_ascii=False)}. Leave that out, also by any other way, and go on with the rest of his request")
-
-    def let_out(self, kinds, name, save=None, count=None):
-        """The last moment to hold it. Whoever says "don't" after that hears that it was too late."""
-        with self.barring:
-            self.heed_bar(kinds)
-            self.leaving = Leaving(kinds, name, self.past.count if count is None else count, save) if kinds else self.leaving
-            return self.leaving if kinds else None
-
-    def is_out(self, leaving, before, ok):
-        if leaving:
-            with self.barring:
-                self.leaving = before
-                if ok:
-                    self.gone_out.append(leaving)
-                leaving.end(ok, self.past.count)
-
-    def kinds(self, step, window, keeps="", what=""):
-        """Does this step save, send or delete?"""
-        do, out, what = step["do"], {"save"} if keeps else set(), str(what or "")
-        if do in ("click", "point", "menu", "key", "set", "type"):
-            labels = [what] if do in ("point", "key") else []
-            if do in ("click", "point"):
-                labels += [(window.rows.get(step.get("id")) or {}).get("label"), step.get("target")]
-            elif do == "menu" and step.get("path"):
-                labels.append(step["path"] if isinstance(step["path"], str) else step["path"][-1])
-            elif do == "set":
-                labels.append(step.get("value") if (window.rows.get(step.get("id")) or {}).get("role") in ("ComboBox", "TreeItem") else "")
-            for label in filter(None, labels):
-                kind = effects.effect(label)
-                out |= {dict(post="send", hand="send").get(kind, kind)} & {"send", "delete"}
-                if do != "key" and SENDS.search(str(label)[:80]):
-                    out.add("send")
-            if do in ("key", "type") and re.match(r"Send |Press enter in |Type .*new line (?:may|can) send it$", what, re.S):
-                out.add("send")
-            if do == "key" and re.fullmatch(r"(?i)(?:\w+\+)*(?:delete|backspace|d)", step["keys"]) and what:
-                out.add("delete")
-            return out
-        way = " ".join(str(step.get(k) or "") for k in ("do", "act", "how")).replace("_", " ")
-        for kind, rule in ORDERS.items():
-            if rule.search(way):
-                out.add(kind)
-        if do == "agent" and not step.get("act") and step.get("text"):
-            out.add("send")
-        return out
 
     # ---- gate -------------------------------------------------------------
     def risk(self, step, window, shown="", mail=True):
@@ -2804,12 +2682,14 @@ class TerpPilot:
 
     def act(self, step, window, *args, **more):
         """One step in a window. However it ends, nothing of it is on its way any more after that."""
-        outer = self.leaving
+        outer = self.bars.leaving
         try:
-            return self._act(step, window, *args, **more)
+            return TerpPilot._act(self, step, window, *args, **more)
+        except bars.Said as e:
+            raise Barred(str(e)) from e
         finally:
-            if self.leaving is not outer:
-                self.is_out(self.leaving, outer, False)
+            if self.bars.leaving is not outer:
+                self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
 
     def _act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
             before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None):
@@ -2843,9 +2723,9 @@ class TerpPilot:
             if final and check_direction:
                 check_direction()
             if doing and not out:
-                self.heed_bar(doing)
+                self.bars.heed(doing)
 
-        doing, out, outer = (), None, self.leaving
+        doing, out, outer = (), None, self.bars.leaving
         do, self.led, self.kept, given = step["do"], False, None, step
         if do == "key":
             bare = "".join(str(step["keys"]).split())
@@ -2985,8 +2865,8 @@ class TerpPilot:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
-        doing = self.kinds(step, window, keeps, what)
-        self.heed_bar(doing)
+        doing = bars.kinds(step, window, keeps, what)
+        self.bars.heed(doing)
         if menu_offer and setting == "activate":
             action = f'Activate "{step["path"][0]}" once in "{row["label"]}"? It is already selected. This may run its command without clearing the selection.'
             what = f"{what} {action}" if what else action
@@ -3064,10 +2944,10 @@ class TerpPilot:
                 self.touch(row if painted else window.rows.get(step.get("id")), tone="amber", hold=True, hwnd=outline_hwnd)
                 check()
                 self.approval_count += 1
-                self.weighed = doing
+                self.bars.weighed = doing
                 yes = self.approve(what, of or chosen)
             finally:
-                self.weighed = set()
+                self.bars.weighed = set()
                 self.card = {}              # it belongs to this question only
                 door.ask(self.host, "draw", "untouch", wait=.5)
             self.waited += time.perf_counter() - t
@@ -3216,7 +3096,7 @@ class TerpPilot:
         elif colour_point is None:
             try:
                 check(final=True)
-            except (DirectionChanged, Barred):
+            except (DirectionChanged, bars.Said):
                 done(None)
                 raise
         else:
@@ -3231,7 +3111,7 @@ class TerpPilot:
         if gate:
             try:
                 check(final=True)
-            except (DirectionChanged, Barred):
+            except (DirectionChanged, bars.Said):
                 done(None)
                 raise
             gate.activity = getattr(self, "activity", None)
@@ -3248,8 +3128,8 @@ class TerpPilot:
             done(None)
             raise Stop("the painted target changed before the press; look again")
         try:
-            out = self.let_out(doing, name, save, stood)
-        except Barred:
+            out = self.bars.let_out(doing, name, stood, save)
+        except bars.Said:
             done(None)
             raise
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
@@ -3378,7 +3258,7 @@ class TerpPilot:
         if do == "click" and row["role"] == "MenuItem" and not page:
             self.unfolded = name or "you clicked"
         done(step if r["ok"] else None)
-        self.is_out(out, outer, r["ok"])
+        self.bars.is_out(out, outer, r["ok"], self.past.count)
         if not r["ok"]:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
             raise Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
@@ -3485,7 +3365,7 @@ class TerpPilot:
         """The program refused to save, see Save.refused. If its file was only busy, the same is pressed once more, never twice: by itself where that can do no harm, else after his yes.
         Gives how the request ends, or nothing to go on."""
         save = self.kept
-        if self.barred({"save"}):
+        if self.bars.barred({"save"}):
             return None                         # he has just said not to save it: pressed again it is not, and he is not asked about it either
         if save and save.page and save.state in ("open", "no", "asks") and not save.box:
             ending = save.ends("web", self.guest)
@@ -3555,7 +3435,7 @@ class TerpPilot:
 
     def unsaved(self, shows=()):
         """What was to be saved, and nobody can say that it is. shows: the checks of the brain that hold, which may show it in their own way."""
-        if self.barred({"save"}):
+        if self.bars.barred({"save"}):
             return None                         # he does not want it saved, so nothing is missing
         holds = [x for x in shows or () if self.saves and self.window and self.window.holds(x)]
         since = lambda s: holds if s.alone else [x for x in holds if any(len(t) > 2 and proof.flat(t) in proof.flat(x) for _, t in s.filled)]       # something else was pressed after it: then only what names something that was filled in
@@ -3836,6 +3716,13 @@ class TerpPilot:
             return dict(ok=False, ms=round(1000 * (time.perf_counter() - start), 1), text="the page changed while I was doing that" if isinstance(e, knobs.COMError) else str(e))
 
     def serve(self, step, window):
+        """A step of an add-on, or of the PC itself."""
+        try:
+            return TerpPilot._serve(self, step, window)
+        except bars.Said as e:
+            raise Barred(str(e)) from e
+
+    def _serve(self, step, window):
         """Sound, timers, memory. The service does it, reads it back, and raises if it did not take."""
         self.check()
         # An interval declined by the local parser must not become permanent
@@ -3854,26 +3741,26 @@ class TerpPilot:
         self.draft = None                       # "delete it" is about this now, and no longer about what was typed before
         call, start = (lambda step, window: door.step(self.host, extra, step, window, lambda: self.halted)) if extra else self.take_back if step["do"] == "undo" else self.services.get(step["do"]), time.perf_counter()
         known = undo.before(self, step, window)
-        doing = self.kinds(step, window)
+        doing = bars.kinds(step, window)
         if call is None:
             raise Stop(f"{step['do']} is not available here")
-        self.heed_bar(doing)
+        self.bars.heed(doing)
         what = self.wanted(step) or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
             t = time.perf_counter()
             self.emit("hold", what=what, selected=[])
-            self.weighed = doing
+            self.bars.weighed = doing
             try:
                 yes = self.approve(what, [])
             finally:
-                self.weighed = set()
+                self.bars.weighed = set()
             self.waited += time.perf_counter() - t
             self.check()
-            self.heed_bar(doing)
+            self.bars.heed(doing)
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
-        outer = self.leaving
-        out = self.let_out(doing, step["do"])
+        outer = self.bars.leaving
+        out = self.bars.let_out(doing, step["do"], self.past.count)
         try:
             self.serving, went = extra, False
             if getattr(self, "tracking_sessions", False) and (step["do"] != "agent" or step.get("act") not in ("status", "waiting", "read", "more")):
@@ -3916,23 +3803,23 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, Barred):
+        except (Halt, Unsure, BoardChanged, DirectionChanged, bars.Said, Barred):
             raise
         except No:
-            self.heed_bar(doing)
+            self.bars.heed(doing)
             raise
         except door.Lost:
             raise Halt()
         except Exception as e:
             self.emit("step", step=step, ok=False, ms=0, name=None)
             if isinstance(e, pc.Declined) or plain.refused(e):
-                self.heed_bar(doing)            # "don't send it" was the no: only this step is left out
+                self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
             raise Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
         finally:
             self.serving = None
-            self.is_out(out, outer, went)
+            self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
         ms = round(1000 * (time.perf_counter() - start), 1)
@@ -5880,7 +5767,7 @@ class TerpPilot:
                 except (Stop, KeyError, TypeError, ValueError) as e:
                     self.emit("fault", error=e)
                     if isinstance(e, Barred):
-                        self.told_bars()        # it hears of it with this
+                        self.bars.told()        # it hears of it with this
                     if recovery and isinstance(e, Hint) and not isinstance(e, Aside):
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
