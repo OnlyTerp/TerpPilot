@@ -68,7 +68,7 @@ def rules():
     PROXIES = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY")
     was = {n: os.environ.pop(n, None) for n in PROXIES}
     home = Path(tempfile.mkdtemp(prefix="odd-")); os.environ["TERPPILOT_SETUP"] = str(home / "none.toml")
-    import parts, accounts, brain, choices, small, system, glide, strokes, terppilot
+    import parts, accounts, brain, choices, small, system, glide, terppilot
     try:
         # Windows' own proxy setting, as company PCs and VPN programs fill it in. Read by the real reader, from a registry that is made up
         says, real = {}, (winreg.OpenKey, winreg.QueryValueEx)
