@@ -435,6 +435,7 @@ class Session:
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
+    leaving = None                              # the call that he said goodbye to
     address_open = address_sent = address_doubt = None      # an app that he named without a request, and until when; the last request to one, see addressed.Sent; words that may be for it, and he was asked
     transcript_revision = 0                 # every replacement, even another copy of the same words
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
@@ -3235,7 +3236,26 @@ class Session:
         self.log("goodbye", text=text)
         if "listen" in text.casefold():
             door.ask(self.host, "hearsay", "end")         # "stop listening" means the sound of this PC as well
-        threading.Thread(target=self.end, args=("You asked me to turn off.", self.call), daemon=True).start()
+        threading.Thread(target=self.leave, args=(self.call, time.perf_counter()), daemon=True).start()
+
+    def leave(self, call, now, just=6, wait=3):
+        """The end of the call. What he asked for right before his goodbye goes out first and is done without the call. Work that ran already, or that waits for his yes, ends with it.
+        just: seconds that count as right before. wait: how long that request may take to go out, because the microphone is open until then."""
+        with self.lane:
+            if self.leaving == call:
+                return                          # the voice service wrote the same goodbye down
+            self.leaving = call
+            (text, ended), epoch, given = self.piece, self.epoch, self.address_sent
+            older = self.active and not self.head       # with a head it only thinks along with the words that wait here
+            waits = text and not older and now - ended < just and (words.has_order(text) or reflex.shaped(reflex.gist(text)) or addressed.candidate(self, text))
+            handed = not text and now - self.asked[1] < just and not (older and not self.jobs.empty())
+            goes = self.state == "live" and not self.pending and (waits or handed)
+        if goes and waits and self.alone:
+            threading.Thread(target=self.turn_over, args=(text, ended, epoch), daemon=True).start()     # not here: it waits as long as somebody talks
+        out = lambda: not (self.piece == (text, ended) and text or self.delivering or not self.jobs.empty() or (sent := self.address_sent or given) and not sent.left)
+        while goes and epoch == self.epoch and not out() and time.perf_counter() < now + wait:
+            time.sleep(.02)
+        self.end("You asked me to turn off.", call, kept=bool(goes and epoch == self.epoch and self.asked[1] > now - just))
 
     # "Win this game of chess" contains no "play" for the usual same-work check.
     GAME_STOP = re.compile(
