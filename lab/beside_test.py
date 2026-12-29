@@ -107,7 +107,7 @@ def session(**how):
     s = app.Session.__new__(app.Session)
     s.pushed, s.fed = [], []
     s.__dict__.update(dict(state="live", alone=True, pending=None, mode="", saying="No, that is not possible.", dictation=types.SimpleNamespace(on=False), speakers=types.SimpleNamespace(on=True, sounding=-99.0),
-                           push=lambda **m: s.pushed.append(m), log=lambda *a, **k: None,
+                           unsure=app.collections.deque(maxlen=40), push=lambda **m: s.pushed.append(m), log=lambda *a, **k: None,
                            under=types.SimpleNamespace(on=False, sure=12.0, nobody=lambda t: False, too_new=lambda t: False, covers=lambda t: False, feed=lambda d, t: s.fed.append(d), close=lambda: s.fed.append(None))), **how)
     return s
 
@@ -122,6 +122,14 @@ for what, how in (("while he dictates", dict(dictation=types.SimpleNamespace(on=
     s = session(**how)
     s.both(b"x")
     check("but not " + what, s.fed == [], s.fed)
+
+now = app.time.perf_counter()
+s = session(speakers=types.SimpleNamespace(on=True, sounding=now - .6))
+s.both(b"x")
+check("nor right after that", s.fed == [], s.fed)
+s.speakers.sounding = now - 1.5
+s.both(b"y")
+check("but nothing that came since is lost", s.fed == [b"x", b"y"], s.fed)
 
 s = session(ears=types.SimpleNamespace(feed=lambda d: s.fed.append(d)), listening=None, wake=None)
 s.speakers.clean = lambda d: d

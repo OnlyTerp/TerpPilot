@@ -513,6 +513,7 @@ class Session:
         handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
+        self.unsure = collections.deque(maxlen=40)      # both tracks, as long as another program may be playing
         self.under = beside.Beside(self.heard_beside, lambda sound, at, anew: self.ears.instead(sound, at, anew), voices, lambda: self.near)
         self.speakers.start(window_pid or os.getpid(),
                             lambda: self.state == "live" or self.dictation.on or self.wake and (self.wake.monitor_wanted or self.wake.mode == "held"),
@@ -1742,9 +1743,17 @@ class Session:
 
     def both(self, data):
         """The microphone as it is and what this program plays, both at once, while it talks. Not while another program plays: taking that out as well is not possible here."""
-        if silent.on or self.state != "live" or not self.alone or self.dictation.on or self.mode == "hold" or self.speakers.on and time.perf_counter() - self.speakers.sounding < 2:
+        if silent.on or self.state != "live" or not self.alone or self.dictation.on or self.mode == "hold":
+            self.unsure.clear()
             return self.under.close() if self.under.on else None
-        self.under.feed(data, time.perf_counter())
+        now = time.perf_counter()
+        self.unsure.append((data, now))
+        if self.speakers.on and now - self.speakers.sounding < 1:       # is that over, or a pause in a film? What came since then is looked at a second later, and his word is not lost
+            return self.under.close() if self.under.on else None
+        while self.unsure:
+            data, at = self.unsure.popleft()
+            if not self.speakers.on or at - self.speakers.sounding > .3:
+                self.under.feed(data, at)
 
     def its_own(self, text, began):
         """Is that what was left of its own voice, by the sound of it? A yes to a question is not lost for that: settled() asks for it once more."""
