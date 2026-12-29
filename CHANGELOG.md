@@ -177,6 +177,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.
 - Ask for a line chart with just one reading. Its marker and label appear without a broken line.
 - With Windows set to "ddd, M/d/yyyy", select "1/2/2026" and ask to read it aloud. It is January 2.
+- For a result labelled "4K USD 299", the price is 299 dollars.
 - If two damaged backup plans reuse a number in one clock tick, both files are kept for recovery.
 - Try this: "Not the blue one." A form no longer picks Blue just because its name appeared in your reply.
 - Try this: "Add ice cream and onion rings to my shopping list." You get two items. Sour cream and onion chips stay together.
