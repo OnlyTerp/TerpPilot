@@ -16,6 +16,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. This does not run while another program is playing sound.
 - It no longer gives up after the first page of results when something you named is not on it and the page can be turned or searched. Try this in a shop: "Find the prices of these three lamps and put them into my list."
+- When a window or a file that a job needs is closed, it says so at once, and no job waits for more than a minute and a half while nothing changes, unless you asked it to wait. Try this: ask it to copy something from one window into another, and close the first one.
 - When you say in which order a list is to stand, its rows go in in that order, also when the model mixed them up. Try this: "Put the prices of these lamps into Notepad, cheapest first."
 - Typing several lines into Notepad no longer asks whether a new line can send them. Try this: "Type a shopping list into Notepad."
 - A heading on a web page and the text below it are no longer read as one line, so a name no longer gets a word from the heading. Try this on a page with a list: "Put the first name on this page into my notes."

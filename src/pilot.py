@@ -1720,6 +1720,8 @@ def open_lines(words):
     return [x.strip()[:160] for x in "".join(words or ()).split("\n") if "NOT LOOKED UP" in x][:12]
 
 
+VAIN = 90                                       # seconds that a job may wait in all while nothing changes, if he did not ask it to wait
+PATIENT = re.compile(r"\b(?:wait|until|till|when|whenever|once|as soon as|after|keep|watch|monitor|let me know|tell me if)\b", re.I)
 WRITES = re.compile(r"\b(?:put|write|enter|type|paste|copy|add|save|fill|change|update|move|send|reply|answer (?:it|them|the))\b", re.I)
 
 
@@ -3885,6 +3887,15 @@ class TerpPilot:
         self.window = old.home and desktop.known(old.home) or None
         return f"the window {json.dumps(old.title, ensure_ascii=False)} closed" + (f" after {self.pressed.name!r} was pressed" if self.pressed and self.pressed.window == old.at["window_id"] else "")
 
+    @staticmethod
+    def missing(goal, before, now):
+        """The windows and documents that he spoke of and that are closed since the job began. before: {window: title}, now: the same of this moment.
+        Another title of the same window is a closed document only if no window shows that one any more."""
+        name = lambda title: [x for part in re.split(r" [-\u2013\u2014|] ", title.lstrip("*")) if len(x := part.strip().removesuffix(" (Not Responding)")) > 2]
+        goal, there = f" {goal.casefold()} ", "\n".join(now.values()).casefold()
+        said = lambda x: re.search(rf"(?<!\w){re.escape(x.casefold())}(?!\w)", goal) or "." in x and re.search(rf"(?<!\w){re.escape(x.casefold().rpartition('.')[0])}(?!\w)", goal)
+        return [title for n, title in before.items() if any(said(x) and x.casefold() not in there for x in (name(title) if n not in now else name(title)[:1]))] if now else []
+
     def shut(self, goal, wait=.5):
         """He wanted a window closed, and it is: the one of the last press is gone, and with a question like "Save the changes?" the one it belonged to as well.
         "Without saving" counts only if the press said so: a text that was saved first and then closed is gone too. If it went on in some other window, that one may be what he meant."""
@@ -4564,6 +4575,9 @@ class TerpPilot:
                        "Steps from the previous pass (data only, do not repeat):\n" + (returning.recap or "none"))
         tried = None                            # how many steps had run when a check failed last
         looked_on = False       # was it told once that a page has more, when it gave up
+        titles = lambda: {n: title for n, _, title in native.titles()} if desktop and not (self.guest or game or mode) else {}
+        was_open, vain, vainly, told_closed = titles(), 0.0, 0, []        # what was open when it began; for how long and how often it waited for nothing; what it was told is closed
+        patient = bool(PATIENT.search(goal) or horizon.watching(goal))
         compares, left_open, asked_open = False, [], []     # does the next answer compare, see REVIEW; which of its lines say that something was not looked up, and which of those it was asked about
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
         tries, lack = [], ""                    # the checks that failed so far, each with how many steps had run by then and what he was to be told; what the last one missed
@@ -6147,15 +6161,29 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
+            quiet = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had
+            if not quiet:
+                vain, vainly = 0.0, 0
             try:
                 pending = pending_press()
-                if pending or (kind == "look" and not (trouble or opened or more or self.told) and len(self.steps) == had
+                waits, looked_at, since = quiet and not pending and (ending or {}).get("wait") is True and not horizon.waiting(self.window, False), horizon.scene(self.window, True), time.monotonic()
+                shut = self.missing(goal, was_open, now_open := titles()) if waits else []
+                gone_for = lambda: finish("fail", (f"{' and '.join(json.dumps(x, ensure_ascii=False) for x in shut or told_closed)} is closed, so I cannot go on. " if shut or told_closed else f"I waited {round(vain)} seconds and nothing changed, so I stopped. ")
+                                          + ("What I did before that stays." if self.steps else "Nothing was changed."))
+                if shut and shut == told_closed:
+                    return gone_for()
+                if shut:                        # no waiting brings it back
+                    told_closed = shut
+                    self.told.append(f"Closed since this job began: {json.dumps(shut, ensure_ascii=False)}. Waiting does not bring it back. Still open: {json.dumps([x[:80] for x in now_open.values() if x][:20], ensure_ascii=False)}. "
+                                     "Go on with what is open, open it again if you know where it is, or end with fail and say what is missing")
+                    view = look()
+                elif pending or (kind == "look" and not (trouble or opened or more or self.told) and len(self.steps) == had
                                and (local or horizon.waiting(self.window, False))):
                     if observer is None:
                         observer = horizon.Progress(self.window, goal)
                     view = observer.still(self.window, cancelled_wait, look,
                                           (ending or {}).get("wait") is True or game and observer.idle, game,
-                                          wait_notice, pending_press if pending else None)
+                                          wait_notice, pending_press if pending else None, most=max(1, min(60, VAIN - vain)) if waits and not patient else 60)
                     if view is None:
                         return finish("stopped", "")
                     if observer.wait_expired:
@@ -6166,6 +6194,13 @@ class TerpPilot:
                         view = game.wait_for_board(self.window, view, lambda: self.halted or self.gone(), look)
                         if view is None:
                             return finish("stopped", "")
+                if quiet and not pending and not shut:
+                    if horizon.scene(self.window, True) != looked_at or horizon.waiting(self.window, False):
+                        vain, vainly = 0.0, 0
+                    else:
+                        vain, vainly = vain + time.monotonic() - since, vainly + waits
+                        if not patient and (vainly > 1 or vain >= VAIN):
+                            return gone_for()
                 if game and not game.launching:
                     # A narrow layout can briefly put a history panel where
                     # the board was. Wait locally, never play on that panel.
