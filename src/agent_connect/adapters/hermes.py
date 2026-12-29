@@ -23,6 +23,11 @@ from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Ne
 
 _ID = re.compile(r"[\w:.-]{1,200}")
 _MISSING = "I can't find Hermes on this PC. Install it from hermesagent.com, then ask again."
+_NO_MODEL = "Hermes has no AI model yet. Run hermes model in a terminal once, then ask again."
+# What Hermes writes into the chat when it refused a turn without starting it. Any other failure keeps its general sentence.
+_REFUSED = ((re.compile(r"\W*Hermes is not connected to any AI provider yet\b"), "It didn't run your request. " + _NO_MODEL),
+            (re.compile(r"\W*provider 'auto' has no endpoint configured\b"), "That Hermes chat was opened before Hermes had a model, so it "
+             "didn't run your request. Say start a new Hermes chat to, then your task."))
 _UNKNOWN = "I lost contact with Hermes. Check that chat before trying again. I won't repeat the message."
 _CHANGED = "That Hermes chat or its working folder changed. Choose the chat again."
 _MAX_TEXT = 128_000
@@ -83,6 +88,13 @@ def launcher():
                  if p.is_absolute() and not p.drive.startswith("\\\\") and p.is_file()), None)
 
 
+def _no_model(wire, result):
+    """Nothing chosen and no key found: the chat is on "auto", and the only way in that Hermes offers is its own setup."""
+    methods, models = getattr(wire, "info", {}).get("authMethods"), result.get("models")
+    return (isinstance(methods, list) and all(isinstance(m, dict) and m.get("id") == "hermes-setup" for m in methods) and bool(methods)
+            and isinstance(models, dict) and str(models.get("currentModelId")).startswith("auto:"))
+
+
 @dataclass
 class _Turn:
     session: str
@@ -91,6 +103,7 @@ class _Turn:
     answer: str = ""
     error: str = ""
     seen: bool = False
+    worked: bool = False
     cancelled: bool = False
     stop_requested: bool = False
     finished: threading.Event = field(default_factory=threading.Event)
@@ -358,6 +371,8 @@ class HermesAdapter(Adapter):
             self._check_workspace(cwd)
             self._check(cancelled)
             result = wire.rpc("session/new", dict(cwd=cwd, mcpServers=[]), timeout=45)
+            if isinstance(result, dict) and _no_model(wire, result):
+                raise Needs(_NO_MODEL)
             ident = result.get("sessionId") if isinstance(result, dict) else None
             self._check_workspace(cwd)
             with self._lock:
@@ -419,6 +434,8 @@ class HermesAdapter(Adapter):
                 provenance = None
             if provenance != c.id:
                 raise ConnectError(_CHANGED)
+            if _no_model(wire, result):
+                raise Needs(_NO_MODEL)
             for message in replay:
                 if message["role"] == "user" and (sender := parse_frame(message["text"])):
                     message.update(role="inbox", sender=sender, text=strip_frame(message["text"]))
@@ -494,10 +511,12 @@ class HermesAdapter(Adapter):
             with self._lock:
                 if c.turn is not turn or turn.cancelled:
                     return
-                turn.seen = True
                 chunk = u.get("content")
                 if u.get("sessionUpdate") == "agent_message_chunk" and isinstance(chunk, dict) and chunk.get("type") == "text":
                     turn.answer = (turn.answer + str(chunk.get("text") or ""))[-_MAX_TEXT:]
+                else:
+                    turn.worked = True
+                turn.seen = turn.seen or turn.worked or not any(refused.match(turn.answer) for refused, _ in _REFUSED)
                 c.revision += 1
         try:
             self._check_workspace(c.cwd)
@@ -511,7 +530,7 @@ class HermesAdapter(Adapter):
                 raise ConnectError("Hermes stopped before finishing. Check the chat before trying again.")
             turn.seen = True
         except ConnectError as e:
-            turn.error = str(e)
+            turn.error = next((why for refused, why in _REFUSED if not turn.worked and refused.match(turn.answer)), str(e))
         except Exception:
             turn.error = _UNKNOWN
         finally:

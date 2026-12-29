@@ -35,6 +35,7 @@ SETUP = "that session is open, but not connected yet. Close it and open it again
 MISSING = "it is not connected yet. Run: python src/terppilot.py connect omp"
 CHANGED = "omp: that session changed before I could send the message"
 ABSENT = "I can't find OMP on this PC. Install it from omp.sh, then ask again."
+SIGN_IN = "OMP is open, but it has no model yet. Sign in to a provider in its window, then ask again."
 
 
 class _Index(dict):
@@ -356,7 +357,7 @@ class OmpAdapter(Adapter):
         changed = (card.get("changed") or 0) / 1000
         title = " ".join(str(card.get("title") or "").split())
         return {"app": "omp", "id": card["id"], "title": title or OmpAdapter._folder_name(cwd),
-                "_folder_title": not title,
+                "_folder_title": not title, "_no_model": card.get("noModel") is True,
                 "status": state or "?", "state": {"working": WORKING, "waiting": NEEDS_YOU}.get(state) or (rest_state(changed) if at else IDLE),
                 "updated": max(at, changed), "steps": 0, "extra": cwd, "place": ntpath.basename(cwd.rstrip("\\/")),
                 "_connection": card["connection"], "_binding": [card["pid"], card["began"], card["connection"], card["target"]], "_pid": card["pid"],
@@ -526,6 +527,8 @@ class OmpAdapter(Adapter):
         if conv.get("status") == "not connected":
             raise ConnectError("omp: " + (SETUP if self.connected() else MISSING))
         card = self._card(conv)
+        if card.get("noModel") is True:             # it would take the words and leave them behind its sign-in screen
+            raise Needs(SIGN_IN)
         now = bool(conv.get("_targeted_stop"))
         # Installed bytes do not identify the receiver already loaded in this session.
         if require_ready and card.get("checksReady") is not True:
@@ -626,7 +629,8 @@ class OmpAdapter(Adapter):
             cards = self._cards(link)
             if cards.partial:
                 raise ConnectError("omp: I could not verify every open session")
-            if card := cards.get(ident):
+            # A model server on this PC is only found a moment after the session opens.
+            if (card := cards.get(ident)) and (card.get("noModel") is not True or time.time() * 1000 - card["changed"] > 4000):
                 break
             if time.monotonic() > end:
                 raise ConnectError("omp: it opened, but did not get ready in time. Your message was not sent")

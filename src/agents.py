@@ -48,6 +48,7 @@ from desktop import BROWSERS                                                    
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, Needs, NotOpen, frame_text, strip_frame, when      # noqa: E402
 from agent_connect import procs
 from agent_connect.adapters.hermes import HermesStopRequested
+from agent_connect.adapters.omp import SIGN_IN as OMP_SIGN_IN
 from agent_connect.mailbox import Uncertain
 from agent_connect.hub import Hub, plain                                                        # noqa: E402
 from words import numbers, shown                                                                          # noqa: E402
@@ -2719,6 +2720,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if app == "hermes" and (current.get("_activity_unknown")
                                 or current.get("_status_revision") != row.get("_status_revision")):
             raise pc.Trouble("Hermes changed while I was checking. Please ask again.")
+        if current.get("_no_model"):
+            return dict(status="answer", say=OMP_SIGN_IN, activity="Sign in needed")
         state = "waiting for you" if current["state"] == NEEDS_YOU else self.word(current)
         if app == "omp" and current["status"] == "idle":
             state = "idle"
@@ -4078,7 +4081,11 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             turn.along("folder", str(folder))
         if dispatch_only:
             return self.dispatched(conv, conv["receipt"], "" if getattr(turn, "shut", True) else text)
-        got = self.seen(conv, conv["receipt"], 5, stopped) if direct else self.seen(conv, conv["receipt"], 5)
+        try:
+            got = self.seen(conv, conv["receipt"], 5, stopped) if direct else self.seen(conv, conv["receipt"], 5)
+        except pc.Trouble as e:
+            turn.end(why=plain(e))              # it was refused at once: nothing is in progress there
+            raise
         if isinstance(direct, _Direct):
             direct.receipt_state = got
         if direct and stopped():
@@ -5474,7 +5481,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             self.push("sent", conv, ok=False, why=plain(e), waiting=False)
             if mine["team"]:
                 return self.settle(mine["team"], key, lost=plain(e))
-            pc.news(self.host, f"{self.name(conv)}: {plain(e)}.")
+            pc.news(self.host, f"{self.name(conv)}: {plain(e).rstrip('.')}.")
         except Exception as e:                  # never die without a word: he is waiting for this
             self.host.log("note", text=f"agents.stay: {type(e).__name__}")
             if self.off.is_set() or mine["gone"].is_set() or (answer and mine["turn"].over is not None):

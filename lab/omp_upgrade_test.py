@@ -23,7 +23,12 @@ class Upgrade(unittest.TestCase):
         self.adapter = omp.OmpAdapter()
         self.current = omp_tools.BRIDGE.read_text("utf-8")
         # Reverse exactly the two pickup checks and verify against v0.5.0's shipped source.
-        previous = self.current.replace('\t' * 3 + 'checksReady: true,\n', '')
+        sign_in = self.current.index('\t// Signed out and no model on this PC.')
+        unsigned = self.current[:sign_in] + self.current[self.current.index('\tconst fresh = ', sign_in):]
+        unsigned = unsigned.replace('\t' * 3 + 'noModel: noModel(ctx),\n', '').replace('(waiting.size || noModel(ctx))', 'waiting.size')
+        self.assertEqual(hashlib.sha256(unsigned.encode()).hexdigest(),
+                         '28c98cd2d8331bc4c17bc1e95845273b3c86731d4c14274517697e1bb5784bdd')
+        previous = unsigned.replace('\t' * 3 + 'checksReady: true,\n', '')
         self.assertEqual(hashlib.sha256(previous.encode()).hexdigest(),
                          'c29cfa6bbba9d097cb667bf8f744c9896eead6d7e527f35473c0f609697a34a1')
         old = previous.replace('\t' * 4 + 'if (m.requireReady && waiting.size) throw new Error("waiting for input");\n', '')
@@ -33,6 +38,7 @@ class Upgrade(unittest.TestCase):
         self.key = "1234abcd" * 4
         self.previous = previous.replace(omp_tools._PLACEHOLDER, self.key)
         self.old = old.replace(omp_tools._PLACEHOLDER, self.key)
+        self.unsigned = unsigned.replace(omp_tools._PLACEHOLDER, self.key)
 
     def test_existing_release_still_connects_without_modification(self):
         self.ext.write_bytes(self.old.encode())
@@ -43,10 +49,11 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(self.ext.stat().st_ino, old_id)
 
     def test_previous_receiver_kept_byte_exact(self):
-        self.ext.write_bytes(self.previous.encode())
-        self.adapter.ensure_outbound(lambda: False)
-        self.assertEqual(self.adapter.connection(), self.key)
-        self.assertEqual(self.ext.read_bytes(), self.previous.encode())
+        for text in (self.previous, self.unsigned):
+            self.ext.write_bytes(text.encode())
+            self.adapter.ensure_outbound(lambda: False)
+            self.assertEqual(self.adapter.connection(), self.key)
+            self.assertEqual(self.ext.read_bytes(), text.encode())
 
     def test_fresh_uses_current_receiver_and_reuses_key(self):
         self.adapter.ensure_outbound(lambda: False)
@@ -57,7 +64,7 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(self.adapter.connection(), key)
 
     def test_modified_copies_preserved_and_refused(self):
-        for text in (self.old, self.previous, self.current.replace(omp_tools._PLACEHOLDER, self.key)):
+        for text in (self.old, self.previous, self.unsigned, self.current.replace(omp_tools._PLACEHOLDER, self.key)):
             for other in (text + "// local edit", text.replace("const DIR", "let DIR"),
                           text.replace(self.key, self.key.upper()), text.replace("\n", "\r\n")):
                 self.ext.write_bytes(other.encode())
