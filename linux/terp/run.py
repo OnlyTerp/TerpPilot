@@ -80,7 +80,7 @@ class Desk:
                     feed.publish(state)
 
     def _status(self, view: dict, agent: bool) -> dict:
-        reply = dict(ok=True, version=__version__, state=view)
+        reply = dict(ok=True, version=__version__, state=view, guards=True)
         if not agent:
             a = self.app
             reply.update(pid=os.getpid(), parts=dict(a.parts.told(), window="yes" if self.window() else "no"),
@@ -150,6 +150,20 @@ class Desk:
         if cmd == "subscribe":
             agent = bool(m.get("agent"))
             return ipc.Subscription(lambda send, connected: self._subscribe(peer, agent, send, connected))
+        if cmd in ("talk", "mute", "stop"):
+            if cmd == "stop" and "want" in m:
+                return dict(ok=False, error="want is only for talk and mute.")
+            want = m.get("want")
+            if cmd in ("talk", "mute") and "want" in m and type(want) is not bool:
+                return dict(ok=False, error="want must be true or false.")
+            expect = None
+            if "expect" in m:
+                expect = m["expect"]
+                if not isinstance(expect, dict) or not expect:
+                    return dict(ok=False, error="expect must be an object with a field to check.")
+            if want is not None or expect is not None:
+                ok, problem = a.guarded(cmd, want, expect)
+                return dict(ok=True) if ok else dict(ok=False, error=problem or "The command was refused.")
         if cmd == "talk":
             a.toggle()
         elif cmd == "hold":

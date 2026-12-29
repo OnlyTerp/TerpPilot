@@ -27,6 +27,7 @@ STALE = 180                 # an old question is not answered by accident, and a
 CLICK = .6                  # an answer that was on its way when the question came up is not one to it
 BY_HAND = "Click Yes or run terppilot yes in your terminal."
 LONG = 4000                 # milliseconds: who waited so long may have looked away
+GUARD_WAIT = 10             # seconds a socket command waits for the app loop
 LOCKED = "The screen is locked, so I do nothing"
 MANY = 12                   # watches at once, and requests that wait
 
@@ -177,6 +178,77 @@ class Assistant:
 
     def _do(self, what: Callable, *more: Any, **named: Any) -> None:
         self._line.put((what, more, named))
+
+    def _expectation(self, expect: dict) -> str | None:
+        """Why the current state does not match the expectation, or None."""
+        for key, value in expect.items():
+            if key == "asked":
+                now = self.asked_at if self.phase == "holding" else None
+                if value is None:
+                    if now is not None:
+                        return "The question changed."
+                elif type(value) not in (int, float) or isinstance(value, bool) or (isinstance(value, float) and not math.isfinite(value)) or now != value:
+                    return "The state changed."
+            elif key in ("open", "muted"):
+                if type(value) is not bool or getattr(self, key) is not value:
+                    return "The state changed."
+            elif key == "phase":
+                if not isinstance(value, str) or self.phase != value:
+                    return "The state changed."
+            else:
+                return "Unknown expectation."
+        return None
+
+    def guarded(self, command: str, want: bool | None = None, expect: dict | None = None) -> tuple[bool, str | None]:
+        """Check the expectation and act on the same loop turn, so a change cannot land between them."""
+        during_setup = bool(self._shows and self.needs_setup)
+        lock, state = threading.Lock(), {"claimed": False, "cancelled": False}
+        done, out = threading.Event(), []
+
+        def go() -> None:
+            with lock:
+                if state["cancelled"]:
+                    return
+                state["claimed"] = True
+            try:
+                if expect is not None:
+                    problem = self._expectation(expect)
+                    if problem:
+                        out.append(problem)
+                        return
+                if command == "talk":
+                    if want is None:
+                        if self.open:
+                            self._end()
+                        else:
+                            self._open(during_setup)
+                    elif want:
+                        if not self.open:
+                            self._open(during_setup)
+                    elif self.open:
+                        self._end()
+                elif command == "mute":
+                    self._mute(want)
+                elif command == "stop":
+                    self._stop()
+                else:
+                    out.append("That is no command I know.")
+            except Exception as e:
+                out.append(f"Something went wrong inside TerpPilot ({type(e).__name__}).")
+            finally:
+                done.set()
+
+        if not self._thread.is_alive() or threading.current_thread() is self._thread:
+            go()
+        else:
+            self._do(go)
+            if not done.wait(GUARD_WAIT):
+                with lock:
+                    if not state["claimed"]:
+                        state["cancelled"] = True
+                        return False, "TerpPilot did not answer."
+                done.wait()
+        return (not out), (out[0] if out else None)
 
     def _loop(self) -> None:
         tick = 0.0

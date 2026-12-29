@@ -148,7 +148,7 @@ def test_agent_only_gets_minimal_state_and_revocation_sticks(rig):
     w.after = change
     rig.serve(w)
     assert [r["state"] for r in w.rows] == [dict(phase=p, busy=False) for p in ("asleep", "listening")]
-    assert set(w.rows[0]) == {"ok", "state", "version"} and set(w.rows[1]) == {"event", "state"}
+    assert set(w.rows[0]) == {"ok", "state", "version", "guards"} and set(w.rows[1]) == {"event", "state"}
     assert not rig.desk._feeds
 
 
