@@ -99,11 +99,12 @@ class Host:
         s.choices = choices.Choices.__new__(choices.Choices)
         s.choices.one, s.choices.server, s.choices.good = threading.Lock(), s.server, {}
         s.listen = listen.Listen(s)
-    def say(s, t, exact=False): s.v.said.append(t); threading.Thread(target=s.go, args=(t.split(),), daemon=True).start()
-    def go(s, all_):
+    no = mute = 0                               # how many it was given, and up to which one it was hushed: what it is given after that it says
+    def say(s, t, exact=False): s.v.said.append(t); s.no += 1; threading.Thread(target=s.go, args=(t.split(), s.no), daemon=True).start()
+    def go(s, all_, no):
         time.sleep(.03); s.s.speaking = s.s.playing = True
         for n in range(len(all_)):
-            if s.quiet: break
+            if s.quiet or no <= s.mute: break
             s.listen.heard(" ".join(all_[:n + 1])); time.sleep(.025)
         s.s.speaking = False; time.sleep(.05); s.s.playing = 0.0
     def know(s, t): s.known.append(t)
@@ -225,7 +226,7 @@ fresh(); serve(to="next paragraph"); over(); serve(to="next paragraph"); over();
 check("after the last one it says so", trouble(lambda: serve(to="next paragraph")) == "that was the last one")
 check('"next paragraph" goes on from there', quick("next paragraph") == read(to="next paragraph") and quick("go on") == read(from_="on"))
 fresh(); serve(to="previous paragraph"); over(); fresh(); L.serve(read(from_="on"), web); over(); check("go on after one paragraph: the rest of the page", said() == " ".join(rows[8:10]), said())
-fresh(); serve(); until(lambda: len(H.v.said) == 2 and L.voice); serve(to="previous paragraph"); H.quiet = True; time.sleep(.1); H.quiet = False; n = len(H.v.said); over(); check("while it reads the page, a step back goes on to the end", H.v.said[-1].endswith(rows[9]) and len(H.v.said) > 2, H.v.said)
+fresh(); serve(); until(lambda: len(H.v.said) == 2 and L.voice); H.mute = H.no; serve(to="previous paragraph"); over(); check("while it reads the page, a step back goes on to the end", H.v.said[-1].endswith(rows[9]) and len(H.v.said) > 2, H.v.said)
 def cuts(text, then=None):
     """He says something while it reads. Gives whether it read on, and what it said then."""
     fresh(); serve()
