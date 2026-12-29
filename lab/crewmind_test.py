@@ -730,6 +730,50 @@ class OpenPlans(unittest.TestCase):
             filled = dict(proof, before=before, file_readback=actual, readings=[dict(text=actual, where='file', when=3)])
             self.assertEqual(judge(part, None, filled, Planner(dict(ok=True))) == 'ok', actual == pivot)
 
+    def test_requested_heading_order_is_checked_before_semantic_review(self):
+        p = Part('2', 'Report', 'Save results', 'Report', ['1'], mode='write',
+                 request='Save the values sorted by family name.')
+        heading = 'Count\tFamily Name'
+        note = dict(where='Directory', seen='Rivera | 2\nAmes | 10')
+        proof = dict(inputs={'1': note}, before=heading)
+        by_name = heading + '\n10\tAmes\n2\tRivera'
+        by_count = heading + '\n2\tRivera\n10\tAmes'
+        for request, right, wrong in [('sorted by family name', by_name, by_count),
+                                     ('sort by count', by_count, by_name),
+                                     ('sort by Family Name descending', by_count, by_name)]:
+            p.request = request
+            self.assertIsNone(mind._saved_fault(p, right, proof))
+            self.assertTrue(mind._saved_fault(p, wrong, proof))
+
+    def test_a_source_heading_binds_its_own_separate_rate_line(self):
+        p = Part('3', 'Fees', 'Save rates', 'Fees', ['1', '2'], mode='write',
+                 request='Compare member rates from Blue Kiln and Lime House. Save in Fees.')
+        def reading(site, trainees, members):
+            line = f'£{trainees} trainees / £{members} members'
+            return dict(where='https://example.org/', seen=f'{site} - Profile 1 - Browser\nhttps://example.org/\n'
+                        f'{site}\n\nRates\n{line}\n\n{site}\nRates\n{line}')
+        proof = dict(inputs={'1': reading('Blue Kiln', 6, 17), '2': reading('Lime House', 9, 12)},
+                     before='Fee\tWorkshop')
+        text = 'Fee\tWorkshop\n£17\tBlue Kiln\n£12\tLime House'
+        self.assertIsNone(mind._saved_fault(p, text, proof))
+        for wrong in [text.replace('17', '12'), text.replace('17', '6'), text.replace('Blue Kiln', 'Kiln')]:
+            self.assertTrue(mind._saved_fault(p, wrong, proof), wrong)
+
+    def test_streamed_writer_can_reference_several_sentences_after_a_context_sentence(self):
+        goal = ('Please help me with my notes. Compare East and West, and put the readings in Log. '
+                'Explain the differences below. Then save.')
+        class Wire:
+            def stream(self, prompt):
+                yield 'r East | 2 | -\nr West | 2 | -\nw Log | 2,3,4 | 1,2'
+        parts = []
+        graph = mind._targets(goal, [s + '.' for s in goal[:-1].split('. ')], 3, False, Wire(), parts.append)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2'])
+        self.assertEqual(graph.parts[-1].request, goal)
+        self.assertIs(graph.parts[0], parts[0])
+        guard = goal.replace('Please help me with my notes.', 'Do not edit Log.')
+        with self.assertRaises(mind.IncompletePlan):
+            mind._targets(guard, [s + '.' for s in guard[:-1].split('. ')], 3, False, Wire(), parts.append)
+
     def test_wrapped_lookup_quotation_remains_one_record_not_two(self):
         p = Part('2', 'Log', 'Save prices', 'Log', ['1'], mode='write', request='Write all costs in Log.')
         proof = dict(inputs={'1': dict(where='Source', seen=[

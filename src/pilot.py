@@ -4411,7 +4411,9 @@ class TerpPilot:
             self.chess_question = False
         if not head and (question := notes(goal)):
             return clarify(question, 0)
-        if desktop and not self.guest and not head and not went and not led:
+        if desktop and not self.guest and not head and not went and not led and not getattr(self, "crew_dispatch", None):
+            # An in-progress crew continuation needs its existing receipts
+            # before the first action, not a shortcut for a fresh command.
             done = quickly(goal)
             if done or quick:
                 if done and done["status"] == "done" and not self.shy and (name_reply or local_reply):

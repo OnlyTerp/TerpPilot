@@ -472,6 +472,7 @@ def _background(intro, windows=()):
     # Exempt a leading sentence only, never a hole between orders. Reject
     # operative words, constraints and named destinations even in a preface.
     intro = _HELP.sub('.', intro)
+    intro = re.sub(r'^(?:please )?help me with (?=(?:my|the|our|some) )', '', intro, flags=re.I)
     intro = re.sub(r'\b(?:my|our|the) schedule (?=is\b)', '', intro, flags=re.I)
     return (bool(re.fullmatch(r'[^;:!?.\n]{1,160}[.:]', intro))
             and not re.match(r'(?:in|on) [^,]+,', intro, re.I)
@@ -818,12 +819,12 @@ def _targets(goal, sentences, width, small, brain, emit):
     if len(sentences) == 1:
         prompt += 'Only sentence 1 exists. Every line MUST use | 1 |, even when other jobs are needed.\n'
     intro = _intro(goal)
-    if intro and sentences[0] == intro:
-        prompt += 'Background only, never a task: ' + intro + '\n'
-        sentences = sentences[1:]
+    background = bool(intro and sentences[0] == intro)
+    if background:
+        prompt += 'Sentence 1 is background only, not a separate task. Keep the original sentence numbers.\n'
     prompt += ''.join(f'{i}: {s}\n' for i, s in enumerate(sentences, 1))
     lines = _lines(brain.stream(prompt))
-    covered, rows, exposed = set(), [], []
+    covered, rows, exposed = ({1} if background else set()), [], []
     graph = None
     try:
         for line in lines:
@@ -1565,10 +1566,56 @@ def _source_columns(heading, sources):
     return result
 
 
+def _source_identity(name, quotes, request):
+    """An origin URL is not necessarily the name used by the owner.
+    Bind a separate heading only when the same full title leads the reading.
+    """
+    if not quotes or _visible(name, request):
+        return name
+    title = re.split(r'\s+[-–—|]\s+', quotes[0], maxsplit=1)[0].strip()
+    if title and title in quotes[1:] and _visible(title.casefold(), request.casefold()):
+        return title
+    return name
+
+
+def _matches_field(value, label, quote, request):
+    if not _cell(value, label, quote):
+        return _substitute(value, request, quote)
+    # When an inline list offers different values for different qualifiers,
+    # a value in a neighbouring option is not evidence for the requested one.
+    options = re.split(r'\s+[/|;•·]\s+', quote)
+    if len(options) > 1:
+        wanted = {t.removesuffix('s') for t in _content(request) if len(t) >= 3 and t.isalpha()}
+        selected = [s for s in options if any(t.removesuffix('s') in wanted for t in _content(s))]
+        if selected and sum(bool(_FIGURE.search(s)) for s in options) > 1 and _FIGURE.fullmatch(value):
+            return any(_cell(value, label, s) for s in selected)
+    return True
+
+
+def _sort_column(request, heading):
+    for i, name in enumerate(heading):
+        if not name.strip():
+            continue
+        if m := re.search(r'\b(?:sort(?:ed)?|order(?:ed)?|arrange(?:d)?)\s+(?:them\s+)?by\s+'
+                          r'(?:the\s+)?["“]?' + re.escape(name.strip()) + r'(?!\w)["”]?'
+                          r'(?:\s+(?:in\s+)?(descending|descending order|decreasing|z to a))?', request, re.I):
+            return i, bool(m[1])
+
+
+def _sort_value(cell):
+    value = cell.strip()
+    if amount := money(value):
+        return amount
+    if re.fullmatch(r'-?\d+(?:[.,]\d+)?', value):
+        return '', Decimal(value.replace(',', '.'))
+    return 'text', _plain(value)
+
+
 def _saved_fault(part, text, evidence):
     """Verify the actual saved words. Never construct the writer's content."""
     inputs = evidence.get('inputs') or {}
     sources = []
+    request = part.request or part.order
     for key in part.needs:
         note = inputs.get(key)
         if not isinstance(note, dict) or not note.get('seen'):
@@ -1583,10 +1630,9 @@ def _saved_fault(part, text, evidence):
         quotes = [_separate(q) for q in records if q.strip()]
         if not quotes:
             return 'missing source quotation'
-        sources.append((name, quotes))
+        sources.append((_source_identity(name, quotes, request), quotes))
     if not sources:
         return 'missing source quotations'
-    request = part.request or part.order
     before = _saved_text(evidence.get('before'))
     lines = [s for s in text.splitlines() if s.strip()]
     if not lines:
@@ -1602,6 +1648,7 @@ def _saved_fault(part, text, evidence):
     if not lines:
         return 'no saved entries'
     across = _source_columns(heading, sources)
+    sort, previous = _sort_column(request, heading), None
     # There is only one correction. Report every missing association at
     # once, rather than inviting a patch of the first missing row alone.
     missing = []
@@ -1645,6 +1692,12 @@ def _saved_fault(part, text, evidence):
                 return 'invalid row separator'
             if heading and len(cells) != len(heading):
                 return 'wrong number of cells'
+            if sort:
+                col, reverse = sort
+                current = _sort_value(cells[col])
+                if previous and previous[0] == current[0] and (previous > current if not reverse else previous < current):
+                    return 'wrong order in column ' + heading[col]
+                previous = current
             # Source names can be down a column or across the heading.
             # For the latter verify each intersection against its own source.
             if across:
@@ -1661,7 +1714,7 @@ def _saved_fault(part, text, evidence):
                      if v.strip() and not any(v.strip() == name for name, _ in scope)]
             if not facts:
                 return 'empty row'
-            if not any(all(_cell(v, h, q) or _substitute(v, request, q) for v, h in facts) for q in quotes):
+            if not any(all(_matches_field(v, h, q, request) for v, h in facts) for q in quotes):
                 return 'no matching source fields for ' + line[:160]
         else:
             if sep and part.gives == 'table' and len(part.fields) > 1:
@@ -1686,7 +1739,7 @@ def _saved_fault(part, text, evidence):
             if raw == str(len(quotes)) and len(lines) == 1:
                 continue
             return f'{raw} stands nowhere in the readings for this entry'
-    if figures and len({unit for unit, _ in figures}) == 1:
+    if not sort and figures and len({unit for unit, _ in figures}) == 1:
         values = [v for _, v in figures]
         if re.search(r'\b(?:ascending|lowest first|cheapest first|smallest first)\b', request, re.I) and values != sorted(values):
             return 'not in ascending order'
