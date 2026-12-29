@@ -318,11 +318,13 @@ class OmpAdapter(Adapter):
         self._held = time.time(), frozenset(ids), held
         return held
 
-    def implicit_target(self, ident=None, *, same_title=None) -> bool:
-        """Require one destination across active sessions, including those opened before setup."""
+    def implicit_target(self, ident=None, *, same_title=None, connected=None) -> bool:
+        """Match the complete advertised set for a default, or a unique spoken name."""
         link = self.connection()
         cards = self._cards(link)
-        expected = {ident} if ident else set()
+        if connected is not None and ident not in connected:
+            return False
+        expected = connected if connected is not None else {ident} if ident else set()
 
         def unique():
             return not cards.partial and {i for i, c in cards.items()
@@ -361,7 +363,8 @@ class OmpAdapter(Adapter):
                 "status": state or "?", "state": {"working": WORKING, "waiting": NEEDS_YOU}.get(state) or (rest_state(changed) if at else IDLE),
                 "updated": max(at, changed), "steps": 0, "extra": cwd, "place": ntpath.basename(cwd.rstrip("\\/")),
                 "_connection": card["connection"], "_binding": [card["pid"], card["began"], card["connection"], card["target"]], "_pid": card["pid"],
-                "_file": card.get("file") or "", "_stop_source": card["changed"] if state == "working" else None}
+                "_file": card.get("file") or "", "_stop_source": card["changed"] if state == "working" else None,
+                "_stop_ref": card.get("activeRef") if state == "working" else None}
 
     def list(self, limit: int = 20) -> List[dict]:
         link = self.connection()
@@ -519,6 +522,17 @@ class OmpAdapter(Adapter):
         return {"seen": True, "done": done, "text": last["text"] if last and last["role"] == "agent" else ""}
 
     # ------------------------------------------------------------------ write
+
+    def abort(self, conv, *, cancelled):
+        """Ask this receiver to interrupt only the turn it still attributes to our receipt."""
+        card = self._card(conv)
+        ref = conv.get("_stop_ref")
+        if (not ref or card.get("activeRef") != ref or card["state"] != "working"
+                or card["changed"] != conv.get("_stop_source")):
+            raise ConnectError(CHANGED)
+        message = {key: card[key] for key in ("id", "pid", "began", "connection", "target", "changed")}
+        mailbox.hand_over(self._folder, f"{conv['id']}.{card['pid']}", dict(message, text="", abort=ref), "omp",
+                          cancelled=lambda: cancelled() or self.connection() != card["connection"])
 
     def send(self, conv: dict, text: str, sender: Optional[str] = None, note: str = "", wait: bool = True, *, title: str = "",
              cancelled=None, require_ready=False) -> dict:

@@ -77,6 +77,11 @@ class Cancellation(Check):
         s = self.s
         ad = self.apps["hermes"]
         ad.chats = [ad.row("a", "Login", "one"), ad.row("b", "Billing", "two")]
+        if not stop:
+            # The default is automatic; "other" can mean either remaining chat.
+            if mode != "named":
+                ad.chats = [ad.row("a", "Login"), ad.row("b", "Billing")]
+            ad.chats.insert(0, dict(ad.row("current", "Current"), updated=time.time()))
         s.near = s.ears.peak = s.ears.level = 1
         s.news, s.last, self.h.heard = [], None, Mock()
         s.in_video = lambda *_: False
@@ -85,7 +90,7 @@ class Cancellation(Check):
         s.speakers = SimpleNamespace(theirs=lambda *_: False, surely=lambda *_: False)
         captured = time.perf_counter()
         if mode != "quiet":
-            self.input("Stop Hermes" if stop else "Hey Hermes, draft a plan", "local")
+            self.input("Stop Hermes" if stop else "Hey Hermes, the other chat, draft a plan", "local")
             self.assertTrue(self.a.direct_pending())
             self.assertIn("Billing", self.h.spoken[-1])
             self.assertFalse(self.sink)
@@ -179,7 +184,9 @@ class Cancellation(Check):
         self.hermes_menu()
         def interleave(text):
             if text == 'Cancel':
-                self.input('Hey Hermes, review Beacon.py')
+                ad = self.apps["hermes"]
+                ad.chats = [dict(ad.row("current"), updated=time.time()), ad.row("a", "Amber"), ad.row("b", "Blue")]
+                self.input('Hey Hermes, the other chat, review Beacon.py')
             return False
         with patch.object(self.s, 'rung', side_effect=interleave):
             self.input('Cancel')

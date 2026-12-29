@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+<a href="https://onlyterp.github.io/TerpPilot/"><b>Try the page that does what you say</b></a> ·
 <a href="#set-it-up">Windows setup</a> ·
 <a href="mac/README.md#install">Mac app</a> ·
 <a href="linux/README.md#install">Linux preview</a> ·
