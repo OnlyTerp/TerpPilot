@@ -313,7 +313,7 @@ more = { "jedna" = 1, "jedną" = 1, "jedno" = 1, "dwie" = 2, "pół godziny" = 3
 
 [pl.do]
 "change {x} to {words} in this text" = ["(zmień|zmienić|zamień|zamienić|podmień|podmienić) {x} (na|w) {words} w tym tekście"]
-"replace {x} with {words}" = ["(zamień|zamienić|podmień|podmienić|zmień|zmienić) {x} (na|z) {words}"]
+"replace {x} with {words}" = ["(zamień|zamienić|podmień|podmienić) {x} (na|z) {words}"]
 "press enter" = ["(naciśnij|wciśnij) [klawisz ]enter"]
 "press tab" = ["(naciśnij|wciśnij) klawisz tab", "(naciśnij|wciśnij) tabulator"]
 "press escape" = ["(naciśnij|wciśnij) [klawisz ]escape"]

@@ -110,7 +110,7 @@ spares = ["(buka|lepas|batalkan) (blokir|pemblokiran)", "blokir (iklan|semua ikl
 
 [id.do]
 "change {x} to {words} in this text" = ["(ubah|ubahlah|ganti|gantilah) {x} (jadi|menjadi|ke) {words} di teks ini"]
-"replace {x} with {words}" = ["(ganti|gantilah|ubah|ubahlah) {x} (dengan|jadi|menjadi) {words}"]
+"replace {x} with {words}" = ["(ganti|gantilah|ubah|ubahlah) {x} dengan {words}"]
 "press enter" = ["(tekan|pencet) [tombol ]enter"]
 "press tab" = ["(tekan|pencet) [tombol ]tab"]
 "press escape" = ["(tekan|pencet) [tombol ]escape"]

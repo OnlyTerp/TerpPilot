@@ -98,7 +98,7 @@ never = ["(ikke|ikk|ik|lad være|lad vær|lade være|undgå|i stedet for|kan jeg
 
 [da.do]
 "change {x} to {words} in this text" = ["(skift|skifte|ændr|ændre|udskift|udskifte|erstat|erstatte) {x} (til|med|af) {words} i denne tekst"]
-"replace {x} with {words}" = ["(erstat|erstatte|skift|skifte|udskift|udskifte|ændr|ændre) {x} (med|til|af) {words}"]
+"replace {x} with {words}" = ["(erstat|erstatte|udskift|udskifte) {x} (med|til) {words}"]
 "press enter" = ["tryk [på ](enter|entertasten|returtasten)"]
 "press tab" = ["tryk [på ](tabtasten|tabulatortasten)"]
 "press escape" = ["tryk [på ](escape|escapetasten)"]

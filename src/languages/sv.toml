@@ -91,7 +91,7 @@ more = { "en" = 1, "hundra" = 100, "tjugoett" = 21, "tjugotvå" = 22, "tjugotre"
 
 [sv.do]
 "change {x} to {words} in this text" = ["(ändra|byt|byta|ersätt|ersätta) {x} (till|mot|med) {words} i den här texten"]
-"replace {x} with {words}" = ["(ersätt|ersätta|byt|byta|ändra) {x} (med|till|mot) {words}"]
+"replace {x} with {words}" = ["(ersätt|ersätta|byt|byta) {x} (med|mot) {words}"]
 "press enter" = ["tryck [på ](enter|entertangenten|returtangenten)"]
 "press tab" = ["tryck [på ](tabbtangenten|tabb tangenten)"]
 "press escape" = ["tryck [på ](escape|escapetangenten)"]
