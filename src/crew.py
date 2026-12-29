@@ -221,7 +221,8 @@ class View(desktop.Desktop):
 
 def private_request(goal):
     """A log mask is not by itself proof of a credential in dictated event copy."""
-    if not privacy.secret(goal):
+    import agents
+    if not agents._private_value(goal):
         return False
     if (privacy.sure(goal) != goal or privacy.BOX.search(goal)
             or re.search(r'\b(?:auth\w*|access|log[ -]?in|sign[ -]?in|security|verify|verification|'
@@ -231,7 +232,7 @@ def private_request(goal):
     # Test the entire remainder again: one public code cannot excuse a second value.
     text = re.sub(r'(\bsubject\s+[^:;]{0,60}\binvitation\b[^:;]{0,40}:\s+[^;]{0,240}?[.!?]\s+)'
                   r'code \d{4,8}(?=[.!?](?:[\'"”]|\\n|\s|$))', r'\1reference', goal, count=1, flags=re.I)
-    return privacy.secret(text)
+    return agents._private_value(text)
 
 
 def owner_words(goal, clause):
