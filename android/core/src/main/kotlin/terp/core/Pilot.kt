@@ -190,8 +190,8 @@ class Pilot(
             return Outcome(status, say, aloud, shownLines.toList(), reversible, now() - began, usedModel, english = english)
         }
 
-        fun finish(status: Status, line: Line): Outcome {
-            if (status == Status.ASK && later.added.isEmpty()) unanswered = Unanswered(line.key, goal, epoch, now())
+        fun finish(status: Status, line: Line, askedGoal: String = goal): Outcome {
+            if (status == Status.ASK && later.added.isEmpty()) unanswered = Unanswered(line.key, askedGoal, epoch, now())
             val shown = says(line)
             // "I stay out of passwords" is no secret, but what is kept is searched for that word. So it is shown, and goes nowhere else.
             val own = containsSecret(line.key.english) && line.args.none { containsSecret(it.toString()) }
@@ -281,6 +281,8 @@ class Pilot(
                 Line.Key.CLARIFY_VOLUME -> if (!Answers.phoneVolume(goal)) null
                     else Gate.numberAmount(last.goal)?.takeIf { it in 0..100 }?.let { phone("volume", "to" to it) }
                 Line.Key.TORCH_WHICH -> Answers.switched(goal)?.let { phone(if (it) "flashlight on" else "flashlight off") }
+                Line.Key.WHICH_CITY -> if (Trust.answer(goal) != null || Reflexes.read(goal, null, emptyList()) != null) null
+                    else ReflexWorldTime.reply(last.goal, goal)
                 // Only the name of a control. "No" and "Back" stay what they are, "none" is no name, and "open Maps" opens Maps, whatever a page calls its buttons.
                 Line.Key.CLARIFY_WHICH_ONE -> if (shows.containsMatchIn(last.goal) || Trust.answer(goal) != null || noName.matches(goal.trim()) ||
                     Reflexes.read(goal, null, runInterruptible { phone.apps() }) != null) null
@@ -352,7 +354,8 @@ class Pilot(
             }
             val parts = Reflexes.split(goal).takeIf { it.size > 1 || !Reflexes.hasJoin(goal) }
                 ?: Reflexes.split(goal, runCatching { runInterruptible { phone.apps() } }.getOrDefault(emptyList()))
-            val moves = asking?.let { answered(it) }?.let(::listOf) ?: parts.map { part ->
+            val reply = asking?.let { answered(it) }
+            val moves = reply?.let(::listOf) ?: parts.map { part ->
                 Reflexes.read(part, null, emptyList())?.let { move ->
                     if (move is Move.Do && move.steps.singleOrNull()?.act == "settings") {
                         // The app in front can have a page of its own with that name.
@@ -380,7 +383,9 @@ class Pilot(
                 is Move.Refuse -> return move.line?.let { finish(Status.FAIL, it) } ?: finish(Status.FAIL, move.words)
                 Move.Undo -> undo()
                 is Move.Tell -> {
-                    move.line?.takeIf { it.key in questions }?.let { return finish(Status.ASK, it) }
+                    move.line?.takeIf { it.key in questions }?.let { line ->
+                        return finish(Status.ASK, line, asking?.takeIf { reply != null && it.key == line.key }?.goal ?: goal)
+                    }
                     addReply(Services.Reply(move.words, move.line))
                 }
                 is Move.State -> addReply(services.reply(Step("do" to "state", "kind" to move.name), look().screen))

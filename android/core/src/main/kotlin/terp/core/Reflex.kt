@@ -35,7 +35,7 @@ object Reflexes {
     private val end = Regex("(?:,? (?:please|for me|thanks|thank you))+$", RegexOption.IGNORE_CASE)
 
     // Keep the original case of a path or query, and never discard a negative.
-    private fun plain(text: String) = unwrapped(text.flat.replace('’', '\''))
+    internal fun plain(text: String) = unwrapped(text.flat.replace('’', '\''))
     private fun unwrapped(text: String) = text.removeSuffix(".").removeSuffix("!")
         .removeSuffix("?").replace(start, "").replace(end, "")
 

@@ -93,14 +93,27 @@ internal object ReflexWorldTime {
 
     fun local(place: String): Move.Tell? = answer(place, names[place] ?: place, ZonedDateTime.now())
 
+    private fun clean(raw: String) = initials.replace(raw) { it.value.replace(".", "") }
+        .let { if (it == "washington, dc") "washington dc" else it }
+
     fun read(s: String, now: ZonedDateTime? = null): Move.Tell? {
         val text = Normalizer.normalize(s, Normalizer.Form.NFC)
         val date = dateQuestion.matchEntire(text)
         val raw = date?.groupValues?.get(1) ?: question.matchEntire(text)?.let { it.groupValues[1] + it.groupValues[2] } ?: return null
-        val place = initials.replace(raw) { it.value.replace(".", "") }
-            .let { if (it == "washington, dc") "washington dc" else it }
+        val place = clean(raw)
         if (place in ambiguous) return Move.Tell(Line(Line.Key.WHICH_CITY))
         return answer(place, place, now ?: ZonedDateTime.now(), date != null)
+    }
+
+    /** Short city or region reply after [Line.Key.WHICH_CITY], keeping whether the first question asked for time or date. */
+    fun reply(asked: String, said: String, now: ZonedDateTime? = null): Move.Tell? {
+        if (said.length > 320 || ".." in said || '…' in said) return null
+        val first = Normalizer.normalize(Reflexes.plain(asked).lowercase(), Normalizer.Form.NFC)
+        val date = dateQuestion.matches(first)
+        if (!date && !question.matches(first)) return null
+        val place = clean(Normalizer.normalize(Reflexes.plain(said).lowercase(), Normalizer.Form.NFC).removePrefix("in "))
+        if (place in ambiguous) return Move.Tell(Line(Line.Key.WHICH_CITY))
+        return answer(place, place, now ?: ZonedDateTime.now(), date)
     }
 
     private fun answer(place: String, key: String, now: ZonedDateTime, date: Boolean = false): Move.Tell? {
