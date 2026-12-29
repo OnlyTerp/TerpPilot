@@ -69,7 +69,7 @@ class Pretend:
         s.out = dict(v=dict(s.v), a=dict(s.a), pictures=shown, sound=[[round(r[0] - a), round(r[1] - a), *r[2:]] for r in s.sound if r[0] - a < t and (late or r[0] >= a - 1e-6)]); out.write_bytes(b"short")
         if s.spoil: s.spoil(s.out)
     def read(s, line):
-        path, mine = str(line[-1]), str(line[-1]) == str(s.path)
+        mine = str(line[-1]) == str(s.path)
         if line[0] == "ffmpeg":
             src = Path(line[line.index("-i") + 1]); at = round(float(line[line.index("-ss") + 1]) * 60 + .25) if "-ss" in line else 0; n = int(line[line.index("-frames:v") + 1]) if "-frames:v" in line else 10 ** 6; s.ran.append("looked")
             ids = [("his", k) for k in range(N)] if src == s.path else [("own", k) for k in s.encoded[src.name]] if src.name in s.encoded else [r[4] for r in sorted(s.out["pictures"])]
