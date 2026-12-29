@@ -104,7 +104,7 @@ The first reply matches `status` for the same caller. An ordinary widget gets a 
 Here a test desktop starts idle and then begins listening. The examples wrap for readability.
 
 ```json
-{"ok":true,"version":"0.1.0",
+{"ok":true,"version":"0.1.0","guards":true,
   "state":{"phase":"asleep","question":"","asked":0.0,
     "source":"you","open":false,"muted":false,"quiet":false,"speaking":false,
     "dictating":false,"failed":false,"busy":false,
@@ -127,6 +127,7 @@ Here a test desktop starts idle and then begins listening. The examples wrap for
 - Replace `state` on each `state` event. Keep `parts`, `took` and `problems` when absent. Replace each field when present, even with `{}` or `[]`.
 - This stream is read-only. It grants no control or approval rights. Use another connection for commands.
 - On `"ok":false`, check `error`. If the stream closes, wait briefly and subscribe again. Start from the new snapshot. Slow readers can be disconnected.
+- Commands `talk` and `mute` may carry `want` (`true` or `false`), and `talk`, `mute`, and `stop` may carry `expect` (`open`, `muted`, `phase`, or `asked`, where `asked` is `null` when no question is open). TerpPilot checks them on the same turn before acting and refuses a command whose state changed after the click. A status reply includes `guards: true` when these checks are supported.
 
 ### The key to talk
 

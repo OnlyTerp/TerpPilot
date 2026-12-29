@@ -2278,6 +2278,26 @@ def test_setup_must_be_done_when_pressing_talk_and_when_listening(terp, face, ac
     assert until(lambda: terp.state()["open"]) and terp.v.did.count("start") == 1
 
 
+def test_guarded_talk_checks_setup_when_pressed(terp, face):
+    terp.parts.tests = False
+    terp.settings["ready"] = False
+    release, entered, result = threading.Event(), threading.Event(), []
+    terp._do(lambda: (entered.set(), release.wait(4)))
+    assert entered.wait(2)
+    worker = threading.Thread(target=lambda: result.append(terp.guarded("talk", True, {"open": False, "asked": None})), daemon=True)
+    worker.start()
+    deadline = time.monotonic() + 2
+    while terp._line.qsize() < 1 and time.monotonic() < deadline:
+        time.sleep(.001)
+    assert not terp._line.empty()
+    terp.settings["ready"] = True
+    release.set()
+    worker.join(4)
+    assert result == [(True, None)] and not terp.state()["open"] and "start" not in terp.v.did
+    assert terp.guarded("talk", True, {"open": False, "asked": None}) == (True, None)
+    assert until(lambda: terp.state()["open"]) and terp.v.did.count("start") == 1
+
+
 @pytest.mark.parametrize("ready", [False, True])
 def test_settings_command_opens_the_tray_page(terp, face, monkeypatch, ready):
     from terp import __main__ as cli
