@@ -70,6 +70,25 @@ class Ownership(unittest.TestCase):
                 typed.append('coral')
         self.assertEqual(typed, ['blue', 'coral'])
 
+    def test_dictation_defers_only_the_inflight_call(self):
+        self.blue.managed = True
+        self.table.allow(None, 1)
+        d = app.dictate.Dictation(Box(crew=True))
+        d.front = lambda: 1
+        self.addCleanup(d.reserve, None)
+        with self.table.step(1):
+            d.reserve(1)
+            self.assertEqual(d.held(), app.dictate.AWAY)
+            with self.assertRaises(leases.Taken):
+                self.table.need(1)
+        self.assertFalse(d.held())
+        d.reserve(2)
+        self.now += 10
+        self.assertFalse(self.table.his(1))
+        self.assertTrue(self.table.his(2))
+        with self.assertRaises(leases.Taken):
+            self.table.need(1)
+
     def test_dead_thread_no_longer_owns_window(self):
         def exit_without_release():
             m = leases.Member('green', thread=threading.current_thread())
@@ -180,6 +199,92 @@ class Priority(unittest.TestCase):
 class Joined(unittest.TestCase):
     def practice(self, n=1, case='normal'):
         return self.enterContext(Practice(n, case, 31).use())
+
+    def test_pending_thumbnail_withdrawn(self):
+        for state in ('waiting', 'stopped', 'done'):
+            with self.subTest(state=state):
+                sent = []
+                look = crew.crewlook.Look(lambda **m: sent.append(m), private=lambda _: False, take=lambda h: 'Blue only')
+                look.run = lambda: None
+                look.panel = True
+                row = dict(id='1', name='Blue', state='working', hwnd=1)
+                look.rows([row])
+                look.shoot('1', look.mates['1'])
+                look.rows([dict(row, state=state)])
+                look.send()
+                self.assertEqual(sent[-1]['rows'][0].get('thumb'), '')
+
+    def test_capture_finishes_after_window_change(self):
+        sent = []
+        row = dict(id='1', name='Blue', state='working', hwnd=1)
+        def take(hwnd):
+            look.rows([dict(row, hwnd=2)])
+            return 'First window only'
+        look = crew.crewlook.Look(lambda **m: sent.append(m), private=lambda _: False, take=take)
+        look.run = lambda: None
+        look.panel = True
+        look.rows([row])
+        look.shoot('1', look.mates['1'])
+        look.send()
+        self.assertNotIn('First window only', repr(sent))
+        look.take = lambda _: 'Second window'
+        look.shoot('1', look.mates['1'])
+        look.send()
+        self.assertEqual(sent[-1]['rows'][0]['thumb'], 'Second window')
+
+    def test_replacement_window_after_delayed_read(self):
+        p = self.practice(case='new')
+        job = p.c.start(p.goal, p.plan)
+        self.assertTrue(p.entered.wait(1))
+        p.closed.add(1)
+        p.go.set()
+        self.assertTrue(job.done.wait(1))
+        self.assertFalse(p.effects)
+        self.assertFalse(job.ledger['1'])
+        self.assertNotIn('1', job.claims)
+
+    def test_taking_over_after_dispatch_discards_the_old_undo(self):
+        p = Practice(1, 'normal', 31)
+        clock = [100.]
+        p.table = leases.Leases(Desk({1: (10, 0, False), 2: (20, 0, False)}), lambda: clock[0])
+        p.table._watch = lambda: None
+        self.enterContext(p.use())
+        original = p.run
+        def handoff(*a):
+            result = original(*a)
+            p.table.desk.types(1)
+            p.table.look()
+            p.values[1] = 'Mine now'
+            return result
+        p.run = handoff
+        job = p.c.start(p.goal, p.plan)
+        until(lambda: p.values.get(1) == 'Mine now' and p.c.status()[0].state == 'waiting')
+        p.table.desk.types(2)
+        p.table.look()
+        clock[0] += 5.01
+        self.assertTrue(job.done.wait(1), p.logs)
+        self.assertEqual(len(job.ledger['1']), 1)
+        self.assertEqual(len(p.effects), 1)
+        self.assertEqual(p.values[1], 'Mine now')
+        self.assertFalse(job.claims)
+        self.assertFalse(job.owner.past.done)
+
+    def test_user_takes_window_with_card_open(self):
+        p = Practice(1, 'cards', 31)
+        p.table = leases.Leases(Desk({1: (10, 0, False)}))
+        p.table._watch = lambda: None
+        self.enterContext(p.use())
+        job = p.c.start(p.goal, p.plan)
+        card = until(lambda: p.s.pending)
+        p.table.desk.types(1)
+        p.table.look()
+        self.assertTrue(card['done'].wait(1))
+        p.s.clicked(True, card['card']['of'])
+        self.assertFalse(card['yes'])
+        until(lambda: p.c.status()[0].state == 'waiting')
+        self.assertTrue(p.c.stop())
+        self.assertTrue(job.done.wait(1))
+        self.assertFalse(p.effects)
 
     def test_failed_driver_receipt_does_not_show_a_press(self):
         p = self.practice(2)
