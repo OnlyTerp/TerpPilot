@@ -131,7 +131,19 @@ class T3Adapter(Adapter):
             port, pid = int(d["port"]), int(d.get("pid") or 0)
         except (OSError, ValueError, KeyError, TypeError):
             raise NotOpen("t3: T3 Code is not open")
+        if self._ended(pid):
+            raise NotOpen("t3: T3 Code is not open")        # the file stays behind when it is ended the hard way
         return {"port": port, "pid": pid, "version": str(d.get("serverVersion") or "")}
+
+    def _ended(self, pid: int) -> bool:
+        """Is its server certainly gone? If in doubt its port tells, but Windows takes two seconds to say that nobody is there."""
+        try:
+            if pid <= 0 or psutil.pid_exists(pid):
+                return False
+        except (OSError, OverflowError):
+            return False
+        # A server on Linux, also in WSL, leaves this folder in its home. Its process ids mean nothing here.
+        return not os.path.isdir(os.path.join(self._home, "userdata", "server-owner-machines"))
 
     def runtime_key(self) -> tuple:
         """Local identity for an in-flight choice, with no sign-in or session details."""
@@ -491,7 +503,7 @@ class T3Adapter(Adapter):
         except (OSError, http.client.HTTPException) as e:
             if isinstance(e, TimeoutError):
                 raise ConnectError("t3: it did not answer in time")
-            raise NotOpen("t3: T3 Code is not open")        # the file stays behind when it is ended the hard way
+            raise NotOpen("t3: T3 Code is not open")        # it ended just now, or another program has its process id
         finally:
             c.close()
 
