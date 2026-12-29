@@ -144,7 +144,7 @@ def timed(text, now, about=""):
     if b is None:
         return None
     midnight = dt.datetime.combine(start.date(), dt.time())
-    ends = [midnight + dt.timedelta(minutes=x) for x in ([b % 1440] if until[1] or b >= 780 or until[0] == "noon" else [b % 720, b % 720 + 720])]        # "from 4 to 12" ends at midnight
+    ends = [midnight + dt.timedelta(minutes=x) for x in ([b % 1440] if until[1] or b >= 780 or until[0] in ("noon", "midnight") else [b % 720, b % 720 + 720])]        # "midnight" is a time of its own, and "from 4 to 12" ends at midnight
     return start, min(x + dt.timedelta(x <= start) for x in ends), False
 
 
@@ -173,6 +173,8 @@ def heard(said, now):
     if re.search(rf"\bfor {reflex.SPANS}(?= |$)", title):
         return None                         # "party for 2 hours ... at 9"
     title = re.sub(r"^(?:called|named|titled) (?=\w)", "", title)
+    if got[2] and when.TIME.search(title):
+        return None                         # a time in front was not read: it is no whole day, and the brain decides
     if m2 := LASTS.fullmatch(title):
         long = 1800 if "half" in m2["span"].split()[:2] and "and a half" not in m2["span"] else reflex.seconds(m2["span"])
         if not long:                        # "happy hour with Sam"
