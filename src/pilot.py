@@ -4923,8 +4923,13 @@ class TerpPilot:
             if horizon.target(page) == where and getattr(page, "read_out", True):
                 return page
 
+        later_up = []               # the window that was not brought up at once, because he was typing in his
+
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
+            if status == "done" and later_up and self.steps and self.steps[-1]["do"] == "window" and not (self.halted or self.gone()):
+                with contextlib.suppress(Stop):     # it was all he wanted
+                    self.window = desktop.view(later_up[-1], True)
             missed_goal = False
             pending = game.followup.pending if game else ""
             if left_target() or (game or status in ("answer", "ask")) and (self.halted or self.gone()):
@@ -6204,7 +6209,11 @@ class TerpPilot:
                         self.window = launch()
                         self.trail.append(dict(do="open", place="", role="App", name=str(name), on=False, alone=not self.waited))
                     else:
-                        self.window = desktop.view(ending.get("window"), bool(ending.get("say")))
+                        show, since = bool(ending.get("say")), time.perf_counter() - start
+                        if show and onward and since > .3 and native.untouched() < min(1, since - .3):      # there is more to do, and he goes on typing or pointing: that would land in this window
+                            show = False
+                            later_up.append(ending.get("window"))
+                        self.window = desktop.view(ending.get("window"), show)
                         name = getattr(self.window, "title", "") or native.title(self.window.at["window_id"])      # a normal window has not been read yet
                     if not scope.allows(self.window):
                         self.near.clear()
