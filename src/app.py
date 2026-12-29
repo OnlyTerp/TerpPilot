@@ -3768,10 +3768,12 @@ class Session:
         p, said = self.pending, words.clean(text)
         return bool(p and p.get("lent") and not p["job"] and not any(words.verdict(" ".join(said[:n])) is not None for n in (1, 2, len(said))) and (words.has_order(text) or reflex.shaped(reflex.gist(text))))
 
-    def repeating(self, p, **changes):
+    def repeating(self, p, *, interrupted_at=None, **changes):
         """An old pause timer must not answer a second reading, even with the same card."""
         with self.showing:
             if self.pending is not p or p.get("stopped") or p.get("done") and p["done"].is_set():
+                return False
+            if interrupted_at is not None and (p.get("at") != interrupted_at or p.get("put")):
                 return False
             now = time.perf_counter()
             p.update(at=now, begun=None, heard=None, put=now if p.get("unread") and p.get("put") else None, **changes)
@@ -4084,6 +4086,13 @@ class Session:
                     p.pop("service_yes", None)
                     p.pop("captured_yes", None)
         manual = access.manual(p.get("card"))
+        # He interrupted the list or the action before the question itself.
+        # Explain the second reading. Never carry that first yes into it.
+        if (yes and self.alone and not put and asked and began > asked and p.get("heard") and p.get("question")
+                and self.state == "live" and not (manual or p.get("aside") or p.get("explained") or (p.get("card") or {}).get("press"))):
+            if not stale() and self.repeating(p, interrupted_at=asked, explained=True, again=True):
+                self.speak("Please answer after the question. " + p["question"])
+            return
         # A long question or one requiring a button can be declined while it is being read.
         early_no = yes is False and (p.get("full") or manual and not p.get("aside")) and asked is not None and began > asked
         if yes is not None and (put and began > put or early_no):
