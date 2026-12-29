@@ -344,6 +344,7 @@ class Flow(unittest.TestCase):
                            rows={7: dict(role='Edit', label='Was fehlt?', value='', at=(12, 23, 70, 45), focused=True),
                                  3: dict(role='Button', label='Los', at=(73, 23, 120, 45))})
                 self.assertIsNone(crew.Searches.learn(page, first, items, 'Kugel'))
+                self.assertIsNone(crew.Searches.learn(page, first, items, 'Kugel, Tintenfass'))
                 series = crew.Searches.learn(page, first, items, 'Kugel, Tinte')
                 series.step(page, first, surprise != 'failed')
                 page.rows[7]['value'] = 'Kugel'
@@ -386,6 +387,23 @@ class Flow(unittest.TestCase):
         self.assertEqual(crew.crewmind.listing('紫', ['青: なし', '紫: 在庫あり']), '在庫あり')
         self.assertFalse(crew.crewmind.listing('紫', ['紫: 在庫あり', '紫: 12 €']))
         self.assertFalse(crew.crewmind.listing('紫', ['紫', '紫']))
+        self.assertFalse(crew.crewmind.listing('紫', ['紫', 'Weiter']))
+
+    def test_a_refusal_without_a_write_cannot_be_a_success(self):
+        with Practice(2, 'normal', 0).use() as p:
+            part = p.plan.parts[0]
+            part.mode, part.fields, part.gives = 'write', ['result'], 'row'
+            ordinary = p.run
+            def work(core, goal, window, turns, desktop):
+                if core.mate.part is part:
+                    return dict(status='done', say='I cannot edit the document.')
+                return ordinary(core, goal, window, turns, desktop)
+            p.run = work
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(3), p.logs)
+            self.assertNotIn(part.id, job.claims)
+            self.assertIn(part.title, job.result['failed'])
+            self.assertEqual(p.values, {2: 'Orchid 2'})
 
     def test_distinct_archive_targets_require_one_unambiguous_selection(self):
         rows = {1: dict(role='ListItem', selected=True, label='(unread) Team: Meeting'),

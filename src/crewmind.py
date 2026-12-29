@@ -655,10 +655,10 @@ def _decode(raw, goal, width, pages, small, destination):
         elif any(re.search(r'\bassigned\b', p.order, re.I) and not p.per_item for p in parts[1:]):
             return
         # Preserve the owner's cardinality even when the model returned 0.
+        subjects = set(re.findall(r'\w+', _plain(f'{source} {parts[0].order}')))
         sizes = {_number(m[1]) for m in SIZE.finditer(_plain(goal))
                  if any(kind.fullmatch(m[2]) for kind in (FILES, ROWS, SITES, PAGES))
-                 or m[2] in _terms(str(source)) | _terms(parts[0].order)
-                 or m[2].removesuffix('s') in _terms(parts[0].order)}
+                 or m[2] in subjects or m[2].removesuffix('s') in subjects}
         if len(sizes) == 1 and 1 < (size := sizes.pop()) <= 1000:
             if n not in (0, size):
                 return
@@ -1310,6 +1310,8 @@ def listing(name, labels):
         if not (m := pattern.fullmatch(line.strip())):
             continue
         value = m[1] or m[2] or (lines[i + 1] if i + 1 < len(lines) else '')
+        if not (m[1] or m[2]) and not money(value.strip()):
+            return ''  # A standalone query and an unrelated caption are not a result.
         if m[2] and not money(value):
             continue  # Could be a longer name rather than a separate field.
         if found is not None:
@@ -1499,7 +1501,8 @@ def comparison(part, inputs, header, recipe):
     if (sep not in ('\t', ',', ';', '|') or not isinstance(cols, list) or not all(isinstance(c, str) for c in cols)
             or not isinstance(sort, list) or not all(isinstance(k, str) and k.removeprefix('-') in cols for k in sort)
             or not isinstance(headings, list) or headings and len(headings) != len(cols)
-            or header and (headings or '\n' in header or '\r' in header or len(header.split(sep)) != len(cols))):
+            or header and (headings or '\n' in header or '\r' in header or len(header.split(sep)) != len(cols)
+                           or not all(s.strip() for s in header.split(sep)))):
         return
     if per == 'pair':
         fields = {'item', 'source', 'value'}
@@ -1525,6 +1528,7 @@ def comparison(part, inputs, header, recipe):
         names = [s for s in sources if re.search(r'(?<!\w)' + re.escape(s) + r'(?!\w)', note, re.I)]
         numbers = re.findall(r'\d+(?:[.,]\d+)?', note.replace(choice, ''))
         if (len(note) > 600 or re.search(r'[\r\n\t]', note) or names != [choice] or facts['unit'] not in note
+                or any(unicodedata.category(c) == 'Sc' and c != facts['unit'] for c in note)
                 or not numbers or any(Decimal(n.replace(',', '.')) != Decimal(facts['totals'][choice]) for n in numbers)):
             return
     output = io.StringIO()

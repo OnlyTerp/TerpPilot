@@ -666,6 +666,8 @@ class OpenPlans(unittest.TestCase):
         self.assertIn('$12.27', text.splitlines()[-1])
         self.assertIsNone(mind.comparison(part, reports, header + '\nMy notes', recipe))
         self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Oak for $12.17')))
+        self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Oak for €12.27 ($)')))
+        self.assertIsNone(mind.comparison(part, reports, ' \tCost\tStore', recipe))
         self.assertIsNone(mind.comparison(part, reports, header, dict(recipe, note='Elm for $12.27')))
         pivot = dict(recipe, per='item', columns=['Oak', 'item', 'Elm'], sort=['-item'], note='', choice='')
         self.assertEqual(mind.comparison(part, reports, '', pivot), '$7.52\tLamp\t$10.20\n$4.75\tFan\t$3.00')

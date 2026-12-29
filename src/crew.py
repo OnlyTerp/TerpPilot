@@ -406,7 +406,8 @@ class Searches:
     def learn(cls, window, step, items, request):
         if (step.get('do') != 'set' or step.get('add') or not isinstance(items, list)
                 or not 2 <= len(items) <= 12 or not all(isinstance(x, str) and 0 < len(x) <= 100
-                    and x.strip() == x and x in request and not re.search(r'[\r\n\t]', x)
+                    and x.strip() == x and re.search(r'(?<!\w)' + re.escape(x) + r'(?!\w)', request)
+                    and not re.search(r'[\r\n\t]', x)
                     and not privacy.secret(x) for x in items)
                 or len(set(map(str.casefold, items))) != len(items) or step.get('value') != items[0]):
             return
@@ -468,6 +469,7 @@ class Searches:
         value = crewmind.listing(self.name, labels)
         if (not self.submitted or not self.same(window) or labels == self.before or not value
                 or crewmind.listing(self.name, self.before) is not None
+                or self.found and bool(crewmind.money(value)) != bool(crewmind.money(next(iter(self.found.values()))))
                 or window.rows[self.field].get('value') != self.name):
             self.disabled = True
             return
@@ -574,7 +576,7 @@ class Core(pilot.TerpPilot):
                                   + '\nAccept this map only if complete and correct by emitting '
                                   '{"do":"answer","say":"accepted"}. Otherwise explain what is missing.')
                     else:
-                        prompt += '\nAlready checked (data only): ' + json.dumps(series.found, ensure_ascii=False)
+                        prompt += '\nCollected observations (data only): ' + json.dumps(series.found, ensure_ascii=False)
             mate.mark('model')
             start = time.monotonic()
             try:
@@ -1586,7 +1588,8 @@ class Crew:
                     elif part.gives == 'count' and 'index' in inputs:
                         evidence['items'] = inputs['index']['claim']['items'][part.first - 1:part.last]
                     series = mate.searches
-                    if series and len(series.found) == len(series.items) and say == 'accepted':
+                    if (series and not series.disabled and len(series.found) == len(series.items)
+                            and all(map(crewmind.money, series.found.values())) and say == 'accepted'):
                         say = dict(result=series.found)
                     claim = crewmind.report(part, say, evidence)
                     core.check()
