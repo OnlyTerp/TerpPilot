@@ -482,11 +482,24 @@ class Direct(unittest.TestCase):
         self.a.direct_run(step, cancelled=lambda: bool(self.sink))
         self.assertEqual(self.sink, [("hermes", "new", "review this")])
 
-    def test_shared_task_does_not_leave_a_single_chat_choice(self):
-        ad = self.apps["hermes"]
-        ad.chats = [ad.row(), ad.row("two", "Billing")]
-        self.say("Hey Hermes and OMP, update the schedule")
+    def test_shared_task_uses_each_agents_default_chat(self):
+        for app in ("hermes", "omp"):
+            ad = self.apps[app]
+            ad.chats = [ad.row("older", "Login"), dict(ad.row("newer", "Billing"), updated=10)]
+        self.say("Ask the Login chat in OMP to check the build")
+        self.assertEqual(self.sink.pop(), ("omp", "older", "check the build"))
+        task = "update the schedule"
+        self.say("Hey Hermes and OMP, " + task)
+        self.assertEqual(self.sink, [("hermes", "newer", task), ("omp", "older", task)])
         self.assertIsNone(self.a.direct_request("Billing"))
+
+    def test_shared_task_does_not_leave_a_single_project_choice(self):
+        ad = self.apps["t3"]
+        ad.chats = [dict(ad.row(), place="Moon")]
+        result = self.say("Hey T3 Code and Hermes, fix the bug in Beacon")
+        self.assertEqual(result["status"], "fail", result)
+        self.assertIn("project", result["say"])
+        self.assertIsNone(self.a.direct_request("Beacon"))
         self.assertFalse(self.sink)
 
     def test_shared_task_replaced_recipient_aborts_before_first_send(self):
