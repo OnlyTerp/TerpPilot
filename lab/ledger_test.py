@@ -17,7 +17,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
-import course, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent
+import course, horizon, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent
 from habits import Habits
 from horizon_script import Script
 
@@ -113,6 +113,41 @@ class Lab(unittest.TestCase):
         r = self.say(p, goal, window)
         self.assertNotEqual(r["status"], "done")
         return p
+
+
+class Fast:
+    """A clock on which a minute passes at once."""
+    def __init__(self): self.on = 0.0
+    def __getattr__(self, name): return getattr(time, name)
+    def monotonic(self): return time.monotonic() + self.on
+    def sleep(self, seconds): self.on += seconds
+
+
+class Waits(Lab):
+    def waits(self, goal, plan, *after):
+        """A job that waits and waits. after: the windows that are open when it does. Gives how it ended, what it was asked, and for how long."""
+        w = Form(title="List", url="https://list.invalid/"); clock = Fast(); began, asked = clock.monotonic(), []
+        p = self.start(w, lambda text, p: asked.append(text) or plan(text, len(asked)))
+        before = [(7, 1, "List"), (8, 1, "Boats.txt - Notepad")]; lists = iter([before])
+        with patch.object(horizon, "time", clock), patch.object(pilot, "time", clock), patch.object(pilot.native, "titles", lambda *a: next(lists, list(after) or before)):
+            r = self.say(p, goal, w)
+        return r, asked, clock.monotonic() - began
+
+    def test_what_it_needs_is_closed(self):
+        """It waited a minute, was asked, and waited again, on and on."""
+        wait = lambda text, n: [dict(do="look", wait=True)]
+        r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait, (7, 1, "List"))
+        self.assertEqual((r["status"], len(asked)), ("fail", 2), r)
+        self.assertIn('Boats.txt - Notepad', asked[1]); self.assertIn('Still open: [\\"List\\"]', asked[1])
+        self.assertIn('"Boats.txt - Notepad" is closed', r["say"]); self.assertLess(took, 5)
+
+    def test_nothing_changes(self):
+        wait = lambda text, n: [dict(do="look", wait=True)] if n < 40 else [dict(do="fail", say="Enough.")]
+        r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait)
+        self.assertEqual((r["status"], len(asked)), ("fail", 2), r)
+        self.assertIn("seconds and nothing changed", r["say"]); self.assertLessEqual(took, 95)
+        r, asked, took = self.waits("Wait until the list has a name in it", lambda text, n: wait(text, n) if n < 4 else [dict(do="fail", say="Enough.")])
+        self.assertEqual(r["say"], "Enough.", (r, len(asked)))
 
 
 class GoalLoss(Lab):
