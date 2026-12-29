@@ -17,6 +17,14 @@ CARD = re.compile(r"(?<!\d)[2-6]\d(?:[ .-]?\d){11,17}(?!\d)")
 GIVEN = re.compile(r"(?i)[?&#;](?:[\w-]*token|id_token|key|api_?key|secret|pass(?:word)?|pwd|code|otp|sig|signature|auth|session|sid)=[^&#\s]|/ical/[^\s/]+/private-|^https?://[^/?#]*@")
 
 
+AUTH = re.compile(r"(?i)\bbearer\s+[\w.+/=-]{8,}|\b(?:api[_ -]?key|(?:access[_ -]?|refresh[_ -]?)?token|client[_ -]?secret|authorization|password|pwd)[\"']?\s*[:=]\s*\S")
+
+
+def unquote(text):
+    """Percent-encoded letters as they would be read, without the network part of Python's urllib."""
+    return re.sub(r"(?:%[0-9A-Fa-f]{2})+", lambda m: bytes.fromhex(m[0].replace("%", "")).decode("utf-8", "replace"), text)
+
+
 def luhn(text):
     d = [int(x) for x in re.sub(r"\D", "", text)][::-1]
     return (sum(d[::2]) + sum(sum(divmod(2 * x, 10)) for x in d[1::2])) % 10 == 0
@@ -33,7 +41,7 @@ def made_up(word, alone):
 
 def secret(text):
     """Why it is not sent, in one plain sentence, or nothing."""
-    text = "".join(x for x in unicodedata.normalize("NFKC", text) if unicodedata.category(x) != "Cf")      # digits of another kind, and what cannot be seen between them
+    text = "".join(x for x in unicodedata.normalize("NFKC", unquote(text)) if unicodedata.category(x) != "Cf")      # digits of another kind, and what cannot be seen between them
     links, rest = LINK.findall(text), LINK.sub(" ", text)
     if any(GIVEN.search(x) or KEYS.search(x) for x in links):
         return "That link has a password or a key in it, so I did not send it"
@@ -42,6 +50,6 @@ def secret(text):
         return "That looks like a one-time code or a PIN, so I did not send it"
     if any(luhn(x) for x in CARD.findall(rest)):
         return "That looks like a card number, so I did not send it"
-    if SAID.search(rest) or WITH.search(rest) or KEYS.search(rest) or any(made_up(x, len(words) == 1) for x in words):
+    if AUTH.search(rest) or SAID.search(rest) or WITH.search(rest) or KEYS.search(rest) or any(made_up(x, len(words) == 1) for x in words):
         return "That looks like a password or a key, so I did not send it"
     return ""

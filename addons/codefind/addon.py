@@ -451,9 +451,7 @@ class Addon:
             return f"I am looking in {show(p.folder.name)}, in the {show(p.folder.parent.name or 'top')} folder: {several(len(now.files), 'file')} and {several(len(now.places), 'name')}." + (f" I looked at {now.whole}." if now.whole else "")
         folder = places.called(name, self.kept)
         self.kept = [str(folder)] + [x for x in self.kept if x != str(folder)][:19]
-        new = self.file.with_suffix(".new")
-        new.write_text(json.dumps(self.kept, ensure_ascii=False, indent=1), "utf-8")
-        new.replace(self.file)
+        self.host.keep(self.file, json.dumps(self.kept, ensure_ascii=False, indent=1))
         with self.lock:
             p = self.projects.setdefault(folder, scan.Project(folder))
         p.fresh(0)                              # it reads on while he goes on talking

@@ -80,7 +80,7 @@ for text, why in {
     "482913": CODE, "482 913": CODE, "G-482913": CODE, "Your code is 482913": CODE, "482913 is your verification code": CODE, "the pin is 4821": CODE, "the code is four eight two nine one three": CODE, "otp: 482913": CODE,
     "４８２９１３": CODE, "482\u200d913": CODE, "4111 1111 1111 1111": CARD, "my card is 4111-1111-1111-1111 until 12/30": CARD, "4111111111111111": CARD, "378282246310005": CARD,
     "the wifi password is hunter2": WORD, "the wifi password's swordfish": WORD, "the wifi password\u2019s swordfish": WORD, "das Passwort ist Sommer": WORD, "le mot de passe est soleil": WORD, "password: swordfish": WORD, "Password for the wifi at home is swordfish": WORD, "log in with password hunter2": WORD, "Kennwort: Sommer": WORD, "Tr0ub4dor&3": WORD, "wifi Tr0ub4dor&3 upstairs": WORD,
-    "ghp_" + "a1" * 12: WORD, "tk_" + "a1" * 14: WORD, "https://me:pw@example.com/": LINK, "look https://example.com/reset?token=abc": LINK, "https://example.com/j/1?pwd=abc": LINK}.items():
+    "ghp_" + "a1" * 12: WORD, "tk_" + "a1" * 14: WORD, "Authorization: Bearer abcdefgh12345678": WORD, "secret token=abc12345": WORD, "my pass%77ord is hunter2": WORD, "https://me:pw@example.com/": LINK, "look https://example.com/reset?token=abc": LINK, "https://example.com/j/1?pwd=abc": LINK}.items():
     said = fails(why, a, text=text)
     assert text not in said and "\n" not in said and said.count(".") == 0, said
 for url in ("https://me:pw@example.com/", "https://example.com/reset?x=1&token=abc"):

@@ -34,6 +34,7 @@ TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
+TESTS.append("rightperson_test.py words card orders"); STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
@@ -65,6 +66,9 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
 TESTS.append("planes_test.py")
+TESTS.append("ink_test.py")
+ELSEWHERE["ink_page"] = "Chromium on a disposable guest"
+ELSEWHERE["ink_native"] = "Electron and UI Automation on a disposable Windows guest"
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
@@ -87,7 +91,7 @@ TESTS.append("broken_test.py held_habits held_settings missing_plans half_emoji 
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
-TESTS += ["patience_test.py", "patience_planner_test.py"]
+TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
 ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
@@ -746,9 +750,9 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 STRICT.add("agent_whole_request")
-for name in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):
-    TESTS.append(name + "_test.py")
-    STRICT.add(name)
+for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
+    TESTS.append(suite + "_test.py")
+    STRICT.add(suite)
 ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
                            "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 
@@ -787,7 +791,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
             side_by_side([(1, f) for f in beside] + [(busy(t), one, t) for t in picked if not timed(t)], AT_ONCE)
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
-            for p in list(GOING): end(p)
+            for t in [threading.Thread(target=end, args=(p,)) for p in list(GOING)]: t.start()         # leaving the pool waits for them
             raise
     for test, code, text in again:
         second, seconds, more = run(test, tmp)

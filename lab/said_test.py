@@ -33,7 +33,7 @@ QUOTES = {
     "only an example of a name on the screen": "click Subscriptions",
     "a heading": "Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow|Dictation fits the program",
     "local speech only, not typed: addressed_test.py test_local_start_phrase_control exercises the real voice path": "Turn on start phrase listening.|Turn off start phrase listening.",
-    "an address prefix, not a whole request": "Hey|Hey Hermes",
+    "an address prefix, not a whole request": "Hey|Hey Hermes|Hey OMP|Hey T3 Code",
     "answers to a direct project choice: agent_direct_test.py test_voice_project and addressed_test.py test_local_start_phrase_control": "the second one|second one|Cancel",
     "a word on a page, or a sound": "gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|by clicking you agree to pay|Click Kubek|Click back|Numbers as digits",
     "what counts only while a certain app is in front, see appbook_test.py": "Jump to a channel|Show the word count|Next unread channel.",
@@ -62,7 +62,11 @@ QUOTES = {
     "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Pause the recording.|Stop recording.",
     "what counts only in or after a call, see meetings_test.py": "What came in?|Talk anyway",
     "what counts only once there is a timer, a backup, a note or a lesson: alarms_test.py, backup_test.py, pins_test.py, lesson_test.py": "Cancel the timer.|Run my backup now.|Stop my backup.|Hide my sticky notes.|Forget the note on Maria Lopez|Copy the lesson|open the lesson",
-    "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me",
+    "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me|my teammate should leave",
+    "what the add-on obsidian is told, which is off here: addons/obsidian/test.py has it": "What do my notes say about sourdough?|Add this to today's note: call the plumber.|Forget my vault",
+    "what the add-on terminal is told, which is off here: lab/terminal_test.py has it": "Paste that into the terminal.",
+    "what counts only while a video plays or captions are on, see lab/captions_test.py": "Put captions on this video.|Make the captions bigger|Save these captions|Stop the captions",
+    "what counts only once several jobs are in the unfinished list, see lab/ledger_test.py": "go on with the second one|forget the second one",
 }
 QUOTES = {k: why for why, all_ in QUOTES.items() for k in keys(all_)}
 
@@ -288,7 +292,7 @@ SCENES = [      # the page, what else is there, and the sentences
      ("social", chat, "Read me chat|what's chat saying|tell me when chat asks a question|stop reading chat|Tell chat I'll be right back"), ("mail", None, "Send this to Sam."), ("orders", None, "Double-click the first row."),
     ("game", None, "What does this item do?|This is a game|This is not a game"),
     ("social", rolling, "faster|slower|that's good"),
-    ("social", running, "Stop.|Stop"),
+    ("social", running, "Stop.|Stop|let me do it|I'll take over"),
     ("social", quiet, "You can talk again"), ("social", held, "I'm back"), ("social", ringing, "okay|snooze"),
     ("social", drawing, "Cross that out.|make it red|clear the drawings|Erase that."), ("social", diagram, "Make it simpler.|Move the diagram to my other screen.|Take the last one away.|Add a cache in front of the database."),
     ("social", lesson, "Again.|Why?|Back.|Go back.|Skip this.|Do this one for me.|Do the rest."),

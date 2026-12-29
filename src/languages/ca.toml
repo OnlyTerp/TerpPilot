@@ -273,6 +273,27 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "leave the call" = ["(surt|surt-te) de la (trucada|reunió)", "penja la trucada", "abandona la (trucada|reunió)"]
 
 [ca.says]
+"Should I save it under another name?" = "El deso amb un altre nom?"
+"Which name should I use?" = "Quin nom faig servir?"
+"Where should I save it instead?" = "On el deso en lloc d'això?"
+"The file was busy at first, so I pressed Save twice." = "El fitxer estava ocupat al principi, així que he premut Guarda dues vegades."
+"Should I press {} once more? It could submit the same thing twice." = "Premo {} una altra vegada? Podria enviar el mateix dues vegades."
+"Your text is still in the window." = "El teu text encara és a la finestra."
+"Your text is still in the form." = "El teu text encara és al formulari."
+"I cannot confirm your text is still in the form." = "No puc confirmar que el teu text encara sigui al formulari."
+"I cannot confirm it was saved." = "No puc confirmar que s'hagi desat."
+"I {}, and nothing shows whether it worked." = "He {}, i res no indica si ha funcionat."
+"I {}, and the window says: {}" = "He {}, i la finestra diu: {}"
+"I tried it twice." = "Ho he intentat dues vegades."
+"The window changed, so I did not press {} again." = "La finestra ha canviat, així que no he premut {} una altra vegada."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "He esperat {} segons i l'aplicació encara està ocupada. Segueixo esperant?"
+"I couldn't watch for your typing, so I left the window alone" = "No he pogut vigilar què escrius, així que he deixat la finestra tranquil·la"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "No he pogut saber si ho has dit tu o aquest PC, així que no s'ha enviat res. Ho pots escriure"
+"Please confirm with a click or key, not your voice." = "Confirma amb un clic o una tecla, no amb la veu."
+"Start phrase unchanged. Ask in a local call on this PC." = "La frase d'inici no ha canviat. Demana-la en una trucada local en aquest PC."
+"Say {} and what you want" = "Digues {} i el que vulguis"
+"When you hang up, say {} and what you want" = "Quan pengis, digues {} i el que vulguis"
+"I heard two versions. Please say the app and request again." = "He sentit dues versions. Torna a dir l'aplicació i el que vols."
 "I asked Hermes to stop. Work already done may remain." = "He demanat a Hermes que s'aturi. Pot ser que es conservi la feina que ja ha fet."
 "Hermes is still working." = "Hermes encara treballa."
 "Hermes had already finished." = "Hermes ja havia acabat."
@@ -635,6 +656,9 @@ blank = "buit"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "La veu en directe del teu pla s'ha esgotat de moment, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
 
 [ca.cards]
+"Do {} once more" = "Fer {} una altra vegada"
+"Do {} once more, although it was done before the job stopped" = "Fer {} una altra vegada, encara que ja es va fer abans que es parés la feina"
+"Do {} once more, although it was done before the job stopped ({})" = "Fer {} una altra vegada, encara que ja es va fer abans que es parés la feina ({})"
 "Send to Hermes in T3 Code" = "Enviar a Hermes a T3 Code"
 "Send to Hermes Agent" = "Enviar a Hermes Agent"
 "Send to T3 Code" = "Enviar a T3 Code"
@@ -1000,6 +1024,13 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Handed off" = "Lliurat"
+"Sent" = "Enviat"
+"Checking" = "Comprovant"
+"Could not verify" = "No s'ha pogut verificar"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "No he pogut verificar el resultat"
 "Switch it on there, then press Talk" = "Activa'l allà i després prem Parla"
 "That did not start. Try once more" = "No s'ha iniciat. Torna-ho a provar"
 "Your plan's voice is used up. Choose another one" = "La veu del teu pla s'ha esgotat. Tria'n una altra"
