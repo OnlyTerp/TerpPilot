@@ -614,6 +614,8 @@ class Windows:
                                 return 1
                         else:
                             seen.set()
+                    elif kind and not item.flags & 0x80:
+                        return 1                # some of this run never got here, so it is over: no letter of it may come down any more
                 else:
                     self.interrupted = "you used the mouse or keyboard"
             return self.u.CallNextHookEx(None, code, message, address)

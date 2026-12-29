@@ -99,8 +99,9 @@ class Helper:
                     self.lost += 1
                 self.broke = True
                 return 1
-            elif self.broke:
-                return 1                        # the mate is a moment late: its key would go into his window
+            elif self.broke:                    # the mate is a moment late: its key would go into his window
+                if not (e.flags & 0x80 and self.u.GetAsyncKeyState(e.vk) & 0x8000):
+                    return 1                    # but a key that is down has to come up. On a busy PC Windows does not wait for this hook, and lets the first half through
             elif e.flags & 0x80:
                 self.theirs.pop(e.vk, None)
             else:
@@ -459,7 +460,7 @@ class Turn:
                 idle, his = here.clock() - (keyed if single else here.touched), native.u.GetForegroundWindow()
                 if never and not single and idle < AWAY:
                     raise leases.Taken("the user does not want another window in front while they are here, so nothing was sent. Do it another way or leave this part to them")
-                if idle >= PAUSE and here.clock() - here.copied >= PASTES and not any(native.u.GetAsyncKeyState(x) & 0x8000 for x in range(1, 255)):
+                if idle >= PAUSE and here.clock() - here.copied >= PASTES and not any(native.u.GetAsyncKeyState(x) & 0x8000 for x in KEYS):
                     why = reserved(his, idle)
                     here.look()                 # asking all that can take a moment, and he may be back
                     if pressed(native) if single else here.clock() - here.touched < PAUSE:
