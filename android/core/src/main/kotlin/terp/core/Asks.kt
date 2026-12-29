@@ -148,8 +148,10 @@ internal object Asks {
             where does it say|(?:this|that|it|these) (?:say|says|mean|means)|written here|am i looking at|do you see(?: here)?$|
             ^(?:(?:short|quick|brief) )*(?:summary|tldr|gist)$|^(?:summari[sz]e|sum up)$""",
         far = """weather|forecast|rain[a-z]*|snow[a-z]*|sunny|outside|temperature|degrees|umbrella|loud|bright|battery|is (?:it|this) charging|plugged|connected|muted|alarm|timer|
+            how (?:hot|cold|warm|chilly|freezing|windy|humid) (?:is|will|was|does) it|will it (?:storm|hail|drizzle|freeze|sleet)|
+            (?:is it|was it|will it be)(?: (?:very|really|still|getting))? (?:hot|cold|warm|chilly|freezing|windy|cloudy|foggy|misty|overcast|stormy|storming|humid|breezy|sleeting|hailing|drizzling)|
             reminders?|volume|brightness|wi ?fi|bluetooth|storage|time is it|rings?|go off|what (?:day|date|month|year) is (?:it|today|tomorrow)|what'?s the date|today's date|traffic|directions|
-            near(?:by|est)?|closest|around here|how (?:far|late)|it takes?|take to get|is it (?:[a-z]*day|late|early|dark|hot|cold|warm|far|open|closed|busy)|where(?: is|'s) (?:it|that)|
+            near(?:by|est)?|closest|around here|how (?:far|late)|it takes?|take to get|is it (?:[a-z]*day|late|early|dark|far|open|closed|busy)|where(?: is|'s) (?:it|that)|
             my (?:calendar|schedule|messages?|e ?mails?|mails?|inbox|notes?|photos?|appointments?|meetings?|contacts|flights?|orders?|parcels?|packages?|accounts?|balance|steps|location|phone)|
             notifications?|(?:this|that) (?:week|weekend|month|year|morning|afternoon|evening|phone|device|city|town|country|area)|song|tune|sound|noise|news|
             (?:else|any)where|somewhere else|other (?:shops?|stores?|sites?)""",

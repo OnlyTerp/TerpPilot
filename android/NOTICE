@@ -8,8 +8,14 @@ Product names are used only to say what it works with.
 
 The source folder contains the Gradle wrapper (gradle/wrapper, gradlew, gradlew.bat), Apache-2.0.
 
+The preview app and voice icon are contributions by giBiLatoR under Apache-2.0.
+
+Used by the preview app
+  Kotlin standard library and annotations, JetBrains               Apache-2.0
+
 Used by core
   Kotlin, kotlinx.coroutines, kotlinx.serialization, JetBrains      Apache-2.0
 
-Used only to test it
+Used only to build and test it
+  Android Gradle plugin, Google                                     Apache-2.0
   JUnit 4                                                           EPL-1.0
