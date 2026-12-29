@@ -2,6 +2,18 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.2
+
+### Fixed
+
+- **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.
+- **Linux: "stop" counts up to the last look.** If you say it while the result is being checked, you no longer hear that the job is done.
+- **Linux: 24:00 is the end of the day.** Try this: "Wake me on 5 January at 24:00." It now rings when the 5th ends, not when it starts. A time that does not exist, such as 24:00:01, is refused instead of being set for just after midnight.
+
+### Known gaps
+
+- On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
+
 ## 0.5.1
 
 ### Fixed

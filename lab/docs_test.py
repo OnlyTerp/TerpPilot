@@ -6,6 +6,7 @@ Files, options, settings and keys they name are those of the code, and the repla
 import importlib.util
 import json
 import re
+import statistics
 import sys
 import tomllib
 from pathlib import Path
@@ -155,6 +156,33 @@ row = f"| 48 jobs | {sum(bool(r['ok']) for r in best)} of 48 | [record](results/
 for planted in (row.replace("47 of 48", "48 of 48"), row.split("[")[0], row.replace("-6.json", "-9.json")):            # the check itself has to notice
     if unproven(row) or not unproven(planted):
         bad.append(("this check let a wrong number pass:", planted))
+
+# ---- the Linux guides have their scores with real models: every number in those tables is counted from the record, too ----
+def counted(record):
+    rows = json.loads(find(record).read_text("utf-8"))["results"]
+    n = lambda *verdicts: str(sum(r["verdict"] in verdicts for r in rows))
+    alone = [r for r in rows if r["ok"] and r["one_go"]]
+    middle = lambda key: f"{statistics.median(r[key] for r in alone if r[key] is not None) / 1000:.1f} s"
+    runs = ", ".join(str(sum(r["ok"] for r in rows if r["run"] == run)) for run in sorted({r["run"] for r in rows}))
+    return [f"{sum(r['ok'] for r in rows)} of {len(rows)}", runs, n("wrong", "guessed", "did not ask first"), n("nothing done", "error"), str(sum(r["said_done"] for r in rows)), middle("first_ms"), middle("last_ms")]
+
+
+def linux_scores(manual, front):
+    """What does not agree with the records. The manual links them, the front page has the same rows without the middle columns."""
+    cells = lambda line: [c.strip(" *") for c in line.strip("|").split("|")]
+    known = {who.strip(): (cells(rest), counted(record)) for who, record, rest in re.findall(r"^\| (.+?) \(\[record\]\(\.\./\.\./(results/[^)]+)\)\) \|(.+)$", manual, re.M)}
+    short = {c[0]: c[1:] for line in front.splitlines() if line.startswith("|") and len(c := cells(line)) == 5 and re.fullmatch(r"\d+ of \d+", c[1])}
+    wrong = [(who, got, "but the record has", want) for who, (got, want) in known.items() if got != want]
+    wrong += [(who, got, "but the record has", want[:2] + want[-2:]) for who, (_, want) in known.items() if (got := short.get(who)) != want[:2] + want[-2:]]
+    return wrong + [(who, "has no record in the manual") for who in short.keys() - known.keys()] + [("the tables with real models are gone",)] * (not known)
+
+
+if (tables := (find("linux/docs/MANUAL.md"), find("linux/README.md"))) and all(tables):
+    manual, short = (p.read_text("utf-8") for p in tables)
+    bad += [("linux", *why) for why in linux_scores(manual, short)]
+    for a, b in ((manual.replace("**141 of 144**", "**142 of 144**"), short), (manual, short.replace("41, 42, 45", "42, 42, 44"))):        # the check itself has to notice
+        if not linux_scores(a, b):
+            bad.append(("this check let a wrong Linux score pass",))
 
 # ---- pictures, files, options, settings and keys that the guides name are the ones there are ----
 bad += [(n, "has a picture without words for who cannot see it:", tag[:90]) for n, t in PAGES.items() for tag in re.findall(r"<img\b[^>]*>|!\[\s*\]\([^)]*\)", t) if not re.search(r'\balt="[^"]*\w', tag)]

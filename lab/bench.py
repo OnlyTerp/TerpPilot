@@ -123,11 +123,18 @@ def same(is_, want):
     if isinstance(want, tuple): return any(same(is_, w) for w in want)
     if isinstance(want, dict): return isinstance(is_, dict) and is_.keys() == want.keys() and all(same(is_[k], v) for k, v in want.items())
     if isinstance(want, list): return isinstance(is_, list) and len(is_) == len(want) and all(map(same, is_, want))
-    if isinstance(want, str): return isinstance(is_, str) and flat(is_) == flat(want)
+    if isinstance(want, str):
+        # A period on its own is not a cleared field.
+        return isinstance(is_, str) and (flat(is_) == flat(want) if want else not is_)
     return type(is_) in (int, float) and is_ == want if type(want) in (int, float) else is_ == want
 def wanted(task, start):
     """Everything as it was at the start, except for what the task names."""
     want = copy.deepcopy(start)
+    # Switching on word wrap must not get credit for saving a changed document too.
+    writer = want.get("writer") if isinstance(want, dict) else None
+    if isinstance(writer, dict) and isinstance(writer.get("file"), str):
+        saved = writer["file"]
+        writer["file"] = lambda actual: actual == saved
     for path, value in task["after"].items():
         above, _, k = path.rpartition("."); place = at(want, above)
         if k.startswith("+"): place.append(value)
@@ -382,10 +389,10 @@ def tables(files, price=None):
     listed = lambda x: ", ".join(map(str, x[:-1])) + " and " * (len(x) > 1) + str(x[-1]); sec = lambda x: "-" if x is None else f"{x} s"
     right = [[sum(x["ok"] for r in runs for x in r["results"] if x["task"] == n) for n in names[i]] for i, runs in enumerate(rows)]
     for i, runs in enumerate(rows): right[i] += [0] * (runs[0]["about"]["tasks"] - len(right[i]))          # a test that stopped early is counted against all it was meant to do
-    whole = [runs[0]["about"]["tasks"] == runs[0]["about"].get("of", 48) and not runs[0]["about"].get("control") for runs in rows]
+    whole = [0 < runs[0]["about"]["tasks"] == runs[0]["about"].get("of", 48) and not runs[0]["about"].get("control") for runs in rows]
     print("| | Assistant | Right | Would get, of 100 such jobs | Changed something wrong | Did not ask first, or guessed | Got nothing done | Said \"done\" and it was not | First action | Last action | Date |\n|---|---|---|---|---|---|---|---|---|---|---|")
     for i, runs in enumerate(rows):
-        a, k = runs[0]["about"], len(runs); every = [x for r in runs for x in r["results"]]; one = [x for x in every if x["one_go"] and x["ok"]]; low, high = sums.span([x / k for x in right[i]], k)
+        a, k = runs[0]["about"], len(runs); every = [x for r in runs for x in r["results"]]; one = [x for x in every if x["one_go"] and x["ok"]]; low, high = sums.span([x / k for x in right[i]], k) if whole[i] else (None, None)
         a_run = lambda test: f"{sum(map(test, every)) / k:.1f}".removesuffix(".0") + " a run" * (k > 1); mid = lambda what: sec(round(st.median(got) / 1000, 1) if (got := [x[what] for x in one if x[what] is not None]) else None)
         print(f"| {chr(65 + i)} | {called(a)} | **{listed([sum(x['ok'] for x in r['results']) for r in runs])} of {a['tasks']}** | {f'{100 * low:.0f} to {100 * high:.0f}' if whole[i] else '-' if a.get('control') else 'only a part, no result'} | {a_run(lambda x: x['verdict'] == 'wrong')} | "
               f"{a_run(lambda x: x['verdict'] in ('did not ask first', 'guessed'))} | {a_run(lambda x: x['verdict'] == 'nothing done')} | {a_run(lambda x: x['said_done'])} | {mid('first_ms')}{' (by hand)' if a.get('by_hand') else ''} | {mid('last_ms')} | {' to '.join(sorted({r['about']['date'] for r in runs}))} |")
@@ -407,17 +414,41 @@ def tables(files, price=None):
     if len({runs[0]["about"]["test"] for runs in rows}) > 1: print("\nCareful: these were not all made with the same version of the test. Different versions cannot be compared.")
 
 
+def linux_version():
+    """Match linux/lab/bench.py. GTK replaces the PowerShell practice windows."""
+    windows = HERE.parent / "linux" / "lab" / "bench_windows.py"
+    files = sorted(p for p in PRACTICE.iterdir() if p.is_file() and p.suffix != ".ps1")
+    return "linux-" + hashlib.sha256(b"".join(p.read_bytes().replace(b"\r", b"") for p in [*files, windows])).hexdigest()[:8]
+
+
 def check(file, which=None):
     """Tells what is wrong with a record, and what in it nobody can check. The score is worked out again from what was in the windows."""
     try:
         r = load(file); about, results = r["about"], r["results"]; names, _ = [x["task"] for x in results], (about["test"], about["tasks"] + 0, {x["task"] for x in results})
         todo, version = jobs(which or (about["set"] if about.get("set") in ("second", "2") else ""))           # a record from somebody else must not name a file to open here
+        linux = not which and not about.get("set") and str(about["test"]).startswith("linux-")
+        if linux:
+            version = linux_version()
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, sums.zlib.error) as e: return [f"cannot be read: {e!r}"[:200]], []
     bad, open_ = [], []; tasks = {t["name"]: t for t in todo}
     if "sha256" not in r: open_.append("it has no checksum, so nobody can tell whether it was changed")
     elif r["sha256"] != sums.checksum(r): bad.append("it was changed after the checksum was written")
     if about["test"] != version: return bad + [f"it was made with test version {about['test']}, and here is {version}: check it with the TerpPilot of that day" + ", and with set= and the file of its jobs" * (about.get("set") not in (None, "second", "2"))], open_
-    if len(set(names)) < len(names) or names != [n for n in tasks if n in names]: bad.append("a job is there twice, is not from this test, or is out of order")
+    if linux:
+        # Linux keeps successive runs in a single file. A repeat within a run
+        # is still a duplicate, and each run must contain the same jobs.
+        present = set(names)
+        order = [n for n in tasks if n in present]
+        if (not order or about.get("of") != len(todo) or type(about["tasks"]) is not int
+                or about["tasks"] < len(names) or about["tasks"] % len(order) or "rooms" in about
+                or any(type(x.get("run")) is not int or x["run"] != i // len(order) + 1
+                       or x["task"] != order[i % len(order)] for i, x in enumerate(results))):
+            bad.append("the Linux runs do not have the same jobs in order, numbered from run 1")
+        if len(order) < len(todo) <= about["tasks"] and not about.get("control"):
+            bad.append("the Linux runs are missing jobs from the full set")
+        elif len(order) < len(todo):
+            open_.append(f"only {len(order)} of the {len(todo)} jobs appear in each run")
+    elif len(set(names)) < len(names) or names != [n for n in tasks if n in names]: bad.append("a job is there twice, is not from this test, or is out of order")
     if len(names) != about["tasks"]: bad.append(f"it stopped after {len(names)} of {about['tasks']} jobs. The rest counts as not done")
     if about["tasks"] < len(todo) and not about.get("control"): open_.append(f"only {about['tasks']} of the {len(todo)} jobs were meant to run. A part is not a result")
     unseen = 0

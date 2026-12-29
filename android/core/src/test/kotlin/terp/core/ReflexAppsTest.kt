@@ -21,6 +21,15 @@ class ReflexAppsTest {
             read("play One More Time by Daft Punk"))
     }
 
+    @Test fun spacesOutsideTheQuotedSearch() {
+        val wiki = Step("do" to "go", "url" to "https://en.wikipedia.org/w/index.php?search=C%2B%2B++primer")
+        assertEquals(wiki, read("look up \"C++  primer\"  on Wikipedia"))
+        assertEquals(wiki, read("look up ‘C++  primer’ on   Wikipedia"))
+        assertEquals(wiki, read("search for 'C++  primer'   using  Wikipedia"))
+        assertNull(read("look up ‘C++  primer  on Wikipedia"))
+        assertNull(read("look up ‘C++  primer’  on Wikipedia then open Maps"))
+    }
+
     @Test fun quotedSearchInside() {
         assertEquals(Step("do" to "go", "url" to "https://open.spotify.com/search/Don%E2%80%99t%20Stop"),
             read("search inside Spotify for ‘Don’t Stop’"))
