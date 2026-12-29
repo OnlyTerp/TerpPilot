@@ -849,8 +849,9 @@ class Handoff(unittest.TestCase):
 
     def test_rebound_or_hidden_recent_chat_does_not_receive_followup(self):
         for app, ad in self.apps.items():
-            for changed in ("title", "_binding", "extra", "hidden"):
+            for changed in ("_binding", "extra", "hidden"):
                 with self.subTest(app=app, changed=changed):
+                    self.sink.clear()
                     prior = ad.row()
                     self.a._last_contact(prior)
                     ad.chats = [dict(prior, **({changed: ["other", None] if changed == "_binding" else "other"}
@@ -862,6 +863,17 @@ class Handoff(unittest.TestCase):
                             self.a.serve(dict(act="ask", to=[agents.APPS[app]], text="also add tests"))
                     self.assertFalse(self.sink)
                     ad.chats = [prior]
+
+    def test_recent_chat_that_only_got_another_name_still_gets_its_followup(self):
+        for app, ad in self.apps.items():
+            with self.subTest(app=app):
+                self.sink.clear()
+                prior = ad.row()
+                self.a._last_contact(prior)
+                ad.chats = [dict(prior, title="other"), ad.row("replacement", "Another task")]
+                self.h.said, self.h.yes = "Tell " + agents.APPS[app] + " to also add tests", True
+                self.a.serve(dict(act="ask", to=[agents.APPS[app]], text="also add tests"))
+                self.assertEqual(self.sink, [(app, "abc", "also add tests")])
 
     def test_planner_cannot_approve_an_agent_question(self):
         for app, ad in self.apps.items():
