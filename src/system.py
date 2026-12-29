@@ -3952,6 +3952,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if self.found and (m := AGAIN.fullmatch(t)):
             made = None if m[2] else self.newer()
             n = None if made and m["kind"] else self.which(m["kind"]) if m["kind"] else reflex.FIRSTS.get(m[2], 0)
+            if m[2] and len(self.found) < 2:        # nobody counts one file: "the first one" is on the page in front of him
+                return None
             if n is not None and n < len(self.found) and time.time() - (made or [self.fresh])[0] < 45:
                 how = "show" if m[4] or m[5] or t.startswith("show it in") else dict(play="open", show="open", unpack="unzip", extract="unzip").get(m[1], m[1])
                 return dict(do="sys", act="file", n="it" if made else n + 1, how=how)
