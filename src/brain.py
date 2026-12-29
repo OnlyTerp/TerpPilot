@@ -601,17 +601,29 @@ class CodexBrain(Numbered):
 
     late = property(lambda self: self.several and not all(s.ready for s in self.sides))
 
-    def tidy(self):
-        """Behind an answer: every thread that is not at work is told what it missed, and if all are at work there is a new one, so that one is always ready."""
+    def prime(self, side):
+        """His hooks for the beginning of a conversation run when a thread gets its first question, and take up to four seconds. So a new one gets a word nobody waits for."""
+        side.busy = True
+        try:
+            self.rpc("turn/start", dict(threadId=side.id, effort=self.effort, input=[dict(type="text", text="Warm up. Reply with the word ok only.")]))
+        except line.NoReplay:
+            raise
+        except RuntimeError:                    # the plan is used up, or the line is down. The next question will say so itself
+            side.busy = False
+
+    def tidy(self, ahead=True):
+        """Behind an answer: every thread that is not at work is told what it missed, and if all are at work there is a new one, so that one is always ready. ahead: nobody waits for it now, so there are as many as there may be."""
         try:
             for s in self.sides:
                 if s.owed and not s.busy:
                     self.rpc("thread/inject_items", dict(threadId=s.id, items=s.owed))
                     s.owed = []
-            if self.several and len(self.sides) < self.MOST and not any(s.ready for s in self.sides):
+            while self.several and len(self.sides) < self.MOST and (ahead or not any(s.ready for s in self.sides)):       # he corrects himself twice in two seconds, and each time another one is needed
                 s = self.new_side()
                 self.past and self.rpc("thread/inject_items", dict(threadId=s.id, items=self.past))
                 self.sides = [*self.sides, s]
+                if ahead:
+                    self.prime(s)
         except line.NoReplay:
             self.kill()
             raise
@@ -658,7 +670,7 @@ class CodexBrain(Numbered):
         picture = "data:image/png;base64," + picture if picture and self.sees else None
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
         while not (side := next((s for s in self.sides if s.ready), None)):
-            self.tidy()
+            self.tidy(False)
             self.until(lambda: given_up() or not all(s.busy for s in self.sides))
             if given_up():                      # never put, but whoever gave it up counts on it being known
                 self.tell(asked, item("user", self.CUT))
