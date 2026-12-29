@@ -232,9 +232,9 @@ class Tunes:
         tabs = bool(page.tabs)
         if not tabs:
             self.search(page, what, some, 12 if spot.up else 4)      # an app that has just been started takes its time
-        row = self.first(page, name, had, 5)
+        row = self.first(page, name, had, 5, what, some)
         if not row and len(page.body) < 3 and spot.raised(page):
-            row = self.first(page, name, had, 5)
+            row = self.first(page, name, had, 5, what, some)
         if not row and host(page.url).startswith("consent."):
             raise Trouble(f"{place.name} asks about cookies first, and that is for you to answer")
         if not pages.u.IsWindow(pages.w.HWND(page.at["window_id"])):
@@ -251,7 +251,7 @@ class Tunes:
             if not left:
                 raise Miss(f"{place.name} was changing all the time")
             time.sleep(.25)
-            row = self.first(page, name, had, 0) or row
+            row = self.first(page, name, had, 0, what, some) or row
         title = self.title(row)
         loud, stops = tabs and page.sounding(), self.stops(page)
         before = self.hush()
@@ -309,8 +309,8 @@ class Tunes:
         m = PLAYS.fullmatch(row["label"]) if row["role"] == "Button" else None
         return flat(m and (m["a"] or m["b"]) or LASTS.sub("", row["label"]))
 
-    def first(self, page, name, had, wait):
-        """The first one he has not had yet. A wide advert can fill all that is visible, so after a moment it looks further down."""
+    def first(self, page, name, had, wait, what="", some=True):
+        """The first one he has not had yet, or the one that fits best what he named. A wide advert can fill all that is visible, so after a moment it looks further down."""
         found, down = [], [time.perf_counter() + 2.5]
 
         def look():
@@ -318,6 +318,9 @@ class Tunes:
             if not new and time.perf_counter() > down[0]:
                 down[0] += 1
                 page.wheel("down")
+            if new and what and not some:       # not somebody else's cover, though the site puts it first
+                import playit
+                new = [playit.best([playit.Thing("", self.title(r), "", r, playit.seconds(r["label"])) for r in new], what).row]
             found[:] = new[:1]
             return found
         self.until(look, wait)

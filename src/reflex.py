@@ -827,6 +827,11 @@ def written(name):
     return re.sub(r"(?<=[^\W\d]) (?=[^\W\d])", "", " ".join(str(NUMBERS.get(w, w)) for w in plain_letters(name).replace("'", "").split()))
 
 
+def written_words(text):
+    """The words of a name, each as written() has it."""
+    return [written(w) for w in words.clean(text)]
+
+
 @lru_cache(8192)
 def bald(word):
     """Without its accents: "Müller" is written "muller" as well."""
