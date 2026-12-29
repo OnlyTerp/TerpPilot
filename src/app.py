@@ -5452,7 +5452,11 @@ class Session:
         local = setup["brain"]["use"] == "local"
         limits = dict(pc=min(6, os.cpu_count() or 1), slots=setup["brain"].get("slots", 2 if local else 6), small=local)
         crew = Crew(self)
-        plan = crew.plan(goal, windows, limits, setup, epoch)
+        try:
+            plan = crew.plan(goal, windows, limits, setup, epoch)
+        except brains.Refused as refusal:
+            return dict(status="declined", say=brains.plainly(refusal) if isinstance(refusal, brains.Unchecked)
+                        else f"{refusal.who} turned that question down.", calls=1, steps=[])
         if epoch != self.epoch or self.terppilot.gone() or self.gone or native.locked() is not False:
             return dict(status="stopped", say="", calls=0, steps=[])
         if not plan:

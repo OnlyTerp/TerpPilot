@@ -76,6 +76,29 @@ class Safety(unittest.TestCase):
         self.assertFalse(book.current().calls)
         self.assertIsNone(book.current().over)
 
+    def test_late_worker_costs_are_not_the_next_requests(self):
+        book, meter = sent.Book(), app.meter.Book()
+        with patch.object(sent, 'BOOK', book), patch.object(app.meter, 'book', meter), \
+                patch.object(app.parts, 'goes', lambda m: 'Practice'), patch.object(app.meter, 'cost', lambda m: 'Practice'):
+            book.begin('compare')
+            root = book.current()
+            book.over('compare', 'working', '', 0)
+            def question(i):
+                branch = book.branch('read', 'Blue', root)
+                with book.for_mate(branch, Box(window=None), Box()):
+                    talk = Box(ask=lambda *a: None, rest=lambda: None, late=False)
+                    app.meter.watch(talk, dict(use='local', model='script')).ask('read')
+                    talk.spent(i, 0, 1)
+                    book.over('read', 'done', '', 1)
+            for i in range(1, 15): question(i)
+            self.assertIs(book.current(), root)
+            self.assertEqual((meter.task()['questions'], meter.task()['read']), (14, 105))
+            book.begin('open calculator')
+            book.over('open calculator', 'done', '', 2)
+            question(15)
+            self.assertEqual(meter.task()['questions'], 0)
+            self.assertEqual(len(root.costs), 15)
+
 
 class Table:
     crew = 0
@@ -300,6 +323,8 @@ class Parallel(unittest.TestCase):
                 if n > 2: until(lambda: 3 in p.values)
                 token = first['card']['of']
                 if case == 'cards':
+                    self.assertIsNot(s.verdict(first, 'yes to all'), True)
+                    s.terppilot.halted = True   # the ordinary hands stopped, not this mate
                     first['shown'] -= 5
                     s.clicked(True, token)
                 else:
@@ -347,6 +372,41 @@ class Parallel(unittest.TestCase):
                 self.assertGreaterEqual(p.reads.count(1), 2)
             if case == 'private': self.assertNotIn(1, p.reads)
             return delay
+
+    def test_private_after_read_cancels_before_dispatch(self):
+        with Practice(1, 'new', 2).use() as p:
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(2))
+            p.private.add(1)
+            p.go.set()
+            self.assertTrue(job.done.wait(2))
+            self.assertFalse(p.effects)
+            self.assertFalse(job.ledger['1'])
+            self.assertFalse(job.claims)
+
+    def test_recovery_uses_original_window_even_after_title_change(self):
+        with Practice(1, 'lost receipt', 4).use() as p:
+            p.plan.parts[0].where = 'Practice 1'
+            do = p.run
+            def edit(*args):
+                try:
+                    return do(*args)
+                finally:
+                    p.rows[0]['title'] = 'Edited document'
+            p.run = edit
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(2))
+            self.assertEqual(len(p.effects), 1)
+            self.assertEqual(p.c.status()[0].state, 'done', p.logs)
+            self.assertGreaterEqual(p.reads.count(1), 2)
+
+    def test_planner_refusal_does_not_reissue_the_request(self):
+        with Practice(2, 'normal', 3).use() as p, patch.object(app.parts, 'now', lambda: {'brain': {'use': 'local'}}):
+            with patch.object(crewmind, 'plan', side_effect=crew.brain.Refused('refused')):
+                result = p.s.start_crew(p.goal, p.s.epoch)
+            self.assertIsNotNone(result)
+            self.assertEqual(result['status'], 'declined')
+            self.assertFalse(p.effects)
 
     def test_scout_assigns_only_verified_items(self):
         goal = 'Compare the prices of eight hotels in Lisbon'
@@ -481,7 +541,11 @@ def windows():
         s = session()
         s.log = lambda kind, **f: print(kind, f, flush=True)
         c = crew.Crew(s)
-        c.planner = Script
+        drivers = []
+        def planner(mate):
+            drivers.append(mate.core.hands.p)
+            return Script(mate)
+        c.planner = planner
         graph = plan(rows)
         job = c.start('; '.join(p.order for p in graph.parts), graph)
         cleanup.callback(c.stop)
@@ -497,6 +561,11 @@ def windows():
                 raise AssertionError((i, w.text[:200]))
         if len(job.claims) != 4 or any(len(e) != 1 for e in job.ledger.values()):
             raise AssertionError((job.claims, job.ledger))
+        if len({driver.pid for driver in drivers}) != 4:
+            raise AssertionError('Expected one independent driver per window')
+        for driver in drivers:
+            driver.wait(timeout=2)
+        print('Drivers exited:', [driver.pid for driver in drivers])
         print('Four Notepads read back independently.')
 
 
