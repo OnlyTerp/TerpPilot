@@ -3057,6 +3057,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if act == "hook":
             return self.hook(step.get("on") is True)
         if act == "drop":
+            original = getattr(self.host, "order", None) or getattr(self.host, "said", "") or ""
+            if not (re.search(r"\b(?:wait(?:ing)?|agent|agents|claude|codex|antigravity|omp|hermes|t3|tern)\b", original, re.I)
+                    and re.search(r"\b(?:stop|cancel|drop|forget|never ?mind|clear|end)\b", original, re.I)):
+                raise pc.Trouble("he did not ask to stop waiting for an agent, so nothing was dropped")
             for x in list(self.open.values()):
                 self.push("dropped", x["conv"])
             return self.stop()

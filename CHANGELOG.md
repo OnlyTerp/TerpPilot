@@ -51,6 +51,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this after dictating a list: "Scratch that." Taking back the last item no longer leaves an empty dash behind.
 - Try this: "Clear my shopping list." It still asks first, then tells you how many things went. If you take milk off and put it on again while it asks, the new milk stays. Stop right after your yes leaves the list alone.
 - Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
+- Try this: "Forget all my notes." The card names every note that goes and how many notes, corrections and quick ways there are. If you named one note, a model cannot turn it into all of them or into a different note.
+- Try this: "Stop watching for the build." A model cannot stop every watcher, take a schedule off, drop a routine step, drop waiting agent messages, forget your Obsidian vault or undo an Obsidian note, or forget a skill, on a sentence that did not ask for it.
 
 ### Known gaps
 

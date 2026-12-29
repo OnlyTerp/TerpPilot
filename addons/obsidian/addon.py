@@ -407,6 +407,12 @@ class Addon:
     # ---- what TerpPilot calls -----------------------------------------------------------------
     def serve(self, step, window):
         act = str(step.get("act") or "ask")
+        said = str(getattr(self.host, "order", None) or getattr(self.host, "said", None) or "")
+        if act == "forget" and not (FORGET.search(said) or re.search(r"(?i)\b(?:obsidian|vault)\b", said) and re.search(r"(?i)\b(?:forget|stop using|stop looking|disconnect)\b", said)):
+            raise RuntimeError("he did not ask to forget his Obsidian vault, so nothing was changed")
+        if act == "undo" and "mark" not in step and said.strip() and not (UNDO.search(said) or re.search(r"(?i)\b(?:undo|take (?:that|it|this) back|put (?:that|it|this) back|take (?:that|it|this) out)\b", said)
+                                                  or re.search(r"(?i)\b(?:obsidian|vault)\b", said) and re.search(r"(?i)\b(?:undo|take back|take .* out|remove)\b", said)):
+            raise RuntimeError("he did not ask to take back an Obsidian note, so nothing was changed")
         do = dict(ask=self.ask, add=self.add, make=self.make, read=self.read, use=self.use, vaults=self.vaults, which=self.which, forget=self.forget, undo=self.undo).get(act)
         if do is None:
             raise RuntimeError(f"There is no {shown(act, 30)} for Obsidian notes")
