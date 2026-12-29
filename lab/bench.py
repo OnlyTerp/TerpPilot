@@ -128,6 +128,11 @@ def same(is_, want):
 def wanted(task, start):
     """Everything as it was at the start, except for what the task names."""
     want = copy.deepcopy(start)
+    # Switching on word wrap must not get credit for saving a changed document too.
+    writer = want.get("writer") if isinstance(want, dict) else None
+    if isinstance(writer, dict) and isinstance(writer.get("file"), str):
+        saved = writer["file"]
+        writer["file"] = lambda actual: actual == saved
     for path, value in task["after"].items():
         above, _, k = path.rpartition("."); place = at(want, above)
         if k.startswith("+"): place.append(value)

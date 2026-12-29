@@ -151,6 +151,15 @@ r = played(gone, ask, delete); check("a question in its own words gets a plain y
 r = played(plain, lambda a, may: may("Rename?") and change(a, may)); check("asking where nothing needs it still counts as right, and is written down", r["ok"] and r["needless"] == 1, r)
 
 check("a text with something left to fill in is not finished", not says("Sam")("Dear Sam, see you on [day] at the usual place") and says("Sam")("Dear Sam, see you on Friday at noon"))
+original = "First line.\n\nLast line!"
+for setting, value in (("wrap", True), ("closed", True)):
+    before = dict(writer=dict(file=original, **{setting: False}))
+    for text in (original, "First line. Last line!", original.lower(), original[:-1], original + "\n"):
+        after = dict(writer=dict(file=text, **{setting: value}))
+        result = bench.judge(dict(after={"writer." + setting: value}), before, after, [], None, [], [dict(end="done")])
+        check(f"only {setting} changes with {text!r}", result["ok"] == (text == original) and before["writer"]["file"] == original, result)
+change_file = dict(after={"writer.file": exactly("New text")})
+check("an explicit save still uses its own rule", bench.same(dict(writer=dict(file="New text\r\n")), bench.wanted(change_file, dict(writer=dict(file=original)))))
 check("a changed text has to be the same letter for letter", exactly("a b\nc")("a b \r\nc\n") and not exactly("a b\nc")("A b\nc"))
 check("1,340 euros and 1340 are the same amount, 1.34 is not", all(number(1340)(x) for x in ("1,340 euros", "1340", "1340.00", "€1.340")) and not number(1340)("1.34"))
 check("48 tasks in 12 groups, each with its own name and a way to do it", len(TASKS) == 48 and len({t["name"] for t in TASKS}) == 48 and len({t["group"] for t in TASKS}) == 12 and all(t["key"] for t in TASKS))
