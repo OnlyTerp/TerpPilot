@@ -20,6 +20,7 @@ import gaming
 import knobs
 import native
 import privacy
+import physical
 import terminal
 import tk
 from gaming import owner
@@ -354,9 +355,10 @@ def front(me, window, tool, args):
     """A real key or a real press, for a program that hears nothing else. Never while he types, and his window and his mouse are back straight after. me: the planner."""
     hwnd, mouse, press = window.at["window_id"], w.POINT(), tool == "click"
 
+    progress = None
+
     def go():
-        if len(args.get("text", "")) > 300:
-            raise ValueError("this program takes letters only while it is in front, and so many would keep him from his own window for seconds, so nothing was typed. He can bring it up and dictate there, or paste it")
+        nonlocal progress
         if native.untouched() < .5:
             was = Watch(hwnd)
             quiet(me.check)
@@ -376,15 +378,33 @@ def front(me, window, tool, args):
                 left, top = corner(hwnd)
                 if not tk.on_top(hwnd, (left + round(args["x"]), top + round(args["y"]))):
                     raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
-            r = me.hands.call(tool, **args, delivery_mode="foreground")
-        if press:
-            u.SetCursorPos(mouse.x, mouse.y)
+            with physical.Session(hwnd, me.check) as hand:
+                if press:
+                    hand.click(left + round(args["x"]), top + round(args["y"]))
+                    hand.move(mouse.x, mouse.y)
+                elif tool == "type_text":
+                    try:
+                        progress = hand.text(args["text"])
+                    except BaseException:
+                        progress = hand.progress
+                        if progress is not None:
+                            me.report = "\n".join(filter(None, (getattr(me, "report", ""), progress.describe())))
+                        raise
+                elif tool in ("press_key", "hotkey"):
+                    parsed = chords.read(args.get("key") or "+".join(args["keys"]))
+                    if not parsed:
+                        raise ValueError("that foreground key is not supported, so nothing was sent")
+                    modifiers, code = chords.number(*parsed, hwnd)
+                    hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
+                else:
+                    raise ValueError("that action has no confirmed foreground delivery")
         me.focus_ms += focus.ms
         if not focus.back:
             me.emit("focus", lost=True)
-        if not r["ok"]:
-            raise ValueError(r["text"])
-    return outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
+    result = outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
+    if progress is not None:
+        result["data"] = dict(result.get("data") or {}, input=vars(progress))
+    return result
 
 
 def unsent(r):

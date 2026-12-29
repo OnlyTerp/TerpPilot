@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 
+import physical
 from native import u, w
 
 LONGEST = 10 * 60               # seconds, for "until I say stop"
@@ -97,6 +98,7 @@ def on():
 
 def let_go(window=None):
     """Lets go at once, and gives what it was. With a window: only if it is held there."""
+    physical.stop_all(window)
     it = now
     if not on() or window not in (None, it.window):
         return ""

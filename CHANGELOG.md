@@ -10,6 +10,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
 - Try this: "Write that down and save it." If the program says that the file is busy, it is saved once more, but only by itself where that cannot save anything twice. Otherwise you are asked first. If the file is read-only, the disk is full or you may not write there, you hear that it was not saved and why, and what you wrote stays in the window.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.

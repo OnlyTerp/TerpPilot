@@ -32,6 +32,7 @@ import held
 import knobs
 import native
 import overlay
+import physical
 import reflex
 import scene
 import system
@@ -418,17 +419,23 @@ class Aim:
 class Real:
     """His own mouse, for what ignores messages. The moment he moves it himself he has it back, and at the end it is where he left it."""
 
-    def __init__(self, layer=None):
-        self.do = layer or Layer()
+    def __init__(self, layer=None, hwnd=None):
+        self.do, self.hwnd = layer, hwnd
 
     def stroke(self, points, ms=400, button="left", going=lambda: None, before_down=None):
-        do, home, down = self.do, self.do.where(), False
+        if self.do is None:
+            try:
+                with physical.Session(self.hwnd, going) as hand:
+                    return Real(hand).stroke(points, ms, button, going, before_down)
+            except physical.DeliveryError as exc:
+                raise Trouble(str(exc)) from exc
+        do, home, down, completed = self.do, self.do.where(), False, False
         steps, far = max(4, round(ms / 8)), [0.0]
         for a, b in zip(points, points[1:]):
             far.append(far[-1] + math.dist(a, b))
         at = [far[-1] * EASE(n / steps) for n in range(steps + 1)]
         path = [(round(x), round(y)) for x, y in zip(np.interp(at, far, [p[0] for p in points]), np.interp(at, far, [p[1] for p in points]))]
-        taken = lambda want: math.dist(do.where(), want) > 6
+        taken = lambda want: do.where() != want
         try:
             do.move(*path[0])
             do.wait(.03)
@@ -452,20 +459,12 @@ class Real:
                     raise Trouble("you moved the mouse, so I left it to you")
                 do.move(*p)
                 do.wait(ms / 1000 / steps)
+            completed = True
         finally:
             if down:
                 do.button(button, False)
-            if home:
+            if home and (completed or not isinstance(do, physical.Session)):
                 do.move(*home)
-
-
-class Layer:
-    """Real pointer input. Everything that touches it is in these lines."""
-    where = staticmethod(lambda: (lambda p: (u.GetCursorPos(c.byref(p)), (p.x, p.y))[1])(w.POINT()))
-    move = staticmethod(lambda x, y: u.SetCursorPos(x, y))
-    side = staticmethod(lambda name: dict(left="right", right="left").get(name, name) if u.GetSystemMetrics(23) else name)        # with a mouse for the left hand Windows takes the other one
-    button = staticmethod(lambda name, down: u.mouse_event(dict(left=(4, 2), right=(16, 8), middle=(64, 32))[Layer.side(name)][down], 0, 0, 0, 0))
-    wait = staticmethod(time.sleep)
 
 
 # ---- looking ----------------------------------------------------------------
@@ -1415,7 +1414,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 time.sleep(.2)
                 if covered():
                     raise Trouble("another window lies over that place, so I left your mouse alone")
-            return Real().stroke(points, 400, step.get("button") or "left", self.going, **checks)
+            return Real(hwnd=window.at["window_id"]).stroke(points, 400, step.get("button") or "left", self.going, **checks)
         if native.kind(window.at["window_id"]) == PAINT:
             raise Trouble("Paint takes no strokes from here. Use sketch, with picture for a thing or with scene for plain shapes. No tool or colour has to be picked first")
         if not page:

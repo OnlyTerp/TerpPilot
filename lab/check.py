@@ -141,6 +141,7 @@ TESTS.append("pages_test.py")          # the pages of src/ui in a Chrome or Edge
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 ELSEWHERE["firefox"] = "Firefox and a hidden desktop. The other tests that open a Chrome run in it as well, with TERPPILOT_BROWSER=firefox"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
+TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("steps_test.py")
 TESTS.append("web_refused_test.py"); STRICT.add("web_refused")
 ELSEWHERE["web_refused"] = "browser mode: Playwright and real Google Chrome on a guest"

@@ -13,6 +13,7 @@ import gaming
 import knobs
 import native
 import page as pages
+import physical
 import reflex
 import words
 from native import u, w
@@ -389,7 +390,29 @@ class Pane:
                     return True
         was = self.mark(part) if tells else None
         self.wheel(part, way, screens)
-        return not tells or knobs.until(lambda: self.mark(part) != was, .8)
+        if not tells or knobs.until(lambda: self.mark(part) != was, .8):
+            return True
+        # Only a stationary, readable result can say the background wheel did
+        # nothing. Never borrow focus here or repeat an uncertain background turn.
+        import deaf
+        if u.GetForegroundWindow() != self.hwnd or deaf.way(self.hwnd, "mouse") != "front":
+            return False
+        gaming.keys_free()
+        x, y = self.spot(part)
+        scale = (u.GetDpiForWindow(w.HWND(self.hwnd)) or 96) / 96
+        distance = screens * (part.box[2] - part.box[0] if across else part.box[3] - part.box[1]) / scale
+        delta = max(120, round(distance / 55) * 120) * (1 if way in ("up", "right") else -1)
+        try:
+            with physical.Session(self.hwnd, self.check) as hand:
+                home = hand.where()
+                while delta:
+                    step = max(-32760, min(32760, delta))
+                    hand.scroll(x, y, step, across)
+                    delta -= step
+                hand.move(*home)
+        except physical.DeliveryError as exc:
+            raise Trouble(str(exc)) from exc
+        return knobs.until(lambda: self.mark(part) != was, .8)
 
     def edge(self, part, way):
         """All the way. Says whether it moved."""
