@@ -20,6 +20,7 @@ PUBLIC = ROOT / "release" / "public" if (ROOT / "release" / "public").is_dir() e
 sys.path[:0] = [str(ROOT / "src" if (ROOT / "src").is_dir() else ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
 import parts
 import release
+import signed
 
 HOME = Path(tempfile.mkdtemp(prefix="release-"))
 os.environ.update(GIT_CONFIG_GLOBAL=str(HOME / "gitconfig"), GIT_CONFIG_NOSYSTEM="1")
@@ -174,7 +175,84 @@ check("another commit under the same number: refused", "went out already" in (sa
 check("a lower number than what is out: refused", "would be older" in (said := go()) and there() == ("v1.2.0", two), said)
 git("reset", "-q", "--hard", one, at=top); (top / "README.md").write_text("else\n"); git("commit", "-qam", "else", at=top)
 check("GitHub has work that is not in here: refused", "git pull" in (said := go()) and there() == ("v1.2.0", two), said)
+
+# ---- the owner's signature ----
+git("reset", "-q", "--hard", two, at=top); git("tag", "-d", "v1.2.0", at=top); git("push", "-q", "origin", ":refs/tags/v1.2.0", at=top); shutil.rmtree(site / "releases")
+mine, spare, thief = (HOME / "keys" / n for n in ("mine.pem", "spare.pem", "thief.pem")); PHRASE = "four words are enough"
+phrases = lambda *said: (lambda left: lambda _: left.pop(0))(list(said))
+check("a short passphrase makes no key", "too short" in stops(release.new_key, mine, phrases("short", "short")) and not mine.exists())
+check("two different ones neither", "two different" in stops(release.new_key, mine, phrases(PHRASE, PHRASE + "x")) and not mine.exists())
+half = {p: release.new_key(p, phrases(PHRASE, PHRASE)) for p in (mine, spare, thief)}
+check("the file is of no use without the passphrase", b"ENCRYPTED" in mine.read_bytes() and PHRASE.encode() not in mine.read_bytes())
+was = mine.read_bytes(); check("a key is never written over", "never written over" in stops(release.new_key, mine, phrases(PHRASE, PHRASE)) and mine.read_bytes() == was)
+
+
+def pinned(*some):
+    """The next commit, with these keys in the program."""
+    (top / "src/signed.py").write_text(f"KEYS = {some!r}\n", "utf-8", newline="\n"); git("add", "src/signed.py", at=top); git("commit", "-qm", "keys", at=top)
+
+
+def sends(key, phrase=PHRASE):
+    Site.asked = 0
+    return stops(release.publish, top, f"http://127.0.0.1:{server.server_port}", lambda q: "yes", .05, 1, lambda q: phrase, key)
+
+
+pinned(half[mine], half[spare])
+check("the wrong passphrase: nothing goes out", "not its passphrase" in (said := sends(mine, "something else")) and there() == ("", two), (said, there()))
+check("no key on this PC: nothing goes out", "the key is not at" in (said := sends(HOME / "none.pem")) and there() == ("", two), said)
+check("a key that no copy knows: nothing goes out", "do not know the key" in (said := sends(thief)) and there() == ("", two), said)
+git("tag", "-a", "v1.2.0", "-m", "TerpPilot 1.2.0", at=top)
+check("a tag from before that has no signature: nothing goes out", "is not signed" in (said := sends(mine)) and there() == ("", two), said); git("tag", "-d", "v1.2.0", at=top)
+
+
+def swapped(made):
+    """Somebody in the account has put another file there, and its checksum. The commit in the tag is the same."""
+    (made.parent / "SIGNATURE.txt").write_bytes((made.parent / "SIGNATURE.txt").read_bytes()[::-1].strip() + b"\n")
+
+
+Site.extra = swapped; said = sends(mine); Site.extra = None
+check("what is out carries another signature: main stays", "is not the owner's" in said and there() == ("v1.2.0", two), (said, there()))
+shutil.rmtree(site / "releases"); said = sends(None); three = git("rev-parse", "HEAD", at=top)
+check("signed and out, and going on after a stop needs no passphrase", said == "" and there() == ("v1.2.0", three), (said, there()))
+at = site / "releases/download/v1.2.0"; data = (at / "TerpPilot-1.2.0.zip").read_bytes(); note = (at / "SIGNATURE.txt").read_bytes()
+check("an installed copy takes it, and with the spare alone it does not", signed.right("1.2.0", signed.inside(data), note, (half[mine], half[spare])) and not signed.right("1.2.0", signed.inside(data), note, (half[spare],)))
+# GitHub's checkout knows the tag and not what it says
+ci = HOME / "ci"; git("clone", "-q", "--depth", "1", "--branch", "v1.2.0", f"file://{hub.as_posix()}", str(ci), at=HOME); git("tag", "-d", "v1.2.0", at=ci); git("tag", "v1.2.0", at=ci)
+release.make(ci, HOME / "made"); check("GitHub finds the signature in the tag, also after a checkout that left it out", (HOME / "made/SIGNATURE.txt").read_bytes() == note)
+(top / "VERSION").write_text("1.3.0\n"); (top / "CHANGELOG.md").write_text(SMALL.replace("1.2.0", "1.3.0")); git("commit", "-qam", "next", at=top); four = git("rev-parse", "HEAD", at=top)
+git("tag", "-a", "v1.3.0", "-m", "TerpPilot 1.3.0", at=top); git("push", "-q", "origin", "v1.3.0", at=top)
+check("a tag that somebody sent without a signature: GitHub makes no release of it", "has no signature" in stops(release.make, top, HOME / "none")); git("push", "-q", "origin", ":refs/tags/v1.3.0", at=top); git("tag", "-d", "v1.3.0", at=top)
+pinned(); check("the key was taken out again: refused, for those who have one want a signature", "has no key any more" in (said := sends(mine)) and there()[1] == three, said); git("reset", "-q", "--hard", four, at=top)
+pinned(half[thief]); check("only new keys: refused, for nobody out there knows them", "do not know the key" in (said := sends(thief)) and there()[1] == three, said); git("reset", "-q", "--hard", four, at=top)
+pinned(half[spare], half[thief]); check("the first key is lost and a new one comes in: the spare signs, the lost one no longer counts", "do not know the key" in sends(mine) and there()[1] == three)
+site_was = Site.do_GET
+def later(self):
+    """The same for 1.3.0."""
+    if "v1.3.0" in git("tag", at=hub).split() and not (site / "releases/download/v1.3.0").exists(): release.make(top, site / "releases/download/v1.3.0")
+    http.server.SimpleHTTPRequestHandler.do_GET(self)
+Site.do_GET = later; said = sends(spare); Site.do_GET = site_was
+check("  and with the spare it goes out", said == "" and there()[1] == git("rev-parse", "HEAD", at=top), (said, there()))
 server.shutdown()
+
+# ---- Microsoft's signature ----
+BLOCK = b"\r\n# SIG # Begin signature block\r\n# MIIFjgYJKoZIhvcNAQcCoIIFfzCCBXsCAQExDzANBglghkgBZQMEAgEFADB5Bgor\r\n# BgEEAYI3\r\n# SIG # End signature block\r\n"          # as Set-AuthenticodeSignature writes it
+git("reset", "-q", "--hard", two, at=top); (top / "lab").mkdir(); (top / "lab/ours.ps1").write_text("1\n"); git("add", ".", at=top); git("commit", "-qm", "ours", at=top)
+def pack():
+    for n in "win", "scripts": shutil.rmtree(HOME / n, ignore_errors=True)
+    release.make(top, HOME / "win"); return release.scripts(HOME / "win", HOME / "scripts")
+some = pack(); check("what is signed: the scripts that run on people's PCs, and not ours", sorted(some) == ["get.ps1", "src/install.ps1"], sorted(some))
+check("one that came back unsigned: refused", "without a signature" in stops(release.put_back, HOME / "win", HOME / "scripts"))
+def back(change=lambda f, data: data + BLOCK):
+    pack()
+    for f, data in some.items(): (HOME / "scripts" / f).write_bytes(change(f, data))
+    return stops(release.put_back, HOME / "win", HOME / "scripts")
+for name, change in (("changed", lambda f, d: d.replace(b"1", b"2") + b"#" + BLOCK), ("with a line more behind the signature", lambda f, d: d + BLOCK + b"rm x\r\n"), ("with code inside the signature", lambda f, d: d + BLOCK.replace(b"# BgEEAYI3", b"BgEEAYI3"))):
+    check(f"one that came back {name}: refused, and the ZIP stays", "not only signed" in (said := back(change)) and release.inside((HOME / "win/TerpPilot-1.2.0.zip").read_bytes()) == release.inside(release.packed(top)), said)
+check("signed: they go in", back() == ""); data = (HOME / "win/TerpPilot-1.2.0.zip").read_bytes()
+with zipfile.ZipFile(HOME / "win/TerpPilot-1.2.0.zip") as z, zipfile.ZipFile(__import__("io").BytesIO(release.packed(top))) as old:
+    check("  with the signature, everything else as it was, in the same order", z.read("TerpPilot/get.ps1") == some["get.ps1"] + BLOCK and z.namelist() == old.namelist() and z.comment == old.comment and all(z.read(n) == old.read(n) for n in z.namelist() if n not in ("TerpPilot/get.ps1", "TerpPilot/src/install.ps1")))
+check("  the checksum is the new ZIP's", (HOME / "win/SHA256SUMS.txt").read_text() == f"{hashlib.sha256(data).hexdigest()} *TerpPilot-1.2.0.zip\n")
+check("  and the owner's command still finds this commit in it", release.inside(data) == release.inside(release.packed(top)))
 
 shutil.rmtree(HOME, onerror=lambda do, path, _: (os.chmod(path, 0o666), do(path)))
 print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))
