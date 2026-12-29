@@ -1,4 +1,4 @@
-import sys, json, math, random, tempfile, time
+import os, sys, json, math, random, tempfile, time
 from pathlib import Path
 from pathlib import Path as _P
 _HERE = _P(__file__).resolve().parent
@@ -87,7 +87,8 @@ def probe(row, lab):
         pc.news = old_news
 
 def main():
-    rows = [json.loads(l) for l in open('_HERE.parent.parent / "orders" if False else __import__("os").environ.get("ORDERS", __import__("os").environ.get("ORDERS", "U:/scratch/terppilot/omp-swarm/orders/tune.jsonl"))', encoding='utf-8')]
+    path = os.environ.get("ORDERS", "U:/scratch/terppilot/omp-swarm/orders/tune.jsonl")
+    rows = [json.loads(l) for l in open(path, encoding="utf-8")]
     rows = [r for r in rows if r["kind"] == "long"]
     if len(sys.argv) > 1: rows = [r for r in rows if r["id"] in sys.argv[1].split(",")]
     lab = LT.Lab()
@@ -104,7 +105,7 @@ def main():
         finally:
             lab.doCleanups()
         if n % 20 == 0: print(n, len(rows), f"{time.time()-t0:.1f}s", flush=True)
-    outp = Path("U:/scratch/terppilot/omp-swarm/scratch/DsRunLong/long-ledger.json")
+    outp = Path(os.environ.get("OUT", "U:/scratch/terppilot/omp-swarm/scratch/DsRunLong/long-ledger.json"))
     outp.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     print("wrote", outp, len(res), f"{time.time()-t0:.1f}s")
 
