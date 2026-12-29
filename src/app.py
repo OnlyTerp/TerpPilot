@@ -3680,6 +3680,7 @@ class Session:
         to = (p.get("card") or {}).get("to") or p.get("item") or ""
         plain = re.sub(rf"(?i)\s+(?:to|for) {re.escape(to)}(?!\w)", "", text) if to else text        # "yes, send it to Alex"
         plain = re.sub(r"[^\w\s'\u2019-]", " ", plain)       # "yes?", "yes..."
+        unfinished_yes = re.sub(r"(?i)\s+(?:and|but|und|aber|y|pero|et|mais|e|mas|ma)\s*$", "", plain)
         amount = re.search(r"[$€£]\s*\d|\b\d+(?:[.,]\d+)?\s*(?:dollars?|euros?|pounds?)\b", p.get("what") or "")
         if words.side_query(text) and not (amount and re.search(r"\d", text)) and not mends.replaced(self.active or p.get("what") or "", text):
             # Neither listener may carry a yes across a different question.
@@ -3689,7 +3690,9 @@ class Session:
             p.pop("captured_yes", None)
             return True
         return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
-                    or self.verdict(p, plain) or self.verdict(p, words.steadied(plain)) or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
+                    or self.verdict(p, plain) or self.verdict(p, words.steadied(plain))
+                    or unfinished_yes != plain and self.verdict(p, unfinished_yes)
+                    or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
                     or words.named_stop(text) and self.verdict(p, text) is None
                     or door.ask(self.host, "narrate", "again", text))
 
