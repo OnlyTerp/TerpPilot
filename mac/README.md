@@ -290,6 +290,8 @@ One thing to know: a model of your own, in your own network and without a key, g
 
 **Not measured yet:** real websites and other apps, a real voice on a live microphone, real games, and macOS 26 itself. The [manual](docs/MANUAL.md#what-was-tested) has the full list, and a rare crash in macOS that is not solved.
 
+**Long jobs:** checked edits and verified numbered progress earn more turns; merely looking again does not. A job stops after fifteen minutes of work (approval waits do not count), or 512 model turns. Try a long draft, stop, then say “continue” in the unchanged window. Long tasks can survive restarting TerpPilot for up to twelve hours. The original request and attempted actions are reminders, not approvals. Previously attempted steps are held rather than repeated automatically. Say “where did you stop” to read the reminder, or “forget that run” to remove it. A changed draft needs a new request.
+
 **Known limits**
 
 - Everyday commands work in English, German, Spanish, French, Portuguese, Italian and Simplified Mandarin. With German selected, the main listening controls and common approval prompts use German too. Text from a window, including button labels, stays in its original language. Choose French under Settings → Language for French navigation, settings, listening controls and common status messages. System permission prompts follow the macOS language. Some diagnostics, examples and responses are still in English.

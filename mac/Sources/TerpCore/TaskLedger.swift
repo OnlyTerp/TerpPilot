@@ -120,11 +120,9 @@ public final class TaskLedger: @unchecked Sendable {
             guard job != nil else { return }
             if worked { job?.workingTurns += 1 }
             job?.checked += checked
-            // Counts come only from PlanProgress readbacks, never from a model
-            // claiming completion. Other dispatched steps remain uncertain.
-            if checked > 0, let count = job?.entries.count {
-                for i in max(0, count - checked)..<count { job?.entries[i].checked = true }
-            }
+            // Counts come only from PlanProgress readbacks. Individual
+            // reservations remain uncertain: a count cannot prove which press
+            // produced an effect, nor turn a prior attempt into permission.
             if !privateWindow, let screen, let state = Self.state(screen) {
                 job?.bundle = screen.bundle; job?.title = screen.title; job?.page = screen.currentPage; job?.state = state
             } else { job?.persistent = false }
