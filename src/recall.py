@@ -195,9 +195,9 @@ class Flight:
     def name(self):
         return addressed.NAMES[self.app]
 
-    def listen(self):
+    def listen(self, cancelled=lambda: False):
         s, end = self.session, time.perf_counter() + LISTEN
-        while not self.withdrawn and s.hears_now()[0] and time.perf_counter() < end:
+        while not self.withdrawn and not cancelled() and (s.hears_now()[0] and time.perf_counter() < end or of(s).naming()):
             time.sleep(.01)
 
     def leave(self):
@@ -256,6 +256,7 @@ class Recall:
         self.spent = "", 0.0
         self.fix = None                         # the correction that he is saying
         self.began = "", 0.0                    # "I", or only a name, and then a pause
+        self.named = -99.0, None                # when he said only a name while a request was still here, and which request that was
         self.address = "", 0.0                  # that name, as the head of a new request
         self.banned = "", set()                 # a request, and who must not get it: he said so
         self.unclear = -99.0                    # when he was last asked to say one agent and the task again
@@ -349,8 +350,10 @@ class Recall:
             if (bare := _BARE.fullmatch(text)) and s.alone and not (f.over and now - f.over > NAMED):
                 if not f.left and not f.over:
                     addressed.reaches(s, now)   # "T3 Code", and then "not Hermes" may still come
+                    self.named = now, s.address_sent
                 self.began, self.address = (text, now), (f"Hey {addressed.NAMES[_app(bare['app'])]}", now)
                 return False                    # the head of a new request. The one before it stays where it is
+            self.named = -99.0, None
             joined, before = f"{_PAUSE.sub('', self.began[0])} {text}", text
             if now - self.began[1] < AGAIN and correction(joined, f.app) and (marked(text) or not _BARE.fullmatch(self.began[0])) and not takes_back(text):
                 text = joined
@@ -414,6 +417,11 @@ class Recall:
             f.over = f.over or time.perf_counter()
         self.soon(addressed.opened(s, "Hey " + addressed.NAMES[app]))
         return True
+
+    def naming(self):
+        """He said only the name of another app, and nobody knows yet whether that takes the request away or begins one of its own. As long as the two would still be read as one."""
+        at, last = self.named
+        return time.perf_counter() - at < AGAIN and self.s.address_sent is last
 
     def opening(self):
         """What was taken just now is only a name: "Hey T3 Code", and what he says next goes there."""

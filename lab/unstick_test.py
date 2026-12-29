@@ -194,6 +194,16 @@ class Recovery(unittest.TestCase):
         self.assertEqual(attempts, ["Arrange"])
         self.assertEqual(result["status"], "ask", result)
 
+    def test_a_press_held_back_once_may_come_again(self):
+        w = Practice("Arrange the layout")
+        def plan(prompt):
+            return [dict(do="done", expect=[dict(shows="Arrangement completed")], say="Arranged.")] if w.finished else [dict(do="click", id=3), dict(do="look")]
+        p = pilot.TerpPilot(rig.Driver(w), Script(plan), lambda *a: False)
+        why = ["'Arrange' was not pressed yet, because other things in the form changed. Put back what the goal does not ask to change, and then press it"]
+        with patch.object(pilot.proof.Form, "before", lambda *a: why.pop() if why else ""):
+            result = p.run(w.goal, w, 8)
+        self.assertEqual((w.did, result["status"]), (["Arrange"], "done"), result)
+
     def test_voice_recovery_permission_rule(self):
         spec = importlib.util.spec_from_file_location("recovery_voice_rules", Path(LAB) / "voice" / "rules.py")
         rules = importlib.util.module_from_spec(spec)
