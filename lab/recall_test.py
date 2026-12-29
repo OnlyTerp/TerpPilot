@@ -236,6 +236,18 @@ def session():
             check(t.s.recalls.flight.sent and (back != "and more" or "That goes along with it." in t.said) and not t.sink and t.said[-1] == "I have not sent it to Hermes.", f"taken back while it waits until Hermes is free ({back})", t.seen())
         else:
             check(t.apps_got() == ["hermes"], "and it goes out when he does not take it back", t.seen())
+    t = Talk(3)                     # one taken back, and the same asked for again by another way: what he says now is about the new one
+    t.hear("Hey Hermes, draft a test plan.")
+    t.until(lambda: t.s.active)
+    t.hear("No, wait.")
+    t.until(lambda: not t.s.active)
+    talked = t.s._VoiceHistory([])
+    talked.entered = time.perf_counter_ns()
+    t.s.jobs.put((t.s.epoch, "Hey Hermes, check the build.", talked, "local-final"))
+    t.until(lambda: t.s.recalls.flight.body == "check the build.")
+    t.hear("No, I meant OMP.")
+    t.wait()
+    check(t.sink == [("omp", "new", "check the build.")], "an old correction is never about a new request", t.seen())
     t = Talk()                      # what he adds goes along when it is moved
     t.hear("Hey OMP, draft a test plan.")
     t.until(lambda: t.s.active)

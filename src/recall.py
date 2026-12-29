@@ -397,7 +397,8 @@ class Recall:
     def goes_on(self, f, text):
         """The next piece of a correction. All that he has said of it so far decides, and what it comes to now takes the place of what it came to before."""
         c, now = self.fix, time.perf_counter()
-        if now - c.at > (OFFER if c.who else AGAIN) or meant(text) == "stop":
+        newer = f is not c.f and not f.withdrawn and f.app != c.to      # he has asked for something else since
+        if newer or now - c.at > (OFFER if c.who else AGAIN) or meant(text) == "stop":
             self.fix = None
             return False
         here = correction(text, c.origin)
