@@ -447,11 +447,12 @@ def lacking():
 def files():
     """What is cut in File Explorer is kept beside his clipboard."""
     import borrow
+    import moves
     drop = (0x14).to_bytes(4, "little") + bytes(12) + b"\1\0\0\0" + "C:\\none\\a.txt\0C:\\none\\b.txt\0\0".encode("utf-16-le")
-    move, copy = [(borrow.FILES, drop), (borrow.DROP, b"\2\0\0\0")], [(borrow.FILES, drop), (borrow.DROP, b"\5\0\0\0")]
-    check("the names of files that are to be moved", borrow.Files.names(move) == ["C:\\none\\a.txt", "C:\\none\\b.txt"] and borrow.Files.names(copy) == [])
-    x, put = borrow.Files(), []
-    was, borrow.Clip = borrow.Clip, lambda: types.SimpleNamespace(fill=put.append)
+    move, copy = [(borrow.FILES, drop), (moves.DROP, b"\2\0\0\0")], [(borrow.FILES, drop), (moves.DROP, b"\5\0\0\0")]
+    check("the names of files that are to be moved", moves.Files.names(move) == ["C:\\none\\a.txt", "C:\\none\\b.txt"] and moves.asked(dict(do="menu", path=["Cu&t\tCtrl+X"])) == "cut" and moves.asked(dict(do="menu", path=["Einf\u00fcgen"])) == "paste" and moves.asked(dict(do="menu", path=["Copy as path"])) is None and moves.asked(dict(do="key", keys="Ctrl + V")) == "paste")
+    x, put = moves.Files(), []
+    was, moves.Clip = moves.Clip, lambda: types.SimpleNamespace(fill=put.append)
     table()
     try:
         for held, used, good, want in ((copy, False, True, 1), (copy, True, True, 0), (copy, False, False, 0), (None, False, True, 0)):
@@ -460,7 +461,7 @@ def files():
             x.end(good)
             check(f"at the end: copied {bool(held)}, pasted {used}, not stopped {good}: {'on' if want else 'not on'} his clipboard", len(put) == want and x.held is None)
     finally:
-        borrow.Clip = was
+        moves.Clip = was
 
 
 # ---- between the last look and the effect ----------------------------------------------------

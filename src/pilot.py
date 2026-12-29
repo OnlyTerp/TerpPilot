@@ -29,7 +29,6 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import activity
 import alike
-import borrow
 import begun
 import brain as brains
 import byname
@@ -51,6 +50,7 @@ import java
 import leases
 import ledger
 import line
+import moves
 import native
 import effects
 import envelope
@@ -1836,7 +1836,7 @@ class TerpPilot:
         self.stuck = None                   # the step that did not go, its name and why, until another one goes
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
         self.typed, self.prior = None, {}   # the box last typed into, and what; how each control was before the last click or key
-        self.files = borrow.Files()         # what it cut or copied in File Explorer
+        self.files = moves.Files()         # what it cut or copied in File Explorer
         self.lacking = {}                   # (window, box) -> a text that did not get in there, see lacks()
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
         self.unseen = False                 # see run(): others take single steps without it
@@ -3062,7 +3062,7 @@ class TerpPilot:
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
                 r = self.filled_in(step, window, row, text)
-        elif do == "menu" and (r := self.in_files(window, lambda: self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check))) and (not r["ok"] or r["back"] is not None):
+        elif do == "menu" and (r := self.in_files(window, step, lambda: self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check))) and (not r["ok"] or r["back"] is not None):
             if r["back"] and step.get("id") is None:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
@@ -3096,7 +3096,7 @@ class TerpPilot:
                 self.emit("focus", lost=True)
         elif chords.ours(step["keys"]) and not runs(window):        # a terminal has a way of its own for ctrl+c, see terminal.py
             use = lambda: self.shortcut(step["keys"], window, self.box(window), lambda: (self.risk(step, window) or step.get("careful")) == what)
-            r = self.in_files(window, use) if FILES.fullmatch(step["keys"]) else use()
+            r = self.in_files(window, step, use) if FILES.fullmatch(step["keys"]) else use()
         else:
             try:
                 tool, args = chords.driven(step["keys"], window.at["window_id"])
@@ -3511,12 +3511,12 @@ class TerpPilot:
         self.lacking.pop((hwnd, name), None)
         return r
 
-    def in_files(self, window, use):
+    def in_files(self, window, step, use):
         """A step in File Explorer. What it cuts or copies there is kept here and not on his clipboard, where his own words are."""
         if native.kind(window.at["window_id"]) not in knobs.EXPLORER:
             return use()
         try:
-            return self.files.step(window.at["pid"], use, self.check)
+            return self.files.step(window, window.rows.get(step.get("id")), step, use, self.check)
         except pc.Trouble as e:
             return dict(ok=False, text=str(e), back=None, ms=0)
 

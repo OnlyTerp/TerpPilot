@@ -1,7 +1,7 @@
 """Four mates on a real desktop: one clipboard, one browser, new apps, and he types all the while.
 
     python lab/leases_real_test.py            all of it, about three minutes
-    python lab/leases_real_test.py clipboard browser apps menus folder solo      some of it
+    python lab/leases_real_test.py clipboard browser apps menus folder moved solo      some of it
     python lab/leases_real_test.py menus old      as it was, without a moment in front: his keys go into the menus
 
 Only on a guest with a signed-in desktop: windows open, and the clipboard is used. Needs Cua Driver and a browser made from Chrome as the usual one.
@@ -148,10 +148,22 @@ def browser():
     at = f"http://127.0.0.1:{server.server_port}/"
     print("     the usual browser:", desktop.Desktop.browser(), flush=True)
     subprocess.Popen([desktop.Desktop.browser(), "--new-window", "--no-first-run", at + "his"])       # his own window of it
+    import hands
     import native
     end = time.time() + 20
-    while time.time() < end and not native.kind(his := u.GetForegroundWindow()).startswith("Chrome_WidgetWin"):
-        time.sleep(.2)
+    found = []
+    see = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)(lambda x, _: "Page his" in native.title(x) and found.append(x) or True)
+    while time.time() < end and not found:
+        time.sleep(.3)
+        u.EnumWindows(see, 0)
+    if found:
+        pid = w.DWORD()
+        u.GetWindowThreadProcessId(w.HWND(found[0]), c.byref(pid))
+        up = hands.Hands("crew-lab")
+        up.call("bring_to_front", pid=pid.value, window_id=found[0])
+        up.close()
+        time.sleep(.5)
+    his = u.GetForegroundWindow()
     check("his own browser window is in front", native.kind(his).startswith("Chrome_WidgetWin"), native.kind(his))        # closing what is there instead can be the desktop: that signs him out
     if bad:
         return
@@ -280,7 +292,7 @@ def menus():
     time.sleep(1)
     window = p.Window(h, pid, hwnd)
     import knobs
-    knobs.menu = lambda *_: None            # the way that is left for menus which cannot be used from behind
+    was, knobs.menu = knobs.menu, lambda *_: None            # the way that is left for menus which cannot be used from behind
     while job.poll() is None:
         try:
             x.told, x.pressed, x.halted = [], None, False
@@ -292,12 +304,15 @@ def menus():
         time.sleep(.2)
     time.sleep(.5)
     own.kill()
+    knobs.menu = was
     chosen = int((OUT / "menu.chosen").read_text()) if (OUT / "menu.chosen").exists() else 0
     stuck = [k for k in range(1, 255) if u.GetAsyncKeyState(k) & 0x8000]
     close(programs, at)
     sent = [a for a, _ in json.loads((OUT / "typed.json").read_text())]
     rows = json.loads((OUT / "his.json").read_text())
     seen, ups = [a for m, a, _ in rows if m == 0x100], [a for m, a, _ in rows if m == 0x101]
+    import collections
+    print("      ups without a down:", dict(collections.Counter(ups) - collections.Counter(seen)), "downs without an up:", dict(collections.Counter(seen) - collections.Counter(ups)))
     print(f"      {worked} menu steps done, {chosen} chosen, {len(no)} not: {sorted(set(no))[:4]}; {len(seen)} of {len(sent)} keys arrived")
     check("he typed on while menus were used, and every key arrived in his window, in order", seen == sent, f"{len(seen)} of {len(sent)}")
     check("each with its up, and none is down at the end", sorted(ups) == sorted(seen) and not stuck, (len(ups), stuck))
@@ -392,6 +407,114 @@ def folder():
     h.close()
 
 
+def explorer(folder):
+    subprocess.Popen(["explorer.exe", str(folder)])
+    end, hwnd = time.time() + 20, None
+    import native
+    while time.time() < end:
+        time.sleep(.3)
+        hwnd = u.FindWindowW("CabinetWClass", None)
+        if hwnd and folder.name in native.title(hwnd):
+            break
+    pid = w.DWORD()
+    u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
+    time.sleep(2)
+    return hwnd, pid.value
+
+
+def moved():
+    """500 files are cut and pasted in Explorer while he copies a text, a picture or files at any moment, and pastes at any moment: what he gets is always his."""
+    import random
+    import tempfile
+    from pathlib import Path
+
+    import borrow
+    import moves
+    inbox = Path(tempfile.mkdtemp()) / "Moves"
+    box, names = inbox / "Box", [f"Plan {n:02}.txt" for n in range(12)]
+    box.mkdir(parents=True)
+    [(inbox / n).write_text(n) for n in names]
+    hwnd, pid = explorer(inbox)
+    h, x, said, p = pilot()
+    window, over = p.Window(h, pid, hwnd), threading.Event()
+    drop = lambda *paths: (20).to_bytes(4, "little") + bytes(12) + b"\1\0\0\0" + ("\0".join(paths) + "\0\0").encode("utf-16-le")
+    dib = (40).to_bytes(4, "little") + (2).to_bytes(4, "little") + (2).to_bytes(4, "little") + b"\1\0\x18\0" + bytes(24) + bytes(range(16))
+
+    def he(book):
+        """copies, and pastes a while later, sometimes twice"""
+        r, mine = random.Random(7), borrow.Clip()
+        while not over.is_set():
+            sort = r.choice(("text", "picture", "files"))
+            things = {"text": [(13, f"his {r.random()}\0".encode("utf-16-le"))], "picture": [(8, dib + bytes(r.choices(range(256), k=4)))], "files": [(15, drop(f"C:\\his\\{r.random()}.txt"))]}[sort]
+            while True:
+                try:
+                    mine.fill(things)
+                    break
+                except Exception:
+                    time.sleep(.002)
+            for _ in range(r.choice((1, 1, 2, 3))):
+                if over.wait(r.uniform(.02, 1.4)):
+                    return
+                while True:
+                    try:
+                        got = dict(borrow.Clip().read())
+                        break
+                    except Exception:
+                        time.sleep(.002)
+                book.append((sort, all(got.get(n, b"")[:len(d)] == d for n, d in things)))
+
+    def act(label, entry):
+        window.read()
+        row = next(i for i, r in window.rows.items() if (r.get("label") or "").casefold() in (label.casefold(), label.casefold().removesuffix(".txt")) and r["role"] in ("ListItem", "DataItem"))
+        x.told, x.pressed, x.halted = [], None, False
+        x.act(dict(do="menu", id=row, path=[entry]), window)
+
+    real_meant = moves.meant
+    for how, n in (("without the clipboard", int(next((a[6:] for a in sys.argv if a.startswith("moves=")), 500))), ("over the clipboard, when there is no other way", 40)):
+        moves.meant = real_meant if how.startswith("without") else lambda *a: []
+        over.clear()
+        book, no, done, begun = [], [], 0, time.time()
+        x.files.begin()
+        him = threading.Thread(target=he, args=(book,))
+        him.start()
+        for i in range(n):
+            name = names[i % len(names)]
+            try:
+                act(name, "Cut")
+                act("Box", "Paste")
+                end = time.time() + 3
+                while not (box / name).exists() and time.time() < end:
+                    time.sleep(.01)
+                done += (box / name).exists() and not (inbox / name).exists()
+            except Exception as e:
+                no.append(repr(e)[:200])
+            if (box / name).exists():
+                os.replace(box / name, inbox / name)
+                time.sleep(.15)
+        over.set()
+        him.join()
+        print(f"      {how}: {done} of {n} moved in {time.time() - begun:.0f} s, not: {sorted(set(no))[:4]} ({len(no)}); he pasted {len(book)} times, {sum(not g for _, g in book)} of them were not his: {sorted({s for s, g in book if not g})}")
+        if how.startswith("without"):
+            check("every file was moved", done == n, (done, no[:3]))
+            check("what he pastes is always what he copied", book and all(g for _, g in book), sum(not g for _, g in book))
+    moves.meant = real_meant
+    x.files.begin()
+    act(names[0], "Cut")
+    act("Box", "Paste")
+    there = (box / names[0]).exists()
+    try:
+        x.told, x.pressed, x.halted = [], None, False
+        x.act(dict(do="key", keys="ctrl+z"), window)
+    except Exception as e:
+        print("      undo:", repr(e)[:200])
+    end = time.time() + 5
+    while not (inbox / names[0]).exists() and time.time() < end:
+        time.sleep(.05)
+    check("Explorer's own Undo takes a move back", there and (inbox / names[0]).exists(), (there, os.listdir(box)))
+    u.PostMessageW(w.HWND(hwnd), 16, 0, 0)
+    h.close()
+
+
 # ---- a program that takes only real keys ------------------------------------------------------------
 def solo():
     """lab/arena/apps/solo.ps1: a text set from outside is thrown out again. Then it is typed in a moment in front, or nothing is asked and nothing pressed."""
@@ -443,8 +566,8 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for x in OUT.iterdir():
         x.unlink()
-    for f in (clipboard, browser, apps, menus, folder, solo):
-        if not [x for x in sys.argv[1:] if x != "old"] or f.__name__ in sys.argv[1:]:
+    for f in (clipboard, browser, apps, menus, folder, moved, solo):
+        if not [x for x in sys.argv[1:] if x != "old" and "=" not in x] or f.__name__ in sys.argv[1:]:
             print(f.__name__, flush=True)
             for x in OUT.glob("*.up"):
                 x.unlink()

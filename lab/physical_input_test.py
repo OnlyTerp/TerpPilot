@@ -447,8 +447,9 @@ class InputTests(unittest.TestCase):
                 received.append(text)
                 self.progress = physical.Progress(len(text), len(text), len(text), True)
                 return self.progress
-        focus = types.SimpleNamespace(ms=0, back=True)
-        scope = dict(c=c, w=w, re=re, physical=types.SimpleNamespace(Session=Hand),
+        import leases
+        focus = types.SimpleNamespace(ms=0, back=True, turn=None)
+        scope = dict(c=c, w=w, re=re, leases=leases, physical=types.SimpleNamespace(Session=Hand),
                      u=types.SimpleNamespace(GetCursorPos=lambda p: 1, GetForegroundWindow=lambda: 7),
                      native=types.SimpleNamespace(untouched=lambda: 1, keep_focus=lambda *a: nullcontext(focus)),
                      gaming=types.SimpleNamespace(keys_free=lambda: None), outcome=lambda r: r,

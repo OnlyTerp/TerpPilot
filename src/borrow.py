@@ -10,7 +10,6 @@ What is put there is marked: not for Windows' clipboard history, not for his oth
 import atexit
 import contextlib
 import ctypes as c
-import os
 import threading
 import time
 from ctypes import wintypes as w
@@ -25,7 +24,6 @@ for f, args, back in ((u.OpenClipboard, [P], w.BOOL), (u.GetClipboardData, [w.UI
     f.argtypes, f.restype = args, back
 
 TEXT, DRAWING, FILES, PAGE = 13, 14, 15, u.RegisterClipboardFormatW("Chromium internal source URL")
-DROP = u.RegisterClipboardFormatW("Preferred DropEffect")          # 2: these files are to be moved
 turn = u.GetClipboardSequenceNumber             # another number after every copy, and asking costs nothing
 QUIET = {"ExcludeClipboardContentFromMonitorProcessing": b"\1", "CanIncludeInClipboardHistory": bytes(4), "CanUploadToCloudClipboard": bytes(4)}
 SHY = {*QUIET, "Clipboard Viewer Ignore"}
@@ -295,95 +293,3 @@ class Clip:
         self.late(10)
         if Clip.owing is self and not self.done.is_set():
             Clip.owing = None
-
-
-class Files:
-    """Files that TerpPilot cut or copied in File Explorer. Between its steps they lie here, and on the clipboard lies what he copied: his Ctrl+V works as if nobody else was there.
-    One of these for each that works, so two that move files at the same time do not get each other's."""
-    PASTES, MOVES = .6, 5.0                     # seconds Explorer gets to read the names of copied files, and to take away the ones that were cut
-
-    def __init__(self):
-        self.held, self.used, self.last = None, False, None         # last: the number of the clipboard when we were done with it
-
-    def begin(self):
-        self.held, self.used, self.last = None, False, turn()
-
-    def end(self, good):
-        """Copied and pasted nowhere: then he wanted it on his clipboard."""
-        if good and self.held and not self.used:
-            with contextlib.suppress(Trouble, leases.Taken), leases.HERE.take(None, leases.CLIPBOARD):
-                Clip().fill(self.held)
-        self.held = None
-
-    def settled(self, check):
-        """He copied something since the last step, so he is about to paste it: that goes first. Two seconds at most, and not while he holds ctrl."""
-        now = turn()
-        if now != self.last:
-            u.GetAsyncKeyState(86)
-            end = time.perf_counter() + 2
-            while time.perf_counter() < end:
-                check()
-                time.sleep(.02)
-                if turn() != now:
-                    now, end = turn(), time.perf_counter() + 2
-                if u.GetAsyncKeyState(86) & 0x8001 and u.GetAsyncKeyState(17) & 0x8000:
-                    time.sleep(.15)             # his program is reading it
-                    break
-        end = time.perf_counter() + 1
-        while u.GetAsyncKeyState(17) & 0x8000 and time.perf_counter() < end:
-            check()
-            time.sleep(.01)
-
-    @staticmethod
-    def names(things):
-        """The files that are meant, if they are to be moved."""
-        kind = {number: data for number, data in things}
-        if not (names := kind.get(FILES)) or not kind.get(DROP, b"")[:1] == b"\2":
-            return []
-        at = int.from_bytes(names[:4], "little")
-        return [x for x in names[at:].decode("utf-16-le" if names[16:20] != bytes(4) else "mbcs", "replace").split("\0") if x]
-
-    def step(self, pid, use, check):
-        """use: does one thing in the window of this process, and says {"ok"}."""
-        self.settled(check)
-        with Clip() as clip:
-            if self.held:
-                clip.mine()
-                with clip.open():
-                    clip.renew()
-                    clip.fill(self.held + [x for x in QUIET if x[0] not in {number for number, _ in self.held}])
-            was, cut = turn(), self.names(self.held or [])
-            r = use()
-            end = time.perf_counter() + (0 if not r["ok"] else self.MOVES if cut else self.PASTES if self.held else .3)
-            while True:
-                if turn() != was:
-                    self.new(clip, pid)
-                    break
-                if cut and not any(map(os.path.exists, cut)):
-                    self.held = None
-                    clip.give()
-                    clip.used, end = False, time.perf_counter() + .3
-                    while turn() == clip.seen and time.perf_counter() < end:           # a moment later Explorer may empty the clipboard
-                        time.sleep(.005)
-                    if not u.CountClipboardFormats():
-                        with clip.open():
-                            clip.fill(clip.kept)
-                            clip.used = False
-                    break
-                if time.perf_counter() > end:
-                    self.used = self.used or bool(self.held) and r["ok"]
-                    break
-                check()
-                time.sleep(.005)
-        self.last = turn()
-        return r
-
-    def new(self, clip, pid):
-        """Something else lies there since the step. From that window: ours, and his goes back on it. From anywhere else he copied it, and it stays."""
-        with clip.open():
-            whose = w.DWORD()
-            u.GetWindowThreadProcessId(u.GetClipboardOwner(), c.byref(whose))
-            files = u.IsClipboardFormatAvailable(FILES)
-            if whose.value == pid or not u.GetClipboardOwner() and not files:          # after a move Explorer leaves it empty
-                self.held, self.used = clip.read() if files else None, False
-                clip.seen, clip.used = turn(), True
