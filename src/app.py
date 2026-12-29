@@ -2774,13 +2774,15 @@ class Session:
             door.ask(self.host, *self.taker("hush")) if self.mode == "count" else self.voice.hush()
 
     def missing(self, head, step):
-        """How many seconds of quiet are missing until this step may be taken. None if it changes nothing, if a short command is all he said, or as soon as he goes on: then went_on() waits for his words."""
+        """How many seconds of quiet are missing until this step may be taken. None if it changes nothing, if a short command or a timer is all he said, or as soon as he goes on: then went_on() waits for his words."""
         if step.get("do") in FREE or self.going is not head or head.added or self.piece[0] or self.ears.talking and not self.distant():
             return 0.0
         with self.lane:
             text, ended = f"{head.text} {head.added}".strip(), head.ended
         if not text or reflex.shaped(reflex.gist(text)) and shortcut_ended(text):
             return 0.0
+        if step.get("do") == "timer" and not words.promises(text):
+            return 0.0                          # it is heard at once, and one word ends it again
         return max(0.0, ended + words.rest(text, self.habit.rest(), head.ready) + words.extra() - time.perf_counter())
 
     def went_on(self, head, step=None):

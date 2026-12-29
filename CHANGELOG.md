@@ -18,6 +18,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Take this down: book the flight." Or "Write this exactly where the cursor is: Thank you." Dictation starts from more of the ways people ask for it, in English, German, Spanish, French, Portuguese and Italian, and the first words behind them are typed as said.
 - Try this while dictating: "Add a period after thanks." or "Change the client to the team in this text." Commands that name a word like thanks, or say "in this text" or "from what I typed", change that text instead of being typed into it.
 
+- **You can stop to think in the middle of a sentence.** Try this: "Write to Karen about the party", wait a second, "and ask what she brings." TerpPilot thinks along, but presses, types and sends nothing before you have been quiet for a good second, and longer when your words promise more, such as "Rename the folder to". If you go on, all of it counts as one request. Short commands, stop, yes and no are as quick as before.
+- With the voice on your PC, TerpPilot listens to the whole sentence once more when you go on after a pause, so fewer words get lost. It also gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
 - With the voice on your PC, say "Send the invoice to Karen" and let the end drop. The last words are heard much more often now when they are soft, or come after a short breath. Stop, yes and no are as quick as before.
 - Hold the call key, say "What is the weather tomorrow?" and let go right on the last word. That word is no longer lost.
 - With the voice on your PC, change the language and start talking at once. What you say while the speech model loads waits for it.
