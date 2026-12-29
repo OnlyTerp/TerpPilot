@@ -40,6 +40,8 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
 
             expect(Time, "Quelle heure est-il, s’il vous plait ?", "S'il te plait, quelle heure est-il ?", "S'il vous plaît, quelle heure est-il ?")
             expect(null, "Quelle heure est-il, s'il te plait, et ouvre Maps")
+            expect(Time, "Que horas sao agora?", "Que hora é agora?", "Que hora e?", "Por favor, que hora e agora?")
+            expect(null, "Que horas sao agora em Lisboa amanhã?", "Que hora e a reunião?")
             expect(Time, "Wie spät ist es?", "¿Qué hora es?", "Quelle heure est-il ?", "Que horas são?", "Che ore sono?")
             expect(Move.Tell("42"), "¿Cuánto es dieciseis más veintiseis?", "veintidos más veinte",
                 "veintitres más diecinueve", "veintidós más veinte")
