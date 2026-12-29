@@ -120,6 +120,41 @@ class Recovery(unittest.TestCase):
                         self.assertIn('checked earlier, not re-read', job.speech)
                         self.assertEqual(job.result['earlier'], list('12345678')[:checked])
 
+    def test_order_only_child_of_a_lost_send_stays_done(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), 3) as p:
+            first, second, third = p.plan.parts
+            first.mode, first.fields, first.order = 'write', ['result'], 'In Mail, send the note.'
+            second.mode, second.needs, second.order = 'write', ['1'], 'In Calendar, add tomorrow’s visit.'
+            third.needs, third.order = ['1'], 'Copy the result into the sheet.'
+            p.goal = ' '.join(part.order for part in p.plan.parts)
+            ordinary = p.run
+            def work(core, goal, window, turns, desktop):
+                if core.mate.part.id == '1':
+                    core.crew_dispatch(dict(do='click', id=1), window, dict(role='Button', label='Send'))
+                    p.effects.append('send')
+                    raise RuntimeError('lost receipt')
+                return ordinary(core, goal, window, turns, desktop)
+            p.run = work
+            self.assertTrue(p.c.start(p.goal, p.plan).done.wait(3))
+            run, = p.h.unfinished()
+            self.assertEqual(run['state'], ['', 'done', ''])
+            broken = json.loads(json.dumps(run))
+            broken['trail'] = {}
+            with self.assertRaises(ValueError):
+                crew.ledger.crew_plan(broken)
+            broken = json.loads(json.dumps(run))
+            broken['crew']['parts'][1]['order'] = third.order
+            with self.assertRaises(ValueError):
+                crew.ledger.crew_plan(broken)
+            asked = []
+            p.s.approve = lambda what, *a, **kw: asked.append(what) or False
+            resumed = resume(p)
+            self.assertTrue(resumed.done.wait(3))
+            self.assertEqual(len(asked), 1)
+            self.assertEqual(p.effects.count('send'), 1)
+            self.assertEqual([call[0] for call in p.calls], [2])
+            self.assertEqual(resumed.result['earlier'], ['2'])
+
     def test_reused_window_handle_is_not_an_identity(self):
         with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), case='all') as p:
             job = p.c.start(p.goal, p.plan)

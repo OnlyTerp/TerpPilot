@@ -491,7 +491,8 @@ class Job:
             for key, mate in list(self.running.items()):
                 row = self.rows[key]
                 if row.state in FINAL:
-                    del self.running[key]
+                    if key not in self.checkpointing:
+                        del self.running[key]       # don't reuse this slot before the previous receipt is durable
                 elif not self.holds and row.state != 'asks' and now - mate.last >= STUCK:
                     self.crew.revoke(mate)
                     del self.running[key]

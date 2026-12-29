@@ -277,7 +277,7 @@ class Job:
 
 def check_parts(plan, existing=()):
     pending = {part.id: set(part.needs) for part in plan.parts}
-    if not pending or len(pending) != len(plan.parts) or not pending.keys() >= set(existing):
+    if not pending or len(pending) != len(plan.parts) or any(k not in pending for k in existing):
         raise ValueError("Each part needs its own stable id.")
     while pending:
         ready = {key for key, needs in pending.items() if not needs}
@@ -307,10 +307,16 @@ def crew_plan(run):
     if (not isinstance(checked, dict) or not isinstance(run["trail"], dict) or not isinstance(run["anchors"], dict)
             or len(plan.parts) != len(state)
             or [p.id in checked for p in plan.parts] != [s == "done" for s in state]
-            or any(k not in checked for p in plan.parts if p.id in checked for k in p.needs)
             or not all(isinstance(rows, list) and all(isinstance(e, dict) and e.get("id") for e in rows)
                        for rows in run["trail"].values())):
         raise ValueError("Missing crew progress")
+    # A prior press may impose an order without providing any data to the next part.
+    by_id = {p.id: p for p in plan.parts}
+    for key in checked:
+        for dep in by_id[key].needs:
+            if dep not in checked and not (any(e.get("maybe") for e in run["trail"].get(dep, ()))
+                                           and crewmind.order_only(by_id[dep], by_id[key])):
+                raise ValueError("Missing evidence for a checked part")
     return plan
 
 
