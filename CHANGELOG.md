@@ -4,14 +4,14 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.2
 
-### New
-
-- **The Linux guide has scores with real models,** each with its record, and how talking went on one laptop: [how well it works](linux/README.md#how-well-it-works).
-
 ### Fixed
 
 - **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.
 - **Linux: "stop" counts up to the last look.** If you say it while the result is being checked, you no longer hear that the job is done.
+
+### Known gaps
+
+- On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
 
 ## 0.5.1
 
