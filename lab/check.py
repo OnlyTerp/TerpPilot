@@ -213,6 +213,7 @@ TESTS.append("refused_test.py")          # the file is busy, read-only or taken,
 TESTS.append("save_retry_freshness_test.py")
 TESTS.append("handsfree_clash_test.py")
 TESTS.append("barsize_test.py")
+TESTS.append("tern_parents_test.py")          # which Claude runs in which pane of Tern, from one list of all programs
 ELSEWHERE["retouch"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
 TESTS.append("scrolls_test.py")
 TESTS.append("brisk_test.py")
