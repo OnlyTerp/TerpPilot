@@ -1096,6 +1096,25 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 
 # what the bar says in the first minutes
 [hr.bar]
+"{} at work" = "Radi: {}"
+"asks you" = "pita te"
+"waits" = "čeka"
+"checks" = "provjerava"
+"done" = "gotovo"
+"did not work" = "nije uspjelo"
+"stopped" = "zaustavljen"
+"{} of {} done" = "{} od {} gotovo"
+"Not done: {}" = "Nije uspjelo: {}"
+"Your mouse was yours" = "Miš je bio samo tvoj"
+"1 more question waits" = "Čeka još 1 pitanje"
+"{} more questions wait" = "Čekaju još pitanja: {}"
+"The others go on" = "Ostali nastavljaju"
+"Show me" = "Pokaži mi"
+"Show each one" = "Pokaži svakoga"
+"Show the table" = "Pokaži tablicu"
+"Nobody is at work" = "Nitko sada ne radi"
+"{} at once: {}." = "{} odjednom: {}."
+"step {} of {}" = "korak {} od {}"
 "Handed off" = "Predano"
 "Sent" = "Poslano"
 "Checking" = "Provjeravam"
@@ -1274,3 +1293,20 @@ easy = "Nešto lagano za početak: „{}”."
 "which of these is best?" = "koje je od njih najbolje?"
 "explain the formula in this cell" = "objasni formulu u ovoj ćeliji"
 "write hi, but don't send it" = "napiši bok, ali nemoj poslati"
+
+[hr.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Plavi", "Plavog", "Plava"]
+coral = ["Koraljni", "Koraljnog"]
+green = ["Zeleni", "Zelenog", "Zelena"]
+violet = ["Ljubičasti", "Ljubičastog"]
+amber = ["Jantarni", "Jantarnog"]
+teal = ["Tirkizni", "Tirkiznog"]
+one = ["taj", "tog", "onaj", "onog", "za", "s", "od", "pokazivač"]
+use = ["(koristi|uzmi) {n} [odjednom|istovremeno|pokazivača|ruku]"]
+alone = ["(napravi|učini) to (sam|sama)", "bez pomoći"]
+who = ["tko (radi|što radi) [sada]", "što svi rade"]
+what = ["što radi {x}", "kako ide {x}", "dokle je {x}"]
+stop = ["(zaustavi|prekini|otkaži) {x}"]
+show = ["pokaži [mi ]{x}", "gdje je {x}"]
+pause = ["pauziraj sve", "svi pauza", "pauza za sve"]
+go = ["svi (nastavite|dalje)", "nastavite svi"]

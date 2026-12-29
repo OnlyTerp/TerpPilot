@@ -14,6 +14,9 @@
        {t:"draw", op:"dwell", screen, x, y, ms, done, tone}     the ring of dwell.py around a resting pointer: full after ms. 0 takes it away, done lets it flash first
        {t:"draw", op:"here", at:{screen: [x, y, w, h]}}     where each monitor lies among the others
        {t:"draw", k:"cursor", x, y, down}     in the pixels of all monitors together: a pointer that glides along while a hand works in the background
+       {t:"draw", k:"cursor", who, name, tone, x, y, down, state, says, away}     the same for one of several that work at once (crewlook.py). who: whose. down false: that is where it goes now, down true: it presses there now.
+           away: its place cannot be seen, so its tag waits at the edge. gone: it is over, who "*" for all of them
+       {t:"draw", k:"hold", who, tone, rect:[x, y, w, h], seen:[tl, tr, br, bl]}     the corners of the window that one holds, those that no other window covers. No rect: it lets go
        {t:"captions", screen, lines:[[text, dim], ...], wide, size, up}     the words of what plays, from captions.py. No lines: they go
   out  "draw ready" (connected), "draw done" {seq, n} (these shapes are in place), "digits done" {seq}, "draw empty" (nothing left: the window may hide), "captions shown"
 -->
@@ -37,16 +40,35 @@
   @keyframes touched { 0%, 70% { opacity: 1; animation-timing-function: ease-out; } 100% { opacity: 0; } }
   #touch .pointer { transition: transform 60ms linear, opacity 90ms ease-out; }
   #touch .pointer.off { opacity: 0; transition: transform 60ms linear, opacity .3s cubic-bezier(.6, 0, .8, .7); }     /* hardly dims in the short gap between two strokes */
+  /* Several at work at once, each with its name. Only transform and opacity move, so the graphics side does it alone and this page sleeps in between. */
+  #mates { position: fixed; inset: 0; overflow: hidden; contain: strict; }
+  .mate { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+  .mate .arrow { position: absolute; left: -3px; top: -3px; width: 26px; height: 30px; overflow: visible; transform-origin: 3px 3px; }
+  .mate .arrow path { fill: var(--tone); stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; }
+  .mate .arrow .rim { fill: none; stroke: rgba(9, 10, 8, .5); stroke-width: 3; }
+  .mate .tag { position: absolute; display: flex; align-items: center; height: 22px; max-width: 250px; padding: 0 8px; border-radius: 6px; background: var(--tone); color: #0b0c09; box-shadow: 0 0 0 1px rgba(9, 10, 8, .5);
+    font: 500 12px/22px "Segoe UI Variable Text", "Segoe UI", sans-serif; white-space: pre; width: max-content; transition: transform .14s cubic-bezier(.22, 1, .36, 1); }
+  .mate .tag b { font-weight: 700; } .mate .tag span { overflow: hidden; text-overflow: ellipsis; } .mate .tag span:not(:empty)::before { content: "  "; }
+  .mate .tag svg { position: static; flex: none; width: 12px; height: 12px; margin: 0 5px 0 -1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .mate .tag svg.none { display: none; }
+  .mate .tag.brief span { display: none; }
+  .mate.idle .arrow path:last-child { fill: #14160f; stroke: var(--tone); stroke-width: 2; }        /* it waits: an empty pointer */
+  .mate.asks .tag { box-shadow: 0 0 0 1px rgba(9, 10, 8, .5), 0 0 0 3px #fff, 0 0 0 4px rgba(9, 10, 8, .5); }
+  .mate:is(.edge, .beside) .arrow { display: none; } .mate.edge .tag { border-radius: 6px 0 0 6px; } .mate.edge.left .tag { border-radius: 0 6px 6px 0; }
+  .mate.fades { opacity: 0; transition: opacity .3s linear; }
+  #holds path { fill: none; stroke-linecap: square; stroke-linejoin: miter; }
   #words { position: fixed; left: 50%; transform: translateX(-50%); color: #fff; line-height: 1.36; text-align: start; white-space: pre; transition: bottom .18s ease-out;
     font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; text-shadow: 0 0 2px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.85), 0 0 9px rgba(0,0,0,.6); }
   #words div { min-height: 1.36em; }          /* both lines keep their place, so nothing moves when the second one begins */
   #words .dim { color: #d3d5cd; }
-  @media (prefers-reduced-motion: reduce) { #words, .group { transition: none; } #touch .pointer { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { #words, .group { transition: none; } #touch .pointer, .mate .tag, .mate.fades { transition: none; } }
+  @media (forced-colors: active) { .mate .tag { forced-color-adjust: none; background: Canvas; color: CanvasText; box-shadow: 0 0 0 2px CanvasText; } }
 </style>
 <svg id="ink" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 <svg id="digits" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 <svg id="dwell" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+<svg id="holds" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
 <svg id="touch" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+<div id="mates" aria-hidden="true"></div>
 <div id="words" aria-hidden="true"></div>
 <script>
 "use strict";
@@ -55,7 +77,7 @@ const TONES = { lime: "#b6ff3b", white: "#f4f6ee", amber: "#ffb224", red: "#ff61
 const EDGE = { lime: "#31480a", white: "#20221d", amber: "#5a3a00", red: "#5e130d", blue: "#123256", violet: "#2f1f5c", grey: "#23251f", ink: "none" };      // the rim that keeps each ink readable on white
 const PLATE = "rgb(10,11,9)", CASE = "rgba(9,10,8,.85)", NS = "http://www.w3.org/2000/svg";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const root = document.querySelector("#ink"), finger = document.querySelector("#touch"), counted = document.querySelector("#digits"), dwelt = document.querySelector("#dwell"), groups = new Map(), jobs = new Set();
+const root = document.querySelector("#ink"), finger = document.querySelector("#touch"), counted = document.querySelector("#digits"), dwelt = document.querySelector("#dwell"), held = document.querySelector("#holds"), stand_in = document.querySelector("#mates"), groups = new Map(), jobs = new Set();
 let ticking = 0, socket = null;
 for (const f of ["hand", "clean", "loud", "code"]) document.fonts.load(`20px ${f}`);
 
@@ -65,7 +87,7 @@ const make = (tag, attrs, parent) => {
   if (parent) parent.append(e);
   return e;
 };
-const fitView = () => { for (const e of [root, finger, counted, dwelt]) e.setAttribute("viewBox", `0 0 ${innerWidth * S} ${innerHeight * S}`); };
+const fitView = () => { for (const e of [root, finger, counted, dwelt, held]) e.setAttribute("viewBox", `0 0 ${innerWidth * S} ${innerHeight * S}`); };
 addEventListener("resize", () => { fitView(); clearTimeout(settled); settled = setTimeout(() => say({ t: "draw ready", again: true }), 300); });
 let settled = 0;
 fitView();
@@ -362,19 +384,159 @@ function leave() {
   p.classList.add("off");
   lost = setTimeout(leave, 320);
 }
+// ---- several at once, each under its own name
+const mates = new Map(), marks = new Map(), SLOT = 28, ARROW = "M0 0L0 17.2Q0 18.6 1.1 17.6L5 14.2Q5.6 13.7 6.4 13.7L11.8 13.5Q13.3 13.4 12.2 12.4L1.2.7Q.3-.1 0 0Z";
+/* What a state looks like without its colour. The words beside it say it as well */
+const SIGN = { asks: "M3.6 4a2.5 2.5 0 1 1 3.6 2.3C6.3 6.8 6 7.2 6 8M6 10.8h.01", waiting: "M4 2.5v7M8 2.5v7", blocked: "M4 2.5v7M8 2.5v7", checking: "M8 8l2.5 2.5M5 8.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z", done: "M2 6.5l2.8 2.8L10 3.2", failed: "M3 3l6 6M9 3l-6 6" };
+const OVER = { done: 2600, failed: 6000 };
+/* A hand on its way: it starts gently, or at the speed it already had, bends a little and settles. at() says where it is and how fast at any moment, so the next way begins there */
+function way(a, v, b, ms) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], far = Math.hypot(dx, dy) || 1, bend = Math.min(26, .05 * far) * (dx < 0 ? -1 : 1), nx = dy / far * bend, ny = -dx / far * bend;
+  const at = p => { const q = p * p * p, h = q * (10 - 15 * p + 6 * p * p), e = p - q * (6 - 8 * p + 3 * p * p), s = Math.sin(Math.PI * p) ** 2; return [a[0] + dx * h + v[0] * ms * e + nx * s, a[1] + dy * h + v[1] * ms * e + ny * s]; };
+  return { at, ms, from: performance.now() };
+}
+function now_(m) {
+  const w = m.way, p = w ? (performance.now() - w.from) / w.ms : 1;
+  if (p >= 1) return [m.at, [0, 0]];
+  const a = w.at(p), b = w.at(Math.min(1, p + .01));
+  return [a, [(b[0] - a[0]) / (.01 * w.ms), (b[1] - a[1]) / (.01 * w.ms)]];
+}
+const px = ([x, y]) => `translate(${R(x)}px, ${R(y)}px)`, inside = ([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
+function go(m, to, soon) {
+  const [a, v] = now_(m), far = Math.hypot(to[0] - a[0], to[1] - a[1]), left = m.way ? m.way.ms - (performance.now() - m.way.from) : 0;
+  if (soon && left <= 70 && Math.hypot(to[0] - m.at[0], to[1] - m.at[1]) < 1) return;
+  m.at = to;
+  m.run?.cancel();
+  m.way = m.run = null;
+  m.el.style.transform = px(to);
+  if (calm.matches || far < 1 || !inside(a) && !inside(to)) return;
+  const ms = soon ? Math.min(70, 20 + far / 4) : Math.min(520, 130 + 11 * Math.sqrt(far));      // what happens now is not kept waiting for a pointer
+  const w = m.way = way(a, soon ? [0, 0] : v, to, ms), n = Math.max(3, Math.round(ms / 16));
+  m.run = m.el.animate(Array.from({ length: n + 1 }, (_, i) => ({ transform: px(w.at(i / n)) })), { duration: ms });
+  m.run.onfinish = () => { m.run = null; };
+}
+function mate(e) {
+  if (e.gone) { for (const id of e.who === "*" ? [...mates.keys()] : [e.who]) part(id); return; }
+  if (!here) return;
+  let m = mates.get(e.who);
+  const to = [(e.x - here[0]) / S, (e.y - here[1]) / S], fresh = !m;
+  if (fresh) {
+    const el = document.createElement("div"), arrow = make("svg", { class: "arrow", viewBox: "-3 -3 26 30" }), tag = document.createElement("div"), sign = make("svg", { viewBox: "0 0 12 12" });
+    for (const c of ["rim", ""]) make("path", { d: ARROW, class: c }, arrow);
+    make("path", {}, sign);
+    tag.className = "tag"; tag.append(sign, document.createElement("b"), document.createElement("span"));
+    el.append(arrow, tag); stand_in.append(el);
+    mates.set(e.who, m = { el, tag, arrow, sign, at: to, wide: 0 });
+    m.room = marks.get(e.who)?.room;
+    minds();
+  }
+  clearTimeout(m.ends); clearTimeout(m.quiet);
+  const state = e.state || "working", sig = [e.name, e.says, state, e.away].join();
+  if (m.sig !== sig) {
+    m.sig = sig;
+    m.el.className = `mate ${state}` + (["waiting", "blocked"].includes(state) ? " idle" : "") + (e.away ? " edge" : "");
+    m.el.style.setProperty("--tone", e.tone);
+    m.tag.children[1].textContent = e.name; m.tag.children[2].textContent = e.says || "";
+    m.sign.setAttribute("class", SIGN[state] ? "" : "none"); m.sign.firstChild.setAttribute("d", SIGN[state] || "");
+    m.tag.classList.remove("brief"); m.wide = m.full = m.tag.offsetWidth;
+    if (OVER[state]) m.ends = setTimeout(part, OVER[state], e.who, true);
+  } else if (OVER[state]) m.ends = setTimeout(part, OVER[state], e.who, true);
+  const on = inside(to);
+  m.el.style.visibility = on || inside(m.at) ? "" : "hidden";
+  if (on && window.shell) shell.show();
+  m.away = !!e.away; m.sides = e.room;
+  m.tag.classList.remove("brief"); m.wide = m.full;
+  if (e.away) return dock(m, to, fresh);
+  if (under(to)) return beside(m, to, e.down);
+  m.el.classList.remove("beside");
+  if (fresh) { m.el.style.transform = px(to); if (!calm.matches) m.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140 }); } else go(m, to, e.down);
+  label(m);
+  if (state === "working") m.quiet = setTimeout(() => { m.tag.classList.add("brief"); m.wide = m.tag.offsetWidth; label(m); }, 4000);        // it rests: its name is enough, and what it does stands at the bar
+  if (e.down) pressed(m, to, e.tone);
+  if (!on) setTimeout(empty, 700);
+}
+/* Where the tag hangs: below on the right, or where it is on the screen and on no other tag */
+const boxed = (m, [dx, dy]) => [m.at[0] + dx, m.at[1] + dy, m.wide, 22];
+const touching = (a, b) => a[0] < b[0] + b[2] + 4 && b[0] < a[0] + a[2] + 4 && a[1] < b[1] + b[3] + 4 && b[1] < a[1] + a[3] + 4;
+function label(m) {
+  const places = [[13, 18], [-m.wide - 5, 18], [13, -27], [-m.wide - 5, -27], [13, 44], [13, 70]], others = [...mates.values()].filter(o => o !== m && o.hang && inside(o.at)).map(o => boxed(o, o.hang));
+  const within = (p, [l, t, r, b]) => { const x = boxed(m, p); return x[0] >= l + 2 && x[1] >= t + 2 && x[0] + x[2] <= r - 2 && x[1] + 22 <= b - 2; };
+  const on = places.filter(p => within(p, [0, 0, innerWidth, innerHeight])), own = m.room ? on.filter(p => within(p, m.room)) : [];       // over its own window first: beside it is somebody's work, perhaps his
+  const seen = on.filter(p => !m.sides || m.sides[(p[1] < 0 ? 2 : 0) + (p[0] < 0 ? 1 : 0)]);
+  const free = p => !others.some(o => touching(boxed(m, p), o)), to = own.find(p => seen.includes(p) && free(p)) || seen.find(free) || own.find(free) || own[0] || on.find(free) || on[0] || places[0];
+  m.hang = to;
+  m.tag.style.transform = px(to);
+}
+/* The place it works at lies under the bar: the tag stands on the edge of the bar, right above it */
+const under = ([x, y]) => bar && x > bar.x && x < bar.x + bar.w && y > bar.y && y < bar.y + bar.h;
+function beside(m, [x], soon) {
+  m.el.classList.add("beside"); m.sides = null;
+  go(m, [x, bar.y - 6], soon);
+  m.hang = [Math.max(bar.x + 8, Math.min(bar.x + bar.w - m.wide - 8, x - m.wide / 2)) - x, -22];
+  m.tag.style.transform = px(m.hang);
+}
+/* Its window lies under another one, or on no screen: the tag stands at the nearer edge, as high as its place is, and says what it does there */
+function dock(m, [x, y], fresh) {
+  const left = x < innerWidth / 2, taken = [...mates.values()].filter(o => o !== m && o.away && o.left === left).map(o => o.at[1]);
+  let to = Math.max(8, Math.min(innerHeight - 120, y));
+  while (taken.some(t => Math.abs(t - to) < SLOT)) to = to + SLOT > innerHeight - 90 ? 8 : to + SLOT;
+  m.left = left; m.el.classList.toggle("left", left);
+  m.hang = [left ? 0 : -m.wide, 0];
+  m.tag.style.transform = px(m.hang);
+  if (!m.docked || fresh || Math.abs(m.at[1] - to) > 1 || m.at[0] !== (left ? 0 : innerWidth)) go(m, [left ? 0 : innerWidth, to]);
+}
+/* It was pressed here, now. One thin ring, no more */
+function pressed(m, [x, y], tone) {
+  if (!inside([x, y])) return;
+  const g = make("g", { transform: `translate(${R(x * S)} ${R(y * S)})` }, held);
+  for (const [stroke, wide, a] of [["#0b0c09", 4, .45], [tone, 2, 1]]) make("circle", { r: 11 * S, fill: "none", stroke, "stroke-width": wide * S, "stroke-opacity": a }, g);
+  const ends = () => { g.remove(); empty(); };
+  if (calm.matches) return setTimeout(ends, 320);
+  for (const c of g.children) c.animate([{ r: `${4 * S}px`, opacity: 1 }, { r: `${11 * S}px`, opacity: 1, offset: .55 }, { r: `${12 * S}px`, opacity: 0 }], { duration: 340, easing: "ease-out" });
+  m.arrow.animate([{ transform: "scale(1)" }, { transform: "scale(.86)", offset: .3 }, { transform: "scale(1)" }], { duration: 180 });
+  setTimeout(ends, 330);
+}
+function part(id, slowly) {
+  const m = mates.get(id);
+  if (!m) return;
+  mates.delete(id); minds(); clearTimeout(m.ends);
+  hold({ who: id });
+  if (!slowly || calm.matches) { m.el.remove(); return rest(); }
+  m.el.classList.add("fades");
+  setTimeout(() => { m.el.remove(); rest(); }, 320);
+}
+/* The window it holds: its four corners, and only those that he can see */
+function hold(m) {
+  let g = marks.get(m.who);
+  if (!m.rect || !here) { g?.remove(); marks.delete(m.who); return; }
+  if (!g) { marks.set(m.who, g = make("g", {}, held)); for (const [wide, a] of [[4.5, .4], [2.5, 1]]) make("path", { "stroke-width": wide * S, "stroke-opacity": a }, g); }
+  const [l, t, w, h] = [m.rect[0] - here[0], m.rect[1] - here[1], m.rect[2], m.rect[3]], i = 2 * S, a = Math.min(18 * S, w / 4, h / 4), x = l + i, y = t + i, X = l + w - i, Y = t + h - i;
+  const d = [[x, y + a, x, y, x + a, y], [X - a, y, X, y, X, y + a], [X, Y - a, X, Y, X - a, Y], [x + a, Y, x, Y, x, Y - a]].map((c, n) => m.seen[n] ? `M${c[0]} ${c[1]}L${c[2]} ${c[3]}L${c[4]} ${c[5]}` : "").join("");
+  const mine = mates.get(m.who);
+  if (mine) { mine.room = [l / S, t / S, (l + w) / S, (t + h) / S]; if (!mine.away) label(mine); }
+  g.firstChild.style.stroke = "#0b0c09"; g.lastChild.style.stroke = m.tone;
+  for (const p of g.children) p.setAttribute("d", d);
+  g.room = [l / S, t / S, (l + w) / S, (t + h) / S];
+  if (d && window.shell && l < innerWidth * S && t < innerHeight * S && l + w > 0 && t + h > 0) shell.show();
+}
+addEventListener("resize", () => { for (const m of mates.values()) { m.run?.cancel(); m.way = m.run = null; } });
+
 // ---- captions: at the bottom, over the taskbar and over the bar
 const words = document.querySelector("#words");
 let caption = null, told = false, below = 0, bar = null;
 if (window.shell) shell.on(m => { if (m.do === "room") { below = m.below; bar = m.bar; stand(); } });
+/* Where the bar is counts for the words and for the pointers */
+let asking = false;
+function minds() { const on = !!caption || mates.size > 0; if (on !== asking && window.shell) shell.room(asking = on); }
 function write(m) {
   if (m.screen !== screenNo || !m.lines.length) {
     if (!caption) return;
     caption = null; told = false; words.replaceChildren();
-    if (window.shell) shell.room(false);
+    minds();
     return rest();
   }
-  if (!caption && window.shell) { shell.show(); shell.room(true); }
-  caption = m;
+  if (!caption && window.shell) shell.show();
+  caption = m; minds();
   while (words.childElementCount > 2) words.lastChild.remove();
   while (words.childElementCount < 2) { const d = document.createElement("div"); d.dir = "auto"; words.append(d); }
   [...words.children].forEach((d, i) => { const [text, dim] = m.lines[i] || ["", false]; if (d.textContent !== text) d.textContent = text; d.className = dim ? "dim" : ""; });
@@ -395,7 +557,8 @@ addEventListener("resize", stand);
 function take(m) {
   if (m.t === "captions") return write(m);
   if (m.t !== "draw") return;
-  if (m.k === "cursor") return point(m);
+  if (m.k === "cursor") return m.who ? mate(m) : point(m);
+  if (m.k === "hold") return hold(m);
   if (m.op === "here") { here = m.at[screenNo] || here; return; }
   if (m.screen !== screenNo) return;
   if (m.op === "add") add(m);
@@ -408,13 +571,13 @@ function take(m) {
   else if (m.op === "tone") for (const id of m.ids) groups.get(id)?.querySelectorAll("[data-tone]").forEach(e => { if (e.tagName !== "text") { e.style.fill = TONES[m.tone]; if (e.getAttribute("stroke")) e.setAttribute("stroke", EDGE[m.tone]); } });
 }
 let resting = 0;                              // the window stays a moment after a touch: the next press is usually near, and showing it again costs frames
-const empty = () => { if (!groups.size && !root.childElementCount && !finger.childElementCount && !counted.childElementCount && !caption && !dwelt.childElementCount && performance.now() >= resting) { say({ t: "draw empty" }); if (window.shell) shell.hide(); } };
+const empty = () => { if (!groups.size && !root.childElementCount && !finger.childElementCount && !counted.childElementCount && !caption && !held.childElementCount && ![...mates.values()].some(m => inside(m.at)) && !dwelt.childElementCount && performance.now() >= resting) { say({ t: "draw empty" }); if (window.shell) shell.hide(); } };
 const say = m => { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ ...m, screen: screenNo })); };
 function connect(wait = 250) {
   socket = new WebSocket(`ws://${location.host}/live?k=${encodeURIComponent(ask.get("k"))}&role=overlay&screen=${screenNo}`);
   socket.onopen = () => { wait = 250; say({ t: "draw ready", w: innerWidth * S, h: innerHeight * S }); };
   socket.onmessage = e => take(JSON.parse(e.data));
-  socket.onclose = () => { write({ lines: [] }); finger.replaceChildren(); counted.replaceChildren(); dwelt.replaceChildren(); pointer = null; gone([...groups.keys()]); setTimeout(connect, wait, Math.min(4000, wait * 2)); };
+  socket.onclose = () => { write({ lines: [] }); finger.replaceChildren(); counted.replaceChildren(); dwelt.replaceChildren(); for (const id of [...mates.keys()]) part(id); held.replaceChildren(); marks.clear(); pointer = null; gone([...groups.keys()]); setTimeout(connect, wait, Math.min(4000, wait * 2)); };
 }
 if (ask.get("k")) connect();
 </script>

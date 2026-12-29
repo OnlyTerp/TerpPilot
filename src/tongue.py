@@ -1247,6 +1247,24 @@ def named(table, text):
     return listed(code, table).get(said) or listed(code, table).get(known(code).bare(said))
 
 
+@functools.lru_cache(None)
+def crewed(of):
+    """[xx.crew] made ready: every way to call each colour, and what he says to those who work at once as rules, see crew_order() in words.py."""
+    d, numbers = ALL[of]["crew"], either(known(of).numbers)
+    holes = {"{n}": rf"(?P<n>\d+|{numbers})", "{x}": "(?P<x>.+?)"}
+
+    def rule(p):
+        bits = [b for b in re.split(r"(\{[nx]\})", p) if b]
+        return "".join(holes.get(b) or literal(b, i == 0, i == len(bits) - 1) for i, b in enumerate(bits))
+    names = {c: [plain(x) for x in d[c]] for c in ("blue", "coral", "green", "violet", "amber", "teal")}
+    return names, [plain(x) for x in d["one"]], {k: [re.compile(rule(" ".join(s.split()))) for p in d[k] for s in spread(tidy(p))] for k in ("use", "alone", "who", "what", "stop", "show", "pause", "go")}
+
+
+def colour(name):
+    """How one of them is called in his language: "Blau" for blue."""
+    return ALL[code]["crew"][name][0] if code != "en" and name in ALL[code].get("crew", {}) else name.capitalize()
+
+
 # ---- what it says ----------------------------------------------------------
 def say(text):
     """One of the program's own lines, in his language. Anything else is the brain's, and that answers in his language by itself."""

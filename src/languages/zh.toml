@@ -1088,6 +1088,25 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 
 # what the bar says in the first minutes
 [zh.bar]
+"{} at work" = "{} 个在工作"
+"asks you" = "在问你"
+"waits" = "等待中"
+"checks" = "检查中"
+"done" = "完成"
+"did not work" = "没有成功"
+"stopped" = "已停止"
+"{} of {} done" = "{}/{} 完成"
+"Not done: {}" = "没有成功: {}"
+"Your mouse was yours" = "鼠标一直是你的"
+"1 more question waits" = "还有 1 个问题在等"
+"{} more questions wait" = "还有 {} 个问题在等"
+"The others go on" = "其他的继续"
+"Show me" = "给我看"
+"Show each one" = "显示每一个"
+"Show the table" = "显示表格"
+"Nobody is at work" = "现在没有人在工作"
+"{} at once: {}." = "同时 {} 个: {}。"
+"step {} of {}" = "第 {} 步，共 {} 步"
 "Handed off" = "已转交"
 "Sent" = "已发送"
 "Checking" = "检查中"
@@ -1275,3 +1294,20 @@ easy = "先来个简单的：“{}”。"
 "which of these is best?" = "这里面哪个最好？"
 "explain the formula in this cell" = "解释这个单元格里的公式"
 "write hi, but don't send it" = "写个你好，但不要发送"
+
+[zh.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["蓝色", "蓝", "小蓝"]
+coral = ["珊瑚", "珊瑚色"]
+green = ["绿色", "绿", "小绿"]
+violet = ["紫色", "紫", "小紫"]
+amber = ["琥珀", "琥珀色"]
+teal = ["青色", "青"]
+one = ["那个", "的", "做", "负责", "指针"]
+use = ["(用|使用){n}个[一起做|同时做|指针]", "{n}个一起做"]
+alone = ["(自己|一个人|单独)做", "不要帮手"]
+who = ["谁在(工作|干活|忙)", "(大家|他们)都在做什么", "都有谁在工作"]
+what = ["{x}在(做什么|干什么|干嘛)", "{x}做到哪了"]
+stop = ["(停止|停下|停掉|取消){x}", "让{x}停下"]
+show = ["(给我看|显示|看看){x}", "{x}在哪[里]"]
+pause = ["(全部|大家|所有人)暂停", "暂停所有人"]
+go = ["(全部|大家|所有人)继续", "继续所有人"]

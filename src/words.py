@@ -2305,3 +2305,101 @@ def said_stop(text):
         return True
     once = DOUBLED.sub(r"\1", re.sub(r"(?<=\w) (?:u[hm]+|er|erm)(?= \w)", "", said)) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort", "halt")) else said       # "never mind never mind", "can you can you stop", "stop, um, stop it"
     return once != said and (once == "halt" or bool(STOP.match(once)))
+
+
+# ---- several at work at once, see crew.py ------------------------------------
+# Their names are colours. What the ears make of them, and what else people call them, is the same one
+HANDS = {"blue": ["blue", "blew"], "coral": ["coral", "choral", "corral", "red", "pink"], "green": ["green"], "violet": ["violet", "purple"], "amber": ["amber", "yellow", "orange"], "teal": ["teal", "teel", "turquoise"]}
+AROUND = ["the", "that", "one", "with", "on", "for", "in", "at", "doing", "does", "is doing", "who does", "that does", "who is", "that is", "working on", "looking for", "looking at", "agent", "pointer", "cursor", "hand", "guy", "worker", "window", "my", "part"]
+EVERYBODY = r"(?:everybody|everyone|all|all of (?:them|you)|them|them all|the crew|the others)"
+HANDS_ = r"(?:hands|pointers|cursors|agents|workers|of you|of them|windows)"
+CREW = {kind: [re.compile(p) for p in ways] for kind, ways in dict(
+    use=[rf"(?:use|take|make it|do it with|go with|with) (?P<n>\w+)(?: {HANDS_})?(?: at (?:once|a time|the same time)| in parallel)?", rf"(?P<n>\w+) (?:{HANDS_}(?: at (?:once|the same time))?|at once|in parallel)"],
+    alone=[r"(?:do|handle|make) (?:it|this|that) (?:alone|by yourself|on your own|yourself|with one(?: hand| pointer)?|one (?:by one|after the other|at a time))", r"(?:use )?(?:just |only )?one (?:hand|pointer|of you)", r"use (?:just|only) one|only one", r"(?:without|no) (?:the crew|a crew|helpers|help)", r"don't split (?:it|this|that)(?: up)?"],
+    who=[r"(?:who|who all)(?:'s| is| are)(?: all)? (?:working|at work|busy|doing what|on it)", r"who (?:works|does what)", r"how many (?:are|of you are) (?:working|at work|busy)", rf"(?:what are|what's|what is|how are|how's|how is) (?:{EVERYBODY}|they(?: all)?) (?:doing|getting on|up to)", r"how far (?:are|is) (?:they|everybody|everyone|the crew)", r"show (?:me )?(?:the crew|everybody|everyone|all of them)"],
+    what=[r"(?:what is|what's|how is|how's) (?P<x>.+?) (?:doing|up to|getting on|working on|coming along)(?: with (?:it|that))?", r"how far (?:is|has) (?P<x>.+?)(?: got| gotten| come)?", r"what about (?P<x>.+)"],
+    stop=[r"(?:stop|cancel|end|halt|kill|abort|call off) (?P<x>.+)", r"(?P<x>.+?) (?:stop|can stop|should stop)"],
+    show=[r"(?:show(?: me)?|let me see|bring up|open|go to|take me to) (?P<x>.+)", r"where(?: is|'s) (?P<x>.+)"],
+    pause=[rf"(?:pause|hold|freeze) {EVERYBODY}", rf"{EVERYBODY} (?:pause|wait|hold on|hold it)"],
+    go=[rf"{EVERYBODY} (?:go on|carry on|continue|keep going|go ahead)", rf"(?:go on|carry on|continue|resume|unpause|keep going) {EVERYBODY}"],
+    faster=[r"(?:go |work |make it |a (?:bit|little) )?(?:faster|quicker)", r"(?:speed|hurry) (?:it )?up", r"hurry"]).items()}
+CREWED = "done", "failed", "stopped"
+
+
+def _hands():
+    """In the language in force and in English: how each is called, what stands around a name, and the rules."""
+    yield HANDS, AROUND, CREW, DIGITS, " and "
+    if tongue.code != "en":
+        w = tongue.known(tongue.code)
+        yield *tongue.crewed(tongue.code), w.numbers, None
+
+
+def _which(said, rows, names, around):
+    """Those that these words call, each word used up: "the hotel one" is the one with the title "hotel", and "the hotel in Lisbon" is none of them. Whose whole title it is comes before those with the word in theirs."""
+    def left(whole, phrase):
+        return re.sub(rf"(?:^|(?<= )){re.escape(phrase)}(?= |$)", " ", whole) if phrase else whole
+
+    def nothing(rest):
+        for x in sorted(around, key=len, reverse=True):
+            rest = left(" ".join(rest.split()), x)
+        return not rest.strip()
+
+    def called(x):
+        rest = left(said, x)
+        return bool(x) and rest != said and nothing(rest)
+    title = lambda r: tongue.plain(str(r.get("title") or ""))
+    hit = [r for r in rows if any(map(called, names.get(str(r.get("name") or "").casefold(), ()))) or called(title(r))] or [r for r in rows if any(called(x) for x in title(r).split() if len(x) > 2)]
+    on = [r for r in hit if r.get("state") not in CREWED]           # a colour can have had a part before this one
+    return on or hit
+
+
+def crew_order(text, rows=()):
+    """What he says to those who work at once, or nothing: dict(do=...) with use (n), alone, who, what, stop, show, pause, go, faster. rows: who is there, dict(id, name, title, state).
+    For what, stop and show comes the id, or ids when he named several. which (act, ids): his words fit more than one, so he is asked. "Stop" alone is never in here: that ends everything, see is_stop().
+    Without anybody at work only how many he wants counts, and only when he says of what."""
+    if is_stop(text) or len(text) > 120:
+        return None
+    for n, (names, around, rules, numbers, both) in enumerate(_hands()):
+        if n == 0:
+            said = " ".join(clean(tongue.en(text)))
+            said = re.sub(r"^(?:(?:hey|ok|okay|so|and|now|please|just|terp ?pilot|terp|can you|could you|will you) )+(?=\S)|(?: (?:please|now|right now|at the moment|thanks|thank you|then))+$", "", re.sub(r"^(?:(?:hey|ok|okay|so|and|now|please|just|terp ?pilot|terp|can you|could you|will you) )+(?=\S)", "", said))
+        else:
+            said = tongue.plain(text)
+        for do, ways in rules.items():
+            for m in filter(None, (w.fullmatch(x) for x in ((said,) if n == 0 else (said, tongue.known(tongue.code).bare(said))) for w in ways)):
+                if do == "use":
+                    n_ = int(m["n"]) if m["n"].isdigit() else int(numbers.get(m["n"], 0))
+                    if 1 <= n_ <= 20 and (rows or not said.endswith(m["n"])):
+                        return dict(do="use", n=n_) if n_ > 1 else dict(do="alone")
+                elif do == "alone":
+                    return dict(do="alone")
+                elif not rows:
+                    continue
+                elif "x" not in m.groupdict():
+                    return dict(do=do)
+                else:
+                    each = [_which(x, rows, names, around) for x in (m["x"].split(both) if both else tongue.known(tongue.code).join.split(m["x"])) if x.strip()]
+                    each = [_which(m["x"], rows, names, around)] if not all(each) else each
+                    if not each or not all(each):
+                        continue
+                    if more := next((e for e in each if len(e) > 1), None):
+                        return dict(do="which", act=do, ids=[r["id"] for r in more])
+                    ids = list(dict.fromkeys(e[0]["id"] for e in each))
+                    return dict(do=do, id=ids[0]) if len(ids) == 1 else dict(do=do, ids=ids)
+    return None
+
+
+def crew_wish(text):
+    """How many he wants for this request, and the request without that: "plan the trip, use six" is (6, "plan the trip"), "do it alone" is 1. (None, text) if he does not say."""
+    parts = re.split(r"(?i)(\s*[,.;:!]\s*(?:and\b\s*)?|\s+and\s+|\s+with(?=\s+\w+\s+(?:hands|pointers|cursors|agents|workers)\b)\s*)", text.strip())
+    if tongue.code != "en" and len(parts) < 3:
+        parts = re.split(rf"(?i)(\s*[,.;:!\u3001\u3002\uff0c\u060c]\s*|\s+(?:{tongue.either(tongue.ALL[tongue.code]['and'])})\s+)", text.strip())
+    for at in dict.fromkeys((len(parts) - 1 - (not parts[-1]) * 2, 0)):
+        if len(parts) < 3 or at < 0:
+            break
+        r = crew_order(parts[at], [dict(id="", name="", title="")])
+        if r and r["do"] in ("use", "alone"):
+            rest = "".join(parts[at + 2:] if at == 0 else parts[:at - 1]).strip()
+            if rest:
+                return r.get("n", 1), rest
+    return None, text
