@@ -151,11 +151,16 @@ class Book:
             return scope[0]
         return next((r for r in reversed(self.list) if not getattr(r, "mate", False)), None)
 
-    def branch(self, goal, who):
+    def branch(self, goal, who, parent=None):
         r = Request(goal, who)
         r.mate = True
         with self.lock:
-            self.list = self.list[1 - KEEP:] + [r]
+            if parent:
+                r.job_costs = vars(parent).setdefault("costs", [])
+            if len(self.list) >= KEEP:
+                # Even a thousand-part job must not evict the live ordinary request.
+                self.list.pop(int(self.list[0] is self.current()))
+            self.list.append(r)
         return r
 
     @contextlib.contextmanager
