@@ -2309,8 +2309,8 @@ def said_stop(text):
 
 # ---- several at work at once, see crew.py ------------------------------------
 # Their names are colours. What the ears make of them, and what else people call them, is the same one
-HANDS = {"blue": ["blue", "blew"], "coral": ["coral", "choral", "corral", "red", "pink"], "green": ["green"], "violet": ["violet", "purple"], "amber": ["amber", "yellow", "orange"], "teal": ["teal", "teel", "turquoise"]}
-AROUND = ["the", "that", "one", "with", "on", "for", "in", "at", "doing", "does", "is doing", "who does", "that does", "who is", "that is", "working on", "looking for", "looking at", "agent", "pointer", "cursor", "hand", "guy", "worker", "window", "my", "part"]
+CREW_NAMES = {"blue": ["blue", "blew"], "coral": ["coral", "choral", "corral", "red", "pink"], "green": ["green"], "violet": ["violet", "purple"], "amber": ["amber", "yellow", "orange"], "teal": ["teal", "teel", "turquoise"]}
+CREW_AROUND = ["the", "that", "one", "with", "on", "for", "in", "at", "doing", "does", "is doing", "who does", "that does", "who is", "that is", "working on", "looking for", "looking at", "agent", "pointer", "cursor", "hand", "guy", "worker", "window", "my", "part"]
 EVERYBODY = r"(?:everybody|everyone|all|all of (?:them|you)|them|them all|the crew|the others)"
 HANDS_ = r"(?:hands|pointers|cursors|agents|workers|of you|of them|windows)"
 CREW = {kind: [re.compile(p) for p in ways] for kind, ways in dict(
@@ -2328,7 +2328,7 @@ CREWED = "done", "failed", "stopped"
 
 def _hands():
     """In the language in force and in English: how each is called, what stands around a name, and the rules."""
-    yield HANDS, AROUND, CREW, DIGITS, " and "
+    yield CREW_NAMES, CREW_AROUND, CREW, DIGITS, " and "
     if tongue.code != "en":
         w = tongue.known(tongue.code)
         yield *tongue.crewed(tongue.code), w.numbers, None
