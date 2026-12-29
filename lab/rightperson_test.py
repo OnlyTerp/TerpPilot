@@ -423,6 +423,22 @@ def card():
     c.settle()
     check(c.window.sent == ["alex"] and c.brain.goals[1:] == ["Open the invoice folder."], "  and both are carried out", (c.window.sent, c.brain.goals))
     c.s.state = "over"
+    for kind in ("local", "chatgpt"):           # heard, but not passed on yet, when the card comes up, and his yes is there at once
+        for text in ("Actually, make that Sam.", "I mean Sam.", "no, Sam", "not him"):
+            c = Call(("a", "b"), kind, think=.7)
+            threading.Thread(target=c.s.written, args=(FIRST,), daemon=True).start()
+            until(lambda: c.brain.goals)
+            c.s.later = lambda wait: None       # his turn does not close before the card is there
+            time.sleep(.3)
+            now = c.s.heard_from = time.perf_counter()
+            (c.s.turn_here if kind == "local" else c.s.here)(text, now - .3, now)
+            until(lambda: c.s.pending)
+            p = c.s.pending
+            time.sleep(.02)
+            c.s.answer(True, "click", p)
+            time.sleep(.4)
+            check("alex" not in c.window.sent, f"{kind}: {text} was heard just before the card came up", c.window.sent)
+            c.s.state = "over"
     c = Call(("a", "b"), "local")
     threading.Thread(target=c.s.written, args=(FIRST,), daemon=True).start()
     until(lambda: c.s.pending)
