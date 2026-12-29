@@ -9,7 +9,7 @@ from pathlib import Path
 import sys, json, tempfile, threading
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-import words, tongue
+import addressed, words, tongue
 
 def noop(*a, **kw):
     pass
@@ -107,7 +107,7 @@ class Delayed:
 threading = NS(Thread=Delayed, Lock=real_threads.Lock, RLock=real_threads.RLock, Event=real_threads.Event)
 
 # Keep the extracted classes together so their method lookups see the same fakes.
-app = dict(asyncio=asyncio, collections=collections, functools=functools, json=json,
+app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functools=functools, json=json,
            queue=queue, re=re, threading=threading, time=time, tongue=tongue, words=words,
            Voice=Voice, Head=Head, WSMsgType=WSMsgType, VOICES=VOICES, native=native,
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
@@ -185,7 +185,7 @@ async def case(kind):
     s.ringing = False
     s.speech_cut = 0
     s.logs = Path(tmp) / kind
-    s.host = NS(stop=noop)
+    s.host = NS(stop=noop, addons={})
     s.terppilot = NS(serving=None, brain=None, roll=NS(stop=noop), halted=False, been=['saved'])
     s.dictation = NS(drop=noop, on=False)
     s.voice = NS(start=voice_start, hush=noop, hang_up=noop)

@@ -4,7 +4,7 @@
     python lab/aside.py lab/fresh_test.py deaf       the same with nobody listening for changes: this has to fail
     python lab/fresh_test.py plain                   without a window: the listener and what is kept, with Windows' announcements made up
 """
-import collections, functools, http.server, os, random, subprocess, sys, threading, time
+import collections, functools, http.server, os, random, statistics, subprocess, sys, threading, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
@@ -53,6 +53,7 @@ def covered(h, at):
     try: pid, hwnd = lc.reuse(h, at + "?kind=list&n=30")
     finally: subprocess.Popen = real
     tab = lc.Tab(lc.pages()[0]["webSocketDebuggerUrl"])
+    native.u.SetWindowPos(native.w.HWND(hwnd), None, 60, 60, 900, 600, 0x14); time.sleep(.5)          # Windows makes no window larger than the screen, and on a small one the cover has to be
     P = page.Page(None, pid, hwnd).read(); row = next(r for r in P.body if r["label"] == "Go")
     # Cover the actual Chrome window with a normal window, including its edges.
     r = native.w.RECT()
@@ -89,8 +90,17 @@ def covered(h, at):
         except (Stop, PermissionError) as e: got = str(e)
         time.sleep(.3); hits = tab.js("window.hits")
         check("Chrome behind another window: Go turned into Send now, so nothing was pressed", hidden and "Send now" in got and hits == 0 and behind(), (hidden, got, hits))
+        # A part of it shows again: Chrome draws, so its page is read without waiting for that, and what it says is new. It takes Chrome up to 0.2 s to tell of a change, covered or not.
+        for side, x, y, wide, high in (("right", r.left - 32, r.top - 32, r.right - r.left - 48, r.bottom - r.top + 64), ("lower edge", r.left - 32, r.top - 32, r.right - r.left + 64, r.bottom - r.top - 48)):
+            native.u.SetWindowPos(native.w.HWND(cover), None, x, y, wide, high, 0x40); end = time.monotonic() + 6
+            while tab.js("document.hidden") and time.monotonic() < end: time.sleep(.05)
+            P.read(); wrong, took = [], []
+            for n in range(12):
+                tab.js(f"b.textContent='Say {n}';0"); time.sleep(.3); t = time.perf_counter(); P.read(); took.append(time.perf_counter() - t); wrong += [] if any(x["label"] == f"Say {n}" for x in P.body) else [n]
+            check(f"a strip at the {side} of Chrome shows: every new word is read, without the wait for one that sleeps", not tab.js("document.hidden") and native.covered(hwnd) and not wrong and statistics.median(took) < .2, (wrong, took))
     finally:
         native.u.DestroyWindow(native.w.HWND(cover)); tab.close()
+        native.u.SetWindowPos(native.w.HWND(hwnd), None, 60, 60, 1400, 1000, 0x14)
 
 
 def main():
@@ -269,6 +279,72 @@ def plain():
     check("a window that cannot tell whether it changed is looked at until three looks agree, and what it said before never counts", len(looks) >= 3 and looks[-1] - looks[0] > .2 and .3 < took < 1.5, (len(looks), round(took, 2))); del made.SendMessageTimeoutW
     S = object.__new__(digits.Seen); S.at, S.rows, S.frame = dict(window_id=6), {1: 1}, lambda: None; S.still = lambda old: (made.says(6), True)[1]; S.steady = lambda: "read"; modern, page.modern = page.modern, lambda hwnd: True
     S.first(); check("numbers over a page: what changed while the kept reading was taken over is not missed", S.recent() == "read"); page.modern = modern
+
+    # what the rules for short commands have read, the brain is told, and not read once more
+    pilot.native.kind = lambda hwnd: "Practice"         # an ordinary program: it does not announce its changes
+    class Orders:
+        """A program with some buttons. between: what happens right after the first look. half: the driver does not get to the end of it."""
+        def __init__(self, between=lambda w: None, half=False): self.looks, self.between, self.half = 0, between, half
+        def call(self, tool, **a):
+            if tool != "get_window_state": return dict(ok=True, data={}, text="")
+            self.looks += 1
+            return dict(ok=True, text="", data=dict(snapshot_id=f"s{self.looks}", window_title="Orders", app_name="x.exe", tree_markdown="", elements=[dict(element_index=n, role="Button", label=x) for n, x in enumerate(("Save", "Export", f"Look {self.looks}"))], **(dict(elements_complete=False) if self.half else {})))
+    class Brain:
+        long, name, slow, short, sees, careful, dropped = 10 ** 9, "b", False, False, False, False, False
+        def ask(self, text, feed, picture=None): self.told = text; feed('{"do":"answer","say":"ok"}\n'); return {}
+        def drop(self): return True
+        def gone(self): return False
+        def forgets(self, *a): return False
+    class Desk:
+        seen, apps, describe = {}, {}, staticmethod(lambda w=None: "")
+        def __getattr__(self, name): return lambda *a, **k: None
+    def told(said, orders):
+        """How often the window was read for this, and which of the looks the brain got."""
+        w, b, find = pilot.Window(orders, 7, 9), Brain(), pilot.reflex.find
+        def found(*a): got = find(*a); orders.between(w); return got
+        pilot.reflex.find = found
+        try: pilot.TerpPilot(orders, b, lambda *a: False).run(said, w, 5, Desk())
+        finally: pilot.reflex.find = find
+        return orders.looks, b.told.count("Look "), f"Look {orders.looks}" in b.told
+    check("no short command after all: one look at the window is enough for the rules and the brain", all(told(x, Orders()) == (1, 1, True) for x in ("Show me the late orders.", "Tick lunch.", "Scroll down.")), [told(x, Orders()) for x in ("Show me the late orders.", "Tick lunch.", "Scroll down.")])
+    def pressed(w): w.old = True
+    def newer(w): pilot.Window(w.hands, 7, 9).read()
+    for what, orders in {"something was pressed in it": Orders(pressed), "something was done to it": Orders(lambda w: w.stir()), "it moved": Orders(lambda w: made.box.update({9: (3, 3, 12, 12)})), "it took a while": Orders(lambda w: time.sleep(.3)),
+                         "only a part of it was read": Orders(half=True), "somebody else has read it, so its numbers are others now": Orders(newer)}.items():
+        looks, _, last = told("Show me the late orders.", orders); check(f"  but it is read again when {what}", looks == 2 + (orders.between is newer) and last, (looks, last)); made.box.pop(9, None)
+
+    # which windows cover all of a browser
+    class Front:
+        """Windows from the front to the back, each with its place and style. The browser is number 1, at 100, 100 to 900, 700, on a screen of 1000 by 800."""
+        def __init__(self, *over, at=(100, 100, 900, 700), below=()): self.all = [*[(n + 2, *x) for n, x in enumerate(over)], (1, at, 0), *[(n + 50, *x) for n, x in enumerate(below)]]
+        def one(self, h): return next(x for x in self.all if x[0] == getattr(h, "value", h))
+        def GetWindowRect(self, h, to): to._obj.left, to._obj.top, to._obj.right, to._obj.bottom = self.one(h)[1]; return 1
+        def GetWindowLongW(self, h, what): return self.one(h)[2]
+        def IsWindowVisible(self, h): return 1
+        def IsIconic(self, h): return 0
+        def EnumWindows(self, visit, _): any(not visit(x[0], 0) for x in self.all)
+        def MonitorFromPoint(self, at, how): return 1 if 0 <= at.x < 1000 and 0 <= at.y < 800 else None
+    def buried(*over, **k):
+        was, page.native.u = page.native.u, Front(*over, **k)
+        try: return page.native.buried(1)
+        finally: page.native.u = was
+    all_, left, right = ((90, 90, 910, 710), 0), ((90, 90, 500, 710), 0), ((500, 90, 910, 710), 0)
+    check("a browser is covered by one window over it, or by two side by side", buried(all_) and buried(left, right) and buried(((100, 100, 900, 700), 0)))
+    check("  and not when one lies over a part of it, is behind it, or lets the mouse through", not (buried(left) or buried(right) or buried(((300, 300, 600, 500), 0)) or buried(below=[all_]) or buried((all_[0], 0x20)) or buried()))
+    check("  only its frame shows, or a part that is off the screen: covered", buried(((90, 90, 880, 710), 0)) and buried(((90, 90, 1000, 710), 0), at=(100, 100, 1400, 700)))
+
+    # a page on which something always changes
+    def waited(stood=9.0, stirred=9.0, hand=9.0, url="u", loading=False, rows=9, says="Tom: hello"):
+        """What asking for the rest of the page costs: how often it is looked at. The first three: so many seconds ago it came, was worked in, and somebody touched the PC."""
+        P, looks, now, was = page.Page(None, 7, 8), [], time.perf_counter(), page.native.untouched
+        P.tabs, P.url, P.body = [dict(id=1, selected=True)], "u", [dict(role="Text", label=says) for _ in range(rows)]; P.still, P.loading, P.steady = lambda old: False, lambda: loading, lambda: looks.append(1)
+        known = page.Known.of(8); known.stood, known.stirred = ((1, url), now - stood), now - stirred; page.native.untouched = lambda: hand
+        try: P.filled(.1)
+        finally: page.native.untouched = was
+        return len(looks)
+    check("a chat goes on on a page that has long been there: nobody waits for it to stand still", waited() == 0, waited())
+    check("  but the page is waited for when it has just come, was just worked in, or somebody just used the mouse", waited(stood=1) and waited(stirred=1) and waited(hand=1))
+    check("  and when it has another address, is loading or says so, or has next to nothing on it", waited(url="v") and waited(loading=True) and waited(says="Loading...") and waited(rows=3))
     pilot.native.kind = real
     print(f"{sum(good)}/{len(good)}", flush=True); os._exit(not all(good))
 

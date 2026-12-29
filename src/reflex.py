@@ -263,8 +263,8 @@ def hundreds(text):
 
 
 CLOCK = [re.compile(x) for x in (
-    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another|the|my) )?(?:(?P<b>[a-z]+(?: [a-z]+)?) )?timer (?:(?:for|of|to) )?{ABOUT}{SPANS}(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
-    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another) )?{SPANS} timer(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
+    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another|the|my) )?(?:(?P<b>[a-z]+(?: [a-z]+)?) )?timer (?:(?:for|of|to) )?{ABOUT}{SPANS}(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+)| to (?P<to>.+))?",
+    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another) )?{SPANS} timer(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+)| to (?P<to>.+))?",
     rf"remind me in {ABOUT}{SPANS} (?:to |about |that )(?P<a>.+)", rf"remind me (?:to |about )(?P<a>.+) in {ABOUT}{SPANS}",
     rf"in {ABOUT}{SPANS} remind me (?:to |about |that )(?P<a>.+)", rf"(?:set|make|create|add|give me) (?:me )?a reminder (?:in|for) {ABOUT}{SPANS} (?:to |about |that )(?P<a>.+)",
     rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:an? )?timer for (?:the |my |an? )?(?P<a>[a-z]+(?: [a-z]+)?) for {ABOUT}{SPANS}")]
@@ -322,7 +322,9 @@ def seconds(span):
         if size >= last:
             return None
         last = 0 if half else size               # nor are "half an hour. Thirty minutes."
-        n = .5 if amount in ("half", "half a", "half an", "a half") else int(amount[0]) + .5 if unit[0] == "h" and re.fullmatch(r"[1-9] 5", amount) else 1 if amount in ("a", "an") else tenths(amount) if " point " in amount else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else hundreds(amount)
+        dot = re.fullmatch(r"(\d+)(?:\.|point)(\d+)", amount)       # 1.30 is as likely 1:30 as 1.3: only a tenth, or a quarter, is clear
+        whole = float(amount) if amount.isdigit() else float(f"{dot[1]}.{dot[2]}") if dot and (len(dot[2]) == 1 or dot[2] in ("25", "75")) else None
+        n = .5 if amount in ("half", "half a", "half an", "a half") else int(amount[0]) + .5 if unit[0] == "h" and re.fullmatch(r"[1-9] 5", amount) else 1 if amount in ("a", "an") else tenths(amount) if " point " in amount else whole if whole is not None else hundreds(amount)
         if n is None:
             return None
         total += (n + more) * size
@@ -337,7 +339,7 @@ LENGTHS = [(re.compile(x), y) for x, y in ((r"\b(?:an? )?quarter of an hour\b", 
 def quiet_for(text):
     """"Be quiet for ten minutes": how many seconds, or nothing. The marks he puts are kept: "for five minutes, two hours would be too long" is five minutes."""
     said = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", words.hushed(smooth(text)))         # 1,000 is a thousand, and 1.5 is one and a half
-    said, marks, parts = re.sub(r"(\d)[.,](\d)", r"\1point\2", said), set(), []
+    said, marks, parts = re.sub(r"(\d)[.,](\d)", r"\1point\2", re.sub(r"(?<![\d.])\.(?=\d)", "0.", said)), set(), []
     for part in re.split(r"[,;:.!?\u2026\u2014]+", said):
         part = " ".join(words.clean(part))
         for rule, short in LENGTHS:
@@ -377,10 +379,10 @@ def clock(said):
     total = seconds(next(g for g in m.groups() if g and re.fullmatch(SPANS, g)))
     if total is None:
         return None
-    before, after = m.groupdict().get("b"), m.groupdict().get("a")
-    if before and after and before not in ("new", after):
+    before, after, to = m.groupdict().get("b"), m.groupdict().get("a"), m.groupdict().get("to")
+    if before and (after or to) and before not in ("new", after or to):
         return None
-    label = (after or before or "").strip()
+    label = (after or (f"to {to}" if to else before) or "").strip()
     if before and NO_NAME.search(COMPOUND.sub("", label)) or re.match(r"make (?:the|my) timer\b", said) or m.re is CLOCK[3] and WANTS.search(label):
         return None                             # "cancel the timer for ten minutes"; "to ask Ken if he is home in an hour"
     label = "" if label in ("new", "me") else label          # "a new timer", "a timer for me": that is not what it is called
@@ -1489,6 +1491,8 @@ def local_search(text):
 
 def hunt(text, page, look, tabs, recent, desktop):
     """Search where he is, in the page's own box, or on the site he named."""
+    if re.match(r"\W*(?i:hey|okay|ok|hi)\b[ ,]+(?i:google|siri|alexa|cortana)\b", text or ""):
+        return None                             # "Hey Google, ..." is addressed to another assistant, not a search command here
     text, exact = held(text)
     said = re.sub(r"^search (?:(?:in|on|into) (?:the |that |this )?search (?:bar|box|field)(?= \w)|(?:(?:the |that |this )?search )?(?:bar|box|field)(?= for )|here(?= for ))", "search", plain(text))      # "search in the search bar for ..."
     said = re.sub(r"(?<=\w) (?:in|on|into) (?:the |that |this )?search (?:bar|box|field)$", "", said)

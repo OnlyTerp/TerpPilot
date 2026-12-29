@@ -3,7 +3,7 @@
 name = "Godot"
 exe = ["godot.exe", "godot_v4.3-stable_win64.exe", "godot_v4.3-stable_mono_win64.exe", "godot_v4.4-stable_win64.exe", "godot_v4.4-stable_mono_win64.exe", "godot_v4.4.1-stable_win64.exe", "godot_v4.4.1-stable_mono_win64.exe", "godot_v4.5-stable_win64.exe", "godot_v4.5-stable_mono_win64.exe", "godot_v4.5.1-stable_win64.exe", "godot_v4.5.1-stable_mono_win64.exe", "godot_v4.5.2-stable_win64.exe", "godot_v4.5.2-stable_mono_win64.exe", "godot_v4.6-stable_win64.exe", "godot_v4.6-stable_mono_win64.exe", "godot_v4.6.1-stable_win64.exe", "godot_v4.6.1-stable_mono_win64.exe", "godot_v4.6.2-stable_win64.exe", "godot_v4.6.2-stable_mono_win64.exe", "godot_v4.6.3-stable_win64.exe", "godot_v4.6.3-stable_mono_win64.exe", "godot_v4.7-stable_win64.exe", "godot_v4.7-stable_mono_win64.exe", "godot_v4.7.1-stable_win64.exe", "godot_v4.7.1-stable_mono_win64.exe", "godot_v4.7.2-stable_win64.exe", "godot_v4.7.2-stable_mono_win64.exe", "godot_v4.8-stable_win64.exe", "godot_v4.8-stable_mono_win64.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/godotengine/godot/4.8-stable/editor/editor_node.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/editor/editor_node.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.3-stable/editor/editor_node.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/editor/run/editor_run_bar.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/editor/run/editor_run.cpp", "https://raw.githubusercontent.com/godotengine/godot-build-scripts/main/build-release.sh", "https://raw.githubusercontent.com/ScoopInstaller/Extras/master/bucket/godot.json"]
+sources = ["https://raw.githubusercontent.com/godotengine/godot/4.8-stable/editor/editor_node.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.5-stable/editor/editor_node.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.3-stable/editor/editor_node.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/editor/run/editor_run_bar.cpp", "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/editor/run/editor_run.cpp", "https://raw.githubusercontent.com/godotengine/godot-build-scripts/main/build-release.sh", "https://raw.githubusercontent.com/ScoopInstaller/Extras/master/bucket/godot.json", "https://docs.godotengine.org/en/4.5/tutorials/editor/default_key_mapping.html"]
 note = "The running game is a window of its own of the same program: check which one is in front. f5 runs the project, f6 the current scene, f8 stops it. ctrl+f searches only the open script. The command palette has what has no button."
 
 [[do]]
@@ -67,3 +67,28 @@ say = ["toggle distraction free mode", "switch distraction free mode"]
 keys = "ctrl+shift+f11"
 told = "Switched distraction free mode"
 toggle = true
+
+[[do]]
+say = ["undo the last change", "undo the last action"]
+keys = "ctrl+z"
+told = "Undid the last change"
+
+[[do]]
+say = ["play the current scene", "play this scene"]
+keys = "f6"
+told = "Played the current scene"
+
+[[do]]
+say = ["stop the project", "stop the game"]
+keys = "f8"
+told = "Stopped the project"
+
+[[do]]
+say = ["save the scene", "save this scene"]
+keys = "ctrl+s"
+told = "Saved the scene"
+
+[[do]]
+say = ["save the scene as", "save this scene under a new name"]
+keys = "ctrl+shift+s"
+told = "Opened the save as dialog"

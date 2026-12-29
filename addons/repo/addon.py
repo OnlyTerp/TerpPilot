@@ -73,9 +73,7 @@ class Addon:
         return kept
 
     def save(self, places):
-        new = self.file.with_suffix(".new")     # written beside it first, so a crash never leaves half a file
-        new.write_text(json.dumps(places, ensure_ascii=False, indent=1), "utf-8")
-        new.replace(self.file)
+        self.host.keep(self.file, json.dumps(places, ensure_ascii=False, indent=1))
         if self.places() != places:
             raise RuntimeError("I could not keep that")
 

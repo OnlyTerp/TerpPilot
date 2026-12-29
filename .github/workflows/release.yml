@@ -1,6 +1,7 @@
 name: release
 # A tag such as v0.2.0 becomes a release: tested, set up on a clean Windows from the very ZIP that goes out, and only then published.
 # The owner starts it with one command, python lab/release.py. It sends the tag, waits for this, and moves main last.
+# Two jobs are off until the owner switches them on, under Settings, Variables: sign (SIGN_WINDOWS) and attest (ATTEST_RELEASES). docs/SIGNING.md
 on:
   push:
     tags: ['v*']
@@ -40,8 +41,72 @@ jobs:
           name: release
           path: out/
           if-no-files-found: error
-  try:            # get.ps1 out of the ZIP itself, with this PC standing where GitHub will have the release
+  sign:           # Microsoft's signature under the scripts. The environment lets only a v* tag in, and only after the owner's click: nothing of this is reachable from a pull request
     needs: make
+    if: vars.SIGN_WINDOWS == 'yes'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    environment: signing
+    permissions:
+      contents: read
+      id-token: write         # to sign in to Azure for some minutes. There is no password or key that could be stolen
+    steps:                    # each action by its exact commit: a tag of somebody else's can be moved
+      - name: Everything that it needs is there
+        shell: powershell
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_SIGN_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+        run: |
+          $missing = 'AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID', 'AZURE_SIGN_ENDPOINT', 'AZURE_SIGN_ACCOUNT', 'AZURE_SIGN_PROFILE' | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+          if ($missing) { throw "The environment signing has no $($missing -join ', '). See docs/SIGNING.md, or set the variable SIGN_WINDOWS to no and run this again" }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release
+          path: out
+      - run: python lab/release.py scripts out scripts
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGN_PROFILE }}
+          files-folder: ${{ github.workspace }}\scripts
+          files-folder-filter: ps1
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Windows finds each signature good, and dated, for the certificate itself lasts three days
+        shell: powershell
+        run: |
+          foreach ($f in Get-ChildItem scripts -Recurse -Filter *.ps1) {
+            $s = Get-AuthenticodeSignature -LiteralPath $f.FullName
+            "$($f.Name): $($s.Status), $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid' -or -not $s.TimeStamperCertificate) { throw "$($f.Name) is not signed as it should be: $($s.StatusMessage)" }
+          }
+      - run: python lab/release.py signed out scripts
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-signed
+          path: out/
+          if-no-files-found: error
+  try:            # get.ps1 out of the ZIP itself, with this PC standing where GitHub will have the release
+    needs: [make, sign]
+    if: ${{ !cancelled() && needs.make.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}         # skipped: signing is switched off
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -49,7 +114,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v5
         with:
-          name: release
+          name: ${{ needs.sign.result == 'success' && 'release-signed' || 'release' }}
           path: out
       - name: Install it
         shell: powershell
@@ -75,8 +140,12 @@ jobs:
           $r.checks | Where-Object { -not $_.ok } | Format-List
           if (-not $r.checks -or ($r.checks | Where-Object { $_.needed -and -not $_.ok -and $_.name -notlike 'Signed in to *' })) { exit 1 }
           exit 0
+      - name: The owner's signature, checked as an installed copy will check it
+        shell: powershell
+        run: '& "$env:USERPROFILE\TerpPilot\.venv\Scripts\python" "$env:USERPROFILE\TerpPilot\src\signed.py" out'
   publish:
-    needs: [make, try]
+    needs: [make, sign, try]
+    if: ${{ !cancelled() && needs.make.result == 'success' && needs.try.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -84,8 +153,27 @@ jobs:
     steps:
       - uses: actions/download-artifact@v5
         with:
-          name: release
+          name: ${{ needs.sign.result == 'success' && 'release-signed' || 'release' }}
           path: out
-      - run: gh release create "$GITHUB_REF_NAME" out/TerpPilot-*.zip out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "TerpPilot ${GITHUB_REF_NAME#v}" --notes-file out/notes.md
+      - run: |
+          files=(out/TerpPilot-*.zip out/SHA256SUMS.txt)
+          if [ -f out/SIGNATURE.txt ]; then files+=(out/SIGNATURE.txt); fi          # there once src/signed.py has a key
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "TerpPilot ${GITHUB_REF_NAME#v}" --notes-file out/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+  attest:         # GitHub's own word that this ZIP was built here from this tag: gh attestation verify FILE --repo OnlyTerp/TerpPilot. After publishing, so that it holds nothing up
+    needs: [sign, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && vars.ATTEST_RELEASES == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: ${{ needs.sign.result == 'success' && 'release-signed' || 'release' }}
+          path: out
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/TerpPilot-*.zip

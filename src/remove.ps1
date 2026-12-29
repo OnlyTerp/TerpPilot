@@ -115,6 +115,11 @@ foreach ($icon in $places | Where-Object { $_ } | Select-Object -Unique | ForEac
     if (-not (Test-Path -LiteralPath $icon)) { continue }
     if ("$((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $icon -Force }         # only if it starts this copy
 }
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'          # starting when you sign in to Windows, see src\atlogin.py. Only if it starts this copy
+if ("$((Get-ItemProperty -LiteralPath $run -Name TerpPilot -ErrorAction SilentlyContinue).TerpPilot)".StartsWith("`"$Root\", 'OrdinalIgnoreCase')) {
+    foreach ($at in $run, 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run') { Remove-ItemProperty -LiteralPath $at -Name TerpPilot -ErrorAction SilentlyContinue }
+    Note 'Does not start with Windows any more'
+}
 if ($tools) { $null = Remove-All (Join-Path $work '.tools\ready') }          # first: another copy of TerpPilot then knows that it has to make them anew, also if some of it is in use
 foreach ($t in $tools) { if (-not (Remove-All $t)) { Note "Still in use: $t. Delete it after the next restart." } }
 if ((Test-Path -LiteralPath $work) -and -not (Test-Path -LiteralPath (Join-Path $work 'src'))) {         # with src it is a copy of the program itself

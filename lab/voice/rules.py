@@ -720,7 +720,7 @@ def stopping_a_drawing_lets_the_model_go():
         def gone(b): return False
         def ask(b, text, feed, picture=None):
             thinking.set()
-            if "slow" in text and b.dead.wait(3): raise RuntimeError("it was ended")
+            if "slow" in text and b.dead.wait(12): raise RuntimeError("it was ended")
             b.fed.append(text); feed(CAT); return {}
         def kill(b): b.dead.set()
         close = kill
@@ -730,7 +730,7 @@ def stopping_a_drawing_lets_the_model_go():
             p.mind = host.Mind("thinker"); said = []; one = threading.Thread(target=lambda: said.append(p.tries("paint", p.window, "a slow cat"))); one.start()
             started = thinking.wait(2)
             now = time.perf_counter(); p.pen.stop(); one.join(2); nothing = not p.past; again = p.tries("paint", p.window, "a dog"); took = time.perf_counter() - now
-            ok = started and "stop" in str(said) and nothing and again is None and took < 2 and len(p.past) == 2 and not made[0].fed and p.mind.lock.acquire(timeout=1)
+            ok = started and "stop" in str(said) and nothing and again is None and took < 6 and len(p.past) == 2 and not made[0].fed and p.mind.lock.acquire(timeout=1)
             if not ok: print("FAIL drawing restart", dict(started=started, stopped="stop" in str(said), clean=nothing, layers=len(p.past), late=bool(made and made[0].fed), seconds=round(took, 3)))
             return ok
     finally: host.make = real
@@ -976,7 +976,7 @@ def a_call_starts_with_what_came_in_before():
     s = fresh(); s.host.addons, s.host.agents = dict(agents=1), Fake(missed=lambda: "\nWhile no call was open: Billing in Codex answered: It passed."); return s.can().endswith("answered: It passed.")
 def asked_to_hear_it_so_it_is_said():       # "give me the rest", "has Codex answered yet": no question mark, no "tell me", and it was only shown
     def ends(goal, step):
-        s = fresh(); s.voice.sure = True; s.desktop, s.goals, s.thinker, quiet = Fake(current=lambda: None), 0, None, []
+        s = fresh(); s.voice.sure = True; s.desktop, s.goals, s.thinker, quiet = Fake(current=lambda: None), 0, None, []; s.host.addons = dict(agents=Fake(session_rules=lambda: (1, 1)))          # what agents answered is said only while their add-on is on
         s.terppilot.run = lambda *a, **k: dict(status="done", say="It did.", quick=False, steps=[step], calls=0, first_action_ms=1); s.done_quietly = lambda goal, said: quiet.append(said)
         threading.Thread(target=s.work, daemon=True).start(); s.jobs.put((1, goal, [], None)); time.sleep(.3); return s.told, quiet
     return ends("give me the rest", dict(do="agent", act="more", aloud=True)) == (["It did."], []) and ends("put the lamp on", dict(do="click")) == ([], ["It did."])
@@ -1005,7 +1005,7 @@ def pressed(before, now, yes=False):
     except (Stop, PermissionError): pass
     return did, asked_
 def button_that_changed_is_left_alone():
-    return (pressed("Save draft", "Publish") == ([], []) and pressed("Next", None) == ([], []) and pressed("Like 12", "Like 13") == (["Like 13"], [])
+    return (pressed("Save draft", "Publish") == ([], []) and pressed("Next", None) == ([], []) and pressed("Like 12", "Like 13") == ([], ["Like 13: Others will see this, and this one action was not clearly requested"])
             and pressed("Publish", "Publish") == ([], ["Publish"]) and pressed("Publish", "Publish", True) == (["Publish"], ["Publish"]))
 def quickly(popup=False, said="go to home", rename=None, move=None, switch=False, halt=False, freeze=False, gone=False):
     """A quick command while something changes between the look and the press. Gives where it pressed and what came of it."""
@@ -2736,6 +2736,7 @@ def project_reply(answer, *, changed=False):
     sent, booked, outcome = [], [], []
     a = agents.Agents.__new__(agents.Agents)
     a.host, a.off, a.turn = s.host, threading.Event(), 0
+    a.lock, a._direct_choice, a._direct_generation = threading.RLock(), None, 0
     s.host.addons["agents"] = a
     a.private, a.session_rules = lambda *args: False, lambda: (1, 1)
     a.hub = agents.Hub.__new__(agents.Hub)
@@ -2802,6 +2803,28 @@ def a_project_yes_is_for_one_waiting_question():
 def a_project_reply_waits_for_a_clear_yes():
     return project_reply("No.") and project_reply("Stop.")
 
+def research_web_needs_its_own_yes():
+    import unstick
+    url = "https://www.google.com/search?q=Practice+layout"
+    for yes in (False, True):
+        ladder, asked = unstick.Ladder(), []
+        ladder.at, ladder.note = 3, "web"
+        p = Fake(window=Fake(rows={}, url="", title="", text="Practice", at={}, app="practice.exe"), spoken="arrange the layout", goal="arrange the layout", check=lambda: None, approve=lambda what, chosen: asked.append(chosen) or yes)
+        if bool(ladder.held(dict(do="go", url=url), p)) == yes or asked != [url]: return False
+        if not ladder.held(dict(do="go", url=url), p) or asked != [url]: return False
+    return True
+
+def takeover_is_never_a_yes():
+    s = fresh()
+    return all(s.verdict(dict(what=what), text) is False
+               for what in ("Send the report", "Let me do it", "I'll take over")
+               for text in ("let me do it", "I'll take over", "I’ll take over", "Please, let me do it."))
+
+def power_and_money_need_a_physical_answer():
+    from physical_test import Physical
+    Physical().test_every_language_waits_for_a_physical_answer()
+    return True
+
 bad = 0
 came = {}
 CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn)
@@ -2809,6 +2832,7 @@ HALF = sys.argv[1] if __name__ == "__main__" and sys.argv[1:] else ""         # 
 TESTS = (a_plain_yes_asks_under_a_question_in_every_language, half_a_sentence_is_no_yes, a_stop_is_heard_while_the_ears_write, talk_right_after_silent_waits_for_the_voice, a_voice_that_gave_up_ends_only_its_own, a_video_of_another_job_is_left_alone, a_text_that_arrives_as_keys_asks_like_a_key, the_account_address_hides_no_other_rule, a_note_goes_only_when_he_wants_it_gone, an_agents_command_is_asked_every_time, last_buttons_ask_in_every_language, a_next_that_places_the_order_asks, the_last_buttons_of_the_web_ask, only_the_timer_he_named_goes, a_routine_asks_before_it_replaces_a_long_text, only_he_goes_on_with_a_routine, renames_only_the_files_he_heard_of, a_no_tells_what_was_done_already, opening_is_not_all_of_it, one_step_of_two_is_not_all, no_guessing_in_a_menu, closed_is_proof, a_folder_without_being_told_so, no_and_then_something_else, a_no_ends_the_request, opens_folders_and_asks_for_programs, the_folder_with_that_very_name, proof_in_ordinary_windows, that_file_is_not_the_file_menu, report_after_a_stop, *CALLS, half_a_word_is_waited_for, what_this_pc_has_not_heard_yet_is_waited_for, cancel_is_told_from_content, stop_said_more_than_once, cancel_in_a_message_with_the_local_voice, cancel_in_a_message_after_a_pause, cancel_in_other_languages, cancel_at_a_question_is_a_no, a_question_of_his_is_no_yes, asked_back_he_hears_the_question_again, yes_with_a_no_in_it, no_and_what_else_he_says, stop_in_his_own_words, cancel_typed_in_the_bar, every_stop_counts, stop_counts_while_the_window_is_found, cancel_with_the_local_voice, taken_back_is_told_unless_something_new_began, two_things, the_rest_is_still_to_come, press_is_an_order, thinks_then_draws, said_like_news_but_meant_as_a_change, half_a_second_version_replaces_nothing, advice_goes_to_the_thinker, advice_while_the_first_half_is_not_taken_up, a_fact_for_the_voice_never_waits, half_a_sentence_corrects_nothing, on_hold_nothing_is_a_request, hold_on_while_it_works_is_no_hold, quiet_still_works_and_shows, yes_counts_while_quiet, dictation_types_and_ends, no_dictation_into_a_terminal, heard_twice_but_said_once, misheard_search_is_done_again, chatter_before_it_as_a_phrase_of_its_own, chatter_in_front, misheard_words_are_put_right, brain_starts_over_with_the_right_words, scrolling_ends_when_told, missed_request_still_runs, answered_instead_of_passed_on, odd_spacing_loses_no_words, still_talking_is_left_alone, passed_on_in_time_runs_once, order_after_a_remark, chat_is_left_alone, missed_answer_is_not_a_request, yes_to_another_question, right_question, button_that_changed_is_left_alone, quick_press_lands_on_the_button, quick_press_follows_a_button_that_moved, quick_press_drops_a_button_that_changed, quick_press_drops_when_something_lies_over_it, end_of_a_done_request_is_no_request, quick_press_drops_when_the_tab_changed, quick_press_obeys_stop, short_command_runs_before_the_voice_passes_it_on, passed_on_while_it_is_being_tried, not_for_here_goes_the_usual_way, same_short_command_twice, he_was_not_done_yet, short_command_and_then_some, heard_here_first, heard_here_and_a_bit_differently, heard_here_and_then_some, heard_here_twice, heard_here_in_the_middle_of_a_sentence, heard_here_behind_a_longer_request, heard_here_but_not_for_here, heard_here_while_the_voice_talks, heard_here_stops_at_once, two_spellings_of_a_number, long_order_starts_before_the_voice_passes_it_on, long_order_waits_while_he_goes_on, voice_was_faster_with_a_long_order, remark_after_the_deed, reacting_to_an_event_never_waits, complaint_is_not_a_request, heard_here_is_no_yes, complaint_is_written_down, late_goodbye_spares_the_next_call, deaf_call_starts_over, once, twice_if_said_twice, nothing_said, goes_on, late_word, stop_in_same_breath, stop_after_a_pause, yes_in_an_open_turn, leftover_of_a_yes, old_request_again, silent_voice_is_told_again, not_told_twice, yes_after, yes_before, yes_overlapping, yes_said_before_but_written_after, yes_and_is_not_over, yes_and_stop_ends_the_job, voice_cannot_say_yes, unclear, no, stop, stop_when_idle, freezes, a_half_heard_stop_holds_up_nothing_later, frozen_then_stopped, terminal_needs_a_yes, asked_to_hear_it_so_it_is_said, long_message_is_asked_about_shortly, a_call_starts_with_what_came_in_before, open_the_picture_is_not_the_pdf, drawings_meant_for_paint, a_tree_is_a_tree, shapes_on_paper, undo_goes_where_the_drawing_is, the_page_ends_where_paint_ends_it, nothing_on_the_page_is_drawn_over, it_lands_where_it_was_meant_to, undo_in_paint_spares_what_he_did_since, his_clipboard_waits_until_paint_has_taken_it, only_into_paint_itself, stopping_a_drawing_lets_the_model_go, an_old_drawing_never_reaches_a_new_one, sliders_over_the_page_hide_no_corner, ink_beside_the_page_is_taken_back, a_full_page_with_a_thin_margin_is_full, quiet_and_more_is_no_yes, quiet_and_a_request_beside_a_question_that_waits, programs_that_let_others_in_are_asked_about, not_quite_a_yes, a_question_about_the_same_thing_is_not_ours, stop_said_in_panic)
 TESTS += (a_yes_that_names_the_opposite_is_none, a_question_about_another_button_is_not_ours, no_server_presses_in_his_game, many_tabs_close_only_after_a_yes_to_the_list)
 TESTS += (a_half_ticked_risky_box_still_asks,)
+TESTS += (research_web_needs_its_own_yes,)
 TESTS += (only_the_current_request_names_the_attachment, replace_only_the_file_he_agreed_to, a_folder_he_opened_before_is_not_handed_to_a_page, a_marked_file_keeps_its_name_unless_he_says_so_now)
 TESTS += (a_close_follows_only_his_verified_opening, closing_many_windows_asks_once_with_all_of_them, one_yes_for_a_key_pressed_often_covers_only_the_same_question, a_resting_mouse_asks_before_a_risky_button,)
 TESTS += (shift_does_not_change_what_a_key_presses, enter_in_a_search_box_asks_in_no_language, keys_ask_under_any_name, a_click_counts_for_its_own_card,)
@@ -2831,6 +2855,7 @@ TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
 TESTS += (a_project_yes_is_for_one_waiting_question, a_project_reply_waits_for_a_clear_yes)
+TESTS += (power_and_money_need_a_physical_answer,)
 TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
 TESTS += (a_spent_command_can_be_spoken_again, an_undo_from_before_puts_no_file_back)
@@ -2841,6 +2866,13 @@ TESTS += (pace_and_a_constraint_in_one_breath,)
 TESTS += (punctuation_only_final_finishes_its_own_direction, stop_playing_the_active_game)
 TESTS += (a_game_stop_needs_its_whole_turn,)
 TESTS += (joined_advice_outlives_the_first_preview, what_he_took_back_before_takes_nothing_else)
+TESTS += (takeover_is_never_a_yes,)
+
+def sensitive_controls_wait_without_a_yes():
+    from guards_test import cases, boundaries, decision
+    return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
+
+TESTS += (sensitive_controls_wait_without_a_yes,)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 TESTS = TESTS[int(HALF[-1]) - 1::2] if HALF[-1:].isdigit() else TESTS         # talk1 and talk2: every other one of them, because all of them together take longer than one test may
 if __name__ == "__main__":

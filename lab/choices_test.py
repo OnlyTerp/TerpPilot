@@ -1043,7 +1043,7 @@ def rules():
     check("a program that is no web server at that port: nobody there, and no crash", said is None, said)
     page.asked(dict(do="models", what="brain", id="key OPENROUTER_API_KEY")); check("it can list the models behind a key", next(r for r in w.last["brains"] if r["id"].startswith("key"))["models"] == ["maker/model-x"], w.last["brains"])
     page.asked(dict(do="use", what="brain", id="key OPENROUTER_API_KEY", model="maker/model-x")); asked = [g for g in C.got if g[2]]
-    check("with a key: one question, not two", len(asked) == 1 and asked[0][1]["Authorization"] == "Bearer " + SECRET and parts.read()["brain"]["key"] == "OPENROUTER_API_KEY", (len(asked), w.last["tried"]))
+    check("with a key: one question, not two", len(asked) == 1 and next((v for k, v in asked[0][1].items() if k.casefold() == "authorization"), None) == "Bearer " + SECRET and parts.read()["brain"]["key"] == "OPENROUTER_API_KEY", (len(asked), w.last["tried"]))
     G, g_ = serve("Gate", "gate/only"); there_, n = page.known, len(C.got)
     page.known = {**there_, "key OPENROUTER_API_KEY": dict(use="api", maker="openai", key="OPENROUTER_API_KEY", address=g_.replace("127.0.0.1", "localhost") + "/", model="gate/only")}
     page.lists.clear(); page.asked(dict(do="models", what="brain", id="key OPENROUTER_API_KEY"))
@@ -1078,7 +1078,12 @@ def rules():
     for m_ in (dict(do="use", what="brain", id="at " + a, model=pasted), dict(do="try", what="thinker", id="key OPENROUTER_API_KEY", model=f'"{pasted}"'), dict(do="use", what="ears", id="at " + a, model=pasted), dict(do="try", what="voice", id="at " + a, speaker=pasted),
                *(dict(do="address", what=x, id=y) for x in ("brain", "ears", "voice") for y in (pasted, "http://" + pasted, "https://api.openai.com/v1/" + pasted, "https://me:" + pasted + "@far/v1", "OPENAI_API_KEY=" + pasted))):
         page.asked(m_); check(f"a key in the box for {'an address' if m_['do'] == 'address' else 'a model or voice'}, {m_['what']}: refused, and the page clears that box", "looks like an API key" in w.last["last"]["wrong"] and w.last["slip"] == dict(what=m_["what"], id="" if m_["do"] == "address" else m_["id"]) and not w.last["doing"], w.last["last"])
-    choices.line.reaches = reaches_; check("  it went nowhere: not to a server, not to a file, not back to the page", n == [len(x.got) for x in (A, B, C, D)] and not names_ and parts.FILE.read_text("utf-8") == before and "Zq8Zq8" not in json.dumps(w.out[at_:]) + repr(vars(page)) + "".join(p.read_text("utf-8") for p in HOME.rglob("*") if p.is_file()), names_)
+    choices.line.reaches = reaches_; came_ = [(x.__name__, path, body) for x, had in zip((A, B, C, D), n) for path, heads, body in x.got[had:] if body or "Zq8Zq8" in path + str(heads)]          # another program on this PC may look what is at our ports meanwhile, as a second TerpPilot does: that brings no question and no key
+    check("  it went nowhere: no server was asked a question or saw the key", not came_, came_)
+    check("  and no other PC was looked for", not names_, names_)
+    check("  it is not in his setup, which is as it was", parts.FILE.read_text("utf-8") == before)
+    check("  it did not go back to the page, and nothing remembers it", not (kept_ := [k for k, v in dict(page=json.dumps(w.out[at_:]), **{k: repr(v) for k, v in vars(page).items()}).items() if "Zq8Zq8" in v]), kept_)
+    check("  and it is in no file", not (files_ := [str(p.relative_to(HOME)) for p in HOME.rglob("*") if p.is_file() and b"Zq8Zq8" in p.read_bytes()]), files_)
     check("  names of models and addresses are no keys", not any(choices.keyed(x) for x in ("qwen4:35b-a3b-iq3xxs", "maker/model-x", "hf.co/unsloth/Qwen3-30B-A3B-GGUF:Q4_K_M", "claude-sonnet-5-6-20260101", "")) and not any(choices.keyed(x, True) for x in ("sk-nas:8080", "http://192.168.1.20:8080/v1", "https://gateway.ai.cloudflare.com/v1/0123456789abcdef0123456789abcdef/mine/openai", "other-pc")))
     page.found[a] = [*page.found[a], pasted]; check("  nor is what a server itself calls so", not page.slipped("use", dict(what="brain", id="at " + a, model=pasted))); page.found[a].remove(pasted)
     # add-ons, ears, voice

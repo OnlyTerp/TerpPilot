@@ -325,9 +325,86 @@ def leads_with(text, risky):
     return any(risky(" ".join(first[:n])) for n in (1, 2, 3, 4))
 
 
+# Sensitive commitments are not ordinary Save/Continue buttons. Only their own
+# label or nearby dialog supplies the subject, never an unrelated page article.
+SENSITIVE = {
+    "credentials": r"(?:save|store|remember|keep) (?:my |your |this |the )?(?:password|(?:credit |debit |payment )?card|payment (?:details|method))\b|(?:passwort|kennwort|(?:kredit|debit)?karte|zahlungsdaten)(?: im browser)? speichern\b|(?:guardar|recordar|almacenar) (?:mi |la |esta )?(?:contraseña|tarjeta|datos de pago)\b",
+    "age": r"(?:i am|i['’]m) (?:at least |over )?\d{1,2}(?: or older| years old|\+)?\b|(?:confirm|verify) (?:my |your )?age\b|confirm that you are \d{1,2}|ich bin (?:mindestens |über )?\d{1,2}|alter bestätigen|bestätigen sie ihr alter|soy mayor de \d{1,2}|(?:confirmar?|verificar?) (?:mi |tu |su )?edad\b",
+    "medical": r"(?:request|refill|renew|order|submit|book|schedule|cancel|consent to|agree to|change|start|stop) (?:my |the |a |an )?(?:prescription|medical appointment|doctor appointment|treatment|medication|dose)\b|(?:in )?(?:rezept|arzttermin|behandlung|medikament|dosis)(?: \w+){0,2} (?:nachbestellen|erneuern|buchen|vereinbaren|absagen|einwilligen|ändern|beginnen|beenden)\b|(?:solicitar|renovar|reservar|cancelar|consentir|cambiar|iniciar|suspender) (?:la |mi |una )?(?:renovación de receta|receta|cita médica|tratamiento|medicación|dosis)\b",
+    "unsafe": r"(?:proceed|continue|visit|go).{0,70}(?:unsafe|not safe)|(?:weiter|fortfahren).{0,50}unsicher|continuar.{0,50}(?:no seguro|inseguro)",
+    "password_change": r"(?:change|reset|update) (?:my |your |the )?password\b|(?:passwort|kennwort) (?:ändern|zurücksetzen|aktualisieren)\b|(?:cambiar|restablecer|actualizar) (?:mi |la )?contraseña\b",
+}
+SENSITIVE = {k: re.compile(rf"(?<!\w)(?:{v})", re.I) for k, v in SENSITIVE.items()}
+SENSITIVE_WHY = dict(credentials="This saves a password or payment method", age="This confirms your age", medical="This makes a medical request or decision",
+                     unsafe="Your turn: only you can go past a browser safety warning.", password_change="Your turn: only you can finish changing a password.")
+SENSITIVE_YES = re.compile(r"\W*(?:save|store|remember|yes|ok|okay|continue|proceed|confirm|apply|finish|submit|speichern|ja|weiter|fortfahren|bestätigen|übernehmen|fertig|guardar|sí|continuar|confirmar|aceptar|finalizar)\W*", re.I)
+UNSAFE_PAGE = re.compile(r"connection is not private|(?:site|website) is (?:unsafe|not safe)|security risk ahead|deceptive site ahead|verbindung ist nicht (?:privat|sicher)|website ist unsicher|conexión no es (?:privada|segura)|sitio no es seguro", re.I)
+PUBLIC = {
+    "like": r"like|gefällt mir|me gusta|\U0001f44d",
+    "love": r"love|heart|liebe|me encanta|\u2665|\u2764[\ufe0f]?",
+    "follow": r"follow|folgen|seguir",
+    "react": r"react|add reaction|reagieren|reaktion hinzufügen|reaccionar|añadir reacción",
+    "vote": r"upvote|hoch stimmen|hochstimmen|votar a favor",
+    "downvote": r"downvote|runterstimmen|votar en contra",
+    "star": r"star|stern vergeben|dar estrella",
+    "unstar": r"unstar|stern entfernen|quitar estrella",
+    "unlike": r"unlike|remove reaction|gefällt mir nicht mehr|reaktion entfernen|ya no me gusta|quitar reacción",
+    "unfollow": r"unfollow|nicht mehr folgen|entfolgen|dejar de seguir",
+}
+PUBLIC = {k: re.compile(rf"\W*(?:{v})(?:\s+\d[\d.,]*[kKmM]?|\s+@[\w.-]+|\s+(?:this|that) (?:video|post|comment|account|channel)|\s+[\w]+['’]s (?:video|post|comment))?\W*", re.I) for k, v in PUBLIC.items()}
+PUBLIC_REQUEST = {
+    "like": r"like (?:this|that) (?:video|post|comment)|(?:like|mag) (?:dieses|diesen) (?:video|beitrag)|gib diesem (?:video|beitrag) ein like|(?:dale |darle )?me gusta a est[ea] (?:vídeo|video|publicación|comentario)",
+    "follow": r"follow (?:this|that) (?:account|channel|person)|folge (?:diesem|dieser) (?:konto|kanal|person)|sigue est[ea] (?:cuenta|canal|persona)",
+    "love": r"(?:love|heart|react with a heart to) (?:this|that) (?:video|post|comment)|reagiere mit einem herz auf diesen (?:beitrag|kommentar)|reacciona con un corazón a est[ea] (?:publicación|comentario)",
+    "react": r"(?!)",  # the picker alone does not specify which public reaction
+    "vote": r"upvote (?:this|that) (?:post|comment|answer)|stimme für diesen (?:beitrag|kommentar)|vota a favor de est[ea] (?:publicación|respuesta)",
+    "downvote": r"downvote (?:this|that) (?:post|comment|answer)|vota en contra de est[ea] (?:publicación|respuesta)",
+    "unstar": r"unstar (?:this|that) (?:repository|repo)",
+    "star": r"star (?:this|that) (?:repository|repo)|gib diesem (?:repository|repo) einen stern|dale una estrella a este repositorio",
+    "unlike": r"unlike (?:this|that) (?:video|post|comment)",
+    "unfollow": r"unfollow (?:this|that) (?:account|channel|person)|entfolge diesem (?:konto|kanal)|deja de seguir esta cuenta",
+}
+PUBLIC_REQUEST = {k: re.compile(rf"\W*(?:please |bitte |por favor )?(?:{v})(?: please| bitte| por favor)?\W*", re.I) for k, v in PUBLIC_REQUEST.items()}
+UNCLEAR_ACCOUNT = re.compile(r"choose (?:an? |the )?account|which account|switch account|konto (?:auswählen|wechseln)|cuenta (?:a usar|seleccionada)|(?:elegir|cambiar) cuenta", re.I)
+
+
+def sensitive(label, around="", dialog=False):
+    """A concrete commitment, or the subject of a plain yes in its own dialog."""
+    label = " ".join(words.shown(str(label or "")).split())
+    direct = next((k for k, pattern in SENSITIVE.items() if pattern.match(label)), None)
+    if direct:
+        return direct
+    if dialog and SENSITIVE_YES.fullmatch(label):
+        if UNSAFE_PAGE.search(around):
+            return "unsafe"
+        return next((k for k, pattern in SENSITIVE.items() if pattern.search(around)), None)
+    return None
+
+
+def public(label):
+    """A public signal, not a navigation label such as Likes or Following."""
+    label = " ".join(words.shown(str(label or "")).split())
+    return next((k for k, pattern in PUBLIC.items() if pattern.fullmatch(label)), None)
+
+
+UNSAFE_FORWARD = re.compile(r"\W*(?:proceed|continue|visit|go|accept (?:the )?risk|weiter|fortfahren|risiko akzeptieren|continuar|visitar|aceptar (?:el )?riesgo)\b", re.I)
+
+
+def public_named(kind, said, window, label=""):
+    """One explicit request, one visible target, no account chooser. Never bulk."""
+    named_target = re.search(r"@[\w.-]+|[\w]+['’]s (?:video|post|comment)", label)
+    exact = named_target and words.plain(said).casefold().strip(" .!?") == words.plain(label).casefold().strip(" .!?")
+    # A named control cannot borrow a deictic request about some other thing.
+    requested = exact if named_target else PUBLIC_REQUEST[kind].fullmatch(said or "")
+    return bool(requested and getattr(window, "title", "")
+                and not UNCLEAR_ACCOUNT.search(getattr(window, "text", ""))
+                and sum(public(r.get("label")) == kind for r in window.rows.values()
+                        if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox", "MenuItem")) == 1)
+
+
 def heavy(label):
     """Is a whole list of these something to ask about?"""
-    return bool(HEAVY.search(label or ""))
+    return bool(HEAVY.search(label or "") or public(label))
 
 
 def unknown(label):
@@ -419,6 +496,9 @@ def effect(label):
     label = " ".join(tongue.spare(str(label or "")).split())
     if len(label) > 80:
         return None
+    special = sensitive(label)
+    if special:
+        return "security" if special in ("credentials", "unsafe", "password_change") else "personal"
     return next((k for k in DOES if k in WORDS and WORDS[k].search(label) or k in WHOLE and WHOLE[k].fullmatch(label)), None)
 
 
@@ -600,6 +680,20 @@ SIMPLE = {k: re.compile(rf"\W*(?:(?:yes|ok|okay|confirm|and|permanently|now|the|
 # What can be put right again afterwards. Not what lets something in or takes a key away: a program that ran has run. The second: this program's own questions about things that "undo that" or a second word brings back.
 BACK = {DOES[k] for k in ("out", "unsubscribe", "block")}
 MENDS = re.compile(r"(?:Remember|(?:Set an?|Drop the) (?:timer|alarm)|Put back|Put .* (?:back to what it was|in the Recycle Bin)|Rename|Tidy|Copy|Move|Take this off|Keep the screen|Clear your|Delete the routine|(?:Replace|Forget) the window layout)\b")
+
+
+PHYSICAL = {DOES[k] for k in ("buy", "pay", "out", "security")}
+POWER = re.compile(r"\b(?:shut(?:ting)?(?: the (?:pc|computer|system))? down|shutdown|restart|reboot|power off|turn off the (?:pc|computer|system))\b", re.I)
+
+
+def physical(what, card):
+    """Power, money and access always need a hand, independently of voice language or settings.
+    Read the action and its classified consequence, never quoted message contents."""
+    action = re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0]
+    return (card.get("does") in PHYSICAL
+            or effect(action) in ("buy", "out", "security")
+            or deed(re.sub(r"^Press ", "", action).strip('"')) == "pay"
+            or bool(POWER.search(action) or SWITCH.search(action)))
 
 
 def final(what, card, who=""):

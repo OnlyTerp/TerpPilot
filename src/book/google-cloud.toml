@@ -10,12 +10,15 @@ sources = [
   "https://raw.githubusercontent.com/googlemaps/google-maps-services-python/master/README.md",
   "https://raw.githubusercontent.com/hashicorp/terraform-provider-google/main/website/docs/guides/getting_started.html.markdown",
   "https://raw.githubusercontent.com/GoogleCloudPlatform/generative-ai/main/setup-env/README.md",
+  "https://docs.cloud.google.com/logging/docs/view/logs-explorer-interface",
+  "https://docs.cloud.google.com/trace/docs/finding-traces",
+  "https://support.google.com/cloud/answer/15549135",
 ]
 note = "Nearly every page shows one project only. If something seems to be missing, check the project named at the top and say which one it is. ?project=PROJECT_ID behind an address opens it for that project; the ID can differ from the name."
 
 [[place]]
 say = ["logs", "logs explorer"]
-url = "https://console.cloud.google.com/logs/"
+url = "https://console.cloud.google.com/logs/query"
 
 [[place]]
 say = ["metrics", "metrics explorer"]
@@ -23,7 +26,7 @@ url = "https://console.cloud.google.com/monitoring/metrics-explorer"
 
 [[place]]
 say = ["traces", "trace explorer"]
-url = "https://console.cloud.google.com/traces/list"
+url = "https://console.cloud.google.com/traces/explorer"
 
 [[place]]
 say = ["cloud run", "cloud run services"]
@@ -34,8 +37,8 @@ say = ["credentials", "api credentials"]
 url = "https://console.cloud.google.com/apis/credentials"
 
 [[place]]
-say = ["oauth consent screen", "consent screen"]
-url = "https://console.cloud.google.com/apis/credentials/consent"
+say = ["oauth consent screen", "consent screen", "google auth platform"]
+url = "https://console.cloud.google.com/auth/branding"
 
 [[place]]
 say = ["service accounts"]

@@ -527,8 +527,7 @@ if ($cua) {
     else { if ($why = Get-Known) { Warn $why }; Warn "It is not there yet. $Page" }
 }
 
-# What came along and nobody here loads, about 70 MB: the windows' own menus in 50 languages, and OpenCV's reader for video files. If one stays, that is no harm
-Get-ChildItem -LiteralPath "$electron\dist\locales" -Filter '*.pak' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'en-US.pak' } | Remove-Item -Force -ErrorAction SilentlyContinue
+# OpenCV's reader for video files is not used here. If it stays, that is no harm.
 Get-ChildItem -LiteralPath (Join-Path $Venv 'Lib\site-packages\cv2') -Filter 'opencv_videoio_ffmpeg*.dll' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 try { & $Py -m compileall -q -x node_modules (Join-Path $Root 'src') 2>&1 | Out-Null } catch {}           # or the first start does it, while he waits
 
@@ -593,6 +592,10 @@ if ($window) {
     else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.'; if (Test-Path -LiteralPath $zip) { Note 'What has come of it so far stays, and it goes on from there.' } }
 }
 
+# Trim the window's unused menu languages after the new files have arrived, not
+# while the previous window is still installed. Keep English even on another OS language.
+Get-ChildItem -LiteralPath "$electron\dist\locales" -Filter '*.pak' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'en-US.pak' } | Remove-Item -Force -ErrorAction SilentlyContinue
+
 # ---- the icon ----
 # Signing in is not asked for here: the app does that with a button, goes on by itself when it is done, and notices when it was not
 $start = Join-Path $Root 'src\start.py'
@@ -624,6 +627,7 @@ foreach ($where in 'Programs', 'Desktop') {
         if ($new -and $places[$where]) { Note "TerpPilot has an icon $(if ($where -eq 'Programs') { 'in your Start menu' } else { 'on your desktop' }) now. remove.cmd takes it away again" }
     }
 }
+& $Py (Join-Path $Root 'src\atlogin.py') settle          # only if you chose it: starting when you sign in to Windows
 if ($Shortcut -and -not $places.Desktop) { Warn 'The icon could not be put on your desktop.' }
 $how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press Enter' } elseif ($places.Desktop) { 'double-click TerpPilot on your desktop' } else { "double-click start.cmd in $Root" }
 
@@ -668,6 +672,7 @@ while ($true) {
             & $PSCommandPath @more
             exit $LASTEXITCODE
         }
+        if ($gap.fix -match '^Windows Settings, [^:]*Microphone: ' -and -not $Yes -and (Ask-Yes 'Open that page of Windows Settings now?')) { try { Start-Process 'ms-settings:privacy-microphone' -ErrorAction Stop } catch { Warn 'Windows did not open it. Press the Windows key and type: microphone privacy' } }
         if (-not $again -and -not $Yes -and (Ask-Yes 'Is that done? Then it looks again')) { continue }
     }
     Note 'Later: install.cmd -Keep looks again and leaves your settings alone.'
@@ -676,7 +681,8 @@ while ($true) {
     exit 1
 }
 $voice = "$(& $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); import parts; print(parts.read()[sys.argv[2]][sys.argv[3]])' (Join-Path $Root 'src') voice use)"
-$first = "$(if ($ok -eq 2) { 'click Sign in on it, then ' })press $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open YouTube"
+$listens = $voice -ne 'none' -and $(try { [IO.File]::ReadAllText((Join-Path $Root 'data\settings.json')) | ConvertFrom-Json } catch {}).wake -eq $true         # you chose that it waits for its name between calls
+$first = "$(if ($ok -eq 2) { 'click Sign in on it, then ' })$(if ($listens) { 'say `"Hey Terp, open YouTube`". Or ' })press $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open YouTube"
 Write-Host "  Ready$(if ($ok -eq 2) { ', except for signing in' })." -ForegroundColor Green
 $goes = $false
 if ($env:TERPPILOT_STARTS) {         # update.cmd and start.cmd start it themselves after this, so nobody is asked twice

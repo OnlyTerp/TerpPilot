@@ -63,3 +63,28 @@ told = "Opened the box for exporting the sliced file"
 say = ["open the slicer preferences", "show the slicer preferences"]
 keys = "ctrl+p"
 told = "Opened the preferences"
+
+[[do]]
+say = ["save the project", "save this project"]
+keys = "ctrl+s"
+told = "Saved the project"
+
+[[do]]
+say = ["undo the last change", "undo the last edit"]
+keys = "ctrl+z"
+told = "Undid the last change"
+
+[[do]]
+say = ["redo the last change", "redo that"]
+keys = "ctrl+y"
+told = "Redid the last change"
+
+[[do]]
+say = ["select all objects", "select all the objects", "select everything"]
+keys = "ctrl+a"
+told = "Selected all objects"
+
+[[do]]
+say = ["new project", "start a new project"]
+keys = "ctrl+n"
+told = "Started a new project"

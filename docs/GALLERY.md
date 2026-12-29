@@ -123,7 +123,7 @@ Reads you the headlines of the publishers you chose, from the feeds they put out
 
 ### home
 
-Lights, heating, blinds, doors and locks through your own Home Assistant. It says how something is, changes it, and reads it back. Opening, unlocking, disarming, scenes and whatever it does not know wait for your yes. You give it the address and the name of the environment variable with the token.
+Lights, heating, blinds, doors and locks through your own Home Assistant. It says how something is, changes it, and reads it back. Opening a garage, gate or door, unlocking, disarming, scenes and whatever it does not know wait for your yes; lights, fans, heating and blinds are changed without asking. You give it the address and the name of the environment variable with the token.
 
 - **Say:** *Turn off the office lights.* *Is the garage door open?*
 - **It may:** use the internet; read, change and delete files; know what you and TerpPilot said; keep what it finds out of TerpPilot's own logs
@@ -175,6 +175,14 @@ Converts between 30 currencies with the reference rates of the European Central 
 
 - **Say:** *How much is 40 dollars in euros?* *Convert 1,200 yen to pounds.*
 - **It may:** use the internet, only api.frankfurter.dev
+- **By:** TerpPilot, version 0\.1
+
+### obsidian
+
+Answers from your own Obsidian notes and writes what you say into them. It asks before it looks which vaults you have, and reads only the one you choose. It adds at the end of a note and leaves every other letter alone. For searching it keeps a copy of your notes' text in data/addons-data/obsidian.
+
+- **Say:** *What do my notes say about sourdough?* *Add this to today's note: the plumber comes on Tuesday.*
+- **It may:** read, change and delete files; know what you and TerpPilot said; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### pair

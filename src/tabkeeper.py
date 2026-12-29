@@ -759,7 +759,7 @@ class Tabkeeper:
                 if not self.same(page, came, gone[-1]):
                     raise undo.Left(f"The browser brought back another tab, {short(came)}, so I stopped there.")
                 gone.pop()
-            if front and n > 1:
+            if front:
                 page.click(front)
         undo.note(self.host, "tab", "the tab I closed" if n == 1 else f"the {n} tabs I closed", back)
 

@@ -52,7 +52,7 @@ QUOTED = re.compile(r"[\"\u201c](.+)[\"\u201d]")
 CASES = {"cap": "cap", "capitalize": "cap", "capitalise": "cap", "all caps": "upper", "uppercase": "upper", "upper case": "upper", "lowercase": "lower", "lower case": "lower"}
 LOOKS = {"bold": "b", "italicize": "i", "italicise": "i", "italic": "i", "italics": "i", "underline": "u", "underlined": "u"}
 UNSELECT = re.compile(r"(?:un|de) ?-?select(?: (?:that|it|this|everything|all|the text))?|select nothing|clear (?:the |my )?selection", re.I)
-SELECT, DELETE = re.compile(r"(?:select|mark|highlight) (.+)", re.I), re.compile(r"(?:delete|remove|erase|take out) (.+)", re.I)
+SELECT, DELETE = re.compile(r"(?:select|mark|highlight) (.+)", re.I), re.compile(r"(?:delete|remove|erase|take out|take off) (.+)", re.I)
 REPLACE, CHANGE = re.compile(r"replace (.+)", re.I), re.compile(r"change (.+)", re.I)
 CASE = re.compile(rf"({'|'.join(CASES)}) (.+)", re.I)
 MAKE = re.compile(r"(?:make|put) (.+?) (?:in(?:to)? )?(all caps|upper ?case|capital letters|capitals|lower ?case|small letters|bold|italics?|underlined)", re.I)
@@ -133,7 +133,14 @@ def readings(said, dictating=False):
     """All that his words can mean, the likeliest first. sure: it can only be about text, so it is answered here also when there is none. While he dictates less counts: "delete invoice" may be a line of his list."""
     if len(str(said or "")) > 600:              # a long dictation, or a listener that repeats itself
         return []
-    t = TAIL.sub("", LEAD.sub("", " ".join(str(said or "").replace("\u2019", "'").split())).rstrip(" .!?,"))
+    t = LEAD.sub("", " ".join(str(said or "").replace("\u2019", "'").split())).rstrip(" .!?,")
+    if m := TAIL.search(t):
+        named = re.fullmatch(r"(?:thanks|thank you)", m[0].strip(), re.I) and re.search(r"\b(?:after|before|behind|of|for|about|with|under|over|near|by)$", t[:m.start()].rstrip(), re.I)
+        if not named:                           # "add a period after thanks" names the word, and is no politeness
+            t = TAIL.sub("", t)
+    explicit = bool(re.search(r"\s+(?:in (?:this|the|my) (?:text|box|field|message)|from what i typed|from (?:this|the) text)$", t, flags=re.I))
+    t = re.sub(r"\s+(?:in (?:this|the|my) (?:text|box|field|message)|from what i typed|from (?:this|the) text)$", "", t, flags=re.I)
+    dictating = dictating and not explicit
     out = []
 
     def add(act, sure, open_=False, **more):
@@ -178,7 +185,7 @@ def readings(said, dictating=False):
     elif m := CHANGE.fullmatch(t):
         for a, b, _ in reversed(cuts(m[1], "to", "into")):
             for what, plain in aims(a, dictating):
-                if plain > 1 or not dictating and what[0] == "words" and not re.match(r"(?:the|my) ", a, re.I):
+                if plain > 1 or explicit or not dictating and what[0] == "words" and not re.match(r"(?:the|my) ", a, re.I):
                     add("replace", plain > 1, True, what=what, to=heard(b))
     elif m := SELECT.fullmatch(t):
         for what, plain in aims(m[1], dictating):

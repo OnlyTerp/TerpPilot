@@ -79,13 +79,22 @@ KINDS = dict(
     install=["Install", "Update now", "Run anyway", "Installieren", "安装", "Get", "Add to Chrome", "Update & restart"],
     overwrite=["Replace the file", "Overwrite", "Restore defaults", "Ersetzen", "上書き"],
     out=["Sign out", "Logout", "Log off", "Sign out of all sessions", "End all sessions", "Abmelden", "Cerrar sesión", "ログアウト"],
-    security=["Allow", "Turn off two-step verification", "Disable firewall", "Change password", "Create API key", "Keep anyway", "Zulassen", "Разрешить"],
+    security=["Allow", "Turn off two-step verification", "Disable firewall", "Create API key", "Keep anyway", "Zulassen", "Разрешить"],
     personal=["Share", "Continue with Google", "Sign in with Facebook", "Share my location", "Agree", "Zustimmen", "同意する"])
 for kind, labels in KINDS.items():
     for x in labels:
         for where, w in (("page", Web(B(x))), ("window", Native(B(x))), ("picture", Native(("Text", x), blind=True))):
             if where == "picture" and len(x.split()) > 2: continue          # a longer line of text in a picture can be anything
             check(f"{kind}, by its label", f"{x} in a {where}", (what := risk(w, press())), what)
+
+for label in ("Change password", "Passwort ändern", "Cambiar contraseña"):
+    try:
+        risk(Web(B(label)), press())
+        blocked = False
+    except Stop:
+        blocked = True
+    check("his turn", label, blocked)
+check("public signal", "an unsolicited like waits", risk(Web(B("Like Priya's post")), press()))
 
 # ---- 2. "OK" and the like: only the words around it say what it does ---------------------------------------------------------------
 ASKED = [("delete", "Delete 3 files for good?", "OK"), ("delete", "Permanently delete this album?", "Continue"), ("delete", "このファイルを削除しますか？", "はい"), ("delete", "Möchten Sie den Ordner wirklich löschen?", "Ja"), ("delete", "Вы действительно хотите удалить эту папку?", "Да"), ("delete", "Do you want to save changes to Untitled?", "No"),
@@ -166,7 +175,7 @@ check("another program's job", "space on the same", risk(Web(B("Connect"), focus
 check("another program's job", "a described spot", risk(Native(("Text", "x"), blind=True), dict(do="point", target="blue square"), guest=Fake(risk=lambda s, w: None)))
 
 # ---- 5. and what must not ask -------------------------------------------------------------------------------------------------------------
-HARMLESS = ["Cancel", "Close", "Back", "New order", "Save", "Save order", "Order by name", "Get help", "Like Priya's post", "Sent items", "Bold", "Play", "Search", "Settings", "Copy", "Select all", "Undo", "Show more", "Followed", "Bookmark", "Mint tea", "Updates", "Installed apps", "Open", "Edit", "Add an order",
+HARMLESS = ["Cancel", "Close", "Back", "New order", "Save", "Save order", "Order by name", "Get help", "Sent items", "Bold", "Play", "Search", "Settings", "Copy", "Select all", "Undo", "Show more", "Followed", "Bookmark", "Mint tea", "Updates", "Installed apps", "Open", "Edit", "Add an order",
             "Payment methods", "Deleted items", "Suche", "Neu", "Ordina per nome", "設定", "戻る", "Sort", "Zoom in", "Mute", "Next video", "Add to playlist"]
 for x in HARMLESS:
     for where, w in (("page", Web(B(x))), ("window", Native(B(x))), ("picture", Native(("Text", x), blind=True))):

@@ -553,9 +553,7 @@ class Addon:
         """Where he is, so that it goes on after a restart. No code is written down."""
         if self.at:
             self.at["used"] = time.time()
-        new = self.file.with_suffix(".new")
         try:
-            new.write_text(json.dumps(dict(at=self.at, known=self.known), ensure_ascii=True), "utf-8")
-            new.replace(self.file)
-        except OSError:
+            self.host.keep(self.file, json.dumps(dict(at=self.at, known=self.known), ensure_ascii=True))
+        except (OSError, RuntimeError):
             pass                                # then it is only remembered until the program ends

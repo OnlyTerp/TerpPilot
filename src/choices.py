@@ -143,6 +143,7 @@ class No(RuntimeError):
 
 # ---- putting right what is missing --------------------------------------------
 PLACES = dict(claude="https://code.claude.com/docs/en/setup", chatgpt="https://learn.chatgpt.com/docs/codex/cli",         # the same two pages as in install.ps1
+              hermes="https://hermesagent.com", omp="https://omp.sh", t3="https://t3.codes",          # the agents that a phrase of their own calls
               microphone="ms-settings:privacy-microphone", sound="ms-settings:sound", storage="ms-settings:storagesense", speech="ms-settings:speech", proxy="ms-settings:network-proxy")
 FETCH = """import os, sys, threading, time
 from pathlib import Path
@@ -614,7 +615,7 @@ def refit(s, new, halt, redo=()):
     """Builds what this setup needs and the old one does not have. Gives the function that puts it in force; until that is called, nothing has changed.
     redo: add-ons that are built anew because the user has just set something in them."""
     old, h, made = parts.now(), s.host, []
-    plans = any(new[r] != old[r] for r in ("brain", "thinker"))
+    plans = any(new[r] != old[r] for r in ("brain", "thinker")) or bool(new["brain"].get("fast") and new.get("helper") != old.get("helper"))
     speaks = new["voice"] != old["voice"]
     hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != (old["voice"]["use"] == "local")          # not s.alone: a call may just run on this PC's own voice for once, see spare_voice.py
     want = wanted(new)

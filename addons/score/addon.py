@@ -153,11 +153,9 @@ class Addon:
     def save(self):
         """Written beside it and then put in its place, so a program that is cut off leaves the old one whole. Gives what to add when it did not work."""
         try:
-            new = self.file.with_suffix(".new")
-            new.write_text(json.dumps(dict(now=self.g, before=self.before, at=self.at), ensure_ascii=False), "utf-8")
-            new.replace(self.file)
+            self.host.keep(self.file, json.dumps(dict(now=self.g, before=self.before, at=self.at), ensure_ascii=False))
             return ""
-        except OSError:
+        except (OSError, RuntimeError):
             return " I could not write that down, so it is gone when I am closed."
 
     # ---- is there a game --------------------------------------------------------

@@ -8,6 +8,7 @@ sources = [
   "https://raw.githubusercontent.com/arXiv/arxiv-browse/develop/browse/controllers/list_page/__init__.py",
   "https://raw.githubusercontent.com/arXiv/arxiv-base/develop/arxiv/taxonomy/definitions.py",
   "https://raw.githubusercontent.com/arXiv/arxiv-docs/develop/source/help/find/index.md",
+  "https://info.arxiv.org/help/find/index.html",
 ]
 note = "arxiv.org/abs/ID is a paper, arxiv.org/list/CATEGORY/recent the latest of a category such as cs.LG, /list/cs.HC/2019-01 one month."
 

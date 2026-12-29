@@ -52,6 +52,10 @@ jobs:
           cache: pip
       - run: pip install -r lab/requirements.txt
       - run: python lab/check.py share=${{ matrix.share }}
+      - name: Installer scenarios without downloads
+        if: matrix.python == '3.13' && matrix.share == '1/3'
+        timeout-minutes: 15
+        run: python lab/install_test.py
       - name: File Explorer itself
         if: ${{ always() && startsWith(matrix.share, '1/') }}
         timeout-minutes: 5

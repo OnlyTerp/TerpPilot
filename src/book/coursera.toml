@@ -3,14 +3,8 @@ says = ["coursera"]
 site = ["coursera.org"]
 tried = false
 sources = [
-  "https://raw.githubusercontent.com/nwolke/coursera-mcp/HEAD/README.md",
-  "https://raw.githubusercontent.com/rajdhakad9826/coursera-scraper/HEAD/session_manager.py",
-  "https://raw.githubusercontent.com/Willie-Conway/Willie-Conway/HEAD/README.md",
-  "https://raw.githubusercontent.com/williamortiz/portfolio2026/HEAD/src/data/resume.tsx",
-  "https://raw.githubusercontent.com/jdm-contrib/jdm/master/_data/sites.json",
-  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
-  "https://raw.githubusercontent.com/viperrcrypto/PocketWatch/HEAD/src/lib/finance/cancel-links.ts",
-  "https://raw.githubusercontent.com/tensorflow/tensorflow/HEAD/README.md",
+  "https://www.coursera.support/s/article/learner-000001383",
+  "https://www.coursera.support/s/article/learner-000001268",
 ]
 
 [[place]]

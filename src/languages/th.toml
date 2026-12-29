@@ -307,6 +307,27 @@ snooze = ["เลื่อนปลุก[ไปก่อน|ออกไป|อ
 "leave the call" = ["ออกจาก(สาย|การโทร|ห้องประชุม|การประชุม)"]
 
 [th.says]
+"Should I save it under another name?" = "บันทึกด้วยชื่ออื่นไหม"
+"Which name should I use?" = "ใช้ชื่ออะไรดี"
+"Where should I save it instead?" = "จะบันทึกไว้ที่ไหนแทน"
+"The file was busy at first, so I pressed Save twice." = "ตอนแรกไฟล์ถูกใช้งานอยู่ เลยกดบันทึกสองครั้ง"
+"Should I press {} once more? It could submit the same thing twice." = "กด {} อีกครั้งไหม อาจส่งสิ่งเดียวกันสองครั้ง"
+"Your text is still in the window." = "ข้อความของคุณยังอยู่ในหน้าต่าง"
+"Your text is still in the form." = "ข้อความของคุณยังอยู่ในแบบฟอร์ม"
+"I cannot confirm your text is still in the form." = "ยืนยันไม่ได้ว่าข้อความของคุณยังอยู่ในแบบฟอร์ม"
+"I cannot confirm it was saved." = "ยืนยันไม่ได้ว่าบันทึกแล้ว"
+"I {}, and nothing shows whether it worked." = "{} แล้ว แต่ไม่มีอะไรบอกว่าสำเร็จหรือเปล่า"
+"I {}, and the window says: {}" = "{} แล้ว และหน้าต่างบอกว่า: {}"
+"I tried it twice." = "ลองไปสองครั้งแล้ว"
+"The window changed, so I did not press {} again." = "หน้าต่างเปลี่ยนไป เลยไม่กด {} อีก"
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "รอแอปไป {} วินาทีแล้วแต่ยังไม่ว่าง จะรอต่อไหม"
+"I couldn't watch for your typing, so I left the window alone" = "ดูสิ่งที่คุณพิมพ์ไม่ได้ เลยปล่อยหน้าต่างไว้เฉยๆ"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "แยกไม่ออกว่าคุณหรือเครื่องนี้พูด เลยไม่ได้ส่งอะไรไป คุณพิมพ์เองได้"
+"Please confirm with a click or key, not your voice." = "ยืนยันด้วยการคลิกหรือกดปุ่ม ไม่ใช่ด้วยเสียง"
+"Start phrase unchanged. Ask in a local call on this PC." = "วลีเริ่มต้นเหมือนเดิม ขอในสายในเครื่องนี้"
+"Say {} and what you want" = "พูด {} แล้วบอกว่าต้องการอะไร"
+"When you hang up, say {} and what you want" = "พอวางสายแล้ว พูด {} แล้วบอกว่าต้องการอะไร"
+"I heard two versions. Please say the app and request again." = "ได้ยินสองแบบ ช่วยบอกชื่อแอปและคำขออีกครั้ง"
 "I asked Hermes to stop. Work already done may remain." = "ขอให้ Hermes หยุดแล้ว งานที่ทำไปแล้วอาจยังอยู่"
 "Hermes is still working." = "Hermes ยังทำงานอยู่"
 "Hermes had already finished." = "Hermes ทำงานเสร็จไปแล้ว"
@@ -713,6 +734,9 @@ never = ["อย่า", "อย่าเพิ่ง", "ไม่", "ไม่�
 spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "ปลด[การ](บล็อก|บล็อค)", "(บัญชี|ผู้ใช้|ผู้ติดต่อ|รายชื่อ|รายการ|หมายเลข|เบอร์|คน|ผู้ส่ง|เว็บไซต์)ที่[ถูก|คุณ]บล็อก[ไว้|แล้ว]", "รายการบล็อก", "ตัวบล็อกโฆษณา", "บล็อกโฆษณา", "บล็อก(ป๊อปอัป|ป๊อปอัพ)", "บล็อกโค้ด", "เพิ่มบล็อก", "ส่งแล้ว", "รายการที่ส่ง", "ส่งออก", "(รายการ|ข้อความ|ไฟล์|รูปภาพ|อีเมล)ที่ลบ[แล้ว|ล่าสุด]", "ที่ลบล่าสุด", "ยกเลิกการลบ", "แชร์แล้ว", "แชร์กับ(ฉัน|คุณ)", "จ่ายแล้ว", "ชำระ[เงิน]แล้ว", "ยืนยัน[ตัวตน]แล้ว"]
 
 [th.cards]
+"Do {} once more" = "ทำ {} อีกครั้ง"
+"Do {} once more, although it was done before the job stopped" = "ทำ {} อีกครั้ง ถึงจะทำไปแล้วก่อนงานหยุด"
+"Do {} once more, although it was done before the job stopped ({})" = "ทำ {} อีกครั้ง ถึงจะทำไปแล้วก่อนงานหยุด ({})"
 "Send to Hermes in T3 Code" = "ส่งให้ Hermes ใน T3 Code"
 "Send to Hermes Agent" = "ส่งให้ Hermes Agent"
 "Send to T3 Code" = "ส่งให้ T3 Code"
@@ -1075,6 +1099,13 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 
 # what the bar says in the first minutes
 [th.bar]
+"Handed off" = "ส่งต่อแล้ว"
+"Sent" = "ส่งแล้ว"
+"Checking" = "กำลังตรวจสอบ"
+"Could not verify" = "ยืนยันไม่ได้"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "ยืนยันผลลัพธ์ไม่ได้"
 "Switch it on there, then press Talk" = "เปิดใช้ตรงนั้น แล้วกดคุย"
 "That did not start. Try once more" = "เริ่มไม่ได้ ลองอีกครั้ง"
 "Your plan's voice is used up. Choose another one" = "เสียงในแพ็กเกจของคุณหมดแล้ว เลือกเสียงอื่น"

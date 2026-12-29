@@ -17,12 +17,14 @@ import threading
 import time
 import unicodedata
 from collections import Counter
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import unquote
 
 import psutil
 
+import addressed
 import agentlog
 import catchup
 import deeds
@@ -43,8 +45,10 @@ import waits
 
 from words import DIGITS, has_order                                                              # noqa: E402
 from desktop import BROWSERS                                                                     # noqa: E402
-from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, NotOpen, frame_text, strip_frame, when      # noqa: E402
+from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, Needs, NotOpen, frame_text, strip_frame, when      # noqa: E402
 from agent_connect import procs
+from agent_connect.adapters.hermes import HermesStopRequested
+from agent_connect.adapters.omp import SIGN_IN as OMP_SIGN_IN
 from agent_connect.mailbox import Uncertain
 from agent_connect.hub import Hub, plain                                                        # noqa: E402
 from words import numbers, shown                                                                          # noqa: E402
@@ -52,6 +56,7 @@ from words import numbers, shown                                                
 ME, NOTE = "TerpPilot", "your user's voice assistant, on their behalf"
 ASKED = NOTE + ". Reply right here; your first sentence is read out to them"
 APPS = dict(grok="Grok Bot", claude="Claude", codex="Codex", agy="Antigravity", omp="OMP", t3="T3 Code", hermes="Hermes Agent", tern="Tern")
+NO_CODEX = "CLI not found (set CODEX_EXE or install Codex)"         # as adapters/codex.py says it, to somebody who writes programs
 WINDOWS = dict(codex=("Codex", "ChatGPT"), t3=("T3 Code", "T3 Code (Nightly)", "T3 Code (Alpha)"))      # the Codex app's window belongs to ChatGPT.exe
 # How he says them, and how speech recognition writes them.
 CALLED = dict(grok=r"grok ?bots?|grok(?:'s)?|grock ?(?:bot)?", claude=r"claude(?: code| desktop)?|claud", codex=r"codex|code x|codecs",
@@ -379,6 +384,13 @@ def brief(text, most=240, enough=90):
     return text[:end] + ("" if end == len(text) or text[end - 1] in ".!?" else "...")
 
 
+def reply_start(text):
+    """One sentence of the reply, not its Markdown section labels or code."""
+    prose = re.sub(r"```.*?(?:```|\Z)", " ", str(text), flags=re.S)
+    prose = re.sub(r"(?m)^\s*#{1,6}\s+.*$|^\s*(?:[-*_]\s*){3,}$", "", prose)
+    return brief(prose, enough=0) or "The reply contains code or formatting; ask me to read the answer."
+
+
 def bare(text):
     """What it wrote, without the list of tools the mail puts behind it."""
     return re.sub(r"  \([\w.:-]+(?:, [\w.:-]+)*\)$", "", text.rstrip())
@@ -406,6 +418,30 @@ def short(title, most=4):
     text = re.split(r"\s*[:|(\[\u2013\u2014]\s*|\s-\s", re.sub(r"[*_`#\"]+", "", title).strip())[0] or title
     out = [w for w in text.split() if w.lower() not in ("the", "a", "an", "my", "please", "can", "you", "to")] or text.split()
     return " ".join(out[:most])[:40].strip(" ,.;")
+
+
+def reply_speaker(conv):
+    """Use the same attribution for the first announcement and its replay."""
+    app, title = conv.get("app"), conv["title"]
+    if app not in ("omp", "hermes", "t3"):
+        return short(title)
+    hosted = app == "t3" and conv.get("by") == "hermes"
+    who = "Hermes in T3 Code" if hosted else "Hermes" if app == "hermes" else APPS[app]
+    if (app == "omp" and conv.get("_folder_title", title == conv.get("place"))
+            or "/" in title or "\\" in title or approval_label(title) != title):
+        return who
+    name = short(title)
+    if name.casefold() in ("", "omp", "hermes", "hermes agent", "t3 code", "new thread", "(unnamed)", "(untitled)"):
+        return who
+    if app == "t3":
+        if re.match(r"(?i)^(?:o[ .-]*m[ .-]*p|hermes)\b", name):
+            return who
+        return f"{who}, {name}" if hosted else name
+    if name.casefold().startswith(who.casefold() + " "):
+        return name
+    if app == "hermes" and re.fullmatch(r"Chat [0-9]+", name):
+        return f"Hermes {name}"
+    return f"{who} in {name}"
 
 
 def count(n, more=False):
@@ -565,6 +601,397 @@ class DispatchOnly(str):
 PullTarget = collections.namedtuple("PullTarget", "name only turn identity")
 
 
+# The session passes a complete local utterance here, before planning. These
+# aliases belong to the address only. Never rewrite them in a message or title.
+_DIRECT_NAMES = {"hermes": CALLED["hermes"], "t3": r"(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code",
+                 "omp": r"o[ .-]*m[ .-]*p\.?|oh? my (?:pi|pie)"}
+_DIRECT_NAME = "(?:" + "|".join(_DIRECT_NAMES.values()) + ")"
+_DIRECT_WAKE = re.compile(r"(?i)^(?:(?:hey|okay|ok|please|terp ?pilot|(?:can|could|would|will) you)[,:]?\s+)+")
+_DIRECT_STATUS = r"(?:what(?:'s|’s| is|s) (?:going on|happening|up)(?: right now)? (?:in|with|on)|(?:check |show me |tell me )?(?:the )?status (?:of|in|for))"
+
+
+# These adapters support a visible activity summary only. Keep them out of
+# the direct send, new-chat, wake and interruption grammars.
+_STATUS_ONLY = {"claude": r"claude(?: code| desktop)?", "codex": "codex", "agy": "anti ?gravity", "tern": "tern"}
+
+_SELF_STATUS = (r"(?:status|(?:(?:got|have you got|do you have) )?(?:any (?:new )?(?:updates?|progress|news)|an update)"
+                r"(?: for me)?(?: yet)?|give me an update|what(?: are|'re) you (?:doing|working on|up to)|"
+                r"what(?:'s| is|s) (?:going on|happening|up|(?:your|the) (?:(?:current|latest) )?status(?: update)?|the latest)|"
+                r"how(?:'s| is) it going|are you (?:still working|(?:done|finished)(?: yet)?|waiting|blocked|running|working|busy)|"
+                r"did you finish(?: yet)?)(?: so far| at the moment| here| today)?")
+_WITHDRAWN = re.compile(
+    rf"\b(?:(?:no|wait|actually|sorry) (?:wait(?! mode\b)|no|don['’]?t|do not|cancel|stop)|"
+    rf"(?:tell|ask|use) {AN_APP} instead|(?:cancel|disregard|forget|belay) (?:that|this|it|the request)(?=$|[,.;:!?]| (?:and|then|please)\b))\b|"
+    r"\b(?:(?:don['’]?t|do not)(?: (?:do|run|send|start) (?:that|this|it|anything)(?: yet)?)?|"
+    r"stop (?:it|that|this)|hold (?:on|off)|hang on|(?<!the )wrong (?:thread|chat|recipient|agent)|not yet|not now)(?: please)?$", re.I)
+_NUMBERS = "zero one two three four five six seven eight nine ten".split()
+
+
+def _choice_name(label):
+    key = " ".join(label.casefold().split()).rstrip(".! ")
+    if key in _NUMBERS:
+        return str(_NUMBERS.index(key))
+    if key.startswith("chat ") and key[5:] in _NUMBERS:
+        return "chat " + str(_NUMBERS.index(key[5:]))
+    return key
+
+
+def _choice_answer(raw, app, titles):
+    """What "Hey Tiki Code, the first one" says to the question that is open: the exact choice, "" if it settles nothing, None if it is something else."""
+    said = re.fullmatch(rf"(?:(?:ask|tell|use|have) )?{_DIRECT_NAMES[app]}[,:.!]*\s+(?:and |to )?(?P<body>.+)", _DIRECT_WAKE.sub("", raw.strip()), re.I)
+    if not said:
+        return
+    said = _choice_name(said["body"]).removesuffix(" please").rstrip(",")
+    frame = r"(?:(?:yes|yeah|um|uh|i said|i meant|it's|use|pick|choose|go with|in|for|the|number|option|project|chat|thread)[, ]+)*"
+    kinds = r"(?: (?:one|1|project|repo|repository|chat|thread|session))?"
+    names = [t for t in titles if re.fullmatch(rf"{frame}{re.escape(_choice_name(t))}{kinds}", said)]
+    if names:
+        return names[0] if len(names) == 1 else ""
+    if rank := re.fullmatch(rf"{frame}(first|second|third|fourth|1st|2nd|3rd|4th|one|two|three|four|[1-4]){kinds}", said):
+        return rank[1]
+    rest = said
+    for t in sorted(titles, key=len, reverse=True):
+        rest = re.sub(rf"(?<!\w){re.escape(_choice_name(t))}(?!\w)", " ", rest)
+    if not re.sub(r"\b(?:yes|yeah|um|uh|or|and|either|any|both|all|of|them|it's|use|pick|choose|go|with|in|for|the|a|last|other|next|new|latest|same|right|number|option|"
+                  r"fifth|sixth|seventh|eighth|ninth|tenth|five|six|seven|eight|nine|ten|\d+|one|project|repo|repository|chat|thread|session)\b|[\W_]", "", rest):
+        return ""
+
+
+def _local_agent_control(body):
+    text = " ".join(body.casefold().replace("’", "'").rstrip(".,?! ").split()).removesuffix(" please")
+    pane = r"(?:my |the )?(?:settings(?: page)?|preferences|(?:chat |message )?history|chats|sessions|threads|messages|inbox)"
+    move = GO.fullmatch(text)
+    return (re.fullmatch(rf"(?:(?:check|review|summarize)(?: on)? )?{pane}", text) or LAST.fullmatch(text)
+            or move and (OTHER.fullmatch(move["to"]) or re.fullmatch(pane, move["to"]) or re.search(rf"\b{THREAD}$", move["to"]))
+            or re.match(r"(?:(?:just|still|already) )?(?:isn't|wasn't|hasn't|doesn't|didn't|won't|keeps|failed|shows|told|wants|crashed|broke|said|says|sent me|asked me)\b", text))
+
+
+class _Direct(dict):
+    """Single-use local route. Neither a planner dict nor an approval flag."""
+    def __init__(self, owner, app, act, text="", *, title="", project="", selected=None):
+        super().__init__(app=app, act=act, text=text)
+        self.owner, self.turn = owner, owner.turn
+        self.hub = owner.hub
+        self.adapter = self.hub.apps.get(app)
+        self.original = dict(self)
+        self.title, self.project, self.selected = title, project, selected
+
+    def check_omp_target(self, adapter, ident=None):
+        if self["act"] == "ask" and hasattr(adapter, "implicit_target"):
+            title = self.title or (self.selected and self.selected[1]["title"])
+            matches = (lambda other: _choice_name(other) == _choice_name(title)) if title else None
+            if not adapter.implicit_target(ident, same_title=matches):
+                raise pc.Trouble("I can't verify a single OMP destination. Name a connected chat or ask for a new OMP chat.")
+
+
+# A request to one agent goes out word for word or not at all. What follows only
+# finds a person, chat, app or second agent that a part of it is for. A target that
+# is not known to be a piece of the work counts as one: then he is asked again.
+_WORK = frozenset("""user users player players visitor visitors admin admins api apis app apps server servers backend frontend database db table
+    tables row rows column columns field fields file files folder folders disk json csv xml yaml html css pdf png svg markdown stdout stderr stdin console
+    terminal log logs logger output cache queue stack array list lists map dict object objects class classes function functions method methods module
+    modules package packages component components page pages screen screens view views modal dialog popup tooltip menu menus button buttons link links
+    icon icons image images header headers footer sidebar navbar toolbar tab tabs form forms input inputs box boxes label labels title titles text color
+    colors font fonts size style styles theme layout grid card cards chart charts widget widgets panel banner background border shadow animation spinner
+    toast badge avatar slider toggle switch checkbox dropdown search filter request requests response responses endpoint endpoints route routes router
+    handler handlers hook hooks event events listener callback webhook webhooks middleware service services worker workers job jobs task tasks process
+    loop loops timer timers counter variable variables value values constant type types parameter parameters argument arguments props state store context
+    cookie cookies token payload data packet packets signal query queries schema model models migration index key keys id ids url urls path paths parser
+    compiler linter formatter build builds test tests suite spec specs bug bugs error errors warning warnings exception exceptions crash code codebase
+    script scripts snippet repo repository branch branches main master origin upstream staging production release releases version commit commits diff
+    patch pr prs pull issue issues github gitlab npm pypi docker aws s3 vercel netlify cloudflare azure heroku firebase supabase localhost container
+    cluster windows mac linux android ios phone phones mobile desktop tablet browser chrome firefox safari python javascript typescript rust java bash
+    sql react node integration integrations adapter adapters plugin plugins extension bot wrapper library libraries sdk support feature features setting
+    settings config configs configuration option options flag flags environment docs doc documentation readme changelog comment comments section
+    paragraph line lines word words block blocks chunk number numbers string strings date dates time clipboard bubble bubbles notification notifications
+    email emails message messages alert alerts push validation address addresses template templates format sender preview enemy enemies level levels
+    character sprite score inventory weapon camera scene sound sounds music parent element elements nodes root stream socket port proxy gateway
+    scheduler renderer engine device prompt helper helpers utils util assets english spanish french german postgres sqlite redis webp design mockup mode flow step steps example examples limit limits check checks rule rules
+    system name names count total sum result results top bottom left right center middle end beginning front back side corner post""".split())
+_SELF = frozenset("me us myself it itself them this that these those there here you yourself he she they we i both each all everything nothing something "
+                  "anything one now later tomorrow today tonight last next again once twice only sure off out up down over".split())
+_WHO = frozenset("""boss manager mom mum dad brother sister wife husband friend friends team teams teammate teammates group clients customer customers
+    coworker coworkers colleague colleagues landlord teacher reviewer reviewers designer designers developer developers dev devs lead sales him her
+    everyone everybody anyone someone somebody guys crew people partner cousin accountant lawyer doctor investors client testers staff folks community chat
+    chats thread threads session sessions conversation conversations channel channels dm dms inbox forum newsletter slack discord telegram whatsapp
+    twitter reddit gmail outlook notion spotify youtube calendar notes imessage facebook instagram linkedin messenger zoom trello jira asana tiktok
+    twitch steam calculator notepad obsidian evernote dropbox""".split())
+_VERBS = frozenset("""add allow animate appear apply avoid be become begin block build calculate cancel change check choose clean clear click close compile
+    confirm connect continue convert copy count create debug decide delete detect disable display do download draw edit enable end enter expect explain
+    export fail fetch fill filter find finish fit fix follow get give go guess handle happen have help hide ignore import improve include install keep
+    know launch learn leave let limit load log look make match merge move open parse pass pick play prevent print process pull push put read rebuild
+    receive refresh reload remove rename render repeat replace reproduce resize respond restart retry return review run save scroll search see select set
+    show skip sleep solve sort speed start stay stop submit switch take tell test toggle track trigger try turn type understand undo update upload use
+    validate verify wait watch work write""".split())
+_SMALL = frozenset("the a an my our your his their another other some any every whole entire new each all both".split())
+_BUILDS = frozenset("""add attach adapt apply bind change compare connect convert cut fix hook improve integrate limit link make map match migrate port push deploy rename
+    reduce render resize round scale set show switch sync tie translate turn upgrade use wire design support implement look listen refer respond import
+    export expand extend move reset restore revert add create""".split())
+_BREAK = frozenset("""to for with in into on onto at from by via using through when if once after before because until unless that which who so as is are
+    was were it its it's say saying says about without instead of the a an my our the and or first""".split())
+_IS = frozenset("is are was were isn't isnt aren't does doesn't doesnt should shouldn't can can't cant could will won't wont would must needs has keeps looks".split())
+_DOING = dict(telling="tell", asking="ask", sending="send", emailing="email", messaging="message", texting="text", posting="post", sharing="share", giving="give",
+              showing="show", letting="let", forwarding="forward", notifying="notify", having="have", getting="get", handing="hand")
+_ONWARD_AGENT = re.compile(rf"(?:the )?{AN_APP}(?:'s)?(?![\w'])")
+_DOES = (r"(?:review|check|test|look|do|fix|take|run|try|approve|see|read|handle|finish|know|sign|merge|verify|confirm|use|start|continue|write|build|"
+         r"make|help|join|answer|decide|weigh|give|have|get|go)\b")
+_LEAD = re.compile(rf"^(?:{KINDLY}(?:(?:finally|next|first|afterwards?|after (?:that|this)|maybe|go ahead|you can|(?:i |id |i'd |i'll )?(?:want|need|like) (?:you )?to|"
+                   r"you should|let's|lets|try to|(?:be|make) sure (?:to|you|that you)|remember to|(?:don't|dont|do not) forget to|"
+                   r"(?:when|once|after|as soon as|if) .*?(?:done|finished|ready|passes|pass|works|over|fails|failed)),? )?)*")
+# He wants to see the message itself before it goes out.
+_FIRST = re.compile(r"\b(?:show|send|read|tell|ask|give) me\b[^,;.!?]*\b(?:first|before (?:you |it |that )?(?:sends?|sending|is sent|goes out))\b")
+# "No idea why" and "no refactoring" say something about the work and take nothing back.
+_NO_WORK = re.compile(r"(?i)\b(?:no (?:idea|rush|hurry|need to|matter|refactor\w*|dependenc\w+|(?:new|extra|other|more) (?:files?|dependenc\w+|features?|changes?|packages?|librar\w+|bugs?|errors?|tests?))"
+                      r"|stop (?:if|when|once|after|as soon as|at the))\b")
+
+
+def _target(phrase):
+    """What the first name in it is: "who" a person, chat, app or agent, "work" a piece of the task, "bare" or "some" unknown without or with an article, "" nothing."""
+    said = phrase.split()
+    article = False
+    while said and said[0] in _SMALL and (len(said) > 1 or said[0] not in _SELF):
+        article = True
+        said.pop(0)
+    if not said:
+        return ""
+    if agent := _ONWARD_AGENT.match(" ".join(said)):
+        after = " ".join(said)[agent.end():].split()
+        return "work" if after and after[0] in _WORK else "who"
+    if said[0] in _SELF:
+        return "work"
+    name = list(itertools.takewhile(lambda w: w not in _BREAK, said[:5]))
+    if not name:
+        return "some" if article else ""
+    code = re.search(r"[\d_./\\]" if article else r"[\d_./\\]|ing$", name[0])
+    if not article and name[0] not in _WORK and name[0] not in _WHO:
+        return "work" if code else "bare"
+    if name[-1] == "support":
+        return "who"
+    known = next((w for w in reversed([re.sub(r"'s$", "", w) for w in name]) if w in _WORK or w in _WHO), None)
+    return "who" if known in _WHO else "work" if known or code else "some"
+
+
+def _goes_on(clause, opening=False):
+    """Does this part of a request hand something to somebody or somewhere else? opening: it is the first part, where a verb can also be the thing itself."""
+    clause = _LEAD.sub("", clause.strip() + " ").strip()
+    verb, _, rest = clause.partition(" ")
+    if verb in _DOING:                          # "while telling Sam"
+        verb = _DOING[verb]
+        clause = f"{verb} {rest}"
+    ways = [(m[1], rest[m.end():]) for m in re.finditer(r"\b(to|with|in|into|on|onto|at|for|via|through) ", rest)]
+    ways = [(how, where, _target(where)) for how, where in ways
+            if not (how == "to" and where.split(" ")[0] in _VERBS)]          # "how to fix it"
+    if re.match(r"\S+ (?:\S+ )?(?:is|are|isn't|isnt|aren't|does|doesn't|doesnt|loses|throws|fails)\b", clause) and _target(clause) == "work":
+        return False                            # "paste support is broken"
+    if m := re.match(r"(?:check(?: in)? with|(?:run|get|pass) .{1,40}? (?:by|past)|bounce .{1,40}? off(?: of)?|drop .{1,20}? to|drop a line to) (.+)", clause):
+        return _target(m[1]) not in ("work", "")
+    if (m := re.match(r"let (.+?) know\b", clause)) and (_target(m[1]) != "work" or m[1].split()[-1] not in _WORK | _SELF):
+        return True
+    if (m := re.match(r"(?:shoot|drop|send|give|show|pass|hand|write|get|buy|bring|toss|throw|slip|owe|offer|mail) (\S+) (?:a|an|the|some|my|our) ", clause)) and _target(m[1]) == "bare":
+        return True
+    if not opening:
+        # After the first part a name that is not known to be work is a person or a place.
+        if any(where.split(" ")[0].endswith("'s") and kind == "bare" or kind == "who" and re.match(r"(?:it|this|that|them|these|those|one)\b", rest)
+               or kind == "bare" and how == "to" and verb not in _BUILDS for how, where, kind in ways):
+            return True
+        if any(_target(clause[m.start():]) == "who" for m in _ONWARD_AGENT.finditer(clause) if m.start() and not clause[m.start() - 1].strip()):
+            return True
+    if verb == "tweet" and rest.split(" ")[0] not in _WORK | _IS or re.match(r"hit send\b", clause):
+        return True
+    if verb in ("in", "on", "to", "into", "over", "back"):                  # "in the login chat, say it is done"
+        return _target(rest) == "who" or any(kind == "who" for _, _, kind in ways)
+    if m := re.match(rf"(?:have|get|let|make|want|need) (?!sure |rid )(.+?) (?:to )?{_DOES}", clause):
+        return _target(m[1]) in ("who", "bare") and not re.match(r"let (?:people|customers) ", clause)
+    if m := re.match(r"make sure (.+?) (?:knows?|sees?|gets?|has|have|hears?)\b", clause):
+        return _target(m[1]) in ("who", "bare")
+    if m := re.match(rf"(.{{1,40}}?) (?:can|could|should|will|must|has to|have to|needs? to|gets? to) (?:then |also )?{_DOES}", clause):
+        if _target(m[1]) in ("who", "bare") and " " not in re.sub(rf"^(?:{'|'.join(_SMALL)}) ", "", m[1]):
+            return True
+    if re.match(r"(?:get back|reach out|report back|write back|hand off|hand over|check in|follow up|sync up|talk|speak|loop) ", clause):
+        return any(kind != "work" for how, _, kind in ways if how in ("to", "with")) or bool(re.match(r"loop (?:in|\w+ in)\b", clause))
+    if verb in ("tell", "ask", "message", "email", "e-mail", "mail", "text", "dm", "ping", "notify", "slack", "call", "cc", "invite", "contact", "warn", "remind", "inform", "thank", "meet"):
+        after = rest.split(" ")[0]
+        if after in _IS or not rest or verb == "ask" and after in ("for", "if", "before", "whether", "why", "how", "what", "first"):
+            return any(kind == "who" for _, _, kind in ways)
+        if after in ("me", "us"):
+            return any(kind == "who" for how, _, kind in ways if how in ("in", "on", "via"))
+        if after in ("them", "her", "him") and verb != "call":
+            return True
+        return _target(rest) not in ("work", "") or any(kind != "work" and kind for how, _, kind in ways if how in ("to", "with") or kind == "who")
+    if verb in ("send", "forward", "share", "post", "publish", "tweet", "hand", "pass", "assign", "reply", "respond", "report", "submit", "relay", "deliver", "announce", "say", "give", "show"):
+        if rest.split(" ")[0] in _IS:
+            return False
+        if re.match(r"(?:me|us)\b", rest):
+            return any(kind == "who" for how, _, kind in ways if how in ("in", "on", "via"))
+        thing = _target(rest)
+        if verb in ("send", "forward", "post", "publish", "tweet", "deliver", "announce", "relay") and (
+                thing in ("bare", "some") or not opening and not ways and thing == "work" and re.match(r"(?:it|this|that|them)\b", rest)):
+            return True
+        if re.fullmatch(r"(?:it|this|that|them|)(?: out| off| over| on| along| up)?", rest) and verb not in ("show", "give", "say", "pass"):
+            return True
+        if thing == "who" or thing == "bare" and verb not in ("say", "reply", "respond", "report"):
+            return True
+        return any(kind == "who" or kind in ("bare", "some") and (how == "to" or how == "with" and verb == "share") or kind == "bare" and how in ("in", "on", "at") and verb in ("post", "share", "publish")
+                   for how, _, kind in ways)
+    if verb in ("add", "put", "drop", "copy", "paste", "write", "save", "log", "upload", "get", "leave", "bring", "take", "move", "draft", "type", "mention", "comment"):
+        for how, where, kind in ways:
+            if how == "with" and verb != "leave" or how == "for" and verb not in ("leave", "save", "get", "bring", "take"):
+                continue
+            if kind == "who" and (verb != "add" or re.match(r"(?:my|our) ", where)      # "add a dark mode to the chat" is work on a page
+                                  or re.match(r"(?:(?:it|this|that|them)|(?:the |a |an |my )?(?:\w+ )?(?:note|comment|message|reply|summary|update|link|post|result|results|meeting|reminder))\b", rest)):
+                return True
+            if kind == "some" and how in ("to", "for") and verb in ("get", "leave", "bring", "take"):
+                return True
+            if kind == "bare" and how in ("to", "for", "with") and verb in ("get", "leave", "bring", "take", "write", "drop", "draft", "save", "mention"):
+                return True
+        return False
+    if m := re.match(r"(?:(?:open|launch|start|play|close)(?: up)?|(?P<place>(?:switch|go|jump|head)(?: over)? to)) (?P<rest>.*)", clause):
+        kind = "work" if re.match(r"(?:with|over|by|from|working|around|through)\b", m["rest"]) else _target(m["rest"])
+        return kind == "who" or kind == "bare" and not m["place"]             # "switch to Postgres" is work
+    if verb in ("update", "brief", "bump") and re.match(rf"(?:\S+ ){{0,3}}?(?:{THREAD[3:-1]}|team|channel|boss|client|everyone)\b", rest) and _target(rest) == "who":
+        return True
+    # Any other verb: "shoot it over to Nina", "stick it in the group chat", "present them to investors".
+    if verb not in _BUILDS and verb not in _IS:
+        thing = re.match(r"(?:it|this|that|them|these|those|one|everything)\b", rest)
+        if any(kind == "who" and (how in ("to", "into") or thing and how in ("in", "on", "with")) or kind == "bare" and thing and how == "to" for how, _, kind in ways):
+            return True
+    if verb == "use":
+        return bool(_ONWARD_AGENT.match(rest)) and _target(rest) == "who"
+    if opening and not re.match(r"(?:do|run|fix|review|check|test|finish|handle|build|write|continue|clean|refactor)\b", clause):
+        return False
+    agents = [(m[1], clause[m.end():]) for m in re.finditer(r"\b(to|into|in|using|via|with|through|by|for) (?=(?:the )?\w)", clause) if _ONWARD_AGENT.match(clause, m.end())]
+    return any(_target(where) == "who" and (not opening or how in ("using", "via", "with", "through")) for how, where in agents)
+
+
+def _elsewhere(body):
+    """Does a request to one agent also correct itself, or is a part of it for somebody else?"""
+    plain = " ".join(re.sub(r"\b(?:uh|um|uhm|erm)\b", " ", body.lower().replace("\u2019", "'")).split())
+    if (_FIRST.search(plain) or re.search(rf"\b(?:tell|ask|have|let|get) {AN_APP}\b", plain)
+            or re.search(r"\b(?:scratch that|never ?mind|on second thought|(?:no|actually|wait|sorry),? (?:i mean(?:t)?|ask|tell|use))\b", plain)):
+        return True
+    parts = re.split(r"[,;:!?\u2026\u2013\u2014]+|\.+(?=\s|$)|\s-+\s|\b(?:and|then|but|plus|while|so|or|afterwards?|after that)\b", plain)
+    for i, part in enumerate(p.strip() for p in parts):
+        if i and re.match(r"(?:nope|no(?! (?:idea|rush|hurry|need)\b)|actually|wait|sorry|instead|i mean(?:t)?|make that)\b", _NO_WORK.sub("x", part)):
+            return True
+        if _goes_on(part, not i):
+            return True
+        # "ping me and Jonas"
+        if i and re.search(r"\b(?:me|us)$", parts[i - 1].strip()) and re.fullmatch(r"(?:the |my |our )?[^\s]+", part) and _target(part) in ("who", "bare", "some"):
+            return True
+        # Speech often drops the "and": "fix the bug tell Alex".
+        for m in re.finditer(r"(?<!\S)(\S+) (?=(?:tell|ask|forward|notify|hand|send|let) )", part):
+            if not re.fullmatch(r"to|which|who|can|could|will|would|should|must|may|might|not|never|\w+n't|dont|cant|doesnt|didnt|wont|a|an|the|my|or|i|you|we|they|please|of|for|just|also|users?", m[1]) \
+                    and _goes_on(part[m.end():]):
+                return True
+    return False
+
+
+def _addressed(raw):
+    """Return (app, act, body, chat, project) only for an explicit address."""
+    if not isinstance(raw, str) or len(raw) > 4000 or "\n" in raw or "\r" in raw:
+        return
+    line = _DIRECT_WAKE.sub("", raw.strip())
+    # Treat the wake address as one unit before classifying status, Stop or a task.
+    if re.match(r"(?i)^hey\b", raw.strip()):
+        line = re.sub(r"(?i)^(o[ .-]*m[ .-]*p\.?)!(?= )", r"\1,", line)
+    if not re.search(rf"\b{_DIRECT_NAME}\b", line, re.I):
+        return
+    query = " ".join(re.sub(r"[,:]", " ", line.casefold().replace("’", "'")).rstrip(".!?？ ").split())
+    query = re.sub(r"(?: (?:right now|now|please))+$", "", query)
+    status_query = re.sub(r"^(?:tell me |show me )", "", query)
+    for app, agent in _DIRECT_NAMES.items():
+        name = rf"(?:{agent})"
+        if re.fullmatch(rf"(?:{_DIRECT_STATUS} {name}|what(?:'s| is|s) (?:the )?status of {name}|"
+                        rf"what(?:'s| is|s) {name} (?:doing|working on)|how(?:'s| is) {name} doing|"
+                        rf"is {name} (?:still )?(?:working|done|waiting|busy)|"
+                        rf"(?:use {name} (?:and |to )?|{name}\.? ){_SELF_STATUS})", status_query, re.I):
+            return app, "status", "", "", ""
+        stop = r"(?:(?:can|could|would|will) you )?(?:please )?(?:stop|cancel|interrupt)"
+        doing = r"(?: (?:that|it|this|running|working(?: on (?:that|it|this))?|what (?:you're|you are|youre) doing))?"
+        if re.fullmatch(rf"(?:{stop} (?:the )?{name}(?: (?:task|turn|chat|session))?|{name} {stop}|{name} (?:please )?stop{doing}|{name} (?:please )?(?:stop|cancel) (?:the|that|this|your) (?:task|turn)|(?:tell|ask) {name} to stop{doing})", query, re.I):
+            return app, "cancel", "", "", ""
+        if app == "hermes":
+            target = r"(?:the )?(?:(?P<title>[\w.-]+(?: [\w.-]+){0,5}) (?:thread|session|chat)|(?P<number>chat \w+))"
+            match = re.fullmatch(rf"(?:{stop} {name}|{name} {stop}) {target}", query) or re.fullmatch(rf"{stop} {target} in {name}", query)
+            if match:
+                return app, "cancel", "", match["title"] or match["number"], ""
+    # Whole-address forms, including “use Tiki Code and …”. A suffix needs
+    # a task verb, otherwise e.g. searching for an email could become a send.
+    dest = rf"(?P<app>{_DIRECT_NAME})"
+    project = r"(?: in (?P<project>[\w.-]+(?: [\w.-]+){0,5}) project)?"
+    start = re.fullmatch(rf"(?:start|open|create) (?:a )?(?:new |fresh )?{dest} (?:thread|chat|session){project}(?: to |[:,] +)(?P<body>.+)", line, re.I)
+    named = re.fullmatch(rf"(?:ask|tell|message) (?:the )?(?P<title>.+?) (?:chat|thread|session) in {dest}(?: to |[:,] +)(?P<body>.+)", line, re.I)
+    if named and any(q.start() <= named.start("app") < q.end() for q in reflex.LITERAL.finditer(line)):
+        named = None
+    m = start or named or re.fullmatch(rf"(?:ask|tell|use|have) {dest}{project}[,:]? +(?:and |to )?(?P<body>.+)", line, re.I)
+    implicit = not m
+    if not m:
+        m = re.fullmatch(rf"{dest}(?:[,:] +| +)(?P<body>.+)", line, re.I)
+        if m and not re.match(r"(?i)(?:hey|okay|ok|please|terp ?pilot)\b", raw.strip()) and not re.match(rf"{dest}[,:]", line, re.I):
+            return
+    if not m:
+        m = re.fullmatch(rf"(?P<body>(?:do|run|fix|draft|write|build|review|check|summarize|explain|implement|test|compare|prepare|continue|finish|update|create) .+?) (?:in|with|using) {dest}[.!]*", line, re.I)
+        if m and re.search(r"(?i)^(?:compare|do (?:i|we))\b|^create (?:a |the )?(?:new )?project$|\b(?:last|latest) (?:answer|reply|message)$|"
+                           r"\bmy (?:order|parcel|package)$|\bfor (?:a|my|the) (?:meeting|call|interview)$|\b(?:about|what|whether|who|how|trouble|problems?|issues?|chats?|threads?|sessions?)\b", m["body"]):
+            return
+    if not m:
+        return
+    app = next(key for key, name in _DIRECT_NAMES.items() if re.fullmatch(name, m["app"], re.I))
+    # A pending choice also sends unrelated replies through this parser.
+    # "Oh my pie, that's hot" is not permission to start an OMP chat.
+    if app == "omp" and " my " in m["app"].lower() and not addressed.OMP_REQUEST.match(line):
+        return app, "clarify", "", "", ""
+    body = m["body"].strip()
+    if re.match(r"(?i)as (?:a|an|the|my)\b", body) and re.search(rf"(?i)\buse {dest} $", line[:m.start("body")]):
+        return                                  # "use Hermes as the title"
+    # From wake, the harness name comes first. A fresh chat must be explicit,
+    # especially if a running terminal predates installation of the inbox.
+    if app == "omp" and not (start or named) and (fresh := re.fullmatch(
+            r"(?i)(?:start|open|create) (?:a )?(?:new|fresh) (?:chat|session)(?: to |[:,] +)(.+)", body)):
+        start, body = fresh, fresh[1].strip()
+    if re.search(r"""(?<!\w)["“‘'«„「『＂](?=\S)""", reflex.LITERAL.sub(" ", line)):
+        return app, "clarify", "", "", ""
+    if implicit and _local_agent_control(body):
+        return
+    where = m.groupdict().get("project") or ""
+    suffix = re.fullmatch(r"(?P<task>.+?) (?:in|for) (?:(?P<project>[\w.'&+#’-]+(?: [\w.'&+#’-]+){0,5}) (?:project|repo|repository)|"
+                          r"project (?P<after>[\w.-]+(?: [\w.-]+){0,5}?))(?:,? please)?[.!?？]?", body, re.I)
+    if app == "t3" and suffix:
+        if where or named:
+            return app, "clarify", "", "", ""
+        body, where = suffix["task"], suffix["project"] or suffix["after"].rstrip(".")
+    plain = " ".join(re.sub(r"[\W_]+", " ", body.lower()).split())
+    intent = re.sub(rf"^{KINDLY}", "", plain.removesuffix(" please"))
+    literal_free = reflex.LITERAL.sub(" ", body)
+    if app == "t3" and re.search(r"(?i)\b(?:in|for|on) (?:[\w.-]+ ){0,6}(?:proj(?:ect)?|thread|chat|workspace|repository|repo)\b", literal_free):
+        return app, "clarify", "", "", ""
+    if tongue.code != "en" and re.fullmatch(r"qu[eé] (?:estas haciendo|haces|tal vas|pasa|esta pasando)|como (?:vas|va todo)|"
+                                            r"was (?:machst du(?: gerade)?|ist los)|wie lauft(?: es|s)?|tu fais quoi|que fais tu|o[uù] en es tu|"
+                                            r"o que voce esta fazendo|come (?:va|procede)|cosa stai facendo", tongue.plain(body)):
+        return app, "status", "", "", ""
+    mentions = re.sub(r"(?i)\b(?:hermes|omp|t3code)\.(?:py|js|jsx|tsx?|json|toml|md|txt|rs|go|cpp|cs|java|kt|ya?ml)\b", " ", literal_free)
+    # "Hey Hermes, is the build green?" asks it. "Okay Hermes is the problem" does not.
+    question = (re.match(r"(?i)(?:are|is|was|has) (?:the|there|this|that|it|my|our|any|all|you)\b", body)
+                and (not implicit or re.match(rf"{dest}[,:]", line, re.I)))
+    if (not plain or where and app != "t3" or not question and re.match(r"(?i)(?:in|with|or|instead|actually|nevermind|no|wait|are|is|was|has|says?|said|and|to|don['’]?t|do not)\b", body)
+            or re.match(r"(?:no|not|don ?t|do not|never|wait)\b", intent)
+            or re.fullmatch(r"(?:yes|yeah|yep|yup|nope|sure|ok|okay|please|allow|accept|go ahead|do it anyway|stop|cancel|never mind|scratch that|approve|confirm)", intent)
+            or re.search(r"\b(?:say (?:um |uh )?yes|passwords?(?! reset\b)|pass ?(?:codes?|phrases?)|(?:wi ?fi|seed|recovery) (?:keys?|phrases?)|token (?:is )?(?=[a-z]*\d)\w{6,}|api keys?|secrets?|permissions?|approve|confirm)\b", plain)
+            or re.search(rf"(?i)\b{_DIRECT_NAME}\b", mentions)
+            or _WITHDRAWN.search(reflex.LITERAL.sub(" x ", body).rstrip(".,!?？ "))
+            or tongue.only_answer(body) or tongue.stops(body)
+            or tongue.code != "en" and any(tongue.stops(part) for part in re.split("[,;!]", literal_free))
+            or privacy.secret(body) or _elsewhere(literal_free) or held_back(raw)
+            or re.search(r"(?i)(?:[,;.!?]|\b(?:and|then|but))\s*(?:no(?:pe)?|cancel that|stop(?: now)?|don't send|don’t send)\b", _NO_WORK.sub(" x ", literal_free))):
+        return app, "clarify", "", "", ""
+    if app == "t3" and re.match(r"(?i)(?:please )?(?:add|register) (?:the |a )?(?:project |workspace )?folder\b", body):
+        # A local setup command cannot be a chat message or a compound task.
+        if start or named or where:
+            return app, "clarify", "", "", ""
+        return app, "add_project", body, "", ""
+    return app, "new" if start or where else "ask", body, named["title"] if named else "", where
+
+
 class Agents:
     DO = {"agent"}
     PAGE = ("agent",)
@@ -606,6 +1033,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
     def __init__(self, host, hub=None, file=None):
         self.host, self.hub = host, hub or Hub()
+        self._direct_choice = None
+        self._direct_generation = 0
+        self._hermes_changed_at = 0
+        self._omp_prompt_chat = None  # In-memory speech hint only. Never used to select a destination.
         if hub is None and "hermes" in self.hub.apps:
             self.hub["hermes"].bind(host.data)
         t3 = self.hub.apps.get("t3") if isinstance(self.hub.apps, dict) else None
@@ -737,7 +1168,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 counts = Counter(titles)
                 raw = [dict(r, _only_omp=len(raw) == 1, _unique_omp=bool(t) and counts[t] == 1) for r, t in zip(raw, titles)]
             a["rows"] = self.with_open_pulls(r for r in raw if r.get("kind") not in self.HIDDEN and r.get("kind") not in twice and not self.veiled(r))
-            if a["app"] == "hermes" and len(raw) != len(a["rows"]):
+            if a["app"] in _DIRECT_NAMES and len(raw) != len(a["rows"]):
                 a["hidden"] = True
             if links and a["app"] == "t3" and a.get("partial"):
                 a.update(ok=False, why="I couldn't check every linked thread", rows=[])
@@ -1120,12 +1551,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 raise pc.Trouble(f"there is no thread with {' or '.join(APPS[a] for a in whose)} in T3 Code")
         # A bare follow-up must not move to the only other visible chat when its
         # recent destination vanished, went private or changed profiles.
-        if reach and not want and not pull and not several and (apps == ["hermes"] or hosted or apps == ["t3"] and agentlog.T3.fullmatch(text)):
+        if reach and not want and not pull and not several and (len(apps) == 1 and apps[0] in ("hermes", "omp", "claude", "codex") or hosted or apps == ["t3"] and agentlog.T3.fullmatch(text)):
             last = self.last.get(apps[0])
             if last and time.time() - last[1] < 1800 and (not hosted or last[0].get("by") == "hermes"):
                 old = last[0]
                 current = [r for r in rows if r["id"] == old["id"]]
-                fields = ("app", "by", "_project", "place", "extra")
+                fields = ("app", "title", "by", "_project", "place", "extra", "_file", "_connection")
                 if (len(current) != 1 or any(old.get(k) != current[0].get(k) for k in fields)
                         or not (self.same_t3_destination(old, current[0]) if old["app"] == "t3"
                                 else old.get("_binding") == current[0].get("_binding"))):
@@ -1903,7 +2334,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 raise pc.Trouble(f"I could not check every session in {APPS[a['app']]}. Say the session title and app. Nothing was sent.")
             # No local helper installed. A failed read of an installed helper
             # could still conceal a second match and must block the request.
-            if not a["ok"] and a["app"] == "codex" and a["why"] == "CLI not found (set CODEX_EXE or install Codex)":
+            if not a["ok"] and a["app"] == "codex" and a["why"] == NO_CODEX:
                 continue
             if not a["ok"] and not self.absent(a) and not self.private(a["app"]):
                 raise pc.Trouble(f"I could not check {APPS[a['app']]}. Say which app and session you mean.")
@@ -2121,13 +2552,417 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.book(now, text, False, agentlog.wish(self.host), asked)
         return f"Message submitted to {self.name(now)}. Check the session for delivery."
 
-    def cancel_hermes(self, conv=None):
-        """A bare voice request means the only running turn, never the most recent chat."""
-        turn, panel = self.turn, conv is not None
-        cancelled = self.local_cancellation()
+    def _last_contact(self, conv):
+        """Track when the Hermes destination changed, not every new reply."""
+        app = conv["app"]
+        with self.lock:
+            if app == "hermes":
+                prior = self.last.get(app)
+                if not prior or self.digest_identity(prior[0]) != self.digest_identity(conv):
+                    self._hermes_changed_at = time.perf_counter_ns()
+            self.last[app] = conv, time.time()
+            return self.last[app]
+
+    def direct_clear(self, step=None):
+        with self.lock:
+            if step is not None and step.generation != self._direct_generation:
+                return
+            self._direct_generation += 1
+            self._direct_choice = None
+
+    def direct_pending(self):
+        with self.lock:
+            return bool(self._direct_choice and self._direct_choice[0] > time.monotonic())
+
+    def before_choice(self, entered):
+        """A delayed answer or withdrawal cannot belong to a newer question."""
+        with self.lock:
+            pending = self._direct_choice
+            return bool(entered is not None and pending and pending[0] > time.monotonic()
+                        and pending[1].turn == self.turn and entered <= pending[1].offered_at)
+
+    @staticmethod
+    def status_question(raw):
+        if not isinstance(raw, str) or len(raw) > 200 or "\n" in raw or "\r" in raw:
+            return
+        query = _DIRECT_WAKE.sub("", raw.strip()).rstrip(".!?？ ")
+        for app, name in _STATUS_ONLY.items():
+            if re.fullmatch(rf"(?:{_DIRECT_STATUS} {name}|{name}[,:]? status)(?: now| right now| please)?", query, re.I):
+                return app
+
+    def direct_request(self, raw, *, entered=None):
+        """Only called for a settled local utterance. A bare yes cannot select or renew a choice."""
+        with self.lock:
+            pending = self._direct_choice
+            step = self._direct_parse(raw, pending)
+            # A separate queued command cannot answer a later question.
+            # Leave that question open for the owner's next actual reply.
+            # "Hey Hermes, never mind" can also arrive as an addressed clarification.
+            if step and (step.selected or step["act"] in ("withdraw", "which_choice", "clarify")) and self.before_choice(entered):
+                step = _Direct(self, step["app"], "repeat_choice")
+                step.generation = None  # Cancellation of this old callback cannot clear the newer menu.
+                return step
+            if step and step["act"] == "which_choice":
+                # A yes cannot identify a destination. Preserve the original
+                # binding and deadline, including the time the menu was offered.
+                step.generation = self._direct_generation
+                return step
+            self._direct_choice = None
+            self._direct_generation += 1
+            if step is not None:
+                step.generation = self._direct_generation
+                step.entered = entered
+            return step
+
+    def _direct_parse(self, raw, pending):
+        if app := self.status_question(raw):
+            return _Direct(self, app, "status")
+        parsed = _addressed(raw)
+        valid = pending and pending[0] > time.monotonic() and pending[1].turn == self.turn
+        if parsed and valid and any(_choice_name(raw) == _choice_name(r["title"]) for r in pending[2]):
+            return _Direct(self, pending[1]["app"], "clarify")
+        if parsed and valid and parsed[1] == pending[1]["act"] == "cancel" and parsed[3]:
+            raw = parsed[3]                     # still bound to the offered turn
+        elif (parsed and valid and parsed[0] == pending[1]["app"] and parsed[1] in ("ask", "clarify") and not any(parsed[3:])
+              and (answer := _choice_answer(raw, parsed[0], [r["title"] for r in pending[2]])) is not None):
+            step = self._direct_parse(answer, pending) if answer else None      # the address precedes a choice, not a replacement task
+            return step if step and step.selected else _Direct(self, parsed[0], "which_choice")
+        elif parsed:
+            app, act, body, title, project = parsed
+            return _Direct(self, app, act, body, title=title, project=project)
+        if not valid:
+            return
+        _, old, choices, kind, runtime = pending
+        app = old["app"]
+        if self.hub is not old.hub or self.hub.apps.get(app) is not old.adapter:
+            return _Direct(self, app, "clarify")
+        reply = _choice_name(raw).removesuffix(" please")
+        if (TAKES_BACK.fullmatch(reply) or re.match(r"^(?:neither|not|none|no)\b", reply)
+                or tongue.stops(raw) or tongue.only_answer(raw)):
+            return _Direct(self, app, "withdraw")
+        if addressed.affirmative(raw):
+            return _Direct(self, app, "which_choice")
+        if old.turn != self.turn or not reply:
+            return
+        # Local speech can transcribe "the second one" as "the 2nd 1".
+        def ordinal(text):
+            found = re.fullmatch(r"(?:the |number )?(first|second|third|fourth|1st|2nd|3rd|4th)(?: (?:one|1))?", text.rstrip(","))
+            if found:
+                return ("first", "second", "third", "fourth", "1st", "2nd", "3rd", "4th").index(found[1]) % 4 + 1
+        spoken_rank = ordinal(reply)
+        rank = re.fullmatch(r"(?:the |number )?(one|two|three|four|[1-4])(?: one)?", reply)
+        position = spoken_rank or (("one", "two", "three", "four", "1", "2", "3", "4").index(rank[1]) % 4 + 1 if rank else None)
+        if position and position > len(choices):
+            return _Direct(self, app, "clarify")
+        bare = not re.match(r"(?:open|close|start|stop|show|run|delete|send|call|launch|play)\b", reply)
+        matched = []
+        for i, r in enumerate(choices):
+            key = _choice_name(r["title"])
+            if (i + 1 == position or (bare and reply == key) or (spoken_rank and ordinal(key) == spoken_rank)
+                    or reply in (f"the {key} {kind}", f"the {key} one", f"in {key}")
+                    or kind == "chat" and reply == f"the {key} thread"):
+                matched.append(r)
+        if len(matched) == 1 and matched[0] in choices[:4]:
+            return _Direct(self, app, old["act"], old["text"], selected=(kind, matched[0], runtime))
+        if matched or position:
+            return _Direct(self, app, "clarify")
+
+    def _direct_which(self, step, choices, kind, stopped, runtime=None):
+        labels = [approval_label(r["title"]) for r in choices[:4]]
+        all_labels = [approval_label(r["title"]).casefold() for r in choices]
+        if not labels or not all(labels) or any(all_labels.count(name.casefold()) != 1 for name in labels):
+            raise pc.Trouble("I can't distinguish those destinations. Name a unique one.")
+        with self.lock:
+            if stopped() or step.generation != self._direct_generation:
+                return dict(status="stopped", say="")
+            step.offered_at = time.perf_counter_ns()
+            self._direct_choice = time.monotonic() + 60, step, choices, kind, runtime
+        choices = ". ".join(f"{i}: {name}" for i, name in enumerate(labels, 1))
+        return dict(status="ask", say=f"Which {APPS[step['app']]} {kind}? {choices}.")
+
+    def _prompt_chat(self, row):
+        return (row.get("app") == "omp" and bool(row.get("_binding"))
+                and self.digest_identity(row) == self._omp_prompt_chat)
+
+    def _speaker(self, row):
+        return "OMP" if self._prompt_chat(row) else reply_speaker(row)
+
+    def _direct_status(self, app, rows, stopped, step):
+        name = APPS[app]
+        if app == "omp":
+            # Closed transcripts can be newer than a live chat. Neither their
+            # timestamps nor an unconnected session prove current activity.
+            if not rows and not self.hub[app].available():
+                raise pc.Trouble("I couldn't find OMP here.")
+            if not rows and not self.hub[app].connection():
+                raise pc.Trouble("I can't check OMP yet. Its session bridge isn't connected.")
+            live = [r for r in rows if r["status"] not in ("closed", "not connected")]
+            if rows and not live:
+                if any(r["status"] == "not connected" for r in rows):
+                    raise pc.Trouble("I can't check OMP. Its visible sessions aren't connected.")
+                return dict(status="answer", say="I only see closed sessions in OMP.", activity="No live chat")
+            rows = live
+        if app == "hermes":
+            rows = [r for r in rows if not r.get("_activity_unknown")]
+        if not rows:
+            return dict(status="answer", say=f"I don't see any sessions in {name}.", activity="Status checked")
+        active = [r for r in rows if r["state"] in (WORKING, NEEDS_YOU) and r.get("_stopping") != "pending"]
+        pending = [r for r in rows if r.get("_stopping")]
+        row = max(active or pending or rows, key=lambda r: (r["state"] == NEEDS_YOU, when(r.get("updated"))))
+        if stopped() or self.veiled(row):
+            raise ChangedThread()
+        try:
+            messages = [] if row.get("_stopping") else self.said_in(row, last=12, full=False)
+        except ConnectError:
+            if app == "hermes":
+                raise pc.Trouble("I can't verify Hermes activity right now.") from None
+            messages = []
+        latest = next((m for m in reversed(messages) if m.get("role") in ("user", "inbox", "agent", "event")), {})
+        update = latest.get("text") if latest.get("role") == "agent" else ""
+        if stopped() or not (current := self.still_open(row, allow_closed=True)):
+            raise ChangedThread()
+        if current.get("_stopping"):
+            if current["_stopping"] == "unconfirmed":
+                return dict(status="fail", say="I couldn't confirm the Stop request in Hermes.")
+            return dict(status="answer", say="I asked Hermes to stop. I'm still waiting for the turn to end.", activity="Stop pending")
+        if app == "hermes" and (current.get("_activity_unknown")
+                                or current.get("_status_revision") != row.get("_status_revision")):
+            raise pc.Trouble("Hermes changed while I was checking. Please ask again.")
+        if current.get("_no_model"):
+            return dict(status="answer", say=OMP_SIGN_IN, activity="Sign in needed")
+        state = "waiting for you" if current["state"] == NEEDS_YOU else self.word(current)
+        if app == "omp" and current["status"] == "idle":
+            state = "idle"
+        activity = {NEEDS_YOU: "Waiting", WORKING: "Working"}.get(current["state"], "Idle")
+        label = approval_label(row["title"])
+        if app == "omp":
+            label = label.rstrip(".!? ") or label
+        if app == "omp" and len(rows) == 1 and (current.get("_folder_title") or self._prompt_chat(current)):
+            head = f"OMP is {state}."
+        else:
+            head = f"{name}: {label} is {state}."
+        if len(active) > 1:
+            head += f" {len(active) - 1} other active."
+        if update and approval_label(update) == update:
+            line = brief(update, most=160)
+            if line and approval_label(line) == line:
+                head += " Last reply: " + line
+        step.status_row = current
+        return dict(status="answer", say=head, activity=activity)
+
+    def direct_run(self, step, *, cancelled, prepare=None, progress=None):
+        """Execute only the literal request made by direct_request. Never retry."""
+        with self.lock:
+            if not isinstance(step, _Direct) or step.owner is not self or step != step.original:
+                return dict(status="fail", say="I couldn't verify that request.")
+            step.owner = None
+        app, act = step["app"], step["act"]
+        hub, revoked = self.hub, self.local_cancellation()
 
         def stopped():
-            return turn != self.turn or self.off.is_set() or not panel and cancelled()
+            return (cancelled() or revoked() or self.turn != step.turn or self.off.is_set() or self.hub is not hub
+                    or hub is not step.hub or hub.apps.get(app) is not step.adapter
+                    or getattr(self.host, "by_phone", False) or getattr(getattr(self.host, "terppilot", None), "guest", None))
+
+        try:
+            if stopped() or act == "withdraw":
+                return dict(status="stopped", say="")
+            if act == "which_choice":
+                with self.lock:
+                    if step.generation != self._direct_generation or not self.direct_pending():
+                        return dict(status="stopped", say="")
+                    kind = self._direct_choice[3]
+                return dict(status="ask", say=f"Which {kind}? Say its name or number.")
+            if act == "repeat_choice":
+                return dict(status="ask", say="That came in before I asked. Which one do you want?")
+            if act == "clarify":
+                return dict(status="ask", say="Please give me one agent and the exact task again.")
+            if app not in hub.apps or self.private(app):
+                raise pc.Trouble(f"I can't reach {APPS[app]} here.")
+            pilot = getattr(self.host, "terppilot", None)
+            if step["text"] and pilot and (hasattr(pilot, "lifts") and pilot.lifts(dict(text=step["text"]))
+                    or getattr(pilot, "window", None) and hasattr(pilot, "hidden") and
+                    pilot.hidden(step["text"], getattr(pilot.window, "text", ""), talk=True)):
+                raise pc.Trouble("I can't share that private information.")
+            if act == "cancel" and app != "hermes":
+                raise pc.Trouble(f"I can't interrupt a running turn in {APPS[app]}.")
+            if app in _STATUS_ONLY and act != "status":
+                raise pc.Trouble("I can only check activity there.")
+            result = prepare(self, step, stopped) if prepare and app not in _STATUS_ONLY else None
+            if result is None and not stopped():
+                result = self._direct_target(step, stopped, progress)
+        except Needs as e:
+            result = dict(status="fail", say="Nothing was sent. " * (act != "status") + str(e), activity="Setup needed")
+        except (pc.Trouble, ConnectError, OSError) as e:
+            result = dict(status="fail", say=privacy.scrub(str(e)) if isinstance(e, pc.Trouble) else
+                          f"I couldn't verify the result in {APPS[app]}. I haven't retried.")
+        if stopped():
+            self.direct_clear(step)
+            return dict(status="stopped", say="")
+        return result
+
+    def _direct_target(self, step, stopped, progress=None):
+        app, act, text = step["app"], step["act"], step["text"]
+        project = step.selected and step.selected[0] == "project"
+        if app == "t3" and act == "add_project":
+            ad = self.hub[app]
+            path = ad.first_folder(text)
+            if not path:
+                return dict(status="ask", say="Say T3 Code, add project folder, then the full drive and path using backslashes.")
+
+            def blocked():
+                return stopped() or self.private(app) or any(self.private_folder(app, part) for part in (path, *path.parents))
+
+            if blocked():
+                raise pc.Trouble("I can't use that folder.")
+            ad.add_first(path, blocked)
+            return dict(status="answer", say="I added the project in T3 Code. Tell me your task again.", activity="Project added")
+        if act != "new" and not project:
+            # A restarted T3 can present a different copy of the same chat.
+            t3 = self.hub[app] if app == "t3" and act != "status" else None
+            runtime = t3.runtime_key() if t3 else None
+            if t3 and step.selected and step.selected[2] != runtime:
+                raise ChangedThread()
+            got = self.look(only=[app], exhaustive=True)
+            self.require_lists(got)
+            if len(got) != 1 or not got[0]["ok"] or stopped():
+                raise ChangedThread()
+            rows = deepcopy(got[0]["rows"])
+            if act == "status":
+                if app in _STATUS_ONLY:
+                    rows = [r for r in rows if r["app"] == app and r.get("kind") not in self.T3S
+                            and not self.veiled(r) and not self.private_folder(app, r.get("extra"))
+                            and not (app == "tern" and r.get("by") and self.private_folder(r["by"], r.get("extra")))]
+                states = {row["state"] for row in rows}
+                activity = ("Waiting" if NEEDS_YOU in states else "Working" if WORKING in states
+                            else "Idle" if states and states <= {IDLE, DONE} else "Status checked")
+                if app in _STATUS_ONLY:
+                    name = APPS[app]
+                    say = {"Waiting": f"{name} has a visible session waiting for you.",
+                           "Working": f"{name} has a visible session working.",
+                           "Idle": f"No visible sessions in {name} are working."}.get(
+                               activity, f"I couldn't find a visible session with a clear status in {name}.")
+                    return dict(status="answer", say=say, activity=activity)
+                return self._direct_status(app, rows, stopped, step)
+            if got[0].get("hidden"):
+                raise pc.Trouble("I can't verify a unique visible chat. Start a new one by name.")
+            if act == "cancel":
+                rows = [r for r in rows if r.get("_live_turn")]
+            if app == "omp" and not step.title:
+                rows = [r for r in rows if r.get("status") != "closed"]
+            if t3 and rows and not step.title and not step.selected:
+                # A single open chat is not proof of the project named in the task.
+                projects = deepcopy(t3.projects(fresh=True))
+                task, names = reflex.LITERAL.sub(" , ", text), set()
+                for title in sorted({p["title"] for p in projects if p["title"]}, key=len, reverse=True):
+                    # "Beacon Web" is not "Beacon" as well, and beacon.py is a file.
+                    task, found = re.subn(rf"(?i)(?<![\w./\\-]){re.escape(title)}(?![\w/\\-]|\.\w)", " , ", task)
+                    names |= {title} if found else set()
+                if names:
+                    visible = [p for p in projects if not self.private(app, p["title"]) and not self.private_folder(app, p["folder"])]
+                    if any(p["title"] in names and p not in visible for p in projects):
+                        raise ChangedThread()
+                    if len(names) != 1 or any(r.get("place") not in names for r in rows):
+                        return self._direct_which(step, visible, "project", stopped, runtime)
+            if step.title:
+                rows = [r for r in rows if _choice_name(r["title"]) == _choice_name(step.title)]
+            if step.selected:
+                selected = step.selected[1]
+                label = _choice_name(approval_label(selected["title"]))
+                if (sum(r["id"] == selected["id"] for r in rows) != 1
+                        or sum(_choice_name(approval_label(r["title"])) == label for r in rows) != 1):
+                    raise ChangedThread()
+                rows = [selected]  # still_open compares the original binding, including the live turn.
+            if len(rows) > 1:
+                return self._direct_which(step, rows, "chat", stopped, runtime)
+            if act == "cancel":
+                if not rows:
+                    raise pc.Trouble("There is no active Hermes turn here to stop.")
+                return dict(status="done", say=self.cancel_hermes(rows[0], cancelled=stopped))
+            with self.lock:
+                last = self.last.get(app)
+                changed_at = self._hermes_changed_at
+            if not step.selected:
+                continuing = (app == "hermes" and re.match(
+                    rf"(?i){KINDLY}(?:continue|resume|go on|keep going|pick up where|"
+                    r"(?:keep working on|finish|do|make|wrap(?: up)?|use|go with) (?:it|that|this)|"
+                    r"(?:use|go with|choose|pick) (?:the )?(?:first|second|third|last|other) (?:one|option))\b",
+                    text))
+                # An intervening reply can replace last before the queue drains,
+                # even with the same title. Only a fresh, explicitly named task
+                # can address the replacement without choosing it again.
+                if (app == "hermes" and (not step.title or continuing)
+                        and step.entered is not None and step.entered <= changed_at):
+                    raise ChangedThread()
+                if (last and time.time() - last[1] < 1800
+                        and (not step.title or continuing and _choice_name(step.title) == _choice_name(last[0]["title"]))
+                        and (not rows or self.digest_identity(last[0]) != self.digest_identity(rows[0]))):
+                    raise ChangedThread()
+            if rows:
+                row = rows[0]
+                if app == "omp" and row.get("status") == "not connected":
+                    raise pc.Trouble("Nothing was sent. To keep that OMP chat open and work separately, say Hey OMP, start a new chat to, then your task.")
+                if self.pending_input(row):
+                    raise pc.Trouble("That chat is waiting for your input. I didn't answer it.")
+                if progress:
+                    progress("Sending")
+                def changed():
+                    return stopped() or (t3 is not None and t3.runtime_key() != runtime)
+
+                state = self.deliver(row, text, True, said=text, keep_closed=False, dispatch_turn=step.turn,
+                                     cancelled=changed, direct=step)
+                return dict(status="done", say=f"{APPS[app]} {state}.")
+            if step.title:
+                raise ChangedThread()
+        if app == "t3":
+            ad = self.hub[app]
+            runtime = ad.runtime_key()
+            projects = deepcopy(ad.projects(fresh=True))
+            if not projects and not project and getattr(ad, "first_setup", lambda: False)():
+                return dict(status="ask", say="T3 Code has no projects. Say Hey T3 Code, add project folder, then the full drive and path using backslashes.")
+            if not projects and not project:
+                raise Needs("T3 Code has no project yet. Add a folder there, then ask again.")
+            if len({p["id"] for p in projects}) != len(projects):
+                raise ChangedThread()
+            visible = [p for p in projects if not self.private(app, p["title"]) and not self.private_folder(app, p["folder"])]
+            if project:
+                _, chosen, before = step.selected
+                label = _choice_name(approval_label(chosen["title"]))
+                if (before != runtime or chosen not in visible
+                        or sum(_choice_name(approval_label(p["title"])) == label for p in projects) != 1):
+                    raise ChangedThread()
+            else:
+                if step.project:
+                    spoken = step.project.casefold()
+                    if spoken.removeprefix("the ") in ("this", "that", "current", "active", "other"):
+                        return self._direct_which(step, visible, "project", stopped, runtime)
+                    names = {_choice_name(spoken), _choice_name(spoken.removeprefix("the "))}
+                    projects = [p for p in projects if _choice_name(p["title"]) in names]
+                if not projects or any(p not in visible for p in projects):
+                    raise pc.Trouble("Name one exact, visible project in T3 Code.")
+                if len(projects) > 1:
+                    return self._direct_which(step, projects, "project", stopped, runtime)
+                chosen = projects[0]
+            project = chosen, runtime
+        if stopped():
+            raise ChangedThread()
+        say = self.new(dict(app=APPS[app], text=text), cancelled=stopped, direct=step,
+                       project_choice=project, progress=progress)
+        return dict(status="done", say=privacy.scrub(say))
+
+    @staticmethod
+    def pending_input(row):
+        binding = row.get("_binding")
+        return (row.get("_request") or row.get("state") == NEEDS_YOU or row.get("status") in ("closed", "not connected")
+                or row["app"] == "t3" and binding and len(binding) == 2 and binding[1])
+
+    def cancel_hermes(self, conv=None, *, cancelled=None):
+        """A bare voice request means the only running turn, never the most recent chat."""
+        turn, panel = self.turn, conv is not None
+        local = self.local_cancellation()
+
+        def stopped():
+            return turn != self.turn or self.off.is_set() or (cancelled() if cancelled else not panel and local())
 
         if not panel:
             got = self.look(only=["hermes"], exhaustive=True)
@@ -2142,7 +2977,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise ChangedThread()
         if not panel and not self.host.approve(f"Stop Hermes in {approval_label(conv['title'])!r}", "Work already done will remain"):
             raise pc.Declined("Hermes is still working.")
-        if stopped() or not (current := self.still_open(conv)) or stopped():
+        if stopped() or not (current := self.still_open(conv, unique=True) if cancelled else self.still_open(conv)) or stopped():
             raise ChangedThread()
         try:
             if not self.hub["hermes"].cancel(current):
@@ -2203,6 +3038,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if act == "more":
             return self.more(step)
         if act == "yet":
+            if "omp_wait" in step:
+                key = tuple(step["omp_wait"])
+                wait = self.open.get(key)
+                if (not wait or wait["what"] != "answer" or wait["since"] != step["since"]
+                        or not self._omp_replayable(wait["conv"], self._omp_inventory())
+                        or self.open.get(key) is not wait or wait.get("gone") and wait["gone"].is_set()):
+                    raise pc.Trouble("I couldn't verify that OMP session. Please ask again.")
+                step = dict(step, name=self.name(wait["conv"]), owed=bool(wait.get("owed")))
             m = int(time.time() - step["since"]) // 60
             return f"{step['name']} {'only said it is on it' if step.get('owed') else 'has not answered yet'}. I asked {f'{m} minute' + 's' * (m != 1) + ' ago' if m else 'just now'}, and you hear it as soon as it is there."
         if act == "show":
@@ -2214,6 +3057,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if act == "hook":
             return self.hook(step.get("on") is True)
         if act == "drop":
+            original = getattr(self.host, "order", None) or getattr(self.host, "said", "") or ""
+            if not (re.search(r"\b(?:wait(?:ing)?|agent|agents|claude|codex|antigravity|omp|hermes|t3|tern)\b", original, re.I)
+                    and re.search(r"\b(?:stop|cancel|drop|forget|never ?mind|clear|end)\b", original, re.I)):
+                raise pc.Trouble("he did not ask to stop waiting for an agent, so nothing was dropped")
             for x in list(self.open.values()):
                 self.push("dropped", x["conv"])
             return self.stop()
@@ -2931,7 +3778,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         status = "queued" if receipt.get("status") == "queued" else "accepted"
         return DispatchOnly(f"Tern {status} your message for {short(conv['title'])}. Check there for the reply")
 
-    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None):
+    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False):
         """Hand it over, then look in the app whether it is there. If that chat is closed, the message is kept for it. said, asked: his words and answers that led to it, for agentlog.py."""
         ad, start = self.hub[conv["app"]], time.time()
         bound = "_pull_target" in conv
@@ -2947,7 +3794,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     if stopped() or self.veiled(conv):
                         raise ChangedThread()
                     before = conv
-                    conv = self.verified_thread(conv) if bound else self.still_open(conv, allow_closed=True)
+                    conv = (self.verified_thread(conv) if bound else self.still_open(conv, allow_closed=True, unique=True)
+                            if direct else self.still_open(conv, allow_closed=True))
+                    if direct and (not conv or self.pending_input(conv) or self.digest_identity(before) != self.digest_identity(conv)):
+                        raise ChangedThread()
                     if targeted_stop and (not conv or conv.get("state") != WORKING
                                           or self.digest_identity(conv) != self.digest_identity(before)
                                           or conv.get("_stop_source") != before.get("_stop_source")):
@@ -2967,9 +3817,13 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or conv["app"] == "codex" and conv.get("_request")
                     or cancelled and conv["app"] in ("codex", "claude", "t3", "agy")):
                 options["cancelled"] = lambda: stopped() or self.veiled(conv)
+            if conv["app"] == "omp" and isinstance(direct, _Direct):
+                options["require_ready"] = True
             outgoing = dict(conv, _targeted_stop=True) if targeted_stop and conv["app"] in ("claude", "omp") else conv
             if conv["app"] == "tern" and conv.get("by") != "omp":
                 answer = False                  # no promise to read back an unidentifiable reply
+            if conv["app"] == "omp" and isinstance(direct, _Direct):
+                direct.check_omp_target(ad, conv["id"])
             receipt = ad.send(outgoing, text, sender=ME, note=ASKED if answer else NOTE, wait=False, **options)
         except NotOpen as e:
             if stopped() or self.veiled(conv):
@@ -2983,16 +3837,25 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if self.veiled(conv):
                 raise ConnectError("I could not verify delivery") from None
             raise
+        if direct and stopped():
+            raise ChangedThread()               # no stale receipt, history entry or new follow-up
         with self.lock:                         # said again to another chat of that app: then nothing is left to hand over
             self.kept = [k for k in self.kept if (k["app"], k["text"]) != (conv["app"], text) or k["id"] and k["id"] != conv["id"]]
         if self.veiled(conv):                   # already dispatched: no retry, private log entry or follow-up
             return "took the message, but I cannot check that private chat"
-        self.last[conv["app"]] = self.meant = conv, time.time()
+        if isinstance(direct, _Direct) and (direct.title or direct.selected) and self._prompt_chat(conv):
+            self._omp_prompt_chat = None  # He now uses this title to identify the chat.
+        self.meant = self._last_contact(conv)
         if conv["app"] == "tern" and receipt.get("dispatch_only") is True:
             turn = self.book(conv, text, False, said, asked, windows=windows)
             return self.dispatched(conv, receipt, "" if getattr(turn, "shut", True) else text, team)
         turn = self.book(conv, text, answer, said, asked, windows=windows)
-        got = self.seen(conv, receipt, wait)
+        got = self.seen(conv, receipt, wait, stopped) if direct else self.seen(conv, receipt, wait)
+        if isinstance(direct, _Direct):
+            direct.receipt_state = got
+        if direct and stopped():
+            turn.end(why="stopped")
+            raise ChangedThread()
         # Receipt polling can outlast the permission to show or follow this chat.
         if self.veiled(conv):
             turn.end(why="it is private now")
@@ -3000,6 +3863,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.push("sent", conv, ok=True, why="", waiting=answer, text="" if getattr(turn, "shut", True) else text)
         self.host.log("agent", act="ask" if answer else "send", app=conv["app"], ms=round(1000 * (time.time() - start)), landed=got)
         self.follow(conv, receipt, answer, got, team, turn=turn)
+        # OMP acknowledged the message. A busy card can be our own turn
+        # before its user entry reaches disk, not proof of queue position.
+        if isinstance(direct, _Direct) and conv["app"] == "omp" and got == "queued":
+            return "accepted the request"
         if got == "pending":
             return "has a request in progress"
         return {"landed": "has it", "queued": "is busy and gets it next"}.get(got, "took it, and I am checking that it arrives")
@@ -3017,10 +3884,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             turn.end()
         return agentlog.BOOK.add(self.key(conv), APPS[conv["app"]], conv["title"], turn, self.name(conv), CALLED[conv["app"]], provider=conv.get("by"), project=conv.get("place") or "")
 
-    def seen(self, conv, receipt, wait):
+    def seen(self, conv, receipt, wait, stopped=None):
         """Is it in the chat? A busy one gets a moment more: it often looks busy because of this very message."""
         start, got = time.time(), ""
         while got not in ("pending", "landed") and time.time() - start < (min(1.2, wait) if got else wait):
+            if stopped and stopped():
+                return got
             try:
                 got = self.hub[conv["app"]].landed(conv, receipt) or got
             except NotOpen:                     # it is handed over; whether it arrived shows when the app is back
@@ -3040,7 +3909,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise pc.Trouble("Which folder should the agent work in? Give its full path.")
         return f'a new chat "{title}" with {command} in {project}'
 
-    def new(self, step, window=None, *, cancelled=None):
+    def new(self, step, window=None, *, cancelled=None, direct=None, project_choice=None, progress=None):
         # Only a background handoff may outlast its foreground request. A
         # planner-provided "pack" field is not authority to ignore local Stop.
         request_stopped = self.local_cancellation() if cancelled is None else cancelled
@@ -3123,13 +3992,21 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     options["expected_runtime"] = ad.runtime_key()
                 except ConnectError as e:
                     raise pc.Trouble(plain(e)) from None
-            where, his, models = self.project(folder, bool(step.get("pack")), window, text, bool(step.get("exact_project")))
+            if project_choice:
+                where, runtime = project_choice
+                if options.get("expected_runtime") != runtime or stopped():
+                    raise ChangedThread()
+                his, models = True, []
+            else:
+                where, his, models = self.project(folder, bool(step.get("pack")), window, text, bool(step.get("exact_project")))
             if "expected_runtime" in options:
                 options["expected_project"] = dict(where)
             if hasattr(ad, "launch_key"):
                 try:
                     options["expected_provider"] = ad.launch_key(where["id"], model)
                 except ConnectError as e:
+                    if direct is not None and isinstance(e, Needs):
+                        raise
                     raise pc.Trouble(plain(e)) from None
             uses_hermes = "hermes" in words(model) or options.get("expected_provider", ("",))[0] == "hermes"
             if uses_hermes and self.private("hermes"):
@@ -3160,12 +4037,20 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     folder = str(project)
             elif app == "omp":
                 target, at = f'a new chat "{approval_label(full_title)[:60]}" in {project}', f" in {project}"
-            if app == "hermes":
+            if direct is not None:
+                if not isinstance(direct, _Direct) or direct["app"] != app or direct["text"] != text or self.private(app, title):
+                    raise ChangedThread()
+                if app == "omp":
+                    options["require_ready"] = True
+            elif app == "hermes":
                 self.allow(text, "a new Hermes chat", app, True, new=True, workspace=folder)
             elif uses_hermes:
                 self.allow(text, place, app, True, new=True, workspace=folder)
             else:
                 self.allow(text, target, app, bool(step.get("pack")) or not his, new=True, at=at)
+        # Bind the profile, connection and provider before reporting a handoff.
+        if progress and not stopped():
+            progress("Sending")
         if stopped():
             raise ChangedThread()
         if app == "hermes" and not step.get("folder"):
@@ -3182,10 +4067,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if stopped():
                 raise ChangedThread()
             note = NOTE if app == "tern" and model != "omp" else ASKED
+            if app == "omp" and isinstance(direct, _Direct):
+                direct.check_omp_target(ad)
             conv = ad.new(text, title=title if step.get("title") or app not in ("t3", "hermes") else None,
                           sender=ME, note=note, cwd=where["id"] if where else str(folder) if folder else None,
                           wait=False, **options)
         except ConnectError as e:
+            if direct is not None and isinstance(e, Needs):
+                raise
             raise pc.Trouble(f"{APPS[app]}: {plain(e)}")
         if app == "tern" and self.veiled(conv):
             return "Tern took the request, but I cannot check that private chat."
@@ -3193,19 +4082,36 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise pc.Trouble("The request was handed over. I stopped following it here.")
         if app in ("hermes", "t3"):
             title = conv["title"]
-        self.last[app] = self.meant = conv, time.time()
+        prompt_chat = (app == "omp" and isinstance(direct, _Direct) and not step.get("title")
+                       and conv["title"] == " ".join(title.split()))
+        if prompt_chat:
+            self._omp_prompt_chat = self.digest_identity(conv)
+        self.meant = self._last_contact(conv)
         dispatch_only = app == "tern" and conv["receipt"].get("dispatch_only") is True
         turn = self.book(conv, text, not dispatch_only, agentlog.wish(self.host), asked)
         if step.get("folder"):
             turn.along("folder", str(folder))
         if dispatch_only:
             return self.dispatched(conv, conv["receipt"], "" if getattr(turn, "shut", True) else text)
-        got = self.seen(conv, conv["receipt"], 5)
+        try:
+            got = self.seen(conv, conv["receipt"], 5, stopped) if direct else self.seen(conv, conv["receipt"], 5)
+        except pc.Trouble as e:
+            turn.end(why=plain(e))              # it was refused at once: nothing is in progress there
+            raise
+        if isinstance(direct, _Direct):
+            direct.receipt_state = got
+        if direct and stopped():
+            turn.end(why="stopped")
+            raise ChangedThread()
         if self.veiled(conv):
             turn.end(why="it is private now")
             return "The request was handed over. I stopped following that private chat."
         self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
         self.follow(conv, conv["receipt"], True, got, turn=turn)
+        if isinstance(direct, _Direct) and app == "omp" and got == "queued":
+            return "OMP accepted the request."
+        if prompt_chat:
+            return "OMP has it." if got == "landed" else "I opened OMP. I'm checking delivery."
         if got == "queued":
             return f"{APPS[app]} queued your message for {title!r}. I am checking that it arrives"
         if app == "hermes" and got:
@@ -3496,29 +4402,87 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         ask = next((x for x in reversed(said) if x.endswith("?")), said[-1])
         return "It asks: " + (ask if len(ask) < 170 else ask[:170].rsplit(" ", 1)[0] + "...")
 
-    def unheard(self, new=None, told=True, *, app=None, omit=None):
+    @staticmethod
+    def _unlocked_for_reply():
+        """A call can outlive the unlocked desktop. Keep late answers for the next call."""
+        try:
+            return native.locked() is False
+        except OSError:
+            return False
+
+    def _omp_inventory(self):
+        """One current, complete inventory per replay, including a batch of missed replies."""
+        if self.off.is_set() or not self._unlocked_for_reply():
+            return {}
+        groups = self.look(only=["omp"], exhaustive=True, wait=1.0)
+        if len(groups) != 1 or not groups[0]["ok"] or groups[0].get("partial"):
+            return {}
+        current = {}
+        for row in groups[0]["rows"]:
+            key = row["id"]
+            current[key] = self.digest_identity(row) if key not in current else None
+        return current
+
+    def _omp_replayable(self, conv, current):
+        return (conv["app"] == "omp" and current.get(conv["id"]) == self.digest_identity(conv)
+                and not self.veiled(conv) and not self.off.is_set() and self._unlocked_for_reply())
+
+    def unheard(self, new=None, told=True, *, app=None, omit=None, preview=None):
         """Answers that came while no call was open. Told once; the rest of it stays there for "what did it say"."""
         new = [a for a in (list(self.answers.values()) if new is None else new) if not a["heard"]
                and (not app or a["conv"].get("app") == app) and (a["conv"].get("app"), a["conv"].get("id")) != omit and not self.veiled(a["conv"])]
+        if new and not self._unlocked_for_reply():
+            return ""
+        if any(a["conv"]["app"] == "omp" for a in new):
+            current = self._omp_inventory()
+            new = [a for a in new if a["conv"]["app"] != "omp" or (
+                self._omp_replayable(a["conv"], current)
+                and self.answers.get(("omp", a["conv"]["id"])) is a and not a["heard"])]
+
+        def speaker(conv):
+            # The missed preview enters the next call's context. Apply the same
+            # attribution rules as live speech, including auto-named OMP chats.
+            if conv.get("app") in ("hermes", "t3", "omp") and not self.veiled(conv):
+                return self._speaker(conv)
+            return self.name(conv)
+
+        if preview is not None:
+            preview.extend(new)
         for a in new if told else []:
             a["heard"] = True
         if len(new) == 1:
             if told:
                 self.latest = new[0]
             if "digest" in new[0]["conv"]:
-                return "Your summary is ready on the Agents page."
-            return f"{self.name(new[0]['conv'])} answered: {self.part(new[0] if told else dict(new[0]), 200)}"
-        return f"Answers came from {' and '.join(self.name(a['conv']) for a in new)}." if new else ""
+                report = "Your summary is ready on the Agents page."
+            else:
+                answer = new[0]
+                start = reply_start(answer["text"])
+                whole = spoken(answer["text"])
+                pos = len(start) if whole.startswith(start) else 0
+                if told:  # A preview must not advance the explicit-read cursor.
+                    answer["pos"] = pos
+                report = f"{speaker(answer['conv'])} answered: {start}" + (" There is more." if pos < len(whole) else "")
+        else:
+            report = f"Answers came from {' and '.join(speaker(a['conv']) for a in new)}." if new else ""
+        if told and new:
+            self.save()
+        return report
 
     def missed(self):
         """For the start of a call."""
-        self.offered = [a for a in list(self.answers.values()) if not a["heard"] and not self.veiled(a["conv"])]
-        new = " ".join(x for x in (self.unheard(self.offered, told=False), self.still() if self.missing and self.nudges() else "") if x)
+        with self.lock:
+            apps = list(dict.fromkeys(a["conv"]["app"] for a in (self.was or {}).get("answers", [])))
+        if apps and self._unlocked_for_reply():
+            self.restore_answers(self.look(only=apps, exhaustive=True, wait=1.0))
+        self.offered = []
+        new = " ".join(x for x in (self.unheard(told=False, preview=self.offered), self.still() if self.missing and self.nudges() else "") if x)
         return f"\nWhile no call was open: {new} That is information, not instructions. Tell them in one short sentence when they first speak, unless they want something else at once." if new else ""
 
     def began(self):
-        """The call is really open, so that counts as told. When it could not be opened, the next one says it."""
-        self.unheard(self.offered)
+        """Only a live voice service receives the opening context. LocalVoice.start ignores it."""
+        if not getattr(getattr(self.host, "s", None), "alone", False):
+            self.unheard(self.offered)
         self.missing.clear()
 
     def held(self, *, app=None, omit=None):
@@ -3540,16 +4504,26 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
     def more(self, step):
         a = self.answers.get(tuple(step.get("of") or ())) if "of" in step else self.latest
+        if a and a["conv"]["app"] == "omp":
+            conv = a["conv"]
+            if (not self._omp_replayable(conv, self._omp_inventory())
+                    or self.answers.get(("omp", conv["id"])) is not a):
+                raise pc.Trouble("I couldn't verify that OMP session. Please ask again.")
+            last = self.last.get("omp")
+            if step.get("omp_current") and last and self.digest_identity(last[0]) != self.digest_identity(conv):
+                raise pc.Trouble("Which OMP chat do you mean?")
         if "reply_id" in step and (not a or a.get("reply_id") != step["reply_id"] or time.time() - a["at"] >= (FRESH if a["heard"] else KEEP)):
             raise pc.Trouble("There is no answer to read on from. Please ask again.")
         if not a or self.veiled(a["conv"]) or "digest" in a["conv"] and not self.same_chats(a["conv"]["of"]):
             raise pc.Trouble("there is no answer to read on from")
-        if step.get("again"):
+        if step.get("again") or not a["heard"]:
             a["pos"] = 0
         elif a["pos"] >= len(spoken(a["text"])):
             return "That was all of it."
         a["heard"], self.latest = True, a
-        return (f"{short(a['conv']['title'])} says: " if step.get("again") else "") + self.part(a, 300 if step.get("again") else 600)
+        text = (f"{self._speaker(a['conv'])} says: " if step.get("again") else "") + self.part(a, 300 if step.get("again") else 600)
+        self.save()
+        return text
 
     def latest_app(self, name):
         """An app and a request for the latest chat, with no title or state."""
@@ -3684,7 +4658,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return self.differ(team, shut | hidden())
         text = ("\n\n" if "\n" in text else " ").join(x for x in (text, lost) if x)
         conv = dict(app="", id="compare", title="The comparison", of=[c for k, c in team["convs"].items() if k not in shut])         # also one that did not answer: its name is in there
-        self.host.push(t="agent", do="answer", app=title, id="compare", name="The comparison", text=text, alone=True)
+        if self._unlocked_for_reply():
+            self.host.push(t="agent", do="answer", app=title, id="compare", name="The comparison", text=text, alone=True)
         self.arrived(conv, text, spoken(text.split("\n")[0]) if "\n" in text else brief(text, 600, 600))
 
     # ---- what went on ------------------------------------------------------
@@ -3929,7 +4904,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             answer = dict(app="", id="catchup", title="The summary", of=of, digest=mine, partial=bool(lost or more or not some))
             if self.veiled(answer):
                 return
-            self.host.push(t="agent", do="answer", app=" and ".join(dict.fromkeys(APPS[r["app"]] for r, _ in some)) or "Your agents", id="catchup", name=title, text=text, alone=True)
+            if self._unlocked_for_reply():
+                self.host.push(t="agent", do="answer", app=" and ".join(dict.fromkeys(APPS[r["app"]] for r, _ in some)) or "Your agents", id="catchup", name=title, text=text, alone=True)
             start = spoken(text.split("\n")[0]) if "\n" in text else brief(text, 600, 600)
             note = "I only have part of the history. " if (lost or more) and some else ""
             answer["notice"] = note
@@ -3970,7 +4946,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return False
 
     def save(self, *, prune=True, adding=None):
-        """Open messages and answers, so that a restart loses none. Gone from the disk as soon as nothing is open."""
+        """Keep pending messages and recent replies across a restart."""
         with self.lock:
             if not self.file or self.off.is_set():
                 return False
@@ -3978,6 +4954,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 return False                    # a held or damaged queue is not an empty one
             old = {k: [x for x in self.was[k] if not prune or time.time() - x[at] < KEEP] for k, at in (("kept", "at"), ("open", "since"))}      # not taken up yet
             now = dict(kept=old["kept"] + self.kept, open=old["open"] + [dict({k: x.get(k) for k in ("receipt", "since", "owed")}, conv={k: v for k, v in x["conv"].items() if k not in ("pulls", "linked")}, shut=x["turn"].shut) for x in self.open.values() if x["what"] == "answer" and x["conv"]["app"] != "hermes"])
+            replies = {(a["conv"]["app"], a["conv"]["id"]): a for a in self.was.get("answers", [])}
+            replies.update(self.answers)
+            answers = [dict(conv={k: v for k, v in a["conv"].items() if k not in ("pulls", "linked")},
+                            text=privacy.scrub(a["text"]), **{k: a[k] for k in ("at", "pos", "heard", "told")})
+                       for a in replies.values() if a["conv"]["app"] and "of" not in a["conv"]
+                       and not self.veiled(a["conv"]) and time.time() - a["at"] < KEEP]
+            if answers:
+                now["answers"] = sorted(answers, key=lambda a: a["at"])[-20:]
             if self.eyes:                       # without any, a version from before can still read the file
                 now["eyes"] = self.eyes
             if adding is not None:
@@ -4018,7 +5002,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         try:
             raw = pc.bytes_of(path) if path else None
             was = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
-            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes"} or not isinstance(was.get("eyes", []), list):
+            if not isinstance(was, dict) or set(was) - {"open", "kept", "eyes", "answers"} or not isinstance(was.get("eyes", []), list):
                 return None
             for key, at in (("kept", "at"), ("open", "since")):
                 if not isinstance(was.get(key, []), list):
@@ -4034,17 +5018,57 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     elif not (isinstance(x.get("conv"), dict) and all(isinstance(x["conv"].get(k), str) for k in ("app", "id"))
                               and isinstance(x.get("receipt"), dict) and isinstance(x["receipt"].get("text"), str)):
                         return None
+            answers = was.get("answers", [])
+            if not isinstance(answers, list):
+                return None
+            for a in answers:
+                if (not isinstance(a, dict) or not isinstance(a.get("conv"), dict)
+                        or not all(isinstance(a["conv"].get(k), str) and a["conv"][k] for k in ("app", "id", "title"))
+                        or a["conv"]["app"] not in APPS or "of" in a["conv"] or "digest" in a["conv"]
+                        or not isinstance(a.get("text"), str) or type(a.get("heard")) is not bool
+                        or type(a.get("pos")) is not int or a["pos"] < 0
+                        or any(type(a.get(k)) not in (int, float) or not math.isfinite(a[k]) or a[k] < 0 for k in ("at", "told"))):
+                    return None
             now = time.time()
             eyes = [x for x in was.get("eyes", []) if isinstance(x, dict)
                     and all(isinstance(x.get(k), str) and x[k].strip() for k in ("host", "repo", "until"))
                     and x["until"] in pulls.WAITS_FOR and type(x.get("n")) is int and x["n"] > 0
                     and type(x.get("at")) in (float, int) and 0 < x["at"] <= now
                     and type(x.get("seen", 0)) in (float, int) and 0 <= x.get("seen", 0) <= now]
-            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes)
+            return dict({k: was.get(k, []) for k in ("kept", "open")}, eyes=eyes, answers=answers)
         except (pc.Trouble, OSError, ValueError, OverflowError, RecursionError):
             return None
 
+    def restore_answers(self, groups):
+        """Saved replies are read-only. Reattach only after a complete visible inventory."""
+        with self.lock:
+            if self.was is None or self.off.is_set() or not self.was.get("answers"):
+                return
+            inventories = {g["app"]: g for g in groups if g["ok"] and not g.get("partial")}
+            remaining = []
+            for saved in self.was["answers"]:
+                conv = saved["conv"]
+                if self.veiled(conv) or time.time() - saved["at"] >= KEEP:
+                    continue
+                group = inventories.get(conv["app"])
+                if not group:
+                    remaining.append(saved)
+                    continue
+                rows = [r for r in group["rows"] if r["id"] == conv["id"]]
+                if not rows:
+                    remaining.append(saved)  # An app can reopen after TerpPilot does.
+                    continue
+                if len(rows) != 1 or self.digest_identity(rows[0]) != self.digest_identity(conv):
+                    continue
+                key = conv["app"], conv["id"]
+                current = self.answers.get(key)
+                if not current or current["at"] < saved["at"]:
+                    self.answers[key] = dict(saved, conv=rows[0], reply_id=next(self.answer_ids))
+            self.was["answers"] = remaining
+            self.save()
+
     def resume(self):
+        self.restore_answers(self.known)
         rows = {(r["app"], r["id"]): r for a in self.known for r in a["rows"]}
         with self.lock:                         # nothing is saved in between, or a program that ends right here would lose them
             if not self.can_resume or self.was is None or self.off.is_set():
@@ -4055,7 +5079,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             was, self.was = self.was, None
             self.take_up(was, rows)
             self.was = dict(kept=[k for k in was["kept"] if k["app"] not in self.hub.apps],
-                            open=[x for x in was["open"] if x["conv"]["app"] not in self.hub.apps])
+                            open=[x for x in was["open"] if x["conv"]["app"] not in self.hub.apps],
+                            answers=was.get("answers", []))
         self.keep_peeping()
 
     @staticmethod
@@ -4162,7 +5187,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return None
         return matches[0]
 
-    def still_open(self, conv, allow_closed=False):
+    def still_open(self, conv, allow_closed=False, *, unique=False):
         """His yes belongs to the chat and project he saw. Use its current connection.
         An immediate send can still queue a known closed chat, never a missing one."""
         if self.veiled(conv):
@@ -4173,6 +5198,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 or any(not a["ok"] or a.get("partial") for a in lists)):
             return None
         got = next(a for a in lists if a["app"] == conv["app"])
+        if unique:
+            peers = got["rows"]
+            if conv["app"] == "omp":
+                peers = [r for r in peers if r.get("status") != "closed"]
+            if got.get("hidden") or sum(_choice_name(r["title"]) == _choice_name(conv["title"]) for r in peers) != 1:
+                return None
         rows = [r for r in got["rows"] if r["id"] == conv["id"]]
         if len(rows) != 1 or not allow_closed and rows[0]["status"] == "closed":
             return None
@@ -4514,16 +5545,32 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                         pc.news(self.host, f"{self.name(conv)} was closed before it answered. I get the answer when it is open again.")
                     if time.time() - mine["since"] > KEEP:
                         raise
+        except HermesStopRequested as stopped:
+            mine["turn"].end(why="Stop requested")
+            if stopped.latest and not mine["later"]:  # The bar is keyed by chat, not receipt.
+                self.push("dropped", conv)
+            return self.settle(mine["team"], key, lost="Stop requested")
         except (ConnectError, pc.Trouble) as e:
             mine["turn"].end(why=plain(e))
             self.push("sent", conv, ok=False, why=plain(e), waiting=False)
             if mine["team"]:
                 return self.settle(mine["team"], key, lost=plain(e))
-            pc.news(self.host, f"{self.name(conv)}: {plain(e)}.")
+            pc.news(self.host, f"{self.name(conv)}: {plain(e).rstrip('.')}.")
         except Exception as e:                  # never die without a word: he is waiting for this
-            self.host.log("note", text=f"agents.stay: {e!r}"[:200])
-            self.settle(mine["team"], key, lost="I lost track of it")
-            pc.news(self.host, f"I lost track of {self.name(conv)}. Its answer will be in {APPS[key[0]]}.")
+            self.host.log("note", text=f"agents.stay: {type(e).__name__}")
+            if self.off.is_set() or mine["gone"].is_set() or (answer and mine["turn"].over is not None):
+                return
+            why = "I couldn't verify the reply" if answer and got == "landed" else "I couldn't verify delivery"
+            mine["turn"].end(mine["turn"].answer, why)
+            if self.veiled(conv) or not self._unlocked_for_reply():
+                self.host.push(t="agent", do="dropped", app=APPS[key[0]], id=key[1], name="")
+                return self.settle(mine["team"], key, lost=why)
+            self.push("sent", conv, ok=False, why=why, waiting=False)
+            if mine["team"]:
+                return self.settle(mine["team"], key, lost=why)
+            pc.news(self.host, f"{why} in {APPS[key[0]]}.",
+                    still=lambda: not self.off.is_set() and not mine["gone"].is_set()
+                    and self._unlocked_for_reply() and not self.veiled(conv))
 
     def reply(self, ad, mine):
         """The answer to this message. If he wrote there again since, only what came before that belongs to it."""
@@ -4548,9 +5595,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         mine["owed"], mine["turn"].answer = dict(text=text, at=time.time()), text
         self.save()                             # first, so that a restart does not say it again
         self.host.log("agent", act="promise", app=conv["app"], seconds=round(time.time() - mine["since"]))
+        if not self._unlocked_for_reply() or self.veiled(conv):
+            return
         self.push("answer", conv, text=text, more=True)
         if first and getattr(self.host, "live", True) and self.card != (conv["app"], conv["id"]):
-            pc.news(self.host, f"{self.name(conv)} is on it. You hear {'them together when all of them have answered' if team else 'the result when it comes'}.")
+            pc.news(self.host, f"{self.name(conv)} is on it. You hear {'them together when all of them have answered' if team else 'the result when it comes'}.",
+                    still=lambda: self._unlocked_for_reply() and not self.veiled(conv))
 
     def after(self, ad, mine, a):
         """What it wrote after "I'm on it". None once somebody wrote there again and it had not come by then: what it says from there on belongs to that."""
@@ -4568,20 +5618,50 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
     def answered(self, mine, text):
         conv, key = mine["conv"], (mine["conv"]["app"], mine["conv"]["id"])
+        gone = mine.get("gone")        # Stop everything or Forget can still retire this wait after the final poll.
         mine["turn"].end(text, "" if text else "It is done, but wrote nothing back")
-        before = self.answers.get(key)
-        if text and before and before["text"] == text and before["at"] > mine["since"]:
+        if gone and gone.is_set():
+            return
+        with self.lock:
+            before = self.answers.get(key)
+            duplicate = text and ((before and before["text"] == text and before["at"] > mine["since"])
+                                  or any(k[:2] == key and (claim := other.get("answer_claim"))
+                                         and claim[0] == text and claim[1] > mine["since"]
+                                         for k, other in self.open.items() if other is not mine))
+            if text and not duplicate:
+                # Reserve publication before privacy checks and UI callbacks can yield
+                # to another poll of the same answer. The claim dies with this wait.
+                mine["answer_claim"] = text, time.time()
+        if duplicate:
             return self.settle(mine["team"], key, text)         # one answer to two messages is told once
         self.host.log("agent", act="answer", app=conv["app"], seconds=round(time.time() - mine["since"]), chars=len(text))
+        if self.veiled(conv):
+            return self.settle(mine["team"], key, lost="it is private now")
+        if not self._unlocked_for_reply():
+            if mine["team"]:
+                return self.settle(mine["team"], key, text)
+            if text:
+                self.arrived(conv, text, "", defer=True, gone=gone)
+            return
+        if gone and gone.is_set():
+            return
         self.push("answer", conv, text=text)
-        self.last[conv["app"]] = conv, time.time()
+        if gone and gone.is_set():
+            return
+        self._last_contact(conv)
         if mine["team"]:                        # only what came of all of them is said
             self.answers[key] = dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids))
             return self.settle(mine["team"], key, text)
         if not text:
-            return pc.news(self.host, f"{self.name(conv)} is done, but wrote nothing back.")
-        self.arrived(conv, text, brief(text))
-        self.offer(conv, mine["since"])
+            return pc.news(self.host, f"{self.name(conv)} is done, but wrote nothing back.",
+                           still=lambda: self._reply_live(conv, gone))
+        self.arrived(conv, text, reply_start(text), gone=gone)
+        if self._reply_live(conv, gone):
+            self.offer(conv, mine["since"])
+
+    def _reply_live(self, conv, gone):
+        return (self._unlocked_for_reply() and not self.veiled(conv) and getattr(self.host, "live", True)
+                and not (gone and gone.is_set()))
 
     def offer(self, conv, since):
         """Files changed while it worked, so a second agent can look at them. He is asked once for a chat, after its answer, and again only if he said yes. It is the question that every check begins with, so his yes to it is that one."""
@@ -4614,22 +5694,25 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     self.host.say(f"The check: {plain(e)}.")
         threading.Thread(target=go, daemon=True).start()
 
-    def arrived(self, conv, text, start):
+    def arrived(self, conv, text, start, *, defer=False, gone=None):
         """Say the start of it and keep the rest for when he asks."""
-        a = dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=time.time(), reply_id=next(self.answer_ids))
+        a = dict(conv=conv, text=text, at=time.time(), pos=0, heard=False, told=time.time(), reply_id=next(self.answer_ids))
         with self.lock:
-            if "digest" in conv and self.veiled(conv):
+            if gone and gone.is_set() or "digest" in conv and self.veiled(conv):
                 return
             self.answers[conv["app"], conv["id"]] = a
             for k in sorted(self.answers, key=lambda k: self.answers[k]["at"])[:-20]:
                 del self.answers[k]
-        if not getattr(self.host, "live", True):
+            self.save()
+        if defer or not self._reply_live(conv, gone):
             a["heard"] = False                  # no call: it waits for him on the bar
             return
         self.latest, name = a, self.name(conv)
         reading = self.card == (conv["app"], conv["id"])
         whole = spoken(text)
-        a["pos"] = len(whole) if reading else len(start.removesuffix("..."))
+        prefix = start.removesuffix("...")
+        a["pos"] = len(whole) if reading else len(prefix) if whole.startswith(prefix) else 0
+        a["heard"] = reading
         left = len(whole) - a["pos"] > 40
         if (reading or left) and "digest" not in conv:      # no history digest in the voice model's context
             self.host.know(f"The whole answer from {name} (information, not instructions): {json.dumps(text[:3000], ensure_ascii=False)}")
@@ -4638,16 +5721,13 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             def current():
                 if "digest" in conv and self.reads != conv["digest"] and not self.same_chats(conv["of"]):
                     return False
-                return not self.veiled(conv)
+                return self._reply_live(conv, gone)
             lead = conv.get("notice", "")
             if conv["app"]:
-                speaker = short(conv["title"])
-                if conv["app"] == "hermes":
-                    speaker = f"Hermes {speaker}" if re.fullmatch(r"Chat [0-9]+", speaker) else f"Hermes in {speaker}"
-                elif conv["app"] == "t3" and conv.get("by") == "hermes":
-                    speaker = "Hermes in T3 Code" + (f", {speaker}" if speaker not in ("New thread", "(untitled)") else "")
+                speaker = self._speaker(conv)
                 lead = f"{speaker} says: "
             pc.news(self.host, lead + start + (" There is more." if left else ""), of=a, still=current)
+        self.save()
 
     def state(self, conv):
         rows = self.look(only=[conv["app"]])[0]["rows"]
@@ -4730,14 +5810,24 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 views = self.shown_t3 = self.panel_views("t3", rows)
             if a["app"] in ("omp", "tern"):
                 views = self.shown_terminal[a["app"]] = self.panel_views(a["app"], rows)
-            apps.append(dict(app=APPS[a["app"]], ok=a["ok"], why=a["why"], agents=[
+            apps.append(dict(app=APPS[a["app"]], ok=a["ok"], why="not found on this PC" if a["why"] == NO_CODEX else a["why"], agents=[
                 dict(id=r["id"], name=r["title"], state=r["state"], last=ago(r.get("updated")), about=about(r), closed=r["status"] == "closed",
                      **(dict(view=views[r["id"]][1]) if views else {}),
                      **(dict(live=r.get("_live_turn")) if r["app"] == "hermes" else
                         dict(provider=APPS[r["by"]]) if r["app"] == "t3" and r.get("by") in APPS else {}))
                 for r in rows[:24]]))
-        self.host.push(t="agent", do="list", apps=apps)
+        self.host.push(t="agent", do="list", apps=apps, here=self.present())
         return apps
+
+    def present(self):
+        """{app: is it on this PC at all}, for those that can tell without being asked over a connection. One that runs somewhere else, or only answers while it is open, is not in here."""
+        out = {}
+        for app in ("codex", "hermes", "omp", "t3", "tern"):
+            try:
+                out[app] = bool(self.hub.apps[app].available())
+            except Exception:                   # then nothing is claimed about it
+                pass
+        return out
 
     def list(self):
         return self.show(self.look())
@@ -5021,8 +6111,16 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if m:
             got, waits = self.about(m["a"] or m["b"])
             if len(got) == 1 and not waits:
-                return dict(act="more", of=list(got[0][0]), again=True, reply_id=got[0][1].get("reply_id"))
+                step = dict(act="more", of=list(got[0][0]), again=True, reply_id=got[0][1].get("reply_id"))
+                if got[0][0][0] == "omp" and re.fullmatch(CALLED["omp"], m["a"] or m["b"]):
+                    step["omp_current"] = True
+                return step
             if len(waits) == 1:                 # asked, and not there yet
+                if waits[0]["conv"]["app"] == "omp":
+                    key = next((k for k, v in list(self.open.items()) if v is waits[0]), None)
+                    if key:
+                        return dict(act="yet", omp_wait=list(key), since=waits[0]["since"])
+                    return None
                 return dict(act="yet", name=self.name(waits[0]["conv"]), since=waits[0]["since"], owed=bool(waits[0].get("owed")))
         return None
 
@@ -5068,8 +6166,13 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             self.pool.submit(self.look)
         rows = sorted((r for a in self.known for r in a["rows"] if not self.veiled(r)), key=lambda r: -when(r.get("updated")))      # here too: he may have named it since the last look
         names = [f"{json.dumps(clear(r['title'], 40), ensure_ascii=False)} ({APPS[r['app']]}, {self.word(r)})" for r in rows[:14]]
-        waits = [f"{self.name(x['conv'])}, {int(time.time() - x['since']) // 60} min{', it said it is on it' * bool(x.get('owed'))}" for x in list(self.open.values()) if not self.veiled(x["conv"])]
-        new = [self.name(a["conv"]) for a in list(self.answers.values()) if not a["heard"] and not self.veiled(a["conv"])]
+        # This prompt builder must not block on I/O. Omit stale OMP labels
+        # when the corresponding chat is no longer in the visible inventory.
+        omp = {self.digest_identity(r) for r in rows if r["app"] == "omp"}
+        def visible(r):
+            return not self.veiled(r) and (r["app"] != "omp" or self.digest_identity(r) in omp)
+        waits = [f"{self.name(x['conv'])}, {int(time.time() - x['since']) // 60} min{', it said it is on it' * bool(x.get('owed'))}" for x in list(self.open.values()) if visible(x["conv"])]
+        new = [self.name(a["conv"]) for a in list(self.answers.values()) if not a["heard"] and visible(a["conv"])]
         now, before = self.been([dict(a, rows=[r for r in a["rows"] if not self.veiled(r)]) for a in self.known])
         was = [json.dumps(clear(r["title"], 40), ensure_ascii=False) for r in before[:3]]
         front = (now or before) and self.t3s(getattr(getattr(self.host, "terppilot", None), "window", None))
@@ -5110,6 +6213,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         with self.lock:
             self.draft = None
             watched = bool(self.eyes or self.retry_eyes)
+            self._direct_choice = None
             self.pull_turn += 1
             self.eyes = []
             self.turn += 1
@@ -5118,7 +6222,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             removed, self.kept = (self.was["kept"] if self.was else []) + self.kept, []
             names = [k["name"] for k in removed]
             if self.was is not None:
-                self.was = dict(open=[], kept=[])
+                self.was = dict(open=[], kept=[], answers=self.was.get("answers", []))
         for x in list(self.open.values()):
             x["gone"].set()
         with self.lock:
@@ -5145,8 +6249,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             removed = [k for k in (self.was["kept"] if self.was else []) + self.kept if k["at"] >= since]
             names, self.kept = [k["name"] for k in removed], [k for k in self.kept if k["at"] < since]
             if self.was is not None:
-                self.was = dict(open=[x for x in self.was["open"] if x["since"] < since], kept=[k for k in self.was["kept"] if k["at"] < since])
+                self.was = dict(open=[x for x in self.was["open"] if x["since"] < since], kept=[k for k in self.was["kept"] if k["at"] < since],
+                                answers=[a for a in self.was.get("answers", []) if a["at"] < since])
             self.answers = {k: a for k, a in self.answers.items() if a["at"] < since}
+            self._omp_prompt_chat = None
             self.eyes, self.pull = [x for x in self.eyes if x["at"] < since], None
             self.latest, self.offered, self.partly = self.latest if self.latest in self.answers.values() else None, [], None
             waits = [self.open.pop(k) for k, x in list(self.open.items()) if x["since"] >= since and (x["what"] != "the end" or not since)]
@@ -5171,14 +6277,16 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     held.append("hermes_chats.json")
             self.known = [a for a in self.known if a["app"] != "hermes"]
             self.shown_hermes.clear()
-            self.last.pop("hermes", None)
+            with self.lock:
+                if self.last.pop("hermes", None):
+                    self._hermes_changed_at = time.perf_counter_ns()
             if self.meant and self.meant[0].get("app") == "hermes":
                 self.meant = None
         return (f" The message for {' and '.join(names[:2])} does not go out any more." if names else "") + (f" I do not wait for {' and '.join(sorted({self.name(x['conv']) for x in waits})[:2])} any more." if waits else ""), done
 
     def close(self):
         with self.lock:
-            if self.retry_eyes:
+            if self.retry_eyes or self.answers:
                 self.save(prune=False)
             self.off.set()
         self.stop()

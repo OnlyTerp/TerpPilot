@@ -116,14 +116,21 @@ w("cancel the timer at 5")
 ok("an explicit hour still works for a numbered timer", not w.timers.all)
 w.close()
 
+def takes_off(step):
+    """The names of what this order cancels. A step names one, or gives the numbers of them when the words fit its time as well."""
+    return [step["cancel"]] if isinstance((step or {}).get("cancel"), str) else [t["what"] for t in w.timers.all if step and step.get("cancel") and w.timers.name(t) in step["ids"]]
+
+
 w = World("patch-version"); w.timers.add(600, "Version 2.2.1")
 ok("the shorter version cannot select a patch release", not any(w.step(text) for text in ("cancel the Version 2.2 timer", "cancel the timer for version 2.2", "pause the version 2 2 timer", "add five minutes to the version 2 2 timer")))
 try: w.timers.cancel("version 2.2"); kept = False
 except pc.Trouble: kept = True
 ok("direct cancellation also checks the whole version", kept and len(w.timers.list) == 1)
-ok("the patch release can be selected by its own name", (w.step("cancel the Version 2.2.1 timer") or {}).get("cancel") == "Version 2.2.1")
+ok("the patch release can be selected by its own name", takes_off(w.step("cancel the Version 2.2.1 timer")) == ["Version 2.2.1"])
 w.timers.add(600, "Version 2.2")
-ok("both present: only the shorter version is selected", (w.step("cancel the Version 2.2 timer") or {}).get("cancel") == "Version 2.2")
+for hour, minute in (5, 30), (2, 2):           # at two past two the words are its time too
+    for t in w.timers.all: t["at"] = tomorrow.replace(hour=hour, minute=minute, second=0, microsecond=0).timestamp() + ("1" in t["what"])
+    ok(f"both present, ringing at {hour}:{minute:02}: only the shorter version is selected", takes_off(w.step("cancel the Version 2.2 timer")) == ["Version 2.2"], w.step("cancel the Version 2.2 timer"))
 w.close()
 
 w = World("numbered names")

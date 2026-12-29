@@ -284,6 +284,27 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "leave the call" = ["(keluar dari|tinggalkan) (panggilan|rapat|telepon)"]
 
 [id.says]
+"Should I save it under another name?" = "Haruskah saya simpan dengan nama lain?"
+"Which name should I use?" = "Nama apa yang harus saya pakai?"
+"Where should I save it instead?" = "Di mana saya harus menyimpannya?"
+"The file was busy at first, so I pressed Save twice." = "Berkasnya sempat sibuk, jadi saya menekan Simpan dua kali."
+"Should I press {} once more? It could submit the same thing twice." = "Haruskah saya menekan {} sekali lagi? Itu bisa mengirim hal yang sama dua kali."
+"Your text is still in the window." = "Teks Anda masih ada di jendela."
+"Your text is still in the form." = "Teks Anda masih ada di formulir."
+"I cannot confirm your text is still in the form." = "Saya tidak bisa memastikan teks Anda masih ada di formulir."
+"I cannot confirm it was saved." = "Saya tidak bisa memastikan itu tersimpan."
+"I {}, and nothing shows whether it worked." = "Saya {}, dan tidak ada yang menunjukkan apakah itu berhasil."
+"I {}, and the window says: {}" = "Saya {}, dan jendelanya berkata: {}"
+"I tried it twice." = "Saya sudah mencobanya dua kali."
+"The window changed, so I did not press {} again." = "Jendelanya berubah, jadi saya tidak menekan {} lagi."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Saya menunggu {} detik dan aplikasinya masih sibuk. Haruskah saya terus menunggu?"
+"I couldn't watch for your typing, so I left the window alone" = "Saya tidak bisa mengawasi ketikan Anda, jadi saya biarkan jendelanya"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Saya tidak bisa tahu itu Anda atau PC ini yang mengatakannya, jadi tidak ada yang dikirim. Anda bisa mengetiknya"
+"Please confirm with a click or key, not your voice." = "Konfirmasi dengan klik atau tombol, bukan suara."
+"Start phrase unchanged. Ask in a local call on this PC." = "Frasa pembuka tidak berubah. Mintalah dalam panggilan lokal di PC ini."
+"Say {} and what you want" = "Katakan {} dan apa yang Anda inginkan"
+"When you hang up, say {} and what you want" = "Saat menutup panggilan, katakan {} dan apa yang Anda inginkan"
+"I heard two versions. Please say the app and request again." = "Saya mendengar dua versi. Tolong sebutkan lagi aplikasi dan permintaannya."
 "I asked Hermes to stop. Work already done may remain." = "Saya sudah meminta Hermes berhenti. Hasil pekerjaan yang sudah selesai mungkin tetap ada."
 "Hermes is still working." = "Hermes masih bekerja."
 "Hermes had already finished." = "Hermes sudah lebih dulu selesai."
@@ -646,6 +667,9 @@ blank = "titik-titik"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Suara langsung paketmu habis untuk sementara, jadi panggilan ini memakai suara PC ini sendiri."
 
 [id.cards]
+"Do {} once more" = "Lakukan {} sekali lagi"
+"Do {} once more, although it was done before the job stopped" = "Lakukan {} sekali lagi, padahal itu sudah dilakukan sebelum pekerjaan berhenti"
+"Do {} once more, although it was done before the job stopped ({})" = "Lakukan {} sekali lagi, padahal itu sudah dilakukan sebelum pekerjaan berhenti ({})"
 "Send to Hermes in T3 Code" = "Kirim ke Hermes di T3 Code"
 "Send to Hermes Agent" = "Kirim ke Hermes Agent"
 "Send to T3 Code" = "Kirim ke T3 Code"
@@ -1009,6 +1033,13 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Handed off" = "Diserahkan"
+"Sent" = "Terkirim"
+"Checking" = "Memeriksa"
+"Could not verify" = "Tidak bisa memastikan"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Saya tidak bisa memastikan hasilnya"
 "Switch it on there, then press Talk" = "Nyalakan di sana, lalu tekan Bicara"
 "That did not start. Try once more" = "Itu tidak mulai. Coba sekali lagi"
 "Your plan's voice is used up. Choose another one" = "Suara paketmu habis. Pilih yang lain"

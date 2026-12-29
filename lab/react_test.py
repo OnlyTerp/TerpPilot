@@ -1,7 +1,7 @@
 """Pressing at the right moment, and 2048. Every page writes down by its own clock when it changed and when it was pressed, so the numbers are the page's and not ours.
 
     python lab/react_test.py                              the words, the rules and the board, no window
-    TERPPILOT_LAB=react python lab/aside.py lab/react_test.py page [names]      the whole session with a real Chrome; names: once safe each groups window stop games play planner call odd, and today for how it was before; EDGE=1 takes Edge
+    TERPPILOT_LAB=react python lab/aside.py lab/react_test.py page [names]      the whole session with a real Chrome; names: once safe each groups window stop games play planner call odd, long (a button that takes 12 minutes, or TERPPILOT_MINUTES; COVERED=1 with a window over it), and today for how it was before; EDGE=1 takes Edge
 """
 import json, os, random, statistics, sys, tempfile, threading, time
 from pathlib import Path
@@ -509,6 +509,151 @@ def board():
     at = react.lattice(shots); check("the fields are found, and the score is none of them", at and max(abs(a - b) for a, b in zip(at, (300, 400, 122))) < 4, at)
 
 
+def how_long():
+    """"Even in 20 minutes" is how long it may take, "in 20 minutes" is when. What is not about a button still to come is left to the rest of the program."""
+    import react
+    web = Fake(tap=1, app="chrome.exe", title="Studio", url="https://studio.test/"); r = react.React(Fake()); quick = lambda t: r.quick(t, web)
+    G, loose = dict(press="generate"), lambda s: {"for": s, "about": True}
+    want = {
+        "Press the generate button when it becomes active, even in 20 minutes.": G | loose(1200), "press the generate button when it becomes active, even after 20 minutes": G | loose(1200), "Press the generate button when it becomes active, even if it takes 20 minutes": G | loose(1200),
+        "press the generate button when it becomes active, even if it's 20 minutes from now": G | loose(1200), "Could you please press the Generate button when it becomes active, even in twenty minutes?": G | loose(1200), "press Generate as soon as it's enabled, even in an hour and a half": G | loose(5400),
+        "press the generate button when it becomes active, it may take 20 minutes": G | loose(1200), "when it becomes active, press the generate button, even in half an hour": G | loose(1800), "keep waiting until the generate button is active and press it, even in 20 minutes": G | loose(1200),
+        "press the generate button when it becomes active, even in an hour and 10 minutes": G | loose(4200), "click it when it turns green, even in 20 minutes": dict(colour="green") | loose(1200), "press start when it says go, even in 20 minutes": dict(press="start", says="go") | loose(1200),
+        "press the generate button when it becomes active within 20 minutes": G | {"for": 1200}, "press the generate button within 20 minutes when it becomes active": G | {"for": 1200}, "press the generate button when it becomes active within the next hour": G | {"for": 3600}, "press the generate button when it becomes active for up to 20 minutes": G | {"for": 1200},
+        "press the generate button when it becomes active, for 20 minutes": G | {"for": 1200}, "press the generate button when it becomes active, 25 minutes at most": G | {"for": 1500}, "press the generate button when it becomes active and give up after 40 minutes": G | {"for": 2400}, "press the generate button when it becomes active, wait up to an hour": G | {"for": 3600},
+        "in the next 20 minutes, press generate when it becomes active": G | {"for": 1200}, "wait up to 20 minutes for the generate button to become active and press it": G | {"for": 1200}, "if the generate button becomes active within 20 minutes, press it": G | {"for": 1200}, "press start when it says go within 20 minutes": dict(press="start", says="go") | {"for": 1200},
+        "press next whenever it appears within the next hour": dict(press="next", each=True) | {"for": 3600}, "press the generate button when it becomes active, no matter how long it takes": G | {"for": 7200}, "press the generate button when it becomes active, even if it takes a while": G | {"for": 7200}, "press the generate button when it becomes active until I say stop": G | {"for": 7200},
+        "press the generate button in 20 minutes": G | {"after": 1200, "for": 10}, "in 20 minutes press the generate button": G | {"after": 1200, "for": 10}, "press the generate button 20 minutes from now": G | {"after": 1200, "for": 10}, "wait 20 minutes and then press the generate button": G | {"after": 1200, "for": 10},
+        "press the generate button when it becomes active in 20 minutes": G | {"after": 1200}, "press the generate button in 20 minutes when it becomes active": G | {"after": 1200},
+        "when it becomes active, press the generate button": G, "wait for the generate button to become active and press it": G, "wait until the generate button is active, then click it": G, "wait until it's enabled and press the generate button": G, "keep an eye on the generate button and press it when it becomes active": G,
+        "press generate once it's no longer greyed out": G, "press generate when it isn't disabled anymore": G, "press generate when it stops being grayed out": G, "press generate when it's clickable again": G, "press generate as soon as you can click it": G, "when the generate button isn't greyed out anymore, press it": G,
+        "press remind me in 5 minutes when it appears": dict(press="remind me in 5 minutes"), "press start when it says starts in 5 minutes": dict(press="start", says="starts in 5 minutes")}
+    for t, w in want.items(): check(f"understood: {t}", quick(t) == dict(w, do="react"), quick(t))
+    no = """tell me in 20 minutes|remind me in 20 minutes to press the generate button|set a timer for 20 minutes|wait 20 minutes|wait for the generate button to become active|tell me when the generate button becomes active|tell me when the generate button becomes active, even in 20 minutes
+let me know when generate is enabled within the next hour|what happens when I press the generate button|why is the generate button greyed out|the generate button becomes active in 20 minutes|the generate button is active|is the generate button active|will the generate button be active in 20 minutes|when does the generate button become active
+press generate|press the generate button|press the generate button now|press the generate button as soon as possible|press the generate button as soon as you can|press play in 20 minutes|press pause in five minutes|press enter in 20 minutes|press enter when it becomes active, even in 20 minutes|press escape within 20 minutes|press the space bar in 10 seconds
+press it in 20 minutes|press it when it becomes active, even in 20 minutes|press that within 20 minutes|press something in 20 minutes|press the button in 20 minutes|press the button when it becomes active, even in 20 minutes|in 20 minutes|even in 20 minutes|within 20 minutes|no matter how long it takes
+don't press the generate button in 20 minutes|don't press the generate button until it's active|never press the generate button when it becomes active|do not press the generate button when it becomes active, even in 20 minutes|don't wait for the generate button to become active|stop waiting for the generate button|stop waiting|cancel that
+press the generate button in 20 minutes and close the tab|press the generate button when it becomes active, even in 20 minutes, and then close the tab|wait for the generate button to become active, press it and send Sam a message|wait until the upload is done and press send|wait until the upload button is active and press send|when the upload is done, press the publish button
+press the generate button in 3 hours|press the generate button tomorrow|press the generate button at five|press the generate button every 20 minutes|press the generate button 20 times|press the generate button for 20 minutes|press the generate button in a few minutes|press the generate button when it becomes active in a few minutes
+when it's ready press play|when it's ready press the download button|when it's live press send|when it opens press the buy button|if generate is active press it|if it takes 20 minutes press the generate button|in 20 minutes open the shop|within the next hour send Sam a message|open the shop within 20 minutes|go to sleep in 20 minutes
+hold the generate button for 20 minutes|write press the generate button in 20 minutes|say press generate when it becomes active, even in 20 minutes|search for how to press the generate button when it becomes active|play the video for 20 minutes|skip ahead 20 minutes|mute the tab for the next 20 minutes|the video takes 20 minutes|turn the PC off in 20 minutes|shut down within the hour
+press the generate button when the timer says it, even in 20 minutes|press the generate button when Sam becomes active|press the generate button when the video is over, even in 20 minutes|press the red button in 20 minutes|push my changes in 20 minutes|push my changes when it's active, even in 20 minutes|hit me up in 20 minutes|hit me up when it becomes active, even in 20 minutes""".replace("\n", "|").split("|")
+    check("there are enough of those that must not match", len(set(no)) >= 60, len(set(no)))
+    for t in no: check(f"left alone: {t}", quick(t) is None, quick(t))
+    begun = clock()
+    for t in no[:40]: react.meant(t)
+    check("that costs what he says next no time", clock() - begun < .2, f"{1000 * (clock() - begun):.0f} ms for 40")
+
+
+def long_waits():
+    """Twenty minutes and two hours by a made-up clock. Every way a wait can end, and what must not end it."""
+    import react
+    from unittest.mock import patch
+
+    class Shown(react.pages.Page):
+        def __init__(self): self.at, self.body, self.rows, self.title, self.app, self.fox = dict(window_id=3, pid=1), [], {}, "Studio", "chrome.exe", False
+        fox = False
+        def gone(self): self.doc.GetCurrentPropertyValue(0); return self.away
+        def sleeping(self, hwnd): return self.under
+        def steady(self):
+            if self.closed: raise react.Stop("there is no such window")
+            self.url = self.next or self.url; self.doc = document(self); return self
+
+    def document(page):
+        def value(_):
+            if page.dead: raise ValueError("gone")
+            return page.url
+        page.dead = False; return Fake(GetCurrentPropertyValue=value)
+
+    def button(id=1, enabled=False, label="Generate", inside=(), role="Button"): return dict(id=id, role=role, label=label, enabled=enabled, at=(0, 100 * id, 90, 100 * id + 30), value="", el=[((id, n), 50026, name, role_, "", None) for n, (name, role_) in enumerate(inside)])
+
+    def run(step, *events, rows=None, locked=False, whole=False):
+        """events: (second, what happens then). Gives what he hears or why it ended, when that was, and when it was pressed."""
+        now, todo, pressed, page, state = [1000.0], sorted(events, key=lambda e: e[0]), [], Shown(), Fake(locked=locked, halt=False, looks=0, lit=False, drawn=[], may=[])
+        page.away, page.under, page.closed, page.next, page.url = False, False, False, None, "https://studio.test/make?id=7"; page.doc = document(page)
+        page.shown = [button()] if rows is None else rows
+        def sleep(s):
+            now[0] += max(.02, s)
+            while todo and now[0] - 1000 >= todo[0][0]: todo.pop(0)[1](page, state)
+        def halted():
+            if state.halt: raise react.Stop("stopped")
+        jobs = Fake(queue=[]); state.jobs = jobs.queue
+        r = react.React(Fake(terppilot=Fake(check=halted, touch=lambda *a, **k: None, guest=None), push=lambda **k: None, log=lambda *a, **k: None, s=Fake(going=None, jobs=jobs))); state.r = r
+        def find(*_):
+            def rows():
+                state.looks += 1
+                if not page.under or state.lit: state.drawn = page.shown        # covered: a browser goes on telling what it drew last
+                return [dict(x) for x in state.drawn]
+            return rows
+        r.finder, r.together, r.parents = find, lambda p: False, lambda p, el, outer=None: el
+        r.may, r.stakes, r.changed = lambda p: state.may.append(now[0] - 1000), lambda p: None, lambda *a: True
+        r.press = lambda row, *a: pressed.append((round(now[0] - 1000), row["id"]))
+        ticks = Fake(perf_counter=lambda: now[0], time=lambda: now[0] + 1.8e9, sleep=sleep)
+        nothing = lambda *a, **k: None
+        @react.contextlib.contextmanager
+        def lit(): state.lit = True; yield; state.lit = False
+        with patch.object(react, "time", ticks), patch.object(react.changes, "mark", nothing), patch.object(react.native, "locked", lambda: state.locked), patch.object(react.held, "let_go", nothing), \
+                patch.object(react.native, "lit", lit), patch.object(react.pages.u, "IsWindow", lambda h: not page.closed), patch.object(react, "awake", lambda *_: react.contextlib.nullcontext()):
+            try: said = r.serve(step, page)
+            except (react.Trouble, react.Stop) as e: said = str(e)
+        return Fake(said=said, end=now[0] - 1000, pressed=pressed, looks=state.looks, state=state, r=r)
+
+    def be(quiet=False, **k):
+        """The page changes, and Windows says so, unless other windows cover it."""
+        def change(page, state):
+            [setattr(page, a, b) for a, b in k.items()]
+            if not quiet: react.changes.count[3] = react.changes.count.get(3, 0) + 1
+        return change
+    does = lambda **k: lambda page, state: [setattr(state, a, b) for a, b in k.items()]
+    ready = be(shown=[button(enabled=True)]); G = dict(do="react", press="generate"); even = G | {"for": 1200, "about": True}
+
+    got = run(even, (720, ready)); check("it becomes active after 12 minutes: pressed once, then", got.pressed == [(720, 1)] and got.said == "Pressed Generate.", vars(got) | dict(state=0))
+    check("  and for 12 minutes it hardly looked", got.looks < 1000, got.looks)
+    got = run(even, (1230, ready)); check("even in 20 minutes: half a minute later still counts", got.pressed == [(1230, 1)], got.pressed)
+    got = run(G | {"for": 1200}, (1230, ready)); check("within 20 minutes: half a minute later does not, and he hears that it is there", "is there, but" in got.said and not got.pressed and 1200 <= got.end < 1202 and "20 minutes" in got.said, (got.said, got.end))
+    got = run(G, (290, ready)); check("no time given: five minutes", got.pressed == [(290, 1)]); got = run(G, (310, ready)); check("  and not longer, and he hears how to have more", not got.pressed and "even in an hour" in got.said, got.said)
+    got = run(G | {"for": 7200}, (7100, ready)); check("two hours can be waited for", got.pressed == [(7100, 1)], got.pressed)
+    got = run(G | {"for": 86400}, (7300, ready)); check("nothing waits longer, and that is said", not got.pressed and got.end < 7203 and "longest I wait" in got.said, (got.said, got.end))
+
+    now = [button(enabled=True)]
+    got = run(G | {"after": 1200, "for": 10}, rows=now); check("in 20 minutes: not before, though it could be pressed all the time", got.pressed == [(1200, 1)], got.pressed)
+    got = run(G | {"after": 1200, "for": 10}); check("in 20 minutes, and it cannot be pressed then: over soon", not got.pressed and 1210 <= got.end < 1212, (got.said, got.end))
+    got = run(G | {"after": 1200}, (300, ready)); check("when it becomes active in 20 minutes: early is not pressed early", got.pressed == [(1200, 1)], got.pressed)
+    got = run(G | {"after": 1200}, (1300, ready)); check("  and a little late is", got.pressed == [(1300, 1)], got.pressed)
+    got = run(G | {"after": 9000}, rows=now); check("a delay beyond two hours is for a schedule", not got.pressed and got.end < 1 and "schedule" in got.said, got.said)
+
+    for name, step in (("while it waits", even), ("before its time", G | {"after": 1200})):
+        for what, event, words_ in (("stop", does(halt=True), "stopped"), ("he locks the PC", does(locked=True), "locked"), ("the window is closed", be(closed=True, dead=True), "window was closed"), ("he goes to another page there", be(url="https://studio.test/account"), "another page"),
+                                    ("the same page about something else", be(url="https://studio.test/make?id=8"), "another page"), ("the page loads another one", be(dead=True, next="https://studio.test/login"), "another page"), ("another site", be(dead=True, next="https://shop.test/make?id=7"), "another page"),
+                                    ("he asks for something else", lambda p, s: s.jobs.append((0, "open the news", [], None)), "something else")):
+            got = run(step, (500, event), (720, ready)); check(f"{what} {name}: over within seconds, nothing pressed", not got.pressed and 500 <= got.end < 506 and words_ in got.said, (got.said, got.end, got.pressed))
+    got = run(G | {"after": 1200}, (500, be(closed=True)), (720, ready)); check("the window is closed before its time and its page still answers: over", not got.pressed and got.end < 502 and "window was closed" in got.said, (got.said, got.end))
+    got = run(even, (719.9, does(locked=True)), (719.95, ready)); check("locked in the same moment: not pressed", not got.pressed and "locked" in got.said, (got.said, got.pressed))
+    got = run(even, (719.9, be(url="https://studio.test/account")), (719.95, ready)); check("another page in the same moment: not pressed", not got.pressed and "another page" in got.said, (got.said, got.pressed))
+    got = run(even, (720, ready), locked=True); check("asked for while it is locked, as from his phone: it goes on", got.pressed == [(720, 1)], got.said)
+    got = run(even, (500, be(url="https://studio.test/make?id=7#help")), (720, ready)); check("a place on the same page is the same page", got.pressed == [(720, 1)], got.said)
+    got = run(even, (500, be(dead=True)), (720, be(shown=[button(9, True)]))); check("the page loaded itself anew: the button in the same place is the same", got.pressed == [(720, 9)], (got.said, got.pressed))
+    got = run(even, (100, be(away=True)), (300, ready), (900, be(away=False))); check("another tab is in front: nothing there, and pressed when he is back", len(got.pressed) == 1 and 900 <= got.pressed[0][0] < 903, (got.said, got.pressed))
+    check("whether anything may be pressed here is asked again before that", 719 < run(even, (720, ready)).state.may[-1] < 721)
+    for name, step in (("while it waits", even), ("before its time", G | {"after": 1200})): got = run(step, (100, be(away=True)), (300, be(dead=True, shown=now, away=False))); check(f"its tab is closed behind another one {name}: over, though that has the same address", not got.pressed and got.end < 306 and "closed" in got.said, (got.said, got.end))
+
+    got = run(even, (720, be(shown=[button(), button(2, True)]))); check("a second Generate comes up beside the first: not pressed", not got.pressed and "another button" in got.said, (got.said, got.pressed))
+    got = run(even, (720, be(shown=[button(2, True, inside=[("Pay", "dialog")])]))); check("one in a dialog in its place: not pressed", not got.pressed and "another button" in got.said, (got.said, got.pressed))
+    got = run(even, (720, be(shown=[button(2, True, "Generate video")]))); check("one with another name in its place: not pressed", not got.pressed and "another button" in got.said, (got.said, got.pressed))
+    got = run(even, (720, be(shown=[button(2, True, role="Hyperlink")]))); check("a link instead of the button: not pressed", not got.pressed and "another button" in got.said, (got.said, got.pressed))
+    got = run(even, (720, be(shown=[button(2, True)]))); check("the page built the same one anew: pressed", got.pressed == [(720, 2)], (got.said, got.pressed))
+    got = run(even, (720, be(shown=now)), rows=[]); check("it was not there at all when he asked: pressed when it comes", got.pressed == [(720, 1)], (got.said, got.pressed))
+
+    told = []; ask = lambda page, state: told.append(state.r.waiting())
+    got = run(even, (300, ask), (400, be(away=True)), (410, ask), (420, be(away=False)), (720, ready)); check("he can ask what it waits for, and it goes on", len(told) == 2 and "generate" in told[0] and "can be pressed" in told[0] and "until" in told[0] and "Stop" in told[0] and "not showing" in told[1] and "not showing" not in told[0] and got.pressed == [(720, 1)], told)
+    check("afterwards it waits for nothing", got.r.waiting() is None and react.React(Fake()).waiting() is None)
+    told.clear(); run(G | {"after": 1200, "for": 10}, (300, ask), rows=now); check("  and before its time he hears when", "if it can be pressed then" in told[0], told)
+
+    got = run(even, (1, be(under=True)), (720, be(quiet=True, shown=now)))
+    check("covered by another window: pressed all the same", got.pressed and 720 <= got.pressed[0][0] < 727, got.pressed)
+
+
 class Brain:
     """Writes what the test gave it, and counts how often it was asked."""
     long, name, short, slow, asking, sees = 10 ** 9, "script", False, False, False, False
@@ -684,10 +829,48 @@ $t = [Windows.Forms.Timer]::new(); $t.Interval = 40; $t.add_Tick({ if (Test-Path
         check("a window that was put away: pressed at most once, and never told as done without it", len(did()) == 1 if r2 and r2["status"] == "done" else did() == [], (r2, did()))
         shows("appears", hold=1); r = ask("Press Claim the moment it appears"); waits(); P.u.PostMessageW(site.hwnd, 0x10, 0, 0); r = r(12); check("the window is closed: over, in plain words", r and r["status"] != "done" and "window was closed" in r["say"], r)
 
-    parts_ = dict(once=once, safe=safe, each=each, groups=groups, window=window, stop=stop, games=games, play=play, planner=planner, call=call, today=today, odd=odd)
+    def long():
+        """A button that can be pressed after 12 minutes, by the page's own clock, and what waiting for it costs this program and the browser."""
+        import psutil, subprocess
+        minutes, cover = float(os.environ.get("TERPPILOT_MINUTES") or 12), None
+        def spent():
+            chrome = 0
+            for p in [psutil.Process(site.pid), *psutil.Process(site.pid).children(recursive=True)]:
+                try: chrome += sum(p.cpu_times()[:2])
+                except psutil.Error: pass
+            return clock(), time.process_time(), chrome
+        rate = lambda a, b: f"this program {100 * (b[1] - a[1]) / (b[0] - a[0]):.2f} % of one core, the browser {100 * (b[2] - a[2]) / (b[0] - a[0]):.2f} %, over {b[0] - a[0]:.0f} s"
+        if os.environ.get("COVERED"): P.u.SetWindowPos(P.w.HWND(site.hwnd), None, 0, 0, 0, 0, 0x13); time.sleep(1)          # in front first: a covered page would not even load
+        shows("generate", after=round(60000 * minutes), **({"ticks": 1} if os.environ.get("TICKS") else {})); a = spent(); time.sleep(20); print("  before he asks:", rate(a, spent()), flush=True)
+        r = ask("Press the Generate button when it becomes active, even in 20 minutes", wait=None); waits(); began = spent(); at = mouse(); print("  ", [m["text"] for m in seen if m["t"] == "step"], flush=True)
+        if os.environ.get("COVERED"):
+            cover = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $f=[Windows.Forms.Form]::new(); $f.Text='Over it'; $f.WindowState='Maximized'; [void]$f.ShowDialog()"], creationflags=0x08000000)
+            import native; check("another window lies over the browser", until(lambda: native.covered(site.hwnd), 40))
+        time.sleep(5); s.in_line("What are you waiting for?", clock()); told = [m["text"] for m in seen if m["t"] == "saying"]; check("asked what it waits for, it says so", told and "waiting to press generate" in told[-1], told)
+        time.sleep(max(1, 70 - (clock() - began[0]))); a = spent(); got = None
+        while clock() - began[0] < 60 * minutes - 40: time.sleep(5)
+        b = spent(); print("  while it waits, after the first minute:", rate(a, b), flush=True); check("nothing was pressed yet, and it still waits", r(0) is None and not did(), did())
+        got = r(200); d = did(); check(f"pressed once, after {minutes:g} minutes, without the model and without his mouse", got and got["status"] == "done" and len(d) == 1 and d[0][0] == "Generate" and d[0][2] and not brain.asked and mouse() == at, (got, d, len(brain.asked), f"{clock() - began[0]:.0f} s"))
+        check("within 150 ms of the change, or 8 seconds under another window", d and d[0][1] < (8000 if cover else 150), d and d[0][1]); cover and cover.kill()
+
+    def patient():
+        """The ends of a wait in a real browser: another address, another button of that name, his yes after more than a minute, and last the lock."""
+        shows("generate", after=6000); t = clock(); r = ask("Press the Generate button in 15 seconds"); waits(); time.sleep(9); early = did(); r = r(20); check("in 15 seconds: not when it becomes active after 6, but then", early == [] and [d[0] for d in did()] == ["Generate"] and 14 < clock() - t < 20 and r["status"] == "done" and not brain.asked, (early, did(), r))
+        shows("generate", hold=1); r = ask("Press the Generate button when it becomes active, even in 20 minutes"); waits(); js("history.pushState(0, '', '?how=account')"); time.sleep(1); js("go()"); r = r(6); check("another address in the same tab, and Generate becomes active there: not pressed", r and "another page" in r["say"] and did() == [], (r, did()))
+        shows("generate", hold=1); r = ask("Press the Generate button when it becomes active, even in 20 minutes"); waits(); time.sleep(1); js("(() => { const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Upgrade'); box.append(d); const b = document.createElement('button'); b.textContent = 'Generate'; b.addEventListener('mousedown', press('wrong')); d.append(b) })()"); r = r(8); check("a second Generate in a dialog: not pressed, and he hears why", r and "another button" in r["say"] and did() == [], (r, did()))
+        asked, was, yes = [], s.approve, [False]; s.terppilot.approve = lambda what, chosen="", **k: asked.append((what, did())) or yes[0]
+        try:
+            for say in (False, True):
+                yes[0] = say; asked.clear(); shows("buy", after=75000); r = ask("Press Buy now when it appears, even in 20 minutes"); waits(); r = r(100); check(f"Buy now after 75 seconds asks first, and {'a yes presses it once' if say else 'a no leaves it'}", len(asked) == 1 and asked[0][1] == [] and [d[0] for d in did()] == ["Buy now"] * say, (asked, did(), r))
+        finally: s.terppilot.approve = was
+        import native
+        if native.locked() is False and os.environ.get("LOCK"):
+            shows("generate", hold=1); r = ask("Press the Generate button when it becomes active, even in 20 minutes"); waits(); time.sleep(1); P.u.LockWorkStation(); up = until(native.locked, 10); r = r(5); js("go()"); time.sleep(1); check("the PC is locked: over, nothing pressed", up and r and "locked" in r["say"] and did() == [], (up, r, did()))
+
+    parts_ = dict(patient=patient, long=long, once=once, safe=safe, each=each, groups=groups, window=window, stop=stop, games=games, play=play, planner=planner, call=call, today=today, odd=odd)
     try:
         for name, part in parts_.items():
-            if name in only or not only and name != "today": part()
+            if name in only or not only and name not in ("today", "long"): part()
     finally:
         s.close(); lab.lc.stop()
 
@@ -710,5 +893,5 @@ def number_game_manners():
 
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners()
+    else: words_alone(); how_long(); long_waits(); again(); coloured(); wrapped_pages(); light_in_button(); standing(); board(); number_game_manners()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))

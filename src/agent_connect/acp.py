@@ -95,7 +95,7 @@ class ACP:
             except (OSError, subprocess.TimeoutExpired):
                 pass
 
-    def _send(self, **fields):
+    def _send(self, *, flushed=None, **fields):
         try:
             raw = json.dumps(dict(jsonrpc="2.0", **fields), ensure_ascii=False, allow_nan=False).encode("utf-8") + b"\n"
         except (TypeError, ValueError, RecursionError):
@@ -106,7 +106,7 @@ class ACP:
             if self._closed:
                 raise ConnectError(_CLOSED)
             try:
-                self._out.put_nowait(raw)
+                self._out.put_nowait((raw, flushed))
             except queue.Full:
                 self.close()
                 raise ConnectError("Hermes stopped reading requests.") from None
@@ -115,9 +115,15 @@ class ACP:
         # A child that stops reading stdin must not hold up Stop or the RPC deadline.
         try:
             with self._p.stdin as pipe:
-                while (raw := self._out.get()) is not None and not self._closed:
-                    pipe.write(raw)
+                while (item := self._out.get()) is not None and not self._closed:
+                    raw, flushed = item
+                    if pipe.write(raw) != len(raw):
+                        raise OSError("Incomplete Hermes write.")
                     pipe.flush()
+                    if flushed is not None:
+                        flushed.set()
+                        with self._condition:
+                            self._condition.notify_all()
         except (OSError, ValueError):
             self.close()
 
@@ -174,8 +180,15 @@ class ACP:
                 raise ConnectError("Could not read a Hermes update.") from None
 
     def notify(self, method, params):
-        """Queue a notification, including session/cancel during a running prompt."""
-        self._send(method=method, params=params)
+        """For Stop, confirm this write reached the pipe. ACP provides no acknowledgement."""
+        flushed = threading.Event() if method == "session/cancel" else None
+        self._send(method=method, params=params, flushed=flushed)
+        if flushed is not None:
+            with self._condition:
+                self._condition.wait_for(lambda: self._closed or flushed.is_set(), timeout=1)
+            if not flushed.is_set():
+                self.close()
+                raise ConnectError("I couldn't confirm the Hermes Stop request.")
 
     def rpc(self, method, params, timeout=20, *, update=None, cancelled=None):
         """Return one result object. update(params) runs in order on the reader thread."""

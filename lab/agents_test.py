@@ -912,7 +912,7 @@ def offline():
     assert until(lambda: any("is done" in x for x in h.spoken), 12), h.spoken
 
     # status, the panel, an app that is shut
-    a, h, apps = made(agy=NotOpen("agy: Antigravity is not open"), codex=KeyError("x"))
+    a, h, apps = made(agy=NotOpen("agy: Antigravity is not open"), codex=NotOpen(f"codex: {agents.NO_CODEX}"))
     said = a.serve(a.quick("what are my agents doing"))
     print("status:", said)
     assert len(said.split()) <= 25 and "Video edit" in said and said.startswith("One is waiting for you")
@@ -922,10 +922,13 @@ def offline():
     assert len(said.split()) <= 25 and said.startswith("Six are waiting")
     apps["claude"].rows = apps["claude"].rows[:-5]
     assert a.serve(a.quick("show me my agents")) is None and any(d.get("shell") == "open-panel" and d["page"] == "agents" for d in h.pushed)
+    apps["codex"].available = lambda: False
     a.clicked(dict(t="agent", do="list"))
     got = {x["app"]: x for x in h.pushed[-1]["apps"]}
     assert list(got) == ["Grok Bot", "Claude", "Codex", "Antigravity"] or set(got) == set(APPS.values())
     assert not got["Antigravity"]["ok"] and got["Antigravity"]["why"] == "Antigravity is not open" and not got["Codex"]["ok"]
+    assert got["Codex"]["why"] == "not found on this PC", got["Codex"]
+    assert h.pushed[-1]["here"] == dict(codex=False), h.pushed[-1]["here"]        # the others could not say, so the page claims nothing about them
     assert got["Claude"]["agents"][0]["state"] == "needs_you" and got["Claude"]["agents"][1]["last"]
     print("shut:", fails(lambda: a.find("Antigravity"), "not open"))
     a.clicked(dict(t="agent", do="send", app="Grok Bot", id="g2", text="typed by hand 12345"))
@@ -1286,6 +1289,7 @@ def delivery_privacy():
         a = object.__new__(Agents)
         a.host, a.lock, a.off = Host(), threading.RLock(), threading.Event()
         a.was, a.open, a.kept, a.last, a.file = dict(kept=[], open=[]), {}, [], {}, None
+        a.answers = {}
         a.writing, a.sums, a.destination_reads = set(), 0, {"codex": threading.Lock()}
         a.eyes = []
         a.look = lambda **kw: [dict(app="codex", ok=True, rows=[row])]

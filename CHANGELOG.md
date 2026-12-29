@@ -4,14 +4,65 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.2
 
-### Fixed
+### New
 
+- **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
+
+### Fixed
 - **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.
 - **Linux: "stop" counts up to the last look.** If you say it while the result is being checked, you no longer hear that the job is done.
+- Try this: "Take this down: book the flight." Or "Write this exactly where the cursor is: Thank you." Dictation starts from more of the ways people ask for it, in English, German, Spanish, French, Portuguese and Italian, and the first words behind them are typed as said.
+- Try this while dictating: "Add a period after thanks." or "Change the client to the team in this text." Commands that name a word like thanks, or say "in this text" or "from what I typed", change that text instead of being typed into it.
+
+- Setup no longer leaves unused window-menu language files behind after a download. Try this: run `install.cmd -Keep`; only the English menu files remain.
+- Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
+- Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
+- Try this: "Explain this page and draw as you talk." The first finished shape appears before the rest of its sentence arrives. Marks use the controls' real places, follow them, and disappear when a control changes or hides. Text-only local models can point by control number too.
+- Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
+- Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
+- Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, and says which steps it cannot check, such as those for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
+- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true` under `[brain]`; hard requests stay with your usual brain and a failed helper never silently switches services.
+- Try this: "Download the invoice." While the page says it is still loading, uploading, downloading or queued, it waits by itself for up to five minutes, then asks whether to keep waiting. A progress bar or queue number that moves does not count as progress.
+- Try this: "Press the Generate button when it becomes active, even in 20 minutes." It waits up to two hours, where ten minutes was the most before. "Press the Generate button in 20 minutes" waits first and presses then.
+- **What an add-on writes down is kept** when a virus scanner looks at the file at that moment: your hours, scores, snippets, who lives where, and the project folders that git, repo, build, codefind and review remember. Try this: "Count my hours."
+- While it waits for a button, ask "What are you waiting for?" You hear which button and until when, and it goes on waiting.
+- If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
+- Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
+- Try this: "Arrange this window." If it cannot find the way, it looks through the app's notes, menus and help before it gives up. A public web lookup needs your yes, and words from your window stay out of it. If a message may have gone out already, it is not sent again in another way.
+- **Talk directly to your coding agents.** Name Hermes, OMP or T3 Code and say what to send. If a destination is unclear, answer the spoken question with its name or number. Desktop access can stay off. Try this: "Hey Hermes, draft a test plan."
+- Finished agent replies survive restarting TerpPilot, and spoken results skip Markdown headings. If the last chat disappears, naming Hermes, OMP, T3 Code, Codex or Claude alone no longer sends a follow-up to another chat. Try this: "Tell Codex to also add tests", then "What did Codex say?"
+- Direct agent replies are read back only for the current request. Stop, locking Windows or turning listening off cancels pending voice work. Work an agent already accepted may continue. Try this: "Hey OMP, what's your status?"
+- More ordinary multi-part requests stay together, and more requests meant for another recipient ask for clarification. You can name the agent again when answering a destination question. Try this: "Hey Hermes, run the tests and tell me what failed."
+- When an agent answers two pending questions together, overlapping reply checks no longer read the same answer twice. Try this: "Ask Codex whether the tests pass."
+- A temporary model connection failure while managing sessions no longer interrupts recovery with an unrelated error.
+- The hands-free delivery labels now follow the Spanish, German, French, Portuguese and Italian interface language.
+- Install Hermes, OMP or T3 Code while TerpPilot runs, then try this: "Hey Hermes, draft a test plan." It finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
+- Try this in a call: "Hey, use T3 Code and review the tests." It goes straight to T3 Code, also with a breath after "Hey".
+- Try this: ask to shut down or pay, then say yes. It waits for a click or key; restarting, signing out and security changes do too.
+- Try this while a job runs: "What time is it?" or "How far are you?" The answer leaves the job and any waiting confirmation alone.
+- Try this: speak while music plays. Media gets quieter and returns afterwards; a disconnected or digitally silent microphone gets a spoken warning.
+- Press Ctrl+Alt+L on a PC without a microphone: it says that there is none, and does not just open the box to type in.
+- If Windows keeps the microphone from TerpPilot, setup and the health check name the switches that are off, in their order. Setup offers to open that page.
+- Search Settings for "wake", "hey Hermes" or "hands-free": you find **Start with a phrase**. It names every phrase that works, and so does the bar when you switch it on. It is off until you do.
+- After the first call in which something worked, the bar tells you once that you can start the next one without a key, with a button to that switch.
+- Try this: switch on **Start with Windows** in Settings, under Keys. TerpPilot then opens when you sign in, for you alone and without an administrator. It is off until you choose it, and `remove.cmd` takes it away.
+- Setup asks one new question: whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC, and what leaves it. Enter is no.
+- The Agents page says which of Hermes Agent, T3 Code and OMP are not on this PC, with a button to get them, and shows the words that call the others.
+- Setup's first page has a card for a model of your own. It says which model server is running, and with one model there is nothing more to answer.
+- Try this in an ordinary program: "Show me the late orders." When no short command fits, your model starts about 0.1 seconds sooner, because the window is read once and not twice.
+- Try this on a page that keeps changing, such as a live chat: "Check the invoice." It no longer waits 0.4 seconds for the page to stand still before your model starts.
+- With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
+- Try this: "Forget the second note and open the door." If a model proposes forgetting several notes, corrections or quick ways when you named just one, it asks which one instead of offering a card for all of them. Taking a sticky note off also needs your words to name what the note is on.
+- Try this after dictating a list: "Scratch that." Taking back the last item no longer leaves an empty dash behind.
+- Try this: "Clear my shopping list." It still asks first, then tells you how many things went. If you take milk off and put it on again while it asks, the new milk stays. Stop right after your yes leaves the list alone.
+- Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
+- Try this: "Forget all my notes." The card names every note that goes and how many notes, corrections and quick ways there are. If you named one note, a model cannot turn it into all of them or into a different note.
+- Try this: "Stop watching for the build." A model cannot stop every watcher, take a schedule off, drop a routine step, drop waiting agent messages, forget your Obsidian vault or undo an Obsidian note, or forget a skill, on a sentence that did not ask for it.
 
 ### Known gaps
 
 - On Linux, a job is followed to its end only while its count goes up by one from look to look. If it jumps ahead, Terp stops after a few looks and says that it could not confirm the result.
+- Most words on the bar and in Settings are still in English.
 
 ## 0.5.1
 

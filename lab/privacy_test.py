@@ -136,7 +136,7 @@ def rules():
     a.host, a.lock, a.off, a.file = s.host, threading.RLock(), threading.Event(), s.data / "agents_open.json"
     a.sums = a.reads = 1           # a summary was in flight when the owner asked to forget
     a.kept, a.was, a.open, a.answers, a.latest = [dict(name="shop", text="just now", at=now)], dict(kept=[], open=[]), {}, {}, None
-    h = Fake(path=s.data / "habits.json", unread=False, state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
+    h = Fake(path=s.data / "habits.json", unread=False, all_runs=lambda: [], waiting=[], state=dict(course={}, schedules=[], watchers=[], routines={"shop": "just now"}))
     with patch.object(os, "replace", side_effect=OSError("held")):
         a.save()
         try: habits.Habits.save(h)
@@ -153,8 +153,12 @@ def rules():
     if "agents" not in s.host.addons:
         older = dict(app="editor", id="old", name="file", answer=None, text="old", at=now-3600)
         newer = dict(older, id="new", text="just now", at=now-60)
-        a.file.write_text(json.dumps(dict(kept=[older, newer], open=[])))
+        old_answer = dict(conv=dict(app="claude", id="older", title="Older reply"), text="Older result.",
+                          at=now-3600, heard=False, pos=0, told=now-3600)
+        new_answer = dict(old_answer, text="Recent result.", at=now-60)
+        a.file.write_text(json.dumps(dict(kept=[older, newer], open=[], answers=[old_answer, new_answer])))
         check("forget with the agents switched off preserves older queued messages", p.agents(now-600)[1] and json.loads(a.file.read_text())["kept"] == [older])
+        check("forget with the agents switched off preserves only older replies", json.loads(a.file.read_text())["answers"] == [old_answer])
         a.file.write_text('{"kept":')
         check("the unreadable queue is reported even with the agents off", not p.agents(now-600)[1] and a.file.read_text() == '{"kept":')
         a.file.unlink()

@@ -58,3 +58,13 @@ told = "Opened the version history"
 say = ["open the dictionary", "show the dictionary"]
 keys = "ctrl+shift+y"
 told = "Opened the dictionary"
+
+[[do]]
+say = ["insert a link", "add a link", "edit the link"]
+keys = "ctrl+k"
+told = "Opened the link box"
+
+[[do]]
+say = ["start voice typing", "turn on voice typing", "start voice typing in this document"]
+keys = "ctrl+shift+s"
+told = "Started voice typing"

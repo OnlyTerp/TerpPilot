@@ -2,7 +2,7 @@
 
     python lab/check_test.py
 """
-import _thread, base64, contextlib, io, json, subprocess, sys, tempfile, textwrap, threading, time
+import _thread, ast, base64, contextlib, io, json, subprocess, sys, tempfile, textwrap, threading, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.stdout.reconfigure(encoding="utf-8")
 import check as c
@@ -119,12 +119,33 @@ put("src/mine.py", "x = 1\n"); got = c.loaded(TOP / "src"); check("a part: not t
 
 check("the list says which practice windows need PowerShell 7", all("pwsh" in c.ELSEWHERE[n] for n in ("drops", "proof", "controls", "longday", "reader", "yourown", "real")) and "pwsh" not in c.ELSEWHERE["carry"])
 
+# ---- its own names and its own list: "for name in (...)" once took the place of name(), and nothing ran any more
+def taken(text):
+    """Names at the top of a file that are given twice where one of them is a function or a class. A loop there gives its name as well."""
+    given = []
+    def top(x):
+        if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)): return given.append((x.name, True))
+        if isinstance(x, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)): return          # what these name is their own
+        if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store): given.append((x.id, False))
+        if isinstance(x, (ast.Import, ast.ImportFrom)): given.extend(((a.asname or a.name).split(".")[0], False) for a in x.names)
+        if isinstance(x, ast.ExceptHandler) and x.name: given.append((x.name, False))
+        for y in ast.iter_child_nodes(x): top(y)
+    top(ast.parse(text)); names = [n for n, _ in given]
+    return sorted({n for n, made in given if made and names.count(n) > 1})
+broken = "def name(t): return t\ndef two(): name = 1; return [name for name in 'ab']\n"
+check("a function whose name is given away is found: by a loop, a value, with, import, a second one", all(taken(broken + x) == ["name"] for x in (
+    "for name in 'ab': pass\n", "for x, name in (): pass\n", "name = 1\n", "with open('x') as name: pass\n", "import a.b as name\n", "if 1:\n    def name(): pass\n", "try: pass\nexcept OSError as name: pass\n")) and taken(broken) == [])
+check("nothing takes the place of a function in check.py", taken((Path(c.__file__)).read_text("utf-8")) == [], taken((Path(c.__file__)).read_text("utf-8")))
+check("no test is on the list twice", len(set(c.TESTS)) == len(c.TESTS), sorted({t for t in c.TESTS if c.TESTS.count(t) > 1}))
+
 # ---- one list for several machines
 def whole_list(some, of): return sorted(t for n in range(1, of + 1) for t in c.share(some, n, of)) == sorted(some)
 later = [*c.TESTS, "zz_test.py", "zz_test.py more", "aa_test.py", c.TESTS[0], *(f"new{n}_test.py" for n in range(40))]          # what somebody adds one day, and one that is there twice
 check("every test is in exactly one share, however many there are", all(whole_list(x, of) for x in (c.TESTS, later, c.TESTS[:2], []) for of in range(1, 9)))
 check("each machine comes to the same shares, in whatever order the list is", all(c.share(later, n, 3) == c.share(later[::-1], n, 3) for n in (1, 2, 3)))
-load = [sum(c.SECONDS.get(t, 9) for t in c.share(c.TESTS, n, 3)) + 120 * (n == 1) for n in (1, 2, 3)]; check("and they take about as long as each other", max(load) - min(load) < 4 * 60, load)
+load = [[sum(c.SECONDS.get(t, 9) * c.busy(t) for t in c.share(c.TESTS, n, 3)) + 60 * (n == 1), sum(map(c.timed, c.share(c.TESTS, n, 3)))] for n in (1, 2, 3)]
+check("and they have about as much to do as each other, and as many that wait for quiet", max(x for x, _ in load) - min(x for x, _ in load) < 240 and max(n for _, n in load) - min(n for _, n in load) < 2, load)
+unknown = set(json.loads(c.TIMES.read_text("utf-8"))) - set(c.TESTS); check("lab/times.json has no test that is gone", not unknown, unknown)
 order = [c.SECONDS.get(t, 9) for t in c.longest(c.TESTS)]; check("without a share all of them run, the longest first", sorted(c.longest(c.TESTS)) == sorted(c.TESTS) and order == sorted(order, reverse=True), order)
 WORKS = c.TOP / ".github/workflows/tests.yml"
 if WORKS.is_file():
@@ -152,8 +173,8 @@ if WORKS.is_file():
                                  *((f"a name that Windows cannot have: {x}", NO, dict(new=[x])) for x in ("android/aux.kt", "android/a:b.kt", "android/con/a.kt", "android/a.", "android/a /b.kt", "android/" + "a" * 200)), ("a name over two lines", NO, dict(new=["android/a\nelsewhere=yes"])), ("a commit that is no merge", ("", 1), dict(new=["android/a.kt"], merge=False))):
             got = asked(**how); check(f"what GitHub leaves out: {what}", got == wants, got)
 # main() with everything that takes time put aside: what would it read, and what would it run?
-kept = {x: getattr(c, x) for x in ("tests", "files", "read", "whole", "loaded", "TOP", "CHROME", "CI", "subprocess")}; ran, looked = [], []
-c.tests = lambda picked, tmp, once=False: ran.append(picked) or []; c.files = lambda: looked.append(1) or []; c.read = lambda *a: []; c.whole = lambda: []; c.loaded = lambda src: []; c.TOP = JS; c.subprocess = type("Idle", (), dict(run=lambda *a, **k: None))
+kept = {x: getattr(c, x) for x in ("tests", "files", "read", "whole", "loaded", "compiled", "TOP", "CHROME", "CI", "subprocess")}; ran, looked = [], []
+c.tests = lambda picked, tmp, once=False, beside=(), cost=None: ran.append(picked) or [f() for f in beside] and []; c.files = lambda: looked.append(1) or []; c.read = lambda *a: []; c.whole = lambda: []; c.compiled = lambda: None; c.loaded = lambda src: []; c.TOP = JS; c.subprocess = type("Idle", (), dict(run=lambda *a, **k: None))
 def goes(*words):
     ran.clear(); looked.clear()
     with contextlib.redirect_stdout(io.StringIO()): return c.main(list(words)), sorted(ran[0]) if ran else None, len(looked)
@@ -194,6 +215,18 @@ try:
 finally:
     c.run = original_run
     c.ThreadPoolExecutor = original_pool
+def side_by_side(needs, count=8):
+    """The most of these that ran at the same moment, when each is so much work."""
+    going, most, lock = [0], [0], threading.Lock()
+    def slow(test, tmp):
+        with lock: going[0] += 1; most[0] = max(most[0], going[0])
+        time.sleep(1); going[0] -= 1; return 0, 1, ""
+    names = [f"s{n}_test.py" for n in range(count)]; kept = c.run, c.BUSY, c.LOADING; c.run, c.BUSY, c.LOADING = slow, dict.fromkeys(names, needs), .01
+    try:
+        with contextlib.redirect_stdout(io.StringIO()): c.tests(names, TOP)
+    finally: c.run, c.BUSY, c.LOADING = kept
+    return most[0]
+got = side_by_side(1), side_by_side(.1), side_by_side(3); check("as many at once as there are processors, more of those that only wait, and one that needs several still runs", got[0] == got[2] == c.AT_ONCE < got[1], got)
 put("good_test.py", "print('1/1')\n"); put("wrong_test.py", "print('FAIL it adds up')\nraise SystemExit(1)\n"); put("busy_test.py", once + "print('' if n else 'FAIL in time')\nsys.exit(not n)\n"); put("rules.py", once + "print('FAIL a yes')\nsys.exit(1)\n")
 put("own_test.py", "import os, tempfile\nassert os.environ['TEMP'] in tempfile.mkdtemp() and 'none.toml' in os.environ['TERPPILOT_SETUP'] and os.environ['TERPPILOT_LAB']\n")
 with contextlib.redirect_stdout(io.StringIO()) as told: out = c.tests(["good_test.py", "wrong_test.py", "busy_test.py", "rules.py", "own_test.py"], TOP)

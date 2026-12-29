@@ -3,6 +3,7 @@ name = "Double Commander"
 exe = ["doublecmd.exe"]
 tried = false
 sources = [
+  "https://doublecmd.github.io/doc/en/shortcuts.html",
   "https://raw.githubusercontent.com/doublecmd/doublecmd/v1.1.0/src/uglobs.pas",
   "https://raw.githubusercontent.com/doublecmd/doublecmd/master/src/uglobs.pas",
   "https://raw.githubusercontent.com/doublecmd/doublecmd/master/install/windows/doublecmd.iss",
@@ -64,3 +65,23 @@ told = "Sorted by size"
 say = ["how much space does this take", "calculate the space", "calculate the occupied space"]
 keys = "ctrl+l"
 told = "Counted the space"
+
+[[do]]
+say = ["select all the files", "select all files"]
+keys = "ctrl+a"
+told = "Selected all the files"
+
+[[do]]
+say = ["open a new tab", "open a new tab here"]
+keys = "ctrl+t"
+told = "Opened a new tab"
+
+[[do]]
+say = ["refresh the active panel", "refresh this panel"]
+keys = "ctrl+r"
+told = "Refreshed the active panel"
+
+[[do]]
+say = ["make a new folder", "create a new folder"]
+keys = "f7"
+told = "Made a new folder"

@@ -75,3 +75,29 @@ url = "https://gitlab.com/search?scope=merge_requests&search={}"
 [[find]]
 say = ["users", "people"]
 url = "https://gitlab.com/search?scope=users&search={}"
+
+[[do]]
+say = ["make this bold", "bold the text"]
+keys = "ctrl+b"
+told = "Bolded the text"
+
+[[do]]
+say = ["make this italic", "italicize the text"]
+keys = "ctrl+i"
+told = "Italicized the text"
+
+[[do]]
+say = ["add a link", "link this text"]
+keys = "ctrl+k"
+told = "Opened the link box"
+
+[[do]]
+say = ["strike through this text", "strikethrough this text"]
+keys = "ctrl+shift+x"
+told = "Struck through the text"
+
+[[do]]
+say = ["toggle the preview", "switch the preview"]
+keys = "ctrl+shift+p"
+told = "Toggled the preview"
+toggle = true

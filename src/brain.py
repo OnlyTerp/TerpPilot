@@ -943,6 +943,8 @@ class AnthropicBrain(Web):
                     self.spent((u.input_tokens or 0) + new + old, old, u.output_tokens or 0)
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
+                if m.stop_reason == "max_tokens":
+                    raise Down(f"{self.name} ran out of room before it finished answering. Ask me for a smaller part of it.")
                 if search:                     # a pause_turn can split a tool call, its result and the answer
                     search.anthropic(m.content)
                 kept = [b for b in m.content if b.type != "text" or b.text.strip()]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it, or with one that ends in a thought
@@ -1409,11 +1411,13 @@ class OpenBrain(Web):
             raise Refused("content filter", self.name)
         if read and read + old < sent / 9:      # some servers silently drop the beginning, and with it every rule it has. old: a few leave out what they still knew, and one that lost the beginning knows nothing any more
             raise Down(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
+        if why == "length":                     # half an answer is none, even when it was written down completely
+            raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
             if self.slow and why == "stop" and not wrote and not self.dropped and not self.tries.once:
                 self.tries.once = True          # a local model ended cleanly without a single token. Nothing has run, so ask once more
                 return True
-            raise Down(f"{self.name} gave no answer" + (" before it ran out of room. Give it a longer context, 32,000 tokens or more." if why == "length" and self.near else ". Ask me once more."))
+            raise Down(f"{self.name} gave no answer. Ask me once more.")
 
     def trouble(self, e, t, wrote):
         """It did not work, and the same again would not help. Raises why, for him, or says like read() that it can be asked in another way."""
@@ -1485,6 +1489,86 @@ def lost(brain, e):
     return not isinstance(e, (Refused, Down)) and (ended or brain.gone() or chatgpt.signed_out(e) or bool(re.search(r"(?i)/login|oauth token|authentication_error|^\w+ exited", str(e))))
 
 
+# Deliberately narrow: no arbitrary clicks, typing, sending, buying or deleting.
+EASY = re.compile(r"(?:scroll (?:up|down|left|right)(?: (?:a little|one page|half a page))?|"
+                  r"open (?:the )?(?:file|edit|view|help) menu|"
+                  r"(?:zoom in|zoom out|reset zoom))", re.I)
+
+
+class FastPlanner:
+    """Opt-in first steps on the configured helper; no hedging or failure fallback.
+
+    Each helper request is fresh. Increasing cut forces the planner to describe
+    the whole window next time, rather than sharing another model's deltas.
+    The strong conversation never goes to the helper.
+    """
+    short, slow, careful, reads_ahead = False, False, True, False
+    place, hurry = None, ""
+    sees = property(lambda self: self.strong.sees)
+    home = property(lambda self: self.strong.home)
+    dropped = property(lambda self: self.cancel.is_set() or getattr(self.active, "dropped", False))
+
+    def __init__(self, strong, system, setup):
+        self.strong = self.active = strong
+        self.system, self.setup = system, setup
+        self.cut, self.previous, self.task = 0, "", None
+        self.cancel = threading.Event()
+
+    def __getattr__(self, name):
+        return getattr(self.active, name)
+
+    def ask(self, text, on_text=None, picture=None):
+        self.cancel.clear()
+        with sent.BOOK.lock:
+            task = sent.BOOK.list[-1] if sent.BOOK.list else None
+            goal = task.goal if task and not task.over else ""
+        simple = (task is not self.task and not picture and EASY.fullmatch(goal.strip().rstrip("."))
+                  and text.startswith("Goal: " + json.dumps(goal, ensure_ascii=False))
+                  and not any(mark in text for mark in ("as described before", "Steps that already ran", "\nProblem:", "\n+ ", "\n- ")))
+        self.task = task
+        if self.active is not self.strong:
+            self.active.close()
+            self.active = self.strong
+        if simple:
+            m = dict(self.setup["helper"], effort="none", sees=False)
+            # extra_body can override reasoning_effort in OpenAI-compatible SDKs.
+            m["extra"] = {**m.get("extra", {}), "reasoning_effort": "none",
+                          "chat_template_kwargs": {**m.get("extra", {}).get("chat_template_kwargs", {}), "enable_thinking": False}}
+            self.active = make("helper", self.system, setup={**self.setup, "helper": m})
+            if isinstance(self.active, OpenBrain):
+                self.active.guess = False       # unsupported non-thinking: fail, never silently enable long thinking
+        elif self.previous:
+            text = "Previous helper proposal (not proof that any step ran):\n" + self.previous + "\n\n" + text
+            self.previous = ""
+        self.cut += 1
+        if self.cancel.is_set():
+            self.active.drop()
+            return Timed(None).done()
+        # Never retry on a different provider, even before the first token.
+        result = self.active.ask(text, on_text, picture)
+        if simple:
+            self.previous = json.dumps(dict(goal=goal, proposal=result.get("text", "")), ensure_ascii=False)
+        return result
+
+    def drop(self):
+        self.cancel.set()
+        return self.active.drop()
+
+    def warm(self, ask=None):
+        self.strong.warm(ask) if ask else self.strong.warm()
+        return self
+
+    def close(self):
+        if self.active is not self.strong:
+            self.active.close()
+        self.strong.close()
+
+    def kill(self):
+        if self.active is not self.strong:
+            self.active.kill()
+        self.strong.kill()
+
+
 def make(role, system, web=False, setup=None):
     """A brain for this role, "brain" (plans), "thinker" or "helper", as the setup says. web: it may search the web, if this kind can."""
     setup = setup or parts.now()
@@ -1499,7 +1583,7 @@ def make(role, system, web=False, setup=None):
     one.sees = m.get("sees", True) and role not in setup.get("_text_only", ()) and getattr(one, "sees", True)
     b = sent.watch(line.guard(meter.watch(one, m), where), m, system, web)
     b.runs = m                                  # spare.py looks there whether it was the spare that broke off
-    return b
+    return FastPlanner(b, system, setup) if role == "brain" and m.get("fast") and not web else b
 
 
 def holds(m):

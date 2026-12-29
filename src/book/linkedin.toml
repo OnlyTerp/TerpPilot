@@ -19,11 +19,11 @@ url = "https://www.linkedin.com/mynetwork/invitation-manager/sent/"
 
 [[place]]
 say = ["saved jobs", "job tracker"]
-url = "https://www.linkedin.com/jobs-tracker/?stage=saved"
+url = "https://www.linkedin.com/my-items/saved-jobs/"
 
 [[place]]
 say = ["applied jobs", "job applications", "jobs i applied for", "jobs i applied to"]
-url = "https://www.linkedin.com/jobs-tracker/?stage=applied"
+url = "https://www.linkedin.com/my-items/applied-jobs/"
 
 [[place]]
 say = ["saved posts", "saved items", "saved articles"]

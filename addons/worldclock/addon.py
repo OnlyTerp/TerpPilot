@@ -332,12 +332,10 @@ class Addon:
     def save(self, people):
         if self.torn:
             raise RuntimeError(self.torn)
-        new = self.file.with_suffix(".new")     # written beside it first, so a crash never leaves half a file
         try:
-            new.write_text(json.dumps(people, ensure_ascii=False, indent=1), "utf-8")
-            new.replace(self.file)
+            self.host.keep(self.file, json.dumps(people, ensure_ascii=False, indent=1))
             back = json.loads(self.file.read_text("utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RuntimeError):
             raise RuntimeError("the list of who is where could not be written")
         self.know(back)
         if back != people:

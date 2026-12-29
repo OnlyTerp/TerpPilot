@@ -365,7 +365,8 @@ const DO = {
   size: (w, m) => { if (w === capsule && !rects) { box = { w: clamp(m.w, 40, STAGE.w), h: clamp(m.h, 20, STAGE.h - PAD) }; settle(false) } },
   rects: (w, m) => {
     if (w !== capsule) return
-    rects = m; if (!m.length) { room(); return look() }         // nothing shown at all
+    rects = m.filter(r => !r.passive) // Passive status rows affect placement only, never the hit test or lost-click recovery.
+    if (!m.length) { room(); return look() }         // nothing shown at all
     // the first one is the capsule, the others hang around it: together they have to fit on the screen (what stands beside it takes the side with room by itself)
     const w_ = Math.max(...m.filter(r => r.x < m[0].x + m[0].w && r.x + r.w > m[0].x).map(r => r.w)), h = m[0].y + m[0].h - Math.min(...m.map(r => r.y))
     if (Math.abs(w_ - box.w) > .5 || Math.abs(h - box.h) > .5) { box = { w: w_, h }; if (!glide) settle(!!block) }
