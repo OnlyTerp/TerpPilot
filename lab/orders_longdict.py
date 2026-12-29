@@ -186,6 +186,8 @@ def t0(x):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "measure":
+        measure(); plans(); return
     split = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("tune", "final") else "tune"
     outp = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(f"U:/scratch/terppilot/omp-swarm/scratch/DsRunLong/{split}-result.json")
     rows = [json.loads(l) for l in open(ORDERS / f"{split}.jsonl", encoding="utf-8")]
@@ -209,6 +211,69 @@ def main():
     outp.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     print("wrote", outp, len(results), f"in {time.time()-started:.1f}s")
 
+
+
+# ---- measurement: unknown edits typed vs ordinary text refused ----------------------
+def measure():
+    import collections, re, rewrite, spelling, figures, retouch, words, dictate
+    rows = [json.loads(l) for l in open(ORDERS / "orders.jsonl", encoding="utf-8")]
+    SAMPLE = "Dear Sam, the meeting is on Tuesday at ten. We need the invoice for Friday, thank you."
+    def is_cmd(r):
+        return r["kind"] == "dictation" and not (r["expect"].startswith("End dictation") or any(r["expect"].startswith(x) for x in ("Enter dictation", "Type the passage", "Write the dictated", "Type every word", "Type the message", "Dictate the note")))
+    def handler(r):
+        t = r["text"]; tongue.use(r["lang"]); e = tongue.en(t)
+        if words.mode(t) == "dictate" or words.behind(t): return "start"
+        if words.DONE.match(" ".join(words.clean(tongue.en(words.steadied(t))))) or dictate.STOP.fullmatch(" ".join(words.clean(tongue.en(t)))): return "end"
+        if spelling.MODE.match(" ".join(words.clean(t))) or spelling.spelled(t) or spelling.spelled(e): return "spell"
+        if figures.command(t): return "digits"
+        if e.strip().rstrip(".!?").casefold() in ("new line", "new paragraph") and dictate.written(t) in ("\n", "\n\n"): return "format"
+        if retouch.readings(e, True): return "retouch"
+        try:
+            if rewrite.order(t, SAMPLE) or rewrite.order(e, SAMPLE): return "rewrite"
+        except Exception:
+            pass
+        return None
+    typed, refused, handled_ord = [], [], collections.Counter()
+    ncmd = 0
+    for r in rows:
+        h, u = handler(r), retouch.unhandled(r["text"], True)
+        if is_cmd(r):
+            ncmd += 1
+            if not h and not u: typed.append((r["id"], r["lang"], r["text"][:60]))
+        else:
+            if h: handled_ord[(r["kind"], h)] += 1
+            elif u: refused.append((r["id"], r["kind"], r["text"][:60]))
+    verbs = "Change Delete Remove Replace Swap Select Move Update Open Add Cut Drop Clear Correct Fix Format Sort Translate Check Undo".split()
+    objects = ["the old account before Friday", "is hard", "the filter every month", "the meeting to Friday", "the best option from the list", "your shoes at the door",
+               "the printer by Monday", "the schedule for next week", "the lights when you leave", "the report before lunch", "the password every month",
+               "the delivery address on the form", "the invoice to the finance team", "the email before sending it", "the old files from my desktop"]
+    ord300 = [f"{v} {o}." for v in verbs for o in objects]
+    fp = [x for x in ord300 if retouch.unhandled(x, True)]
+    unknown = ["Split the last paragraph.", "Translate that into French.", "Rewrite that as a list.", "Erase that."]
+    caught = [x for x in unknown if retouch.unhandled(x, True)]
+    out = dict(rows=len(rows), command_rows=ncmd, command_typed=[x[0] for x in typed], ordinary_refused=[x[0] for x in refused],
+               ordinary_handled={f"{k}:{h}": n for (k, h), n in handled_ord.items()}, ordinary300_refused=len(fp),
+               unknown_caught=f"{len(caught)}/{len(unknown)}")
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    return out
+
+
+def plans():
+    import course, collections
+    rows = [json.loads(l) for l in open(ORDERS / "orders.jsonl", encoding="utf-8")]
+    L = [r for r in rows if r["kind"] == "long"]
+    many = Fake(rows={i: dict(role="Edit", enabled=True) for i in range(8)})
+    out = {}
+    for split in ("tune", "final"):
+        ids = {r["id"] for r in (json.loads(l) for l in open(ORDERS / f"{split}.jsonl", encoding="utf-8"))}
+        sub = [r for r in L if r["id"] in ids]
+        c = collections.Counter()
+        for r in sub:
+            tongue.use(r["lang"])
+            c[(r["lang"], bool(course.plan_for(r["text"], None)), bool(course.plan_for(r["text"], many)))] += 1
+        out[split] = {f"{k[0]}:none={k[1]},form8={k[2]}": n for k, n in sorted(c.items())}
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    return out
 
 if __name__ == "__main__":
     main()
