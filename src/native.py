@@ -14,6 +14,7 @@ import winreg
 from collections import namedtuple
 from ctypes import wintypes as w
 
+import leases
 import stage
 
 u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
@@ -35,16 +36,6 @@ STRIP = 32                      # a narrower strip of a window than this can be 
 LOOKS, PRESSES, TOLD = threading.Lock(), {}, {}
 HANDS = (16, 17, 18, 91, 92, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)          # shift, ctrl, alt and the Windows key, on either side
 FED = {}                        # window: when it last took a key that was handed over to it. Whoever posts something there takes it out, because what is handed over overtakes that
-JOINED = threading.RLock()      # while a browser shares its keyboard with one of our threads. A second one would press its keys with the ctrl of the first
-
-
-def single(do):
-    """One of these at a time."""
-    @functools.wraps(do)
-    def alone(*a, **more):
-        with JOINED:
-            return do(*a, **more)
-    return alone
 
 
 def as_held(state):
@@ -285,7 +276,7 @@ class keep_focus:
     """Menus can only open in the active window. Hand the keyboard back straight after, and record how long it was away."""
 
     def __init__(self, target, bring):
-        self.target, self.bring, self.ms, self.back = target, bring, 0.0, True
+        self.target, self.bring, self.ms, self.back, self.turn = target, bring, 0.0, True, None
 
     @staticmethod
     def identity(hwnd):
@@ -294,7 +285,11 @@ class keep_focus:
         return thread, pid.value
 
     def __enter__(self):
-        self.before, self.start = u.GetForegroundWindow(), time.perf_counter()
+        if leases.HERE.crew:
+            import front                        # here, because it needs this file
+            self.turn, bring = front.Turn(self.target), self.bring
+            self.bring = lambda **at: self.turn.back() or bring(**at)
+        self.before, self.start = self.turn.his if self.turn else u.GetForegroundWindow(), time.perf_counter()
         self.original, self.destination = self.identity(self.before), self.identity(self.target)
         self.owner = home(self.target)
         self.owner_id = self.identity(self.owner)
@@ -317,6 +312,12 @@ class keep_focus:
         return False
 
     def __exit__(self, *_):
+        try:
+            return self.give_back()
+        finally:
+            self.turn and self.turn.over()
+
+    def give_back(self):
         end = time.perf_counter() + .08         # activation can arrive late
         front = u.GetForegroundWindow()
         for attempt in range(3):                # Windows may refuse this process, so the driver does it
@@ -400,7 +401,7 @@ def launch(command):
         raise OSError(RULE)
     shell.ShellExecuteW.restype = c.c_ssize_t
     c.set_last_error(0)
-    code = shell.ShellExecuteW(None, "open", exe, rest, home, 1)
+    code = shell.ShellExecuteW(None, "open", exe, rest, home, 4 if leases.me().mate else 1)          # 4: it is shown, and he keeps the keyboard
     if code <= 32:
         why = c.get_last_error()
         if why == 1223:
@@ -669,6 +670,7 @@ def press(hwnd, row, wait=True, *, approved=None):
     f = row.get("frame")
     if row.get("role") != "Button" or not f:
         return False
+    leases.need(hwnd)
     roots = [h for h, _ in approved.roots] if approved else [hwnd] * bool(u.IsWindowEnabled(hwnd)) + popups(hwnd)
     hits = [(h, k, top) for top in roots for h, k, r in parts(top) if "BUTTON" in k and
             abs(r[0] - f["x"]) < 3 and abs(r[1] - f["y"]) < 3 and abs(r[2] - r[0] - f["w"]) < 4 and abs(r[3] - r[1] - f["h"]) < 4]

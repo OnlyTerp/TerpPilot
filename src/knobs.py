@@ -16,6 +16,7 @@ import unicodedata
 
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
+import leases
 import native
 import words
 from native import u, w
@@ -164,6 +165,7 @@ def under(hwnd, x, y):
 
 
 def tap(hwnd, x, y):
+    leases.need(hwnd)
     p = w.POINT(round(x), round(y))
     u.ScreenToClient(hwnd, c.byref(p))
     at = (p.y & 0xFFFF) << 16 | p.x & 0xFFFF

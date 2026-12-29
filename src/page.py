@@ -30,6 +30,7 @@ import gecko                                                            # noqa: 
 import handover                                                         # noqa: E402
 import knobs                                                            # noqa: E402
 import gaming                                                           # noqa: E402
+import leases                                                           # noqa: E402
 import native                                                           # noqa: E402
 import overlay                                                          # noqa: E402
 import pc
@@ -2127,7 +2128,7 @@ class Page(Window):
     def select(self, tab):
         """Show a tab by asking for that very one, wherever it is by now."""
         with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
-            self.stir()
+            self.begin()
             tab["el"].GetCurrentPattern(10010).QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
 
     def check_close(self, id, selected, button=None, box=None):
@@ -2179,6 +2180,7 @@ class Page(Window):
         else:
             press = x.GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern)
             guard()
+            self.begin()
             press.Invoke()
         end = time.perf_counter() + 2
         while time.perf_counter() < end:
@@ -2204,10 +2206,16 @@ class Page(Window):
         if was:
             time.sleep(.03)                     # pressed at once, it still hits what was there
 
-    @native.single
+    def begin(self):
+        """Before anything is pressed or typed here: is this window mine, while others work too? And what was read before does not count any more."""
+        if leases.HERE.crew:
+            leases.need(self.at["window_id"], Stop)
+        self.stir()
+
+    @leases.alone
     def tap(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None):
         """top: it is a part of the browser itself and not of the page, such as a line of the list under the address field."""
-        self.stir()
+        self.begin()
         if stay:
             stay()              # waiting for the keyboard or waking the page can outlast the selected tab
         if self.fox and not top:
@@ -2296,7 +2304,7 @@ class Page(Window):
 
     def hover(self, x=None, y=None):
         """Point at the upper middle of the page, where a video is, so that it shows its buttons. His own mouse stays where it is."""
-        self.stir()
+        self.begin()
         if self.doc:
             b, p = self.doc.CurrentBoundingRectangle, w.POINT()
             x, y = x or b.left + int(.35 * (b.right - b.left)), y or b.top + int(.35 * (b.bottom - b.top))
@@ -2369,7 +2377,7 @@ class Page(Window):
                 time.sleep(.02)
             time.sleep(.04)
             return now()
-        self.stir()
+        self.begin()
         try:
             q.SetValue(low + want / 100 * (high - low))     # a plain slider takes this
         except comtypes.COMError:
@@ -2430,7 +2438,7 @@ class Page(Window):
                 return self.tap((b.left + b.right) // 2 - 8, (b.top + b.bottom) // 2, pause=0)      # left of its close button. No pause: if his mouse moved in it, Vivaldi took the press for a drag and tore the tab off into a window of its own
             p = r["el"].GetCurrentPattern(10010)
             if p:
-                self.stir()
+                self.begin()
                 p.QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
                 return
         if not self.video(r) and not self.press(r):
@@ -2457,7 +2465,7 @@ class Page(Window):
                     return False                # the page uses this row for another video by now
             elif r["role"] != "Button" or not re.match(r"(?i)play\b", r["el"].CurrentName or "") or "ytp-" not in (r["el"].CurrentClassName or ""):
                 return False
-            self.stir()
+            self.begin()
             r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
             import deck
             deck.begun(self)
@@ -2517,7 +2525,7 @@ class Page(Window):
             stay()
             if self.let_go(them, minds):       # a key went down while the last letter was being read
                 stay()
-        with native.JOINED:
+        with leases.joined(self.at["window_id"]):
             # Another Firefox window may now take the keys even while the field
             # still reports its caret. Check after the waits, before joining.
             self.aimed()
@@ -2605,7 +2613,7 @@ class Page(Window):
 
     def chord(self, keys, stay=None):
         """A key with ctrl, shift or alt held, for this window only: the user's own keyboard never sees it."""
-        self.stir()
+        self.begin()
         *mods, last = [k.strip().casefold() for k in re.split(r"\+(?=.)", keys.strip())]
         held = [dict(ctrl=17, control=17, shift=16, alt=18).get(m) for m in mods]
         code, sign = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isascii() and last.isalnum() else None), ""
@@ -3265,7 +3273,7 @@ class Page(Window):
         Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them.
         With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
         sure or self.aimed()
-        self.stir()
+        self.begin()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
         some = 1 if his or stay or between or delivered else 20
         for n in range(0, len(text), some):
@@ -3389,7 +3397,7 @@ class Page(Window):
         if len(name) == 1:
             check = dict(stay=stay) if stay else {}
             return self.chord(name, **check) if (name.isascii() or not name.isalnum()) and self.writes_in() is False else self.chars(name, True, **check)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
-        self.stir()
+        self.begin()
         code = KEYS.get(name)
         if code is None:
             raise Stop(f"the key {name!r} cannot be pressed here")
@@ -3650,7 +3658,7 @@ class Page(Window):
             time.sleep(.03)
 
     def put(self, r, value):
-        self.stir()
+        self.begin()
         try:
             r["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern).SetValue(value)
         except (comtypes.COMError, ValueError, AttributeError):
@@ -3685,7 +3693,7 @@ class Page(Window):
             time.sleep(.02)
 
     def choose(self, r, value):
-        self.stir()
+        self.begin()
         a = client()
         kids = r["el"].FindAllBuildCache(4, a.option, a.wanted)
         names = [kids.GetElement(i).CachedName for i in range(kids.Length)]
@@ -3731,7 +3739,7 @@ class Page(Window):
     def travel(self, way):
         """Back, forward or reload, the way a keyboard's own buttons ask for it. Works in the background."""
         self.steady()
-        self.stir()
+        self.begin()
         mark = lambda: (self.url, self.title, [r["id"] for r in self.body[:60]])      # an address alone can lag behind the page
         was, self.left, over = mark(), (self.url, self.loading(), overlay.waiting(self.body)), self.quit()
         if self.dead_end(way):                  # a page with a clock on it would look as if it had gone somewhere
@@ -4209,7 +4217,7 @@ class Page(Window):
         gone = gone or self.leaving()
         if where not in ("down", "up", "top", "bottom"):
             raise Stop("scroll up, down, top or bottom")
-        self.stir()
+        self.begin()
         mid = row and ((row["at"][0] + row["at"][2]) // 2, (row["at"][1] + row["at"][3]) // 2)
         try:
             p = self.doc and not row and scrolling(self.doc)

@@ -22,6 +22,7 @@ import numpy as np
 
 import effects
 import glyphs
+import leases
 import native
 import terminal
 import tk
@@ -651,8 +652,8 @@ class Sight:
     def of(cls, window):
         id = window.at["window_id"]
         cls.windows[id] = sight = cls.windows.pop(id, None) or cls()
-        for old in list(cls.windows)[:-3]:      # pictures are large
-            del cls.windows[old]
+        for old in list(cls.windows)[:-3 - leases.HERE.crew]:       # pictures are large. Each mate needs its own
+            cls.windows.pop(old, None)
         return sight
 
     def shot(self, window):

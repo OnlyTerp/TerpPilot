@@ -79,11 +79,24 @@ class Session:
         self.hwnd, self.check = hwnd, check
         self.backend = backend or Windows(hwnd)
         self.lock, self.cancelled, self.closed = threading.RLock(), "", False
-        self.held, self.progress = {}, None
+        self.held, self.progress, self.deadline = {}, None, 0.0          # deadline: a long text stops there, between two pieces, and the rest is for another time
         self.layout = self.backend.layout()
         self.watch = None
 
+    def prepare(self):
+        """The slow part of the start, a program of its own, before the window comes to the front. Whoever calls this also calls drop()."""
+        self.backend.helped()
+
+    def drop(self):
+        """It did not come to the use of it."""
+        if not self.closed:
+            self.closed = True
+            self.backend.close()
+
     def __enter__(self):
+        import leases                           # here, because this file is also run by itself, see release_watch
+        if leases.HERE.crew:
+            leases.HERE.quiet()                  # real keys go to whatever is in front, and that may be somebody else's moment
         try:
             self.backend.open()
             self.guard()
@@ -133,8 +146,11 @@ class Session:
     def let_go(self, token):
         with self.lock:
             if token in self.held:
-                # Releases deliberately bypass foreground and Stop checks.
-                self.backend.send(self.held[token])
+                # Releases deliberately bypass foreground and Stop checks. In a crew front.py has let go of it already
+                # when the user pressed something, and a second release would go into his window.
+                import leases
+                if not (leases.HERE.crew and token[0] == "key" and not self.backend.down(token)):
+                    self.backend.send(self.held[token])
                 self.backend.disarm(token)
                 del self.held[token]
 
@@ -277,6 +293,8 @@ class Session:
                 raise DeliveryError("this box has not established a safe paste route; nothing was typed")
             index, width = 0, 32
             while index < len(text):
+                if index and self.deadline and time.monotonic() > self.deadline:
+                    return progress
                 self.guard()
                 before = self.backend.text_state()
                 if before.identity != state.identity:
@@ -548,6 +566,10 @@ class Windows:
         self.thread.start()
         if not self.ready.wait(2) or self.error:
             raise DeliveryError(self.error or "input hooks did not start")
+        self.helper or self.helped()
+
+    def helped(self):
+        """The helper that lets go of every key should this program end in the middle."""
         self.helper = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--release-watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.DEVNULL, creationflags=0x08000000, bufsize=0)
         def answers():
@@ -752,7 +774,14 @@ class Windows:
             with clip.open():
                 if any((clip.raw(number) or b"")[:len(value)] != value for number, value in borrow.QUIET):
                     raise DeliveryError("the clipboard privacy markers were not retained; nothing was pasted")
-            yield
+            try:
+                yield
+            except BaseException:
+                # The paste may still wait in the window's queue. It must not find his things there.
+                for _ in range(3):
+                    time.sleep(.01)
+                    self.u.SendMessageTimeoutW(self.hwnd, 0, 0, 0, 2, 300, c.byref(c.c_size_t()))
+                raise
 
     def text_reader(self, focus):
         # UIA is imported only in the foreground typing path, on its caller's COM
