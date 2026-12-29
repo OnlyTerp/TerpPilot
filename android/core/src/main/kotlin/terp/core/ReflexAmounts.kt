@@ -7,6 +7,7 @@ internal object ReflexAmounts {
     // The same separator could mean either a decimal or a group of thousands.
     private val grouped = Regex("""-?[1-9]\d{0,2}[.,]\d{3}""")
     private val leadingPoint = Regex("""(?<![\p{L}\d.,])\.(?=\d)""")
+    private val groupedDecimal = Regex("""-?[1-9]\d{0,2}(?:(?:\.\d{3}){1,4},|(?:,\d{3}){1,4}\.)\d{1,10}""")
     private val relative = Regex("^(?:sube|suba|baja|baje|monte|baisse|aumenta|abaixa|diminui|alza|abbassa) ")
     // After a relative verb, "en" and "em" can specify the size of the
     // change. Absolute settings like "coloque o volume em 20%" still work.
@@ -37,13 +38,24 @@ internal object ReflexAmounts {
         fun sumNumber(s: String): String? = number(s)
             ?: s.takeIf { leadingComma.matches(it) }?.replace(',', '.')
 
+        private fun operand(value: String, other: String): String? {
+            sumNumber(value)?.let { return it }
+            if (!groupedDecimal.matches(value)) return null
+            val separator = value.first { it == '.' || it == ',' }
+            // In one calculation the same mark cannot also be a decimal point.
+            if (other.lastOrNull { it == '.' || it == ',' } == separator) return null
+            return number(value.replace(separator.toString(), ""))
+        }
+
         fun sum(text: String): String? {
             if (text.length > 160) return null
             val s = text.replace(numericMinus, "-").replaceFirst(question, "").replace(leadingPoint, "0.")
             if (s.isEmpty()) return null
             val match = operator.find(s, 1) ?: return null
-            val a = sumNumber(s.take(match.range.first)) ?: return null
-            val b = sumNumber(s.drop(match.range.last + 1)) ?: return null
+            val left = s.take(match.range.first)
+            val right = s.drop(match.range.last + 1)
+            val a = operand(left, right) ?: return null
+            val b = operand(right, left) ?: return null
             val sign = when (val name = match.value.trim()) {
                 "plus", "más", "mas", "mais", "più" -> "+"
                 "minus", "menos", "moins", "meno" -> "-"
