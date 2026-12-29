@@ -56,7 +56,7 @@ def act(step, tree=BEHIND, rows=(), yes=None, later=""):
     w.rows = {1: row("Button", "Refresh"), 2: row("Edit", "Name", y=60), 3: row("Button", "Delete order", y=500), **dict(rows)}; w.read = lambda: w.__dict__.update(text="", tree=later or w.tree) or w
     def approve(what, chosen): asked.append(what); yes and yes(); return True
     l = pilot.TerpPilot(Fake(call=lambda tool, **k: went.append((tool, k.get("element_token", "")[2:])) or dict(ok=True, ms=1, text="", data={})), Fake(), approve)
-    l.steps, l.waited, l.typed, l.prior, l.meant, l.served = [], 0.0, None, {}, None, 0; l.first, l.began = None, 0.0
+    l.steps, l.waited, l.typed, l.prior, l.meant, l.served = [], 0.0, None, {}, None, 0; l.first, l.began = None, 0.0; l.as_it_is = lambda w: w
     try: l.act(step, w)
     except pilot.Stop as e: return went, str(e), asked
     return went, "", asked

@@ -1854,6 +1854,7 @@ class TerpPilot:
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
         self.typed, self.prior = None, {}   # the box last typed into, and what; how each control was before the last click or key
         self.files = moves.Files()         # what it cut or copied in File Explorer
+        self.owed = {}                      # window -> {(role, name of the box): a text that waits for the press after it}, see pay()
         self.lacking = {}                   # (window, box) -> a text that did not get in there, see lacks()
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
         self.unseen = False                 # see run(): others take single steps without it
@@ -2643,6 +2644,8 @@ class TerpPilot:
                 check_direction()
 
         do, self.led, self.kept, given = step["do"], False, None, step
+        if self.owed and do not in ("set", "click"):
+            self.pay(window)
         self.person_working(window)
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
@@ -3067,13 +3070,21 @@ class TerpPilot:
             confirm_window()
             hwnd = window.at["window_id"]
             self.check()
-            pressed = native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row)
-            if pressed:
+            owed = self.owed.pop(hwnd, {})
+            before = deaf.texts(window) if press and row["role"] in ("Button", "SplitButton") and not deaf.real(hwnd) and deaf.suspect(hwnd) else None
+            for_real = deaf.real(hwnd) and bool(row.get("frame"))
+            pressed = for_real or (native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row))
+            if for_real:
+                r = self.pressed_for_real(window, row, owed)
+            elif pressed:
                 r = dict(ok=True, text="", ms=round(1000 * (time.perf_counter() - begun), 1))
             else:
                 confirm_window(changed=pressed is None)     # a dialog can arrive during the button label read
                 self.check()
                 r = self.hands.call("click", **window.at, element_token=f"{window.snapshot}:{step['id']}")
+            if before is not None and r["ok"] and row.get("frame") and self.says_no(window, before):         # it did nothing and says why. He has said yes to this press, so he is not asked again
+                deaf.only.add((hwnd, gaming.owner(hwnd)))
+                r = self.pressed_for_real(window, row, {})
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
             text = horizon.append_text(had, str(step["value"]))
@@ -3441,7 +3452,8 @@ class TerpPilot:
             count, listed = re.search(r"(?m)^(\d[\d.,]*) items? selected\b", window.text) if files else None, [r for r in window.rows.values() if r["role"] in ("ListItem", "DataItem") and r.get("label")] if files else []
             count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
-            card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
+            waits = self.owed.get(window.at["window_id"], {})           # typed together with this press: he sees it before
+            card = effects.card(what, row, [dict(r, value=waits[x]) if (x := (r["role"], r.get("label"))) in waits else r for r in window.rows.values()], getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
             if card.get("does") == effects.DOES["buy"] and hasattr(window, "tap"):
                 card["lines"] = checkout.notes(window) + card["lines"]
             return dict(card, **self.news(card, window, row))
@@ -3517,18 +3529,69 @@ class TerpPilot:
 
     def filled_in(self, step, window, row, text):
         """A box of a normal window gets this text. In a program that can be deaf it is read back: some say yes and take only what comes from a keyboard."""
-        r, hwnd = self.put(step, window, text), window.at["window_id"]
+        hwnd = window.at["window_id"]
+        r = dict(ok=True, text="", data={}, ms=0, image=None) if deaf.real(hwnd) else self.put(step, window, text)
         if row["role"] not in ("Edit", "Document") or row.get("is_password") or not deaf.suspect(hwnd):
             return r
         name, had = (row["role"], row.get("label")), row.get("value")
-        if (says := self.says(window, name, text, had)) is False and proof.flat(text) and row.get("frame"):
-            r = deaf.fill(self, window, row, text)
-            says = self.says(window, name, text, had)
+        if (says := self.says(window, name, text, had, 0 if deaf.real(hwnd) else .4)) is False and proof.flat(text) and row.get("frame") and name[1]:
+            deaf.only.add((hwnd, gaming.owner(hwnd)))
+            self.lacking.pop((hwnd, name), None)
+            self.owed.setdefault(hwnd, {})[name] = text         # it is typed together with the press that follows, in one moment in front
+            return dict(r, ok=True, text="", back=None)
         if says is False:
             self.lacking[hwnd, name] = text
             return dict(r, ok=False, text=r["text"] if not r["ok"] else "that box still has what stood there before: this program takes no text from me")
         self.lacking.pop((hwnd, name), None)
         return r
+
+    def pay(self, window):
+        """No press followed: the texts that wait for one are typed now, before anybody looks whether they stand there."""
+        if window and (owed := self.owed.pop(window.at["window_id"], None)):
+            r = self.really(window, owed)
+            if not r["ok"]:
+                self.lacking.update({(window.at["window_id"], name): text for name, text in owed.items()})
+                raise Stop(r["text"][:300])
+
+    def really(self, window, owed, button=None):
+        """With a real keyboard and a real mouse, for a window that takes nothing else."""
+        at, slow = window.at, []
+        look = lambda: list(self.as_it_is(window).rows.values())
+        boxes = [(*name, text) for name, text in owed.items()]
+        if button and sum(len(x[2]) for x in boxes) > deaf.SHORT:       # too long for one moment: written first, and the press only looks at it
+            slow, r = boxes, None
+        for role, name, text in slow:
+            row = next((r for r in look() if (r["role"], r.get("label")) == (role, name) and r.get("frame")), None)
+            r = deaf.fill(self, window, row, text) if row else dict(ok=False, ms=0, text=f"{name!r} is not there any more")
+            if not r["ok"]:
+                return r
+        r = deaf.whole(self, window, boxes, button, look)
+        window.old = True
+        return r
+
+    def pressed_for_real(self, window, row, owed):
+        """One real click, after what waits for it is typed. When the window says no even to that, it is told so in its own words."""
+        before = deaf.texts(window)
+        r = self.really(window, owed, row)
+        if not r["ok"]:
+            self.lacking.update({(window.at["window_id"], name): text for name, text in owed.items()})
+        elif r.get("sent") and (why := self.says_no(window, before)):
+            return dict(r, ok=False, text=f"the window did not take the press. It says: {why[:160]!r}")
+        elif r.get("broke"):
+            self.told.append("The user began to type at the very moment of that press. Look whether it was done before anything is pressed again")
+        return r
+
+    def as_it_is(self, window):
+        """A reading beside the one that the brain's numbers belong to."""
+        return Window(self.hands, window.at["pid"], window.at["window_id"]).read()
+
+    def says_no(self, window, before, wait=.12):
+        """What the window says since a press, if it wants a real mouse and keyboard."""
+        time.sleep(wait)
+        try:
+            return deaf.refused(self.as_it_is(window), before)
+        except Stop:                            # it is gone, so it did something
+            return ""
 
     def menu_of(self, step, window, row):
         """The menu bar, or the menu of this row. When the window was read anew since, the numbers can have moved on: "Delete" must not hit the file below it."""
@@ -4082,7 +4145,7 @@ class TerpPilot:
             goal = heard or goal
         spoken = goal + " " + " ".join(t for t in talk if t.startswith("user:"))    # his words, not ours or a page's
         self.saves, self.kept = {}, None
-        self.anew = {}
+        self.anew, self.owed = {}, {}
         self.pressed, self.no, self.warned, self.card, self.stuck, self.led, self.unfolded = None, "", set(), {}, None, False, ""      # led: the last step only opened a menu
         self.switches = proof.Switches()
         self.deeds, self.deed_roles, self.touched = [], [], {}   # keep the role with each deed too: a button and a box can share a name
@@ -4374,6 +4437,11 @@ class TerpPilot:
             if not scope.allows(w):
                 source["question"] = across.EXCLUDED
                 raise Stop(across.EXCLUDED)
+            if self.owed:
+                try:
+                    self.pay(w)
+                except Stop as e:
+                    self.told.append(str(e))
             if not (first and w is self.glanced and not self.steps and w.lately()):
                 getattr(w, "recent", w.read)()
             if watched_page is not None and horizon.target(w) != watched_page:
@@ -4693,6 +4761,13 @@ class TerpPilot:
 
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
+            if self.owed and status != "stopped":
+                try:
+                    self.pay(self.window)
+                except Stop as e:
+                    status, say = "fail", str(e)
+                except Halt:
+                    status, say = "stopped", ""
             missed_goal = False
             pending = game.followup.pending if game else ""
             if left_target() or (game or status in ("answer", "ask")) and (self.halted or self.gone()):
@@ -5038,6 +5113,8 @@ class TerpPilot:
                         series.disabled, series.pending = True, None
                         ending = dict(do="look")
                         continue
+                    if self.owed and step.get("do") not in ("set", "click"):         # nothing is said to be done before it stands there
+                        self.pay(self.window)
                     self.sent_off, agreed = False, self.approval_count
                     if recovery:
                         if recovery.again(step, self):

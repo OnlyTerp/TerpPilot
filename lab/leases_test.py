@@ -458,6 +458,91 @@ def lacking():
     check("he typed it himself meanwhile: it goes on", press("Submit") is None and not p.lacking)
 
 
+def whole():
+    """A window that takes only a real keyboard and mouse: text and press in one moment, and a key of his in it."""
+    import deaf
+    u = types.SimpleNamespace(back=[], SetCursorPos=lambda x, y: (u.back.append((x, y)), setattr(it, "at", (x, y))))
+    it = types.SimpleNamespace(at=(500, 400), did=[], held={}, his=False, box="", loses=False, moments=0, comes=None, submit=[(8, 100)])
+    frame = lambda x, y: dict(x=x, y=y, w=10, h=10)
+    window = types.SimpleNamespace(at=dict(window_id=5, pid=1))
+
+    def looks():
+        return [dict(role="Edit", label="Note", value=it.box, frame=frame(0, 0))] + [dict(role="Button", label="Submit", frame=frame(*p)) for p in it.submit]
+
+    class Hand:
+        held = it.held
+
+        def did(self, what):
+            if it.his:
+                raise ValueError("you used the mouse or keyboard")
+            it.did.append(what)
+            if it.comes == what:                # his key comes right behind this
+                it.his, it.comes = True, None
+
+        def where(self):
+            return it.at
+
+        def move(self, x, y):
+            self.did("move")
+            it.at = x, y
+
+        def click(self, x, y):
+            self.did("into the box")
+            it.at = x, y
+
+        def chord(self, codes):
+            self.did("all of it")
+
+        def text(self, text, method="auto"):
+            self.did("text")
+            it.box = text[:-1] if it.loses else text
+
+        def button(self, name, down):
+            if down:
+                self.did("down")
+                it.held[1] = 1
+            else:
+                it.did.append("up")
+                it.held.clear()
+
+        def pause(self, seconds):
+            self.did("wait")
+
+    def front(me, window, tool, args):
+        it.moments, it.his = it.moments + 1, False
+        try:
+            args["do"](Hand(), types.SimpleNamespace(turn=types.SimpleNamespace(pressed=lambda: it.his)))
+            return dict(ok=True, text="", back=None, ms=1)
+        except ValueError as e:
+            return dict(ok=False, text=str(e), back=None, ms=1)
+    was = deaf.front, deaf.u, deaf.corner, deaf.tk
+    deaf.front, deaf.u, deaf.corner, deaf.tk = front, u, lambda hwnd: (0, 0), types.SimpleNamespace(on_top=lambda hwnd, at: True)
+
+    def go(comes=None, box="", loses=False, submit=((8, 100),)):
+        it.did.clear(), it.held.clear(), u.back.clear()
+        it.at, it.box, it.loses, it.moments, it.comes, it.submit, it.his = (500, 400), box, loses, 0, comes, submit, False
+        return deaf.whole(types.SimpleNamespace(check=lambda: None), window, [("Edit", "Note", "Key 12 is back.")], dict(role="Button", label="Submit", frame=frame(8, 100)), looks)
+    try:
+        r = go()
+        check("text and press in one moment, and his mouse is back to the pixel", r["ok"] and it.moments == 1 and it.box == "Key 12 is back." and it.did[-3:] == ["down", "wait", "up"] and it.at == (500, 400), (r, it.did))
+        r = go(box="Key 12 is back.")
+        check("what stands there already is not typed again", r["ok"] and "text" not in it.did)
+        for when in "into the box", "text", "move":
+            r = go(comes=when)
+            check(f"his key comes after {when!r}: no press then, and all of it in his next pause, once", r["ok"] and it.moments == 2 and it.did.count("down") == 1 and it.at == (500, 400), (r, it.did))
+        r = go(comes="down")
+        check("his key comes while the button is down: it is let go of, never pressed again, and that is said", r["sent"] and r["broke"] and it.moments == 1 and it.did.count("down") == 1 and it.did[-1] == "up", (r, it.did))
+        r = go(loses=True)
+        check("the box does not have the text: nothing is pressed", not r["ok"] and "down" not in it.did and "nothing was pressed" in r["text"] and it.at == (500, 400), r)
+        check("two buttons of that name: the one that stood there", go(submit=((8, 50), (8, 100)))["ok"] and it.did.count("down") == 1)
+        check("the button is somewhere else and has a twin: nothing is pressed", not go(submit=((8, 50), (8, 60)))["ok"] and "down" not in it.did)
+    finally:
+        deaf.front, deaf.u, deaf.corner, deaf.tk = was
+    yes, no = ("Rejected: use a real mouse click in front", "Only real typing in this window is accepted", "This needs physical keyboard input"), \
+        ("Rejected: the note is empty", "Vault refused the entry. Try again.", "Entry recorded", "Use the search box", "Front desk opened", "The real estate form is required")
+    check("a window that wants real input is known by its words, and a no to the entry itself is none", all(map(deaf.REFUSES.search, yes)) and not any(map(deaf.REFUSES.search, no)), [x for x in no if deaf.REFUSES.search(x)])
+
+
 def files():
     """What is cut in File Explorer is kept beside his clipboard."""
     import borrow
@@ -804,6 +889,7 @@ def main(how):
         moments()
         single()
         lacking()
+        whole()
         files()
         between()
         cost()

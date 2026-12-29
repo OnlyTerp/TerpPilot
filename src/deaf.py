@@ -36,6 +36,9 @@ WAYS = ("told", "front")
 for f, args, back in ((u.GetKeyboardLayout, [w.DWORD], c.c_void_p), (u.VkKeyScanExW, [w.WCHAR, c.c_void_p], c.c_short)):
     f.argtypes, f.restype = args, back
 path = None                     # the session puts his file here
+only = set()                    # (window, process) of those that threw out what did not come from a keyboard or a mouse. For all mates, as long as TerpPilot runs
+# What such a window says then. It has to speak of real input or of being in front: "Rejected" alone can be about the entry itself.
+REFUSES = re.compile(r"(?i)\b(?:reject|refus|den(?:y|ied)|ignor|only|must|use|need|requires?)\w*\b.{0,60}\b(?:(?:real|actual|physical|hardware|genuine)\b.{0,20}\b(?:mouse|clicks?|keyboard|keys?|typing|typed|input)|(?:in (?:the )?front|foreground))\b")
 files = {}                      # what was found in a program's file, by its path
 
 
@@ -81,6 +84,8 @@ def points(hwnd, what):
 
 def way(hwnd, what):
     """How to reach this window: "told", "front", or nothing when it is like any other. what: "keys", "shortcut" or "mouse"."""
+    if real(hwnd):
+        return "front"
     kind, what, short = native.kind(hwnd), "keys" if what == "shortcut" else what, what == "shortcut"
     if TOOLS.fullmatch(kind):
         if kind.startswith("WindowsForms") and short or kind.startswith(("WindowsForms", "HwndWrapper")) and what == "mouse":
@@ -405,7 +410,9 @@ def front(me, window, tool, args):
                     raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
             me.check()
             with ready or physical.Session(hwnd, me.check) as hand:
-                if press:
+                if tool == "whole":
+                    args["do"](hand, focus)
+                elif press:
                     hand.click(left + round(args["x"]), top + round(args["y"]))
                     hand.move(mouse.x, mouse.y)
                 elif tool in ("type_text", "fill"):
@@ -436,7 +443,7 @@ def front(me, window, tool, args):
         me.focus_ms += focus.ms
         if not focus.back:
             me.emit("focus", lost=True)
-    result = outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
+    result = outcome(me.knob(watched, hwnd, "mouse" if press or tool == "whole" else "keys", "front", go))
     if progress is not None:
         result["data"] = dict(result.get("data") or {}, input=vars(progress))
     return result
@@ -446,6 +453,99 @@ def fill(me, window, row, text):
     """A box that lets no other program write in it, and takes only what comes from a keyboard: a click into it, all of it marked, and the text as keys."""
     f = row["frame"]
     return front(me, window, "fill", dict(at=(round(f["x"] + f["w"] / 2), round(f["y"] + f["h"] / 2)), text=text))
+
+
+def real(hwnd):
+    """Does this window take only a real keyboard and a real mouse, as was seen before?"""
+    return (hwnd, owner(hwnd)) in only
+
+
+def refused(window, before):
+    """Does the window say, since these texts stood in it, that it wants a real press?"""
+    return next((t for t in texts(window) - before if REFUSES.search(t)), "")
+
+
+def texts(window):
+    return {str(r[k]) for r in window.rows.values() for k in ("label", "value") if r.get(k)} | set(getattr(window, "labels", ()))
+
+
+TRIES, SHORT = 3, 160           # how many pauses of his it may take; letters that go in the same moment as the press
+
+
+def whole(me, window, boxes, button=None, look=None):
+    """All of it in one moment in front: look, write what is missing, look again, press, and his mouse back to the pixel.
+    boxes: (role, name, text). button: the row to press. look: reads the window as it is now, apart from what the brain has seen.
+    His first key ends the moment. As long as nothing was pressed it begins anew in his next pause, and what stood half written is written over. Once the button went down, never again.
+    Gives {"ok", "sent"}: sent, and nobody knows what came of it, is for the brain to look at."""
+    hwnd, state = window.at["window_id"], dict(sent=False, broke=False, wrote=False)
+    of = lambda row: (row["role"], row.get("label"))
+    if button:
+        left, top = corner(hwnd)
+        spot = button["frame"]["x"] - left, button["frame"]["y"] - top
+
+    def one(rows, what):
+        hits = [r for r in rows if of(r) == what and r.get("frame")]
+        if len(hits) > 1 and button and what == of(button):         # two of that name: the one that stands where it stood
+            left, top = corner(hwnd)
+            hits = [r for r in hits if (r["frame"]["x"] - left, r["frame"]["y"] - top) == spot]
+        if len(hits) != 1:
+            raise ValueError(f"{what[1]!r} is not there any more, or not certain, so nothing was pressed")
+        if hits[0].get("enabled") is False:
+            raise ValueError(f"{what[1]!r} is disabled, so nothing was pressed")
+        f = hits[0]["frame"]
+        at = round(f["x"] + f["w"] / 2), round(f["y"] + f["h"] / 2)
+        if not tk.on_top(hwnd, at):
+            raise ValueError(f"another window lies over {what[1]!r}, so nothing was pressed. That window has to be moved or closed first")
+        return hits[0], at
+
+    def do(hand, focus):
+        def rests():
+            if focus.turn and focus.turn.pressed():
+                raise ValueError(leases.PRESSED)
+        mouse, ours = hand.where(), None
+        try:
+            rows, wrote = look(), False
+            for role, name, text in boxes:
+                row, at = one(rows, (role, name))
+                if physical.tidy(str(row.get("value") or "")) == physical.tidy(text):
+                    continue
+                rests()
+                hand.click(*at)
+                ours, state["wrote"], wrote = at, True, True
+                hand.chord([17, 65])
+                hand.text(text, **(dict(method="keys") if "\n" not in text else {}))
+            if wrote:
+                rows = look()
+                for role, name, text in boxes:
+                    if physical.tidy(str(one(rows, (role, name))[0].get("value") or "")) != physical.tidy(text):
+                        raise ValueError(f"{name!r} does not have the text that was meant for it, so nothing was pressed")
+            if not button:
+                return
+            at = one(rows, of(button))[1]
+            hand.move(*at)
+            ours = at
+            rests()                             # the last look. From the next line on it is pressed
+            try:
+                hand.button("left", True)
+            finally:
+                state["sent"] = bool(hand.held)
+            state["sent"] = True
+            try:
+                hand.pause(.03)
+            finally:
+                hand.button("left", False)
+        finally:
+            state["broke"] = bool(focus.turn and focus.turn.pressed())
+            if ours and hand.where() == ours:   # else he has moved it himself
+                u.SetCursorPos(*mouse)
+
+    for n in range(TRIES):
+        r = front(me, window, "whole", dict(do=do))
+        if r["ok"] or state["sent"] or not state["broke"]:
+            break
+        me.check()
+    return dict(r, ok=r["ok"] or state["sent"], sent=state["sent"], broke=state["broke"],
+                text="" if r["ok"] or state["sent"] else r["text"] + (" Part of the text can stand in its box, and no button was pressed" if state["wrote"] else ""))
 
 
 def unsent(r):

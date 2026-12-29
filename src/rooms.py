@@ -585,8 +585,8 @@ def wake(hwnd):
 def front(me, window, tool, args):
     """What deaf.front does with real keys on his screen, for a program that listens only while it is in front. In here it can be, and stays so, without anybody noticing."""
     hwnd = window.at["window_id"]
-    if deaf.itself(hwnd):
-        raise ValueError(REAL)
+    if deaf.itself(hwnd) or tool in ("fill", "whole"):          # it has shown that it wants a real keyboard and mouse
+        return dict(ok=False, text=REAL, back=None, ms=0)
 
     def go():
         me.check()
