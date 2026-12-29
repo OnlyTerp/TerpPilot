@@ -1063,7 +1063,7 @@ class HotelPlanner:
                      mode='read', needs=[], check='The name and nightly amount appear together.') for i in range(1, 4)]
         rows.append(dict(order='Put one row per hotel in the open table, cheapest first. Save it.',
                          where='table', mode='table', fields=['name', 'price'], needs=[1, 2, 3], check='Read back all rows.'))
-        return dict(text=json.dumps(dict(parts=rows, join='table')))
+        return dict(text=json.dumps(dict(parts=rows, join='table', projection=['+price'])))
 
     def kill(self): pass
 

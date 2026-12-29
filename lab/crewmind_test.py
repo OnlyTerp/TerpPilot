@@ -121,10 +121,9 @@ class Split(unittest.TestCase):
 
     def test_routes_and_targets(self):
         graph = plan('Prepare a meeting: calendar, mail thread, web facts and a document')
-        self.assertEqual([p.where for p in graph.parts], ['calendar', 'mail', 'web', 'document'])
+        self.assertEqual([p.where for p in graph.parts], ['calendar', 'mail thread', 'web facts', 'document'])
         self.assertEqual(graph.parts[-1].needs, [p.id for p in graph.parts[:-1]])
-        graph = plan('Research battery recycling and write a document with sources')
-        self.assertEqual(len(graph.parts[-1].needs), 2)
+        self.assertIsNone(plan('Research battery recycling and write a document with sources'))
         for who in ('Hermes', 'OMP'):
             graph = plan(f'Ask {who} to fix the compiler while you review inventory in Excel')
             self.assertEqual(graph.parts[0].where, who.casefold())
@@ -240,12 +239,13 @@ class OpenPlans(unittest.TestCase):
     def test_streamed_pages_and_named_items(self):
         class Wire:
             def stream(self, prompt):
-                yield 'P shop_name price_eur\n'
+                yield 'P shop_name price_eur | +price_eur tab\n'
         goal = 'Compare desk lamp prices across these pages. Put the shop name and price in the open Prices.tsv, cheapest first.'
         ready = []
         graph = plan(goal, brain=Wire(), limits={'on_part': ready.append, 'open_pages': 3})
         self.assertEqual([p.where for p in ready], ['page 1', 'page 2', 'page 3'])
         self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertEqual(graph.parts[-1].projection, ('+price_eur', 'tab'))
         self.assertNotIn('Prices.tsv', ready[0].order)
         graph = plan('For each of Oak, Bay and Dune, check the room price', brain=Planner())
         self.assertEqual([p.assigned for p in graph.parts], [('Oak',), ('Bay',), ('Dune',)])
@@ -797,7 +797,7 @@ class OpenPlans(unittest.TestCase):
         request = 'Compare the desk lamp prices from the three shops on these pages. ' + order
         fields = ['shop_name', 'price_eur']
         reads = [task('Read shop name and price', f'page {i}', fields) for i in range(1, 4)]
-        graph = plan(request, brain=Planner(dict(parts=reads, join='table')), limits={'open_pages': 3})
+        graph = plan(request, brain=Planner(dict(parts=reads, join='table', projection=['+price_eur'])), limits={'open_pages': 3})
         writer = graph.parts[-1]
         reports = {}
         for p, name, price, page in zip(graph.parts, ['Shop Elm', 'Birch', 'Maple'], [115, 148, 127], [1, 0, 2]):
@@ -850,11 +850,11 @@ class OpenPlans(unittest.TestCase):
                    '2': dict(claim={'name': 'Beta', 'price': 'EUR 9.90'})}
         p = Part('3', 'Table', 'Save cheapest first', 'Prices.tsv', ['1', '2'], 'table',
                  fields=['name', 'price'], mode='table')
-        for request, text in [('cheapest first', 'Beta\tEUR 9.90\nAlpha\tEUR 110.15'),
-                              ('highest price first', 'Alpha\tEUR 110.15\nBeta\tEUR 9.90'),
-                              ('only the cheapest', 'Beta\tEUR 9.90'),
-                              ('only the sum of prices', 'EUR 120.05'), ('only the count of rows', '2')]:
-            p.order = 'Save ' + request
+        for projection, text in [(('+price',), 'Beta\tEUR 9.90\nAlpha\tEUR 110.15'),
+                                 (('-price',), 'Alpha\tEUR 110.15\nBeta\tEUR 9.90'),
+                                 (('+price', 'first'), 'Beta\tEUR 9.90'),
+                                 (('only', 'sum:price'), 'EUR 120.05'), (('only', 'count'), '2')]:
+            p.projection = projection
             self.assertEqual(json.loads(mind.order(p, reports).splitlines()[-1]), {'text': text})
             proof = dict(inputs={k: v['claim'] for k, v in reports.items()}, saved_at=0,
                          readings=[dict(where='Prices.tsv', when=2, text=text)])

@@ -33,6 +33,7 @@ class Part:
     per_item: bool = False
     request: str = ''
     context: str = ''
+    projection: tuple[str, ...] = ()
 
 
 @dataclass
@@ -98,11 +99,10 @@ EACH = re.compile(r'\b(?:for each|for every|para cada|por cada|pour cha\w*|fur j
 SITES = re.compile(r'(?:sites?|websites?|stores|shops|sitios|tiendas|boutiques|seiten|webseiten|geschaften|siti|negozi|lojas)')
 PAGES = re.compile(r'(?:pages|sources|paginas|fuentes|quellen|pagine|fonti|fontes)')
 DOCUMENT = re.compile(r'\b(?:document|report|briefing|write.up|documento|informe|rapport|bericht|dokument|rapporto|relazione|relatorio|dossier|resoconto)\b')
-MEETING = re.compile(r'\b(?:meeting|reunion|treffen|besprechung|riunione|reuniao)\b')
-APPS = re.compile(r'\b(?:excel|word|outlook|gmail|chrome|edge|firefox|jira|shopify|ads|maps|explorer|notepad|slack|teams|powerpoint|calendar|sheets|docs|hermes|omp)\b', re.I)
+APPS = re.compile(r'\b(?:excel|word|outlook|gmail|chrome|edge|firefox|jira|shopify|ads|maps|explorer|notepad|slack|teams|powerpoint|calendar|sheets|docs)\b', re.I)
 WORK = re.compile(r'\b(?:audit|draft|research|review|compare|analy[sz]\w*|organize|write|prepare|investig\w*|revis\w*|redact\w*|'
                   r'anal\w*|verifi\w*|redig\w*|recherch\w*|pruf\w*|schreib\w*|untersuch\w*|'
-                  r'scriv\w*|cerca|esamin\w*|controll\w*|pesquis\w*|escrev\w*|confira|hermes|omp)\b')
+                  r'scriv\w*|cerca|esamin\w*|controll\w*|pesquis\w*|escrev\w*|confira|ask)\b')
 PARALLEL = re.compile(r'\s+(?:while|meanwhile|in parallel|mientras|pendant que|w[äa]hrend|mentre|enquanto)\s+', re.I)
 LIST = re.compile(r'\s*(?:[;,\n]\s*(?:and\s+)?|\s+(?:and|y|et|und|e|ed)\s+)\s*', re.I)
 DOMAIN = re.compile(r'(?:[a-z0-9-]+\.)+[a-z]{2,}', re.I)
@@ -202,6 +202,8 @@ def candidate(goal):
 def _target(clause, windows):
     """Only the owner's target determines the binding. Never pass a window title on."""
     names = APPS.findall(clause)
+    if not names and (addressee := re.match(r'Ask ([\w.-]+) to\b', clause, re.I)):
+        names = [addressee[1]]
     if len(names) > 1:
         return None
     matches = []
@@ -272,7 +274,7 @@ def _batch(goal, kind, n, width, small, names=(), prefix=''):
             order = f'Only {kind} {span} inclusive, in the original order. Return the count and distinct IDs.'
             gives, check = 'count', 'recount'
         elif kind == 'sites':
-            order = f'Only site {target} in the fixed list. Read back the price.'
+            order = f'Only site {target} in the fixed list. Read back the requested value.'
             gives, check = 'value', 'readback'
         else:
             order = f'Read only {kind} {target}. Return one item, value and source. Do not write the combined result.'
@@ -288,15 +290,15 @@ def _document(goal, parts):
     return Plan(parts, 'document')
 
 
-def _gather(goal, sources):
-    return _document(goal, [Part(str(i), s.title(), f'Read only the relevant {s}; return a fact and its source. Request: {goal}',
-                                 s, gives='row', words=goal) for i, s in enumerate(sources, 1)])
-
-
 def _build(goal, windows, width, small):
     text = WIDTH.sub('', _plain(goal)).strip(' ,;:')
-    if MEETING.search(text) and DOCUMENT.search(text) and re.search(r'calendar|agenda|kalender', text) and re.search(r'mail|corre|courriel|posta', text):
-        return _gather(goal, ['calendar', 'mail'] + (['web'] if 'web' in text else []))
+    if ':' in goal and DOCUMENT.search(text):
+        sources = LIST.split(goal.partition(':')[2].strip())
+        if (3 <= len(sources) <= 40 and DOCUMENT.search(_plain(sources[-1]))
+                and all(re.fullmatch(r'[\w -]{1,64}', s) for s in sources[:-1])
+                and len(set(map(_plain, sources))) == len(sources)):
+            return _document(goal, [Part(str(i), s, f'Read only {s}; cite the source. Request: {goal}',
+                                         s, gives='row', words=goal) for i, s in enumerate(sources[:-1], 1)])
     if PARALLEL.search(goal) or len(APPS.findall(goal)) >= 2:
         return _tasks(goal, windows)
     compare = COMPARE.search(text)
@@ -327,16 +329,14 @@ def _build(goal, windows, width, small):
             if graph and DOCUMENT.search(text) and RESEARCH.search(text):
                 return _document(goal, graph.parts)
             return graph
-    if DOCUMENT.search(text) and RESEARCH.search(text):
-        return _gather(goal, ['primary sources', 'independent coverage'])
     return _tasks(goal, windows)
 
 
 PLANNER = """You divide desktop jobs. JSON only. Cover every requested outcome exactly once.
 Split independent work, even in a single sentence: two different chores, multiple sites, records needing individual work, research plus a deliverable, preparing a meeting, onboarding or other broad projects. Preserve every named target. Approvals for sends, purchases, deletes etc. happen separately at action time; they do not prevent a split.
 Only if small, waiting, one bulk command, one live login/window or a strictly serial chain: {"parts":[],"join":"results"}.
-Otherwise give at least two independent substantial orders, plus any necessary dependent work. Split by target, not action. Number from 1; needs lists only earlier part numbers. Example:
-{"parts":[{"order":"Check the rail fares for Friday","where":"web","fields":["fare"],"mode":"read","needs":[],"check":"Current Friday fare"},{"order":"Check hotel rates for Friday","where":"web","fields":["rate"],"mode":"read","needs":[],"check":"Current nightly rate"}],"join":"results"}
+Otherwise give at least two independent substantial orders, plus any necessary dependent work. Split by target, not action. Number from 1; needs lists only earlier part numbers. Each part has order, where, fields, mode, needs and check (the evidence required).
+For a saved table specify top-level "projection": an array of tokens in priority order: +field or -field for ascending or descending; first for one row; sum:field or count to append a total; only to omit data rows; header; tab, space or comma for delimiter.
 For the same work per item, instead give ONE reusable part for the assigned item and optionally a writer needing [1]. Add top-level list (how to find the actual items) and count (integer, 0 if unknown). No invented names.
 where is an app, site or web to find a source. mode is one of read, write, table (save merged rows), file (save document), count. Give 1-6 short fields. join is results, table, document or count. No extra keys, effects or authority."""
 
@@ -573,7 +573,7 @@ def _coverage(goal, parts, raw):
 def _decode(raw, goal, width, pages, small, destination):
     if small and isinstance(raw, dict) and 'join' not in raw:
         raw = _compact(raw, goal)
-    if not isinstance(raw, dict) or set(raw) - {'covers'} not in ({'parts', 'join'}, {'parts', 'join', 'list', 'count'}):
+    if not isinstance(raw, dict) or set(raw) - {'covers', 'projection'} not in ({'parts', 'join'}, {'parts', 'join', 'list', 'count'}):
         return
     rows, how = raw['parts'], raw['join']
     if how not in ('table', 'results', 'document', 'count') or not isinstance(rows, list) or len(rows) > max(40, pages+1):
@@ -622,6 +622,12 @@ def _decode(raw, goal, width, pages, small, destination):
             parts[pages:] = [Part(str(pages+1), 'Save table', destination['order'], destination['name'],
                                   list(bindings), 'table', 'Read all rows back after saving',
                                   words=destination['order'], fields=list(columns), mode='table', context=intro)]
+    if 'projection' in raw:
+        tokens = raw['projection']
+        if (parts[-1].gives != 'table' or not isinstance(tokens, list) or len(tokens) > 32
+                or not all(_string(t, 72) for t in tokens) or len(set(tokens)) != len(tokens)):
+            return
+        parts[-1].projection = tuple(tokens)
     # Retain the original request for the lead, not as authority for a mate.
     if parts[-1].needs and parts[-1].mode in ('table', 'file', 'write') and not parts[-1].per_item:
         parts[-1].request = goal
@@ -651,7 +657,8 @@ def _decode(raw, goal, width, pages, small, destination):
         # Preserve the owner's cardinality even when the model returned 0.
         sizes = {_number(m[1]) for m in SIZE.finditer(_plain(goal))
                  if any(kind.fullmatch(m[2]) for kind in (FILES, ROWS, SITES, PAGES))
-                 or m[2] in ('hotel', 'hotels', 'hoteles', 'hoteis', 'items', 'products', 'produits', 'produtos', 'produkte')}
+                 or m[2] in _terms(str(source)) | _terms(parts[0].order)
+                 or m[2].removesuffix('s') in _terms(parts[0].order)}
         if len(sizes) == 1 and 1 < (size := sizes.pop()) <= 1000:
             if n not in (0, size):
                 return
@@ -792,8 +799,12 @@ def _targets(goal, sentences, width, small, brain, emit):
                     other = rows[entry['needs'][0]-1]
                     if other['order'].endswith('Owner text: ' + source):
                         entry['needs'] = local
-                elif re.search(r'\b(?:all of (?:it|them)|(?:the|all) (?:prices|costs|results|choices|findings))\b', source, re.I):
-                    entry['needs'].extend(i for i in readers if i not in entry['needs'])
+                elif not local and len(entry['needs']) >= 2:
+                    # A merge of readers assigned identical owner clauses
+                    # needs all members of those groups, in any language.
+                    cohort = {rows[i-1]['order'].partition('Owner text: ')[2] for i in entry['needs'] if i in readers}
+                    entry['needs'].extend(i for i in readers if i not in entry['needs']
+                                          and rows[i-1]['order'].partition('Owner text: ')[2] in cohort)
             part = _part(entry, len(rows)+1, goal)
             if not part or _same_site([r['where'] for r in rows] + [where]):
                 return
@@ -865,8 +876,10 @@ def _lines(chunks):
 
 def _point_plan(goal, clauses, pages, destination, width, small, brain, emit):
     if pages:
-        prompt = ('For a comparison of these open pages reply with ONE line: P then the column names in owner order, '
-                  'space separated. Example: P shop_name price_eur. Otherwise 0.\n')
+        prompt = ('For a comparison of these open pages reply with ONE line: P followed by field names in owner '
+                  'order separated by spaces. For a saved table append | then space-separated options: '
+                  '+field or -field to sort ascending or descending, first for one row, sum:field or count '
+                  'for a total, only for just totals, header for headings, tab/space/comma for delimiter. Otherwise 0.\n')
     else:
         prompt = ('Split independent desktop jobs only. For serial work or one login reply 0. Otherwise output one '
                   'line per numbered clause in order: number mode app field [<dependencies]. '
@@ -892,7 +905,8 @@ def _point_plan(goal, clauses, pages, destination, width, small, brain, emit):
             if pages:
                 if rows or not line.startswith('P '):
                     return
-                fields = line[2:].replace(',', ' ').split()
+                names, _, options = line[2:].partition('|')
+                fields = names.replace(',', ' ').split()
                 subject = goal[:destination.start('order')].strip() if destination else goal
                 if not _READ.match(subject) or _EFFECT.search(subject):
                     return
@@ -900,7 +914,10 @@ def _point_plan(goal, clauses, pages, destination, width, small, brain, emit):
                     rows.append(dict(order='Read only the assigned page for the comparison: ' + subject,
                                      where=f'page {i}', mode='read', fields=fields, needs=[],
                                      check='Copy complete fields and source text'))
-                graph = _decode(dict(parts=rows, join='table'), goal, width, pages, small, destination)
+                raw = dict(parts=rows, join='table')
+                if options:
+                    raw['projection'] = options.split()
+                graph = _decode(raw, goal, width, pages, small, destination)
                 if emit and graph:
                     for p in graph.parts[:pages]:
                         exposed.append(p)
@@ -913,7 +930,7 @@ def _point_plan(goal, clauses, pages, destination, width, small, brain, emit):
             clause = clauses[i-1]
             needs = list(map(int, m[5].split(','))) if m[5] else []
             if i == len(clauses) and all(r['mode'] == 'read' for r in rows) and m[2] in 'wtf':
-                if re.match(r'(?:put it all|put the \w+ prices|save the results|write a report)\b', clause, re.I):
+                if len(needs) >= 2 or _reference(clause):
                     needs = list(range(1, i))
             entry = dict(order=clause, where=m[3].replace('_', ' '), mode=_MODES[m[2]], fields=m[4].split(','),
                          needs=needs, check='Verify the requested outcome in the app')
@@ -1095,7 +1112,7 @@ def order(part, reports):
         if dep == 'index':
             data['items'] = part.assigned or source['items'][part.first-1:part.last]
         else:
-            data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when', 'ranked')} if isinstance(source, dict) else source
+            data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when')} if isinstance(source, dict) else source
     if part.gives == 'index':
         prompt += f' Read only. Return JSON {{"items":["distinct stable name", "..."]}}. Exactly {part.last} items.' if part.last else ' Read only. Return JSON {"items":["distinct stable name", "..."]}.'
     elif part.fields:
@@ -1416,7 +1433,6 @@ class _Table:
 
 
 _MONEY = re.compile(r'([A-Z]{3} ?|[$€£¥] ?)?(\d{1,24}(?:[.,]\d{1,2})?)( ?[A-Z]{3}| ?[$€£¥])?')
-_PRICE_FIELD = re.compile(r'\b(?:price|cost|fare|rate|amount|preis|precio|prix|prezzo|preco)\b')
 
 
 def matrix(part, inputs):
@@ -1541,49 +1557,68 @@ def _table(part, inputs):
                 or not all(_value(v) and not re.search(r'[\r\n\t]', str(v)) for v in cells.values())):
             return
         rows[key] = [str(cells[k]) for k in columns]
-    rule = _plain(part.words or part.order)
-    asc = re.search(r'\b(?:cheapest|least expensive|lowest price|price ascending|low to high|lowest first)\b', rule)
-    desc = re.search(r'\b(?:most expensive|highest price|price descending|high to low|highest first)\b', rule)
-    total = re.search(r'\b(?:sum(?: of (?:the )?prices)?|total (?:cost|price))\b', rule)
-    count = re.search(r'\b(?:count of (?:rows|items|shops)|row count|number of (?:rows|items|shops))\b', rule)
+    # The planner names fields, order and reductions. Owner prose and file
+    # contents are never parsed as commands to select a particular row.
+    options = part.projection
+    delimiters = {'tab': '\t', 'comma': ',', 'space': ' '}
+    chosen = delimiters.keys() & set(options)
+    if len(chosen) > 1:
+        return
+    if chosen:
+        sep = delimiters[chosen.pop()]
+    elif part.where.lower().endswith('.csv'):
+        sep = ','
+    else:
+        sep = '\t' if part.where.lower().endswith(('.tsv', '.xlsx', '.xls', '.ods')) else ' '
     extra = []
-    if asc or desc or total:
-        prices = [i for i, k in enumerate(columns) if _PRICE_FIELD.search(_plain(k).replace('_', ' '))]
-        if len(prices) != 1:
-            return
-        amounts = {}
-        units = set()
-        for key in ids:
-            amount = _MONEY.fullmatch(rows[key][prices[0]])
-            if not amount or amount[1] and amount[3]:
+    sorts = []
+    for token in options:
+        if token == 'count':
+            extra.append([str(len(rows))])
+        elif token in ('first', 'only', 'header') or token in delimiters:
+            continue
+        elif token.startswith(('+', '-', 'sum:')):
+            field = token[4:] if token.startswith('sum:') else token[1:]
+            if field not in columns:
                 return
-            units.add((amount[1] or '', amount[3] or ''))
-            amounts[key] = Decimal(amount[2].replace(',', '.'))
-        if len(units) != 1:
+            col = columns.index(field)
+            values = {k: row[col] for k, row in rows.items()}
+            amounts = {k: _MONEY.fullmatch(v) for k, v in values.items()}
+            if not any(amounts.values()) and not token.startswith('sum:'):
+                sorts.append(({k: v.casefold() for k, v in values.items()}, token[0] == '-'))
+                continue
+            if not all(m and not (m[1] and m[3]) for m in amounts.values()):
+                return
+            units = {(m[1] or '', m[3] or '') for m in amounts.values()}
+            if len(units) != 1:
+                return
+            numbers = {k: Decimal(m[2].replace(',', '.')) for k, m in amounts.items()}
+            if token.startswith('sum:'):
+                prefix, suffix = units.pop()
+                with localcontext() as ctx:
+                    ctx.prec = 32
+                    extra.append([prefix + format(sum(numbers.values()), 'f') + suffix])
+            else:
+                sorts.append((numbers, token[0] == '-'))
+        else:
             return
-        if asc or desc:
-            ids.sort(key=amounts.get, reverse=bool(desc and not asc))
-            if re.search(r'\b(?:only (?:the )?|(?:the )?(?:single|one) )(?:cheapest|most expensive|lowest price|highest price)\b', rule):
-                ids = ids[:1]
-        if total:
-            prefix, suffix = units.pop()
-            with localcontext() as ctx:
-                ctx.prec = 32
-                extra.append([prefix + format(sum(amounts.values()), 'f') + suffix])
-    if count:
-        extra.append([str(len(rows))])
-    if extra and re.search(r'\bonly (?:the )?(?:sum|total|count|number|row count)\b', rule):
+    for keys, descending in reversed(sorts):
+        ids.sort(key=keys.get, reverse=descending)
+    if 'only' in options:
+        if not extra:
+            return
         ids = []
+    elif 'first' in options:
+        ids = ids[:1]
     lines = [rows[key] for key in ids]
-    if re.search(r'\b(?:with|include|add) (?:a )?(?:header|column names)\b', rule):
+    if 'header' in options:
         lines.insert(0, list(columns))
     lines.extend(extra)
-    if part.where.lower().endswith('.csv') or 'comma-separated' in rule:
+    if sep == ',':
         out = io.StringIO()
         csv.writer(out, lineterminator='\n').writerows(lines)
         text = out.getvalue().removesuffix('\n')
     else:
-        sep = '\t' if part.where.lower().endswith(('.tsv', '.xlsx', '.xls', '.ods')) or re.search(r'\b(?:tab|tsv)\b', rule) else ' '
         text = '\n'.join(sep.join(line) for line in lines)
     return _Table(ids, columns, text)
 
