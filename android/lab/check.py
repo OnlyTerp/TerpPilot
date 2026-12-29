@@ -1,4 +1,5 @@
-"""Run the checks for the Android version:  python lab/check.py      needs a JDK 17 or 21 (JAVA_HOME), and the internet the first time"""
+"""Run the checks for the Android version:  python lab/check.py      use --core-only without an Android SDK"""
+import argparse
 import os
 from pathlib import Path
 import re
@@ -20,18 +21,56 @@ def check_private():
     patterns.extend(r"(?<!\w)" + re.escape(w.strip()) + r"(?!\w)" for w in private if w.strip())
     words = re.compile("|".join(patterns), re.I)
     files = list(ROOT.glob("*.kts")) + list(ROOT.glob("*.md")) + list((ROOT / "lab").glob("*.py"))
-    for module in MODULES:
+    for module in (*MODULES, "app"):
+        files.extend((ROOT / module / "src").rglob("*.xml"))
         files += [ROOT / module / "build.gradle.kts", *(ROOT / module / "src").rglob("*.kt")]
     return [f"{path.relative_to(ROOT)}:{n}: possible private words" for path in files
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if words.search(line)]
 
 
+def check_app():
+    a = "{http://schemas.android.com/apk/res/android}"
+    problems = []
+    for variant, suffix in (("debug", ".debug"), ("release", "")):
+        manifests = ROOT / "app/build/intermediates/packaged_manifests" / variant
+        path, = manifests.glob("*/AndroidManifest.xml")
+        root = ET.parse(path).getroot()
+        app = root.find("application")
+        if root.get("package") != "io.github.gibilator.terppilot.preview" + suffix:
+            problems.append(f"{variant} has the wrong application ID")
+        if any(node.tag.startswith(("uses-permission", "permission")) or node.tag == "queries" for node in root):
+            problems.append(f"{variant} requests permissions or visibility into other apps")
+        if (app is None or app.get(a + "allowBackup") != "false" or app.get(a + "fullBackupContent") != "false"
+                or app.get(a + "dataExtractionRules") != "@xml/no_backup" or app.get(a + "usesCleartextTraffic") != "false"):
+            problems.append(f"{variant} changed its backup or network settings")
+            continue
+        entries = [(n.tag, n.get(a + "name"), n.get(a + "exported")) for n in app
+                   if n.tag in ("activity", "activity-alias", "service", "receiver", "provider")]
+        if entries != [("activity", "io.github.gibilator.terppilot.MainActivity", "true")]:
+            problems.append(f"{variant} must contain only the launcher activity")
+        filters = app.findall("activity/intent-filter")
+        if len(filters) != 1 or {(item.tag, item.get(a + "name")) for item in filters[0]} != {
+            ("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")
+        }:
+            problems.append(f"{variant} has an unexpected launch filter")
+    return problems
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--core-only", action="store_true", help="Run the Kotlin tests without an Android SDK")
+    args = parser.parse_args()
     problems = check_private()
     print("private words", "FAIL" if problems else "OK", flush=True)
     gradle = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
-    if subprocess.run([gradle, "--continue", *(f":{m}:test" for m in MODULES)], cwd=ROOT).returncode:
+    tasks = ["-PcoreOnly"] if args.core_only else [":app:assembleDebug", ":app:assembleRelease", ":app:lintDebug"]
+    if subprocess.run([gradle, "--continue", *(f":{m}:test" for m in MODULES), *tasks], cwd=ROOT).returncode:
         problems.append("Tests or build failed. The first lines above say where.")
+    elif not args.core_only:
+        try:
+            problems.extend(check_app())
+        except (OSError, ValueError, ET.ParseError):
+            problems.append("Cannot read the packaged manifests")
     for module in MODULES:
         count = sum(int(ET.parse(path).getroot().attrib["tests"]) for path in (ROOT / module / "build/test-results/test").glob("TEST-*.xml"))
         print(f"{module}: {count} tests")
