@@ -198,7 +198,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 <script>
 const $=i=>document.getElementById(i),B=document.body,K=new URLSearchParams(location.search),key=K.get('k'),test=K.has('test');
 const none=()=>{},host=Object.assign({grow:none,typing:none,muted:none,on:none,front:none},window.shell||{}),now=()=>performance.now(),still=matchMedia('(prefers-reduced-motion:reduce)');
-let ringer=null,ws,pc,mic,ctx,ear,mouth,till='done',near=null,feed,tries=0,opening=false,ready=false,keyName='',writeKey='',mood='warming',since=0,busy='',holding=false,typing=false,over=false,last=0,muted=false,flash='',way='',fix='',cure='',full=false,own=false,facts='',big=false,deaf=false,quiet=false,afar='',knew=false;      // deaf: this PC has no microphone. afar: he sits at another PC, so what to do about it is something else (doctor.py says what); knew: he has read that. quiet: silent.py. No microphone, no sound, and what is typed instead is said that way
+let ringer=null,ws,pc,mic,ctx,ear,mouth,till='done',near=null,feed,tries=0,opening=false,ready=false,keyName='',writeKey='',mood='warming',since=0,busy='',holding=false,typing=false,over=false,last=0,muted=false,flash='',way='',fix='',cure='',full=false,own=false,facts='',big=false,deaf=false,quiet=false,afar='',knew=false;      // deaf: this PC has no microphone. afar: he sits at another PC, so what to do about it is something else (doctor.py says what); knew: he has read that there is none. quiet: silent.py. No microphone, no sound, and what is typed instead is said that way
 const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 const cut=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+'\u2026':s,cap=s=>s.charAt(0).toUpperCase()+s.slice(1).replace(/\.$/,'');
 /* His language, for what stands on the bar itself: whole lines, from languages.toml. What he says and what waits for his yes never goes through here. */
@@ -368,7 +368,7 @@ function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!bo
  box.replaceChildren(...rows.map(([as,t,tag,bad])=>{const li=document.createElement('li'),a=document.createElement('span');li.className=as;a.textContent=t;li.append(a);if(tag){const e=document.createElement('em');e.textContent=tag;if(bad)e.className='bad';li.append(e)}return li}))}
 /* While he types: the work that is going on, or else the last answer, until it is old */
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
-  [a,b]=!typing||holding?[]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&afar&&!knew&&!quiet&&how!=='none'?['No microphone here',afar]:[],box=$('told');
+  [a,b]=!typing||holding?[]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
 /* A long path goes on in the next line after a slash. What he copies stays the same */
 function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\s])/);if(all.length>1)s.replaceChildren(...all.flatMap((t,i)=>i?[document.createElement('wbr'),t]:[t]))}
@@ -666,7 +666,7 @@ function muteLooks(){$('mute').setAttribute('aria-pressed',String(muted));$('mut
 function hush(on){if(!mic)return;muted=on;ended='';hear();muteLooks();host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
-function write(on){if(typing&&!on&&$('told').lastElementChild.textContent===afar)knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
+function write(on){if(typing&&!on&&deaf&&$('told').lastElementChild.textContent===T(unheard()))knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
 $('type').onsubmit=e=>{e.preventDefault();const v=$('box').value.trim();if(!v)return;if(!ready)return mood==='broken'?need():say(text[0],'Not ready yet. Press Enter again in a moment.','quiet');
  keepIt(v);wrote=v;$('box').value=draft='';write(false);send({t:'type',text:v})};
 /* ---- without a mouse ------------------------------------------------------------------------------------------------
@@ -730,7 +730,7 @@ addEventListener('mousemove',e=>e.target===wipe||e.target===undo?clearTimeout(le
 /* ---- the call ------------------------------------------------------------------------------------------------------ */
 let dialed=0;        // Hangup also invalidates a pending microphone request or negotiation.
 async function call(still=false){if(pc||opening||own||!ready)return;const attempt=++dialed;
- if(deaf&&!quiet){opening=true;await plugged().catch(none);if(attempt!==dialed)return;opening=false}if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
+ if(deaf&&!quiet){opening=true;await plugged().catch(none);if(attempt!==dialed)return;opening=false;knew=false}if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
  try{sound().catch(none);        // not waited for: it takes 20 ms after a rest, and without speakers it may never answer
   if(waiting){waiting=false;hush(false)}else{const s=await mike();if(attempt!==dialed)return s.getTracks().forEach(t=>t.stop());mic=s;near=tap(mic);known()}ear=meter(mic);if((keyed||still)&&!talking)hush(true);
   if(how==='local'){stays();send({t:'offer',of:dialed,sdp:'here'});return}
@@ -745,7 +745,8 @@ async function call(still=false){if(pc||opening||own||!ready)return;const attemp
  }catch(e){if(attempt===dialed)fail(deafWhy(e))}finally{if(attempt===dialed)opening=false}}
 /* This PC's own addresses for the voice. Windows names them all at once, but on some PCs Chrome never says that these were all: then a fifth of a second without a new one is enough, not a second and a half. */
 const gathered=p=>new Promise(r=>{let t;const more=()=>{clearTimeout(t);t=setTimeout(r,200)};if(p.iceGatheringState==='complete')return r();p.onicecandidate=e=>e.candidate?more():r();p.onicegatheringstatechange=()=>p.iceGatheringState==='complete'&&r();if(/^a=candidate/m.test(p.localDescription.sdp))more();setTimeout(r,1500)});
-const deafWhy=e=>e.name==='NotAllowedError'?withAid(BARRED,'windows'):e.name==='NotFoundError'?(deaf=true,afar||'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type')):e.name==='NotReadableError'||e.name==='AbortError'?'Another program holds the microphone. Close it, then try again.':e.name==='Error'&&e.message?e.message:odd(e);
+const unheard=()=>afar||'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type');
+const deafWhy=e=>e.name==='NotAllowedError'?withAid(BARRED,'windows'):e.name==='NotFoundError'?(deaf=true,unheard()):e.name==='NotReadableError'||e.name==='AbortError'?'Another program holds the microphone. Close it, then try again.':e.name==='Error'&&e.message?e.message:odd(e);
 /* What the browser says about it helps nobody, so that goes into the log */
 const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
 /* A call with this PC's own voice. Also where the live one was asked for and cannot be had (spare_voice.py): that connection is given up before a sound went out */
@@ -809,7 +810,7 @@ function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{
  catch(e){if(s&&s!==mic){s.getTracks().forEach(t=>t.stop());if(next)next.close()}if(stale())return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
   if(over&&!waiting)pass(gone?afar||'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */
-async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==='audioinput');if(deaf!==was)kind==='tip'?rest():paint()}
+async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==='audioinput');if(deaf!==was){knew=false;kind==='tip'?rest():paint()}}
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}
 function end(){send({t:'end'});hang()}
 function recall(...how){const k=keyed,m=muted;hang(...how);keyed=k;call(m)}      // somebody who holds the key, or had muted it, does not find the microphone open afterwards

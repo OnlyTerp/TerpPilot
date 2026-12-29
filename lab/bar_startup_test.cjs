@@ -68,7 +68,7 @@ function bar(voice = 'chatgpt', firstOffer) {
   const run = text => vm.runInContext(text, context)
   // Keep paint, call, hang, the message dispatcher, form and click handlers intact.
   run(script.replace("stir();say('Waking up'", `
-    ws=wire; more=grow=above=far=fit=weigh=steps=roomy=none;
+    ws=wire; globalThis.captureAbove=above; more=grow=above=far=fit=weigh=steps=roomy=none;
     sound=async()=>{}; listen=cue=blip=none;
     meter=()=>({}); globalThis.captureTap=tap; tap=()=>({close:none});
     ctx={createMediaStreamDestination:()=>({stream:{}}),close:none};
@@ -728,6 +728,36 @@ test('late rejection of the previous remote description leaves the replacement c
   assert.equal(current.track.stops, 0)
   assert.ok(run('live()'))
   assert.equal(sent('end').length, 0)
+})
+test('without a microphone the call key says so over the box, every time', async () => {
+  const { $, run, push, mics, sent } = bar('local')
+  $('told').children = [element(), element()]
+  $('told').lastElementChild = $('told').children[1]
+  run('above=captureAbove; globalThis.T=T')
+  const over = () => $('told').hidden ? '' : $('told').children.map(e => e.textContent).filter(Boolean).join(' / ')
+  push({t: 'key', name: 'Ctrl + Alt + L', write: 'Ctrl + Alt + K'})
+  push({t: 'write'})
+  assert.equal(over(), '', 'a microphone is here: nothing to say')
+  run('write(false)')
+  await drain()
+  run('navigator.mediaDevices.enumerateDevices=async()=>[]')
+  await run('plugged(true)')
+  const none = 'No microphone found. Plug one in, or press Ctrl + Alt + K and type'
+  for (let i = 0; i < 2; i++) {
+    push({t: 'toggle'})
+    await drain()
+    assert.ok(run('typing'))
+    assert.equal(over(), none, 'press ' + i)
+    run('write(false)')
+  }
+  push({t: 'write'})
+  assert.equal(over(), '', 'he has read it, and asked for the box himself')
+  run('write(false)')
+  run("navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput'}]")
+  push({t: 'toggle'})
+  await drain()
+  assert.equal(mics.length, 1, 'plugged in: the same key calls')
+  assert.deepEqual(sent('offer'), [])
 })
 test('a second press withdraws the pending microphone request', async () => {
   const { push, mics, sent, run } = bar()

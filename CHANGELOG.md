@@ -21,6 +21,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: ask to shut down or pay, then say yes. It waits for a click or key; restarting, signing out and security changes do too.
 - Try this while a job runs: "What time is it?" or "How far are you?" The answer leaves the job and any waiting confirmation alone.
 - Try this: speak while music plays. Media gets quieter and returns afterwards; a disconnected or digitally silent microphone gets a spoken warning.
+- Press Ctrl+Alt+L on a PC without a microphone: it says that there is none, and does not just open the box to type in.
+- If Windows keeps the microphone from TerpPilot, setup and the health check name the switches that are off, in their order. Setup offers to open that page.
 
 ### Known gaps
 

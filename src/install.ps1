@@ -668,6 +668,7 @@ while ($true) {
             & $PSCommandPath @more
             exit $LASTEXITCODE
         }
+        if ($gap.fix -match '^Windows Settings, [^:]*Microphone: ' -and -not $Yes -and (Ask-Yes 'Open that page of Windows Settings now?')) { try { Start-Process 'ms-settings:privacy-microphone' -ErrorAction Stop } catch { Warn 'Windows did not open it. Press the Windows key and type: microphone privacy' } }
         if (-not $again -and -not $Yes -and (Ask-Yes 'Is that done? Then it looks again')) { continue }
     }
     Note 'Later: install.cmd -Keep looks again and leaves your settings alone.'
