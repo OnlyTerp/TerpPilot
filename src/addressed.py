@@ -314,10 +314,13 @@ def prepare(agents, step, cancelled):
 def run(session, goal, gone, *, entered=None, wake_request=None):
     """The session has already established local origin and settled the transcript."""
     import native
+    import recall
     agents = session.host.addons.get("agents")
     if not agents or not candidate(session, goal):
         return
     goal = plain(goal)
+    recalls, asked = recall.of(session), gone
+    gone = lambda: asked() or recalls.took(session)
     if (head := salutation(goal)) and not gone():
         return dict(status="ask", say=opened(session, head), calls=0, steps=[], report=True, addressed=True)
     last, before = None, goal
@@ -328,6 +331,17 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
             goal = f"{last.head}, {last.body}"
             if goal != before:
                 session.push(t="working", text=goal)
+    if back := recall.within(goal):          # he took it back, or gave it to another app, in the same breath
+        front, _, what = back
+        with agents.lock:
+            step = None if gone() else agents.direct_request(front, entered=entered)
+        if step is not None and step["act"] in ("ask", "new"):
+            flight = recalls.begin(step)
+            if flight.take(what):
+                recalls.stayed(flight, what)
+            flight.done(False)
+            agents.direct_clear(step)
+            return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
     # A stale turn must not take a choice that belongs to a newer turn.
     with agents.lock:
         if gone():
@@ -348,15 +362,23 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
     if answering and local_question():
         return dict(status="ask", say="Please answer my open question first.", calls=0, steps=[], report=True, addressed=True)
 
+    flight = recalls.begin(step) if step["act"] in ("ask", "new") else None
+
     def cancelled():
-        return (gone() or answering and local_question() or session.terppilot.halted or session.from_phone()
+        return (gone() or bool(flight and flight.withdrawn) or answering and local_question() or session.terppilot.halted or session.from_phone()
                 or session.host.addons.get("agents") is not agents
                 or bool(getattr(session.terppilot, "guest", None)) or native.locked() is not False)
 
+    if flight:
+        cancelled.flight = flight
+
     def stopped():
         agents.direct_clear(step)
+        late = flight and recalls.finish(flight, False)
+        if late and not (flight.late == "stop" and getattr(agents, "stop_notice", str)()):
+            recalls.tell(*late)                 # too late: he is told, and not left to think that it was stopped
         session.push(**event, do="status", state="stopped", step="Stopped", ok=False)
-        return dict(status="stopped", say="", calls=0, steps=[], addressed=True)
+        return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
 
     if cancelled():
         return stopped()
@@ -386,6 +408,9 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
         say, status = f"I couldn't verify the result in {NAMES[app]}. I haven't retried.", "fail"
     if cancelled():
         return stopped()
+    if flight and (late := recalls.finish(flight, status == "done")):
+        session.push(**event, do="status", state=status, step="Sent" if status == "done" else "Couldn’t verify", ok=status == "done")
+        return dict(status=late[1], say=late[0], calls=0, steps=[], report=True, addressed=True)
     handoff = {"landed": "Sent", "queued": "Accepted" if app == "omp" else "Queued"}.get(
         getattr(step, "receipt_state", None), "Checking delivery")
     summary = {"ask": "Which one?", "answer": result.get("activity", "Status checked"),

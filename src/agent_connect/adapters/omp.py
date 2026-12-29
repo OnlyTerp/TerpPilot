@@ -21,7 +21,7 @@ from typing import List, Optional
 
 import psutil
 
-from .. import mailbox, procs
+from .. import leaving, mailbox, procs
 from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Needs, NotOpen, ThreadList, frame_text, parse_frame,
                     receipt_for, rest_state, strip_frame)
 
@@ -601,7 +601,7 @@ class OmpAdapter(Adapter):
             return lost
 
         try:
-            mailbox.hand_over(folder, recipient, message, "omp", cancelled=revoked)
+            mailbox.hand_over(folder, recipient, message, "omp", cancelled=leaving.carry(revoked, cancelled))
         except ConnectError as error:
             if lost and str(error) == mailbox.STOPPED:
                 raise ConnectError(CHANGED) from error

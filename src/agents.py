@@ -47,7 +47,7 @@ import waits
 from words import DIGITS, has_order                                                              # noqa: E402
 from desktop import BROWSERS                                                                     # noqa: E402
 from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, Needs, NotOpen, frame_text, strip_frame, when      # noqa: E402
-from agent_connect import procs
+from agent_connect import leaving, procs
 from agent_connect.acp import HermesUnsubmitted
 from agent_connect.adapters.hermes import HermesStopRequested
 from agent_connect.adapters.omp import SIGN_IN as OMP_SIGN_IN
@@ -926,6 +926,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.host, self.hub = host, hub or Hub()
         self._direct_choice = None
         self._direct_generation = 0
+        self.unwanted = set()                   # requests that he took back when Hermes had them, see recall_hermes
         self._hermes_changed_at = 0
         self._omp_prompt_chat = None  # In-memory speech hint only. Never used to select a destination.
         if hub is None and "hermes" in self.hub.apps:
@@ -2725,6 +2726,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or hub is not step.hub or hub.apps.get(app) is not step.adapter
                     or getattr(self.host, "by_phone", False) or getattr(getattr(self.host, "terppilot", None), "guest", None))
 
+        leaving.carry(stopped, cancelled)
         try:
             if stopped() or act == "withdraw":
                 return dict(status="stopped", say="")
@@ -2915,7 +2917,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     return stopped() or (t3 is not None and t3.runtime_key() != runtime)
 
                 state = self.deliver(row, text, True, said=text, keep_closed=False, dispatch_turn=step.turn,
-                                     cancelled=changed, direct=step)
+                                     cancelled=leaving.carry(changed, stopped), direct=step)
                 label = short(approval_label(row["title"]), 5) if multiple and not self.veiled(row) else ""
                 return dict(status="done", say=f"{APPS[app]} {state}." + (f" {label}." if label else ""), chat=label)
             if step.title or act == "select":
@@ -2968,6 +2970,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 for x in self.open.values():
                     if x.get("rest") and not x["gone"].is_set() and (x["conv"]["app"], x["conv"]["id"]) == step.follows:
                         x["rest"].append(text)
+                        leaving.join(stopped, x["asked"], text)     # "No, wait" is about all of it now
                         return dict(status="done", say="That goes along with it.")
         elif not self.host.approve(busy + " Send it to the same chat when Hermes is free?",
                                    many=[approval_label(row["title"]), text], literal_lines=True):
@@ -2978,7 +2981,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
         def send(mine):
             def gone():
-                return (mine["gone"].is_set() or self.off.is_set() or self.turn != step.turn or revoked()
+                return (mine["gone"].is_set() or self.off.is_set() or self.turn != step.turn or revoked() or leaving.kept(stopped)
                         or self.hub is not step.hub or self.hub.apps.get("hermes") is not ad
                         or self.veiled(row) or not self._unlocked_for_reply())
             try:
@@ -2988,12 +2991,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 with self.lock:
                     said, mine["rest"] = " ".join(mine["rest"]), None
                 self.deliver(ready, said, True, said=said, keep_closed=False, dispatch_turn=step.turn,
-                             cancelled=gone, direct=step)
+                             cancelled=leaving.carry(gone, stopped), direct=step)
             except (ConnectError, pc.Trouble):
                 if not gone():
                     pc.news(self.host, "I couldn't verify the queued Hermes request. I haven't retried.", still=lambda: not gone())
 
-        self.wait_for(row, "Hermes free", send, rest=[text])
+        self.wait_for(row, "Hermes free", send, rest=[text], asked=stopped)
         return dict(status="done", say="Hermes gets the rest as soon as it is free." if step.follows else "I'll send it when Hermes is free.")
 
     def answer_there(self, row, stopped, separate=""):
@@ -3084,6 +3087,13 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         except ConnectError as e:
             raise pc.Trouble(plain(e)) from None
         return "I asked Hermes to stop."
+
+    def recall_hermes(self, turn):
+        """He took a request back when Hermes had it already. That turn is stopped, and no other. It is not sent anew either if Hermes had refused it."""
+        self.unwanted.add(turn)
+        got = self.look(only=["hermes"], exhaustive=True)
+        self.require_lists(got)
+        return self.cancel_hermes(next(r for a in got if a["ok"] for r in a["rows"] if turn and r.get("_live_turn") == turn))
 
     def readdressed(self, order, step):
         """Did he name somebody else after the one this step goes to? "Send this to Alex. Actually, make that Sam". What he corrects inside the message stays part of it."""
@@ -3939,7 +3949,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if (pane or conv["app"] == "omp" or getattr(ad, "checks_dispatch", False) is True
                     or conv["app"] == "codex" and conv.get("_request")
                     or cancelled and conv["app"] in ("codex", "claude", "t3", "agy")):
-                options["cancelled"] = lambda: stopped() or self.veiled(conv)
+                options["cancelled"] = leaving.carry(lambda: stopped() or self.veiled(conv), cancelled)
             if conv["app"] == "omp" and isinstance(direct, _Direct):
                 options["require_ready"] = True
             outgoing = dict(conv, _targeted_stop=True) if targeted_stop and conv["app"] in ("claude", "omp") else conv
@@ -4197,7 +4207,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             folder.mkdir(parents=True, exist_ok=True)
         if model and app in ("t3", "tern"):
             options["model"] = model
-        options["cancelled"] = stopped
+        options["cancelled"] = leaving.carry(stopped, request_stopped)
         try:
             if stopped():
                 raise ChangedThread()
@@ -5692,6 +5702,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                         raise
                     def gone():
                         return (self.off.is_set() or mine["gone"].is_set() or mine["later"] or self.veiled(conv)
+                                or receipt.get("id") in self.unwanted
                                 or self.hub.apps.get("hermes") is not ad or not self._unlocked_for_reply())
                     if gone():
                         return
