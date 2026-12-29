@@ -92,6 +92,8 @@ words = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht",
 more = { "een" = 1, "vijfentwintig" = 25, "dertig" = 30, "vijfendertig" = 35, "veertig" = 40, "vijfenveertig" = 45, "vijftig" = 50, "zestig" = 60, "zeventig" = 70, "vijfenzeventig" = 75, "tachtig" = 80, "negentig" = 90, "honderd" = 100 }
 
 [nl.do]
+"change {x} to {words} in this text" = ["(verander|wijzig|vervang) {x} (in|naar|door) {words} in deze tekst"]
+"replace {x} with {words}" = ["(vervang|wijzig|verander) {x} (door|met|in) {words}"]
 "press enter" = ["(druk|druk op|tik op) [de ](entertoets|enter toets)"]
 "press tab" = ["(druk|druk op) [de ](tabtoets|tab toets)"]
 "press escape" = ["(druk|druk op) [de ](escapetoets|escape toets)"]
