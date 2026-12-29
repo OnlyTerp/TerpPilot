@@ -1029,12 +1029,9 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 # what the bar says in the first minutes
 [da.bar]
 "Searching {}" = "Søger {}"
-"Reading {} of {}" = "Læser {} af {}"
 "Writing" = "Skriver"
-"Writing the table" = "Udfylder tabellen"
 "Saving" = "Gemmer"
 "Reading" = "Læser"
-"Clicking" = "Klikker"
 "{} at work" = "{} i gang"
 "asks you" = "spørger dig"
 "waits" = "venter"

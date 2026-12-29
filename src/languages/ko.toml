@@ -1064,12 +1064,9 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 # what the bar says in the first minutes
 [ko.bar]
 "Searching {}" = "검색 중: {}"
-"Reading {} of {}" = "읽는 중: {}/{}"
 "Writing" = "입력 중"
-"Writing the table" = "표 작성 중"
 "Saving" = "저장 중"
 "Reading" = "읽는 중"
-"Clicking" = "클릭 중"
 "{} at work" = "{}명 작업 중"
 "asks you" = "물어보는 중"
 "waits" = "기다리는 중"

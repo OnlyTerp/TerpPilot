@@ -1223,12 +1223,9 @@ over = ["(testi|sınavı) bitir", "başka soru yok", "yeter bu kadar soru"]
 # what the bar says in the first minutes
 [tr.bar]
 "Searching {}" = "Aranıyor: {}"
-"Reading {} of {}" = "Okunuyor: {}/{}"
 "Writing" = "Yazılıyor"
-"Writing the table" = "Tablo dolduruluyor"
 "Saving" = "Kaydediliyor"
 "Reading" = "Okunuyor"
-"Clicking" = "Tıklanıyor"
 "{} at work" = "{} çalışıyor"
 "asks you" = "sana soruyor"
 "waits" = "bekliyor"

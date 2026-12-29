@@ -1103,12 +1103,9 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 # what the bar says in the first minutes
 [hr.bar]
 "Searching {}" = "Tražim {}"
-"Reading {} of {}" = "Čitam {} od {}"
 "Writing" = "Pišem"
-"Writing the table" = "Ispunjavam tablicu"
 "Saving" = "Spremam"
 "Reading" = "Čitam"
-"Clicking" = "Klikam"
 "{} at work" = "Radi: {}"
 "asks you" = "pita te"
 "waits" = "čeka"

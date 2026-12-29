@@ -1147,12 +1147,9 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 # what the bar says in the first minutes
 [ar.bar]
 "Searching {}" = "أبحث عن {}"
-"Reading {} of {}" = "أقرأ {} من {}"
 "Writing" = "أكتب"
-"Writing the table" = "أكتب الجدول"
 "Saving" = "أحفظ"
 "Reading" = "أقرأ"
-"Clicking" = "أنقر"
 "{} at work" = "يعمل الآن {}"
 "asks you" = "يسألك"
 "waits" = "ينتظر"
