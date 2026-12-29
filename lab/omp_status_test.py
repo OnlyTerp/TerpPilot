@@ -17,7 +17,7 @@ class OmpStatus(unittest.TestCase):
         self.link, self.installed, self.hidden = "fake", True, set()
         self.now = time.time()
         self.h.addons = {"agents": self.a}
-        self.s = SimpleNamespace(address_sent=None, host=self.h, from_phone=lambda: False, push=self.h.push,
+        self.s = SimpleNamespace(address_sent=None, hears_now=lambda:(False,0), host=self.h, from_phone=lambda: False, push=self.h.push,
                                  terppilot=SimpleNamespace(halted=False, guest=False))
         self.enterContext(patch.object(native, "locked", return_value=False))
         self.enterContext(patch.object(omp, "program", side_effect=lambda: "mock" if self.installed else None))

@@ -271,7 +271,23 @@ def senders():
     time.sleep(.5)
     check(not f.left and not read.exists() and "nothing was sent" in str(got), "T3's command is ended without the text when he took it back while it started", (got, read.exists()))
 
-    from hermes_test import FakeACP
+    script = read.parent / "t3.py"              # all of the way, with a real command that is started like T3's own
+    script.write_text(f"import json, sys; d = sys.stdin.buffer.read(); open({str(read)!r}, 'ab').write(d); print(json.dumps(dict(ok=1)))", "utf-8")
+    cmd = read.parent / "t3.cmd"
+    cmd.write_text(f'@"{sys.executable}" "{script}" %*\r\n', "utf-8")
+    ad._check_access, ad.available, ad._command = lambda: None, lambda: True, lambda: str(cmd)
+    for back in (False, True):
+        read.unlink(missing_ok=True)
+        f, c = flying("t3")
+        if back:
+            threading.Timer(.15, f.take, ("back",)).start()
+        try:
+            got = ad._t3("thread", "send", "abc", "-", text="hello", cancelled=c)
+        except ConnectError as e:
+            got = str(e)
+        time.sleep(.5)
+        check(got == {"ok": 1} and read.read_bytes() == b"hello" and f.left if not back else not read.exists() and not f.left, f"T3's whole way, {'taken back while its command started: nothing' if back else 'written once'}", (got, read.exists()))
+
     f, c = flying()
     f.take("back")
     check(leaving.held(c, "turn"), "Hermes: held")
