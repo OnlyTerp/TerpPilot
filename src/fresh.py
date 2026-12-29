@@ -6,9 +6,10 @@ What is not announced: a part that only slides to another place. Fresh.recent al
 import ctypes as c
 import queue
 import threading
-import time
 from ctypes import wintypes as w
 
+import letgo
+from letgo import clock as time
 import native
 
 u = c.WinDLL("user32", use_last_error=True)         # of its own: other parts give the same functions other types
@@ -79,7 +80,7 @@ class Changes:
                 up.wait(2)
         pid, out, answer = owner(hwnd), c.c_size_t(), threading.Event()
         # an answer from the window first: then whatever it was in the middle of is announced
-        if not pid or not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 1500, c.byref(out)):
+        if not pid or not letgo.ask(u.SendMessageTimeoutW, hwnd, 0, 0, 0, 2, 1500, c.byref(out)):
             return None
         self.asks.put((pid, answer))
         u.PostThreadMessageW(self.id, 0x8000, 0, 0)
@@ -144,7 +145,7 @@ class Fresh:
         """The same as read(), but a window that announced no change since it was last read is not read again.
         A part that only slides somewhere else is not announced. So not soon after something was done here, and never for long."""
         if not self.still(old):
-            with self.keeps.of(self.at["window_id"]).busy:      # perhaps somebody is just reading it
+            with letgo.held(self.keeps.of(self.at["window_id"]).busy):      # perhaps somebody is just reading it
                 if not self.still(old):
                     return self.read()
         return self

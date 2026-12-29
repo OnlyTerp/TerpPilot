@@ -13,8 +13,10 @@ from pathlib import Path
 
 import psutil
 
+import door
 import gaming
 import java
+import letgo
 import native
 import parts
 import stage
@@ -23,6 +25,7 @@ import tk
 from native import kind
 
 LOOKS = {"list_windows", "list_apps", "get_window_state", "set_agent_cursor_enabled"}       # these change nothing, so they can simply be asked again
+WHOLE = {"press_key", "hotkey", "invoke_menu", "bring_to_front", "set_agent_cursor_enabled"}       # and these are never cut off in the middle: a key would stay down
 GONE = re.compile(r"no reviewed risk classification|unknown tool|tool not found", re.I)            # it says so before anything has happened
 NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_click=lambda a: ("click", dict(a, count=2)), set_agent_cursor_enabled=lambda a: ("set_agent_cursor", a),
            hotkey=lambda a: ("press_key", dict({k: v for k, v in a.items() if k != "keys"}, key=a["keys"][-1], modifiers=list(a["keys"][:-1]))))        # Cua Driver 0.86 has dropped these four and does them this way
@@ -58,6 +61,7 @@ class Hands:
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
         self.begun, self.closed, self.started, self.cursor = None, False, 0.0, None        # begun: since when a call is running
         self.p, self.spare, self.lack, self.version = None, spare, "", "?"
+        self.sending, self.asker = threading.Lock(), None         # asker: the thread and the tool that the driver is at work for right now
         self.life = 0                       # how many drivers there were. Each counts its readings from 1, so the number alone can mean another control later
         threading.Thread(target=self.watch, daemon=True).start()       # first: the very first start can hang as well
         try:
@@ -162,6 +166,10 @@ class Hands:
                 if life != str(self.life):
                     return dict(isError=True, content=[dict(type="text", text=STALE)])
                 params = dict(params, arguments=dict(params["arguments"], element_token=f"{row}:{n}"))
+            with self.sending:
+                if door.left():                 # he said stop while this one was still in line
+                    raise letgo.Halt()
+                self.asker = threading.current_thread(), params.get("name")
             try:
                 return self.trade(method, params)
             except (EOFError, OSError):
@@ -171,12 +179,23 @@ class Hands:
                     if params.get("name") in LOOKS:
                         raise
                     return dict(isError=True, content=[dict(type="text", text=UNKNOWN)])
+                if door.left():                 # his stop ended it. The new one is for his next request
+                    raise letgo.Halt()
                 if params.get("name") in LOOKS:
                     try:
                         return self.trade(method, params)
                     except (EOFError, OSError):
                         raise RuntimeError("driver exited")
                 return dict(isError=True, content=[dict(type="text", text=UNKNOWN)])
+            finally:
+                self.asker = None
+
+    def cut(self, hand):
+        """He said stop, and this one was left behind. The driver does one thing after the other and cannot be told to stop, so it is ended when it is at work for that one:
+        nothing more is typed or pressed, and his next request finds a new one that is free. A list of keys is let through, it is short."""
+        with self.sending:
+            if self.asker and self.asker[0] is hand and self.asker[1] not in WHOLE and (p := self.p):
+                p.kill()
 
     def trade(self, method, params):
         """One question, one answer. A command that a newer driver has dropped is asked for the way it wants it now."""
@@ -230,6 +249,10 @@ class Hands:
         return self.pass_on(tool, **args)
 
     def pass_on(self, tool, **args):
+        """A question to the driver. It can take seconds, and his stop does not wait for that."""
+        return letgo.ask(self.answer, tool, args, leave=self.cut)
+
+    def answer(self, tool, args):
         start, params = time.perf_counter(), dict(name=tool, arguments=dict(args, session=self.session))
         if tool == "set_agent_cursor_enabled":
             self.cursor = params                # a new driver has to be told this again

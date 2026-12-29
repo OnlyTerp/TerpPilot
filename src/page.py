@@ -16,7 +16,6 @@ import json
 import re
 import sys
 import threading
-import time
 import unicodedata
 from collections import Counter, deque
 from urllib.parse import urlsplit
@@ -29,6 +28,8 @@ import effects                                                          # noqa: 
 import gecko                                                            # noqa: E402
 import handover                                                         # noqa: E402
 import knobs                                                            # noqa: E402
+import letgo                                                            # noqa: E402
+from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
 import overlay                                                          # noqa: E402
@@ -43,6 +44,8 @@ from native import u, w                                                 # noqa: 
 
 comtypes.client.GetModule("UIAutomationCore.dll")
 from comtypes.gen import UIAutomationClient as U                        # noqa: E402
+
+letgo.windows(U)
 
 ROLES = {50000: "Button", 50002: "CheckBox", 50003: "ComboBox", 50004: "Edit", 50005: "Hyperlink", 50006: "Image", 50007: "ListItem",
          50011: "MenuItem", 50013: "RadioButton", 50015: "Slider", 50016: "Spinner", 50019: "TabItem", 50020: "Text", 50024: "TreeItem",
@@ -153,6 +156,7 @@ def kids(el):
     return [found.GetElement(i) for i in range(found.Length)]
 
 
+@letgo.aside
 def wake(hwnd):
     """What a screen reader does on arrival: ask the page's own window for its accessible object."""
     found, out = [], c.c_size_t()
@@ -388,6 +392,8 @@ def in_blocks(rows):
 def rows_of(found, known, web):
     out, gecko, door = [], None, {}
     for i in range(found.Length):
+        if i % 100 == 99:                       # a page of thousands of lines
+            letgo.check()
         e = found.GetElement(i)
         get = e.GetCachedPropertyValue
         kind = e.CachedControlType
@@ -1148,7 +1154,7 @@ class Lift:
                 self.stuck = True
                 return
             self.check()
-            time.sleep(.02)
+            letgo.pause(.02)
         most = .95 * (b[3] - b[1])              # a page takes no more than a screen at once
         for _ in range(min(200, int(abs(far) / most) + 1)):
             now = max(-most, min(most, far))
@@ -1403,7 +1409,7 @@ class Page(Window):
         """Right after a tab is switched to, a browser says the page is empty for up to a few seconds, until it has described it.
         Taking that for an answer once made TerpPilot open X in a new tab instead of pressing Home. A tab it has described already is believed sooner: "Thank you" can be all there is."""
         known = Known.of(self.at["window_id"])
-        with known.busy:
+        with letgo.held(known.busy):
             was = known.last
             self.steady()
             end, seen, since = time.perf_counter() + 3, None, 0
@@ -2267,7 +2273,7 @@ class Page(Window):
                     if keys:                    # once it answers again it must not believe that the button is still down
                         u.PostMessageW(hwnd, 0x202, 0, spot)
                     raise
-                time.sleep(pause)
+                letgo.pause(pause)
             return
         if u.AttachThreadInput(me, them, True):
             try:
@@ -2288,17 +2294,25 @@ class Page(Window):
                     return
             finally:
                 u.AttachThreadInput(me, them, False)
+        corner = w.POINT(*box_of(self.doc)[:2]) if still else None
         for message, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):
             if keys and stay:   # recheck just before button down, never suppress its matching release
                 stay()
-            if message == 0x202 and still and not still():
-                corner = w.POINT(*box_of(self.doc)[:2])
+            if message == 0x202 and still and not self.sure_of(still):
                 u.ScreenToClient(hwnd, c.byref(corner))
                 u.PostMessageW(hwnd, message, 0, (corner.y + 1 & 0xFFFF) << 16 | corner.x + 1 & 0xFFFF)
                 raise Slid("the page moved while I was pressing, so nothing was pressed; look again")
             u.PostMessageW(hwnd, message, keys, spot)
             native.FED.pop(self.at["window_id"], None)
-            time.sleep(pause)
+            letgo.pause(pause)
+
+    @staticmethod
+    def sure_of(still):
+        """What it says, and no when he said stop meanwhile: the button is down, and it has to go up somewhere."""
+        try:
+            return still()
+        except letgo.Halt:
+            return False
 
     def aimed(self):
         """Before each key. Nothing may be typed into a page where he is working, and with several windows Firefox would do that, see gecko.wake."""
@@ -2622,8 +2636,8 @@ class Page(Window):
         hwnd, out = w.HWND(self.at["window_id"]), c.c_size_t()
         again = again or time.perf_counter() - native.FED.get(self.at["window_id"], 0) < .3
         for _ in range(1 if again else 4):
-            again or time.sleep(.001)
-            if not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 5000, c.byref(out)):
+            again or letgo.pause(.001)
+            if not letgo.ask(u.SendMessageTimeoutW, hwnd, 0, 0, 0, 2, 5000, c.byref(out)):
                 if u.IsWindow(hwnd):
                     raise Deaf("the window does not answer right now, so nothing was pressed")
                 return False
@@ -2641,7 +2655,7 @@ class Page(Window):
         if self.fox:
             self.ripe()
             self.aimed()                        # last of all: he can go to another window while it waits
-        takes = lambda m, ms: u.SendMessageTimeoutW(hwnd, *m, 2, ms, c.byref(out))
+        takes = lambda m, ms: letgo.ask(u.SendMessageTimeoutW, hwnd, *m, 2, ms, c.byref(out))
         try:
             # A slow browser can change tabs during the last wait. For a guarded
             # Chrome key, wait before held rechecks the target outside the joined queues.
@@ -2664,8 +2678,12 @@ class Page(Window):
                             native.FED.pop(self.at["window_id"], None)
                             return
                         break
-                    if takes(m, 800):
-                        continue
+                    try:
+                        if takes(m, 800):
+                            continue
+                    except letgo.Halt:
+                        u.PostMessageW(hwnd, *left[-1])         # no key stays down
+                        raise
                     native.FED.pop(self.at["window_id"], None)
                     if not u.IsWindow(hwnd):    # the key closed it
                         return
@@ -3364,7 +3382,7 @@ class Page(Window):
                         for x in units:
                             if not over and not 0xdc00 <= x <= 0xdfff and self.quit():       # never stop halfway through an emoji
                                 raise Stop("he said stop in the middle of the text")
-                            taken = u.SendMessageTimeoutW(hwnd, 0x102, x, 1, 2, 5000, c.byref(out))
+                            taken = letgo.ask(u.SendMessageTimeoutW, hwnd, 0x102, x, 1, 2, 5000, c.byref(out))
                             if not taken:
                                 break
             except (Deaf, Moved) as e:
@@ -3400,7 +3418,7 @@ class Page(Window):
         finally:
             native.k.SetThreadPriority(me, was)
         for _ in range(40):                     # each answer means that it has been at its queue once more
-            if not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 3000, out):
+            if not letgo.ask(u.SendMessageTimeoutW, hwnd, 0, 0, 0, 2, 3000, out):
                 raise Deaf("Firefox is not answering right now")
 
     def writes_in(self):
@@ -4388,7 +4406,7 @@ class Page(Window):
         turns = dict(down=-6, up=6, bottom=-60, top=60)[where]
         for _ in range(abs(turns)):
             turn(x, y, 120 if turns > 0 else -120)
-            time.sleep(.01)
+            letgo.pause(.01)
 
     def turner(self, gone=None):
         """A function that turns the wheel at a spot of this page. In Firefox no longer once he has gone to another tab, or another window lies there: it would move what he is reading."""

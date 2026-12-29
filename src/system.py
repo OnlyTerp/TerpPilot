@@ -34,6 +34,7 @@ import envelope
 import gaming
 import monitors
 import knobs
+import door
 import native
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
@@ -1939,6 +1940,8 @@ def recycle(*paths, notes=None):
             notes.update({p: now[x.casefold()].name for p, x in at.items() if x.casefold() in now})
         return len(notes) == len(at)
     op = Op(None, 3, c.addressof(names), None, 0x40 | 0x10 | 0x4 | 0x4000, False, None, None)      # keep it, no question, no window, but warn before really destroying
+    if door.left():
+        raise Trouble("you said stop, so nothing was deleted")
     if shell.SHFileOperationW(c.byref(op)) or op.aborted or any(map(os.path.exists, paths)):
         there()
         raise Trouble("Windows did not move it to the Recycle Bin")

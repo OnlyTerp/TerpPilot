@@ -16,6 +16,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- "Stop" ends a request at once, also in the middle of reading a very long page, a big PDF or a program that does not answer, and while it types a long text. Before, it could take a second or more, and more letters could follow. Try this on a long page: "Read all of this and sum it up", and then "stop".
 - With a File Explorer window open, a job in 0.5.2 could wait for up to five minutes without a reason. It took a bar that File Explorer always has, but does not show, for a window that is still loading. Try this: "Move the newest download to my Documents folder."
 - A text of more than 400 letters in Notepad and similar programs can be changed again, and Reply is pressed for a mail that was unread a moment ago. Both ended with "the target changed since it was read". Try this: "Answer the newest unread mail as a draft."
 - In a table made from several pages, a quick model is asked to look up each amount that did not stand on the page it is written down for. And a job that is to write something no longer ends with a half answer from the first page. Try this: "Compare the price of this lamp in these three shops and put it into my list."

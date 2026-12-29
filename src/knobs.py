@@ -11,11 +11,12 @@ import datetime
 import json
 import re
 import threading
-import time
 import unicodedata
 
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
+import letgo
+from letgo import clock as time
 import native
 import words
 from native import u, w
@@ -614,6 +615,7 @@ def entries(menu):
     return out
 
 
+@letgo.aside
 def commands(hwnd, most=60):
     """All commands of a window's own menu bar, read without opening anything. A big one is told only as far as its first level."""
     bar, out = u.GetMenu(hwnd), []
@@ -758,7 +760,7 @@ def menu(window, path, row=None, check=lambda: None):
                 check()
             except BaseException:
                 if not shown:                   # leave() already owns the open menus
-                    with contextlib.suppress(Exception):   # never mask Stop with a cleanup error
+                    with letgo.through(), contextlib.suppress(Exception):   # never mask Stop with a cleanup error
                         # A WinForms dropdown and its shadow have no owner HWND.
                         # Ask only the exact menu we expanded, never scan other windows on Stop.
                         if opened is not None and state_of(opened) == 1:
@@ -879,7 +881,8 @@ def menu(window, path, row=None, check=lambda: None):
                 window.had = had
                 return []
     except BaseException:
-        leave()
+        with letgo.through():                       # no menu stays open
+            leave()
         raise
 
 
@@ -1333,7 +1336,7 @@ def page_menu(page, path, r, check=lambda: None):
         for message, keys in ((0x204, 2), (0x205, 0)):
             u.PostMessageW(page.at["window_id"], message, keys, (p.y & 0xFFFF) << 16 | p.x & 0xFFFF)
             native.FED.pop(page.at["window_id"], None)
-            time.sleep(.012)
+            letgo.pause(.012)
     try:
         got = popped(1.2)
         if not got and button and not button.CurrentExpandCollapseState:
@@ -1359,6 +1362,6 @@ def page_menu(page, path, r, check=lambda: None):
                 got = popped(1)
         return [] if path else [[g[0]] for g in got]
     except BaseException:                           # a stop, too
-        with contextlib.suppress(Exception):
+        with letgo.through(), contextlib.suppress(Exception):
             page.key("escape")
         raise

@@ -8,7 +8,6 @@ sys.path[:0] = [ROOT, LAB]
 sys.dont_write_bytecode = True
 import course
 import injection_test as rig
-from pilot import Halt
 
 
 class PlanPreview(unittest.TestCase):
@@ -49,8 +48,9 @@ class PlanPreview(unittest.TestCase):
         def say(host, text, **kwargs):
             host.terppilot.halted = True
         window = rig.Page(rig.button("Adjust"))
-        with patch("pilot.pc.news", side_effect=say), self.assertRaises(Halt):
-            rig.Rig(window, [rig.click()], "Update all 12 rows")
+        with patch("pilot.pc.news", side_effect=say):
+            run = rig.Rig(window, [rig.click()], "Update all 12 rows")
+        self.assertEqual(run.reply["status"], "stopped")
         self.assertEqual(window.did, [])
 
 

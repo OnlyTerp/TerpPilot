@@ -6,6 +6,7 @@ What a page hands to Windows to be carried (cards, links, pictures) goes on in c
 Apps that ignore posted messages can have his real mouse, only when he says so, and he gets it back the moment he moves it.
 Presses that are more than a click go the same way, in normal windows too: double, middle, several rows, held down. What stays down is let go in held.py.
 """
+import contextlib
 import ctypes as c
 import io
 import json
@@ -30,6 +31,7 @@ import gaming
 import gecko
 import held
 import knobs
+import letgo
 import native
 import overlay
 import physical
@@ -278,13 +280,12 @@ class Pen:
                     mine = False
                     return trip.carry(path[-1:], hold)
                 time.sleep(.01)
+            self.going()                        # the last moment before it is dropped there
         except BaseException:
             if aim and mine:                    # he said stop: it goes back to where it was, and so does a list that has scrolled, else another row lies there by now
                 at = aim.aside if aim.lift and aim.lies else aim.home
-                try:
+                with letgo.through(), contextlib.suppress(comtypes.COMError):       # that: the page is gone
                     aim.back()
-                except comtypes.COMError:       # the page is gone
-                    pass
                 self.move(*at, flag, hold)
                 time.sleep(min(1, max(.05, 2 * (aim.slow or aim.there and time.perf_counter() - aim.there))))      # a page that is behind still has it over the target
             raise
@@ -1172,7 +1173,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
 
     # ---- small parts
     def going(self):
-        if self.halt:
+        if self.halt or letgo.stopped():        # the second hears it sooner, and also when his next drag has begun and this is still the one before
             raise Trouble("you said stop")
 
     def show(self, x, y, down):

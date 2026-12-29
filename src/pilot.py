@@ -21,7 +21,6 @@ from pathlib import Path
 import queue
 import re
 import threading
-import time
 import urllib.parse
 import weakref
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
@@ -49,6 +48,8 @@ import knobs
 import gaming
 import java
 import ledger
+import letgo
+from letgo import clock as time
 import line
 import native
 import effects
@@ -77,6 +78,7 @@ import words
 from fresh import Fresh, owner
 import stepfresh
 from knobs import in_view
+from letgo import Halt
 from roll import Roll
 from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
 
@@ -374,10 +376,6 @@ class Changed(Stop):
 
 class Unseen(Stop):
     """A control that was given by its name did not come up, or not certainly that one. Nothing was done with it, and the brain gets the window, as after a look."""
-
-
-class Halt(Exception):
-    """The user said stop."""
 
 
 class DirectionChanged(Exception):
@@ -1829,7 +1827,7 @@ def _explorer_search(window, step):
 
 class TerpPilot:
     _halted = False
-    report = ""                             # what an add-on counted itself, see run()
+    _report = ""
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
     shy, rest = False, None                 # the same
@@ -1921,6 +1919,16 @@ class TerpPilot:
                     self.clear.set()
             if getattr(self, "field_question", "") == "asked":
                 self.field_question = "cancelled"
+
+    @property
+    def report(self):
+        """What an add-on counted itself, see run(). One that was left behind after Stop does not write into his next request."""
+        return self._report
+
+    @report.setter
+    def report(self, text):
+        if not door.left():
+            self._report = text
 
     def hold(self, owner, reason, *, timeout, on_expiry=None):
         """Block the next effect until this owner releases it. An abandoned lease stops the job."""
@@ -3859,6 +3867,8 @@ class TerpPilot:
         except door.Lost:
             raise Halt()
         except Exception as e:
+            if self.halted and not self.guest:      # that was his stop, and no fault to tell of
+                raise Halt() from e
             self.emit("step", step=step, ok=False, ms=0, name=None)
             if isinstance(e, pc.Declined) or plain.refused(e):
                 self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
@@ -4165,11 +4175,18 @@ class TerpPilot:
         existing = getattr(self, "activity", None)
         previous_hooks = getattr(self, "input_hooks", None)
         self.input_marks, self.input_fields, self.handwritten = {}, {}, set()
-        with contextlib.ExitStack() as hooks:
+        with contextlib.ExitStack() as hooks, letgo.during(lambda: self.halted or self.gone()):
             self.input_hooks = hooks
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
                 done = self._work(*given, **more)
+                return done
+            except Halt:                        # he said it while a window was still being looked at
+                self.drop()
+                undo.finished(self)
+                done = None if self.shy or more.get("quick") or len(given) > 5 and given[5] else dict(
+                    status="stopped", say=self.report, steps=self.steps, calls=0, repairs=0, first_action_ms=self.first,
+                    total_ms=round(1000 * (time.perf_counter() - self.began)), focus_ms=0, **(dict(report=True) if self.report else {}))
                 return done
             finally:
                 self.ledger.end(done)

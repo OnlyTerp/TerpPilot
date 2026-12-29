@@ -14,6 +14,8 @@ import winreg
 from collections import namedtuple
 from ctypes import wintypes as w
 
+import door
+import letgo
 import stage
 
 u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
@@ -334,7 +336,8 @@ class keep_focus:
             if (self.identity(self.before) != self.original or u.GetWindowLongW(w.HWND(self.before), -20) & 0x08000000
                     or u.GetForegroundWindow() != front):
                 break
-            self.bring(pid=self.original[1], window_id=self.before)
+            with letgo.through():               # also after a stop: it is his keyboard
+                self.bring(pid=self.original[1], window_id=self.before)
             time.sleep(.02)
             front = u.GetForegroundWindow()
             self.back = front == self.before
@@ -376,6 +379,8 @@ def shut(exe):
 
 def launch(command):
     """Start an installed app from its Start menu entry, the way a click on it would."""
+    if door.left():
+        raise OSError("you said stop, so nothing was started")
     shell = c.WinDLL("shell32", use_last_error=True)
     if re.search(r"(?i)(?:^|\s)https?://", command) and (os.environ.get("TERPPILOT_LAB") or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"):
         raise OSError(f"a test wanted to open {command[:80]} in the browser of whoever uses this PC. Give its Desktop an opener of its own")
