@@ -394,6 +394,7 @@ TESTS.append("ramble_test.py")          # no rule may take long, whatever he say
 TESTS.append("appbook_test.py")
 ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 TESTS.append("stepsdeep_test.py")
+TESTS.append("speechflow_test.py")
 TESTS.append("order_test.py")
 TESTS.append("dwell_test.py")
 TESTS.append("parts_early_test.py"); STRICT.add("parts_early")          # what begins while he is still talking
