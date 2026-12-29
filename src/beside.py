@@ -23,6 +23,7 @@ SHAPE = np.sqrt(np.hanning(WIN + 1)[:-1]).astype(np.float32)
 BANDS = np.unique(np.round(np.geomspace(4, 224, 19)).astype(int))       # 125 Hz to 7 kHz
 LOUDER, RUN = 6.0, 4    # dB over all that could be left of its own voice, for so many frames of 32 ms with a voice in them: 1 in 100 of its own sentences got there, and of his 88
 FRESH = 9.0             # as long as it does not know the room yet
+SAME = 10.0             # see alike()
 BEFORE = 6400           # so much from before he was noticed goes along: a soft first sound
 AFTER = .6              # seconds after its last sound in which it still rings in the room
 LATER = 1.5             # and so long he is looked for: the window stops its voice for him at once, and his beginning is found only then
@@ -37,6 +38,15 @@ def spectra(x):
     return np.fft.rfft(x[np.arange(WIN)[None] + HOP * np.arange(max(0, (len(x) - WIN) // HOP + 1))[:, None]] * SHAPE, axis=1).astype(np.complex64)
 
 
+def alike(mic, ours):
+    """How far one delay stands out when both are laid over each other. ours has FRONT samples more in front. Two people: 5, and 99 in 100 under 10. An echo: over 20, and over 10.6 also while its delay jumps and he talks."""
+    n = 1 << (len(ours) - 1).bit_length()
+    both = np.conj(np.fft.rfft(mic, n)) * np.fft.rfft(ours, n)
+    size = np.abs(both)
+    peaks = np.fft.irfft(both / (size + .02 * size.mean() + 1e-12), n)[:FRONT + 1]
+    return float(np.abs(peaks).max() / (peaks.std() + 1e-12))
+
+
 class Echo:
     """How its own voice arrives in the microphone. What was learned stays for the next sentence."""
 
@@ -45,12 +55,13 @@ class Echo:
 
     def fresh(self):
         self.w, self.shift, self.known = np.zeros(TAPS, np.float32), 0, False       # shift: samples that only the way takes
+        self.alike = 0.0
         self.trust = self.told = self.long = 0.0          # how well it foretells what comes in next; how much it explains; and in how many seconds of its own voice
 
     @property
     def there(self):
-        """Does it come back at all? None: nobody can tell yet."""
-        return True if self.trust > .3 or self.told > .4 and self.long > .4 else None if self.long < 1.2 or self.told > .15 else False
+        """Does it come back at all? None: nobody can tell yet, or it comes in a way that this cannot take out (a wireless loudspeaker that jumps). Then the other track stays."""
+        return True if self.trust > .3 or self.told > .4 and self.long > .4 else None if self.long < 1.2 or self.told > .15 or self.alike > SAME else False
 
     def of(self, ours):
         """The echo of it. ours has FRONT samples more in front."""
@@ -60,6 +71,7 @@ class Echo:
 
     def learn(self, mic, ours, new):
         """The last stretch of both. new: so many samples of it were not there the last time."""
+        whole = ours
         if self.known:
             y, m = self.of(ours[-new - FRONT:]), mic[-new:]
             if (power := float(y @ y)) > 0:
@@ -103,6 +115,8 @@ class Echo:
             return
         self.long = on.sum() / RATE
         self.told = 1 - left / heard - min(1.0, 1500 / (on.sum() + 1))          # a filter of that length explains a bit of anything
+        if self.told <= .15 and self.long >= 1.2 and self.trust <= .3:
+            self.alike = alike(mic, whole)
         size = smooth(self.w ** 2, 80)
         first = int(np.argmax(size > .05 * size.max())) - 240
         if self.told > .5 and self.long > .7 and (first > 480 or first < 0 and self.shift):
@@ -234,6 +248,10 @@ class Beside:
         need = LOUDER if self.echo.trust > .3 or self.echo.there is False else FRESH
         for k in range(len(voice) - RUN + 1):
             if all(v and l > need for _, v, l in voice[k:k + RUN]):
+                till = min(len(self.mic), voice[k + RUN - 1][0] + WIN + LOOK)
+                if y.any() and (same := alike((self.mic - y)[max(0, till - RATE):till], self.ours[max(0, till - RATE):till + FRONT])) > SAME:
+                    self.same = same            # its own voice again: the way from the loudspeaker has just changed
+                    return
                 self.sure, self.on = min(l for _, _, l in voice[k:k + RUN]), True
                 since = max(0, voice[k][0] - BEFORE)
                 self.given = len(self.mic) - since

@@ -72,6 +72,14 @@ for delay in (20, 120, 300):
 b, found, _ = played(ours, his, 1.8)
 check("with headphones he is found as well", len(found) == 1 and abs(found[0] - 1.8) < .3 and b.echo.there is False, (found, b.echo.there))
 check("  and nothing is called its own", not b.nobody(102.3) and not b.too_new(100.6))
+jumps = np.convolve(np.concatenate((np.zeros(8000), ours, np.zeros(32000))), room(280, 9))[:80000]
+for at in range(8000, 80000, 6000):
+    jumps[at:at + 6000] = np.roll(jumps, 317 * (at // 6000 % 5))[at:at + 6000]
+b = beside.Beside(lambda since: found.append(since), lambda *a: None, lambda: lambda x: 1.0, lambda: .08)
+found, own = [], np.concatenate((np.zeros(8000), ours, np.zeros(32000)))[:80000]
+for i in range(0, 79872, 512):
+    b.take(np.concatenate((jumps[i:i + 512], own[i:i + 512])).astype(np.float32), 100 + (i + 512) / RATE, b.voices())
+check("an echo whose way keeps changing is not taken for him, nor for headphones", not found and b.echo.there is not False, (found, b.echo.there, b.echo.alike))
 b, found, _ = played(ours, .4 * his, 1.8, room(60, 5), .5)
 check("a softer voice", len(found) == 1, found)
 b, _, _ = played(ours, None, 0, room(60, 5))
