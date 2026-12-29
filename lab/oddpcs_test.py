@@ -68,7 +68,7 @@ def rules():
     PROXIES = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY")
     was = {n: os.environ.pop(n, None) for n in PROXIES}
     home = Path(tempfile.mkdtemp(prefix="odd-")); os.environ["TERPPILOT_SETUP"] = str(home / "none.toml")
-    import parts, accounts, brain, choices, small, system, strokes, terppilot
+    import parts, accounts, brain, choices, small, system, glide, strokes, terppilot
     try:
         # Windows' own proxy setting, as company PCs and VPN programs fill it in. Read by the real reader, from a registry that is made up
         says, real = {}, (winreg.OpenKey, winreg.QueryValueEx)
@@ -194,11 +194,11 @@ def rules():
         check("a number box that shows 1250 as 1.250 has taken it, and one that shows 1.300 has not", got[:5] == [True] * 5 and "1.300" in str(got[5]), got)
 
         # the mouse
-        pressed, mouse = [], strokes.u
+        pressed, mouse = [], glide.Mouse.__new__(glide.Mouse)
         for swapped in 0, 1:
-            strokes.u = Fake(GetSystemMetrics=lambda n: swapped if n == 23 else 0, mouse_event=lambda flag, *a: pressed.append(flag))
-            for name in "left", "right", "middle": strokes.Layer.button(name, True); strokes.Layer.button(name, False)
-        strokes.u = mouse; check("a mouse for the left hand: the main button stays the main button", pressed == [2, 4, 8, 16, 32, 64, 8, 16, 2, 4, 32, 64], pressed)
+            mouse.u = Fake(GetSystemMetrics=lambda n: swapped if n == 23 else 0, mouse_event=lambda flag, *a: pressed.append(flag))
+            for name in "left", "right", "middle": mouse.click(name)
+        check("a mouse for the left hand: the main button stays the main button", pressed == [2, 4, 8, 16, 32, 64, 8, 16, 2, 4, 32, 64], pressed)
 
         # the port
         import app

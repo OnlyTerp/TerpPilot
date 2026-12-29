@@ -1553,8 +1553,9 @@ class Session:
         "Let me practise" opens it here and now: in line behind other work, his next words would come first, and would be real."""
         if self.room and self.room.takes(text, began, ended, typed):
             return True
-        hello = (getattr(self.host, "addons", None) or {}).get("hello")
-        return bool(hello and not self.pending and self.mode in ("", "hush") and hello.practises(text))
+        if self.pending or self.mode not in ("", "hush") or not rehearsal.command(text):        # asked here, so that a stop never waits for a part
+            return False
+        return bool(door.ask(self.host, "hello", "practise", broke=False))
 
     practising = property(lambda self: bool(self.room and self.room.on))
 
@@ -3172,7 +3173,7 @@ class Session:
             if self.steer(text, self.onset, confirmed=True):
                 return head and head.over(None)
             on = self.going
-            separate = on and words.SHUT_IT.fullmatch(text) and not self.quoting(self.onset)
+            separate = on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
             if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
@@ -3429,7 +3430,7 @@ class Session:
 
     def pause_doubt(self, text, began, ended=None):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
-        doubtful, action = words.stop_doubt(text), ""
+        doubtful, action = words.stop_doubt(text) and not words.instead(text), ""       # "no, the other one" says what he wants: that is a correction, and no question
         if doubtful and self.active:
             task = getattr(self.terppilot, "live_task", None)
             if task and task.epoch == self.epoch and not task.switched:
@@ -3437,8 +3438,8 @@ class Session:
                 active = " ".join(words.clean(self.active))
                 if task.directions(line.removeprefix(active + " ")):
                     doubtful = False           # a complete live constraint belongs to steering, not a stop question
-        if not getattr(self, "_stop_doubt", None) and (not doubtful or self.pending and words.says_no(text)):
-            return False                      # a certain refusal belongs to the existing approval
+        if not getattr(self, "_stop_doubt", None) and (not doubtful or self.pending and (words.says_no(text) or self.verdict(self.pending, text) is False)):
+            return False                      # while a question is open, "No, leave it" and "not that one" are the answer to it
         if (self.mode in ("dictate", "hold") or self.far() or self.quoting(began)
                 or tongue.QUOTATION.search(text) or addressed.mentions(text)):
             return False

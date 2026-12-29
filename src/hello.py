@@ -515,18 +515,13 @@ class Hello:
         return ""
 
     # ---- practice ---------------------------------------------------------
-    def practises(self, text):
-        """app.py asks this before anything else: his next words are for practice, and may not wait in line behind this request."""
-        if not rehearsal.command(text):
-            return False
-        self.practise()
-        return True
-
     def practise(self):
+        """app.py asks for this before anything else: his next words are for practice, and may not wait in line behind this request."""
         self.room = self.room or rehearsal.Room(self.host, self.for_real, self.practised)
         if "practice" not in (self.told_ or []):
             self.keep("practice")
         self.room.open()
+        return True
 
     def practised(self):
         """It is over: the bar goes back to the thing to try that fits the window in front."""
