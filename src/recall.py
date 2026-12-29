@@ -258,7 +258,7 @@ class Recall:
                 self.pulled = [j for j in self.pulled if not same(job, j)]
                 f.withdrawn = "back"
                 return f                        # what is remembered of it stays as it is
-            self.flight, self.offer = f, None
+            self.flight, self.offer, self.unclear = f, None, -99.0         # one that was not understood is over with it
             return f
 
     def finish(self, flight, sent):
@@ -303,10 +303,10 @@ class Recall:
         with self.lock:
             if self.offer and self.answered(text, began, far):
                 return self.mark(text)
-            if not head and self.reopened(text):
-                return self.mark(text)
             f = self.newest()
             f = f and f.along or f
+            if not head and not (f and not f.over and not f.withdrawn) and self.reopened(text):       # one that is still here comes first
+                return self.mark(text)
             if head and f and addressed.wake_target(head) == f.app and body:
                 text = body                     # "Hey Hermes, no, wait"
             elif head:
