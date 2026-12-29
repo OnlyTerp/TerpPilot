@@ -119,7 +119,9 @@ object ReflexApps {
                 // Keep explicit map searches for destinations like "the museum in Paris".
                 // A qualifier cannot be safely interpreted as a navigation option.
                 if (qualifier.containsMatchIn(raw)) {
-                    if (place.matches(text)) return@let
+                    // A place search cannot preserve an explicit travel mode, origin or departure time.
+                    if (mode.isBlank() && place.matches(text) &&
+                        qualifier.findAll(raw).all { it.value.equals("in", ignoreCase = true) }) return@let
                     return null
                 }
             }
