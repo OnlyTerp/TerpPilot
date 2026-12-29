@@ -27,6 +27,8 @@ BEST = ("natural", "eva", "mark")               # the ones that sound least like
 ONLINE = re.compile(r"(?i)\bonline\b")          # "Microsoft Aria Online (Natural)": some programs put Microsoft's web voices among Windows' own. Those send every sentence out, and are silent without internet
 VOICES = parts.HERE.parent / "data" / "voices"
 ASKS = re.compile(r"(?s)\bShould I\b.*\?$")       # a question that waits for his yes, see question() in app.py: read out in full
+ENDS = re.compile(r"[.!?…][\"'”’)]*(?:\s|(\Z))")  # where a sentence ends. The group: all of it is there but the space, which may still come
+BACK = 20                                       # the letters before a full stop that tell whether it ends a sentence: more than aloud.SHORT ever looks at
 heard = lambda text, share: share >= .85 and (1 - share) * len(text) < 15       # whoever cuts in on the last word has heard the sentence. Of a very long one the last seventh is many words
 OFF = "The voice is off in the setup. Type to me instead."
 
@@ -88,13 +90,23 @@ class LocalVoice(Silent):
     def flow(self):
         """For an answer that is still being written: gives what to call with each bit of it. Every finished sentence is said already, and say() with all of it adds the rest."""
         self.ahead = a = dict(text="", at=0, cut=False)
+        look = last = fences = 0                # each bit is only looked at once: from where, the last end of a sentence, and how many ``` there are before that
 
         def add(bit):
+            nonlocal look, last, fences
             a["text"] += bit
-            ends = [m.end() for m in re.finditer(r"[.!?…][\"'”’)]*\s", a["text"]) if not aloud.SHORT.search(a["text"][:m.start() + 1].rsplit("\n", 1)[-1])]
+            text, end, start, look = a["text"], 0, look, len(a["text"])
+            for m in ENDS.finditer(text, start):
+                if m[1] is not None:
+                    look = m.start()
+                elif not aloud.SHORT.search(text[max(0, m.start() - BACK):m.start() + 1].rsplit("\n", 1)[-1]):
+                    end = m.end()
+            if not end:                         # an earlier one was said already, or never will be by itself: it is inside a ``` or he cut it off
+                return
+            fences, last = fences + text.count("```", last, end), end       # there is a space before each end, so no ``` goes across it
             with self.lock:                     # he may cut it off this very moment
-                if ends and ends[-1] > a["at"] and not a["cut"] and a["text"][:ends[-1]].count("```") % 2 == 0:
-                    new, a["at"] = a["text"][a["at"]:ends[-1]], ends[-1]
+                if not a["cut"] and fences % 2 == 0:
+                    new, a["at"] = text[a["at"]:end], end
                     self.put(new)
         return add
 
