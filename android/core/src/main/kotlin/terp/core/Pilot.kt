@@ -618,8 +618,14 @@ class Pilot(
             if (edits.isEmpty()) throw Trouble(Line(Line.Key.NOTHING_TO_UNDO))
             val restore = edits.asReversed().toList()
             seal()
+            val initial = look().seen
+            val verified = mutableSetOf<Int>()
             for (edit in restore) {
-                val page = look().seen
+                if (verified.add(edit.after.id) && (!edit.screen.samePage(initial) || initial?.row(edit.after.id) != edit.after))
+                    throw Trouble(Line(Line.Key.UNDO_CHANGED))
+            }
+            for ((index, edit) in restore.withIndex()) {
+                val page = if (index == 0) initial else look().seen
                 if (!edit.screen.samePage(page) || page?.row(edit.after.id) != edit.after)
                     throw Trouble(Line(Line.Key.UNDO_CHANGED))
                 shown = page
@@ -1087,6 +1093,7 @@ class Pilot(
 
         fun recordEdit(step: Step, old: Row, page: Seen, after: Seen?) {
             lastPress = null
+            if (!reversible || serviceUndo) seal()
             val same = after?.takeIf { it.samePage(page) && !it.partial }?.row(old.id)?.takeIf { it.kind == old.kind && it.label == old.label }
             val current = same ?: after?.let { twin(old, page, it) }
             if (current == null || current.secret || current.code != old.code) {
@@ -1094,8 +1101,10 @@ class Pilot(
                 throw Unsure(Line(Line.Key.CHECK_WHAT_CHANGED))
             }
             val reverse = if (old.kind.holdsText) {
-                if (step.act == "set" && !Words.stands(current.value, wanted(step, old)))
+                if (step.act == "set" && !Words.stands(current.value, wanted(step, old))) {
+                    seal()
                     throw Unsure(Line(Line.Key.CHECK_WHAT_WRITTEN))
+                }
                 typed = Gate.Typed(current.label, current.value).also { written += it.copy(before = old.value) }
                 Step("do" to "set", "id" to old.id, "value" to old.value)
             } else {
@@ -1107,7 +1116,6 @@ class Pilot(
                 Step("do" to "click", "id" to current.id)
             }
             if (old == current) return
-            if (!reversible || serviceUndo) seal()
             edits.add(Edit(after!!.copy(rows = emptyList(), selection = null), current, reverse))
             reversible = true
         }
