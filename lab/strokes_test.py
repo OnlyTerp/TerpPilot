@@ -597,11 +597,12 @@ def rules():
     r = dragged(True); check("a normal window took the drag", r is None, r)
     r = dragged(False); check("a normal window did nothing with it: it says so", "nothing in the window changed" in str(r), r)
     def screened(drag_answer=None, shots=True):
-        """A driver like 0.85.0, which refuses a drag until that window has a screenshot frame, and drops the frame when it moved."""
+        """A driver like 0.85.0, which refuses a drag unless the window's latest read had a screenshot, and drops the frame when it moved."""
         box, state, calls, notes = [N(left=10, top=20, right=410, bottom=320)], {}, [], []
         def call(tool, **a):
             calls.append((tool, dict(a)))
             if tool == "get_window_state":
+                state["latest"] = bool(a.get("include_screenshot"))
                 if not a.get("include_screenshot"):
                     return dict(ok=True, text="", data={})
                 if not shots:
@@ -609,7 +610,7 @@ def rules():
                 state["box"] = (box[0].left, box[0].top, box[0].right, box[0].bottom)
                 return dict(ok=True, text="", data={"frame_scale": .5}, image="SECRET-PIXELS")
             if tool == "drag":
-                if state.get("box") != (box[0].left, box[0].top, box[0].right, box[0].bottom):
+                if not state.get("latest") or state.get("box") != (box[0].left, box[0].top, box[0].right, box[0].bottom):
                     return dict(ok=False, text="No screenshot frame for window 0: its latest read had no screenshot and the window changed size since the last one (or it was never captured). Call get_window_state with the default screenshot and take x,y from that image.", data={}, ms=1)
                 return drag_answer(a) if drag_answer else dict(ok=True, text="", data={}, ms=1)
             return dict(ok=True, text="", data={})
@@ -622,10 +623,11 @@ def rules():
             except Trouble as e: return str(e), calls, notes, s, w
         return go, box
     go, box = screened(); r, calls, notes, s, w = go()
-    check("a window drag takes a screenshot frame first, once per series", r is None and [c[0] for c in calls] == ["get_window_state", "drag"] and calls[0][1].get("include_screenshot") is True and calls[0][1].get("include_accessibility_tree") is False and calls[1][1]["from_x"] == 45 and calls[1][1]["to_x"] == 95, calls)
+    check("a window drag takes a screenshot frame immediately before it", r is None and [c[0] for c in calls] == ["get_window_state", "drag"] and calls[0][1].get("include_screenshot") is True and calls[0][1].get("include_accessibility_tree") is False and calls[1][1]["from_x"] == 45 and calls[1][1]["to_x"] == 95, calls)
     check("  and its picture stays out of notes, window and state", not notes and "SECRET-PIXELS" not in repr((s.__dict__, w.__dict__)), (notes, s.__dict__))
+    w.hands.call("get_window_state", pid=1, window_id=0, include_screenshot=False)
     r, calls, notes, s, w = go()
-    check("  a second drag in the same place reuses the frame", r is None and [c[0] for c in calls] == ["get_window_state", "drag", "drag"], calls)
+    check("  a read without a screenshot clears the frame; the next drag takes a fresh one", r is None and [c[0] for c in calls][-3:] == ["get_window_state", "get_window_state", "drag"] and calls[-3][1].get("include_screenshot") is False and calls[-2][1].get("include_screenshot") is True, calls)
     box[0] = N(left=20, top=20, right=410, bottom=320)
     r, calls, notes, s, w = go()
     check("  after the window moved, the next drag takes a fresh frame", r is None and [c[0] for c in calls][-2:] == ["get_window_state", "drag"], calls)
