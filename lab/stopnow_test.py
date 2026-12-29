@@ -178,6 +178,31 @@ try: door.step(host, host.addons["writer"], dict(do="work"), None, lambda: halt[
 except door.Lost: r = "left"
 until(lambda: told, 2); check("it was still working out what to write when he said stop: the file stays as it was", r == "left" and told and path.read_text("utf-8") == "old", (r, told, path.read_text("utf-8")))
 
+# ---- what it had done by then
+import host as hosts
+told, halt[0] = [], False
+class Renames(Part):
+    def serve(self, step, window): time.sleep(.5); L.report = "I renamed 3 of 10."          # it ends by itself, later than anybody waits
+host = Fake(addons=dict(renames=Renames()), log=lambda *a, **k: None, afterwards=lambda text, until: told.append((text, until - now())))
+L.report = ""; threading.Timer(.1, lambda: halt.__setitem__(0, True)).start(); at = now()
+try: door.step(host, host.addons["renames"], dict(do="work"), None, lambda: halt[0]); r = "went on"
+except door.Lost: r = "left"
+took, early = now() - at - .1, list(told); until(lambda: told, 2)
+check("an add-on that ends after the stop still tells what it had done, and his next request has none of it", r == "left" and took < SOON and not early and told and told[0][0] == "I renamed 3 of 10." and 6 < told[0][1] < 8.2 and L.report == "", (r, took, early, told, L.report))
+
+def later(live=True, active=None, pending=None, speaking=False, ends=None, left=2):
+    """(what stands in the bar, what is said) of a report that comes after the stop. ends: when the request that has begun since is over."""
+    shown, said = [], []
+    s = Fake(state="live" if live else "idle", active=active, pending=pending, dictation=Fake(on=False), ears=Fake(talking=False), speaking=speaking, playing=False, terppilot=L, mode="", speech_cut=0, speak=lambda text, **k: said.append(text))
+    h = hosts.Host.__new__(hosts.Host); h.s, h.addons, h.push, h.log = s, {}, lambda **m: shown.append((m["t"], m["text"])), lambda *a, **k: None
+    if ends: threading.Timer(ends, lambda: (seen_before.append(list(shown)), setattr(s, "active", None))).start()
+    h.afterwards("I renamed 3 of 10.", now() + left); return shown, said
+line, seen_before = "Stopped. I renamed 3 of 10.", []
+check("in a call in which nobody talks it is said", later()[1] == [line], later())
+check("  while something is being said, and without a call, it only stands in the bar", later(speaking=True) == ([("note", line)], []) == later(live=False), (later(speaking=True), later(live=False)))
+got = later(active="another request", ends=.3); check("beside his next request it waits until that is over", got[1] == [line] and seen_before == [[]], (got, seen_before))
+check("  and when that takes too long it is no news any more", later(active="another request", left=.2) == ([], []))
+
 did, kind, office.native.kind = [], office.native.kind, lambda h: "Slow"
 office.DOORS["Slow"] = lambda line, h: Fake(app="Excel")
 part, w = office.Office(Fake(terppilot=Fake(check=int))), Fake(at=dict(window_id=1))
@@ -189,4 +214,4 @@ try:
     took = now() - at - .1; at = now(); r2 = part.ask(w, lambda app: "read"); again = now() - at; first.join(3); time.sleep(.2)
     check("Excel is busy and his change still waits in line: after his stop it is never made, and his next request is not held up", took < SOON and "stop" in r and did == [] and r2 == "read" and again < .5, (took, r, did, r2, again))
 finally: office.native.kind = kind
-print("All good." if not bad else f"{len(bad)} wrong: {bad}"); os._exit(bool(bad))
+print("All good." if not bad else f"{len(bad)} wrong: {bad}", flush=True); os._exit(bool(bad))

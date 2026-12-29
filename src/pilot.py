@@ -1923,12 +1923,14 @@ class TerpPilot:
 
     @property
     def report(self):
-        """What an add-on counted itself, see run(). One that was left behind after Stop does not write into his next request."""
-        return self._report
+        """What an add-on counted itself, see run(). One that was left behind after Stop has a report of its own: his next request hears nothing of it, and he gets it from Host.afterwards."""
+        return getattr(hand, "report", "") if (hand := door.behind()) else self._report
 
     @report.setter
     def report(self, text):
-        if not door.left():
+        if hand := door.behind():
+            hand.report = text
+        else:
             self._report = text
 
     def hold(self, owner, reason, *, timeout, on_expiry=None):
