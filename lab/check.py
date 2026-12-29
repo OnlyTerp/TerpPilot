@@ -697,6 +697,7 @@ STRICT.add("codex_planner")
 TESTS.append("pc_kbd_test.py")
 TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
+TESTS.append("alike_test.py")
 STRICT.add("delivery")
 
 
