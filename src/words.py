@@ -2240,6 +2240,94 @@ def stop_doubt(text):
     return True
 
 
+# "Don't save it", "nicht senden", "ne le supprime pas": what the step at hand must not do. An object of its own ("don't delete the second row") says more than that, so only the brain can tell.
+_BAR_VERBS = dict(
+    en=dict(save=r"save|store", send=r"send|post|submit|publish|share|reply|mail|email|tweet", delete=r"delete|remove|erase|trash|discard|wipe"),
+    de=dict(save=r"(?:ab|zwischen)?speicher(?:e|n)?|sicher(?:e|n)", send=r"(?:ab|ver|zu)?(?:sende|schicke?)n?|poste?n?|veroffentlichen?|teilen?|antworten?", delete=r"losche?n?|entfernen?|verwerfen?|wegwerfen"),
+    es=dict(save=r"guard(?:es?|en|ar)", send=r"envi(?:es?|en|ar)|mand(?:es?|en|ar)|publi(?:ques?|car)|compart(?:as?|ir)|respond(?:as?|er)", delete=r"borr(?:es?|en|ar)|elimin(?:es?|en|ar)|suprim(?:as?|ir)"),
+    fr=dict(save=r"enregistre[rsz]?|sauvegarde[rsz]?", send=r"envoies?|envoye[rz]|postes?|poste[rz]|publie[rsz]?|partage[rsz]?|transmets", delete=r"supprime[rsz]?|efface[rsz]?|jette[sz]?"),
+    pt=dict(save=r"salv(?:es?|a|ar)|guard(?:es?|a|ar)|grav(?:es?|a|ar)", send=r"envi(?:es?|a|ar)|mand(?:es?|a|ar)|publi(?:ques?|ca|car)|post(?:es?|a|ar)|(?:com)?partilh(?:es?|a|ar)|respond(?:as?|er)",
+            delete=r"apag(?:ues?|a|ar)|exclu(?:as?|i|ir)|delet(?:es?|a|ar)|elimin(?:es?|a|ar)|remov(?:as?|e|er)"),
+    it=dict(save=r"salvare?|salva", send=r"inviare?|mandare?|spedire?|pubblicare?|condividere?|postare?|rispondere?", delete=r"eliminare?|cancellare?|rimuovere?"))
+_BAR_THING = dict(
+    en=r"it|that|this|them|those|these|anything|(?:the|this|that|my) (?:file|document|changes|message|mail|email|text|post|reply|draft|letter|note|picture|page|form|button)",
+    de=r"das|es|sie|ihn|dies|diese[ns]?|nichts|(?:die|das|den|diese[ns]?) (?:datei|dokument|anderungen|nachricht|mail|text|beitrag|antwort|entwurf|brief|notiz|bild|seite|formular)",
+    es=r"eso|esto|(?:el|la|los|este|esta) (?:archivo|documento|cambios|mensaje|correo|texto|respuesta|borrador|carta|nota|imagen|pagina|formulario)",
+    fr=r"ca|cela|(?:(?:le|la|les|ce|cette) |l')(?:fichier|document|modifications|message|mail|texte|reponse|brouillon|lettre|note|image|page|formulaire)",
+    pt=r"isso|isto|(?:o|a|os|as|este|esta|esse|essa) (?:arquivo|ficheiro|documento|alteracoes|mensagem|e-?mail|texto|resposta|rascunho|carta|nota|imagem|pagina|formulario)",
+    it=r"questo|quello|(?:(?:il|la|le|i|questo|questa) )(?:file|documento|modifiche|messaggio|mail|testo|risposta|bozza|lettera|nota|immagine|pagina|modulo)")
+_BAR_TAIL = dict(en=r"yet|now|please|for now|just|right now|after all|though|at all|off|out", de=r"bitte|noch|jetzt|doch|ab|weg|erstmal", es=r"todavia|aun|ahora|por favor",
+                 fr=r"encore|maintenant|tout de suite|s'il te plait|s'il vous plait", pt=r"ainda|agora|por favor", it=r"ancora|adesso|ora|per favore")
+_BAR_FILL = dict(en=r"um|uh|oh|okay|ok|hey|wait|well|no|but|and|so|please|just|actually|stop", de=r"ah|oh|okay|ok|halt|warte|nein|aber|und|bitte|doch", es=r"oh|ok|vale|espera|no|pero|y|por favor|mejor",
+                 fr=r"oh|ok|attends|attendez|non|mais|et|s'il te plait|s'il vous plait|surtout", pt=r"oh|ok|espera|nao|mas|e|por favor", it=r"oh|ok|aspetta|no|ma|e|per favore")
+
+
+def _barred(lang, verb):
+    thing, tail = _BAR_THING[lang], _BAR_TAIL[lang]
+    end = rf"(?: (?:{tail}))*"
+    if lang == "en":
+        doing = dict(save="saving|storing", send="sending|posting|submitting|publishing|sharing|replying", delete="deleting|removing|erasing")[verb]
+        verb = _BAR_VERBS[lang][verb]
+        return rf"(?:don't|dont|do not|never)(?: you)?(?: (?:ever|just|even))?(?: (?:press|click|hit|tap)(?: on)?(?: the)?)? (?:{verb})(?: (?:{thing}))?{end}|(?:no|without) (?:{doing})(?: (?:{thing}))?{end}"
+    verb = _BAR_VERBS[lang][verb]
+    if lang == "de":
+        some = r"(?:(?:bitte|noch|jetzt|doch|auf|mir) )*"
+        return rf"(?:(?:{thing}) )?{some}(?:nicht|nichts) {some}(?:{verb})(?: (?:drucken|klicken))?{end}|(?:{verb})(?: sie)?(?: (?:{thing}))? {some}nicht{end}"
+    if lang == "fr":
+        him = r"(?:(?:me |te )?(?:les? |la |l'|lui )?)?"
+        return rf"(?:ne |n')?{him}(?:{verb})(?:[- ]?(?:les?|la))? pas(?: (?:{tail}))*(?: (?:{thing}))?{end}|(?:ne )?pas {him}(?:{verb})(?: (?:{thing}))?{end}|n'appuie[sz]? pas sur (?:{verb})"
+    no = dict(es="no", pt="nao", it="non")[lang]
+    him = r"(?:(?:me |te |se |le )?(?:l[oaeis]s? |os? |as? )?)?"
+    press = dict(es=r"(?:le des a|pulses|presiones|hagas clic en) ", pt=r"(?:aperte|clique)(?: em)? ", it=r"(?:premere|cliccare)(?: su)? ")[lang]
+    return rf"{no} (?:{tail} )?{him}(?:{press})?(?:{verb})(?:-?(?:l?[oa]s?|l[ie]))?(?: (?:{thing}))?{end}"
+
+
+_BARS = {lang: {kind: re.compile(_barred(lang, kind)) for kind in kinds} for lang, kinds in _BAR_VERBS.items()}
+_BAR_WANT = {lang: {kind: re.compile(rf"\b(?:{verb})(?:-?(?:l?[oa]s?|l[ie]))?\b" + dict(es="|" + dict(save=r"\bguarda\w*", send=r"\b(?:envia|manda|publica|comparte)\w*", delete=r"\b(?:borra|elimina)\w*")[kind],
+                                                                          it="|" + dict(save=r"\bsalva\w*", send=r"\b(?:invia|manda|spedisci|pubblica)\w*", delete=r"\b(?:elimina|cancella|rimuovi)\w*")[kind]).get(lang, ""))
+                    for kind, verb in kinds.items()} for lang, kinds in _BAR_VERBS.items()}
+
+
+def _bar_parts(text, lang):
+    """Each part of it that says something. The last "no" of "no, no lo guardes" belongs to the verb, so it comes with each beginning."""
+    for part in re.split(r"[.!?;,:\n]+(?:\s+|$)", text):
+        said = " ".join(re.sub(r"[^\w' -]", " ", stop_text(part).replace("\u2019", "'")).split())
+        ways = [said]
+        while m := re.match(rf"(?:{_BAR_FILL[lang]})(?: |$)", ways[-1]):
+            ways.append(ways[-1][m.end():])
+        if ways[-1]:
+            yield said, ways
+
+
+def leaves_out(text):
+    """Does it begin with something that is not to be done, also with more behind it: "don't save it in Documents"? That says how to go on, so it is no reason to ask whether to stop."""
+    lang = tongue.code if tongue.code in _BARS else "en"
+    first = next(_bar_parts(text, lang), None)
+    return bool(first) and any(re.match(rf"(?:{rule.pattern})(?!\w)", w) for rule in _BARS[lang].values() for w in first[1]) or bool(DONT.match(" ".join(clean(text))))
+
+
+def forbids(text):
+    """"Don't save it. Send it instead.": the kinds of steps (save, send, delete) that he takes out of what is being done, the kinds he orders beside that, and whether he says nothing else at all."""
+    if len(text) > 180 or tongue.QUOTATION.search(text):
+        return set(), set(), False
+    lang = tongue.code if tongue.code in _BARS else "en"
+    out, wants, only, begun = set(), set(), True, False
+    for said, ways in _bar_parts(text, lang):
+        kinds = {kind for kind, rule in _BARS[lang].items() if any(rule.fullmatch(w) for w in ways)}
+        if kinds:
+            out |= kinds
+        elif not begun:
+            return set(), {kind for kind, rule in _BAR_WANT[lang].items() if "?" not in text and len(said.split()) < 9 and rule.search(said)} if not _BAR_NOT.search(stop_text(text)) else set(), False
+        else:
+            only = False
+            wants |= set() if _BAR_NOT.search(said) else {kind for kind, rule in _BAR_WANT[lang].items() if rule.search(said)}
+        begun = True
+    return out, wants, only and bool(out)
+
+
+_BAR_NOT = re.compile(r"\b(?:not|don't|dont|never|without|nicht|nie|kein\w*|no|sin|ne|pas|sans|nao|sem|non|senza)\b|\bn'")
+
+
 def doubt_continue(text):
     """Only an explicit continuation releases the doubt owner, never an approval."""
     said = stop_text(text)

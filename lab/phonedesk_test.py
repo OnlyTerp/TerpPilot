@@ -8,7 +8,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
 from aiohttp import ClientSession
 from PIL import Image
-import app, ears, handover, native, nearby, outside, parts, phonedesk, privacy, tongue, words
+import app, bars, ears, handover, native, nearby, outside, parts, phonedesk, privacy, tongue, words
 OUT = Path(SCRATCH + "/phonedesk-test"); shutil.rmtree(OUT, ignore_errors=True); OUT.mkdir(parents=True)
 Fake = types.SimpleNamespace
 good, bad, broke = 0, 0, []
@@ -33,7 +33,7 @@ class Hands:
     goal, spoken, sent = "", "", 0
     def __init__(self, s):
         self.s, self.halted, self.gone, self.did, self.steps, self.brain = s, False, lambda: False, [], [], Fake(drop=lambda: None, long=False)
-        self.roll, self.clear, self.past, self.found = Fake(on=False, stop=lambda: None), threading.Event(), Fake(asked=None), []
+        self.bars, self.roll, self.clear, self.past, self.found = bars.Bars(), Fake(on=False, stop=lambda: None), threading.Event(), Fake(asked=None), []
     def run(self, goal, *_, **__):
         self.halted = False
         if self.gone(): self.halted = True
