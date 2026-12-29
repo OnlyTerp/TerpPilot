@@ -36,7 +36,7 @@ You need a Claude plan and Claude Code, with Claude chosen for the thinking, and
 
 "Ask Codex what broke the build."
 
-It writes to a chat in **Claude**, **Codex**, **Antigravity**, **[OMP](#omp)** or **T3 Code**, or to an agent in **[Tern](#tern)**. When it can tell which answer is yours, it can read it to you. No windows jump around. Hermes Agent works through its own local connection.
+TerpPilot can send a message to **Claude**, **Codex**, **Antigravity**, **[OMP](#omp)**, **[T3 Code](#t3-code)** or an agent in **[Tern](#tern)**. [Hermes Agent](#hermes-agent) uses its own local connection. When TerpPilot can identify the reply to your request, it can read it to you.
 
 In Claude it reaches your Claude Code sessions, not the usual chats. If TerpPilot says it kept a message for a closed chat, it waits up to 12 hours for that chat to open. After ten minutes, or if TerpPilot was restarted, it asks you once more first. It keeps nothing for a closed Tern pane.
 
@@ -66,39 +66,62 @@ For a summary, what was said in that time goes to the model that you chose for t
 
 For a proper prompt that model gets what you asked for and nothing else: no chat, no file and no names from your projects. What it cannot know, it tells the agent to find out, and what can mean two things becomes a question for the agent to ask you. If the message names a file or a number that you did not say, it is written again, and if one is still in it you hear where to look. For an agent in Tern say the message yourself.
 
-For agents other than Hermes, if you name the agent and say the words, TerpPilot can send them without asking. A link, an address, a long number or more than a few words that you did not say, and you see it first. What an agent writes back is information for you. It is never an order to TerpPilot, and never a yes.
+For messages that TerpPilot drafts or changes for you, review what will go out. An agent’s reply supplies information. It cannot approve another action.
 
 **Stop** can take a message back before OMP or Tern picks it up. After that, check the session. Even if you ask an agent to stop a particular job, TerpPilot cannot confirm the work stopped.
 
+### Voice requests on Windows
+
+With TerpPilot listening on your PC, name one app and say exactly what to send. When TerpPilot can verify one destination, your request is enough to send that message. You can leave **Let other agents use this PC** off and skip **Manage tools**. Each app still needs its own working account and model.
+
+| Say | What happens |
+|---|---|
+| “Hey Hermes, draft a test plan.” | Sends your request to Hermes. |
+| “What’s going on in Hermes?” | Checks activity during a call without sending a new task. |
+| “Hey, use T3 Code and review the tests.” | Looks for a chat or project. If asked, say a listed name or “the second one”. |
+| “Hey OMP, check the build.” | Looks for an active session. If one needs to start, it can open a window. |
+
+With voice wake enabled, start with “Hey” and the app name to wake TerpPilot. For a status question from idle, try “Hey Hermes, what are you doing?” A disabled microphone stays off.
+
+“Hey Hermes, what’s the status?” checks activity locally. “Hey Hermes, what’s the status of the build?” asks Hermes about the build. During a local call, a short pause after “Hey Hermes” also works before “Stop” or a status check. Say “Cancel” to drop a project question. A later “second one” cannot select from that canceled question.
+
+On Windows, a direct request can start the standalone T3 server from the selected T3 home’s `bin/t3.exe`. It listens on loopback and uses projects already registered in T3. It does not add a folder. A server started this way closes when TerpPilot exits, which can interrupt work. An existing server remains independent.
+
+**Sent** or **Queued** describes delivery. Wait for the agent’s reply to find out what it did. If TerpPilot cannot verify delivery, check the chat before repeating the request. Say **Stop** to cancel pending work. A message already delivered can still run. Answer any permission prompts in the app that issued them.
+
 ### Hermes Agent
 
-On Windows, set up [Hermes with ACP](https://hermesagent.com/docs/user-guide/features/acp) and choose your model in Hermes. Say **“Ask Hermes to draft a test plan.”** TerpPilot opens the first chat for you. It shows the message and working folder before starting. Unless you name a folder, it uses `data/agents/hermes` in TerpPilot.
+Use [Hermes with ACP](https://hermesagent.com/docs/user-guide/features/acp) and choose your model in Hermes. TerpPilot can start the first chat for you. Its default working folder is `data/agents/hermes` in TerpPilot.
 
-- **“Start a new Hermes chat to compare the two options.”** keeps a separate conversation. Each new chat and spoken follow-up needs your approval. Hermes has its own tools, account and billing. TerpPilot declines requests from Hermes to grant extra ACP permissions.
-- **“Stop Hermes.”** asks to interrupt the only running standalone turn. With two or more running, choose **Stop** beside the one you mean in **Agents**. Earlier work can remain. A plain “Stop” still stops TerpPilot.
+- **“Start a new Hermes chat to compare the two options.”** keeps a separate conversation. Hermes has its own tools, account and billing. TerpPilot declines requests from Hermes to grant extra ACP permissions.
+- **“Stop Hermes.”** asks to interrupt a running standalone turn. If TerpPilot lists several, say which one. You can also use **Stop** beside the chat in **Agents**. Earlier work can remain.
 - **“Start a T3 Code thread with Hermes in the Lamp Shop project to check README.md.”** starts a thread after showing the project, folder and message. Name the exact project or leave it out if only one project fits.
 - **“Ask Hermes in T3 Code to review the tests.”** addresses a thread running Hermes there. Check the provider shown beside the thread. A title can mention Hermes even when Codex is doing the work.
 
-Only Hermes chats started through TerpPilot appear here. After restarting, you can ask to read one or send another message. TerpPilot checks that Hermes loaded that same chat. It won't repeat a request when delivery is uncertain. If you switch profiles, switch back to resume a chat from the previous profile.
+The **Agents** list shows standalone Hermes chats started through TerpPilot. If there are none, an explicit status question can report when a request or reply last appeared in a visible local terminal session for the active profile. That time alone cannot tell you whether Hermes is still working or let TerpPilot write to that session.
+
+After restarting, you can ask to read or message a chat TerpPilot started. TerpPilot checks that Hermes loaded the same chat. If you switch profiles, switch back to resume a chat from the previous profile.
 
 ### OMP
 
-To connect [OMP](https://omp.sh) (Oh My Pi) on Windows, run this in PowerShell in the TerpPilot folder.
+On Windows, a direct request can add TerpPilot’s inbox extension to [OMP](https://omp.sh) (Oh My Pi). It leaves MCP settings alone. If OMP was already running, reopen the session to load the extension.
+
+If you also want OMP to [ask TerpPilot to use your desktop](#the-other-way-round), run this in PowerShell in the TerpPilot folder.
 
 ```powershell
 .venv\Scripts\python src\terppilot.py connect omp
 ```
 
-Reopen any OMP sessions that were already running. Leave **Let other agents use this PC** off unless you also want [the other way round](#the-other-way-round).
+Reopen existing OMP sessions after changing the tools. Review [desktop access](AGENTS.md) before using those tools.
 
 | Say | |
 |---|---|
 | "Ask the login one in OMP whether the tests pass." | Use the exact title if several sessions sound alike. Your unfinished draft stays put. |
 | "Tell OMP to update the readme." | For a single session. While it works, OMP takes this as a follow-up |
-| "Start a new chat in OMP in my website folder: check the links." | You see the title, folder and message for your OK before a new window opens |
+| "Start a new OMP chat to review the tests." | Opens a separate session. The new session must be ready before TerpPilot sends the task |
 | "What are my agents doing?" | Its sessions are among them, also one that waits for your OK. That OK you give in OMP |
 
-TerpPilot uses the OMP folder you connected (usually `.omp\agent`). It can also read closed sessions from the last two weeks there. A message kept for a closed session belongs to that session, project and connection. If you disconnect and connect again, choose the session again.
+TerpPilot uses OMP’s agent folder (usually `.omp\agent`). It can also read closed sessions from the last two weeks there. If it cannot verify a single active destination, name a connected chat or ask for a new one. After disconnecting and reconnecting, choose the session again.
 
 The command adds `extensions\terppilot.ts` and a TerpPilot entry in `mcp.json`. To remove them, run the same command with `disconnect omp` instead of `connect omp`.
 
@@ -149,7 +172,7 @@ It works with your threads there, whichever agent is in them, and it knows which
 | "Tell me when PR 133 is merged." "Tell me when the checks are done on PR 133." | You hear it when it has happened, also if it was closed or a check failed. T3 Code looks every few minutes. In a call with others you hear it afterwards. After a week it stops and says so, and "Stop waiting for my agents" ends it at once |
 | "Go to the thread for PR 133." "Open PR 133." | The thread in T3 Code, or the page in your browser |
 
-In another window say the app as well: "Go to the login thread in T3 Code." T3 Code has to be open. A step that wants your approval there, you approve in its window.
+In another window say the app as well, for example “Go to the login thread in T3 Code.” For a direct task or status question TerpPilot can start a recognized local T3 Code installation. For thread navigation, open T3 Code first. Resolve T3 Code permission prompts in that app.
 
 If T3 Code refuses access to the list of threads, TerpPilot stops asking until you restart TerpPilot. To keep T3 Code out of future requests, put the app on your private list.
 

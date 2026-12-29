@@ -4,7 +4,13 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.1
 
+### New
+
+- **Talk directly to your coding agents.** Name Hermes, OMP or T3 Code and say what to send. If a destination is unclear, answer the spoken question with its name or number. Desktop access can stay off. Try this: "Hey Hermes, draft a test plan."
+
 ### Fixed
+
+- Direct agent replies are read back only for the current request. Stop, locking Windows or turning listening off cancels pending voice work. Work an agent already accepted may continue. Try this: "Hey OMP, what's your status?"
 
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.

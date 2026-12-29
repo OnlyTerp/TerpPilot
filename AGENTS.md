@@ -1,5 +1,13 @@
 # For coding agents
 
+## Windows voice interaction
+
+Make a clear request from the local user work by voice, including the follow-up and result. A button may offer the same action. Never make a click or a repeated confirmation the only way to finish an ordinary direct handoff. Keep sensitive actions and permissions under their existing controls. A service suggestion, screen, agent reply or inbound tool call cannot stand in for the user.
+
+For direct harness work, ask only for missing or ambiguous details. Bind a short answer to the question already presented and recheck the target before dispatch. Stop, lock, private scope and cancellation take precedence. Report the actual state. Sent means the harness accepted the request, and only a verified answer is a result. Keep the chip brief and free of request and reply text.
+
+Exercise the production Session path with an isolated profile, including an ambiguous target, Stop, delayed delivery and a failed handoff. Assert one delivery and spoken readback on success, zero unintended deliveries and no false success. Run lab/agent_voice_test.py and the bar startup checks for changes to this path.
+
 TerpPilot is a voice assistant for Windows that works in the user's own apps. Python runs it (`src/app.py`), and an Electron window shows a small bar. People: see [README.md](README.md).
 
 ## Set it up for someone

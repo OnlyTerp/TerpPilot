@@ -52,7 +52,11 @@ Setup looks at what this PC has already, such as a sign-in or a model server, an
 - **With your own model** setup looks for a running model server. If Ollama is there without a model, it offers to download one that fits an NVIDIA, AMD or Intel card of 12 GB or more. [How to start a model server](docs/LOCAL.md#2-start-your-server)
 - **With an API key** it asks where the key is from, opens Windows' own window for it, and tries it. Do not paste the key into setup itself: TerpPilot writes down only the name of the variable that holds it.
 
-**At the end it offers to start. When the small bar is there, press Ctrl+Alt+L and talk.** Press the keys again to hang up. Next time, press the Windows key, type TerpPilot and press Enter, or run `start.cmd`. The setup times above are from an earlier version of the setup. **[Ten things to say first](docs/FIRST.md)** shows you around.
+**First Windows call.** Start TerpPilot when setup offers. When the small bar appears, press **Ctrl+Alt+L** to talk. If Windows asks, grant microphone access yourself. Press the same keys to hang up. Next time, open TerpPilot from Start or run `start.cmd`. [Ten things to say first](docs/FIRST.md) shows you around.
+
+**Optional voice start in the hands-free preview.** Listening between calls starts off. In an active call using the local voice and speech recognition on this PC, say **“Turn on start phrase listening.”** Wait for confirmation, then hang up. While TerpPilot is running and Windows is unlocked, try **“Hey Terp, what time is it?”** or **“Hey Hermes, draft a test plan.”** Anyone nearby can wake it. In a local call, say **“Turn off start phrase listening.”** That leaves the current call open.
+
+The setup times above are from an earlier version of the setup.
 
 **Already using TerpPilot on Windows?** From 0.5.0 on, open the panel and click **Check for updates** under the TerpPilot logo, beside your version. If a newer release is available, click **What's new** or **Update**. You can also say "update yourself".
 
