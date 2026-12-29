@@ -12,6 +12,8 @@ NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
 # What starts a call without a key, beside his own phrase, once he has switched on "Start with a phrase"
 WAKES = "Hey Hermes", "Hey OMP", "Hey T3 Code"
 _NAME, _GAP, _WAKE = words.AGENT_NAME, words.AGENT_GAP, words.AGENT_HEAD
+TO_BOTH = re.compile(rf"(?i)hey,? +(?P<first>{_NAME}),? +(?:and|und|et|y|e) +"
+                     rf"(?P<second>{_NAME})(?:[,.:!] +| +to +)(?P<task>.+)")
 # How the address may be said, for asking the speech model how well each of them fits the sound
 HEADS = dict(hermes=("Hey Hermes",), omp=("Hey OMP", "Hey O.M.P."), t3=("Hey, use T3 Code", "Hey T3 Code"))
 _MENTION = re.compile(rf"(?i)(?<![\w-]){_NAME}(?![\w-])")
@@ -54,12 +56,17 @@ REPLY = re.compile(r"(?i)yes[, ]+(?:please )?do that(?: please)?[.!? ]*")
 HOLD = 1.6              # seconds of quiet behind his last word before a request leaves for an app. Until then what he adds goes with it
 RIGHT_BEHIND = 3.0      # what he says so soon after a request is part of it, whatever it is
 PERHAPS = 6.0           # and up to here it may be: "and the notes beside it" is. For anything else he is asked, unless it is plainly for this PC
+BREAK = .6               # seconds of pause that a command for this PC needs before it. Without one it is part of the task
+_JOINS = re.compile(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b")
+_HOUR = re.compile(r"what(?: i|')?s the (?:time|date)|what (?:time|day|date) is it(?: today)?")
+_TIMES = re.compile(r"\b(?:timers?|alarms?|clocks?|times?|dates?|days?|remind\w*|countdowns?|calendar|schedul\w*|minutes?|hours?|seconds?)\b")
+_SOUND = re.compile(r"\b(?:play\w*|music|songs?|tracks?|sounds?|audio|volume|videos?|mut\w+|loud\w*|quiet\w*|stream\w*|podcasts?|radio|notifications?|brightness)\b")
 _TERP = re.compile(r"(?i)^\W*(?:(?:hey|hi|ok|okay|yo)\W+)?(?:terp(?: ?pilot)?|pilot)\b")
 _LOCK = threading.RLock()
 
 
 # One such word behind the address, and nothing else, is what the speech model makes of a breath, or the first word of what comes after it
-_STUB = re.compile(r"(?i)(?:you|thank you|hey|hi|hello|and|to|in|on|a|the|i|it|so|for|of|oh|um|uh|we're|where's|let's|it's|please)\W*")
+_STUB = re.compile(r"(?i)(?:you|thank you|hey|hi|hello|and|to|in|on|a|the|i|it|so|for|of|oh|um|uh|(?:he|she|it|that|where|what|let)'s|(?:we|you|they)'re|i'm|please)\W*")
 
 
 def parts(text):
@@ -151,7 +158,9 @@ def follows(session, text, began):
             # Let the choice handler check capture time; never append it to a task.
             if began >= last.refused or session.host.addons["agents"].choice_reply(text):
                 return None
-        if began - last.ended >= RIGHT_BEHIND and not re.match(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b", text):
+        if began - last.ended >= BREAK and for_here(session, text, last.all):
+            return None
+        if began - last.ended >= RIGHT_BEHIND and not _JOINS.match(text):
             return None if reflex.shaped(reflex.gist(text)) else False
         if last.failed:
             return ""                           # half a request helps nobody
@@ -162,6 +171,19 @@ def follows(session, text, began):
             return ""
         last.rest = text
         return f"{last.head}, {text}"
+
+
+def for_here(session, text, task):
+    """Behind a pause: a whole command that this PC knows by itself, the time, a timer or the sound, and that cannot be about the task. "Turn it down" is, when the task is a music player."""
+    if _JOINS.match(text):
+        return False
+    said, task = reflex.plain(text), " ".join(words.clean(task))
+    step = reflex.find(text, None)
+    if _HOUR.fullmatch(said) or step and step.kind == "timer":
+        return not _TIMES.search(task)
+    if len(said.split()) < 2 or re.search(r"\b(?:it|this|that)\b", said) and not re.fullmatch(r"turn it (?:up|down)(?: .*)?|turn (?:up|down) .*", said):
+        return False
+    return bool(getattr(session, "sound_step", lambda text: None)(text)) and not _SOUND.search(task)
 
 
 def mine(session, text):
@@ -393,7 +415,14 @@ def _run(session, goal, gone, entered, wake_request):
     if step is None:
         return dict(status="ask", say="I lost the address when you continued; say the agent’s name before the task.", calls=0, steps=[], report=True, addressed=True) if goal != before else None
     app = step["app"]
-    event = dict(t="agent", app=NAMES[app], id=uuid.uuid4().hex)
+    label = NAMES[app]
+    if step["act"] == "both":
+        label += " and " + NAMES[step.other]
+        # No single previous chat can safely own a continuation.
+        with _LOCK:
+            if session.address_sent is last:
+                session.address_sent = None
+    event = dict(t="agent", app=label, id=uuid.uuid4().hex)
     answering = bool(REPLY.fullmatch(step["text"]))
 
     def local_question():

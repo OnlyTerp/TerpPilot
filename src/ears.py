@@ -377,6 +377,8 @@ def voices():
 
 
 class Ears:
+    spoke = 0                                   # in how many frames of the phrase there was a voice
+
     def __init__(self, heard, model=None, whole=False, begins=lambda: None, nothing=lambda: None, watch=lambda: False, partly=lambda text: None, want=None, ending=None, tell=None, waited=None):
         """want: another [ears] table than the one in force. tell(text, bad): how a speech server is doing, if he has one. whole: there is nobody else to listen, so long sentences count as well. begins: somebody is really talking now. nothing: there were no words in it.
         watch: is it worth knowing what he says before he has said it all? Then partly gets the words so far, a few times in the first two seconds.
@@ -594,7 +596,7 @@ class Ears:
                     loud = loud + 1 if talking else 0
                     if loud >= 2:
                         self.talking, self.since = True, at
-                        self.peak = near
+                        self.peak, self.spoke = near, loud
                         phrase, quiet, text, began, top, self.level, levels, closer = list(before), 0, "", at - 2 * FRAME / RATE, held, 1.0, [], 0
                         burst, near_at, over = 0, -99, OVER
                         room = usual(around) if len(around) > LEAD else 0.0
@@ -607,6 +609,7 @@ class Ears:
                             ask_far()
                     continue
                 phrase.append(frame)
+                self.spoke += voice > .5 if talks else talking
                 if self.far and talking and quiet >= READ:      # "Open Ku-bek": he had only paused, so all of it is sent anew. Before, the small gap handed it to the other model
                     ask_far()
                 elif self.far:
@@ -624,6 +627,7 @@ class Ears:
                         tell(self.heard, first_read, began, at - len(phrase) * FRAME / RATE)
                     loud, text, began, top, levels, closer = closer, "", at - (len(phrase) - 4) * FRAME / RATE, 0.0, [], 0
                     burst, near_at, beside, first_read = 0, -99, 0.0, ""
+                    self.spoke = loud
                     voiced.append((at, 0.0))
                     if self.far:
                         ask_far()

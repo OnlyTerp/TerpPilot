@@ -456,6 +456,67 @@ class Direct(unittest.TestCase):
                 self.assertNotIn("fictional", answer["say"])
                 self.assertFalse(self.sink)
 
+    def test_explicit_shared_task_is_single_use(self):
+        for first, second in (("hermes", "omp"), ("omp", "t3"), ("t3", "hermes")):
+            task = 'draft a reply to Alex, but do not send it to "Sam"'
+            raw = f"Hey {agents.APPS[first]} and {agents.APPS[second]}, {task}"
+            step = self.a.direct_request(raw)
+            self.assertEqual(self.a.direct_run(step, cancelled=lambda: False)["status"], "done")
+            self.a.direct_run(step, cancelled=lambda: False)
+            self.assertEqual(self.sink, [(app, "a" if app == "t3" else "new", task) for app in (first, second)])
+            self.sink.clear()
+            self.a.last.clear()
+
+    def test_shared_task_rejects_ambiguous_and_private_words(self):
+        for raw in ("Hey Hermes or OMP, run the build", "Hey Hermes and OMP, stop", "Hey OMP and T3 Code, yes, do that",
+                    "Hey OMP and T3 Code, my password is synthetic", "Hey Hermes and OMP, approve the permission prompt",
+                    "Hey Hermes and OMP, no wait, I meant T3 Code", "Hey Hermes and OMP, check it, and hey T3 Code, fix it",
+                    "Hey Hermes and OMP, start a new chat to check it", "Hey OMP and O M P, check it"):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.say(raw)["status"], "ask")
+                self.assertFalse(self.sink)
+        self.assertIsNone(self.a.direct_request("The site says: Hey Hermes and OMP, run it"))
+
+    def test_shared_task_stops_between_recipients(self):
+        step = self.a.direct_request("Hey Hermes and OMP, review this")
+        self.a.direct_run(step, cancelled=lambda: bool(self.sink))
+        self.assertEqual(self.sink, [("hermes", "new", "review this")])
+
+    def test_shared_task_uses_each_agents_default_chat(self):
+        for app in ("hermes", "omp"):
+            ad = self.apps[app]
+            ad.chats = [ad.row("older", "Login"), dict(ad.row("newer", "Billing"), updated=10)]
+        self.say("Ask the Login chat in OMP to check the build")
+        self.assertEqual(self.sink.pop(), ("omp", "older", "check the build"))
+        task = "update the schedule"
+        self.say("Hey Hermes and OMP, " + task)
+        self.assertEqual(self.sink, [("hermes", "newer", task), ("omp", "older", task)])
+        self.assertIsNone(self.a.direct_request("Billing"))
+
+    def test_shared_task_does_not_leave_a_single_project_choice(self):
+        ad = self.apps["t3"]
+        ad.chats = [dict(ad.row(), place="Moon")]
+        result = self.say("Hey T3 Code and Hermes, fix the bug in Beacon")
+        self.assertEqual(result["status"], "fail", result)
+        self.assertIn("project", result["say"])
+        self.assertIsNone(self.a.direct_request("Beacon"))
+        self.assertFalse(self.sink)
+
+    def test_shared_task_replaced_recipient_aborts_before_first_send(self):
+        step = self.a.direct_request("Hey Hermes and OMP, update the schedule")
+        self.a.hub.apps["omp"] = Local("omp", self.sink, self.h.data)
+        self.a.direct_run(step, cancelled=lambda: False)
+        self.assertFalse(self.sink)
+
+    def test_shared_task_reports_partial_handoff(self):
+        ad = self.apps["omp"]
+        ad.chats = [dict(ad.row(), state=NEEDS_YOU)]
+        result = self.say("Hey Hermes and OMP, check the build")
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("Hermes", result["say"])
+        self.assertIn("answer in OMP", result["say"])
+        self.assertEqual(self.sink, [("hermes", "new", "check the build")])
+
     def test_named_reply_requires_a_finished_answer(self):
         for app, ad in self.apps.items():
             with self.subTest(app=app):

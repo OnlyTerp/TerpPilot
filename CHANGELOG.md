@@ -11,6 +11,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A television or people talking in the room no longer end the call so easily: a "bye" made out of a scrap of somebody else's sentence is dropped. If a very soft "bye" of yours is not taken, say "hang up".
+- Behind the start phrase, a request whose last words are spoken softly is no longer cut off in the middle, and its end is no longer heard a second time as a request of its own. It waits up to a second longer when your voice drops. A stop, a yes and a no are as fast as before.
+- Try this: "Open the notes. Goodbye." What you ask for right before your goodbye is now still done, and then the call ends. Before, the goodbye took it back. Work that has been running for longer still ends with the call.
 - Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
 - A backup that runs at the same moment as another backup to the same folder no longer says a file could not be copied or mixes up which file goes where, and keeps the version before.
 
@@ -41,6 +44,8 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - With the voice on your PC, a second voice in the room could make TerpPilot deaf for the rest of a call. That is over.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
 - With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
+- Right after a request to an agent you can still speak to your PC. Try this: "Hey Hermes, draft a test plan." Take a breath, then: "Pause the music." or "Set a timer for ten minutes." If your request was about music or time itself, the words go to the agent.
+- A short request in one breath is heard to its end on a PC without a graphics card too. Try this: "Hey OMP, check the build." or "Hey Hermes, stop."
 - Pause in the middle, and the rest still goes to the same agent. Try this: "Hey Hermes, write a summary", take a breath, "of the meeting notes from Tuesday." If you go on within a second and a half it arrives as one message, later as an addition in the same chat, also on a PC without a graphics card. After three seconds it asks "For Hermes?" when it cannot tell.
 - With the voice on your PC, soft last words and a last word after a short breath are heard more often, while stop, yes and no are as quick as before. Try this: "Send the invoice to Karen", and let the end drop.
 - Let go of the call key right on your last word, and that word is no longer lost. With the voice on your PC, what you say while the speech model loads waits for it.

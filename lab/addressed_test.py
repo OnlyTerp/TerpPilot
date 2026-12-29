@@ -449,6 +449,11 @@ class Joined(Direct):
         self.assertEqual([e["step"] for e in stages], ["Finding chat","Sending","Sent"])
         self.assertEqual(len({e["id"] for e in stages}), 1)
 
+    def test_two_names_in_one_address(self):
+        self.turn("Hey Hermes and OMP, check the password field.")
+        self.assertEqual(self.sink, [(name, "new", "check the password field.") for name in ("hermes", "omp")])
+        self.s.terppilot.run.assert_not_called()
+
     def test_named_reply_does_not_answer_a_card(self):
         ad = self.apps["hermes"]
         ad.chats = [ad.row()]
@@ -1310,6 +1315,23 @@ class Pieces(unittest.TestCase):
                 addressed.sent(session, "Hey Hermes, find the slowest test", 10.0)
                 session.address_sent.left = True
                 self.assertEqual(addressed.follows(session, text, 10.0 + gap), want)
+
+    def test_command_for_this_pc_behind_a_request(self):
+        """The time, a timer and the sound are his PC's, behind a pause and only if the task has nothing to do with them."""
+        session = SimpleNamespace(address_sent=None, wake=None, sound_step=app.Session.sound_step)
+        def way(task, text, gap):
+            addressed.sent(session, "Hey Hermes, " + task, 10.0)
+            return addressed.follows(session, text, 10.0 + gap)
+        for text in ("Pause the music.", "Turn it down.", "Volume up.", "Next song.", "Set a timer for ten minutes.", "Wake me at seven.", "What time is it?"):
+            with self.subTest(text=text):
+                self.assertIsNone(way("find the slowest test", text, 1.0))
+                self.assertEqual(way("find the slowest test", text, .4), "")
+                self.assertEqual(session.address_sent.body, "find the slowest test " + text)
+        for task, text in (("write a music player", "Pause the music."), ("fix the volume slider", "Turn it down."), ("add a countdown to the page", "Set a timer for ten minutes."), ("fix the clock in the corner", "What time is it?"),
+                           ("find the slowest test", "and set a timer for ten minutes."), ("find the slowest test", "Run the tests."), ("find the slowest test", "Make it louder."), ("find the slowest test", "Open the settings page."),
+                           ("find the slowest test", "Fix it."), ("find the slowest test", "Add a timer to the page."), ("find the slowest test", "Pause the music and run it again.")):
+            with self.subTest(task=task, text=text):
+                self.assertEqual(way(task, text, 1.0), "")
 
     def test_rest_before_it_has_left(self):
         session = SimpleNamespace(address_sent=None, wake=None)
