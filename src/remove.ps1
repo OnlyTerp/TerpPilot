@@ -47,8 +47,8 @@ $mine = @($Yours | Where-Object { Test-In $_ })
 $all = $mine -and (Ask-Yes "Also delete your settings, calls and memory, and add-ons of your own ($($mine -join ', '))? They cannot be brought back")
 
 $hub = if ($env:HF_HUB_CACHE) { $env:HF_HUB_CACHE } elseif ($env:HF_HOME) { Join-Path $env:HF_HOME 'hub' } else { Join-Path $env:USERPROFILE '.cache\huggingface\hub' }
-# the last three hear other languages than English
-$ears = @('Systran--faster-whisper-base.en', 'Systran--faster-whisper-small.en', 'Systran--faster-whisper-tiny.en', 'Systran--faster-distil-whisper-large-v3', 'Systran--faster-whisper-small', 'Systran--faster-whisper-tiny', 'mobiuslabsgmbh--faster-whisper-large-v3-turbo' |
+# the last four hear other languages than English
+$ears = @('Systran--faster-whisper-base.en', 'Systran--faster-whisper-small.en', 'Systran--faster-whisper-tiny.en', 'Systran--faster-distil-whisper-large-v3', 'Systran--faster-whisper-small', 'Systran--faster-whisper-tiny', 'mobiuslabsgmbh--faster-whisper-large-v3-turbo', 'csukuangfj--sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8' |
     ForEach-Object { Join-Path $hub "models--$_" } | Where-Object { Test-Path -LiteralPath $_ })
 if ($ears -and -not (Ask-Yes "Delete the $($ears.Count) speech recognition models too? Another program that uses the same ones would download them again")) { $ears = @() }
 
