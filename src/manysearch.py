@@ -179,6 +179,11 @@ class Search:
         with nullcontext() if button else self.aiming():
             if not button:
                 p.act(dict(do='click', id=box['id']), w, search=self.perform)
+                # The ordinary key freshness gate binds the focused row on
+                # entry to act. It must see the cursor after the click.
+                self.check()
+                w.read()
+                self.inspect()
             submit = dict(do='click', id=button['id']) if button else dict(do='key', keys='enter')
             p.act(submit, w, search=self.perform)
         end, last = time.monotonic() + TIMEOUT, None

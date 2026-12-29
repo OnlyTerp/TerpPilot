@@ -131,6 +131,21 @@ class Search(unittest.TestCase):
         self.assertEqual(self.a.queries, ['oak'])
         self.assertEqual(self.p.approval_count, 0)
 
+    def test_ordinary_last_moment_gate_can_block_search(self):
+        class StaleCatalog(Catalog, pilot.Fresh):
+            canvas = None
+            def sleeping(self, hwnd):
+                return False
+        self.b = self.w[2] = StaleCatalog(2, 'Beryl')
+        watcher = SimpleNamespace(ready=True, mark=lambda n: (0,0))
+        from contextlib import nullcontext
+        with patch.object(pilot.activity, 'Watch', return_value=nullcontext(watcher)), \
+                patch.object(pilot.native, 'button_scope', side_effect=[(1, 1), (1, 2)]):
+            _, result = self.search()
+        self.assertFalse(self.b.did)
+        self.assertIn('Aster 71, 82', result)
+        self.assertIn('window or its dialog changed', result)
+
     def test_stop_during_slow_result(self):
         def stop():
             self.when = time.perf_counter()

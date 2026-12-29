@@ -219,6 +219,18 @@ class FirstLook(unittest.TestCase):
         self.assertIn('Open windows:', second)
         self.assertNotIn('report 2', second)
 
+    def test_closed_while_answering_is_not_reported_open(self):
+        def plan(_):
+            if len(self.brain.prompts) == 1:
+                self.w.pop(2)
+                return [dict(do='answer', say='They are all open.')]
+            return [dict(do='answer', say='Beryl is closed.')]
+        self.brain = Script(plan)
+        self.p = pilot.TerpPilot(rig.Driver(self.w[1]), self.brain, lambda *args: False)
+        result = self.p.run('Are Aster, Beryl and Clove open?', self.w[1], pilot.LOCAL_TURNS, self.desktop)
+        self.assertEqual(result['say'], 'Beryl is closed.')
+        self.assertIn('not open', self.brain.prompts[-1])
+
     def test_closing_primary_leaves_the_others_readable(self):
         self.w[1].before = lambda: self.w.pop(1)
         first, = self.job('Compare Aster, Beryl and Clove.')

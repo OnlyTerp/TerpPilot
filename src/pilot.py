@@ -2842,13 +2842,32 @@ class TerpPilot:
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
+        def verified(step, row, done=None):
+            check(final=True)
+            gate.activity = getattr(self, "activity", None)
+            gate.full = gate.full or bool(what) or bool(keeps)
+            try:
+                id = gate.verify(step.get("id"))
+            except stepfresh.Stale as e:
+                if done is not None:
+                    done(None)
+                raise Stop(str(e)) from e
+            if row and not painted and id is not None:      # pressed as it was read just now, and not with a number from before
+                step, row = dict(step, id=id), window.rows[id]
+            self.check()
+            return step, row
+
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         if search is not None:
             # A background search has no approval or foreground fallback. Leave
             # anything else for an ordinary step with a fresh view and its own card.
             if what or keeps or flow or painted or not page or window.blind:
                 raise Stop("Needs an ordinary step")
-            check(final=True)
+            if gate:
+                step, row = verified(step, row)
+                window.firm = gate.full
+            else:
+                check(final=True)
             return search(step, row)
         if menu_offer and setting == "activate":
             action = f'Activate "{step["path"][0]}" once in "{row["label"]}"? It is already selected. This may run its command without clearing the selection.'
@@ -3089,17 +3108,7 @@ class TerpPilot:
                 done(None)                      # no tap was attempted, drop the provisional Undo
                 raise
         if gate:
-            check(final=True)
-            gate.activity = getattr(self, "activity", None)
-            gate.full = gate.full or bool(what) or bool(keeps)
-            try:
-                id = gate.verify(step.get("id"))
-            except stepfresh.Stale as e:
-                done(None)
-                raise Stop(str(e)) from e
-            if row and not painted and id is not None:      # pressed as it was read just now, and not with a number from before
-                step, row = dict(step, id=id), window.rows[id]
-            self.check()
+            step, row = verified(step, row, done)
         if watch and painted and not bare_point and not watch.same_target(window, row):
             done(None)
             raise Stop("the painted target changed before the press; look again")
@@ -5835,10 +5844,16 @@ class TerpPilot:
             if reading and not (kind == "look" and "offset" in ending):
                 # A first reading is not a watch. Reconcile a vanished document
                 # before an idle look can wait on an unrelated, unchanged page.
-                if (kind == "look" and not (trouble or self.told or self.steps or more)
+                if (kind in ("look", "answer", "done") and not (trouble or self.told or self.steps or more)
                         and reading.goal == goal):
-                    self.told.extend(reading.changes())
-                    if ending.get("wait") and not self.told and not horizon.waiting(self.window, False):
+                    try:
+                        changed = reading.changes()
+                    except (Stop, OSError, RuntimeError):
+                        changed = ["I couldn't verify the open windows."]
+                    if changed:
+                        self.told.extend(changed)
+                        kind, ending = "look", dict(do="look")
+                    elif kind == "look" and ending.get("wait") and not horizon.waiting(self.window, False):
                         self.told.append("Open windows refreshed. A missing window is not open; don't wait for it.")
                 reading, together = None, ""
             if kind == "more" and not trouble:
