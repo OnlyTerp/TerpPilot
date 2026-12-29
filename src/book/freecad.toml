@@ -39,3 +39,28 @@ told = "Went back to the stored view"
 say = ["export the selected object", "export the selection", "export this part"]
 keys = "ctrl+e"
 told = "Opened the export window"
+
+[[do]]
+say = ["save the document", "save this document"]
+keys = "ctrl+s"
+told = "Saved the document"
+
+[[do]]
+say = ["open a document", "open this file"]
+keys = "ctrl+o"
+told = "Opened the file chooser"
+
+[[do]]
+say = ["make a new document", "create a new document"]
+keys = "ctrl+n"
+told = "Made a new document"
+
+[[do]]
+say = ["undo the last change", "undo the last action"]
+keys = "ctrl+z"
+told = "Undid the last change"
+
+[[do]]
+say = ["print the view", "print this page"]
+keys = "ctrl+p"
+told = "Opened the print dialog"

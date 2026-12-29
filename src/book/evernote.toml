@@ -2,7 +2,7 @@ name = "Evernote"
 exe = ["evernote.exe"]
 tried = false
 sources = ["https://help.evernote.com/hc/en-us/articles/34296687388307"]
-note = "While the cursor is in a note, ctrl+k adds a link; to search, click Search in the sidebar. ctrl+f finds only in the open note. Delete in the note list moves the note to the trash."
+note = "ctrl+k searches, and adds a link while the cursor is in a note; ctrl+shift+k searches from any app. ctrl+f finds only in the open note. Delete in the note list moves the note to the trash."
 
 [[do]]
 say = ["new note", "make a new note", "create a new note"]
@@ -59,3 +59,28 @@ say = ["toggle the sidebar", "switch the sidebar"]
 keys = "f10"
 told = "Switched the sidebar"
 toggle = true
+
+[[do]]
+say = ["search in evernote", "search evernote from any app"]
+keys = "ctrl+shift+k"
+told = "Opened the search"
+
+[[do]]
+say = ["make this bold", "bold the text"]
+keys = "ctrl+b"
+told = "Bolded the text"
+
+[[do]]
+say = ["make this italic", "italicize the text"]
+keys = "ctrl+i"
+told = "Italicized the text"
+
+[[do]]
+say = ["make this underlined", "underline the text"]
+keys = "ctrl+u"
+told = "Underlined the text"
+
+[[do]]
+say = ["find and replace", "replace text in this note"]
+keys = "ctrl+h"
+told = "Opened find and replace"

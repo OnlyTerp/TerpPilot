@@ -7,6 +7,7 @@ sources = [
   "https://github.com/brahmdev/extension-examples/blob/465f782596e0f633fc1562a074b755cfa832ecfe/newTab/js/google-apps.js",
   "https://github.com/daredumidu/ds_cheat_sheets/blob/15f6351e3c8a50002994ed07d39549912b30211f/bm/bookmarks_edge.html",
   "https://github.com/0xHouss/dotfiles/blob/2c0558ce6a219848596977275d1b0e0281634fac/applications/.local/share/applications/Google%20Tasks%20%28Personal%29.desktop",
+  "https://support.google.com/tasks/answer/7675630",
 ]
 note = "Outside a text box space marks the selected task as complete and letters are shortcuts: click the field before typing. Moving works on the selected task."
 
@@ -33,3 +34,13 @@ told = "Moved the task up"
 say = ["move this task down", "move the task down"]
 keys = "ctrl+down"
 told = "Moved the task down"
+
+[[do]]
+say = ["print the task list", "print this task list"]
+keys = "ctrl+p"
+told = "Printed the task list"
+
+[[do]]
+say = ["undo the last change", "undo the last action"]
+keys = "ctrl+z"
+told = "Undid the last change"
