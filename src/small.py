@@ -169,9 +169,9 @@ def size(address, model):
 
 
 def quick(brain):
-    """Is it one of those that make more slips than they notice: on this PC, small by what its server or its name says, or asked not to think first? A stand-in in a test counts as one."""
+    """Is it one of those that make more slips than they notice: on this PC, small by what its server or its name says, asked not to think first, or a DeepSeek, which left out a mail while it thought? A stand-in in a test counts as one."""
     said = KNOWN.get((getattr(brain, "where", None), getattr(brain, "name", None)))
-    return not hasattr(brain, "talk") or bool(getattr(brain, "near", False) or said and said < 2 * SMALL or str(getattr(brain, "rules", "")).startswith(RULES) or (getattr(brain, "more", None) or {}).get("reasoning_effort") == "none")
+    return not hasattr(brain, "talk") or bool(getattr(brain, "near", False) or said and said < 2 * SMALL or "deepseek" in str(getattr(brain, "name", "")).casefold() or str(getattr(brain, "rules", "")).startswith(RULES) or (getattr(brain, "more", None) or {}).get("reasoning_effort") == "none")
 
 
 def rules(system, m):

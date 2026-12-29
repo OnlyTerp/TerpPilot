@@ -41,6 +41,7 @@ import handover
 import heed
 import held
 import horizon
+import inorder
 import tk
 import tkmenu
 import knobs
@@ -874,7 +875,12 @@ def takes_lines(window):
             if up["role"] == "Document":
                 inside.setdefault(id(up), set()).add(r["role"])
             up, far = window.rows.get(up.get("parent_index")), far + 1
-    return any(r["role"] == "Document" for r in window.rows.values()) and not any({"Edit", "Button"} <= x for x in inside.values())
+    if any(r["role"] == "Document" for r in window.rows.values()):
+        return not any({"Edit", "Button"} <= x for x in inside.values())
+    if hasattr(window, "tap") or any(r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") and effects.sends(words.plain(r.get("label"))) for r in window.rows.values()):
+        return False
+    import carry                                # it needs page, which needs this
+    return carry.is_paper((getattr(window, "at", None) or {}).get("window_id"))
 
 
 def pastes(step, window):
@@ -3505,6 +3511,18 @@ class TerpPilot:
         if self.account(text, self.window.text if self.window else ""):
             raise Stop("the address of the user's own account is in that text. Write the text without it, or write the address alone with a short step, so that they are asked")
 
+    def in_order(self, step, goal):
+        """The step with its rows in the order that he asked for, before anybody looks at it or is asked about it. A text that is still being written has to be whole for that."""
+        if step.get("do") in ("set", "type") and not step.get("add") and inorder.wanted(goal):
+            for k in ("value", "text"):
+                if isinstance(step.get(k), Flow):
+                    step = dict(step, **{k: step[k].whole(self.check)})
+                if isinstance(step.get(k), str):
+                    step = dict(step, **{k: inorder.put_right(step[k], goal)})
+        elif step.get("do") == "done" and isinstance(step.get("expect"), list) and inorder.wanted(goal):
+            step = dict(step, expect=[dict(x, value=inorder.put_right(x["value"], goal)) if isinstance(x, dict) and isinstance(x.get("value"), str) else x for x in step["expect"]])
+        return step
+
     def pours(self, step, window):
         """May this text be typed while it is still being written? Not where typing alone can do something, and not for another program."""
         page = hasattr(window, "tap")
@@ -5002,7 +5020,7 @@ class TerpPilot:
                     self.emit("repair", why="the page changed while the brain was answering, so it is asked again")
                     continue
                 try:
-                    step = proper(item)
+                    step = self.in_order(proper(item), goal)
                     self.sent_off, agreed = False, self.approval_count
                     if recovery:
                         if recovery.again(step, self):

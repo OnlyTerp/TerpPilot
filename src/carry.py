@@ -10,6 +10,7 @@ this program's own copy of it those answer with the place that is meant, for the
 """
 import ctypes as c
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -538,6 +539,18 @@ def wrapped(paths):
 
 
 shell.ILCreateFromPathW.restype, shell.ILCreateFromPathW.argtypes, shell.ILFree.argtypes = c.c_void_p, [w.LPCWSTR], [c.c_void_p]
+
+
+def is_paper(window_id):
+    """Does a text field that is nearly all of this window have the cursor, one of Windows' own with many lines, where Enter begins a new one? That is an editor such as Notepad.
+    The box of a chat is a small one below what was said, and a dialog's gives Enter to its button."""
+    i = Input(c.sizeof(Input))
+    if not isinstance(window_id, int) or not u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) or not i.focus or not re.match(r"(?i)edit$|richedit", kind(i.focus)):
+        return False
+    u.GetWindowLongW.argtypes, u.GetClientRect.argtypes, u.GetWindowRect.argtypes = [w.HWND, c.c_int], [w.HWND, c.POINTER(w.RECT)], [w.HWND, c.POINTER(w.RECT)]
+    box, all_, style = w.RECT(), w.RECT(), u.GetWindowLongW(i.focus, -16)
+    u.GetWindowRect(i.focus, c.byref(box)), u.GetClientRect(window_id, c.byref(all_))
+    return bool(style & 0x4 and not style & 0x800 and kind(window_id) != "#32770" and (box.right - box.left) * (box.bottom - box.top) > .8 * all_.right * all_.bottom > 0)      # many lines, not only for reading; no dialog
 
 
 def renaming(window_id):
