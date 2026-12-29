@@ -135,7 +135,7 @@ internal object ReflexTimes {
             }
             if (duration.getOrNull(it.range.last + 1)?.isDigit() == true) "$word " else word
         }.flat.replace(dash, " ").replace("half an hour", "half hour")
-            .replace("half a minute", "half minute").replace("a half hour", "half hour")
+            .replace("half a minute", "half minute")
             .replace("a quarter of an hour", "quarter hour")
             .replace("three quarters of an hour", "45 minutes")
         when (rest) {
@@ -165,7 +165,7 @@ internal object ReflexTimes {
                 else -> null
             }
             val count = when {
-                (whole == "a" || whole == "an") && mixed == null -> BigDecimal.ONE
+                (whole == "a" || whole == "an") && whole == value -> BigDecimal.ONE
                 (whole == "half" || whole == "a half") && extra == null -> "0.5".toBigDecimal()
                 (whole == "quarter" || whole == "a quarter") && extra == null -> "0.25".toBigDecimal()
                 decimal.matches(whole) -> whole.toBigDecimal()
