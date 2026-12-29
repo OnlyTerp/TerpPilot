@@ -196,6 +196,18 @@ class OpenPlans(unittest.TestCase):
         self.assertIsNotNone(graph)
         self.assertEqual(len(planner.prompts), 1)
         self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertIn('Lisbon Table.tsv', planner.prompts[0].split('Owner request:')[0])
+        reads = dict(parts=parts[:-1], join='table')
+        missing = plan(goal, brain=Planner(reads), limits={'open_pages': 3, 'small': True})
+        self.assertEqual(len(missing.parts), 4)
+        writer = missing.parts[-1]
+        self.assertEqual((writer.where, writer.mode, writer.needs), ('Lisbon Table.tsv', 'table', ['1', '2', '3']))
+        self.assertIn('cheapest first', writer.order)
+        self.assertIn('Save it.', writer.order)
+        self.assertNotIn('Compare', writer.order)
+        for no_save in ('Compare these pages and show a table.', 'Compare these pages. Do not save in the open Lisbon Table.tsv.'):
+            graph = plan(no_save, brain=Planner(reads), limits={'open_pages': 3})
+            self.assertEqual(len(graph.parts), 3)
         self.assertFalse(candidate('Compare the three shops in one tab'))
         self.assertFalse(candidate('Read the fares in a single browser tab'))
         self.assertFalse(candidate('Compare the three shops in one tab between meetings'))
