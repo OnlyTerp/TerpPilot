@@ -268,7 +268,7 @@ def which():
     ok("a folder with projects in it", "It has 1 project: deep project" in do("add", path=str(ROOT / "elsewhere")), lambda: do("add", path=str(ROOT / "elsewhere")))
     ok("no project at all", "no Git project" in do("add", path=str(ROOT / "server")), lambda: do("add", path=str(ROOT / "server")))
     ok("the list", "I know" in do("projects") and "deep project" in do("projects"), lambda: do("projects"))
-    again = where.Places(real.places.file.parent)
+    again = where.Places(real.places.file.parent, real.host.keep)
     ok("it is kept", again.known == real.places.known and again.folders == real.places.folders)
 
 

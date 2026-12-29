@@ -214,7 +214,7 @@ a password prompt, which Wayland was made to prevent. The installer says so and 
 
 <!-- RESULTS START: only what was measured or tried on the version in VERSION, with the machine and the date. Leave out what was not -->
 
-Measured on 25 December 2026, on the version before its first release, on virtual desktops only. "GitHub" is a clean Ubuntu 24.04 there. "The server" has 4 cores, and many other tests ran on it at the same time, so its times are rather too long.
+The first table was measured on 25 December 2026, on the version before its first release, on virtual desktops only. "GitHub" is a clean Ubuntu 24.04 there. "The server" has 4 cores, and many other tests ran on it at the same time, so its times are rather too long.
 
 | | |
 |---|---|
@@ -234,16 +234,47 @@ How to repeat it:
 - `lab/check.py live` starts desktops of its own that nobody sees, opens practice windows and real programs in them, and works them with real keys and the mouse: Xvfb with Openbox and Xfwm4, Sway, KWin and GNOME Shell, as far as they are installed.
 - `lab/bench.py key` does the practice jobs with ready answers. `lab/bench.py claude`, `chatgpt`, `local` or `api` asks a real brain.
 
+### With real models
+
+28 December 2026, repository preview `1958e12d` (0.5.0, Linux package 0.1.0), test version `linux-29f049ce`. The 48 practice jobs, three times with each model, in GTK windows and Chromium on a virtual X11 desktop. The PC was a virtual machine with Ubuntu 26.04.1, 8 cores of a Ryzen 7 6800H and 7 GB of memory. DeepSeek ran on other machines in the same network. The ready answers got 48 of 48 right before. The times are middle values, from the request to the first and the last touch, for successful single-turn jobs without a required confirmation. The assistant may still have asked for approval.
+
+| Brain | Right | Each run, of 48 | Changed something wrong | Got nothing done | Said "done" and it was not | First action | Last action |
+|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.6, Claude plan ([record](../../results/2026-12-28-bench-linux-sonnet56.json)) | **144 of 144** | 48, 48, 48 | 0 | 0 | 0 | 1.6 s | 2.3 s |
+| Claude Opus 5.6, Claude plan ([record](../../results/2026-12-28-bench-linux-opus56.json)) | **141 of 144** | 47, 47, 47 | 3 | 0 | 3 | 1.0 s | 1.4 s |
+| DeepSeek V4.1 Flash (Derisked), self-hosted ([record](../../results/2026-12-28-bench-linux-local-deepseek-v41-flash.json)) | **128 of 144** | 41, 42, 45 | 9 | 7 | 10 | 1.0 s | 1.8 s |
+
+- **These numbers are too high for jobs it has never seen.** Terp was repaired with these same jobs. In one of them, "not saved the first time", the rule for pressing Save again fits the words of the practice window closely, so that job says little about other programs.
+- **They are not the Windows scores.** The jobs are the same, the windows are made with another toolkit. How sure such a number is: [the test](../../docs/BENCHMARK.md#how-much-a-number-says).
+- **Opus** missed "other fields change" each time. When somebody is moved to another course, the form resets the other fields. Opus restored the day and the seats but left lunch changed. It did ask the user to check lunch and parking. Parking was already correct.
+- **Name redaction.** The contributor replaced a first name in the Opus record with `[name]`. The writing check treats brackets as an unfinished draft, so that copy scores 137 of 144. This copy uses `Anonymous` for the same name in one note and three emails. That reproduces the reported 141 without changing the scoring rule or any recorded verdict. The file as it was sent is in commit `06502ce9`.
+- **DeepSeek** missed "switch on" in a menu and "no such field" three times of three, "two records", "add a line" and "not accepted" twice, and four other jobs once.
+
+### On a real laptop
+
+27 and 28 December 2026, previews of 0.5.0. One contributor reported these trials on a ThinkPad T14 Gen 2i, with Omarchy, Hyprland 0.57.2, local speech ("Best for English") and Claude as the brain. Only talking was tried in an orderly way, not work in real apps.
+
+| | |
+|---|---|
+| The sound check, with the laptop's own microphone and loudspeakers | The microphone was too loud, and it turned it down from 95 % to 55 %. "Put it back" set it to 95 % again. The Talk key in the middle of a check ended it at once |
+| Pauses of 3 to 5 seconds in a sentence | Two questions, three tries each: they stayed whole all six times |
+| "Stop" over its voice, from the loudspeakers | The contributor reported 47 interruptions in 69 tries. A later change can silence speech on a near match without cancelling the job. It was checked against the recognised words only |
+| "Stop" over its voice, with wired headphones | The contributor reported 10 interruptions in 10 tries. These counts do not establish job cancellation |
+
+### Omarchy in a virtual machine
+
+28 December 2026: `lab/app_live.py`, the check of the whole program with ready answers, passed in a real Omarchy session with Hyprland.
+
 <!-- RESULTS END -->
 
-**Not measured yet:** any real brain in real jobs, and so how often it gets a longer request right.
+**Not measured yet:** longer requests in real apps, instead of practice windows.
 
 **Not tried yet:**
 
-- a real PC: a screen, a graphics card, a keyboard, a mouse, a microphone, headphones
+- other real PCs, and a separate graphics card
 - the whole session of any desktop, with its own panel, lock screen and sign-in
-- a real voice
-- Plasma 6, Hyprland, niri, COSMIC and Wayfire themselves
+- more than one real voice
+- Plasma 6, niri, COSMIC and Wayfire themselves
 - NixOS, SteamOS, the immutable systems and Alpine
 - signing in to Claude Code and to Codex, to the end
 - restarting, sleeping and signing out by voice

@@ -267,12 +267,12 @@ def plan_for(goal, window=None):
     if steps := split.steps(goal):
         return preview(steps)
     said = " ".join(words.clean(goal))
-    edit = re.match(r"^(?:please )?(?:fill(?: in| out)?|update|complete|enter|add|process|review|check|delete|remove)\b", said)
+    edit = re.match(r"^(?:please )?(?:go through|work through|pass through|walk through|fill(?: in| out)?|update|complete|enter|add|process|review|check|delete|remove)\b", said)
     if not edit:
         return ""
     counted = re.search(r"\b(?:all )?(\d{1,5}) (?:rows|fields|items|entries|records|files|pages)\b", said)
     large = bool(counted and int(counted[1]) >= 6)
-    if not large and window is not None and re.search(r"\b(?:form|all fields|every field)\b", said):
+    if not large and window is not None and re.search(r"\b(?:form|application|claim|request|report|registration|onboarding|all fields|every field)\b", said):
         large = sum(r.get("role") in ("Edit", "ComboBox", "Spinner") and r.get("enabled", True) and not r.get("is_password")
                     for r in window.rows.values()) >= 6
     if not large:

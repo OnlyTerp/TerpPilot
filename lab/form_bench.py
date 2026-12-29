@@ -374,11 +374,14 @@ def check():
     danish = '{"do":"done","expect":[{"id":4,"value":"Danish"}],"say":"Done."}'; pick = '{"do":"set","id":4,"value":"Danish"}\n' + danish          # it is asked before and after, and sticks to it
     r = run("language", JOBS["language"], Told(pick, pick, danish, danish))[0]; say("the wrong choice is a wrong change", not r["ok"] and r["wrong_change"] and r["said_done_was_not"], r)
     r = run("a field", JOBS["a field"], Told('{"do":"fail","say":"No."}'))[0]; say("giving up spoils nothing and claims nothing", not (r["ok"] or r["wrong_change"] or r["said_done_was_not"]), r)
+    rows = [dict(r, first_action_ms=first, total_ms=total) for first, total in ((None, 0), (0, 0), (100, 200))]
+    times = summary(rows)
+    say("zero milliseconds counts and a missing first action does not", times["first_action_ms"] == 50 and times["total_ms"] == 0, times)
     print(f"{sum(good)}/{len(good)}"); return not all(good)
 
 
 def summary(rows):
-    n = lambda k: sum(bool(r[k]) for r in rows); mid = lambda k: st.median([r[k] for r in rows if r[k]] or [0])
+    n = lambda k: sum(bool(r[k]) for r in rows); mid = lambda k: st.median([r[k] for r in rows if r[k] is not None] or [0])
     return dict(right=n("ok"), of=len(rows), wrong_change=n("wrong_change"), said_done_was_not=n("said_done_was_not"), first_action_ms=round(mid("first_action_ms")), total_ms=round(mid("total_ms")), tokens_in=sum(r["tokens_in"] for r in rows), tokens_out=sum(r["tokens_out"] for r in rows), calls=sum(r["calls"] for r in rows))
 
 

@@ -2252,12 +2252,21 @@ class TerpPilot:
         if do == "timer":
             return None if TIME.search(self.spoken) and len(new) <= max(1, count / 3) and not envelope.outside(note, self.spoken) and not slipped else f'Set {"an alarm" if step.get("alarm") else "a timer"} for "{whole(" ".join(filter(None, (str(step.get("at") or ""), note))))}"'
         if do == "forget":
-            if step.get("look") == "learned" and self.memory and self.host and self.host.owner(do) is self.memory:
-                import recalls
-                rule = recalls.UNLEARN.get(step.get("what")) if isinstance(step.get("what"), str) else None
-                if rule and note == now.strip().casefold().rstrip(".!?") and rule.fullmatch(note):
-                    return None  # unlearn asks with the actual counts before removing anything
-            return None if words.drop_order(now, self.spoken, note) else f'Forget "{whole(note)}"'
+            if step.get("look") in ("topic", "learned") or step.get("all"):
+                return None                     # recalls.py or memory.py asks with every entry that goes and how many
+            gone = []
+            if self.memory is not None:
+                try:
+                    gone = [n for n in self.memory.notes.all(True) if n.casefold() == str(step.get("note") or "").strip().casefold()]
+                except pc.Trouble:
+                    return None                 # memory.py says it cannot be read, no card
+                if len(gone) != 1:
+                    return None                 # nothing goes, or more than one matches: memory.py says so
+                generic = " ".join(words.clean(now)) in ("forget that", "forget it")
+                if not (words.about(gone[0]) & words.about(now) or generic or tongue.rid(now)):
+                    return None                 # his words do not name it: memory.py says so, no card
+                return None if words.drop_order(now, self.spoken, gone[0]) else f'Forget 1 note: "{whole(gone[0])}"'
+            return None if words.drop_order(now, self.spoken, note) else f'Forget 1 note: "{whole(note)}"'
         if len(new) < count:
             return None
         return f'Write down for whoever builds me "{whole(note)}"'
@@ -5368,7 +5377,7 @@ class TerpPilot:
                                 ending = dict(do="look")
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending = step
-                        unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step) and not recovery.begun(self)
+                        unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step) and not recovery.begun(self) and not unstick.dead(self.window)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
                 except DirectionChanged:

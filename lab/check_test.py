@@ -2,7 +2,7 @@
 
     python lab/check_test.py
 """
-import _thread, base64, contextlib, io, json, subprocess, sys, tempfile, textwrap, threading, time
+import _thread, ast, base64, contextlib, io, json, subprocess, sys, tempfile, textwrap, threading, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.stdout.reconfigure(encoding="utf-8")
 import check as c
@@ -118,6 +118,25 @@ put("src/mine.py", fine.replace("told", "said")); got = c.loaded(TOP / "src"); c
 put("src/mine.py", "x = 1\n"); got = c.loaded(TOP / "src"); check("a part: not the class that is loaded", len(got) == 1 and "no class Mine" in got[0][2], got); c.shutil.rmtree(TOP / "src")
 
 check("the list says which practice windows need PowerShell 7", all("pwsh" in c.ELSEWHERE[n] for n in ("drops", "proof", "controls", "longday", "reader", "yourown", "real")) and "pwsh" not in c.ELSEWHERE["carry"])
+
+# ---- its own names and its own list: "for name in (...)" once took the place of name(), and nothing ran any more
+def taken(text):
+    """Names at the top of a file that are given twice where one of them is a function or a class. A loop there gives its name as well."""
+    given = []
+    def top(x):
+        if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)): return given.append((x.name, True))
+        if isinstance(x, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)): return          # what these name is their own
+        if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store): given.append((x.id, False))
+        if isinstance(x, (ast.Import, ast.ImportFrom)): given.extend(((a.asname or a.name).split(".")[0], False) for a in x.names)
+        if isinstance(x, ast.ExceptHandler) and x.name: given.append((x.name, False))
+        for y in ast.iter_child_nodes(x): top(y)
+    top(ast.parse(text)); names = [n for n, _ in given]
+    return sorted({n for n, made in given if made and names.count(n) > 1})
+broken = "def name(t): return t\ndef two(): name = 1; return [name for name in 'ab']\n"
+check("a function whose name is given away is found: by a loop, a value, with, import, a second one", all(taken(broken + x) == ["name"] for x in (
+    "for name in 'ab': pass\n", "for x, name in (): pass\n", "name = 1\n", "with open('x') as name: pass\n", "import a.b as name\n", "if 1:\n    def name(): pass\n", "try: pass\nexcept OSError as name: pass\n")) and taken(broken) == [])
+check("nothing takes the place of a function in check.py", taken((Path(c.__file__)).read_text("utf-8")) == [], taken((Path(c.__file__)).read_text("utf-8")))
+check("no test is on the list twice", len(set(c.TESTS)) == len(c.TESTS), sorted({t for t in c.TESTS if c.TESTS.count(t) > 1}))
 
 # ---- one list for several machines
 def whole_list(some, of): return sorted(t for n in range(1, of + 1) for t in c.share(some, n, of)) == sorted(some)

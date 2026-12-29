@@ -203,6 +203,7 @@ def letters(text, loose=True):
 
 FRONT = r"\W*(?:(?:please|can you|could you|would you|will you|hey|ok|okay|now|just|then|and|so|also|terp|terppilot|um|uh|no|i said)\b\W*)*"
 SPELL = re.compile(rf"{FRONT}(?:spell|spell out|(?:type|write|enter) the letters?)\b(?!-)(?:\W+(?:the (?:word|name|letters?)|as|out))?[\s,.:;\u2026\u2014-]+(?=\S)", re.I)
+WORDY = re.compile(rf"{FRONT}(?:spell|type|write)\s+(?:the word\s+)?(?!that\b|this\b|it\b|them\b|those\b|these\b|the\b|a\b|an\b|my\b|your\b)(?P<w>[^\W\d_]{{2,}})\s+(?:for me|(?:out\s+)?letter by letter)(?: please)?\W*$", re.I)
 ALONE = re.compile(rf"{FRONT}spell(?: the letters)?\W*", re.I)
 BEGINS = re.compile(r"\bspell\b(?!\W*(?:check|it|that|this|the|my|your|his|her|their|our)\b)", re.I)
 
@@ -211,10 +212,14 @@ def spelled(text):
     """"Spell T E R P": what is to be written, or None. "Spell it out for me" and "spell necessary" are none."""
     m = SPELL.match(text)
     if not m or not re.search(r"\w|[@#&$%+=*/]", text[m.end():]):
-        return None
+        w = WORDY.fullmatch(text.strip())
+        return w["w"] if w else None
     if re.search("SPELL|LETTER", m[0]):         # a listener that writes everything large
         text = text.casefold()
-    return letters(text[m.end():], False)
+    got = letters(text[m.end():], False)
+    if got is None and (w := WORDY.fullmatch(text.strip())):
+        return w["w"]
+    return got
 
 
 # ---- from letters to what is said ------------------------------------------------
