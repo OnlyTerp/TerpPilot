@@ -275,6 +275,17 @@ class Job:
             return None
 
 
+def check_parts(plan, existing=()):
+    pending = {part.id: set(part.needs) for part in plan.parts}
+    if not pending or len(pending) != len(plan.parts) or not pending.keys() >= set(existing):
+        raise ValueError("Each part needs its own stable id.")
+    while pending:
+        ready = {key for key, needs in pending.items() if not needs}
+        if not ready:
+            raise ValueError("A part depends on a missing or unfinished part.")
+        pending = {k: v - ready for k, v in pending.items() if k not in ready}
+
+
 def crew_plan(run):
     """Restore the graph, not a conversation, approval, window handle or driver token."""
     import crewmind
@@ -291,9 +302,11 @@ def crew_plan(run):
                          tuple(graph["columns"]), graph["each"] and part(graph["each"]),
                          graph["finish"] and part(graph["finish"]), tuple(part(x) for x in graph["rest"]))
     checked = run["checked"]
-    if (not isinstance(checked, dict) or not isinstance(run["trail"], dict)
-            or len(plan.parts) != len(run["state"])
-            or [p.id in checked for p in plan.parts] != [s == "done" for s in run["state"]]
+    check_parts(plan, checked)
+    state = run["state"][:-1] if run.get("joining") else run["state"]
+    if (not isinstance(checked, dict) or not isinstance(run["trail"], dict) or not isinstance(run["anchors"], dict)
+            or len(plan.parts) != len(state)
+            or [p.id in checked for p in plan.parts] != [s == "done" for s in state]
             or any(k not in checked for p in plan.parts if p.id in checked for k in p.needs)
             or not all(isinstance(rows, list) and all(isinstance(e, dict) and e.get("id") for e in rows)
                        for rows in run["trail"].values())):
@@ -314,6 +327,25 @@ class CrewRecord:
         self.private = privacy.secret(job.goal) or bool(old and old.get("private"))
         self.trail = old["trail"] if old else {}
         self.graph = self.plan = None
+        self.anchors = old["anchors"] if old else {}
+
+    def anchor(self, app, title):
+        """Bind a numbered window or page without keeping its title. Handles and tab order can change."""
+        if title:
+            return hmac.new(self.key.encode(), f"{app}\0{privacy.scrub(title)}".encode("utf-8", "replace"),
+                            hashlib.sha256).hexdigest()[:24]
+
+    def bind(self, plan):
+        crew = self.job.crew
+        sources = crew.sources
+        for part in plan.parts:
+            where = part.where.strip().casefold()
+            number = crew.number(where)
+            if not number.isdecimal():
+                continue
+            if sources is None:
+                sources = {str(w["window_id"]): (w["app_name"], w["title"]) for w in crew.s.desktop.windows()}
+            self.anchors[where] = self.anchor(*sources[number]) if number in sources else None
 
     def write(self, *, final=False):
         h, job = self.habits, self.job
@@ -332,6 +364,8 @@ class CrewRecord:
             if plan is not self.plan:
                 self.plan = plan
                 self.graph = privacy.clean(asdict(plan))
+                if not job.crew.previous:
+                    self.bind(plan)
             if plan.each:
                 # The scout isn't complete until its verified list has become the next wave.
                 claims.clear()
@@ -344,7 +378,7 @@ class CrewRecord:
                     value = checked[part.id]
                     detail = ", ".join(f"{k}: {v}" for k, v in value.items()) if isinstance(value, dict) else str(value)
                     if detail.strip(" .!").lower() in ("", "done", "ok"):
-                        detail = privacy.scrub(part.check)
+                        detail = privacy.scrub(part.words or part.order)
                     steps.append(f"{title}: {short(detail, 160)}")
                     state.append("done")
                 else:
@@ -360,6 +394,11 @@ class CrewRecord:
                 steps.append("Finish the plan")
                 left.append(steps[-1])
                 state.append("")
+            joining = not left and not (final and job.result)
+            if joining:
+                steps.append("Check the combined result")
+                left.append(steps[-1])
+                state.append("")
             why = "Open: " + "; ".join(left)
             if maybe:
                 why += ". May already have gone out: " + "; ".join(maybe)
@@ -369,7 +408,8 @@ class CrewRecord:
                        goal=privacy.scrub(job.goal), steps=steps, state=state, at=state.index("") if left else 0,
                        how="paused" if job.limited else "stopped" if job.gone() else "failed" if final else "",
                        why=why, crew=self.graph, checked=checked, trail=trail, asks=job.limited,
-                       private=self.private, brief=not self.long, provisional=provisional)
+                       private=self.private, brief=not self.long, provisional=provisional,
+                       anchors=self.anchors, joining=joining)
             h.crew_progress(run, self.new, not left, final)
             self.new = False
 
@@ -411,7 +451,9 @@ class Ledger:
         if self.habits():
             if not door.ask(self.pilot.host, "habits", "onward", said, other, ours):
                 return None
-            run = self.kept()
+            run = self.habits().state["course"]
+            if "crew" in run:
+                return None
         elif course.tentative(said) or not course.resumes(" ".join(words.clean(tongue.en(said))), dict(run, when=run["when"] - course.SOON) if other else run, ours):
             return None
         if not run:

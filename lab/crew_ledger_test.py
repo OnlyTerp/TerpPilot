@@ -6,6 +6,7 @@ import random
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Box
@@ -115,6 +116,57 @@ class Recovery(unittest.TestCase):
                     self.assertEqual((folder / 'receipts').read_text().splitlines(), list('12345678'))
                     self.assertEqual(h.unfinished(), [], (cut, p.logs))
                     self.assertEqual(len(job.result['results']), 8)
+                    if checked:
+                        self.assertIn('checked earlier, not re-read', job.speech)
+                        self.assertEqual(job.result['earlier'], list('12345678')[:checked])
+
+    def test_reused_window_handle_is_not_an_identity(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), case='all') as p:
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(2))
+            p.c.stop()
+            p.go.set()
+            self.assertTrue(job.done.wait(3))
+            p.rows[0]['title'], p.rows[1]['title'] = 'Unrelated notes', 'Practice 1'
+            resumed = resume(p)
+            self.assertTrue(resumed.done.wait(3))
+            self.assertNotIn(1, p.values)
+            self.assertEqual(p.values[2], 'Orchid 1')
+            self.assertEqual(p.h.unfinished()[0]['state'][:2], ['done', ''])
+
+    def test_stop_does_not_wait_for_the_journal(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), case='all') as p:
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(2))
+            writing, release, stopped = threading.Event(), threading.Event(), threading.Event()
+            save = p.h.save
+            def slow():
+                writing.set()
+                release.wait(3)
+                save()
+            p.h.save = slow
+            try:
+                p.go.set()
+                self.assertTrue(writing.wait(2))
+                threading.Thread(target=lambda: (p.c.stop(), stopped.set())).start()
+                self.assertTrue(stopped.wait(1), 'stop waited for habits.json')
+            finally:
+                release.set()
+            self.assertTrue(job.done.wait(3))
+            self.assertFalse(p.effects)
+
+    def test_broken_progress_never_starts_a_worker(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), case='all') as p:
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(2))
+            p.c.stop()
+            p.go.set()
+            self.assertTrue(job.done.wait(3))
+            p.h.unfinished()[0]['checked']['alien'] = 'no such part'
+            with patch.object(app.parts, 'now', return_value={'brain': {'use': 'chatgpt'}}):
+                reply = p.s.start_crew('Go on with it', p.s.epoch)
+            self.assertEqual(reply['status'], 'failed')
+            self.assertFalse(p.effects)
 
     def test_ambiguous_receipt_needs_a_fresh_yes(self):
         with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp)) as p:
@@ -201,6 +253,41 @@ class Limits(unittest.TestCase):
                 self.assertEqual(len(p.effects), 8 if way == 'override' else 0)
                 self.assertEqual('go on' in job.speech.lower(), way in ('time', 'plan'))
 
+    def test_default_part_limit_then_finish_the_open_part(self):
+        with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp), 61) as p:
+            p.plan.width = 100
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(10), p.logs)
+            self.assertEqual(job.width, 6)
+            self.assertEqual(len(p.effects), 60)
+            self.assertEqual(p.h.unfinished()[0]['state'], ['done'] * 60 + [''])
+            resumed = resume(p, 'Use as much as you need.')
+            self.assertTrue(resumed.done.wait(3))
+            self.assertTrue(resumed.budget.more)
+            self.assertEqual(sorted(i for i, *_ in p.effects), list(range(1, 62)))
+            self.assertFalse(p.h.unfinished())
+            another = crew.Crew(p.s).start(p.goal, p.plan)
+            self.assertFalse(another.budget.more)
+            another.crew.stop()
+            self.assertTrue(another.done.wait(3))
+
+    def test_only_the_active_service_and_only_positive_increases(self):
+        with patch.object(meter, 'book', meter.Book()):
+            def usage(who, n, reset=2000000000):
+                meter.book.plan(who, [(meter.window(300), n, reset), (meter.window(10080), 100, reset)])
+            usage('Claude', 10)
+            usage('ChatGPT', 50)
+            b = meter.CrewBudget(None, 'chatgpt')
+            usage('Claude', 100)
+            self.assertFalse(b.check())
+            usage('ChatGPT', 70)
+            self.assertFalse(b.check())
+            self.assertTrue(b.warned)
+            usage('ChatGPT', 45)
+            self.assertFalse(b.check())
+            usage('ChatGPT', 5, 2000020000)
+            self.assertEqual(b.check(), 'five-hour plan')
+
     def test_forever_questions(self):
         with tempfile.TemporaryDirectory() as tmp, profile(Path(tmp)) as p:
             (p.s.data / 'settings.json').write_text('{"crew_calls":5}')
@@ -216,6 +303,7 @@ class Limits(unittest.TestCase):
             self.assertTrue(job.done.wait(3))
             self.assertEqual(len(calls), 5, p.logs)
             self.assertIn('go on', job.speech.lower())
+            self.assertEqual(sum('80%' in m.get('text', '') for m in p.s.pushed), 1)
 
 
 if __name__ == '__main__':
