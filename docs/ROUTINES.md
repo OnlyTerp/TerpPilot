@@ -22,7 +22,7 @@ It remembers how far it got. For the first ten minutes short words are enough. A
 
 The panel shows the last run under **Routines**, step by step, with buttons to go on, skip, start over or pause. If a step may have been done halfway, have a look before you say "try again".
 
-A long request that a model works on, such as filling in a big form, is remembered the same way: your words, the steps it checked, those it could not check, and what you said no to. When it stopped, or TerpPilot was closed, say "continue", and later "go on with the task". It looks whether the same window is in front and what stands in it, and starts at the first step that is not checked. What it sent, added or ordered before is not done again unless you say yes to that. A yes from before never counts: whatever needs one is asked again. "Where did you stop?" and "forget that run" work here too. Such a request takes the place of a routine that waits, until it is through.
+A long request that a model works on, such as filling in a big form, is remembered the same way: your words, the steps it checked, those it could not check, and what you said no to. When it stopped, or TerpPilot was closed, say "continue", and later "go on with the task". It looks whether the same window is in front and what stands in it, and starts at the first step that is not checked. What it sent, added or ordered before is not done again unless you say yes to that. A yes from before never counts: whatever needs one is asked again. "Where did you stop?" and "forget that run" work here too. A routine that waits as well stays where it was: say its name, as in "go on with stream mode".
 
 ### Change it by voice
 

@@ -433,9 +433,7 @@ After these, end with done and no expect.'''
         self.unread = False                     # another program held the file at the start
         self.begun()
         self.load()
-        if self.state["course"] and not course.fresh(self.state["course"]):
-            self.state["course"] = {}           # nobody goes on with that any more, and it has his words in it
-            self.jot()
+        self.expired(True)
         if self.timers:
             self.timers.changed = self.show
         self.left = {x["id"]: x.pop("seen", None) for x in self.state["watchers"] if x["kind"] == "writes"}      # the lines of the chat when the app was closed
@@ -459,6 +457,8 @@ After these, end with done and no expect.'''
             kept = json.loads(raw.decode("utf-8"))
             if isinstance(kept, dict) and not isinstance(kept.get("course", {}), dict):
                 kept["course"] = {}             # only how far the last run got, and no reason to lose the rest
+            if isinstance(kept, dict) and course.look(job := kept.get("course", {}).pop("job", None)) and job.get("led"):       # see saved in course.py
+                self.aside, kept["course"] = kept["course"], job
             if isinstance(kept, dict) and isinstance(all_ := kept.get("routines"), dict) and (bad := [n for n, r in all_.items() if not self.sound(r)]):
                 self.path.with_name("habits.unreadable.json").write_bytes(raw)         # as it was, for him to repair
                 self.host.log("habit", trouble=f"routines that cannot be read: {', '.join(bad)}"[:200])
@@ -502,7 +502,7 @@ After these, end with done and no expect.'''
                 x["wall"] = dt.datetime.fromtimestamp(x["next"]).isoformat()       # nine o'clock stays nine o'clock in another time zone, see moved
         if self.unread:
             raise Trouble("the habits file could not be read when I started, so I keep nothing new until I am started again")
-        keep(self.path, json.dumps(dict(self.state, course={} if self.state["course"].get("private") or self.state["course"].get("brief") or self.state["course"].get("how") and not course.fresh(self.state["course"]) else self.state["course"], watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
+        keep(self.path, json.dumps(dict(self.state, course=course.saved(self.state["course"], self.aside), watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
         self.names = {key(n): n for n in self.state["routines"]}
 
     def jot(self):
@@ -719,8 +719,9 @@ After these, end with done and no expect.'''
                 out.append("Scheduled: " + "; ".join(f"{short(x['request'], 60)}, {self.when(x)}" for x in s["schedules"][:15]))
             if CLOSED.search(self.host.said or ""):
                 out.append("The schedule step also works while you are closed, if he says so as he did now: it sees to that itself. Leave those words out of the request")
-            if course.open(s["course"]) and not s["course"].get("private") and not self.leading:
-                out.append(course.tell(s["course"], self.on_way()))
+            for run in (s["course"], self.aside):
+                if course.open(run) and not run.get("private") and not (self.leading and run.get("led")):
+                    out.append(course.tell(run, run is s["course"] and self.on_way()))
             if self.lesson.open():
                 out.append("He is teaching you a routine step by step. Do each request as usual; it is noted by itself, so save nothing")
             missed = [t for at, t in s["missed"] if time.time() - at < 12 * 3600]
