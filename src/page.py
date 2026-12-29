@@ -2275,8 +2275,12 @@ class Page(Window):
         return True
 
     def tap(self, *a, **more):
+        his = self.beside() and u.GetForegroundWindow()
         with self.aside():
-            return self.touch(*a, **more)
+            self.touch(*a, **more)
+            end = time.perf_counter() + .4      # a slow page takes the press late, and the keyboard with it
+            while his and u.GetForegroundWindow() == his and time.perf_counter() < end:
+                time.sleep(.005)
 
     @native.single
     def touch(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):

@@ -1,5 +1,6 @@
 """Foreground changes during a menu, using only synthetic window handles."""
 import sys
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -163,6 +164,12 @@ class Beside(unittest.TestCase):
             self.calls.clear()
             self.p.click(row)
             self.assertEqual((self.front, self.calls, self.soft), (1, ["mouse", "bring_to_front"], []))
+
+    def test_a_slow_page_takes_it_late(self):
+        real = self.touch
+        self.p.touch = lambda *a: threading.Timer(.15, real).start()
+        self.p.click(self.row("Edit"))
+        self.assertEqual((self.front, self.calls), (1, ["mouse", "bring_to_front"]))
 
     def test_in_front_or_in_another_program_nothing_is_different(self):
         for front in (2, 3):
