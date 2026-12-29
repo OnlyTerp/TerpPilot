@@ -1,0 +1,157 @@
+"""An address inside a call, when the speech model wrote something else for it. The real ears and the real way through the session, with stand-ins for the speech model and its scores.
+What a real model makes of real sound is measured apart.
+
+    python lab/incall_test.py        no sound, no model, no window. Seconds
+"""
+import sys, threading, time
+from pathlib import Path
+from types import SimpleNamespace as Fake
+from unittest.mock import patch
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]; sys.stdout.reconfigure(encoding="utf-8")
+import numpy as np
+import addressed, ears, turns_test, wake
+from parts import now
+good = []
+def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else seen, flush=True)
+
+
+class Model:
+    """Writes down what it is told to, and takes in the sound for that like the real one."""
+    many = False
+
+    def __init__(self, said):
+        self.said, self.model = said, Fake(device="cpu")
+        ears.keeping(self)
+
+    def encode(self, sound):
+        return np.zeros((1, 1000, 4), np.float32)
+
+    def transcribe(self, sound, **k):
+        self.encode(sound)
+        return [Fake(text=" " + self.said, no_speech_prob=.1, avg_logprob=-.2, tokens=[1] * 5, end=1.0)], None
+
+
+class Judge(wake.Phrase):
+    """scores: how well "Hey OMP" fits beside the written words, by how much better than any other name, and by itself. again: what is written behind the address."""
+    scores, again, asked = (-20, -5, -25), "", 0
+
+    def __init__(self, model, phrase):
+        self.model, self.phrase, self.slow = model, phrase, True
+        self.heads = [(app, head, None) for app, heads in addressed.HEADS.items() for head in heads]
+        self.others = [("", x, None) for x in (phrase, *wake.ALIKE)]
+
+    def compared(self, taken, said, wide):
+        Judge.asked += 1
+        lead, over, alone = Judge.scores
+        return [lead if head == "Hey OMP" else -40 for _, head, _ in self.heads] + [lead - over] * len(self.others), [alone] * (len(self.heads) + len(self.others))
+
+    def request(self, sound, first):
+        return Judge.again
+
+
+def session():
+    s = turns_test.session()
+    s.voice, s.ringing, s.said, s.logged = Fake(kind="local", hush=lambda: None, go_on=lambda: None), False, [], []
+    s.push = lambda *a, **k: None
+    s.log = lambda kind, **k: s.logged.append((kind, k))
+    s.later = lambda *a: None
+    s.speak = lambda text, *a, **k: s.said.append(text)
+    s.speakers = Fake(required=False, failed=None, theirs=lambda *a: False, surely=lambda *a: False)
+    s.ears = Fake(talking=False, level=.05, peak=.05, sure=None)
+    s.wake = Fake(own_phrase="Hey Terp", spoken=False)
+    return s
+
+
+def says(s, written, scores=(-20, -5, -25), again="", loud=60):
+    """He says something: from the microphone to the session, and what it was passed on as."""
+    Judge.scores, Judge.again, Judge.asked = scores, again, 0
+    with patch.object(wake, "Phrase", Judge), patch.object(ears, "voices", lambda: lambda frame: float(np.abs(frame).max() > .01)):
+        with patch.object(ears.threading, "Thread", lambda **k: Fake(start=lambda: None)):
+            e = s.new_ears(dict(now(), voice=dict(use="local")))
+        start, model = time.perf_counter() - 6, Model(written)
+        frames = [np.zeros(ears.FRAME, np.float32)] * 20 + [np.full(ears.FRAME, .05, np.float32) * np.where(np.arange(ears.FRAME) % 2, 1, -1).astype(np.float32)] * loud + [np.zeros(ears.FRAME, np.float32)] * 20
+        e.names, e.model, was = None, model, s.ears
+        e.want = dict(e.want, use="auto")
+        for n, frame in enumerate(frames):
+            e.sound.put((start + n * ears.FRAME / ears.RATE, frame))
+        e.sound.put(None)
+        s.ears = e
+        got = []
+        def turn(text, began, ended, *, capture=None):
+            got.append((text, s.takes_turn(text, began, ended)))
+        with patch.object(s, "turn_here", turn):
+            e.listen()
+        assert not e.failed, e.failed
+        s.ears = was
+    return got
+
+
+CERTAIN, UNSURE, NONE = (-4, 9, -6), (-9, 2, -11), (-9, -4, -11)
+brain = lambda s: s.piece[0]
+
+s = session(); got = says(s, "Hail on paycheck. to build.", CERTAIN, "Hey OMP, check the build.")
+check("certain: the address stands in the words before anything looks at them", got and got[0][0] == "Hey OMP, check the build." and brain(s) in ("", "Hey OMP, check the build.") and not s.said, (got, brain(s), s.said))
+
+s = session(); got = says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build.")
+check("not certain: he is asked, and the brain gets nothing", s.said == ["For OMP?"] and not brain(s) and s.jobs.empty(), (s.said, brain(s)))
+got = says(s, "Yes.")
+check("a yes sends it to that app", brain(s) == "Hey OMP, check the build.", (got, brain(s)))
+
+s = session(); says(s, "Hail a cab to the station.", UNSURE, "Hey OMP, to the station."); says(s, "No.")
+check("a no gives the words as they were written", brain(s) == "Hail a cab to the station.", brain(s))
+s = session(); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build."); says(s, "Open YouTube.")
+check("anything else is a request of its own", brain(s) == "Open YouTube.", brain(s))
+
+s = session(); addressed.sent(s, "Hey Hermes, draft a test plan", time.perf_counter() - 7); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build.")
+check("it is not taken for the rest of what Hermes got just before", s.said == ["For OMP?"] and s.address_sent.body == "draft a test plan", (s.said, s.address_sent and s.address_sent.body))
+
+s = session(); got = says(s, "Hey Herman, how was the game?", NONE, "Hey OMP, how was the game?")
+check("what fits another name better stays as it is", got[0][0] == "Hey Herman, how was the game?" and not s.said, (got, s.said))
+for lead, over, alone in ((-4, 9, -25), (-12, 9, -6)):
+    s = session(); got = says(s, "Hail a cab.", (lead, over, alone), "Hey OMP, tomorrow.")
+    check(f"what hardly fits stays as it is {lead, over, alone}", got[0][0] == "Hail a cab." and Judge.asked and not s.said, (got, s.said))
+s = session(); says(s, "He Hermes", UNSURE, "Hey Hermes")
+check("\"He Hermes\" is no talk about Hermes: he is asked", s.said == ["For Hermes?"], s.said)
+s = session(); says(s, "Hermes was a Greek god.", UNSURE, "Hey OMP, was a Greek god.")
+check("and talk about Hermes asks nothing", not s.said and Judge.asked, s.said)
+s = session(); got = says(s, "Pay Hermes. Search for flights to Rome.", CERTAIN, "Hey OMP, search for flights to Rome.")
+check("another name was understood than the sound says: he is asked about the one that is written", s.said == ["For Hermes?"], (got, s.said))
+for text in ("Remind me tomorrow at nine.", "Search for cheap flights to Rome.", "Hey Terp, open the calendar.", "Stop.", "Yes.", "No.", "Hey Hermes, stop."):
+    s = session(); got = says(s, text, CERTAIN, "Hey OMP, check the build.")
+    check(f"{text} is not even looked at", got[0][0] == text and not Judge.asked, (got, Judge.asked))
+for mode in ("dictate", "hold", "count"):
+    s = session(); s.mode = mode; says(s, "Hail on paycheck. to build.", CERTAIN, "Hey OMP, check the build.")
+    check(f"nothing is looked at in mode {mode}", not Judge.asked, Judge.asked)
+s = session(); s.pending = dict(question="Send it?", said="", done=threading.Event()); says(s, "Hail on paycheck. to build.", CERTAIN, "Hey OMP, check the build.")
+check("nor while a question is open", not Judge.asked, Judge.asked)
+s = session(); s.speakers = Fake(required=False, failed=None, theirs=lambda *a: True, surely=lambda *a: True); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build.")
+check("what this PC played itself asks nothing", not s.said and not brain(s), (s.said, brain(s)))
+
+s = session(); got = says(s, "Hey homies.", CERTAIN, "Hey Hermes, you", loud=20)
+check("only the name: nothing is made up behind it", got[0][0] == "Hey OMP", got)
+s = session(); got = says(s, "Hail on Pete, sort the list by date and tell me what is new", CERTAIN, "")
+check("the rest does not read well: he is asked, and it is not lost", s.said == ["For OMP?"] and addressed.told(s, "Yes.").startswith("Hey OMP, "), (s.said, got))
+
+# ---- a louder word, a soft ending, a stop, and more: the place of the louder word was counted from a beginning that is gone, and the ears ended in the middle of the call ----
+model, heard = Model("Open the calendar."), []
+with patch.object(ears, "voices", lambda: lambda frame: float(np.abs(frame).max() > .008)):
+    with patch.object(ears.threading, "Thread", lambda **k: Fake(start=lambda: None)):
+        e = ears.Ears(lambda text, *a: heard.append(text), model, whole=True, want=dict(now()["ears"], use="auto"))
+    level = [0.] * 20 + [.02] * 40 + [.1] * 7 + [.015] * 10 + [.05] * 8 + [0.] * 5 + [.05] * 5 + [0.] * 20
+    start, reads = time.perf_counter() - 6, iter(["Open the calendar.", "Open the calendar. Stop.", "Stop."])
+    def said(*a):
+        model.said = next(reads, "Stop.")
+        return transcribe(*a, language="en")
+    transcribe, model.transcribe = model.transcribe, lambda sound, **k: said(sound)
+    for n, x in enumerate(level + [0.] * 40 + [.05] * 30 + [0.] * 20):
+        e.sound.put((start + n * ears.FRAME / ears.RATE, np.where(np.arange(ears.FRAME) % 2, x, -x).astype(np.float32)))
+    e.sound.put(None)
+    try:
+        e.listen()
+    except ValueError as broke:
+        heard = repr(broke)
+check("the ears go on after a louder word, a soft ending and a stop", type(heard) is list and len(heard) == 3, heard)
+
+print(f"{sum(good)} of {len(good)}")
+sys.exit(not all(good))

@@ -36,10 +36,14 @@ def kept(cancelled):
     return bool(flight and flight.withdrawn)
 
 
-def waits(cancelled):
-    """Nothing is on its way yet: it goes out later, when the program is free."""
+def waits(cancelled, withdraw):
+    """The flight stays recallable. Remove its saved copy even if it is not at the front."""
     if flight := getattr(cancelled, "flight", None):
-        flight.waits = True
+        with flight.lock:
+            if not flight.withdrawn:
+                flight.waits = withdraw
+                return
+        withdraw()
 
 
 def join(cancelled, first, text):

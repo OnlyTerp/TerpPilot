@@ -678,6 +678,7 @@ class _Direct(dict):
         self.adapter = self.hub.apps.get(app)
         self.original = dict(self)
         self.title, self.project, self.selected = title, project, selected
+        self.started = time.perf_counter_ns() if app == "hermes" else None
         self.follows = None                     # the chat that it is an addition to
         self.late = None                        # asked right before the write: what he added meanwhile, and the whole request with it
         self.namesakes = None                  # IDs sharing the chosen title at selection time
@@ -2478,13 +2479,19 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         project = approval_label(row.get("place") or "")
         return ", ".join(filter(None, (title, project, ago(row.get("updated")))))
 
-    def _last_contact(self, conv, *, reply=False):
+    def _last_contact(self, conv, *, reply=False, direct=None):
         """Only an outgoing request or explicit switch changes the durable default."""
         app = conv["app"]
         with self.lock:
             if app == "hermes":
                 prior = self.last.get(app)
-                if not prior or self.digest_identity(prior[0]) != self.digest_identity(conv):
+                if not prior and not self._hermes_changed_at and isinstance(direct, _Direct) and (
+                        not (saved := self.contacts.get(app)) or saved["chat"] == self._contact_chat(conv)
+                        and saved["project"] == self._contact_project(conv)):
+                    # The first request established this chat. His next request
+                    # may already be in line while Hermes is still starting it.
+                    self._hermes_changed_at = direct.entered or direct.started
+                elif not prior or self.digest_identity(prior[0]) != self.digest_identity(conv):
                     self._hermes_changed_at = time.perf_counter_ns()
             now = time.time()
             self.last[app] = conv, now
@@ -3022,16 +3029,26 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if self.was is None or self.file and not self.save(adding=draft):
                 raise pc.Trouble("I could not save this message. I did not queue it.")
             self.kept.append(draft)
-            leaving.waits(stopped)
+            leaving.waits(stopped, lambda: self._withdraw_hermes(draft))
+            if leaving.kept(stopped):
+                raise ChangedThread()
             if mine:
                 line = mine["line"]
                 line.append((draft, step, stopped))
             else:
                 line = collections.deque([(draft, step, stopped)])
                 self.wait_for(row, "Hermes free", self._send_hermes_line, line=line)
-            self._last_contact(row)
-            number = len(line)
+            self._last_contact(row, direct=step)
+            step.receipt_state = "queued"
+            number = sum(not leaving.kept(source) for _, _, source in line)
         return dict(status="done", say="Hermes gets it next." if number == 1 else f"{number} requests are waiting for Hermes.")
+
+    def _withdraw_hermes(self, draft):
+        with self.lock:
+            if draft in self.kept:
+                self.kept.remove(draft)
+                if self.file and not self.save():
+                    self._mark_removed([draft])
 
     def _drop_hermes_line(self, mine):
         with self.lock:
@@ -4109,7 +4126,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return "took the message, but I cannot check that private chat"
         if isinstance(direct, _Direct) and (direct.title or direct.selected) and self._prompt_chat(conv):
             self._omp_prompt_chat = None  # He now uses this title to identify the chat.
-        self.meant = self._last_contact(conv)
+        self.meant = self._last_contact(conv, direct=direct)
         if conv["app"] == "tern" and receipt.get("dispatch_only") is True:
             turn = self.book(conv, text, False, said, asked, windows=windows)
             return self.dispatched(conv, receipt, "" if getattr(turn, "shut", True) else text, team)
@@ -4358,7 +4375,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                        and conv["title"] == " ".join(title.split()))
         if prompt_chat:
             self._omp_prompt_chat = self.digest_identity(conv)
-        self.meant = self._last_contact(conv)
+        self.meant = self._last_contact(conv, direct=direct)
         dispatch_only = app == "tern" and conv["receipt"].get("dispatch_only") is True
         turn = self.book(conv, text, not dispatch_only, agentlog.wish(self.host), asked)
         if step.get("folder"):
@@ -4761,6 +4778,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         with self.lock:
             names = [name for k in self.kept if (not app or k.get("app") == app) and (k.get("app"), k.get("id")) != omit
                      and time.time() - k["at"] < KEEP and (name := self.meant_for(k, ""))]
+        if len(names) > 1 and len(set(names)) == 1:
+            return f"{len(names)} messages are waiting for {names[0]}."
         return f"I still have a message for {' and '.join(names[:2])}." if names else ""
 
     # ---- an answer, piece by piece ------------------------------------------
