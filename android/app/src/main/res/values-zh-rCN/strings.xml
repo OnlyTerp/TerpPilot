@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot 会在您自己的应用中按您的要求操作。为此，它只在您提出请求后才读取屏幕内容，并代您点按、输入和滚动。在点按会发送、发布、购买、拨打电话或删除内容的项目之前，它会先向您确认。应用可能会用不寻常的名称隐藏此类操作，因此请留意。它会避开您要求避开的应用，以及它所知道的密码管理器。</string>
+    <string name="cancel">取消</string>
+    <string name="welcome">对手机说话。\n它来代您点按。</string>
+    <string name="history">历史记录</string>
+    <string name="done">完成</string>
+    <string name="routines">例行程序</string>
+    <string name="settings">设置</string>
+    <string name="failed">无法保存。</string>
+    <string name="back">返回</string>
+    <string name="no_settings">请在您手机的“设置”中更改此权限。</string>
+    <string name="claude">Claude</string>
+    <string name="on">开启</string>
+    <string name="off">关闭</string>
+    <string name="stop">停止</string>
+    <string name="request">输入请求</string>
+    <string name="clear_field">清除</string>
+</resources>

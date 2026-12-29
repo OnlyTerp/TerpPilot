@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">语音转文字模型</string>
+    <string name="voice_model_hint">输入模型 ID，例如 whisper-1。</string>
+</resources>

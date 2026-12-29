@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Il tuo piano ChatGPT è collegato. Il modello scelto gestisce richieste più lunghe. Puoi cambiarlo o gestire l’utilizzo in Impostazioni.</string>
+    <string name="quick_pick">Consigliato · %1$s</string>
+    <string name="quick_more">Altri modelli</string>
+    <string name="quick_fast">Modalità rapida</string>
+    <string name="quick_cost">Chiede risposte più rapide dove supportato. Può usare una quota maggiore del piano o dei crediti.</string>
+    <string name="quick_low">Basso</string>
+    <string name="quick_medium">Medio</string>
+    <string name="quick_effort">Livello di ragionamento</string>
+    <string name="quick_more_brains">Altre connessioni</string>
+    <string name="quick_default">Predefinito del fornitore</string>
+    <string name="quick_minimal">Minimo</string>
+    <string name="quick_high">Alto</string>
+    <string name="quick_xhigh">Molto alto</string>
+</resources>

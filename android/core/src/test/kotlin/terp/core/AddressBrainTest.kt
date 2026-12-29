@@ -111,6 +111,29 @@ class AddressBrainTest {
         }
     }
 
+    @Test fun discoveryIsLocalKeylessAndNeverFollowsEvenASameHostRedirect() = runBlocking {
+        BrainServer { send("""{"data":[{"id":"glimmer_1_5"},{"id":"two"},{"id":"two"}]}""") }.use { server ->
+            assertEquals(listOf("glimmer_1_5", "two"), AddressBrain.discover(server.base))
+            val r = server.requests.single()
+            assertEquals("/v1/models", r.path)
+            assertEquals("GET", r.method)
+            assertTrue(r.body.isEmpty())
+            assertTrue(r.headers.getFirst("Authorization") == null)
+            server.answer = {
+                responseHeaders.add("Location", "/new")
+                send("", 302)
+            }
+            down { AddressBrain.discover(server.base + "/v1") }
+            assertEquals(2, server.requests.size)
+            down { AddressBrain.discover("https://example.invalid/v1") }
+            server.answer = { send("""{"error":null,"data":[{"id":"llama:8b"}]}""") }
+            assertEquals(listOf("llama:8b"), AddressBrain.discover(server.base))
+            server.answer = { send("""{"error":{"message":"failed"},"data":[{"id":"fake"}]}""") }
+            down { AddressBrain.discover(server.base) }
+            Unit
+        }
+    }
+
     @Test fun `a redirect may only change the path on this same server`() = runBlocking {
         BrainServer {
             if (requestURI.path.startsWith("/v1")) {

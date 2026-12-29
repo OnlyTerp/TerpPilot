@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT 套餐</string>
+    <string name="plan_more">在浏览器中使用 ChatGPT 登录。符合条件的请求会使用您的套餐或额度，无需 API 密钥。请求和任何共享的屏幕文字都会发送至 OpenAI。</string>
+    <string name="plan_continue">使用 ChatGPT 继续</string>
+    <string name="plan_wait">请在浏览器中完成登录，然后回到这里。</string>
+    <string name="plan_active">正在使用您的 ChatGPT 套餐</string>
+    <string name="plan_welcome">请在下方选择一个模型以使用您的套餐。您可以在 ChatGPT 设置中管理用量。</string>
+    <string name="plan_manage">管理用量</string>
+    <string name="plan_sign_out">退出 ChatGPT 登录</string>
+    <string name="plan_failed">无法连接到您的 ChatGPT 套餐。请检查网络连接，然后尝试重新登录。</string>
+    <string name="plan_local_only">已在此手机上退出登录。要完成断开连接，请打开 ChatGPT 设置。</string>
+    <string name="plan_choose">选择 ChatGPT 模型</string>
+    <string name="plan_another">使用其他 ChatGPT 账号</string>
+    <string name="plan_retry">重新加载模型</string>
+    <string name="plan_open">使用我的 ChatGPT 套餐</string>
+    <string name="plan_limit">请在 ChatGPT 设置中查看您的套餐用量，或稍后重试。</string>
+</resources>

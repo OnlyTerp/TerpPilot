@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">Paket ChatGPT</string>
+    <string name="plan_more">Masuk dengan ChatGPT di browser Anda. Permintaan yang memenuhi syarat menggunakan paket atau kredit Anda. Tidak perlu kunci API. Permintaan dan teks di layar yang dibagikan dikirim ke OpenAI.</string>
+    <string name="plan_continue">Lanjutkan dengan ChatGPT</string>
+    <string name="plan_wait">Selesaikan proses masuk di browser Anda, lalu kembali ke sini.</string>
+    <string name="plan_active">Menggunakan paket ChatGPT Anda</string>
+    <string name="plan_welcome">Pilih model di bawah untuk menggunakan paket Anda. Anda dapat mengelola penggunaan di setelan ChatGPT.</string>
+    <string name="plan_manage">Kelola penggunaan</string>
+    <string name="plan_sign_out">Keluar dari ChatGPT</string>
+    <string name="plan_failed">Tidak dapat terhubung ke paket ChatGPT Anda. Periksa koneksi Anda lalu coba masuk lagi.</string>
+    <string name="plan_local_only">Sudah keluar di ponsel ini. Untuk memutus koneksi sepenuhnya, buka setelan ChatGPT.</string>
+    <string name="plan_choose">Pilih model ChatGPT</string>
+    <string name="plan_another">Gunakan akun ChatGPT lain</string>
+    <string name="plan_retry">Muat ulang model</string>
+    <string name="plan_open">Gunakan paket ChatGPT saya</string>
+    <string name="plan_limit">Periksa penggunaan paket Anda di setelan ChatGPT atau coba lagi nanti.</string>
+</resources>

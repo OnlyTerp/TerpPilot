@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">План ChatGPT</string>
+    <string name="plan_more">Увійдіть через ChatGPT у браузері. Запити, що відповідають умовам, використовують ваш план або кредити. Ключ API не потрібен. Запити й текст з екрана, яким ви ділитеся, надсилаються до OpenAI.</string>
+    <string name="plan_continue">Продовжити з ChatGPT</string>
+    <string name="plan_wait">Завершіть вхід у браузері, а потім поверніться сюди.</string>
+    <string name="plan_active">Використовується ваш план ChatGPT</string>
+    <string name="plan_welcome">Виберіть модель нижче, щоб використовувати свій план. Керувати використанням можна в налаштуваннях ChatGPT.</string>
+    <string name="plan_manage">Керувати використанням</string>
+    <string name="plan_sign_out">Вийти з ChatGPT</string>
+    <string name="plan_failed">Не вдалося під’єднатися до вашого плану ChatGPT. Перевірте підключення й спробуйте увійти знову.</string>
+    <string name="plan_local_only">Ви вийшли на цьому телефоні. Щоб завершити від’єднання, відкрийте налаштування ChatGPT.</string>
+    <string name="plan_choose">Виберіть модель ChatGPT</string>
+    <string name="plan_another">Використати інший обліковий запис ChatGPT</string>
+    <string name="plan_retry">Оновити список моделей</string>
+    <string name="plan_open">Використовувати мою підписку ChatGPT</string>
+    <string name="plan_limit">Перевірте використання плану в налаштуваннях ChatGPT або спробуйте пізніше.</string>
+</resources>

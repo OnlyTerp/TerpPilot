@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT-abonnement</string>
+    <string name="plan_more">Log in met ChatGPT in je browser. In aanmerking komende verzoeken gebruiken je abonnement of tegoed. Je hebt geen API-sleutel nodig. Verzoeken en eventueel gedeelde schermtekst gaan naar OpenAI.</string>
+    <string name="plan_continue">Doorgaan met ChatGPT</string>
+    <string name="plan_wait">Rond het inloggen af in je browser en kom daarna hier terug.</string>
+    <string name="plan_active">Je gebruikt je ChatGPT-abonnement</string>
+    <string name="plan_welcome">Kies hieronder een model om je abonnement te gebruiken. Je kunt het gebruik beheren in de ChatGPT-instellingen.</string>
+    <string name="plan_manage">Gebruik beheren</string>
+    <string name="plan_sign_out">Uitloggen bij ChatGPT</string>
+    <string name="plan_failed">Verbinding maken met je ChatGPT-abonnement is niet gelukt. Controleer je verbinding en probeer opnieuw in te loggen.</string>
+    <string name="plan_local_only">Uitgelogd op deze telefoon. Open de ChatGPT-instellingen om het loskoppelen af te ronden.</string>
+    <string name="plan_choose">Kies een ChatGPT-model</string>
+    <string name="plan_another">Ander ChatGPT-account gebruiken</string>
+    <string name="plan_retry">Modellen opnieuw laden</string>
+    <string name="plan_open">Mijn ChatGPT-abonnement gebruiken</string>
+    <string name="plan_limit">Controleer het gebruik van je abonnement in de ChatGPT-instellingen of probeer het later opnieuw.</string>
+</resources>

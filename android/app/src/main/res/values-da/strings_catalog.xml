@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Lokale modeller</string>
+    <string name="catalog_pc">Denne telefon eller videresendt port</string>
+    <string name="brain_loopback_error">Adressen peger på denne telefon. Tjek server og port. For en computer skal du tjekke portvideresendelse eller indtaste computerens LAN- eller Tailscale-adresse.</string>
+    <string name="brain_loopback_http">HTTP er ukrypteret. En videresendt port kan sende data væk fra telefonen.</string>
+    <string name="catalog_lan">Lokalt netværk</string>
+    <string name="catalog_add">Tilføj en server, eller scan en QR-kode</string>
+    <string name="catalog_pin">Gem til automatisk kontrol</string>
+    <string name="catalog_hint">Mangler en server? Tilføj dens lokale adresse eller Tailscale-adresse én gang. Telefonen tjekker gemte adresser og lokale meddelelser, når du åbner siden.</string>
+</resources>

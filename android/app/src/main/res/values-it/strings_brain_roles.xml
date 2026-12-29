@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Principale</string>
+    <string name="role_second">Secondario</string>
+    <string name="role_fast">Scegli un modello veloce per le attività quotidiane.</string>
+    <string name="role_smart">Aiuto facoltativo per le domande difficili.</string>
+    <string name="role_local">Locale</string>
+    <string name="role_cloud">Cloud</string>
+    <string name="role_limits">Il modello secondario risponde solo alle domande. Può ricevere testo, mai immagini o azioni.</string>
+</resources>

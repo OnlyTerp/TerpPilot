@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">होम</string>
+    <string name="menu">मेन्यू</string>
+    <string name="close">बंद करें</string>
+    <string name="undo">पहले जैसा करें</string>
+    <string name="typed_lost">Android ने TerpPilot को बंद कर दिया. आपने यहां जो टाइप किया था वह सेव नहीं हुआ.</string>
+</resources>

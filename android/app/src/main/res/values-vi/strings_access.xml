@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Quyền truy cập ứng dụng</string>
+    <string name="access_hint">Cho phép các ứng dụng bị chặn hoặc đặt ứng dụng và trang web ở chế độ riêng tư.</string>
+    <string name="access_block">Đặt ứng dụng ở chế độ riêng tư</string>
+</resources>

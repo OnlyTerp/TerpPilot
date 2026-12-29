@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">ChatGPT planınız bağlı. Seçtiğiniz model daha uzun istekleri işler. Ayarlar’dan modeli değiştirebilir veya kullanımı yönetebilirsiniz.</string>
+    <string name="quick_pick">Önerilen · %1$s</string>
+    <string name="quick_more">Diğer modeller</string>
+    <string name="quick_fast">Hızlı mod</string>
+    <string name="quick_cost">Desteklendiğinde daha hızlı yanıt ister. Planınızdan veya kredilerinizden daha fazla kullanabilir.</string>
+    <string name="quick_low">Düşük</string>
+    <string name="quick_medium">Orta</string>
+    <string name="quick_effort">Akıl yürütme çabası</string>
+    <string name="quick_more_brains">Diğer bağlantılar</string>
+    <string name="quick_default">Sağlayıcı varsayılanı</string>
+    <string name="quick_minimal">En düşük</string>
+    <string name="quick_high">Yüksek</string>
+    <string name="quick_xhigh">Çok yüksek</string>
+</resources>

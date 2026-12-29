@@ -30,11 +30,17 @@ class AddressBrain(
     companion object {
         /** The models a server has. Throws [Down] with what to do about it. */
         suspend fun models(address: String, key: String? = null): List<String> =
-            call(address, "/models", key) { input, _ ->
+            listModels(address, key, false)
+
+        /** Local catalog only. No key, prompt, alternate URL or redirect is permitted. */
+        suspend fun discover(address: String): List<String> = listModels(address, null, true)
+
+        private suspend fun listModels(address: String, key: String?, discovery: Boolean): List<String> =
+            call(address, "/models", key, discovery = discovery) { input, _ ->
                 val text = input.readText()
                 if (text.trimStart().startsWith('<')) throw Down(webPage)
                 val response = Json.parseToJsonElement(text) as? JsonObject
-                if (response?.containsKey("error") == true) throw problem(0, text, models = true)
+                if (response?.get("error")?.let { it !is kotlinx.serialization.json.JsonNull } == true) throw problem(0, text, models = true)
                 val data = response?.get("data") as? JsonArray
                     ?: throw Down(Line(Line.Key.BRAIN_CHECK_MODEL_ADDRESS))
                 val names = data.mapNotNull { item ->

@@ -169,4 +169,6 @@ interface Services {
 
     /** Facts for the brain: the time, timers, notes, routines. Short. */
     fun facts(): String = ""
+    /** Structured local notes, never parse model or screen text for trusted aliases. */
+    fun savedNotes(): List<String> = emptyList()
 }

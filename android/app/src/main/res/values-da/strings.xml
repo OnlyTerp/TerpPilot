@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot gør det, du beder om, i dine egne apps. For at gøre det læser den, hvad der står på skærmen, og trykker, skriver og scroller for dig, kun efter at du har bedt om noget. Den spørger dig, før den trykker på noget, der sender, slår op, køber, ringer op eller sletter. En app kan skjule det bag et usædvanligt navn, så hold øje med det. Den holder sig ude af apps, du beder den om, og af de adgangskode-administratorer, den kender.</string>
+    <string name="cancel">Annuller</string>
+    <string name="welcome">Tal til din telefon.\nDen trykker for dig.</string>
+    <string name="history">Historik</string>
+    <string name="done">Færdig</string>
+    <string name="routines">Rutiner</string>
+    <string name="settings">Indstillinger</string>
+    <string name="failed">Det kunne ikke gemmes.</string>
+    <string name="back">Tilbage</string>
+    <string name="no_settings">Åbn Indstillinger på din telefon for at ændre denne tilladelse.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Til</string>
+    <string name="off">Fra</string>
+    <string name="stop">Stop</string>
+    <string name="request">Skriv en anmodning</string>
+    <string name="clear_field">Ryd</string>
+</resources>

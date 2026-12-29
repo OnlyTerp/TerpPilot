@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">ऐप का ऐक्सेस</string>
+    <string name="access_hint">ब्लॉक किए गए ऐप को अनुमति दें या ऐप और वेबसाइट निजी बनाएं।</string>
+    <string name="access_block">किसी ऐप को निजी बनाएं</string>
+</resources>

@@ -216,6 +216,74 @@ class PilotPromisesTest {
         assertEquals(0, phone.pictures)
     }
 
+    @Test fun movingPageDropsTheOldPictureAndReadsTheNewControls() = runBlocking {
+        val phone = object : FakePhone(listOf(next)) {
+            override suspend fun picture(keep: Boolean): ByteArray? {
+                val stale = super.picture(keep)
+                if (pictures == 1) {
+                    rows = listOf(Row(2, Kind.TEXT, "Route preview"))
+                    photo = byteArrayOf(2)
+                }
+                return stale
+            }
+        }.apply { photo = byteArrayOf(1) }
+        val planner = Planner("""{"do":"see"}""", """{"do":"answer","say":"The route is visible."}""")
+        val outcome = pilot(phone, planner).run("Tell me about the route")
+        assertEquals(Status.ANSWER, outcome.status)
+        assertEquals(2, phone.pictures)
+        assertArrayEquals(byteArrayOf(2), planner.pictures.last())
+        assertTrue("Route preview" in planner.asked.last())
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun continuousMotionUsesCurrentTextAndNoMismatchedImage() = runBlocking {
+        val phone = object : FakePhone(listOf(next)) {
+            override suspend fun picture(keep: Boolean): ByteArray? {
+                val image = super.picture(keep)
+                rows = listOf(Row(3, Kind.TEXT, "Arriving in $pictures min"))
+                return image
+            }
+        }.apply { photo = byteArrayOf(1) }
+        val planner = Planner("""{"do":"see"}""", """{"do":"answer","say":"The route is visible."}""")
+        assertEquals(Status.ANSWER, pilot(phone, planner).run("Tell me about the route").status)
+        assertTrue(planner.pictures.all { it == null })
+        assertEquals(2, phone.pictures)
+        assertTrue("Arriving in 2 min" in planner.asked.last())
+        assertTrue("unavailable" in planner.asked.last())
+    }
+
+    @Test fun newSensitiveContentEndsTheCapture() = runBlocking {
+        val phone = object : FakePhone(listOf(next)) {
+            override suspend fun picture(keep: Boolean): ByteArray? {
+                val image = super.picture(keep)
+                rows = listOf(Row(2, Kind.FIELD, "Private code", secret = true))
+                return image
+            }
+        }.apply { photo = byteArrayOf(1) }
+        val planner = Planner("""{"do":"see"}""", fail)
+        pilot(phone, planner).run("Tell me about this view")
+        assertEquals(1, phone.pictures)
+        assertTrue(planner.pictures.all { it == null })
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun shiftedButtonGetsAFreshPlanInsteadOfAStaleTap() = runBlocking {
+        val phone = FakePhone(listOf(next.copy(box = Box(0, 10, 100, 60))))
+        val planner = Planner(press, """{"do":"click","id":5}""", done)
+        var shift = true
+        val app = Pilot(phone, phone, { planner }, { null }, { false }, { event ->
+            if (event is Event.Touch && shift) {
+                shift = false
+                phone.rows = listOf(next.copy(id = 5, box = Box(0, 20, 100, 70)))
+            }
+        })
+        val pressed = mutableListOf<Int>()
+        phone.onPress = { pressed += it.id; rows = listOf(Row(7, Kind.TEXT, "10:00")) }
+        app.run("Advance the presentation")
+        assertEquals(listOf(5), pressed)
+        assertTrue(planner.asked.size >= 2)
+    }
+
     @Test fun `a picture taken across a window change is neither saved nor sent to the planner`() = runBlocking {
         val phone = object : FakePhone(listOf(next)) {
             override suspend fun picture(keep: Boolean): ByteArray? {
@@ -439,7 +507,11 @@ class PilotPromisesTest {
 
     @Test fun `it gives up after twelve looks and after sixty steps`() = runBlocking {
         val looking = Planner("""{"do":"look"}""")
-        assertEquals(Status.UNPROVEN, pilot(FakePhone(listOf(next)), looking).run("Go on").status)
+        // An unchanged page now stops sooner. A changing page still has the same hard limit.
+        val changing = FakePhone(listOf(next)).apply {
+            onRead = { rows = listOf(next, Row(8, Kind.TEXT, "Update $reads")) }
+        }
+        assertEquals(Status.UNPROVEN, pilot(changing, looking).run("Go on").status)
         assertEquals(12, looking.asked.size)
         val busy = pilot(FakePhone(listOf(next)), Planner("""{"do":"wait","seconds":0}""".repeat(70) + fail)).run("Go on")
         assertEquals(Status.UNPROVEN, busy.status)

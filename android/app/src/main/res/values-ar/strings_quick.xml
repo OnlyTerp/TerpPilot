@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">تم ربط خطة ChatGPT الخاصة بك. يعالج النموذج المختار الطلبات الأطول. يمكنك تغييره أو إدارة الاستخدام في الإعدادات.</string>
+    <string name="quick_pick">موصى به · %1$s</string>
+    <string name="quick_more">نماذج أخرى</string>
+    <string name="quick_fast">الوضع السريع</string>
+    <string name="quick_cost">يطلب ردودًا أسرع حيثما يكون مدعومًا. قد يستهلك المزيد من خطتك أو رصيدك.</string>
+    <string name="quick_low">منخفض</string>
+    <string name="quick_medium">متوسط</string>
+    <string name="quick_effort">جهد الاستدلال</string>
+    <string name="quick_more_brains">اتصالات أخرى</string>
+    <string name="quick_default">الإعداد الافتراضي للمزود</string>
+    <string name="quick_minimal">الحد الأدنى</string>
+    <string name="quick_high">عالٍ</string>
+    <string name="quick_xhigh">عالٍ جدًا</string>
+</resources>

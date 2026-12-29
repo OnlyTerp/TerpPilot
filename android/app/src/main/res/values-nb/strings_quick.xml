@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">ChatGPT-abonnementet ditt er koblet til. Den valgte modellen håndterer lengre forespørsler. Du kan endre den eller administrere bruken i Innstillinger.</string>
+    <string name="quick_pick">Anbefalt · %1$s</string>
+    <string name="quick_more">Andre modeller</string>
+    <string name="quick_fast">Hurtigmodus</string>
+    <string name="quick_cost">Ber om raskere svar der det støttes. Kan bruke mer av abonnementet eller kredittene dine.</string>
+    <string name="quick_low">Lav</string>
+    <string name="quick_medium">Middels</string>
+    <string name="quick_effort">Resonneringsinnsats</string>
+    <string name="quick_more_brains">Andre tilkoblinger</string>
+    <string name="quick_default">Leverandørens standard</string>
+    <string name="quick_minimal">Minimal</string>
+    <string name="quick_high">Høy</string>
+    <string name="quick_xhigh">Ekstra høy</string>
+</resources>

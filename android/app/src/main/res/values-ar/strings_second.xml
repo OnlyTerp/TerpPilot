@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">العقل الثاني</string>
+    <string name="second_server">اختر نموذجًا على هذا الخادم</string>
+    <string name="second_cloud">اختر نموذج ChatGPT</string>
+    <string name="second_off">إيقاف العقل الثاني</string>
+    <string name="second_missing">لا توجد نماذج أخرى على هذا الخادم.</string>
+    <string name="second_local_info">اختياري. يمكن للنموذج المحلي طلب مساعدة للأسئلة الصعبة. عند تعذره تُحال أسئلة القراءة فقط. بلا صور أو إجراءات.</string>
+    <string name="second_cloud_info">قد يرسل اختيار ChatGPT الطلبات والمحادثة الأخيرة والملاحظات المحفوظة ونص الشاشة إلى OpenAI عبر اشتراكك.</string>
+</resources>

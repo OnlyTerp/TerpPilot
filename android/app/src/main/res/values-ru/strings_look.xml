@@ -1,0 +1,136 @@
+<resources>
+    <string name="look_title">Внешний вид</string>
+    <string name="look_theme">Тема</string>
+    <string name="look_phone">Как на телефоне</string>
+    <string name="look_light">Светлая</string>
+    <string name="look_dark">Тёмная</string>
+    <string name="look_theme_changed">Тема изменена: %1$s</string>
+    <string name="look_wallpaper">Цвета обоев</string>
+    <string name="look_also_widgets">И для виджетов.</string>
+    <string name="look_wallpaper_paused">Приостановлено, пока включён Высокий контраст.</string>
+    <string name="look_android12">Нужен Android 12 или новее</string>
+    <string name="look_wallpaper_on">Цвета обоев включены</string>
+    <string name="look_wallpaper_off">Цвета обоев выключены</string>
+    <string name="look_contrast">Высокий контраст</string>
+    <string name="look_contrast_help">Чёрное на белом, белое на чёрном, чёткие края.</string>
+    <string name="look_forced">Включено по настройке телефона.</string>
+    <string name="look_contrast_on">Высокий контраст включён</string>
+    <string name="look_contrast_off">Высокий контраст выключен</string>
+    <string name="look_text_help">Размер и жирность шрифта берутся из настроек телефона. Виджеты и плитка Быстрых настроек используют тему телефона.</string>
+    <string name="look_text_size">Размер шрифта телефона</string>
+    <string name="look_display_help">Откройте «Экран» в настройках телефона, чтобы изменить размер текста.</string>
+    <string name="look_language">Язык</string>
+    <string name="look_menus">Меню</string>
+    <string name="look_like_phone">Как на телефоне (%1$s)</string>
+    <string name="look_speak">Я говорю</string>
+    <string name="look_like_app">Как TerpPilot (%1$s)</string>
+    <string name="look_language_changed">Язык TerpPilot изменён</string>
+    <string name="look_speech_changed">Язык речи изменён</string>
+    <string name="look_language_failed">Android не смог изменить язык. Попробуйте в настройках телефона.</string>
+    <string name="look_search">Поиск языков</string>
+    <string name="look_no_language">Язык не найден. Попробуйте другое название.</string>
+    <string name="look_checking">Проверка распознавания речи…</string>
+    <string name="look_missing">Речевой пакет для языка «%1$s» ещё не установлен на этом телефоне.</string>
+    <string name="look_download">Скачать</string>
+    <string name="look_pending">Android получил запрос на загрузку речи для языка «%1$s».</string>
+    <string name="look_again">Проверить снова</string>
+    <string name="look_check_settings">Проверьте настройки речи телефона для языка «%1$s».</string>
+    <string name="look_open_speech">Настройки речи</string>
+    <string name="look_speech_help">Найдите голосовой ввод в настройках телефона.</string>
+    <string name="look_unavailable">Этот телефон не понимает язык «%1$s». Вы можете вводить текст на языке «%1$s».</string>
+    <string name="look_other_ways">Другие способы говорить</string>
+    <string name="look_check_failed">Не удалось проверить распознавание речи на этом телефоне.</string>
+    <string name="look_help">Справка и сведения</string>
+    <string name="look_new_version">Проверить новую версию</string>
+    <string name="look_github">Открывает выпуски TerpPilot на GitHub.</string>
+    <string name="look_github_failed">Не удалось открыть GitHub. Проверьте, есть ли браузер.</string>
+    <string name="look_delete_all">Удалить всё сохранённое TerpPilot</string>
+    <string name="look_delete_question">Удалить всё на этом телефоне, что сохранил TerpPilot?</string>
+    <string name="look_delete_list">Будут удалены история, заметки, сценарии, список приватных приложений и сайтов, ИИ, ключи и все настройки.</string>
+    <string name="look_delete_history">Сейчас история отключена. Она снова включится и будет хранить запросы 30 дней.</string>
+    <string name="look_delete_warning">TerpPilot снова сможет использовать приложения, которые вы сделали приватными. Скриншоты останутся в галерее. Разрешения Android останутся прежними. Отменить это нельзя.</string>
+    <string name="look_keep">Оставить всё</string>
+    <string name="look_delete">Удалить всё</string>
+    <string name="look_deleting">Удаление…</string>
+    <string name="look_deleted">Всё удалено</string>
+    <string name="look_delete_failed">Не удалось удалить всё</string>
+    <string name="look_delete_some">Часть данных могла уже исчезнуть. Приватный список сохранён. Попробуйте снова.</string>
+    <string name="look_setup">Пройти настройку снова</string>
+    <string name="look_continue">Продолжить настройку</string>
+    <string name="look_install">Установка и обновление</string>
+    <string name="look_sayings">Что можно сказать</string>
+    <string name="look_leaves">Что уходит с телефона</string>
+    <string name="look_report">Что-то не работает</string>
+    <string name="look_review">Проверьте отчёт перед отправкой. В нём нет ваших запросов, имён и текста с экрана.</string>
+    <string name="look_version">TerpPilot %1$s · открытый код · без аналитики</string>
+    <string name="look_installed">У вас установлен TerpPilot %1$s.</string>
+    <string name="look_update">Обновить TerpPilot</string>
+    <string name="look_blocked">Если Android блокирует файл</string>
+    <string name="look_samsung">«Автоблокировка» Samsung тоже может мешать обновлениям. Если телефон или организация блокирует установку, обратитесь к администратору устройства.</string>
+    <string name="look_access">Если «Специальные возможности» ограничены</string>
+    <string name="look_restricted">«Специальные возможности» позволяют TerpPilot читать экран и управлять им. Вы можете оставить их выключенными и писать в TerpPilot.</string>
+    <string name="look_restricted_help">Если Android заблокировал доступ после нажатия на TerpPilot в «Специальных возможностях», проверьте источник файла. Только если доверяете ему, откройте «О приложении» и найдите в меню с тремя точками пункт «Разрешить доступ к настройкам». Если его нет, ещё раз нажмите на серую строку TerpPilot в «Специальных возможностях» и посмотрите снова. Если он так и не появился, оставьте доступ выключенным.</string>
+    <string name="look_after">Вернитесь в «Специальные возможности» и выберите TerpPilot в «Скачанные приложения» или «Установленные приложения». Прочитайте предупреждение для «TerpPilot», прежде чем решать.</string>
+    <string name="look_app_info">Открыть «О приложении»</string>
+    <string name="look_app_info_help">Откройте «Приложения» в настройках телефона и выберите TerpPilot.</string>
+    <string name="look_examples">Нажмите на запрос, чтобы вставить его в поле на Главной в TerpPilot. Перед запуском его можно изменить.</string>
+    <string name="look_stop_title">Остановить задачу</string>
+    <string name="look_stop_help">Чтобы остановить сейчас, нажмите «Остановить» в TerpPilot или удерживайте пузырёк и нажмите «Остановить». Предыдущие изменения останутся.</string>
+    <string name="look_stop">Стоп</string>
+    <string name="look_more">Ещё короткие запросы</string>
+    <string name="look_apps_needed">Чтобы нажать на элемент в другом приложении, откройте его и попросите через пузырёк.</string>
+    <string name="look_expanded">Развёрнуто</string>
+    <string name="look_collapsed">Свёрнуто</string>
+    <string name="look_group_basics">Время и вычисления</string>
+    <string-array name="look_say_basics">
+        <item>Сколько времени?</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">Действия на экране</string>
+    <string-array name="look_say_screen">
+        <item>Назад</item>
+        <item>Покажи рабочий стол</item>
+        <item>Прокрути вниз</item>
+        <item>Прокрути вверх</item>
+        <item>Прокрути влево</item>
+        <item>Прокрути вправо</item>
+        <item>Прокрути в начало</item>
+        <item>Прокрути в конец</item>
+    </string-array>
+    <string name="look_group_apps">Приложения и файлы</string>
+    <string-array name="look_say_apps">
+        <item>Открой Maps</item>
+    </string-array>
+    <string name="look_group_sound">Громкость и звук</string>
+    <string-array name="look_say_sound">
+        <item>Поставь громкость на 30</item>
+        <item>Громче</item>
+        <item>Тише</item>
+        <item>Выключи звук</item>
+        <item>Включи звук</item>
+    </string-array>
+    <string name="look_group_media">Музыка и воспроизведение</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">Батарея, свет и экран</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">Таймеры и будильники</string>
+    <string-array name="look_say_clock">
+        <item>Поставь таймер на 10 минут</item>
+        <item>Поставь будильник на 7:30 утра</item>
+    </string-array>
+    <string name="look_group_search">Поиск и маршруты</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">Ввод и черновики</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">Настройки телефона</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">Ваш отчёт</string>
+    <string name="look_share">Поделиться отчётом</string>
+    <string name="look_share_failed">Не удалось открыть меню отправки. Ничего не отправлено.</string>
+    <string name="look_report_loading">Подготовка отчёта…</string>
+    <string name="look_none">Нет</string>
+    <string name="look_server">Сервер</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nТелефон: %3$s %4$s\n\nСпециальные возможности: %5$s\nМикрофон: %6$s\nУведомления: %7$s\nИзменение системных настроек: %8$s\nДоступ к режиму «Не беспокоить»: %9$s\n\nИИ (модель): %10$s\nНедавние коды ошибок: %11$s</string>
+</resources>

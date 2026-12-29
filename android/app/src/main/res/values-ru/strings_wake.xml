@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">Скажите «Hey Terp»</string>
+    <string name="wake_limit">Телефон слушает локально 3 минуты, пока он разблокирован. После «Hey Terp» сделайте паузу. Следующие слова передаются выбранной службе речи.</string>
+    <string name="wake_plan">Жду ответа модели…</string>
+    <string name="wake_next">Планирую следующий шаг…</string>
+</resources>

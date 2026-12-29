@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT प्लान</string>
+    <string name="plan_more">अपने ब्राउज़र में ChatGPT से साइन इन करें. योग्य अनुरोध आपके प्लान या क्रेडिट का उपयोग करते हैं. API कुंजी की ज़रूरत नहीं है. अनुरोध और शेयर किया गया कोई भी स्क्रीन टेक्स्ट OpenAI को जाते हैं.</string>
+    <string name="plan_continue">ChatGPT के साथ जारी रखें</string>
+    <string name="plan_wait">अपने ब्राउज़र में साइन इन पूरा करें, फिर यहां लौटें.</string>
+    <string name="plan_active">आपका ChatGPT प्लान उपयोग में है</string>
+    <string name="plan_welcome">अपने प्लान का उपयोग करने के लिए नीचे एक मॉडल चुनें. आप ChatGPT सेटिंग में उपयोग मैनेज कर सकते हैं.</string>
+    <string name="plan_manage">उपयोग मैनेज करें</string>
+    <string name="plan_sign_out">ChatGPT से साइन आउट करें</string>
+    <string name="plan_failed">आपके ChatGPT प्लान से कनेक्ट नहीं हो सका. अपना कनेक्शन जांचें और फिर से साइन इन करने की कोशिश करें.</string>
+    <string name="plan_local_only">इस फ़ोन पर साइन आउट हो गया. पूरी तरह डिस्कनेक्ट करने के लिए ChatGPT सेटिंग खोलें.</string>
+    <string name="plan_choose">ChatGPT मॉडल चुनें</string>
+    <string name="plan_another">दूसरा ChatGPT अकाउंट इस्तेमाल करें</string>
+    <string name="plan_retry">मॉडल फिर से लोड करें</string>
+    <string name="plan_open">मेरा ChatGPT प्लान इस्तेमाल करें</string>
+    <string name="plan_limit">ChatGPT सेटिंग में अपने प्लान का उपयोग जांचें या बाद में फिर कोशिश करें.</string>
+</resources>

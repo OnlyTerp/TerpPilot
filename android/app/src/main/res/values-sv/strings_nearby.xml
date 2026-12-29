@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">Modellservrar i närheten</string>
+    <string name="nearby_looking">Söker efter servrar…</string>
+    <string name="nearby_none">Inga annonser hittades. Ange en lokal IP för vanliga portar eller skanna en QR-kod.</string>
+</resources>

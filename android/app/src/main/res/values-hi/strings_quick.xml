@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">आपका ChatGPT प्लान कनेक्ट है। आपका चुना हुआ मॉडल लंबे अनुरोध संभालता है। आप सेटिंग्स में इसे बदल सकते हैं या उपयोग प्रबंधित कर सकते हैं।</string>
+    <string name="quick_pick">अनुशंसित · %1$s</string>
+    <string name="quick_more">अन्य मॉडल</string>
+    <string name="quick_fast">तेज़ मोड</string>
+    <string name="quick_cost">समर्थित होने पर तेज़ जवाब का अनुरोध करता है। इसमें आपके प्लान या क्रेडिट का अधिक उपयोग हो सकता है।</string>
+    <string name="quick_low">कम</string>
+    <string name="quick_medium">मध्यम</string>
+    <string name="quick_effort">तर्क प्रयास</string>
+    <string name="quick_more_brains">अन्य कनेक्शन</string>
+    <string name="quick_default">प्रदाता की डिफ़ॉल्ट सेटिंग</string>
+    <string name="quick_minimal">न्यूनतम</string>
+    <string name="quick_high">उच्च</string>
+    <string name="quick_xhigh">बहुत उच्च</string>
+</resources>

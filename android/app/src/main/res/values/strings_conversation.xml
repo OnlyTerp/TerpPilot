@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Keep listening</string>
+    <string name="chat_details">After a spoken request, the mic reopens for replies until silence or Stop. On-device speech lets you interrupt. Other speech services may receive follow-up audio after the answer.</string>
+</resources>

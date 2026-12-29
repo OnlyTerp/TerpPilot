@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">Модель розпізнавання мовлення</string>
+    <string name="voice_model_hint">Введіть ідентифікатор моделі, наприклад whisper-1.</string>
+</resources>

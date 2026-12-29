@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Practice</string>
+    <item type="id" name="chat_title"/>
+    <item type="id" name="send_button"/>
+    <item type="id" name="draft"/>
+</resources>

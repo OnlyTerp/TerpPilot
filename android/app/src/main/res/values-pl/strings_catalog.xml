@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Modele lokalne</string>
+    <string name="catalog_pc">Ten telefon lub przekierowany port</string>
+    <string name="brain_loopback_error">Ten adres wskazuje na ten telefon. Sprawdź serwer i port. Aby połączyć się z komputerem, sprawdź przekierowanie portu lub wpisz adres LAN lub Tailscale komputera.</string>
+    <string name="brain_loopback_http">HTTP nie szyfruje danych. Przekierowany port może wysyłać je poza telefon.</string>
+    <string name="catalog_lan">Sieć lokalna</string>
+    <string name="catalog_add">Dodaj serwer lub zeskanuj kod QR</string>
+    <string name="catalog_pin">Zapisz do automatycznego sprawdzania</string>
+    <string name="catalog_hint">Brakuje serwera? Dodaj raz jego adres LAN lub Tailscale. Telefon sprawdza zapisane adresy i ogłoszenia w pobliżu po otwarciu tej strony.</string>
+</resources>

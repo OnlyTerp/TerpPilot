@@ -1,0 +1,213 @@
+<resources>
+    <string name="look_title">Look</string>
+    <string name="look_theme">Theme</string>
+    <string name="look_phone">Like my phone</string>
+    <string name="look_light">Light</string>
+    <string name="look_dark">Dark</string>
+    <string name="look_theme_changed">Theme changed to %1$s</string>
+    <string name="look_wallpaper">Wallpaper colours</string>
+    <string name="look_also_widgets">Also for widgets.</string>
+    <string name="look_wallpaper_paused">Paused while Strong contrast is on.</string>
+    <string name="look_android12">Needs Android 12 or later</string>
+    <string name="look_wallpaper_on">Wallpaper colours on</string>
+    <string name="look_wallpaper_off">Wallpaper colours off</string>
+    <string name="look_contrast">Strong contrast</string>
+    <string name="look_contrast_help">Black on white, white on black, clear edges.</string>
+    <string name="look_forced">On, because your phone asks for it.</string>
+    <string name="look_contrast_on">Strong contrast on</string>
+    <string name="look_contrast_off">Strong contrast off</string>
+    <string name="look_text_help">Text size and bold text follow your phone. Widgets and the Quick Settings tile use your phone’s theme.</string>
+    <string name="look_text_size">Text size on your phone</string>
+    <string name="look_display_help">Open Display in your phone’s settings to change the text size.</string>
+
+    <string name="look_language">Language</string>
+    <string name="look_menus">Menus</string>
+    <string name="look_like_phone">Like my phone (%1$s)</string>
+    <string name="look_speak">I speak</string>
+    <string name="look_like_app">Like TerpPilot (%1$s)</string>
+    <string name="look_language_changed">TerpPilot’s language changed</string>
+    <string name="look_speech_changed">Spoken language changed</string>
+    <string name="look_language_failed">Android couldn’t change the language. Try again in your phone’s settings.</string>
+    <string name="look_search">Search languages</string>
+    <string name="look_no_language">No language found. Try another name.</string>
+    <string name="look_checking">Checking speech on this phone…</string>
+    <string name="look_missing">Speech for %1$s isn’t on this phone yet.</string>
+    <string name="look_download">Download</string>
+    <string name="look_pending">Android was asked to download speech for %1$s.</string>
+    <string name="look_again">Check again</string>
+    <string name="look_check_settings">Check your phone’s speech settings for %1$s.</string>
+    <string name="look_open_speech">Open speech settings</string>
+    <string name="look_speech_help">Look for voice input in your phone’s settings.</string>
+    <string name="look_unavailable">This phone can’t understand %1$s. You can type in %1$s.</string>
+    <string name="look_other_ways">Other ways to talk</string>
+    <string name="look_check_failed">Couldn’t check speech on this phone.</string>
+
+    <string name="look_help">Help and about</string>
+    <string name="look_new_version">Look for a new version</string>
+    <string name="look_github">Opens TerpPilot releases on GitHub.</string>
+    <string name="look_github_failed">Couldn’t open GitHub. Check that you have a browser.</string>
+    <string name="look_delete_all">Delete everything TerpPilot saved</string>
+    <string name="look_delete_question">Delete everything on this phone that TerpPilot saved?</string>
+    <string name="look_delete_list">This deletes your history, notes, routines, private apps and websites list, brains and keys, and all your settings.</string>
+    <string name="look_delete_history">History is off now. It will be on again and keep requests for 30 days.</string>
+    <string name="look_delete_warning">TerpPilot will be able to use the apps you made private. Screenshots stay in your gallery. Android permissions stay as they are. You can’t undo this.</string>
+    <string name="look_keep">Keep everything</string>
+    <string name="look_delete">Delete everything</string>
+    <string name="look_deleting">Deleting…</string>
+    <string name="look_deleted">Everything is deleted</string>
+    <string name="look_delete_failed">Couldn’t delete everything</string>
+    <string name="look_delete_some">Some data may already be gone. Your private list was kept. Try again.</string>
+    <string name="look_setup">Go through setup again</string>
+    <string name="look_continue">Go on with setup</string>
+    <string name="look_install">Install and update help</string>
+    <string name="look_sayings">Things you can say</string>
+    <string name="look_leaves">What leaves this phone</string>
+    <string name="look_report">Something is wrong</string>
+    <string name="look_review">Review a report before you share it. It leaves out your requests, names and screen text.</string>
+    <string name="look_version">TerpPilot %1$s · open source · no analytics</string>
+    <string name="look_installed">You have TerpPilot %1$s.</string>
+    <string name="look_update">Update TerpPilot</string>
+    <string name="look_blocked">If Android blocks the file</string>
+    <string name="look_samsung">Samsung Auto Blocker can also stop updates. If your phone or organisation blocks an install, check with whoever manages the phone.</string>
+    <string name="look_access">If Accessibility is restricted</string>
+    <string name="look_restricted">Accessibility lets TerpPilot read and use your screen. You can leave it off and type in TerpPilot.</string>
+    <string name="look_restricted_help">If Android blocked you after you tapped TerpPilot in Accessibility, check where the file came from. Only if you trust it, open App info and look in the three-dot menu for “Allow restricted settings”. If it’s missing, tap the grey TerpPilot row in Accessibility once more and look again. If it stays missing, leave access off.</string>
+    <string name="look_after">Back in Accessibility, choose TerpPilot under “Downloaded apps” or “Installed apps”. Review the warning for “Use TerpPilot” before deciding.</string>
+    <string name="look_app_info">Open App info</string>
+    <string name="look_app_info_help">Open Apps in your phone’s settings and choose TerpPilot.</string>
+
+    <string name="look_examples">Tap a request to put it in the field on Home in TerpPilot. You can change it before you run it.</string>
+    <string name="look_stop_title">Stop a task</string>
+    <string name="look_stop_help">To stop now, tap Stop in TerpPilot or hold the bubble and tap Stop. Earlier changes stay in place.</string>
+    <string name="look_stop">Stop</string>
+    <string name="look_more">More short requests</string>
+    <string name="look_apps_needed">To use a control in another app, open the app and ask from the bubble.</string>
+    <string name="look_expanded">Expanded</string>
+    <string name="look_collapsed">Collapsed</string>
+    <string name="look_group_basics">Time and sums</string>
+    <string-array name="look_say_basics">
+        <item>What time is it?</item>
+        <item>17 × 23</item>
+        <item>25% of 20</item>
+        <item>Divide 84 by 7</item>
+    </string-array>
+    <string name="look_group_screen">Move around the screen</string>
+    <string-array name="look_say_screen">
+        <item>Go back</item>
+        <item>Go home</item>
+        <item>Show recent apps</item>
+        <item>Open notifications</item>
+        <item>Open quick panel</item>
+        <item>Hide keyboard</item>
+        <item>Press enter</item>
+        <item>Scroll down</item>
+        <item>Scroll up</item>
+        <item>Scroll left</item>
+        <item>Scroll right</item>
+        <item>Scroll to the top</item>
+        <item>Scroll to the bottom</item>
+        <item>Tap Settings</item>
+        <item>Show numbers</item>
+        <item>Tap number three</item>
+    </string-array>
+    <string name="look_group_apps">Apps and files</string>
+    <string-array name="look_say_apps">
+        <item>Open Maps</item>
+        <item>Open My Files</item>
+        <item>Open Downloads</item>
+        <item>Show recent files</item>
+        <item>Open example dot com</item>
+        <item>Take a photo</item>
+        <item>Record a video</item>
+        <item>Start a voice recording</item>
+    </string-array>
+    <!-- These two only stand under English examples. -->
+    <string name="look_camera_note" translatable="false">For photos, videos and recordings, TerpPilot opens the app. You start and stop there yourself.</string>
+    <string name="look_clock_note" translatable="false">For the stopwatch, and to stop one timer of several, TerpPilot opens Clock.</string>
+    <string name="look_group_sound">Volume and sound</string>
+    <string-array name="look_say_sound">
+        <item>Set my volume to 30</item>
+        <item>Louder</item>
+        <item>Quieter</item>
+        <item>Mute</item>
+        <item>Unmute</item>
+        <item>Put my phone on vibrate</item>
+        <item>Silent mode</item>
+        <item>Switch to ring mode</item>
+        <item>Turn on Do Not Disturb</item>
+        <item>Turn off Do Not Disturb</item>
+    </string-array>
+    <string name="look_group_media">Music and playback</string>
+    <string-array name="look_say_media">
+        <item>Play jazz on Spotify</item>
+        <item>Play</item>
+        <item>Pause</item>
+        <item>Next track</item>
+        <item>Previous song</item>
+    </string-array>
+    <string name="look_group_phone">Battery, light and screen</string>
+    <string-array name="look_say_phone">
+        <item>Check my battery</item>
+        <item>Turn on the flashlight</item>
+        <item>Turn off the flashlight</item>
+        <item>Make it brighter</item>
+        <item>Make it darker</item>
+        <item>Set brightness to 50</item>
+        <item>Take a screenshot</item>
+        <item>Lock my phone</item>
+    </string-array>
+    <string name="look_group_clock">Timers and alarms</string>
+    <string-array name="look_say_clock">
+        <item>Set a timer for ten minutes</item>
+        <item>Cancel my pasta timer</item>
+        <item>Set an alarm for 7:30 am</item>
+        <item>Show alarms</item>
+        <item>Show timers</item>
+        <item>Open stopwatch</item>
+    </string-array>
+    <string name="look_group_search">Search and directions</string>
+    <string-array name="look_say_search">
+        <item>Search for sourdough bread</item>
+        <item>Search YouTube for pasta</item>
+        <item>Show Central Station on the map</item>
+        <item>Walking directions to Central Station</item>
+        <item>Navigate home</item>
+        <item>Bike home</item>
+    </string-array>
+    <string name="look_group_writing">Typing and drafts</string>
+    <string-array name="look_say_writing">
+        <item>Put “Priya” in the name box</item>
+        <item>Draft “On my way” in this chat</item>
+        <item>Put 555-555-0100 in the dial pad</item>
+        <item>Draft a message to 555-555-0100 saying “On my way”</item>
+        <item>Draft an email to mia@example.com subject Trip body See you soon</item>
+        <item>Create a contact called Tom</item>
+        <item>Turn on dark mode</item>
+        <item>Undo</item>
+    </string-array>
+    <string name="look_group_settings">Phone settings</string>
+    <string-array name="look_say_settings">
+        <item>Open system settings</item>
+        <item>Open Wi-Fi settings</item>
+        <item>Open Bluetooth settings</item>
+        <item>Open power saving</item>
+        <item>Open display settings</item>
+        <item>Open sounds and vibration</item>
+        <item>Open apps settings</item>
+        <item>Open security and privacy settings</item>
+        <item>Open default apps</item>
+        <item>Open location settings</item>
+        <item>Open accessibility settings</item>
+        <item>Open notification settings</item>
+        <item>Open storage settings</item>
+    </string-array>
+
+    <string name="look_report_title">Your report</string>
+    <string name="look_share">Share report</string>
+    <string name="look_share_failed">Couldn’t open sharing. Nothing was sent.</string>
+    <string name="look_report_loading">Preparing your report…</string>
+    <string name="look_none">None</string>
+    <string name="look_server">Server</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nPhone: %3$s %4$s\n\nAccessibility: %5$s\nMicrophone: %6$s\nNotifications: %7$s\nChange system settings: %8$s\nDo Not Disturb access: %9$s\n\nBrain (AI model): %10$s\nRecent trouble codes: %11$s</string>
+</resources>

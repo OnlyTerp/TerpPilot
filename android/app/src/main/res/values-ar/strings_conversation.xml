@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">مواصلة الاستماع</string>
+    <string name="chat_details">يعود الميكروفون بعد طلب صوتي حتى الصمت أو الإيقاف. يتيح التعرف المحلي المقاطعة. قد تتلقى خدمات أخرى صوت المتابعة بعد الرد.</string>
+</resources>

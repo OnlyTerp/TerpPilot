@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">Görünüm</string>
+    <string name="look_theme">Tema</string>
+    <string name="look_phone">Telefonum gibi</string>
+    <string name="look_light">Açık</string>
+    <string name="look_dark">Koyu</string>
+    <string name="look_theme_changed">Tema değiştirildi: %1$s</string>
+    <string name="look_wallpaper">Duvar kağıdı renkleri</string>
+    <string name="look_also_widgets">Widget’lar için de.</string>
+    <string name="look_wallpaper_paused">Güçlü kontrast açıkken duraklatılır.</string>
+    <string name="look_android12">Android 12 veya sonrası gerekir</string>
+    <string name="look_wallpaper_on">Duvar kağıdı renkleri açık</string>
+    <string name="look_wallpaper_off">Duvar kağıdı renkleri kapalı</string>
+    <string name="look_contrast">Güçlü kontrast</string>
+    <string name="look_contrast_help">Beyaz üstüne siyah, siyah üstüne beyaz, net kenarlar.</string>
+    <string name="look_forced">Telefonunuz istediği için açık.</string>
+    <string name="look_contrast_on">Güçlü kontrast açık</string>
+    <string name="look_contrast_off">Güçlü kontrast kapalı</string>
+    <string name="look_text_help">Metin boyutu ve kalın metin telefonunuzdaki gibidir. Widget’lar ve Hızlı Ayarlar kutusu telefonunuzun temasını kullanır.</string>
+    <string name="look_text_size">Telefondaki metin boyutu</string>
+    <string name="look_display_help">Metin boyutunu değiştirmek için telefon ayarlarında Ekran’ı açın.</string>
+    <string name="look_language">Dil</string>
+    <string name="look_menus">Menüler</string>
+    <string name="look_like_phone">Telefonum gibi (%1$s)</string>
+    <string name="look_speak">Konuştuğum dil</string>
+    <string name="look_like_app">TerpPilot gibi (%1$s)</string>
+    <string name="look_language_changed">TerpPilot dili değiştirildi</string>
+    <string name="look_speech_changed">Konuşma dili değiştirildi</string>
+    <string name="look_language_failed">Android dili değiştiremedi. Telefonunuzun ayarlarından tekrar deneyin.</string>
+    <string name="look_search">Dil ara</string>
+    <string name="look_no_language">Dil bulunamadı. Başka bir ad deneyin.</string>
+    <string name="look_checking">Bu telefonda konuşma tanıma kontrol ediliyor…</string>
+    <string name="look_missing">%1$s konuşma paketi henüz bu telefonda yok.</string>
+    <string name="look_download">İndir</string>
+    <string name="look_pending">Android’den %1$s konuşma paketini indirmesi istendi.</string>
+    <string name="look_again">Tekrar kontrol et</string>
+    <string name="look_check_settings">%1$s için telefonunuzun konuşma ayarlarını kontrol edin.</string>
+    <string name="look_open_speech">Konuşma ayarları</string>
+    <string name="look_speech_help">Telefon ayarlarında “Ses girişi” bölümünü arayın.</string>
+    <string name="look_unavailable">Bu telefon %1$s dilini anlayamıyor. %1$s dilinde yazabilirsiniz.</string>
+    <string name="look_other_ways">Konuşmanın diğer yolları</string>
+    <string name="look_check_failed">Bu telefonda konuşma tanıma kontrol edilemedi.</string>
+    <string name="look_help">Yardım ve hakkında</string>
+    <string name="look_new_version">Yeni sürüm ara</string>
+    <string name="look_github">GitHub’da TerpPilot sürümlerini açar.</string>
+    <string name="look_github_failed">GitHub açılamadı. Tarayıcınız olduğundan emin olun.</string>
+    <string name="look_delete_all">TerpPilot’un kaydettiği her şeyi sil</string>
+    <string name="look_delete_question">TerpPilot’un bu telefonda kaydettiği her şey silinsin mi?</string>
+    <string name="look_delete_list">Bu işlem geçmişinizi, notlarınızı, rutinlerinizi, özel uygulamalar ve siteler listenizi, yapay zekaları, anahtarları ve tüm ayarlarınızı siler.</string>
+    <string name="look_delete_history">Geçmiş şu anda kapalı. Yeniden açılacak ve istekleri 30 gün saklayacak.</string>
+    <string name="look_delete_warning">TerpPilot özel yaptığınız uygulamaları yeniden kullanabilecek. Ekran görüntüleri galerinizde kalır. Android izinleri olduğu gibi kalır. Bu işlem geri alınamaz.</string>
+    <string name="look_keep">Her şeyi sakla</string>
+    <string name="look_delete">Her şeyi sil</string>
+    <string name="look_deleting">Siliniyor…</string>
+    <string name="look_deleted">Her şey silindi</string>
+    <string name="look_delete_failed">Her şey silinemedi</string>
+    <string name="look_delete_some">Bazı veriler zaten silinmiş olabilir. Özel listeniz korundu. Tekrar deneyin.</string>
+    <string name="look_setup">Kurulumu yeniden yap</string>
+    <string name="look_continue">Kuruluma devam et</string>
+    <string name="look_install">Yükleme ve güncelleme yardımı</string>
+    <string name="look_sayings">Neler diyebilirsiniz</string>
+    <string name="look_leaves">Bu telefondan çıkanlar</string>
+    <string name="look_report">Bir sorun var</string>
+    <string name="look_review">Paylaşmadan önce raporu inceleyin. İsteklerinizi, adları ve ekran metnini içermez.</string>
+    <string name="look_version">TerpPilot %1$s · açık kaynak · kullanım analizi yok</string>
+    <string name="look_installed">TerpPilot %1$s yüklü.</string>
+    <string name="look_update">TerpPilot’u güncelle</string>
+    <string name="look_blocked">Android dosyayı engellerse</string>
+    <string name="look_samsung">Samsung Otomatik Engelleyici güncellemeleri de durdurabilir. Telefonunuz veya kuruluşunuz yüklemeyi engelliyorsa telefonu yöneten kişiyle görüşün.</string>
+    <string name="look_access">Erişilebilirlik kısıtlandıysa</string>
+    <string name="look_restricted">Erişilebilirlik, TerpPilot’un ekranınızı okuyup kullanmasını sağlar. Kapalı bırakıp TerpPilot içinde yazabilirsiniz.</string>
+    <string name="look_restricted_help">Erişilebilirlik’te TerpPilot’a dokunduktan sonra Android sizi engellediyse dosyanın kaynağını kontrol edin. Yalnızca güveniyorsanız Uygulama bilgilerini açın ve üç nokta menüsünde “Kısıtlanmış ayarlara izin verme” seçeneğini arayın. Yoksa Erişilebilirlik’te gri TerpPilot satırına bir kez daha dokunup tekrar bakın. Hâlâ yoksa erişimi kapalı bırakın.</string>
+    <string name="look_after">Erişilebilirlik’e dönün, “İndirilen uygulamalar” veya “Yüklü uygulamalar” altında TerpPilot’u seçin. Karar vermeden önce “TerpPilot özelliğini kullan” uyarısını inceleyin.</string>
+    <string name="look_app_info">Uygulama bilgileri</string>
+    <string name="look_app_info_help">Telefon ayarlarında Uygulamalar’ı açıp TerpPilot’u seçin.</string>
+    <string name="look_examples">Bir isteğe dokunun, TerpPilot’un ana sayfasındaki alana yazılsın. Çalıştırmadan önce değiştirebilirsiniz.</string>
+    <string name="look_stop_title">Bir görevi durdur</string>
+    <string name="look_stop_help">Hemen durdurmak için TerpPilot’ta Durdur’a dokunun veya baloncuğa basılı tutup Durdur’a dokunun. Önceki değişiklikler kalır.</string>
+    <string name="look_stop">Dur</string>
+    <string name="look_more">Daha fazla kısa istek</string>
+    <string name="look_apps_needed">Başka bir uygulamadaki öğeyi kullanmak için uygulamayı açıp baloncuktan isteyin.</string>
+    <string name="look_expanded">Genişletildi</string>
+    <string name="look_collapsed">Daraltıldı</string>
+    <string name="look_group_basics">Saat ve hesaplar</string>
+    <string-array name="look_say_basics">
+        <item>Saat kaç?</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">Ekranda gezinme</string>
+    <string-array name="look_say_screen">
+        <item>Geri git</item>
+        <item>Aşağı kaydır</item>
+        <item>Yukarı kaydır</item>
+        <item>Sola kaydır</item>
+        <item>Sağa kaydır</item>
+        <item>En üste kaydır</item>
+        <item>En alta kaydır</item>
+    </string-array>
+    <string name="look_group_apps">Uygulamalar ve dosyalar</string>
+    <string-array name="look_say_apps">
+        <item>Maps uygulamasını aç</item>
+    </string-array>
+    <string name="look_group_sound">Ses düzeyi ve ses</string>
+    <string-array name="look_say_sound">
+        <item>Sesi 30 yap</item>
+        <item>Sesi yükselt</item>
+        <item>Sesi kıs</item>
+        <item>Sesi kapat</item>
+        <item>Sesi tekrar aç</item>
+    </string-array>
+    <string name="look_group_media">Müzik ve oynatma</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">Pil, ışık ve ekran</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">Zamanlayıcılar ve alarmlar</string>
+    <string-array name="look_say_clock">
+        <item>On dakikalık zamanlayıcı kur</item>
+        <item>Sabah 7:30 için alarm kur</item>
+    </string-array>
+    <string name="look_group_search">Arama ve yol tarifi</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">Yazma ve taslaklar</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">Telefon ayarları</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">Raporunuz</string>
+    <string name="look_share">Raporu paylaş</string>
+    <string name="look_share_failed">Paylaşım açılamadı. Hiçbir şey gönderilmedi.</string>
+    <string name="look_report_loading">Raporunuz hazırlanıyor…</string>
+    <string name="look_none">Yok</string>
+    <string name="look_server">Sunucu</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nTelefon: %3$s %4$s\n\nErişilebilirlik: %5$s\nMikrofon: %6$s\nBildirimler: %7$s\nSistem ayarlarını değiştir: %8$s\nRahatsız Etmeyin erişimi: %9$s\n\nYapay zeka modeli: %10$s\nSon sorun kodları: %11$s</string>
+</resources>

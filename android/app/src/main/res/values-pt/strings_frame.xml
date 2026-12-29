@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Início</string>
+    <string name="menu">Menu</string>
+    <string name="close">Fechar</string>
+    <string name="undo">Desfazer</string>
+    <string name="typed_lost">O Android fechou o TerpPilot. O que você digitou aqui não foi salvo.</string>
+</resources>

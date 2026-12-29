@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">TerpPilot 작업 중 알림</string>
+    <string name="notice_channel_microphone">마이크</string>
+    <string name="notice_working">작업 중</string>
+    <string name="notice_reading">화면을 읽는 중</string>
+    <string name="notice_opening">앱을 여는 중</string>
+    <string name="notice_typing">입력하는 중</string>
+    <string name="notice_using">앱을 사용하는 중</string>
+    <string name="notice_asks">TerpPilot에 답변이 필요합니다</string>
+    <string name="notice_open">열기</string>
+    <string name="notice_stop">중지</string>
+    <string name="notice_unlock">잠금을 해제하여 TerpPilot 열기</string>
+    <string name="notice_listening">듣는 중</string>
+    <string name="notice_finish">말이 끝나면 그냥 멈추시면 됩니다.</string>
+</resources>

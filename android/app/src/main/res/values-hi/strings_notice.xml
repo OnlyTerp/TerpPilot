@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">जब TerpPilot काम कर रहा हो</string>
+    <string name="notice_channel_microphone">माइक्रोफ़ोन</string>
+    <string name="notice_working">काम जारी है</string>
+    <string name="notice_reading">स्क्रीन पढ़ी जा रही है</string>
+    <string name="notice_opening">ऐप्लिकेशन खोला जा रहा है</string>
+    <string name="notice_typing">टाइप किया जा रहा है</string>
+    <string name="notice_using">ऐप्लिकेशन का इस्तेमाल हो रहा है</string>
+    <string name="notice_asks">TerpPilot को आपका जवाब चाहिए</string>
+    <string name="notice_open">खोलें</string>
+    <string name="notice_stop">रोकें</string>
+    <string name="notice_unlock">TerpPilot खोलने के लिए अनलॉक करें</string>
+    <string name="notice_listening">सुनना चालू है</string>
+    <string name="notice_finish">बात पूरी होने पर बस बोलना बंद कर दें.</string>
+</resources>

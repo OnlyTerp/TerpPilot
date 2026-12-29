@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Local models</string>
+    <string name="catalog_pc">This phone or forwarded port</string>
+    <string name="brain_loopback_error">This address points to this phone. Check the server and port. For a computer, check port forwarding or enter its LAN or Tailscale address.</string>
+    <string name="brain_loopback_http">HTTP is unencrypted. A forwarded port can send data off this phone.</string>
+    <string name="catalog_lan">Local network</string>
+    <string name="catalog_add">Add a server or scan a QR code</string>
+    <string name="catalog_pin">Save for automatic checks</string>
+    <string name="catalog_hint">Missing a server? Add its LAN or Tailscale address once. Your phone checks saved addresses and nearby announcements when you open this page.</string>
+</resources>

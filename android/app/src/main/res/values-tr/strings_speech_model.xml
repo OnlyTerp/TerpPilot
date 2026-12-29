@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">Konuşma tanıma modeli</string>
+    <string name="voice_model_hint">whisper-1 gibi bir model kimliği girin.</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">النماذج المحلية</string>
+    <string name="catalog_pc">هذا الهاتف أو منفذ مُعاد توجيهه</string>
+    <string name="brain_loopback_error">يشير هذا العنوان إلى هذا الهاتف. تحقّق من الخادم والمنفذ. للاتصال بكمبيوتر، تحقّق من إعادة توجيه المنفذ أو أدخل عنوان الكمبيوتر على الشبكة المحلية أو Tailscale.</string>
+    <string name="brain_loopback_http">اتصال HTTP غير مشفّر. قد يرسل المنفذ المُعاد توجيهه البيانات خارج هذا الهاتف.</string>
+    <string name="catalog_lan">الشبكة المحلية</string>
+    <string name="catalog_add">إضافة خادم أو مسح رمز QR</string>
+    <string name="catalog_pin">حفظ للتحقق التلقائي</string>
+    <string name="catalog_hint">هل ينقص خادم؟ أضف عنوانه المحلي أو عنوان Tailscale مرة واحدة. يتحقق هاتفك من العناوين المحفوظة والإعلانات القريبة عند فتح هذه الصفحة.</string>
+</resources>

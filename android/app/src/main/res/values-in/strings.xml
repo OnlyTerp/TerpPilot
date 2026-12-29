@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot melakukan apa yang Anda minta di aplikasi Anda sendiri. Untuk itu, TerpPilot membaca yang ada di layar lalu menekan, mengetik, dan menggulir untuk Anda, hanya setelah Anda meminta sesuatu. TerpPilot bertanya kepada Anda sebelum menekan apa pun yang mengirim, memposting, membeli, menelepon, atau menghapus. Sebuah aplikasi bisa menyembunyikan tindakan itu di balik nama yang tidak biasa, jadi tetap perhatikan. TerpPilot tidak mengakses aplikasi yang Anda larang dan pengelola sandi yang dikenalinya.</string>
+    <string name="cancel">Batal</string>
+    <string name="welcome">Bicara ke ponsel Anda.\nPonsel yang mengetuk untuk Anda.</string>
+    <string name="history">Riwayat</string>
+    <string name="done">Selesai</string>
+    <string name="routines">Rutinitas</string>
+    <string name="settings">Setelan</string>
+    <string name="failed">Tidak dapat disimpan.</string>
+    <string name="back">Kembali</string>
+    <string name="no_settings">Buka Setelan di ponsel Anda untuk mengubah izin ini.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Aktif</string>
+    <string name="off">Nonaktif</string>
+    <string name="stop">Berhenti</string>
+    <string name="request">Ketik permintaan</string>
+    <string name="clear_field">Kosongkan</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">サイドボタンと角のスワイプ</string>
+    <string name="assist_words">アシスタント, デジタルアシスタント, デフォルトのアプリ, 電源ボタン, 電源キー, サイドボタン, サイドキー, 長押し, スワイプ, Samsung, Galaxy</string>
+    <string name="assist_about">電源ボタンを長押しすると TerpPilot が開きます。</string>
+    <string name="assist_corner">角からのスワイプでデジタルアシスタントが開く場合は、画面の下の角から上にスワイプすると TerpPilot が開きます。</string>
+    <string name="assist_first">先に TerpPilot を選んでください。</string>
+    <string name="assist_if_button">サイドボタンでデジタルアシスタントが開く設定の場合は、長押しすると TerpPilot が開きます。</string>
+    <string name="assist_first_corner">先に TerpPilot を選んでください。その後、ジェスチャー ナビゲーションを使っている場合は、画面の下の角から上にスワイプすると、開いているアプリの上に開けます。</string>
+    <string name="assist_on">TerpPilot はデジタルアシスタントに設定されています。</string>
+    <string name="assist_off">TerpPilot はデジタルアシスタントに設定されていません。</string>
+    <string name="assist_unknown">どのデジタルアシスタントが設定されているか確認できません。</string>
+    <string name="assist_button_on">電源ボタンの長押しでデジタルアシスタントが開く設定です。</string>
+    <string name="assist_button_off">電源ボタンの長押しでデジタルアシスタントが開く設定にはまだなっていません。</string>
+    <string name="assist_button_where">変更するには、Android の設定で「電源ボタン」を検索し、デジタルアシスタントを選んでください。</string>
+    <string name="assist_cost">現在のデジタルアシスタントは TerpPilot に置き換わります。</string>
+    <string name="assist_change">デジタルアシスタントを変更</string>
+    <string name="assist_choose">デジタルアシスタントを選択</string>
+    <string name="assist_samsung">Samsung 製では手順が異なる場合があります。\n1.「設定」を開き、「便利な機能」を選びます。\n2.「サイドボタン」と「長押し」を見つけます。\n3. 項目があれば「デジタルアシスタント」を選びます。</string>
+    <string name="assist_failed">設定を開けませんでした。Android の設定で「デフォルトのアプリ」を探してください。</string>
+    <string name="assist_run">ルーティンを実行</string>
+    <string name="assist_setup">TerpPilot で初期設定を完了</string>
+    <string name="assist_hidden">バブルがオフの間は、TerpPilot を開いて話しかけてください。</string>
+    <string name="assist_damaged">ルーティンを読み取れません。</string>
+</resources>

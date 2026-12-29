@@ -7,6 +7,14 @@ import terp.core.brains.AddressBrain
 /** What the user chose. A key is never in here: only [Keys] has it. */
 class Settings(private val store: Store) {
     enum class BrainKind { NONE, ADDRESS, ANTHROPIC, CHATGPT }
+    /** One optional, answer-only model. A change to the primary removes this pairing. */
+    data class Second(
+        val model: String, val chatGpt: Boolean, val address: String = "",
+        val planEffort: String = "", val planFast: Boolean = false, val planLevels: Set<String>? = null,
+    )
+    companion object {
+        val planEfforts = listOf("none", "minimal", "low", "medium", "high", "xhigh")
+    }
     data class All(
         val brain: BrainKind = BrainKind.NONE,
         /** Of a server that speaks like OpenAI's: "http://192.168.1.20:8080/v1". */
@@ -25,6 +33,12 @@ class Settings(private val store: Store) {
         val language: String = "",
         val historyDays: Int = 30,
         val welcomed: Boolean = false,
+        val planEffort: String = "",
+        val planFast: Boolean = false,
+        val planLevels: Set<String>? = null,
+        val second: Second? = null,
+        val handsFree: Boolean = false,
+        val earsModel: String = "whisper-1",
         // A copy of the quiet defaults must not replace the real settings when the file becomes readable again.
         internal val readFailed: Boolean = false,
     )
@@ -50,6 +64,11 @@ class Settings(private val store: Store) {
             val usual = All()
             fun text(name: String, other: String) = row[name]?.keptText() ?: other
             fun flag(name: String, other: Boolean) = row[name]?.let { it.jsonPrimitive.also { value -> require(!value.isString) }.boolean } ?: other
+            // Missing capability data means an older choice or a model with no published levels.
+            fun levels(name: String) = row[name]?.keptText()?.split(' ')?.filter { it in planEfforts }?.toSet()
+            fun effort(name: String, supported: Set<String>?) =
+                text(name, "").takeIf { it in planEfforts && (supported == null || it in supported) }.orEmpty()
+            val primaryLevels = levels("planLevels")
             All(
                 brain = BrainKind.valueOf(text("brain", usual.brain.name)), address = text("address", usual.address),
                 model = text("model", usual.model), sees = flag("sees", usual.sees), pictures = flag("pictures", usual.pictures),
@@ -57,12 +76,26 @@ class Settings(private val store: Store) {
                 voiceAddress = text("voiceAddress", usual.voiceAddress), speaks = flag("speaks", usual.speaks),
                 language = text("language", usual.language),
                 historyDays = row["historyDays"]?.jsonPrimitive?.int?.coerceAtLeast(0) ?: usual.historyDays,
-                welcomed = flag("welcomed", usual.welcomed)
+                welcomed = flag("welcomed", usual.welcomed),
+                planLevels = primaryLevels,
+                planEffort = effort("planEffort", primaryLevels),
+                planFast = flag("planFast", false),
+                handsFree = flag("handsFree", false),
+                earsModel = text("earsModel", usual.earsModel),
+                second = text("secondModel", "").takeIf { it.isNotBlank() }?.let { id ->
+                    val address = text("secondAddress", "")
+                    if (!flag("secondChatGpt", false)) Second(id, false, address)
+                    else {
+                        val supported = levels("secondLevels")
+                        Second(id, true, address, effort("secondEffort", supported), flag("secondFast", false), supported)
+                    }
+                },
             ).also(::validate)
         }
     }
 
     private fun validate(value: All) {
+        if (!validSpeechModel(value.earsModel)) throw Trouble(Line(Line.Key.BRAIN_CHECK_MODEL_ADDRESS))
         for (address in listOf(value.address, value.earsAddress, value.voiceAddress)) {
             if (address.isNotBlank()) AddressBrain.wrongLine(address)?.let { throw Trouble(it) }
         }
@@ -90,11 +123,29 @@ class Settings(private val store: Store) {
                 put("pictures", pictures)
                 put("nearEars", nearEars)
                 put("earsAddress", earsAddress)
+                if (earsModel != "whisper-1") put("earsModel", earsModel)
                 put("voiceAddress", voiceAddress)
                 put("speaks", speaks)
                 put("language", language)
                 put("historyDays", days)
                 put("welcomed", welcomed)
+                if (planEffort.isNotEmpty()) put("planEffort", planEffort)
+                if (planFast) put("planFast", true)
+                planLevels?.let { put("planLevels", planEfforts.filter(it::contains).joinToString(" ")) }
+                // A new microphone destination always requires a new opt-in.
+                if (handsFree && (before == null || before.nearEars == nearEars && before.earsAddress == earsAddress && before.earsModel == earsModel))
+                    put("handsFree", true)
+                // Consent does not transfer to a different primary model or server.
+                if (second != null && brain != BrainKind.NONE && before?.brain == brain &&
+                    before.address == address && before.model == model && model.isNotBlank()) {
+                    put("secondModel", second.model)
+                    put("secondChatGpt", second.chatGpt)
+                    if (second.chatGpt) {
+                        if (second.planFast) put("secondFast", true)
+                        if (second.planEffort in planEfforts) put("secondEffort", second.planEffort)
+                        second.planLevels?.let { put("secondLevels", planEfforts.filter(it::contains).joinToString(" ")) }
+                    } else if (second.address.isNotEmpty()) put("secondAddress", second.address)
+                }
             }
         }
         store.writeChecked("settings", saved.toString())
@@ -129,3 +180,8 @@ interface Keys {
     fun get(name: String): String?
     fun set(name: String, key: String?)
 }
+
+/** One model ID, never a URL or another multipart field. */
+private val speechModel = Regex("[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}")
+fun validSpeechModel(id: String) = speechModel.matches(id) && "//" !in id && ".." !in id &&
+    !id.startsWith("sk-", ignoreCase = true)

@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">ट्रांसक्रिप्शन मॉडल</string>
+    <string name="voice_model_hint">whisper-1 जैसी मॉडल आईडी डालें।</string>
+</resources>

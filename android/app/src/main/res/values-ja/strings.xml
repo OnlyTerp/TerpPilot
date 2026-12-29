@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot は、お使いのアプリで依頼されたことを行います。そのために、何かを依頼されたあとにだけ画面の内容を読み取り、代わりに押し、入力し、スクロールします。送信、投稿、購入、発信、削除につながるものを押す前には確認します。アプリによっては、こうした操作が分かりにくい名前になっていることがあるため、画面にも注意してください。アクセスしないよう指定されたアプリと、TerpPilot が認識しているパスワードマネージャーにはアクセスしません。</string>
+    <string name="cancel">キャンセル</string>
+    <string name="welcome">スマートフォンに話しかけるだけ。\n代わりにタップします。</string>
+    <string name="history">履歴</string>
+    <string name="done">完了</string>
+    <string name="routines">ルーティン</string>
+    <string name="settings">設定</string>
+    <string name="failed">保存できませんでした。</string>
+    <string name="back">戻る</string>
+    <string name="no_settings">この権限を変更するには、スマートフォンの「設定」を開いてください。</string>
+    <string name="claude">Claude</string>
+    <string name="on">オン</string>
+    <string name="off">オフ</string>
+    <string name="stop">停止</string>
+    <string name="request">リクエストを入力</string>
+    <string name="clear_field">クリア</string>
+</resources>

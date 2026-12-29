@@ -1,0 +1,136 @@
+<resources>
+    <string name="look_title">外观</string>
+    <string name="look_theme">主题</string>
+    <string name="look_phone">跟随手机</string>
+    <string name="look_light">浅色</string>
+    <string name="look_dark">深色</string>
+    <string name="look_theme_changed">主题已更改为“%1$s”</string>
+    <string name="look_wallpaper">壁纸配色</string>
+    <string name="look_also_widgets">同样适用于小组件。</string>
+    <string name="look_wallpaper_paused">开启高对比度时暂停。</string>
+    <string name="look_android12">需要 Android 12 或更高版本</string>
+    <string name="look_wallpaper_on">壁纸配色已开启</string>
+    <string name="look_wallpaper_off">壁纸配色已关闭</string>
+    <string name="look_contrast">高对比度</string>
+    <string name="look_contrast_help">白底黑字、黑底白字，边框更清晰。</string>
+    <string name="look_forced">已开启，因为您的手机开启了此设置。</string>
+    <string name="look_contrast_on">高对比度已开启</string>
+    <string name="look_contrast_off">高对比度已关闭</string>
+    <string name="look_text_help">字号和粗体跟随手机设置。小组件和快捷设置图块使用手机的主题。</string>
+    <string name="look_text_size">手机字体大小</string>
+    <string name="look_display_help">请在手机的“设置”中打开“显示”以更改字体大小。</string>
+    <string name="look_language">语言</string>
+    <string name="look_menus">菜单</string>
+    <string name="look_like_phone">跟随手机（%1$s）</string>
+    <string name="look_speak">我说的语言</string>
+    <string name="look_like_app">跟随 TerpPilot（%1$s）</string>
+    <string name="look_language_changed">TerpPilot 语言已更改</string>
+    <string name="look_speech_changed">语音语言已更改</string>
+    <string name="look_language_failed">Android 无法更改语言。请在手机设置中重试。</string>
+    <string name="look_search">搜索语言</string>
+    <string name="look_no_language">未找到语言，请尝试其他名称。</string>
+    <string name="look_checking">正在检查此手机上的语音包…</string>
+    <string name="look_missing">此手机上尚未安装%1$s语音包。</string>
+    <string name="look_download">下载</string>
+    <string name="look_pending">已请求 Android 下载%1$s语音包。</string>
+    <string name="look_again">重新检查</string>
+    <string name="look_check_settings">请在手机的语音设置中检查%1$s。</string>
+    <string name="look_open_speech">打开语音设置</string>
+    <string name="look_speech_help">请在手机设置中查找“语音输入”。</string>
+    <string name="look_unavailable">此手机无法识别%1$s语音。您可以用%1$s打字输入。</string>
+    <string name="look_other_ways">其他说话方式</string>
+    <string name="look_check_failed">无法检查此手机上的语音包。</string>
+    <string name="look_help">帮助与关于</string>
+    <string name="look_new_version">检查新版本</string>
+    <string name="look_github">打开 GitHub 上的 TerpPilot 发布页。</string>
+    <string name="look_github_failed">无法打开 GitHub，请确认您已安装浏览器。</string>
+    <string name="look_delete_all">删除 TerpPilot 保存的全部数据</string>
+    <string name="look_delete_question">要删除 TerpPilot 在此手机上保存的全部数据吗？</string>
+    <string name="look_delete_list">这会删除您的历史记录、笔记、例行程序、隐私应用和网站列表、AI 与密钥以及所有设置。</string>
+    <string name="look_delete_history">历史记录目前已关闭。删除后会重新开启，并将请求保留 30 天。</string>
+    <string name="look_delete_warning">TerpPilot 将可以再次访问您曾设为隐私的应用。屏幕截图会保留在您的图库中。Android 权限会保持不变。此操作无法撤销。</string>
+    <string name="look_keep">全部保留</string>
+    <string name="look_delete">全部删除</string>
+    <string name="look_deleting">正在删除…</string>
+    <string name="look_deleted">已全部删除</string>
+    <string name="look_delete_failed">无法全部删除</string>
+    <string name="look_delete_some">部分数据可能已被清除。您的隐私列表已保留，请重试。</string>
+    <string name="look_setup">重新进行初始设置</string>
+    <string name="look_continue">继续初始设置</string>
+    <string name="look_install">安装与更新帮助</string>
+    <string name="look_sayings">可以这样说</string>
+    <string name="look_leaves">传出此手机的数据</string>
+    <string name="look_report">报告问题</string>
+    <string name="look_review">分享前可先检查报告内容，其中不含您的请求、姓名和屏幕文字。</string>
+    <string name="look_version">TerpPilot %1$s · 开源 · 无统计分析</string>
+    <string name="look_installed">您已安装 TerpPilot %1$s。</string>
+    <string name="look_update">更新 TerpPilot</string>
+    <string name="look_blocked">如果 Android 阻止了该文件</string>
+    <string name="look_samsung">三星的“自动拦截程序”也可能会阻止更新。如果您的手机或组织阻止安装，请联系手机管理者。</string>
+    <string name="look_access">如果“无障碍”受限</string>
+    <string name="look_restricted">“无障碍”可让 TerpPilot 读取并操作您的屏幕。您也可以保持关闭，直接在 TerpPilot 中打字输入。</string>
+    <string name="look_restricted_help">如果您在“无障碍”中点按 TerpPilot 后被 Android 阻止，请检查文件来源。仅在信任时才打开“应用信息”，在三点菜单中查找“允许受限制的设置”。如果没有该项，请在“无障碍”中再点按一次灰色的 TerpPilot 项，然后重新查找。如果仍然没有，请保持关闭。</string>
+    <string name="look_after">返回“无障碍功能”，在“已下载的应用”或“已安装的应用程序”中选择 TerpPilot。决定前请先阅读“使用‘TerpPilot’”的警告提示。</string>
+    <string name="look_app_info">打开应用信息</string>
+    <string name="look_app_info_help">在手机“设置”中打开“应用”，然后选择 TerpPilot。</string>
+    <string name="look_examples">点按示例即可填入 TerpPilot 首页输入框，运行前可随时修改。</string>
+    <string name="look_stop_title">停止任务</string>
+    <string name="look_stop_help">要立即停止，请点按 TerpPilot 中的“停止”，或按住气泡再点按“停止”。此前已做的更改会保留。</string>
+    <string name="look_stop">停止</string>
+    <string name="look_more">更多简短请求</string>
+    <string name="look_apps_needed">要操作其他应用中的控件，请打开该应用并通过气泡发出请求。</string>
+    <string name="look_expanded">已展开</string>
+    <string name="look_collapsed">已收起</string>
+    <string name="look_group_basics">时间与计算</string>
+    <string-array name="look_say_basics">
+        <item>现在几点了？</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">在屏幕上移动</string>
+    <string-array name="look_say_screen">
+        <item>返回</item>
+        <item>回到桌面</item>
+        <item>向下滚动</item>
+        <item>向上滚动</item>
+        <item>向左滚动</item>
+        <item>向右滚动</item>
+        <item>回到顶部</item>
+        <item>滚到底部</item>
+    </string-array>
+    <string name="look_group_apps">应用与文件</string>
+    <string-array name="look_say_apps">
+        <item>打开 Maps</item>
+    </string-array>
+    <string name="look_group_sound">音量与声音</string>
+    <string-array name="look_say_sound">
+        <item>把音量调到30</item>
+        <item>调大音量</item>
+        <item>调小音量</item>
+        <item>静音</item>
+        <item>取消静音</item>
+    </string-array>
+    <string name="look_group_media">音乐与播放</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">电量、亮度与屏幕</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">计时器与闹钟</string>
+    <string-array name="look_say_clock">
+        <item>设一个10分钟的计时器</item>
+        <item>设一个早上7:30的闹钟</item>
+    </string-array>
+    <string name="look_group_search">搜索与路线</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">输入与草稿</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">手机设置</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">您的报告</string>
+    <string name="look_share">分享报告</string>
+    <string name="look_share_failed">无法打开分享，未发送任何内容。</string>
+    <string name="look_report_loading">正在准备报告…</string>
+    <string name="look_none">无</string>
+    <string name="look_server">服务器</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\n手机：%3$s %4$s\n\n无障碍：%5$s\n麦克风：%6$s\n通知：%7$s\n修改系统设置：%8$s\n勿扰权限：%9$s\n\nAI 模型：%10$s\n近期故障代码：%11$s</string>
+</resources>

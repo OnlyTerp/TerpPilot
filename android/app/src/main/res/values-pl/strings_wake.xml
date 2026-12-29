@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">Powiedz „Hey Terp”</string>
+    <string name="wake_limit">Odblokowany telefon nasłuchuje lokalnie przez 3 minuty. Zrób przerwę po „Hey Terp”. Kolejne słowa trafią do wybranej usługi mowy.</string>
+    <string name="wake_plan">Czekam na model…</string>
+    <string name="wake_next">Planuję następny krok…</string>
+</resources>

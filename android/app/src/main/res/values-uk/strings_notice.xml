@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">Поки TerpPilot працює</string>
+    <string name="notice_channel_microphone">Мікрофон</string>
+    <string name="notice_working">Виконую</string>
+    <string name="notice_reading">Читаю екран</string>
+    <string name="notice_opening">Відкриваю додаток</string>
+    <string name="notice_typing">Вводжу текст</string>
+    <string name="notice_using">Працюю в додатку</string>
+    <string name="notice_asks">TerpPilot чекає на вашу відповідь</string>
+    <string name="notice_open">Відкрити</string>
+    <string name="notice_stop">Зупинити</string>
+    <string name="notice_unlock">Розблокуйте, щоб відкрити TerpPilot</string>
+    <string name="notice_listening">Слухаю</string>
+    <string name="notice_finish">Коли закінчите, просто перестаньте говорити.</string>
+</resources>

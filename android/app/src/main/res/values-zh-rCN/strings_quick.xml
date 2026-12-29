@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">您的 ChatGPT 套餐已连接。所选模型可处理较长请求。您可以在设置中更改模型或管理用量。</string>
+    <string name="quick_pick">推荐 · %1$s</string>
+    <string name="quick_more">其他模型</string>
+    <string name="quick_fast">快速模式</string>
+    <string name="quick_cost">在支持的情况下请求更快回复。可能会消耗更多套餐额度或积分。</string>
+    <string name="quick_low">低</string>
+    <string name="quick_medium">中</string>
+    <string name="quick_effort">推理强度</string>
+    <string name="quick_more_brains">其他连接</string>
+    <string name="quick_default">服务商默认值</string>
+    <string name="quick_minimal">最低</string>
+    <string name="quick_high">高</string>
+    <string name="quick_xhigh">极高</string>
+</resources>

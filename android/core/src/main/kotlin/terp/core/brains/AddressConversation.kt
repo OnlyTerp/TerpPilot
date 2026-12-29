@@ -24,6 +24,8 @@ internal class Conversation(
     private val anthropic: Boolean,
     private val firstWordMs: Long = 60_000,
     private val plan: ChatGptPlan? = null,
+    private val effort: String = "",
+    private val fast: Boolean = false,
 ) {
     init { require(plan == null || address == resource && !anthropic) }
 
@@ -61,7 +63,7 @@ internal class Conversation(
                 } catch (_: Exception) {
                     throw Down(Line(Line.Key.BRAIN_CHECK_KEY))
                 }
-                val body = if (plan != null) planInput(model, rules, prior, text) else buildJsonObject {
+                val body = if (plan != null) planInput(model, rules, prior, text, effort, fast) else buildJsonObject {
                     put("model", model)
                     put("stream", true)
                     if (anthropic) {

@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">アプリへのアクセス</string>
+    <string name="access_hint">ブロック中のアプリを許可したり、アプリやサイトを非公開にできます。</string>
+    <string name="access_block">アプリを非公開にする</string>
+</resources>

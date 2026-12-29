@@ -4,6 +4,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.2
 
+### Added
+
+- **Android preview.** Build the app in the [Android folder](android/README.md). Try “What is 17 minus 4?” without a model, or “Draw a flowchart of Start then Review then Finish” for an editable draft.
+
 ### Fixed
 
 - **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.

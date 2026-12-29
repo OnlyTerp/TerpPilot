@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">음성 인식 모델</string>
+    <string name="voice_model_hint">whisper-1과 같은 모델 ID를 입력하세요.</string>
+</resources>

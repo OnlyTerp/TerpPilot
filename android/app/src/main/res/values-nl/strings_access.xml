@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">App-toegang</string>
+    <string name="access_hint">Sta geblokkeerde apps toe of maak apps en websites privé.</string>
+    <string name="access_block">Maak een app privé</string>
+</resources>

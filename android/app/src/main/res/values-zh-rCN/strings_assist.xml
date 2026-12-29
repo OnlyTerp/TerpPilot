@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">侧面按钮与底角上滑</string>
+    <string name="assist_words">助理, 助手, 数字助理应用, 默认应用, 电源键, 电源按钮, 侧键, 侧边按钮, 长按, 滑动, Samsung, Galaxy, 三星</string>
+    <string name="assist_about">长按电源按钮即可打开 TerpPilot。</string>
+    <string name="assist_corner">如果底角上滑会打开您的数字助理，从屏幕底角向上滑动即可打开 TerpPilot。</string>
+    <string name="assist_first">请先选择 TerpPilot。</string>
+    <string name="assist_if_button">如果侧面按钮已设为打开数字助理，长按它即可打开 TerpPilot。</string>
+    <string name="assist_first_corner">请先选择 TerpPilot。然后，如果手机使用手势导航，从底角向上滑动即可在当前应用上方打开它。</string>
+    <string name="assist_on">TerpPilot 已设为您的数字助理。</string>
+    <string name="assist_off">TerpPilot 尚未设为您的数字助理。</string>
+    <string name="assist_unknown">我无法查看当前设置了哪个数字助理。</string>
+    <string name="assist_button_on">长按电源按钮会打开您的数字助理。</string>
+    <string name="assist_button_off">长按电源按钮目前还不会打开您的数字助理。</string>
+    <string name="assist_button_where">如需更改，请在 Android 设置中搜索“电源按钮”，然后选择数字助理。</string>
+    <string name="assist_cost">TerpPilot 将取代您当前的数字助理。</string>
+    <string name="assist_change">更改数字助理</string>
+    <string name="assist_choose">选择数字助理</string>
+    <string name="assist_samsung">在三星手机上，步骤可能会有所不同。\n1. 打开“设置”并选择“高级功能”。\n2. 找到“侧面按钮”和“长按”。\n3. 如有该项，请选择“数字助理”。</string>
+    <string name="assist_failed">无法打开设置。请在 Android 设置中查找“默认应用”。</string>
+    <string name="assist_run">运行例行程序</string>
+    <string name="assist_setup">在 TerpPilot 中完成初始设置</string>
+    <string name="assist_hidden">气泡关闭时，请打开 TerpPilot 说话。</string>
+    <string name="assist_damaged">我无法读取您的例行程序。</string>
+</resources>

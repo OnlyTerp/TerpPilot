@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">خطة ChatGPT</string>
+    <string name="plan_more">سجّل الدخول باستخدام ChatGPT في متصفّحك. تستخدم الطلبات المؤهّلة خطتك أو رصيدك. لا حاجة إلى مفتاح API. تُرسل الطلبات وأي نص تتم مشاركته من الشاشة إلى OpenAI.</string>
+    <string name="plan_continue">المتابعة باستخدام ChatGPT</string>
+    <string name="plan_wait">أكمل تسجيل الدخول في متصفّحك، ثم عُد إلى هنا.</string>
+    <string name="plan_active">تُستخدم خطتك في ChatGPT</string>
+    <string name="plan_welcome">اختر نموذجًا أدناه لاستخدام خطتك. يمكنك إدارة الاستخدام في إعدادات ChatGPT.</string>
+    <string name="plan_manage">إدارة الاستخدام</string>
+    <string name="plan_sign_out">تسجيل الخروج من ChatGPT</string>
+    <string name="plan_failed">تعذّر الاتصال بخطتك في ChatGPT. تحقّق من اتصالك وحاول تسجيل الدخول مجددًا.</string>
+    <string name="plan_local_only">تم تسجيل الخروج على هذا الهاتف. لإكمال فصل الاتصال، افتح إعدادات ChatGPT.</string>
+    <string name="plan_choose">اختر نموذجًا من ChatGPT</string>
+    <string name="plan_another">استخدام حساب ChatGPT آخر</string>
+    <string name="plan_retry">إعادة تحميل النماذج</string>
+    <string name="plan_open">استخدام خطة ChatGPT الخاصة بي</string>
+    <string name="plan_limit">تحقّق من استخدام خطتك في إعدادات ChatGPT أو حاول مجددًا لاحقًا.</string>
+</resources>

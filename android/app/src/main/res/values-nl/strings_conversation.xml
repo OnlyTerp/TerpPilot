@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Blijven luisteren</string>
+    <string name="chat_details">Na een gesproken verzoek opent de microfoon weer tot stilte of Stop. Lokale herkenning laat je onderbreken. Andere diensten kunnen na het antwoord audio ontvangen.</string>
+</resources>

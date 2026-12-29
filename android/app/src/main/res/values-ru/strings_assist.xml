@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Боковая кнопка и жест от угла</string>
+    <string name="assist_words">помощник, ассистент, цифровой помощник, приложения по умолчанию, кнопка питания, боковая кнопка, длинное нажатие, удержание, свайп, жест, Samsung, Galaxy</string>
+    <string name="assist_about">Удерживайте кнопку питания, чтобы открыть TerpPilot.</string>
+    <string name="assist_corner">Если жест от угла открывает цифрового помощника, проведите вверх от нижнего угла, чтобы открыть TerpPilot.</string>
+    <string name="assist_first">Сначала выберите TerpPilot.</string>
+    <string name="assist_if_button">Если боковая кнопка настроена на запуск цифрового помощника, удерживайте её, чтобы открыть TerpPilot.</string>
+    <string name="assist_first_corner">Сначала выберите TerpPilot. Затем, если на телефоне включены жесты, проведите вверх от нижнего угла, чтобы открыть его поверх приложения.</string>
+    <string name="assist_on">TerpPilot выбран вашим цифровым помощником.</string>
+    <string name="assist_off">TerpPilot не выбран вашим цифровым помощником.</string>
+    <string name="assist_unknown">Я не вижу, какой цифровой помощник выбран.</string>
+    <string name="assist_button_on">Удержание кнопки питания открывает цифрового помощника.</string>
+    <string name="assist_button_off">Удержание кнопки питания пока не открывает цифрового помощника.</string>
+    <string name="assist_button_where">Чтобы изменить это, найдите в настройках Android «кнопка питания» и выберите цифрового помощника.</string>
+    <string name="assist_cost">TerpPilot заменит вашего текущего цифрового помощника.</string>
+    <string name="assist_change">Сменить цифрового помощника</string>
+    <string name="assist_choose">Выбрать цифрового помощника</string>
+    <string name="assist_samsung">На Samsung эти шаги могут выглядеть иначе.\n1. Откройте Настройки и выберите Дополнительные функции.\n2. Найдите Боковая кнопка и Длинное нажатие.\n3. Выберите Цифровой помощник, если такой пункт есть.</string>
+    <string name="assist_failed">Не удалось открыть настройки. Найдите «Приложения по умолчанию» в настройках Android.</string>
+    <string name="assist_run">Запустить сценарий</string>
+    <string name="assist_setup">Завершите настройку в TerpPilot</string>
+    <string name="assist_hidden">Откройте TerpPilot, чтобы говорить, пока пузырёк выключен.</string>
+    <string name="assist_damaged">Я не могу прочитать ваши сценарии.</string>
+</resources>

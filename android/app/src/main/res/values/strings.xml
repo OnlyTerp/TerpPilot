@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot does what you ask in your own apps. For that it reads what is on the screen and presses, types and scrolls for you, only after you asked for something. It asks you before it presses what sends, posts, buys, calls or deletes. An app can hide that behind an unusual name, so keep an eye on it. It stays out of apps you tell it to, and of the password managers it knows.</string>
+    <string name="cancel">Cancel</string>
+    <string name="welcome">Talk to your phone.\nIt taps for you.</string>
+    <string name="history">History</string>
+    <string name="done">Done</string>
+    <string name="routines">Routines</string>
+    <string name="settings">Settings</string>
+    <string name="failed">That could not be saved.</string>
+    <string name="back">Back</string>
+    <string name="no_settings">Open Settings on your phone to change this permission.</string>
+    <string name="claude">Claude</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="stop">Stop</string>
+    <string name="request">Type a request</string>
+    <string name="clear_field">Clear</string>
+</resources>

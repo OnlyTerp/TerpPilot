@@ -1,0 +1,138 @@
+<resources>
+    <string name="look_title">Aparência</string>
+    <string name="look_theme">Tema</string>
+    <string name="look_phone">Como o celular</string>
+    <string name="look_light">Claro</string>
+    <string name="look_dark">Escuro</string>
+    <string name="look_theme_changed">Tema: %1$s</string>
+    <string name="look_wallpaper">Cores do plano de fundo</string>
+    <string name="look_also_widgets">Também para widgets.</string>
+    <string name="look_wallpaper_paused">Em pausa enquanto Alto contraste estiver ativado.</string>
+    <string name="look_android12">Exige Android 12 ou posterior</string>
+    <string name="look_wallpaper_on">Cores do plano de fundo ativadas</string>
+    <string name="look_wallpaper_off">Cores do plano de fundo desativadas</string>
+    <string name="look_contrast">Alto contraste</string>
+    <string name="look_contrast_help">Preto no branco, branco no preto, bordas nítidas.</string>
+    <string name="look_forced">Ativado porque seu celular pede isso.</string>
+    <string name="look_contrast_on">Alto contraste ativado</string>
+    <string name="look_contrast_off">Alto contraste desativado</string>
+    <string name="look_text_help">O tamanho do texto e o negrito seguem os ajustes do celular. Os widgets e o bloco de Configurações rápidas usam o tema do celular.</string>
+    <string name="look_text_size">Tamanho do texto no celular</string>
+    <string name="look_display_help">Abra Tela nas configurações do celular para mudar o tamanho do texto.</string>
+    <string name="look_language">Idioma</string>
+    <string name="look_menus">Menus</string>
+    <string name="look_like_phone">Como o celular (%1$s)</string>
+    <string name="look_speak">Eu falo</string>
+    <string name="look_like_app">Como o TerpPilot (%1$s)</string>
+    <string name="look_language_changed">Idioma do TerpPilot alterado</string>
+    <string name="look_speech_changed">Idioma falado alterado</string>
+    <string name="look_language_failed">O Android não conseguiu mudar o idioma. Tente nas configurações do celular.</string>
+    <string name="look_search">Buscar idiomas</string>
+    <string name="look_no_language">Nenhum idioma encontrado. Tente outro nome.</string>
+    <string name="look_checking">Verificando voz neste celular…</string>
+    <string name="look_missing">O pacote de voz para %1$s ainda não está neste celular.</string>
+    <string name="look_download">Baixar</string>
+    <string name="look_pending">O Android recebeu um pedido para baixar o pacote de voz para %1$s.</string>
+    <string name="look_again">Verificar de novo</string>
+    <string name="look_check_settings">Confira as configurações de voz do celular para %1$s.</string>
+    <string name="look_open_speech">Configurações de voz</string>
+    <string name="look_speech_help">Procure “Entrada de texto por voz” nas configurações do celular.</string>
+    <string name="look_unavailable">Este celular não entende %1$s. Você pode digitar em %1$s.</string>
+    <string name="look_other_ways">Outras formas de falar</string>
+    <string name="look_check_failed">Não foi possível verificar a voz neste celular.</string>
+    <string name="look_help">Ajuda e sobre</string>
+    <string name="look_new_version">Ver nova versão</string>
+    <string name="look_github">Abre as versões do TerpPilot no GitHub.</string>
+    <string name="look_github_failed">Não foi possível abrir o GitHub. Veja se você tem um navegador.</string>
+    <string name="look_delete_all">Apagar tudo o que o TerpPilot salvou</string>
+    <string name="look_delete_question">Apagar tudo o que o TerpPilot salvou neste celular?</string>
+    <string name="look_delete_list">Isso exclui seu histórico, notas, rotinas, lista de apps privados e sites, IAs e chaves, e todas as suas configurações.</string>
+    <string name="look_delete_history">O histórico está desativado agora. Ele será ativado de novo e manterá os pedidos por 30 dias.</string>
+    <string name="look_delete_warning">O TerpPilot poderá usar os apps que você marcou como privados. As capturas de tela ficam na sua galeria. As permissões do Android continuam iguais. Não dá para desfazer.</string>
+    <string name="look_keep">Manter tudo</string>
+    <string name="look_delete">Apagar tudo</string>
+    <string name="look_deleting">Apagando…</string>
+    <string name="look_deleted">Tudo foi apagado</string>
+    <string name="look_delete_failed">Não foi possível apagar tudo</string>
+    <string name="look_delete_some">Alguns dados já podem ter sido apagados. Sua lista privada foi mantida. Tente de novo.</string>
+    <string name="look_setup">Refazer configuração</string>
+    <string name="look_continue">Continuar configuração</string>
+    <string name="look_install">Ajuda para instalar e atualizar</string>
+    <string name="look_sayings">O que você pode dizer</string>
+    <string name="look_leaves">O que sai do celular</string>
+    <string name="look_report">Algo está errado</string>
+    <string name="look_review">Revise o relatório antes de compartilhar. Ele deixa de fora seus pedidos, nomes e texto da tela.</string>
+    <string name="look_version">TerpPilot %1$s · código aberto · sem análise de uso</string>
+    <string name="look_installed">Você tem o TerpPilot %1$s.</string>
+    <string name="look_update">Atualizar TerpPilot</string>
+    <string name="look_blocked">Se o Android bloquear o arquivo</string>
+    <string name="look_samsung">O Bloqueador Automático da Samsung também pode impedir atualizações. Se seu celular ou organização bloquear uma instalação, fale com quem gerencia o aparelho.</string>
+    <string name="look_access">Se a Acessibilidade estiver restrita</string>
+    <string name="look_restricted">A Acessibilidade deixa o TerpPilot ler e usar sua tela. Você pode deixar desativada e digitar no TerpPilot.</string>
+    <string name="look_restricted_help">Se o Android bloqueou você após tocar em TerpPilot na Acessibilidade, confira de onde veio o arquivo. Só se confiar nele, abra Informações do app e procure “Permitir configurações restritas” no menu de três pontos. Se não aparecer, toque mais uma vez na linha cinza do TerpPilot na Acessibilidade e procure de novo. Se continuar sem aparecer, deixe o acesso desativado.</string>
+    <string name="look_after">De volta à Acessibilidade, escolha TerpPilot em “Apps baixados” ou “Aplicativos instalados”. Leia o aviso de “Usar TerpPilot” antes de decidir.</string>
+    <string name="look_app_info">Informações do app</string>
+    <string name="look_app_info_help">Abra Apps nas configurações do celular e escolha TerpPilot.</string>
+    <string name="look_examples">Toque em um pedido para colocá-lo no campo da tela Início do TerpPilot. Você pode editar antes de executar.</string>
+    <string name="look_stop_title">Parar uma tarefa</string>
+    <string name="look_stop_help">Para parar agora, toque em Parar no TerpPilot ou segure o balão e toque em Parar. O que já mudou continua.</string>
+    <string name="look_stop">Pare</string>
+    <string name="look_more">Mais pedidos curtos</string>
+    <string name="look_apps_needed">Para usar um controle em outro app, abra o app e peça pelo balão.</string>
+    <string name="look_expanded">Expandido</string>
+    <string name="look_collapsed">Recolhido</string>
+    <string name="look_group_basics">Hora e contas</string>
+    <string-array name="look_say_basics">
+        <item>Que horas são?</item>
+        <item>17 × 23</item>
+        <item>84 dividido por 7</item>
+    </string-array>
+    <string name="look_group_screen">Mover-se pela tela</string>
+    <string-array name="look_say_screen">
+        <item>Volte</item>
+        <item>Vá para a tela inicial</item>
+        <item>Role para baixo</item>
+        <item>Role para cima</item>
+        <item>Role para a esquerda</item>
+        <item>Role para a direita</item>
+        <item>Vá para o topo</item>
+        <item>Vá para o final</item>
+    </string-array>
+    <string name="look_group_apps">Apps e arquivos</string>
+    <string-array name="look_say_apps">
+        <item>Abra Maps</item>
+    </string-array>
+    <string name="look_group_sound">Volume e som</string>
+    <string-array name="look_say_sound">
+        <item>Coloque o volume em 30</item>
+        <item>Aumente o volume</item>
+        <item>Abaixe o volume</item>
+        <item>Silencie o som</item>
+        <item>Ative o som</item>
+    </string-array>
+    <string name="look_group_media">Música e reprodução</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">Bateria, luz e tela</string>
+    <string-array name="look_say_phone">
+        <item>Qual é o nível da bateria?</item>
+    </string-array>
+    <string name="look_group_clock">Timers e alarmes</string>
+    <string-array name="look_say_clock">
+        <item>Coloque um timer de dez minutos</item>
+        <item>Coloque um alarme para as 7:30 da manhã</item>
+    </string-array>
+    <string name="look_group_search">Busca e rotas</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">Digitação e rascunhos</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">Configurações do celular</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">Seu relatório</string>
+    <string name="look_share">Compartilhar relatório</string>
+    <string name="look_share_failed">Não foi possível compartilhar. Nada foi enviado.</string>
+    <string name="look_report_loading">Preparando seu relatório…</string>
+    <string name="look_none">Nenhum</string>
+    <string name="look_server">Servidor</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nCelular: %3$s %4$s\n\nAcessibilidade: %5$s\nMicrofone: %6$s\nNotificações: %7$s\nMudar configurações do sistema: %8$s\nAcesso a Não perturbe: %9$s\n\nIA (modelo): %10$s\nCódigos de erro recentes: %11$s</string>
+</resources>

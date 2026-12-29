@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Modèles locaux</string>
+    <string name="catalog_pc">Ce téléphone ou port redirigé</string>
+    <string name="brain_loopback_error">Cette adresse désigne ce téléphone. Vérifiez le serveur et le port. Pour un ordinateur, vérifiez la redirection de port ou saisissez son adresse LAN ou Tailscale.</string>
+    <string name="brain_loopback_http">HTTP ne chiffre pas les données. Un port redirigé peut les envoyer hors du téléphone.</string>
+    <string name="catalog_lan">Réseau local</string>
+    <string name="catalog_add">Ajouter un serveur ou scanner un code QR</string>
+    <string name="catalog_pin">Enregistrer pour la vérification automatique</string>
+    <string name="catalog_hint">Un serveur manque ? Ajoutez son adresse locale ou Tailscale une fois. Le téléphone vérifie les adresses enregistrées et les annonces à proximité à chaque ouverture de cette page.</string>
+</resources>

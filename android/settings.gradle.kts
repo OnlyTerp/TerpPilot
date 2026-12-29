@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "TerpPilot"
-include(":core")
+include(":core", ":app", ":practice")

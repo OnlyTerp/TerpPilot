@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Lokala modeller</string>
+    <string name="catalog_pc">Den här telefonen eller vidarebefordrad port</string>
+    <string name="brain_loopback_error">Adressen pekar på den här telefonen. Kontrollera servern och porten. För en dator kontrollerar du portvidarebefordran eller anger datorns LAN- eller Tailscale-adress.</string>
+    <string name="brain_loopback_http">HTTP är okrypterat. En vidarebefordrad port kan skicka data från telefonen.</string>
+    <string name="catalog_lan">Lokalt nätverk</string>
+    <string name="catalog_add">Lägg till en server eller skanna en QR-kod</string>
+    <string name="catalog_pin">Spara för automatisk kontroll</string>
+    <string name="catalog_hint">Saknas en server? Lägg till dess LAN- eller Tailscale-adress en gång. Telefonen kontrollerar sparade adresser och lokala annonser när du öppnar sidan.</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">ローカルモデル</string>
+    <string name="catalog_pc">このスマートフォンまたは転送ポート</string>
+    <string name="brain_loopback_error">このアドレスはこの端末を指します。サーバーとポートを確認してください。パソコンの場合はポート転送を確認するか、パソコンの LAN または Tailscale アドレスを入力してください。</string>
+    <string name="brain_loopback_http">HTTP 通信は暗号化されません。ポート転送により端末外にデータが送信される場合があります。</string>
+    <string name="catalog_lan">ローカルネットワーク</string>
+    <string name="catalog_add">サーバーを追加するか QR コードをスキャン</string>
+    <string name="catalog_pin">自動確認用に保存</string>
+    <string name="catalog_hint">サーバーが表示されませんか？LAN または Tailscale のアドレスを一度追加してください。このページを開くと、保存済みのアドレスと近くのサービスの通知を確認します。</string>
+</resources>

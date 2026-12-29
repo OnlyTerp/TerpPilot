@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">Saat TerpPilot bekerja</string>
+    <string name="notice_channel_microphone">Mikrofon</string>
+    <string name="notice_working">Sedang memproses</string>
+    <string name="notice_reading">Membaca layar</string>
+    <string name="notice_opening">Membuka aplikasi</string>
+    <string name="notice_typing">Mengetik</string>
+    <string name="notice_using">Menggunakan aplikasi</string>
+    <string name="notice_asks">TerpPilot memerlukan jawaban Anda</string>
+    <string name="notice_open">Buka</string>
+    <string name="notice_stop">Berhenti</string>
+    <string name="notice_unlock">Buka kunci untuk membuka TerpPilot</string>
+    <string name="notice_listening">Mendengarkan</string>
+    <string name="notice_finish">Jika sudah selesai, cukup berhenti bicara.</string>
+</resources>

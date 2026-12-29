@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">附近的模型服务器</string>
+    <string name="nearby_looking">正在查找服务器…</string>
+    <string name="nearby_none">未发现服务广播。输入本地 IP 地址查看常用端口，或扫描二维码。</string>
+</resources>

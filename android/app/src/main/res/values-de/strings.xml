@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot erledigt in deinen Apps, worum du es bittest. Dafür liest es den Bildschirm und tippt, schreibt und scrollt für dich – erst, nachdem du darum gebeten hast. Es fragt dich, bevor es etwas antippt, das sendet, veröffentlicht, kauft, anruft oder löscht. Eine App kann das hinter einer ungewöhnlichen Bezeichnung verbergen – behalte es deshalb im Blick. Es hält sich von Apps fern, die du ausschließt, und von den Passwort-Managern, die es kennt.</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="welcome">Sprich mit deinem Handy.\nEs tippt für dich.</string>
+    <string name="history">Verlauf</string>
+    <string name="done">Fertig</string>
+    <string name="routines">Abläufe</string>
+    <string name="settings">Einstellungen</string>
+    <string name="failed">Speichern nicht möglich.</string>
+    <string name="back">Zurück</string>
+    <string name="no_settings">Ändere diese Berechtigung in den Einstellungen deines Handys.</string>
+    <string name="claude">Claude</string>
+    <string name="on">An</string>
+    <string name="off">Aus</string>
+    <string name="stop">Stopp</string>
+    <string name="request">Anfrage eingeben</string>
+    <string name="clear_field">Leeren</string>
+</resources>

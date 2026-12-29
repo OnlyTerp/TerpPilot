@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Dein ChatGPT-Tarif ist verbunden. Dein gewähltes Modell bearbeitet längere Anfragen. Du kannst es in den Einstellungen ändern oder die Nutzung verwalten.</string>
+    <string name="quick_pick">Empfohlen · %1$s</string>
+    <string name="quick_more">Andere Modelle</string>
+    <string name="quick_fast">Schnellmodus</string>
+    <string name="quick_cost">Fordert schnellere Antworten an, sofern unterstützt. Kann mehr von deinem Tarif oder Guthaben verbrauchen.</string>
+    <string name="quick_low">Niedrig</string>
+    <string name="quick_medium">Mittel</string>
+    <string name="quick_effort">Denkaufwand</string>
+    <string name="quick_more_brains">Andere Verbindungen</string>
+    <string name="quick_default">Anbietervorgabe</string>
+    <string name="quick_minimal">Minimal</string>
+    <string name="quick_high">Hoch</string>
+    <string name="quick_xhigh">Sehr hoch</string>
+</resources>

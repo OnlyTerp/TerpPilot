@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">Uiterlijk</string>
+    <string name="look_theme">Thema</string>
+    <string name="look_phone">Zoals mijn telefoon</string>
+    <string name="look_light">Licht</string>
+    <string name="look_dark">Donker</string>
+    <string name="look_theme_changed">Thema gewijzigd: %1$s</string>
+    <string name="look_wallpaper">Achtergrondkleuren</string>
+    <string name="look_also_widgets">Ook voor widgets.</string>
+    <string name="look_wallpaper_paused">Gepauzeerd zolang Sterk contrast aanstaat.</string>
+    <string name="look_android12">Vereist Android 12 of nieuwer</string>
+    <string name="look_wallpaper_on">Achtergrondkleuren aan</string>
+    <string name="look_wallpaper_off">Achtergrondkleuren uit</string>
+    <string name="look_contrast">Sterk contrast</string>
+    <string name="look_contrast_help">Zwart op wit, wit op zwart, duidelijke randen.</string>
+    <string name="look_forced">Aan, omdat je telefoon dat vraagt.</string>
+    <string name="look_contrast_on">Sterk contrast aan</string>
+    <string name="look_contrast_off">Sterk contrast uit</string>
+    <string name="look_text_help">Tekstgrootte en vette tekst volgen je telefoon. Widgets en de tegel in Snelle instellingen gebruiken het thema van je telefoon.</string>
+    <string name="look_text_size">Tekstgrootte op je telefoon</string>
+    <string name="look_display_help">Open Scherm in de instellingen van je telefoon om de tekstgrootte te wijzigen.</string>
+    <string name="look_language">Taal</string>
+    <string name="look_menus">Menu’s</string>
+    <string name="look_like_phone">Zoals mijn telefoon (%1$s)</string>
+    <string name="look_speak">Ik spreek</string>
+    <string name="look_like_app">Zoals TerpPilot (%1$s)</string>
+    <string name="look_language_changed">Taal van TerpPilot gewijzigd</string>
+    <string name="look_speech_changed">Spreektaal gewijzigd</string>
+    <string name="look_language_failed">Android kon de taal niet wijzigen. Probeer het opnieuw in de instellingen van je telefoon.</string>
+    <string name="look_search">Talen zoeken</string>
+    <string name="look_no_language">Geen taal gevonden. Probeer een andere naam.</string>
+    <string name="look_checking">Spraak op deze telefoon controleren…</string>
+    <string name="look_missing">Spraak voor %1$s staat nog niet op deze telefoon.</string>
+    <string name="look_download">Downloaden</string>
+    <string name="look_pending">Android is gevraagd spraak voor %1$s te downloaden.</string>
+    <string name="look_again">Opnieuw controleren</string>
+    <string name="look_check_settings">Controleer de spraakinstellingen van je telefoon voor %1$s.</string>
+    <string name="look_open_speech">Spraakinstellingen openen</string>
+    <string name="look_speech_help">Zoek naar spraakinvoer in de instellingen van je telefoon.</string>
+    <string name="look_unavailable">Deze telefoon kan %1$s niet verstaan. Je kunt wel typen in %1$s.</string>
+    <string name="look_other_ways">Andere manieren om te praten</string>
+    <string name="look_check_failed">Kon spraak op deze telefoon niet controleren.</string>
+    <string name="look_help">Hulp en info</string>
+    <string name="look_new_version">Zoeken naar nieuwe versie</string>
+    <string name="look_github">Opent TerpPilot-releases op GitHub.</string>
+    <string name="look_github_failed">Kon GitHub niet openen. Controleer of je een browser hebt.</string>
+    <string name="look_delete_all">Alle opgeslagen gegevens wissen</string>
+    <string name="look_delete_question">Alles verwijderen wat TerpPilot op deze telefoon heeft opgeslagen?</string>
+    <string name="look_delete_list">Dit verwijdert je geschiedenis, notities, routines, lijst met privé-apps en websites, AI’s en sleutels, en al je instellingen.</string>
+    <string name="look_delete_history">Geschiedenis staat nu uit. Daarna staat die weer aan en worden opdrachten 30 dagen bewaard.</string>
+    <string name="look_delete_warning">TerpPilot kan dan de apps gebruiken die je privé had gemaakt. Screenshots blijven in je galerij. Android-rechten blijven zoals ze zijn. Dit kun je niet ongedaan maken.</string>
+    <string name="look_keep">Alles bewaren</string>
+    <string name="look_delete">Alles wissen</string>
+    <string name="look_deleting">Wissen…</string>
+    <string name="look_deleted">Alles is gewist</string>
+    <string name="look_delete_failed">Kon niet alles wissen</string>
+    <string name="look_delete_some">Sommige gegevens zijn mogelijk al weg. Je privélijst is bewaard. Probeer opnieuw.</string>
+    <string name="look_setup">Instellen opnieuw doen</string>
+    <string name="look_continue">Verder met instellen</string>
+    <string name="look_install">Hulp bij installeren en updaten</string>
+    <string name="look_sayings">Wat je kunt zeggen</string>
+    <string name="look_leaves">Wat deze telefoon verlaat</string>
+    <string name="look_report">Er klopt iets niet</string>
+    <string name="look_review">Bekijk een rapport voordat je het deelt. Je opdrachten, namen en schermtekst worden weggelaten.</string>
+    <string name="look_version">TerpPilot %1$s · open source · geen gebruiksanalyse</string>
+    <string name="look_installed">Je hebt TerpPilot %1$s.</string>
+    <string name="look_update">TerpPilot updaten</string>
+    <string name="look_blocked">Als Android het bestand blokkeert</string>
+    <string name="look_samsung">Samsung Automatisch blokkeren kan updates ook tegenhouden. Als je telefoon of organisatie een installatie blokkeert, vraag het aan wie de telefoon beheert.</string>
+    <string name="look_access">Als Toegankelijkheid beperkt is</string>
+    <string name="look_restricted">Met Toegankelijkheid kan TerpPilot je scherm lezen en bedienen. Je kunt het uit laten en in TerpPilot typen.</string>
+    <string name="look_restricted_help">Als Android je blokkeerde nadat je bij Toegankelijkheid op TerpPilot tikte, controleer waar het bestand vandaan kwam. Alleen als je het vertrouwt: open App-info en zoek in het menu met drie puntjes naar “Beperkte instellingen toestaan”. Ontbreekt dat, tik dan bij Toegankelijkheid nog een keer op de grijze rij TerpPilot en kijk opnieuw. Blijft het ontbreken, laat toegang dan uit.</string>
+    <string name="look_after">Ga terug naar Toegankelijkheid en kies TerpPilot onder “Gedownloade apps” of “Geïnstalleerde apps”. Lees de waarschuwing bij “TerpPilot gebruiken” voordat je beslist.</string>
+    <string name="look_app_info">App-info openen</string>
+    <string name="look_app_info_help">Open Apps in de instellingen van je telefoon en kies TerpPilot.</string>
+    <string name="look_examples">Tik op een opdracht om die op Start in het veld te zetten. Je kunt hem aanpassen voordat je hem uitvoert.</string>
+    <string name="look_stop_title">Een taak stoppen</string>
+    <string name="look_stop_help">Tik om meteen te stoppen op Stop in TerpPilot, of houd de bubbel ingedrukt en tik op Stop. Eerdere wijzigingen blijven staan.</string>
+    <string name="look_stop">Stop</string>
+    <string name="look_more">Meer korte opdrachten</string>
+    <string name="look_apps_needed">Wil je iets bedienen in een andere app? Open die app en vraag het via de bubbel.</string>
+    <string name="look_expanded">Uitgeklapt</string>
+    <string name="look_collapsed">Ingeklapt</string>
+    <string name="look_group_basics">Tijd en sommen</string>
+    <string-array name="look_say_basics">
+        <item>Hoe laat is het?</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">Bewegen op het scherm</string>
+    <string-array name="look_say_screen">
+        <item>Ga terug</item>
+        <item>Scroll naar beneden</item>
+        <item>Scroll naar boven</item>
+        <item>Scroll naar links</item>
+        <item>Scroll naar rechts</item>
+        <item>Scroll helemaal naar boven</item>
+        <item>Scroll helemaal naar beneden</item>
+    </string-array>
+    <string name="look_group_apps">Apps en bestanden</string>
+    <string-array name="look_say_apps">
+        <item>Open Maps even</item>
+    </string-array>
+    <string name="look_group_sound">Volume en geluid</string>
+    <string-array name="look_say_sound">
+        <item>Zet het volume op 30</item>
+        <item>Harder</item>
+        <item>Zachter</item>
+        <item>Demp het geluid</item>
+        <item>Zet het geluid weer aan</item>
+    </string-array>
+    <string name="look_group_media">Muziek en afspelen</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">Batterij, licht en scherm</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">Timers en wekkers</string>
+    <string-array name="look_say_clock">
+        <item>Zet een timer op tien minuten</item>
+        <item>Zet een wekker op 7:30</item>
+    </string-array>
+    <string name="look_group_search">Zoeken en routes</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">Typen en concepten</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">Telefooninstellingen</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">Je rapport</string>
+    <string name="look_share">Rapport delen</string>
+    <string name="look_share_failed">Kon delen niet openen. Er is niets verstuurd.</string>
+    <string name="look_report_loading">Rapport voorbereiden…</string>
+    <string name="look_none">Geen</string>
+    <string name="look_server">Server</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nTelefoon: %3$s %4$s\n\nToegankelijkheid: %5$s\nMicrofoon: %6$s\nMeldingen: %7$s\nSysteeminstellingen aanpassen: %8$s\nToegang tot Niet storen: %9$s\n\nAI-model: %10$s\nRecente foutcodes: %11$s</string>
+</resources>

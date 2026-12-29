@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">Pobliskie serwery modeli</string>
+    <string name="nearby_looking">Szukanie serwerów…</string>
+    <string name="nearby_none">Brak ogłoszeń. Wpisz lokalny adres IP, aby zobaczyć typowe porty, lub zeskanuj kod QR.</string>
+</resources>

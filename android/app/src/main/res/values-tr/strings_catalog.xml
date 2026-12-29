@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Yerel modeller</string>
+    <string name="catalog_pc">Bu telefon veya yönlendirilmiş bağlantı noktası</string>
+    <string name="brain_loopback_error">Bu adres bu telefonu gösterir. Sunucuyu ve bağlantı noktasını kontrol edin. Bilgisayar için bağlantı noktası yönlendirmesini kontrol edin veya bilgisayarın LAN ya da Tailscale adresini girin.</string>
+    <string name="brain_loopback_http">HTTP şifrelenmez. Yönlendirilmiş bağlantı noktası verileri telefonun dışına gönderebilir.</string>
+    <string name="catalog_lan">Yerel ağ</string>
+    <string name="catalog_add">Sunucu ekle veya QR kodu tara</string>
+    <string name="catalog_pin">Otomatik kontrol için kaydet</string>
+    <string name="catalog_hint">Sunucu görünmüyor mu? LAN veya Tailscale adresini bir kez ekleyin. Bu sayfayı açtığınızda telefon kayıtlı adresleri ve yakındaki duyuruları kontrol eder.</string>
+</resources>

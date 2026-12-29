@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Доступ к приложениям</string>
+    <string name="access_hint">Разрешите доступ к заблокированным приложениям или закройте доступ к приложениям и сайтам.</string>
+    <string name="access_block">Закрыть доступ к приложению</string>
+</resources>

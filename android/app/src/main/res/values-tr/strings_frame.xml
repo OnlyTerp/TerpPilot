@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Ana sayfa</string>
+    <string name="menu">Menü</string>
+    <string name="close">Kapat</string>
+    <string name="undo">Geri al</string>
+    <string name="typed_lost">Android, TerpPilot’u kapattı. Buraya yazdıklarınız kaydedilmedi.</string>
+</resources>

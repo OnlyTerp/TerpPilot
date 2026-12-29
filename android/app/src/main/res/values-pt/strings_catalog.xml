@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Modelos locais</string>
+    <string name="catalog_pc">Este telefone ou porta redirecionada</string>
+    <string name="brain_loopback_error">Este endereço aponta para este telefone. Verifique o servidor e a porta. Para usar um computador, confira o redirecionamento de porta ou insira o endereço LAN ou Tailscale dele.</string>
+    <string name="brain_loopback_http">O HTTP não é criptografado. Uma porta redirecionada pode enviar dados para fora do telefone.</string>
+    <string name="catalog_lan">Rede local</string>
+    <string name="catalog_add">Adicionar servidor ou ler código QR</string>
+    <string name="catalog_pin">Salvar para verificação automática</string>
+    <string name="catalog_hint">Falta um servidor? Adicione o endereço da rede local ou do Tailscale uma vez. O celular verifica endereços salvos e anúncios próximos ao abrir esta página.</string>
+</resources>

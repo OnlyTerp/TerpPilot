@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">Forfait ChatGPT</string>
+    <string name="plan_more">Connectez-vous avec ChatGPT dans votre navigateur. Les demandes éligibles utilisent votre forfait ou vos crédits. Aucune clé API n’est nécessaire. Les demandes et tout texte partagé depuis l’écran sont envoyés à OpenAI.</string>
+    <string name="plan_continue">Continuer avec ChatGPT</string>
+    <string name="plan_wait">Terminez la connexion dans votre navigateur, puis revenez ici.</string>
+    <string name="plan_active">Utilisation de votre forfait ChatGPT</string>
+    <string name="plan_welcome">Choisissez un modèle ci-dessous pour utiliser votre forfait. Vous pouvez gérer l’utilisation dans les paramètres de ChatGPT.</string>
+    <string name="plan_manage">Gérer l’utilisation</string>
+    <string name="plan_sign_out">Se déconnecter de ChatGPT</string>
+    <string name="plan_failed">Impossible de se connecter à votre forfait ChatGPT. Vérifiez votre connexion et réessayez de vous connecter.</string>
+    <string name="plan_local_only">Déconnecté sur ce téléphone. Pour terminer la déconnexion, ouvrez les paramètres de ChatGPT.</string>
+    <string name="plan_choose">Choisir un modèle ChatGPT</string>
+    <string name="plan_another">Utiliser un autre compte ChatGPT</string>
+    <string name="plan_retry">Recharger les modèles</string>
+    <string name="plan_open">Utiliser mon abonnement ChatGPT</string>
+    <string name="plan_limit">Vérifiez l’utilisation de votre forfait dans les paramètres de ChatGPT ou réessayez plus tard.</string>
+</resources>

@@ -1,0 +1,5 @@
+<!-- Until the app has filled it, for example after a restart of the phone. Nothing made up, as in the launcher's list. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widgets_panel">
+    <ImageView android:layout_width="32dp" android:layout_height="32dp" android:layout_gravity="center" android:src="@drawable/widgets_bars" android:tint="@color/widgets_green" android:importantForAccessibility="no" />
+</FrameLayout>

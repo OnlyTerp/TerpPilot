@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">TerpPilot の処理中</string>
+    <string name="notice_channel_microphone">マイク</string>
+    <string name="notice_working">処理中</string>
+    <string name="notice_reading">画面を読み取っています</string>
+    <string name="notice_opening">アプリを開いています</string>
+    <string name="notice_typing">入力しています</string>
+    <string name="notice_using">アプリを操作しています</string>
+    <string name="notice_asks">TerpPilot が回答を待っています</string>
+    <string name="notice_open">開く</string>
+    <string name="notice_stop">停止</string>
+    <string name="notice_unlock">ロックを解除して TerpPilot を開く</string>
+    <string name="notice_listening">聞き取り中</string>
+    <string name="notice_finish">話し終えたら、そのままお待ちください。</string>
+</resources>

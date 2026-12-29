@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">Plan ChatGPT</string>
+    <string name="plan_more">Zaloguj się przez ChatGPT w przeglądarce. Kwalifikujące się zapytania korzystają z twojego planu lub kredytów. Klucz API nie jest potrzebny. Zapytania oraz ewentualny udostępniony tekst z ekranu trafiają do OpenAI.</string>
+    <string name="plan_continue">Kontynuuj z ChatGPT</string>
+    <string name="plan_wait">Dokończ logowanie w przeglądarce, a potem wróć tutaj.</string>
+    <string name="plan_active">Korzystasz z planu ChatGPT</string>
+    <string name="plan_welcome">Wybierz model poniżej, aby korzystać z planu. Możesz zarządzać użyciem w ustawieniach ChatGPT.</string>
+    <string name="plan_manage">Zarządzaj użyciem</string>
+    <string name="plan_sign_out">Wyloguj się z ChatGPT</string>
+    <string name="plan_failed">Nie udało się połączyć z twoim planem ChatGPT. Sprawdź połączenie i spróbuj zalogować się ponownie.</string>
+    <string name="plan_local_only">Wylogowano na tym telefonie. Aby dokończyć odłączanie, otwórz ustawienia ChatGPT.</string>
+    <string name="plan_choose">Wybierz model ChatGPT</string>
+    <string name="plan_another">Użyj innego konta ChatGPT</string>
+    <string name="plan_retry">Załaduj modele ponownie</string>
+    <string name="plan_open">Użyj mojego planu ChatGPT</string>
+    <string name="plan_limit">Sprawdź użycie planu w ustawieniach ChatGPT lub spróbuj ponownie później.</string>
+</resources>

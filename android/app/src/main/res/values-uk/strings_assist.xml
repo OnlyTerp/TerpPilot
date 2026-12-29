@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Бокова кнопка і жест із кута</string>
+    <string name="assist_words">помічник, асистент, цифровий помічник, додатки за замовчуванням, кнопка живлення, бічна кнопка, бокова кнопка, довге натискання, утримання, свайп, жест, Samsung, Galaxy</string>
+    <string name="assist_about">Утримуйте кнопку живлення, щоб відкрити TerpPilot.</string>
+    <string name="assist_corner">Якщо жест із кута відкриває цифрового помічника, проведіть угору з нижнього кута, щоб відкрити TerpPilot.</string>
+    <string name="assist_first">Спочатку виберіть TerpPilot.</string>
+    <string name="assist_if_button">Якщо бокова кнопка налаштована на запуск цифрового помічника, утримуйте її, щоб відкрити TerpPilot.</string>
+    <string name="assist_first_corner">Спочатку виберіть TerpPilot. Потім, якщо телефон використовує жести, проведіть угору з нижнього кута, щоб відкрити його поверх додатка.</string>
+    <string name="assist_on">TerpPilot є вашим цифровим помічником.</string>
+    <string name="assist_off">TerpPilot не є вашим цифровим помічником.</string>
+    <string name="assist_unknown">Я не бачу, який цифровий помічник вибрано.</string>
+    <string name="assist_button_on">Утримання кнопки живлення відкриває цифрового помічника.</string>
+    <string name="assist_button_off">Утримання кнопки живлення поки не відкриває цифрового помічника.</string>
+    <string name="assist_button_where">Щоб змінити це, знайдіть у налаштуваннях Android «кнопка живлення» і виберіть цифрового помічника.</string>
+    <string name="assist_cost">TerpPilot замінить вашого поточного цифрового помічника.</string>
+    <string name="assist_change">Змінити цифрового помічника</string>
+    <string name="assist_choose">Вибрати цифрового помічника</string>
+    <string name="assist_samsung">На Samsung ці кроки можуть виглядати інакше.\n1. Відкрийте Налаштування й виберіть Додаткові функції.\n2. Знайдіть Бокова кнопка та Довге натискання.\n3. Виберіть Цифровий помічник, якщо є такий пункт.</string>
+    <string name="assist_failed">Не вдалося відкрити налаштування. Знайдіть «Додатки за умовчанням» у налаштуваннях Android.</string>
+    <string name="assist_run">Запустити сценарій</string>
+    <string name="assist_setup">Завершіть налаштування в TerpPilot</string>
+    <string name="assist_hidden">Відкрийте TerpPilot, щоб говорити, поки бульбашка вимкнена.</string>
+    <string name="assist_damaged">Я не можу прочитати ваші сценарії.</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Je ChatGPT-abonnement is gekoppeld. Het gekozen model verwerkt langere verzoeken. Je kunt dit wijzigen of het gebruik beheren in Instellingen.</string>
+    <string name="quick_pick">Aanbevolen · %1$s</string>
+    <string name="quick_more">Andere modellen</string>
+    <string name="quick_fast">Snelle modus</string>
+    <string name="quick_cost">Vraagt om snellere antwoorden waar dit wordt ondersteund. Kan meer van je abonnement of tegoed verbruiken.</string>
+    <string name="quick_low">Laag</string>
+    <string name="quick_medium">Gemiddeld</string>
+    <string name="quick_effort">Redeneerinspanning</string>
+    <string name="quick_more_brains">Andere verbindingen</string>
+    <string name="quick_default">Standaard van de aanbieder</string>
+    <string name="quick_minimal">Minimaal</string>
+    <string name="quick_high">Hoog</string>
+    <string name="quick_xhigh">Extra hoog</string>
+</resources>

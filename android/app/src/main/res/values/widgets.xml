@@ -1,0 +1,22 @@
+<resources>
+    <color name="widgets_panel">#FFFFFF</color>
+    <color name="widgets_edge">#6C7566</color>
+    <color name="widgets_neutral">#E3E9DD</color>
+    <color name="widgets_green">#345F06</color>
+    <color name="widgets_action_edge">#345F06</color>
+    <color name="widgets_line">#D9DFD3</color>
+    <color name="widgets_strong">#FFFFFF</color>
+    <color name="widgets_strong_edge">#3A4235</color>
+    <color name="widgets_action">#B6FF3B</color>
+    <color name="widgets_deep">#0A0B09</color>
+    <color name="widgets_ink">#141810</color>
+    <color name="widgets_second">#495344</color>
+    <color name="widgets_asking">#804300</color>
+    <color name="widgets_question">#191C17</color>
+    <color name="widgets_amber">#FFB545</color>
+    <dimen name="widgets_corner">22dp</dimen>
+    <color name="widgets_paper">@color/widgets_panel</color>
+    <color name="widgets_tint">@color/widgets_neutral</color>
+    <!-- The same under another name, so that a launcher builds it anew when setup is over: until then the keyboard is a button of its own. -->
+    <item name="widgets_ask_setup" type="layout">@layout/widgets_ask</item>
+</resources>

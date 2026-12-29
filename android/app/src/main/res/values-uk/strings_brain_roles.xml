@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Основна</string>
+    <string name="role_second">Додаткова</string>
+    <string name="role_fast">Виберіть швидку модель для щоденних завдань.</string>
+    <string name="role_smart">Необов’язкова допомога зі складними запитаннями.</string>
+    <string name="role_local">Локально</string>
+    <string name="role_cloud">Хмара</string>
+    <string name="role_limits">Друга модель лише відповідає на запитання. Вона може отримувати текст, але не зображення чи дії.</string>
+</resources>

@@ -21,13 +21,21 @@ class SessionTest {
         val spoken = Channel<Pair<String, Job>>(Channel.UNLIMITED)
         val offline = Channel<String>(Channel.UNLIMITED)
         override suspend fun speakHere(text: String) { offline.send(text) }
+        val armed = Channel<CompletableDeferred<Boolean>>(Channel.UNLIMITED)
+        override suspend fun listenAfterWake(ready: () -> Boolean, onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
+            val match = CompletableDeferred<Boolean>()
+            armed.send(match)
+            return if (match.await() && ready()) listen(onPartial, onLevel) else ""
+        }
         var finishes = 0
         var hushes = 0
         @Volatile var playing = false
+        var allowOverlap = false
+        var questionComplete = true
         @Volatile var pause = false
         @Volatile var broken = false
         override suspend fun listen(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
-            check(!playing)
+            check(allowOverlap || !playing)
             val turn = Listening(onPartial, onLevel, currentCoroutineContext().job)
             listening.send(turn)
             return turn.words.await()
@@ -41,7 +49,10 @@ class SessionTest {
                 if (pause) awaitCancellation()
             } finally { playing = false }
         }
-        override suspend fun ask(text: String) = speak(text)
+        override suspend fun ask(text: String): Boolean {
+            speak(text)
+            return questionComplete
+        }
         override fun hush() { hushes++ }
         suspend fun said(): String {
             val (text, job) = spoken.receive()
@@ -93,6 +104,79 @@ class SessionTest {
     private suspend fun Session.listen(card: String? = view.value.question): Listening {
         talk(card)
         return sound.listening.receive()
+    }
+
+    @Test fun wakeNeedsOptInAndTheNextUtteranceIsANewRequest() = checkSession {
+        assertFalse(armWake())
+        settings.all = settings.all.copy(welcomed = true)
+        assertTrue(armWake())
+        val gate = sound.armed.receive()
+        assertFalse(armWake())
+        assertEquals(View.Wake.ARMED, view.value.wake)
+        assertTrue(sound.listening.tryReceive().isFailure)
+        assertTrue(brain.requests.isEmpty())
+        gate.complete(true)
+        val turn = sound.listening.receive()
+        assertEquals(View.Wake.COMMAND, view.value.wake)
+        turn.finish("Play Morning Radio")
+        done()
+        assertEquals("Morning Radio", phone.served.single().string("query"))
+        assertEquals(View.Wake.OFF, view.value.wake)
+        assertTrue(brain.requests.isEmpty())
+    }
+
+    @Test fun wakeStopsAndAnOldNotificationCannotStopANewSession() = checkSession {
+        settings.all = settings.all.copy(welcomed = true)
+        assertTrue(armWake())
+        val first = sound.armed.receive()
+        val old = view.value.run
+        stop(old)
+        first.complete(true)
+        assertTrue(armWake())
+        val second = sound.armed.receive()
+        stop(old)
+        assertEquals(View.Wake.ARMED, view.value.wake)
+        stop(view.value.run)
+        second.complete(true)
+        assertEquals(View.Wake.OFF, view.value.wake)
+        assertTrue(sound.listening.tryReceive().isFailure)
+        assertTrue(phone.served.isEmpty())
+    }
+
+    @Test fun wakeRejectsAChangedServiceAndDropsAnExpiredTrigger() = checkSession {
+        settings.all = settings.all.copy(welcomed = true)
+        assertTrue(armWake())
+        sound.armed.receive().complete(false)
+        view.first { it.mode == Mode.IDLE }
+        assertTrue(armWake())
+        val second = sound.armed.receive()
+        settings.all = settings.all.copy(nearEars = !settings.all.nearEars)
+        second.complete(true)
+        view.first { it.mode == Mode.IDLE }
+        assertTrue(sound.listening.tryReceive().isFailure)
+        assertTrue(brain.requests.isEmpty())
+    }
+
+    @Test fun wakeDoesNotAnswerAPendingQuestionOrInterruptWork() = checkSession {
+        settings.all = settings.all.copy(welcomed = true)
+        val send = CompletableDeferred<Unit>()
+        brain.send = { send.await(); """{"do":"ask","say":"Which one?"}""" }
+        say("Help me choose a book")
+        view.first { it.planning }
+        assertFalse(armWake())
+        send.complete(Unit)
+        assertEquals(Status.ASK, done().status)
+        assertFalse(view.value.planning)
+        assertFalse(armWake())
+    }
+
+    @Test fun wakeRefusesIfTheDeviceIsNoLongerAvailable() = checkSession {
+        settings.all = settings.all.copy(welcomed = true)
+        canContinue = { false }
+        assertTrue(armWake())
+        assertEquals(Status.ERROR, done().status)
+        assertTrue(sound.armed.tryReceive().isFailure)
+        assertTrue(sound.listening.tryReceive().isFailure)
     }
 
     @Test fun formattingOnlyStreamWithHistory() = failedStream(7, interrupted = false)
@@ -559,7 +643,7 @@ class SessionTest {
             override fun hush() {}
         }
         ordinary.speakHere("Private answer")
-        ordinary.ask("Send “Late” to Priya?")
+        assertFalse(ordinary.ask("Send “Late” to Priya?"))
     }
 
     @Test fun `the private list stays on the phone and out of later conversations`() = checkSession(true) {
@@ -835,5 +919,235 @@ class SessionTest {
         say("two")
         done()
         assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun nameThePreviousRequestWithoutExecutingItAgain() = checkSession {
+        say("press next")
+        assertEquals(Status.DONE, done().status)
+        say("Remember that as next page")
+        val q = question()
+        assertTrue(q, "press next" in q && "next page" in q)
+        answer(q, true)
+        assertEquals(Status.DONE, done().status)
+        assertEquals(listOf("press next"), phone.served.single().strings("goals"))
+        assertEquals(listOf("press Next"), phone.did)
+        assertTrue(brain.requests.isEmpty())
+        time += 200_000
+        say("Remember that as another page")
+        assertEquals(Status.FAIL, done().status)
+        assertEquals(1, phone.served.size)
+    }
+
+    @Test fun spokenRoutineOnlyRunsWhenCalledAndNeedsNoModel() = checkSession {
+        val book = this@SessionTest.routines
+        phone.installed = listOf(AppInfo("Calendar", "example.calendar"), AppInfo("Maps", "example.maps"))
+        phone.onServe = { step ->
+            book.save(Routines.Routine(step.string("name")!!, step.strings("goals")))
+            "Saved"
+        }
+        listen().finish("Remember that when I say morning check, open Calendar then open Maps")
+        answer(question(), true)
+        assertEquals(Status.DONE, done().status)
+        assertEquals(listOf("open Calendar", "open Maps"), book.find("morning check")?.goals)
+        assertTrue(phone.did.isEmpty())
+        listen().finish("run morning check")
+        assertEquals(Status.DONE, done().status)
+        assertEquals(listOf("open Calendar", "open Maps"), phone.did)
+        assertTrue(brain.requests.isEmpty())
+    }
+
+    @Test fun aSpokenCorrectionIsKeptOnlyAfterReviewAndThePlannerGetsTheOriginalRequest() = checkSession {
+        brain.send = { """{"do":"ask","say":"Which device?"}""" }
+        listen().finish("Play this over the patio speaker")
+        assertEquals(Status.ASK, done().status)
+        brain.send = { """{"do":"answer","say":"I see two speakers."}""" }
+        phone.onServe = { "Saved" }
+        listen().finish("It's actually called the DEN speaker, remember this")
+        val q = question()
+        assertTrue(q, "patio speaker is called DEN" in q)
+        assertTrue(phone.served.isEmpty())
+        answer(q, true)
+        assertEquals(Status.ANSWER, done().status)
+        assertEquals("My patio speaker is called DEN", phone.served.single().string("note"))
+        assertTrue("Play this over the patio speaker" in brain.requests.last())
+        assertTrue("DEN" in brain.requests.last())
+        assertEquals(2, brain.requests.size)
+    }
+
+    @Test fun unreadQuestionCannotBeApprovedByVoice() = checkSession(speaks = true) {
+        sound.questionComplete = false
+        say("press Send")
+        val shown = question()
+        sound.said()
+        listen(shown).finish("yes")
+        assertSame(shown, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        answer(shown, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun unreadAfterSettingsChangeCannotBeApprovedByVoice() = checkSession(speaks = true) {
+        say("press Send")
+        val shown = question()
+        sound.said()
+        val response = listen(shown)
+        settings.all = settings.all.copy(speaks = false)
+        response.finish("yes")
+        assertSame(shown, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        answer(shown, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun handsFreeReopensOnlyAfterSpeechAndStopsOnSilence() = checkSession {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        say("tell me a joke")
+        done()
+        delay(250)
+        assertTrue(sound.listening.tryReceive().isFailure)
+        listen().finish("another joke")
+        val second = sound.listening.receive()
+        assertTrue(view.value.following)
+        second.finish("how about tomorrow")
+        val third = sound.listening.receive()
+        assertTrue("how about tomorrow" in brain.requests.last())
+        third.finish("")
+        assertEquals(Status.ANSWER, done().status)
+        assertFalse(view.value.following)
+        assertEquals(3, brain.requests.size)
+    }
+
+    @Test fun handsFreeIgnoresEchoAndNeverAnswersApproval() = checkSession(speaks = true) {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("What is the weather like")
+        sound.said()
+        sound.listening.receive().finish("a clear day")
+        assertEquals(Status.ANSWER, done().status)
+        assertEquals(1, brain.requests.size)
+        listen().finish("press Send")
+        val q = question()
+        delay(250)
+        assertTrue(sound.listening.tryReceive().isFailure)
+        answer(q, false)
+        assertEquals(Status.DECLINED, done().status)
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun handsFreeLocalHumanSpeechCanInterruptButAnEchoCannot() = checkSession(speaks = true) {
+        sound.allowOverlap = true
+        sound.pause = true
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("Tell me a fact")
+        val speech = sound.spoken.receive().second
+        val more = sound.listening.receive()
+        assertTrue(speech.isActive)
+        more.partial("a clear day")
+        assertTrue(speech.isActive)
+        more.partial("what about tomorrow")
+        speech.join()
+        assertTrue(speech.isCancelled)
+        sound.pause = false
+        more.finish("what about tomorrow")
+        sound.listening.receive().finish("")
+        assertEquals(2, brain.requests.size)
+        assertTrue("what about tomorrow" in brain.requests.last())
+    }
+
+    @Test fun customSpeechModelIsSavedAndChangingItRequiresFreshConsent() {
+        assertEquals("whisper-1", settings.all.earsModel)
+        settings.all = settings.all.copy(earsModel = "tiny.en")
+        settings.all = settings.all.copy(handsFree = true)
+        assertTrue(settings.all.handsFree)
+        assertEquals("tiny.en", Settings(store).all.earsModel)
+        settings.all = settings.all.copy(earsModel = "server/v3")
+        assertFalse(settings.all.handsFree)
+        assertEquals("server/v3", Settings(store).all.earsModel)
+    }
+
+    @Test fun handsFreeServerWaitsForSilenceAndCannotContinueOnAPrivatePage() = checkSession(speaks = true) {
+        settings.all = settings.all.copy(welcomed = true, nearEars = false, earsAddress = "http://127.0.0.1:8010")
+        settings.all = settings.all.copy(handsFree = true)
+        sound.pause = true
+        listen().finish("tell me a story")
+        val speech = sound.spoken.receive().second
+        delay(300)
+        assertTrue(sound.listening.tryReceive().isFailure)
+        speech.cancelAndJoin()
+        val next = sound.listening.receive()
+        canContinue = { false }
+        next.finish("press Next")
+        assertEquals(Status.ANSWER, done().status)
+        assertTrue(phone.did.isEmpty())
+        settings.all = settings.all.copy(earsAddress = "http://127.0.0.1:8020")
+        assertFalse(settings.all.handsFree)
+    }
+
+    @Test fun cancellingOrLockingEndsAutoListening() = checkSession {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("tell me a story")
+        val next = sound.listening.receive()
+        reset()
+        next.finish("press Next")
+        assertTrue(phone.did.isEmpty())
+        assertFalse(view.value.following)
+    }
+
+    @Test fun handsFreeAcceptsAnOptionNamedInACompletedQuestion() = checkSession(speaks = true) {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("torch")
+        assertEquals(Status.ASK, done().status)
+        sound.said()
+        sound.listening.receive().finish("on")
+        assertEquals(Status.DONE, done().status)
+        assertEquals("flashlight on", phone.served.single().string("act"))
+    }
+
+    @Test fun handsFreeSwitchToTypingKeepsTheQuestionAndDiscardsTheOldMic() = checkSession {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("torch")
+        val pending = sound.listening.receive()
+        cancelListening()
+        pending.finish("on")
+        assertEquals(Status.ASK, done().status)
+        assertTrue(phone.served.isEmpty())
+    }
+
+    @Test fun handsFreeNotificationOnlyStopsItsOwnConversation() = checkSession {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("tell me a story")
+        val pending = sound.listening.receive()
+        val run = view.value.run
+        stop(run - 1)
+        assertTrue(view.value.following)
+        stop(run)
+        pending.finish("press Next")
+        assertEquals(Status.STOPPED, done().status)
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun handsFreeDiscardsLateSpeechOrChangedConsent() = checkSession {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("tell me a story")
+        val expired = sound.listening.receive()
+        time += 180_000L
+        expired.finish("press Next")
+        assertEquals(Status.ANSWER, done().status)
+        listen().finish("tell me another story")
+        val stale = sound.listening.receive()
+        settings.all = settings.all.copy(handsFree = false)
+        stale.finish("press Next")
+        assertEquals(Status.ANSWER, done().status)
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun echoDetectionDropsPartialCommandsWithoutExecutingARemainder() {
+        val echo = Echo("Open Spotify on the patio. The speaker is called Den.")
+        assertTrue(echo.matches("OPEN Spotify"))
+        assertTrue(echo.matches("Speaker is called Den. Press send."))
+        assertFalse(echo.matches("Actually use Kitchen"))
+        assertFalse(Echo("").matches("open Spotify"))
+        assertTrue(Echo.finished("Stop listening."))
+        assertFalse(Echo("Done.").matches("one"))
+        assertFalse(Echo("I stopped the timer").matches("stop"))
     }
 }

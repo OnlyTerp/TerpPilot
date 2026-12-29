@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Trang chính</string>
+    <string name="menu">Menu</string>
+    <string name="close">Đóng</string>
+    <string name="undo">Hoàn tác</string>
+    <string name="typed_lost">Android đã đóng TerpPilot. Nội dung bạn nhập ở đây chưa được lưu.</string>
+</resources>

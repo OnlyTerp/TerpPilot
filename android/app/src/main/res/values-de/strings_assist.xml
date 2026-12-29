@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Seitentaste und Wischen aus der Ecke</string>
+    <string name="assist_words">Assistent, digitaler Assistent, digitale Assistenten-App, Standard-Apps, Ein-/Aus-Taste, Power-Taste, Seitentaste, Funktionstaste, lange drücken, gedrückt halten, wischen, Ecke, Samsung, Galaxy</string>
+    <string name="assist_about">Halte die Ein-/Aus-Taste gedrückt, um TerpPilot zu öffnen.</string>
+    <string name="assist_corner">Wenn das Wischen aus der Ecke deinen digitalen Assistenten öffnet, wische aus einer unteren Ecke nach oben, um TerpPilot zu öffnen.</string>
+    <string name="assist_first">Wähle zuerst TerpPilot.</string>
+    <string name="assist_if_button">Wenn deine Seitentaste (bei Samsung „Funktionstaste“) für den digitalen Assistenten eingestellt ist, halte sie gedrückt, um TerpPilot zu öffnen.</string>
+    <string name="assist_first_corner">Wähle zuerst TerpPilot. Wenn dein Handy Gesten nutzt, wische dann aus einer unteren Ecke nach oben, um es über deiner App zu öffnen.</string>
+    <string name="assist_on">TerpPilot ist dein digitaler Assistent.</string>
+    <string name="assist_off">TerpPilot ist nicht dein digitaler Assistent.</string>
+    <string name="assist_unknown">Ich kann nicht sehen, welcher digitale Assistent eingestellt ist.</string>
+    <string name="assist_button_on">Wenn du die Ein-/Aus-Taste gedrückt hältst, öffnet sich dein digitaler Assistent.</string>
+    <string name="assist_button_off">Wenn du die Ein-/Aus-Taste gedrückt hältst, öffnet sich dein digitaler Assistent noch nicht.</string>
+    <string name="assist_button_where">Um das zu ändern, suche in den Android-Einstellungen nach „Ein-/Aus-Taste“ und wähle den digitalen Assistenten.</string>
+    <string name="assist_cost">TerpPilot ersetzt deinen bisherigen digitalen Assistenten.</string>
+    <string name="assist_change">Digitalen Assistenten ändern</string>
+    <string name="assist_choose">Digitalen Assistenten wählen</string>
+    <string name="assist_samsung">Auf Samsung-Geräten können diese Schritte anders aussehen.\n1. Öffne „Einstellungen“ und wähle „Erweiterte Funktionen“.\n2. Suche „Funktionstaste“ und „Lange drücken“.\n3. Wähle „Digitaler Assistent“, falls verfügbar.</string>
+    <string name="assist_failed">Einstellungen konnten nicht geöffnet werden. Suche in den Android-Einstellungen nach „Standard-Apps“.</string>
+    <string name="assist_run">Ablauf starten</string>
+    <string name="assist_setup">TerpPilot fertig einrichten</string>
+    <string name="assist_hidden">Öffne TerpPilot zum Sprechen, solange die Blase aus ist.</string>
+    <string name="assist_damaged">Ich kann deine Abläufe nicht lesen.</string>
+</resources>

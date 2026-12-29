@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Appadgang</string>
+    <string name="access_hint">Tillad blokerede apps, eller gør apps og websteder private.</string>
+    <string name="access_block">Gør en app privat</string>
+</resources>

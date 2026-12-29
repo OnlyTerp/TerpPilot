@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">وصول التطبيقات</string>
+    <string name="access_hint">اسمح بالتطبيقات المحظورة أو اجعل التطبيقات والمواقع خاصة.</string>
+    <string name="access_block">جعل تطبيق خاصًا</string>
+</resources>

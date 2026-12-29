@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT プラン</string>
+    <string name="plan_more">ブラウザーで ChatGPT にサインインします。対象のリクエストにはご利用のプランまたはクレジットが使われます。API キーは不要です。リクエストと、共有された画面のテキストが OpenAI に送信されます。</string>
+    <string name="plan_continue">ChatGPT で続行</string>
+    <string name="plan_wait">ブラウザーでサインインを完了してから、ここに戻ってください。</string>
+    <string name="plan_active">ChatGPT プランを使用中</string>
+    <string name="plan_welcome">プランを使うには、下からモデルを選んでください。利用状況は ChatGPT の設定で管理できます。</string>
+    <string name="plan_manage">利用状況を管理</string>
+    <string name="plan_sign_out">ChatGPT からサインアウト</string>
+    <string name="plan_failed">ChatGPT プランに接続できませんでした。接続を確認して、もう一度サインインしてみてください。</string>
+    <string name="plan_local_only">このスマートフォンからサインアウトしました。接続を完全に解除するには、ChatGPT の設定を開いてください。</string>
+    <string name="plan_choose">ChatGPT モデルを選択</string>
+    <string name="plan_another">別の ChatGPT アカウントを使う</string>
+    <string name="plan_retry">モデルを再読み込み</string>
+    <string name="plan_open">自分の ChatGPT プランを使う</string>
+    <string name="plan_limit">ChatGPT の設定でプランの利用状況を確認するか、しばらくしてからやり直してください。</string>
+</resources>

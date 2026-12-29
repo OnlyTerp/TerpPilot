@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Zweites Modell</string>
+    <string name="second_server">Modell auf diesem Server wählen</string>
+    <string name="second_cloud">ChatGPT-Modell wählen</string>
+    <string name="second_off">Zweites Modell ausschalten</string>
+    <string name="second_missing">Keine weiteren Modelle auf diesem Server.</string>
+    <string name="second_local_info">Optional. Das lokale Modell kann bei schwierigen Fragen Hilfe holen. Bei Ausfall werden nur reine Lesefragen weitergegeben. Keine Bilder oder Aktionen.</string>
+    <string name="second_cloud_info">Mit ChatGPT können Anfragen, letzter Gesprächsverlauf, gespeicherte Notizen und Bildschirmtext über dein Abo an OpenAI gehen.</string>
+</resources>

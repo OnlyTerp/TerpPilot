@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Touche latérale et geste d’angle</string>
+    <string name="assist_words">assistant, appli d’assistant numérique, applis par défaut, applications par défaut, bouton Marche/Arrêt, bouton d’alimentation, bouton marche, touche latérale, bouton latéral, appui long, maintenir, balayer, Samsung, Galaxy</string>
+    <string name="assist_about">Maintenez le bouton Marche/Arrêt pour ouvrir TerpPilot.</string>
+    <string name="assist_corner">Si le geste d’angle ouvre votre assistant numérique, balayez vers le haut depuis un coin inférieur pour ouvrir TerpPilot.</string>
+    <string name="assist_first">Choisissez TerpPilot d’abord.</string>
+    <string name="assist_if_button">Si votre touche latérale est réglée pour ouvrir l’assistant numérique, maintenez-la pour ouvrir TerpPilot.</string>
+    <string name="assist_first_corner">Choisissez TerpPilot d’abord. Ensuite, si votre téléphone utilise les gestes, balayez vers le haut depuis un coin inférieur pour l’ouvrir par-dessus votre appli.</string>
+    <string name="assist_on">TerpPilot est votre assistant numérique.</string>
+    <string name="assist_off">TerpPilot n’est pas votre assistant numérique.</string>
+    <string name="assist_unknown">Je ne vois pas quel assistant numérique est défini.</string>
+    <string name="assist_button_on">Un appui long sur le bouton Marche/Arrêt ouvre votre assistant numérique.</string>
+    <string name="assist_button_off">Un appui long sur le bouton Marche/Arrêt n’ouvre pas encore votre assistant numérique.</string>
+    <string name="assist_button_where">Pour changer cela, recherchez «&#160;bouton Marche/Arrêt&#160;» dans les paramètres Android et choisissez l’assistant numérique.</string>
+    <string name="assist_cost">TerpPilot remplacera votre assistant numérique actuel.</string>
+    <string name="assist_change">Changer d’assistant numérique</string>
+    <string name="assist_choose">Choisir l’assistant numérique</string>
+    <string name="assist_samsung">Sur Samsung, ces étapes peuvent différer.\n1. Ouvrez Paramètres et choisissez Fonctions avancées.\n2. Trouvez Touche latérale et Appui long.\n3. Choisissez Assistant numérique s’il est proposé.</string>
+    <string name="assist_failed">Impossible d’ouvrir les paramètres. Cherchez «&#160;Applis par défaut&#160;» dans les paramètres Android.</string>
+    <string name="assist_run">Lancer la routine</string>
+    <string name="assist_setup">Finir la configuration dans TerpPilot</string>
+    <string name="assist_hidden">Ouvrez TerpPilot pour parler tant que la bulle est désactivée.</string>
+    <string name="assist_damaged">Je ne peux pas lire vos routines.</string>
+</resources>

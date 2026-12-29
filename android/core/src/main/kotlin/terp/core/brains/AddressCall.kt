@@ -26,6 +26,7 @@ internal suspend fun <T> call(
     anthropic: Boolean = false,
     plan: Boolean = false,
     open: (URI, Boolean) -> HttpURLConnection = URI::open,
+    discovery: Boolean = false,
     read: (BufferedReader, () -> Unit) -> T,
 ): T = suspendCancellableCoroutine { waiting ->
     val active = AtomicReference<HttpURLConnection>()
@@ -39,6 +40,9 @@ internal suspend fun <T> call(
         val result = runCatching {
             check()
             val base = checked(address)
+            if (discovery && (!base.local || key != null || body != null || path != "/models")) {
+                throw Down(Line(Line.Key.BRAIN_BAD_ADDRESS))
+            }
             val fixed = anthropic || AddressProvider.at(address) != null
             val suffix = if (base.rawPath.trim('/').isEmpty() && !anthropic) "/v1" else ""
             var url = checked(base.toString().trimEnd('/') + suffix + path)
@@ -57,7 +61,11 @@ internal suspend fun <T> call(
                             setRequestProperty("x-api-key", secret)
                             setRequestProperty("anthropic-version", "2023-06-01")
                         } else if (secret.isNotEmpty()) setRequestProperty("Authorization", "Bearer $secret")
-                        if (body == null) readTimeout = 8_000 else {
+                        if (discovery) {
+                            val wait = if (base.host == "127.0.0.1") 8_000 else 2_500
+                            connectTimeout = wait
+                            readTimeout = wait
+                        } else if (body == null) readTimeout = 8_000 else {
                             requestMethod = "POST"
                             doOutput = true
                             setFixedLengthStreamingMode(body.size)
@@ -70,7 +78,7 @@ internal suspend fun <T> call(
                     val code = connection.responseCode
                     if (code in 300..399) {
                         // A preset has a fixed destination. Never replay its request at another path.
-                        if (fixed || code !in listOf(301, 302, 303, 307, 308)) {
+                        if (discovery || fixed || code !in listOf(301, 302, 303, 307, 308)) {
                             throw Down(Line(Line.Key.BRAIN_REDIRECTED))
                         }
                         url = url.redirect(connection.getHeaderField("Location"))

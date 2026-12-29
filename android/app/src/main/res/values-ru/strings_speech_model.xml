@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">Модель распознавания речи</string>
+    <string name="voice_model_hint">Введите идентификатор модели, например whisper-1.</string>
+</resources>

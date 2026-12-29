@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">Тариф ChatGPT</string>
+    <string name="plan_more">Войдите через ChatGPT в браузере. Подходящие запросы используют ваш тариф или кредиты. API-ключ не нужен. Запросы и текст с экрана, которым вы делитесь, отправляются в OpenAI.</string>
+    <string name="plan_continue">Продолжить с ChatGPT</string>
+    <string name="plan_wait">Завершите вход в браузере и вернитесь сюда.</string>
+    <string name="plan_active">Используется ваш тариф ChatGPT</string>
+    <string name="plan_welcome">Выберите модель ниже, чтобы использовать свой тариф. Управлять расходом можно в настройках ChatGPT.</string>
+    <string name="plan_manage">Управлять расходом</string>
+    <string name="plan_sign_out">Выйти из ChatGPT</string>
+    <string name="plan_failed">Не удалось подключиться к вашему тарифу ChatGPT. Проверьте соединение и попробуйте войти снова.</string>
+    <string name="plan_local_only">Вы вышли на этом телефоне. Чтобы завершить отключение, откройте настройки ChatGPT.</string>
+    <string name="plan_choose">Выберите модель ChatGPT</string>
+    <string name="plan_another">Использовать другой аккаунт ChatGPT</string>
+    <string name="plan_retry">Обновить список моделей</string>
+    <string name="plan_open">Использовать мою подписку ChatGPT</string>
+    <string name="plan_limit">Проверьте расход по тарифу в настройках ChatGPT или попробуйте позже.</string>
+</resources>

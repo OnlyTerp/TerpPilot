@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Continua ad ascoltare</string>
+    <string name="chat_details">Dopo una richiesta vocale il microfono si riapre fino al silenzio o a Stop. Con il riconoscimento locale puoi interrompere. Altri servizi possono ricevere audio dopo la risposta.</string>
+</resources>

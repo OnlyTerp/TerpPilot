@@ -8,8 +8,12 @@ Product names are used only to say what it works with.
 
 The source folder contains the Gradle wrapper (gradle/wrapper, gradlew, gradlew.bat), Apache-2.0.
 
-Used by core
+Built into the app
+  AndroidX and Jetpack Compose, The Android Open Source Project     Apache-2.0
   Kotlin, kotlinx.coroutines, kotlinx.serialization, JetBrains      Apache-2.0
 
-Used only to test it
+Used only to build and test it, not in the app
+  Android Gradle plugin, Google                                     Apache-2.0
   JUnit 4                                                           EPL-1.0
+  Robolectric                                                       MIT
+  android-all-instrumented, Android's own code for Robolectric      Apache-2.0

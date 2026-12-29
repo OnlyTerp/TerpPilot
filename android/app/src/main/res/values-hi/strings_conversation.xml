@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">सुनते रहें</string>
+    <string name="chat_details">बोलकर पूछने के बाद माइक चुप्पी या रोकने तक फिर खुलता है। स्थानीय पहचान से आप बीच में बोल सकते हैं। अन्य सेवाओं को जवाब के बाद ऑडियो मिल सकता है।</string>
+</resources>

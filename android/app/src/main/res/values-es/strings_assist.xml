@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Botón lateral y gesto desde la esquina</string>
+    <string name="assist_words">asistente, app de asistente digital, aplicaciones predeterminadas, botón de encendido, tecla de encendido, botón lateral, botón función, pulsación larga, mantener pulsado, deslizar, Samsung, Galaxy</string>
+    <string name="assist_about">Mantén pulsado el botón de encendido para abrir TerpPilot.</string>
+    <string name="assist_corner">Si el gesto desde la esquina abre tu asistente digital, desliza hacia arriba desde una esquina inferior para abrir TerpPilot.</string>
+    <string name="assist_first">Elige TerpPilot primero.</string>
+    <string name="assist_if_button">Si tu botón lateral está configurado para abrir el asistente digital, mantenlo pulsado para abrir TerpPilot.</string>
+    <string name="assist_first_corner">Elige TerpPilot primero. Después, si tu teléfono usa gestos, desliza hacia arriba desde una esquina inferior para abrirlo sobre tu app.</string>
+    <string name="assist_on">TerpPilot es tu asistente digital.</string>
+    <string name="assist_off">TerpPilot no es tu asistente digital.</string>
+    <string name="assist_unknown">No puedo ver qué asistente digital está configurado.</string>
+    <string name="assist_button_on">Mantener pulsado el botón de encendido abre tu asistente digital.</string>
+    <string name="assist_button_off">Mantener pulsado el botón de encendido aún no abre tu asistente digital.</string>
+    <string name="assist_button_where">Para cambiarlo, busca «botón de encendido» en los ajustes de Android y elige el asistente digital.</string>
+    <string name="assist_cost">TerpPilot sustituirá a tu asistente digital actual.</string>
+    <string name="assist_change">Cambiar asistente digital</string>
+    <string name="assist_choose">Elegir asistente digital</string>
+    <string name="assist_samsung">En Samsung, estos pasos pueden verse distintos.\n1. Abre Ajustes y elige Funciones avanzadas.\n2. Busca Botón Función o Botón lateral, y Pulsación larga.\n3. Elige Asistente digital si está disponible.</string>
+    <string name="assist_failed">No se pudieron abrir los ajustes. Busca «Aplicaciones predeterminadas» en los ajustes de Android.</string>
+    <string name="assist_run">Ejecutar rutina</string>
+    <string name="assist_setup">Termina la configuración en TerpPilot</string>
+    <string name="assist_hidden">Abre TerpPilot para hablar mientras la burbuja está desactivada.</string>
+    <string name="assist_damaged">No puedo leer tus rutinas.</string>
+</resources>

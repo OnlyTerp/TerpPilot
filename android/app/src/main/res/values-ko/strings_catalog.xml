@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">로컬 모델</string>
+    <string name="catalog_pc">이 휴대전화 또는 전달된 포트</string>
+    <string name="brain_loopback_error">이 주소는 이 휴대전화를 가리킵니다. 서버와 포트를 확인하세요. 컴퓨터에 연결하려면 포트 전달을 확인하거나 컴퓨터의 LAN 또는 Tailscale 주소를 입력하세요.</string>
+    <string name="brain_loopback_http">HTTP는 암호화되지 않습니다. 포트 전달을 통해 데이터가 이 휴대전화 밖으로 전송될 수 있습니다.</string>
+    <string name="catalog_lan">로컬 네트워크</string>
+    <string name="catalog_add">서버 추가 또는 QR 코드 스캔</string>
+    <string name="catalog_pin">자동 확인을 위해 저장</string>
+    <string name="catalog_hint">서버가 보이지 않나요? LAN 또는 Tailscale 주소를 한 번 추가하세요. 이 페이지를 열 때 저장된 주소와 근처 서비스 알림을 확인합니다.</string>
+</resources>

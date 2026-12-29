@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">“Hey Terp” बोलें</string>
+    <string name="wake_limit">फ़ोन अनलॉक होने पर 3 मिनट तक इसी फ़ोन पर सुनेगा। “Hey Terp” के बाद रुकें। आपके अगले शब्द चुनी हुई वाक् सेवा को भेजे जाएँगे।</string>
+    <string name="wake_plan">मॉडल का इंतज़ार है…</string>
+    <string name="wake_next">अगले चरण की तैयारी…</string>
+</resources>

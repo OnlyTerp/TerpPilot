@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Вторая модель</string>
+    <string name="second_server">Выбрать модель на сервере</string>
+    <string name="second_cloud">Выбрать модель ChatGPT</string>
+    <string name="second_off">Отключить вторую модель</string>
+    <string name="second_missing">Других моделей на сервере нет.</string>
+    <string name="second_local_info">По желанию. Локальная модель может запросить помощь со сложными вопросами. При сбое передаются только вопросы на чтение. Без снимков и действий.</string>
+    <string name="second_cloud_info">ChatGPT может отправлять запросы, недавнюю беседу, заметки и текст экрана в OpenAI по вашей подписке.</string>
+</resources>

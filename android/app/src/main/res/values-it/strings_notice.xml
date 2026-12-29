@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">Mentre TerpPilot lavora</string>
+    <string name="notice_channel_microphone">Microfono</string>
+    <string name="notice_working">In corso</string>
+    <string name="notice_reading">Lettura dello schermo</string>
+    <string name="notice_opening">Apertura di un’app</string>
+    <string name="notice_typing">Scrittura</string>
+    <string name="notice_using">Uso di un’app</string>
+    <string name="notice_asks">TerpPilot attende la tua risposta</string>
+    <string name="notice_open">Apri</string>
+    <string name="notice_stop">Ferma</string>
+    <string name="notice_unlock">Sblocca per aprire TerpPilot</string>
+    <string name="notice_listening">In ascolto</string>
+    <string name="notice_finish">Quando hai finito, smetti semplicemente di parlare.</string>
+</resources>

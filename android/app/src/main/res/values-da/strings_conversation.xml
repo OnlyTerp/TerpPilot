@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Bliv ved med at lytte</string>
+    <string name="chat_details">Efter en talt anmodning åbner mikrofonen igen indtil stilhed eller Stop. Lokal tale kan afbryde. Andre tjenester kan modtage lyd efter svaret.</string>
+</resources>

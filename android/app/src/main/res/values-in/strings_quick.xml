@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Paket ChatGPT Anda terhubung. Model pilihan Anda menangani permintaan yang lebih panjang. Anda dapat mengubahnya atau mengelola penggunaan di Setelan.</string>
+    <string name="quick_pick">Disarankan · %1$s</string>
+    <string name="quick_more">Model lainnya</string>
+    <string name="quick_fast">Mode cepat</string>
+    <string name="quick_cost">Meminta balasan lebih cepat jika didukung. Dapat menggunakan lebih banyak kuota paket atau kredit Anda.</string>
+    <string name="quick_low">Rendah</string>
+    <string name="quick_medium">Sedang</string>
+    <string name="quick_effort">Upaya penalaran</string>
+    <string name="quick_more_brains">Koneksi lainnya</string>
+    <string name="quick_default">Default penyedia</string>
+    <string name="quick_minimal">Minimal</string>
+    <string name="quick_high">Tinggi</string>
+    <string name="quick_xhigh">Sangat tinggi</string>
+</resources>

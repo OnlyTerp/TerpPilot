@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">ينفّذ TerpPilot ما تطلبه في تطبيقاتك. ولذلك يقرأ ما يظهر على الشاشة ويضغط ويكتب ويمرّر نيابةً عنك، فقط بعد أن تطلب شيئًا. يسألك قبل أن يضغط على ما يرسل أو ينشر أو يشتري أو يتصل أو يحذف. قد يخفي أحد التطبيقات ذلك خلف اسم غير معتاد، لذا انتبه جيدًا. يبقى بعيدًا عن التطبيقات التي تحدّدها له، وعن تطبيقات إدارة كلمات المرور التي يعرفها.</string>
+    <string name="cancel">إلغاء</string>
+    <string name="welcome">تحدّث إلى هاتفك.\nوهو ينقر نيابةً عنك.</string>
+    <string name="history">السجل</string>
+    <string name="done">تم</string>
+    <string name="routines">الروتينات</string>
+    <string name="settings">الإعدادات</string>
+    <string name="failed">تعذّر حفظ ذلك.</string>
+    <string name="back">رجوع</string>
+    <string name="no_settings">افتح الإعدادات على هاتفك لتغيير هذا الإذن.</string>
+    <string name="claude">Claude</string>
+    <string name="on">مفعّل</string>
+    <string name="off">غير مفعّل</string>
+    <string name="stop">إيقاف</string>
+    <string name="request">اكتب طلبًا</string>
+    <string name="clear_field">مسح</string>
+</resources>

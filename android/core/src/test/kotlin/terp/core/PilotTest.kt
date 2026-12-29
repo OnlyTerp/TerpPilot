@@ -47,6 +47,39 @@ class PilotTest {
                       approve: suspend (Event.Hold) -> Boolean = { false }) =
         Pilot(phone, phone, { plan }, { thought }, approve, { events += it })
 
+    @Test fun identicalLooksStopWhenNothingChanges() = runBlocking {
+        val plan = Prepared(*Array(12) { """{"do":"look"}""" })
+        val result = pilot(plan).run("Organise my books")
+        assertEquals(Status.UNPROVEN, result.status)
+        assertEquals(2, plan.asked.size)
+        assertTrue(form.did.isEmpty())
+    }
+
+    @Test fun aChangingPageCanStillFinish() = runBlocking {
+        val plan = Prepared("""{"do":"look"}""", """{"do":"look"}""", """{"do":"answer","say":"There it is."}""")
+        val phone = FakePhone().apply { onRead = { rows = listOf(Row(1, Kind.TEXT, "Page " + reads)) } }
+        assertEquals(Status.ANSWER, pilot(plan, phone).run("How are things going?").status)
+        assertEquals(3, plan.asked.size)
+    }
+
+    @Test fun routeWithoutClosingWordsStopsAfterAnAcknowledgedHandOff() = runBlocking {
+        val route = """{"do":"navigate","to":"Central Station","how":"drive"}"""
+        val plan = Prepared(route, """{"do":"click","id":1}""")
+        val phone = FakePhone().apply {
+            onServe = { key++; rows = listOf(Row(1, Kind.BUTTON, "Start")); "Maps is open. Check the route there." }
+        }
+        val outcome = pilot(plan, phone, approve = { true }).run("I need you to navigate me to Central Station")
+        assertEquals(Status.DONE, outcome.status)
+        assertEquals("Maps is open. Check the route there.", outcome.say)
+        assertTrue(plan.asked.size <= 1)
+        assertTrue(phone.did.isEmpty())
+        assertEquals(1, phone.served.size)
+        val step = phone.served.single()
+        assertTrue(ReflexApps.onlyRoute("Take me to Central Station", step))
+        assertFalse(ReflexApps.onlyRoute("Take me to Central Station and send the ETA", step))
+        assertFalse(ReflexApps.onlyRoute("Take me to Central Station via York", step))
+    }
+
     @Test fun `a caption is a field edit and sending it still asks`() = runBlocking {
         val phone = FakePhone(listOf(message.copy(label = "Caption"), send))
         val model = Prepared(field + press + saved)
@@ -955,5 +988,28 @@ class PilotTest {
             assertTrue(screen.did.toString(), "press Send" !in screen.did && "key enter" !in screen.did)
             assertTrue(holds.isEmpty())
         }
+    }
+
+    @Test fun onlyUntouchedReadOnlyRequestsCanFailOver() = runBlocking {
+        val phone = FakePhone(listOf(Row(1, Kind.TEXT, "Sunny"))).apply { photo = byteArrayOf(3) }
+        val thought = Prepared("A sunny day.")
+        val offline = Prepared().apply { write = { throw Down(Line(Line.Key.BRAIN_UNREACHABLE)) } }
+        val read = "Summarize this screen"
+        assertTrue(Asks.only(read))
+        fun make(model: Brain, enabled: Boolean = true) =
+            Pilot(phone, phone, { model }, { thought }, { false }, secondAnswer = { enabled })
+        assertEquals(Status.ERROR, make(offline, false).run(read).status)
+        assertEquals(Status.ERROR, make(offline).run("Make a new appointment").status)
+        assertEquals(Status.FAIL, make(Prepared("""{"do":"fail","say":"No."}""")).run(read).status)
+        val partial = Prepared().apply { write = { out ->
+            out("""{"do":"ask","say":"Which?"}""")
+            throw Down(Line(Line.Key.BRAIN_TIMEOUT))
+        } }
+        assertEquals(Status.ERROR, make(partial).run(read).status)
+        assertTrue(thought.asked.isEmpty())
+        assertEquals(Status.ANSWER, make(offline).run(read).status)
+        assertTrue("Sunny" in thought.asked.single())
+        assertNull(thought.images.single())
+        assertTrue(phone.did.isEmpty())
     }
 }

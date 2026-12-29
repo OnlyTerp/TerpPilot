@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot fait ce que vous lui demandez dans vos applications. Pour cela, il lit ce qui s’affiche à l’écran, appuie, écrit et fait défiler pour vous, uniquement après votre demande. Il vous demande votre accord avant d’appuyer sur ce qui envoie, publie, achète, appelle ou supprime. Une application peut cacher cela sous un nom inhabituel&#160;: gardez donc un œil sur l’écran. Il reste hors des applications que vous lui indiquez et des gestionnaires de mots de passe qu’il connaît.</string>
+    <string name="cancel">Annuler</string>
+    <string name="welcome">Parlez à votre téléphone.\nIl appuie pour vous.</string>
+    <string name="history">Historique</string>
+    <string name="done">Terminé</string>
+    <string name="routines">Routines</string>
+    <string name="settings">Paramètres</string>
+    <string name="failed">Enregistrement impossible.</string>
+    <string name="back">Retour</string>
+    <string name="no_settings">Pour modifier cette autorisation, ouvrez les paramètres du téléphone.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Activé</string>
+    <string name="off">Désactivé</string>
+    <string name="stop">Arrêter</string>
+    <string name="request">Votre demande</string>
+    <string name="clear_field">Effacer</string>
+</resources>

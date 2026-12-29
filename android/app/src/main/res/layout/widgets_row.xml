@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+    android:orientation="horizontal" android:gravity="center">
+    <LinearLayout android:id="@+id/w_item0" android:layout_width="0dp" android:layout_height="match_parent" android:minHeight="48dp"
+        android:orientation="horizontal" android:gravity="center" android:paddingVertical="4dp" android:layout_weight="1">
+        <ImageView android:id="@+id/w_sign0" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="4dp" android:src="@drawable/s_repeat" android:tint="@color/widgets_second" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/w_name0" android:textAlignment="viewStart" android:layout_width="0dp" android:layout_height="wrap_content" android:text="@string/widgets_all" android:textColor="@color/widgets_ink"
+            android:fontFamily="sans-serif-medium" android:textSize="16sp" android:includeFontPadding="false" android:letterSpacing="0"
+            android:breakStrategy="simple" android:hyphenationFrequency="none" android:layout_weight="1" android:layout_marginEnd="4dp" />
+        <ImageView android:id="@+id/w_arrow0" android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/s_chevron" android:tint="@color/widgets_second" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_item1" android:layout_width="0dp" android:layout_height="match_parent" android:minHeight="48dp"
+        android:orientation="horizontal" android:gravity="center" android:paddingVertical="4dp" android:layout_weight="1" android:layout_marginStart="16dp">
+        <ImageView android:id="@+id/w_sign1" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginEnd="4dp" android:src="@drawable/s_repeat" android:tint="@color/widgets_second" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/w_name1" android:textAlignment="viewStart" android:layout_width="0dp" android:layout_height="wrap_content" android:text="@string/widgets_all" android:textColor="@color/widgets_ink"
+            android:fontFamily="sans-serif-medium" android:textSize="16sp" android:includeFontPadding="false" android:letterSpacing="0"
+            android:breakStrategy="simple" android:hyphenationFrequency="none" android:layout_weight="1" android:layout_marginEnd="4dp" />
+        <ImageView android:id="@+id/w_arrow1" android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/s_chevron" android:tint="@color/widgets_second" android:importantForAccessibility="no" />
+    </LinearLayout>
+</LinearLayout>

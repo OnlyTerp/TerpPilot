@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot hace lo que le pides en tus apps. Para ello lee lo que hay en la pantalla y toca, escribe y se desplaza por ti, solo después de que le pidas algo. Te pide permiso antes de pulsar algo que envíe, publique, compre, llame o borre. Una app puede ocultarlo bajo un nombre poco habitual, así que presta atención. Se mantiene fuera de las apps que le indiques y de los gestores de contraseñas que conoce.</string>
+    <string name="cancel">Cancelar</string>
+    <string name="welcome">Habla con tu teléfono.\nÉl toca por ti.</string>
+    <string name="history">Historial</string>
+    <string name="done">Listo</string>
+    <string name="routines">Rutinas</string>
+    <string name="settings">Ajustes</string>
+    <string name="failed">No se ha podido guardar.</string>
+    <string name="back">Atrás</string>
+    <string name="no_settings">Abre los ajustes del teléfono para cambiar este permiso.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Activado</string>
+    <string name="off">Desactivado</string>
+    <string name="stop">Detener</string>
+    <string name="request">Escribe tu petición</string>
+    <string name="clear_field">Borrar</string>
+</resources>

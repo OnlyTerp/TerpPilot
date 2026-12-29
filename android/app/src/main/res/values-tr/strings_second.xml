@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">İkinci model</string>
+    <string name="second_server">Bu sunucudan model seç</string>
+    <string name="second_cloud">ChatGPT modeli seç</string>
+    <string name="second_off">İkinci modeli kapat</string>
+    <string name="second_missing">Sunucuda başka model yok.</string>
+    <string name="second_local_info">İsteğe bağlı. Yerel model zor sorularda yardım isteyebilir. Erişilemezse yalnızca okuma soruları iletilir. Görüntü veya işlem yok.</string>
+    <string name="second_cloud_info">ChatGPT, planınızla istekleri, son konuşmayı, notları ve ekran metnini OpenAI’a gönderebilir.</string>
+</resources>

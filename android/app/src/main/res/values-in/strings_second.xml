@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Otak kedua</string>
+    <string name="second_server">Pilih model di server ini</string>
+    <string name="second_cloud">Pilih model ChatGPT</string>
+    <string name="second_off">Matikan otak kedua</string>
+    <string name="second_missing">Tidak ada model lain di server ini.</string>
+    <string name="second_local_info">Opsional. Model lokal bisa meminta bantuan untuk pertanyaan sulit. Jika gagal, hanya pertanyaan baca yang diteruskan. Tanpa gambar atau tindakan.</string>
+    <string name="second_cloud_info">Dengan paket Anda, ChatGPT dapat mengirim permintaan, percakapan terbaru, catatan dan teks layar ke OpenAI.</string>
+</resources>

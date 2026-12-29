@@ -1,0 +1,7 @@
+<resources>
+    <style name="Terp" parent="TerpBase">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:windowSplashScreenBackground">@color/ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/terp_start</item>
+    </style>
+</resources>

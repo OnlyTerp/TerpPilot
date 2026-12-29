@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Przycisk boczny i gest z rogu</string>
+    <string name="assist_words">asystent, cyfrowy asystent, aplikacje domyślne, przycisk zasilania, przycisk boczny, klawisz boczny, długie naciśnięcie, przytrzymaj, przesunięcie, gest z rogu, Samsung, Galaxy</string>
+    <string name="assist_about">Przytrzymaj przycisk zasilania, aby otworzyć TerpPilot.</string>
+    <string name="assist_corner">Jeśli gest z rogu otwiera cyfrowego asystenta, przesuń w górę z dolnego rogu, aby otworzyć TerpPilot.</string>
+    <string name="assist_first">Najpierw wybierz TerpPilot.</string>
+    <string name="assist_if_button">Jeśli przycisk boczny jest ustawiony na otwieranie cyfrowego asystenta, przytrzymaj go, aby otworzyć TerpPilot.</string>
+    <string name="assist_first_corner">Najpierw wybierz TerpPilot. Potem, jeśli twój telefon używa gestów, przesuń w górę z dolnego rogu, aby otworzyć go nad swoją aplikacją.</string>
+    <string name="assist_on">TerpPilot jest twoim cyfrowym asystentem.</string>
+    <string name="assist_off">TerpPilot nie jest twoim cyfrowym asystentem.</string>
+    <string name="assist_unknown">Nie widzę, który cyfrowy asystent jest ustawiony.</string>
+    <string name="assist_button_on">Przytrzymanie przycisku zasilania otwiera cyfrowego asystenta.</string>
+    <string name="assist_button_off">Przytrzymanie przycisku zasilania jeszcze nie otwiera cyfrowego asystenta.</string>
+    <string name="assist_button_where">Aby to zmienić, wyszukaj w ustawieniach Androida hasło „przycisk zasilania” i wybierz cyfrowego asystenta.</string>
+    <string name="assist_cost">TerpPilot zastąpi obecnego cyfrowego asystenta.</string>
+    <string name="assist_change">Zmień cyfrowego asystenta</string>
+    <string name="assist_choose">Wybierz cyfrowego asystenta</string>
+    <string name="assist_samsung">Na Samsungu te kroki mogą wyglądać inaczej.\n1. Otwórz Ustawienia i wybierz Zaawansowane funkcje.\n2. Znajdź Przycisk boczny i Długie naciśnięcie.\n3. Wybierz Cyfrowy asystent, jeśli ta opcja jest dostępna.</string>
+    <string name="assist_failed">Nie udało się otworzyć ustawień. Poszukaj opcji „Aplikacje domyślne” w ustawieniach Androida.</string>
+    <string name="assist_run">Uruchom rutynę</string>
+    <string name="assist_setup">Dokończ konfigurację w TerpPilot</string>
+    <string name="assist_hidden">Otwórz TerpPilot, aby mówić, gdy dymek jest wyłączony.</string>
+    <string name="assist_damaged">Nie mogę odczytać twoich rutyn.</string>
+</resources>

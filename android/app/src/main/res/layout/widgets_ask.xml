@@ -1,0 +1,17 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_slot" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout
+        android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:gravity="center" android:background="@drawable/widgets_bar" android:paddingHorizontal="8dp" android:paddingVertical="8dp">
+        <LinearLayout android:id="@+id/w_type" android:layout_width="0dp" android:layout_height="match_parent"
+            android:orientation="horizontal" android:gravity="center" android:layout_weight="1">
+            <ImageView android:id="@+id/w_mark" android:layout_width="36dp" android:layout_height="36dp" android:src="@drawable/widgets_bars" android:tint="@color/widgets_green" android:importantForAccessibility="no" android:layout_marginHorizontal="8dp" />
+            <TextView android:id="@+id/w_prompt" android:layout_width="0dp" android:layout_height="wrap_content" android:text="@string/widgets_ask_prompt" android:textColor="@color/widgets_ink"
+                android:fontFamily="sans-serif-medium" android:textSize="18sp" android:includeFontPadding="false" android:letterSpacing="0"
+                android:breakStrategy="simple" android:hyphenationFrequency="none" android:layout_weight="1" android:paddingEnd="8dp" />
+            <ImageView android:id="@+id/w_keyboard" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/s_keyboard" android:tint="@color/widgets_second" android:padding="12dp" android:background="@drawable/widgets_neutral" />
+        </LinearLayout>
+        <ImageView android:id="@+id/w_speak" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/s_mic" android:tint="@color/widgets_deep" android:padding="12dp" android:layout_marginStart="12dp" android:background="@drawable/widgets_action" />
+        <FrameLayout android:id="@+id/w_ask_end" android:layout_width="8dp" android:layout_height="1dp" />
+    </LinearLayout>
+</FrameLayout>

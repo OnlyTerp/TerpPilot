@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Dit ChatGPT-abonnement er forbundet. Din valgte model håndterer længere forespørgsler. Du kan ændre den eller administrere forbruget i Indstillinger.</string>
+    <string name="quick_pick">Anbefalet · %1$s</string>
+    <string name="quick_more">Andre modeller</string>
+    <string name="quick_fast">Hurtig tilstand</string>
+    <string name="quick_cost">Anmoder om hurtigere svar, hvor det understøttes. Kan bruge mere af dit abonnement eller dine kreditter.</string>
+    <string name="quick_low">Lav</string>
+    <string name="quick_medium">Mellem</string>
+    <string name="quick_effort">Ræsonneringsindsats</string>
+    <string name="quick_more_brains">Andre forbindelser</string>
+    <string name="quick_default">Udbyderens standard</string>
+    <string name="quick_minimal">Minimal</string>
+    <string name="quick_high">Høj</string>
+    <string name="quick_xhigh">Ekstra høj</string>
+</resources>

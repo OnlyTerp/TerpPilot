@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Tasto laterale e gesto dall’angolo</string>
+    <string name="assist_words">assistente, app assistente digitale, app predefinite, tasto accensione, pulsante accensione, tasto laterale, pressione prolungata, tieni premuto, scorri, Samsung, Galaxy</string>
+    <string name="assist_about">Tieni premuto il tasto di accensione per aprire TerpPilot.</string>
+    <string name="assist_corner">Se il gesto dall’angolo apre il tuo assistente digitale, scorri verso l’alto da un angolo in basso per aprire TerpPilot.</string>
+    <string name="assist_first">Scegli TerpPilot prima.</string>
+    <string name="assist_if_button">Se il tasto laterale è impostato per aprire l’assistente digitale, tienilo premuto per aprire TerpPilot.</string>
+    <string name="assist_first_corner">Scegli TerpPilot prima. Poi, se il telefono usa i gesti, scorri verso l’alto da un angolo in basso per aprirlo sopra la tua app.</string>
+    <string name="assist_on">TerpPilot è il tuo assistente digitale.</string>
+    <string name="assist_off">TerpPilot non è il tuo assistente digitale.</string>
+    <string name="assist_unknown">Non riesco a vedere quale assistente digitale è impostato.</string>
+    <string name="assist_button_on">Tenere premuto il tasto di accensione apre l’assistente digitale.</string>
+    <string name="assist_button_off">Tenere premuto il tasto di accensione non apre ancora l’assistente digitale.</string>
+    <string name="assist_button_where">Per cambiarlo, cerca “tasto di accensione” nelle impostazioni di Android e scegli l’assistente digitale.</string>
+    <string name="assist_cost">TerpPilot sostituirà il tuo assistente digitale attuale.</string>
+    <string name="assist_change">Cambia assistente digitale</string>
+    <string name="assist_choose">Scegli assistente digitale</string>
+    <string name="assist_samsung">Su Samsung, questi passaggi potrebbero essere diversi.\n1. Apri Impostazioni e scegli Funzioni avanzate.\n2. Trova Tasto laterale e Pressione prolungata.\n3. Scegli Assistente digitale, se disponibile.</string>
+    <string name="assist_failed">Impossibile aprire le impostazioni. Cerca “App predefinite” nelle impostazioni di Android.</string>
+    <string name="assist_run">Avvia routine</string>
+    <string name="assist_setup">Completa la configurazione in TerpPilot</string>
+    <string name="assist_hidden">Apri TerpPilot per parlare mentre la bolla è disattivata.</string>
+    <string name="assist_damaged">Non riesco a leggere le tue routine.</string>
+</resources>

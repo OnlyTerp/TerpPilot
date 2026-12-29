@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Hjem</string>
+    <string name="menu">Menu</string>
+    <string name="close">Luk</string>
+    <string name="undo">Fortryd</string>
+    <string name="typed_lost">Android lukkede TerpPilot. Det, du skrev her, blev ikke gemt.</string>
+</resources>

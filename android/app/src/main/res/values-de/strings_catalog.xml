@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Lokale Modelle</string>
+    <string name="catalog_pc">Dieses Telefon oder Portweiterleitung</string>
+    <string name="brain_loopback_error">Diese Adresse verweist auf dieses Telefon. Prüfe Server und Port. Für einen Computer prüfe die Portweiterleitung oder gib seine LAN- oder Tailscale-Adresse ein.</string>
+    <string name="brain_loopback_http">HTTP ist unverschlüsselt. Bei einer Portweiterleitung können Daten das Telefon verlassen.</string>
+    <string name="catalog_lan">Lokales Netzwerk</string>
+    <string name="catalog_add">Server hinzufügen oder QR-Code scannen</string>
+    <string name="catalog_pin">Für automatische Prüfung speichern</string>
+    <string name="catalog_hint">Fehlt ein Server? Gib seine LAN- oder Tailscale-Adresse einmal ein. Beim Öffnen dieser Seite prüft dein Telefon gespeicherte Adressen und lokale Ankündigungen.</string>
+</resources>

@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">Piano ChatGPT</string>
+    <string name="plan_more">Accedi con ChatGPT nel browser. Le richieste idonee usano il tuo piano o i tuoi crediti. Non serve una chiave API. Le richieste e l’eventuale testo condiviso dallo schermo vengono inviati a OpenAI.</string>
+    <string name="plan_continue">Continua con ChatGPT</string>
+    <string name="plan_wait">Completa l’accesso nel browser, poi torna qui.</string>
+    <string name="plan_active">Stai usando il tuo piano ChatGPT</string>
+    <string name="plan_welcome">Scegli un modello qui sotto per usare il tuo piano. Puoi gestire l’utilizzo nelle impostazioni di ChatGPT.</string>
+    <string name="plan_manage">Gestisci utilizzo</string>
+    <string name="plan_sign_out">Esci da ChatGPT</string>
+    <string name="plan_failed">Impossibile connettersi al tuo piano ChatGPT. Controlla la connessione e riprova ad accedere.</string>
+    <string name="plan_local_only">Account disconnesso su questo telefono. Per completare la disconnessione, apri le impostazioni di ChatGPT.</string>
+    <string name="plan_choose">Scegli un modello ChatGPT</string>
+    <string name="plan_another">Usa un altro account ChatGPT</string>
+    <string name="plan_retry">Ricarica modelli</string>
+    <string name="plan_open">Usa il mio piano ChatGPT</string>
+    <string name="plan_limit">Controlla l’utilizzo del tuo piano nelle impostazioni di ChatGPT o riprova più tardi.</string>
+</resources>

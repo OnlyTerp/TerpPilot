@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Sidoknapp och svep från hörnet</string>
+    <string name="assist_words">assistent, digital assistent, digital assistent-app, standardappar, strömknapp, av/på-knapp, sidoknapp, lång tryckning, hålla in, svepa, hörn, Samsung, Galaxy</string>
+    <string name="assist_about">Håll in av/på-knappen för att öppna TerpPilot.</string>
+    <string name="assist_corner">Om svep från hörnet öppnar din digitala assistent, svep uppåt från ett nedre hörn för att öppna TerpPilot.</string>
+    <string name="assist_first">Välj TerpPilot först.</string>
+    <string name="assist_if_button">Om din sidoknapp är inställd på att öppna den digitala assistenten, håll in den för att öppna TerpPilot.</string>
+    <string name="assist_first_corner">Välj TerpPilot först. Om mobilen använder gester sveper du sedan uppåt från ett nedre hörn för att öppna den över din app.</string>
+    <string name="assist_on">TerpPilot är din digitala assistent.</string>
+    <string name="assist_off">TerpPilot är inte din digitala assistent.</string>
+    <string name="assist_unknown">Jag kan inte se vilken digital assistent som är inställd.</string>
+    <string name="assist_button_on">Att hålla in av/på-knappen öppnar din digitala assistent.</string>
+    <string name="assist_button_off">Att hålla in av/på-knappen öppnar inte din digitala assistent ännu.</string>
+    <string name="assist_button_where">För att ändra det, sök efter ”av/på-knapp” i Androids inställningar och välj digital assistent.</string>
+    <string name="assist_cost">TerpPilot ersätter din nuvarande digitala assistent.</string>
+    <string name="assist_change">Byt digital assistent</string>
+    <string name="assist_choose">Välj digital assistent</string>
+    <string name="assist_samsung">På Samsung kan stegen se annorlunda ut.\n1. Öppna Inställningar och välj Avancerade funktioner.\n2. Hitta Sidoknapp och Lång tryckning.\n3. Välj Digital assistent om det finns tillgängligt.</string>
+    <string name="assist_failed">Kunde inte öppna inställningarna. Leta efter ”Standardappar” i Androids inställningar.</string>
+    <string name="assist_run">Kör rutin</string>
+    <string name="assist_setup">Ställ in klart i TerpPilot</string>
+    <string name="assist_hidden">Öppna TerpPilot för att prata medan bubblan är av.</string>
+    <string name="assist_damaged">Jag kan inte läsa dina rutiner.</string>
+</resources>

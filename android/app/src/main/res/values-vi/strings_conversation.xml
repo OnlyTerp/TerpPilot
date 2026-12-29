@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Tiếp tục nghe</string>
+    <string name="chat_details">Sau yêu cầu bằng giọng nói, micrô mở lại đến khi im lặng hoặc Dừng. Nhận dạng trên máy cho phép ngắt lời. Dịch vụ khác có thể nhận âm thanh sau câu trả lời.</string>
+</resources>

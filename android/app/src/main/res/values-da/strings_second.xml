@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Anden hjerne</string>
+    <string name="second_server">Vælg model på denne server</string>
+    <string name="second_cloud">Vælg en ChatGPT-model</string>
+    <string name="second_off">Slå anden hjerne fra</string>
+    <string name="second_missing">Ingen andre modeller på serveren.</string>
+    <string name="second_local_info">Valgfrit. Din lokale model kan bede om hjælp til svære spørgsmål. Ved udfald sendes kun læsespørgsmål videre. Ingen billeder eller handlinger.</string>
+    <string name="second_cloud_info">ChatGPT kan sende forespørgsler, nylig samtale, noter og skærmtekst til OpenAI via dit abonnement.</string>
+</resources>

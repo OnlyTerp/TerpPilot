@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Utama</string>
+    <string name="role_second">Kedua</string>
+    <string name="role_fast">Pilih model cepat untuk tugas sehari-hari.</string>
+    <string name="role_smart">Bantuan opsional untuk pertanyaan sulit.</string>
+    <string name="role_local">Lokal</string>
+    <string name="role_cloud">Cloud</string>
+    <string name="role_limits">Model kedua hanya menjawab pertanyaan. Model ini dapat menerima teks, tanpa gambar atau tindakan.</string>
+</resources>

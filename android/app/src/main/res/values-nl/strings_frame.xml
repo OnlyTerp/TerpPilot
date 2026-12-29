@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Start</string>
+    <string name="menu">Menu</string>
+    <string name="close">Sluiten</string>
+    <string name="undo">Ongedaan maken</string>
+    <string name="typed_lost">Android heeft TerpPilot gesloten. Wat je hier hebt getypt, is niet opgeslagen.</string>
+</resources>

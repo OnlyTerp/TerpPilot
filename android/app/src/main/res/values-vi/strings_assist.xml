@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Phím cạnh và vuốt góc</string>
+    <string name="assist_words">trợ lý, ứng dụng trợ lý kỹ thuật số, ứng dụng mặc định, nút nguồn, phím nguồn, phím cạnh, phím hông, nhấn giữ, nhấn và giữ, vuốt, Samsung, Galaxy</string>
+    <string name="assist_about">Nhấn giữ nút nguồn để mở TerpPilot.</string>
+    <string name="assist_corner">Nếu thao tác vuốt từ góc dùng để mở trợ lý kỹ thuật số của bạn, hãy vuốt lên từ góc dưới để mở TerpPilot.</string>
+    <string name="assist_first">Hãy chọn TerpPilot trước.</string>
+    <string name="assist_if_button">Nếu phím cạnh được đặt để mở trợ lý kỹ thuật số, hãy nhấn giữ phím đó để mở TerpPilot.</string>
+    <string name="assist_first_corner">Hãy chọn TerpPilot trước. Sau đó, nếu điện thoại dùng Thao tác bằng cử chỉ, hãy vuốt lên từ góc dưới để mở ngay trên ứng dụng của bạn.</string>
+    <string name="assist_on">TerpPilot đang là trợ lý kỹ thuật số của bạn.</string>
+    <string name="assist_off">TerpPilot chưa phải là trợ lý kỹ thuật số của bạn.</string>
+    <string name="assist_unknown">Tôi không xem được trợ lý kỹ thuật số nào đang được đặt.</string>
+    <string name="assist_button_on">Nhấn giữ nút nguồn sẽ mở trợ lý kỹ thuật số của bạn.</string>
+    <string name="assist_button_off">Nhấn giữ nút nguồn hiện chưa mở trợ lý kỹ thuật số của bạn.</string>
+    <string name="assist_button_where">Để thay đổi, hãy tìm “nút nguồn” trong cài đặt Android rồi chọn trợ lý kỹ thuật số.</string>
+    <string name="assist_cost">TerpPilot sẽ thay thế trợ lý kỹ thuật số hiện tại của bạn.</string>
+    <string name="assist_change">Đổi trợ lý kỹ thuật số</string>
+    <string name="assist_choose">Chọn trợ lý kỹ thuật số</string>
+    <string name="assist_samsung">Trên máy Samsung, các bước này có thể hơi khác.\n1. Mở Cài đặt và chọn Tính năng nâng cao.\n2. Tìm Phím cạnh và Nhấn giữ.\n3. Chọn Trợ lý kỹ thuật số nếu có.</string>
+    <string name="assist_failed">Không mở được cài đặt. Hãy tìm “Ứng dụng mặc định” trong cài đặt Android.</string>
+    <string name="assist_run">Chạy quy trình</string>
+    <string name="assist_setup">Hoàn tất thiết lập trong TerpPilot</string>
+    <string name="assist_hidden">Mở TerpPilot để nói khi bong bóng đang tắt.</string>
+    <string name="assist_damaged">Tôi không đọc được quy trình của bạn.</string>
+</resources>

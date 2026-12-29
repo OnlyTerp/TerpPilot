@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Tweede brein</string>
+    <string name="second_server">Kies model op deze server</string>
+    <string name="second_cloud">Kies ChatGPT-model</string>
+    <string name="second_off">Tweede brein uitschakelen</string>
+    <string name="second_missing">Geen ander model op deze server.</string>
+    <string name="second_local_info">Optioneel. Het lokale model kan hulp vragen bij moeilijke vragen. Bij uitval gaan alleen leesvragen verder. Geen beelden of acties.</string>
+    <string name="second_cloud_info">ChatGPT kan verzoeken, recente gesprekken, bewaarde notities en schermtekst via je abonnement naar OpenAI sturen.</string>
+</resources>

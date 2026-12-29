@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="368dp" android:height="176dp" android:viewportWidth="368" android:viewportHeight="176">
+    <path android:pathData="M23,1H345A22,22 0 0,1 367,23V153A22,22 0 0,1 345,175H23A22,22 0 0,1 1,153V23A22,22 0 0,1 23,1Z"
+        android:fillColor="@color/widgets_panel" android:strokeColor="@color/widgets_line" android:strokeWidth="1.5" />
+    <group android:translateX="16" android:translateY="24">
+        <path android:pathData="M5 12.5l4.5 4.5L19 7.5" android:strokeColor="@color/widgets_green" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <path android:pathData="M52,36H132" android:strokeColor="@color/widgets_ink" android:strokeWidth="10" android:strokeLineCap="round" android:strokeAlpha="0.75" />
+    <path android:pathData="M20,84H200" android:strokeColor="@color/widgets_second" android:strokeWidth="7" android:strokeLineCap="round" android:strokeAlpha="0.6" />
+    <path android:pathData="M36,116H332A24,24 0 0,1 356,140A24,24 0 0,1 332,164H36A24,24 0 0,1 12,140A24,24 0 0,1 36,116Z"
+        android:fillColor="@color/widgets_action" android:strokeColor="@color/widgets_action_edge" android:strokeWidth="2" />
+    <group android:translateX="172" android:translateY="128">
+        <path android:pathData="M4.5 6h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15a1.5 1.5 0 0 1-1.5-1.5v-9a1.5 1.5 0 0 1 1.5-1.5z M7 10h.01 M10.3 10h.01 M13.7 10h.01 M17 10h.01 M8 14h8"
+            android:strokeColor="@color/widgets_deep" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

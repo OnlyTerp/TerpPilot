@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Primary</string>
+    <string name="role_second">Secondary</string>
+    <string name="role_fast">Choose a fast model for everyday tasks.</string>
+    <string name="role_smart">Optional help for harder questions.</string>
+    <string name="role_local">Local</string>
+    <string name="role_cloud">Cloud</string>
+    <string name="role_limits">The secondary model answers questions only. It can receive text, never pictures or actions.</string>
+</resources>

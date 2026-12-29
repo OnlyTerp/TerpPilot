@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT plan</string>
+    <string name="plan_more">Sign in with ChatGPT in your browser. Eligible requests use your plan or credits. No API key is needed. Requests and any shared screen text go to OpenAI.</string>
+    <string name="plan_continue">Continue with ChatGPT</string>
+    <string name="plan_wait">Finish signing in in your browser, then return here.</string>
+    <string name="plan_active">Using your ChatGPT plan</string>
+    <string name="plan_welcome">Choose a model below to use your plan. You can manage usage in ChatGPT settings.</string>
+    <string name="plan_manage">Manage usage</string>
+    <string name="plan_sign_out">Sign out of ChatGPT</string>
+    <string name="plan_failed">Could not connect to your ChatGPT plan. Check your connection and try signing in again.</string>
+    <string name="plan_local_only">Signed out on this phone. To finish disconnecting, open ChatGPT settings.</string>
+    <string name="plan_choose">Choose a ChatGPT model</string>
+    <string name="plan_another">Use another ChatGPT account</string>
+    <string name="plan_retry">Reload models</string>
+    <string name="plan_open">Use my ChatGPT plan</string>
+    <string name="plan_limit">Check your plan usage in ChatGPT settings or try again later.</string>
+</resources>

@@ -1,0 +1,12 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_slot" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout
+        android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:gravity="center" android:paddingHorizontal="16dp" android:paddingVertical="4dp" android:background="@drawable/widgets_action">
+        <ImageView android:id="@+id/w_mic" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/s_mic" android:tint="@color/widgets_deep" android:importantForAccessibility="no" />
+        <FrameLayout android:id="@+id/w_talk_gap" android:layout_width="8dp" android:layout_height="1dp" />
+        <TextView android:id="@+id/w_talk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widgets_talk" android:textColor="@color/widgets_deep"
+            android:fontFamily="sans-serif-medium" android:textSize="18sp" android:includeFontPadding="false" android:letterSpacing="0"
+            android:breakStrategy="simple" android:hyphenationFrequency="none" />
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">주변 모델 서버</string>
+    <string name="nearby_looking">서버 찾는 중…</string>
+    <string name="nearby_none">발견된 서버가 없습니다. 로컬 IP로 일반 포트를 확인하거나 QR 코드를 스캔하세요.</string>
+</resources>

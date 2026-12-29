@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Accueil</string>
+    <string name="menu">Menu</string>
+    <string name="close">Fermer</string>
+    <string name="undo">Annuler</string>
+    <string name="typed_lost">Android a fermé TerpPilot. Ce que vous avez saisi ici n’a pas été enregistré.</string>
+</resources>

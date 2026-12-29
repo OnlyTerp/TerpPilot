@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReflexAppsSafetyTest {
+    @Test fun explicitLaunchesStayLocalAndPrivateScreensStayProtected() = runBlocking {
+        val phone = FakePhone().apply { installed = listOf(AppInfo("Spotify", "com.spotify.music")) }
+        fun pilot() = Pilot(phone, phone, { error("no model") }, { null }, { true })
+        val result = pilot().run("Open up Spotify")
+        assertEquals(Status.DONE, result.status)
+        assertEquals(listOf("open Spotify"), phone.did)
+        assertTrue(Reflexes.launchOnly("Open up Spotify"))
+        assertEquals("settings", (Reflexes.read("Open up settings menu", null, emptyList()) as Move.Do).steps.single().act)
+        phone.did.clear()
+        phone.closed = Closed.PRIVATE_LINE.toString()
+        assertEquals(Status.FAIL, pilot().run("Open up Spotify").status)
+        assertTrue(phone.did.isEmpty())
+    }
+
     private class Prepared(val step: Step) : Brain {
         override val name = "Prepared"
         override val room = 9000

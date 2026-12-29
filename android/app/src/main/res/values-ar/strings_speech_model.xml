@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">نموذج تحويل الكلام إلى نص</string>
+    <string name="voice_model_hint">أدخل معرّف نموذج مثل whisper-1.</string>
+</resources>

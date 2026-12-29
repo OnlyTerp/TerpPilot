@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">الأساسي</string>
+    <string name="role_second">الثانوي</string>
+    <string name="role_fast">اختر نموذجًا سريعًا للمهام اليومية.</string>
+    <string name="role_smart">مساعدة اختيارية للأسئلة الأصعب.</string>
+    <string name="role_local">محلي</string>
+    <string name="role_cloud">سحابي</string>
+    <string name="role_limits">يجيب النموذج الثانوي عن الأسئلة فقط. يمكنه تلقي نصوص دون صور أو إجراءات.</string>
+</resources>

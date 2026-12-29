@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">Máy chủ mô hình ở gần</string>
+    <string name="nearby_looking">Đang tìm máy chủ…</string>
+    <string name="nearby_none">Không thấy thông báo. Nhập IP nội bộ để xem cổng thường dùng hoặc quét mã QR.</string>
+</resources>

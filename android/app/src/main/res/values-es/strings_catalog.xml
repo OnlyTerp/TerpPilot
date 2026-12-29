@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Modelos locales</string>
+    <string name="catalog_pc">Este teléfono o un puerto redirigido</string>
+    <string name="brain_loopback_error">Esta dirección apunta a este teléfono. Comprueba el servidor y el puerto. Para usar un ordenador, revisa la redirección del puerto o introduce su dirección de LAN o Tailscale.</string>
+    <string name="brain_loopback_http">HTTP no cifra los datos. Un puerto redirigido puede enviarlos fuera del teléfono.</string>
+    <string name="catalog_lan">Red local</string>
+    <string name="catalog_add">Añadir un servidor o escanear un código QR</string>
+    <string name="catalog_pin">Guardar para comprobar automáticamente</string>
+    <string name="catalog_hint">¿Falta un servidor? Añade su dirección de red local o de Tailscale una vez. Al abrir esta página, el teléfono comprueba las direcciones guardadas y los servicios anunciados cerca.</string>
+</resources>

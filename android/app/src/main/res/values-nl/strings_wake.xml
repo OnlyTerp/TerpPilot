@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">Zeg ‘Hey Terp’</string>
+    <string name="wake_limit">Luister 3 minuten lokaal op de ontgrendelde telefoon. Pauzeer na ‘Hey Terp’. De volgende woorden gaan naar de gekozen spraakdienst.</string>
+    <string name="wake_plan">Wachten op het model…</string>
+    <string name="wake_next">Volgende stap plannen…</string>
+</resources>

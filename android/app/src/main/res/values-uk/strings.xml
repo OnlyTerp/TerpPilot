@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot виконує те, про що ви просите, у ваших додатках. Для цього він читає вміст екрана, натискає, вводить текст і прокручує сторінки за вас — лише після вашого прохання. Він запитує вас, перш ніж натиснути те, що надсилає, публікує, купує, телефонує або видаляє. Додаток може приховати таку дію за незвичною назвою, тому стежте за цим. Він не заходить у додатки, які ви вказали, та у відомі йому менеджери паролів.</string>
+    <string name="cancel">Скасувати</string>
+    <string name="welcome">Говоріть із телефоном.\nВін натискає за вас.</string>
+    <string name="history">Історія</string>
+    <string name="done">Готово</string>
+    <string name="routines">Сценарії</string>
+    <string name="settings">Налаштування</string>
+    <string name="failed">Не вдалося зберегти.</string>
+    <string name="back">Назад</string>
+    <string name="no_settings">Відкрийте «Налаштування» на телефоні, щоб змінити цей дозвіл.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Увімкнено</string>
+    <string name="off">Вимкнено</string>
+    <string name="stop">Зупинити</string>
+    <string name="request">Введіть запит</string>
+    <string name="clear_field">Очистити</string>
+</resources>

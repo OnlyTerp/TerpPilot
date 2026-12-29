@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">الزر الجانبي والسحب من الزاوية</string>
+    <string name="assist_words">مساعد, المساعد الرقمي, التطبيقات التلقائية, زر التشغيل, زر الطاقة, الزر الجانبي, الضغط المطول, ضغط مطول, السحب, سحب من الزاوية, سامسونج, جالكسي, Samsung, Galaxy</string>
+    <string name="assist_about">اضغط مطولًا على زر التشغيل لفتح TerpPilot.</string>
+    <string name="assist_corner">إذا كان السحب من الزاوية يفتح مساعدك الرقمي، فاسحب للأعلى من إحدى الزاويتين السفليتين لفتح TerpPilot.</string>
+    <string name="assist_first">اختر TerpPilot أولًا.</string>
+    <string name="assist_if_button">إذا كان الزر الجانبي مضبوطًا على فتح المساعد الرقمي، فاضغط عليه مطولًا لفتح TerpPilot.</string>
+    <string name="assist_first_corner">اختر TerpPilot أولًا. بعدها، إذا كان هاتفك يستخدم الإيماءات، اسحب للأعلى من إحدى الزاويتين السفليتين لفتحه فوق تطبيقك.</string>
+    <string name="assist_on">تطبيق TerpPilot هو مساعدك الرقمي.</string>
+    <string name="assist_off">تطبيق TerpPilot ليس مساعدك الرقمي.</string>
+    <string name="assist_unknown">لا أستطيع رؤية المساعد الرقمي المضبوط.</string>
+    <string name="assist_button_on">الضغط مطولًا على زر التشغيل يفتح مساعدك الرقمي.</string>
+    <string name="assist_button_off">الضغط مطولًا على زر التشغيل لا يفتح مساعدك الرقمي بعد.</string>
+    <string name="assist_button_where">لتغيير ذلك، ابحث في إعدادات Android عن «زر التشغيل» واختر المساعد الرقمي.</string>
+    <string name="assist_cost">سيحلّ TerpPilot محلّ مساعدك الرقمي الحالي.</string>
+    <string name="assist_change">تغيير المساعد الرقمي</string>
+    <string name="assist_choose">اختيار المساعد الرقمي</string>
+    <string name="assist_samsung">على أجهزة Samsung قد تبدو هذه الخطوات مختلفة.\nأولًا: افتح الضبط واختر الميزات المتقدمة.\nثانيًا: ابحث عن الزر الجانبي والضغط المطول.\nثالثًا: اختر المساعد الرقمي إن كان متاحًا.</string>
+    <string name="assist_failed">تعذّر فتح الإعدادات. ابحث عن «التطبيقات التلقائية» في إعدادات Android.</string>
+    <string name="assist_run">تشغيل الروتين</string>
+    <string name="assist_setup">أكمل الإعداد في TerpPilot</string>
+    <string name="assist_hidden">افتح TerpPilot للتحدّث بينما الفقاعة متوقفة.</string>
+    <string name="assist_damaged">لا أستطيع قراءة روتيناتك.</string>
+</resources>

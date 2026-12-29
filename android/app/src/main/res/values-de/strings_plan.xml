@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT-Tarif</string>
+    <string name="plan_more">Melde dich im Browser mit ChatGPT an. Berechtigte Anfragen nutzen deinen Tarif oder dein Guthaben. Kein API-Schlüssel nötig. Anfragen und geteilter Text vom Bildschirm gehen an OpenAI.</string>
+    <string name="plan_continue">Weiter mit ChatGPT</string>
+    <string name="plan_wait">Schließe die Anmeldung im Browser ab und kehre dann hierher zurück.</string>
+    <string name="plan_active">Dein ChatGPT-Tarif wird genutzt</string>
+    <string name="plan_welcome">Wähle unten ein Modell, um deinen Tarif zu nutzen. Du kannst die Nutzung in den ChatGPT-Einstellungen verwalten.</string>
+    <string name="plan_manage">Nutzung verwalten</string>
+    <string name="plan_sign_out">Von ChatGPT abmelden</string>
+    <string name="plan_failed">Verbindung zu deinem ChatGPT-Tarif fehlgeschlagen. Prüfe deine Verbindung und versuche, dich erneut anzumelden.</string>
+    <string name="plan_local_only">Auf diesem Handy abgemeldet. Um die Verbindung vollständig zu trennen, öffne die ChatGPT-Einstellungen.</string>
+    <string name="plan_choose">ChatGPT-Modell wählen</string>
+    <string name="plan_another">Anderes ChatGPT-Konto nutzen</string>
+    <string name="plan_retry">Modelle neu laden</string>
+    <string name="plan_open">Mein ChatGPT-Abo verwenden</string>
+    <string name="plan_limit">Prüfe deine Tarifnutzung in den ChatGPT-Einstellungen oder versuch es später nochmal.</string>
+</resources>

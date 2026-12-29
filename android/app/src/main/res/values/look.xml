@@ -1,0 +1,24 @@
+<resources>
+    <color name="deep">#0A0B09</color>
+    <color name="lime">#B6FF3B</color>
+    <!-- What lies behind a page before its first picture is there. The same as Tones.day and Tones.night. -->
+    <color name="ground">#F4F6EF</color>
+
+    <style name="TerpBase" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#345F06</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <!-- One sees through this window. It draws what lies behind the clock itself. Without that, Android paints a black bar there. -->
+    <style name="Clear" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <!-- Android 11 shows this until the first page is drawn. -->
+    <style name="Terp" parent="TerpBase">
+        <item name="android:windowBackground">@drawable/terp_launch</item>
+    </style>
+</resources>

@@ -23,6 +23,7 @@ class Pilot(
     private val closed: Closed? = null,
     /** Somebody goes by ear and can't see the numbers on the screen. */
     private val byEar: () -> Boolean = { false },
+    private val secondAnswer: () -> Boolean = { false },
 ) {
     private val running = AtomicReference<Job?>()
     // Talk is supplied by the caller and can be replayed. A cancelled question
@@ -62,13 +63,13 @@ class Pilot(
     val added: List<String> get() = later?.added.orEmpty()
 
     /** [talk] is oldest first. Cancelling this job never cancels the caller's session. */
-    suspend fun run(goal: String, talk: List<String> = emptyList()): Outcome = supervisorScope {
+    suspend fun run(goal: String, talk: List<String> = emptyList(), replyTo: String? = null, completed: String? = null): Outcome = supervisorScope {
         if (containsSecret(goal)) {
             val line = Line(Line.Key.REFUSE_SIGN_IN)
             englishSay = line.toString()
             return@supervisorScope Outcome(Status.FAIL, says(line), aloud = "", localOnly = true, english = line.toString())
         }
-        val request = Request(goal, talk)
+        val request = Request(goal, talk, replyTo, completed)
         val job = async(Dispatchers.IO, start = CoroutineStart.LAZY) { request.start() }
         if (!running.compareAndSet(null, job)) {
             job.cancel()
@@ -125,7 +126,7 @@ class Pilot(
         Window(s, Seen.read(s, phone.width, phone.height).let { if (closed == null) it else Shade.veiled(it, closed, phone::apps) })
     }
 
-    private inner class Request(val goal: String, talk: List<String>) {
+    private inner class Request(val goal: String, talk: List<String>, val replyTo: String?, val completed: String?) {
         val recent = talk.takeLast(8).filterNot(::containsSecret).map { it.cut(400) }
         val later = Later(goal)
         fun spoken(step: Step) = later.spoken(recent.filter { it.startsWith("user:") }.map { it.removePrefix("user:") }, step)
@@ -172,6 +173,8 @@ class Pilot(
         /** What was being done when nobody could tell any more whether it worked. */
         var doubt: Line? = null
         var approved = false
+        var refreshedButton = false
+        var movingPicture = false
         var usedFiles = false
         val request = goal.flat.removeSuffix(".")
         val folder = folderRequest.matchEntire(request)?.groupValues?.get(1)?.let(::folderName)
@@ -179,6 +182,10 @@ class Pilot(
         var declinedForm: Line? = null
         var held = ""
         var turns = 0
+        var received = false
+        var inferredNote: Step? = null
+        var music: SpotifyRequest? = null
+        var routeOpened = false
         /** The question behind the yes that was given last, until the next step. */
         var agreed: Question? = null
         private val epoch = stops.get()
@@ -223,6 +230,8 @@ class Pilot(
             }
         } catch (e: Trouble) {
             when {
+                // Never retry an old map control. Retain the confirmed hand-off, not a claim of navigation.
+                routeOpened && e.line == changedLine -> unproven()
                 e.lines != null -> finish(Status.FAIL, e.lines.joinToString(" ", transform = says), english = e.lines.joinToString(" ", transform = Line::toString))
                 e.line != null -> finish(Status.FAIL, e.line)
                 e.message != null -> finish(Status.FAIL, e.message!!)
@@ -289,6 +298,62 @@ class Pilot(
             }
         }
 
+        suspend fun prepareMusic(): Outcome? {
+            if (allowed == null && SpotifyRequest.wantsRank(goal)) {
+                val here = look(metadataOnly = true).screen?.pack == SpotifyRequest.PACKAGE
+                if (here || goal.contains("spotify", true)) {
+                    if (!here) act(Step("do" to "open", "app" to "Spotify"))
+                    return finish(Status.ASK, "I can’t see your Spotify listening totals. What’s the playlist called? Say “Play” and its name.")
+                }
+            }
+            if (allowed == null) SpotifyRequest.rankedTitle(goal, replyTo)?.let { step ->
+                if (look(metadataOnly = true).screen?.pack == SpotifyRequest.PACKAGE) {
+                    act(step)
+                    return localResult()
+                }
+            }
+            val direct = SpotifyRequest.read(goal)
+            val reply = if (direct == null) SpotifyRequest.reply(goal, replyTo) else null
+            if (direct == null && reply == null || allowed != null) return null
+            val page = look().seen ?: return null
+            if (page.pack != SpotifyRequest.PACKAGE && (reply != null || !goal.contains("spotify", true))) return null
+            val request = if (direct != null) SpotifyRequest.read(goal, services.savedNotes()) else reply
+            music = request ?: return null
+            if (request.target.isBlank()) return finish(Status.ASK, request.missing())
+            shown = page
+            return output(request, page)
+        }
+
+        suspend fun output(request: SpotifyRequest, page: Seen?): Outcome? {
+            request.observe(page)
+            if (request.verified(page)) return finish(Status.DONE, request.result())
+            if (page != null && !usedModel) request.opener(page)?.let { control ->
+                act(Step("do" to "click", "id" to control.id))
+                repeat(10) {
+                    delay(100)
+                    val next = look().seen
+                    if (next != null && request.picker(next)) {
+                        shown = next
+                        return output(request, next)
+                    }
+                }
+                return finish(Status.UNPROVEN, request.uncertain())
+            }
+            if (page == null || !request.picker(page) || !request.readyToTransfer()) return null
+            if (request.transferred()) return finish(Status.UNPROVEN, request.uncertain())
+            if (request.active(page)) return null
+            val match = request.choose(page) ?: return finish(Status.ASK, request.missing())
+            // All reader, private-screen, confirmation and last-moment target checks still apply.
+            act(Step("do" to "click", "id" to match.row.id))
+            repeat(12) {
+                delay(120)
+                if (request.verified(look().seen)) {
+                    return finish(Status.DONE, request.result())
+                }
+            }
+            return finish(Status.UNPROVEN, request.uncertain())
+        }
+
         suspend fun local(): Outcome? {
             val asking = unanswered
             unanswered = null
@@ -317,6 +382,18 @@ class Pilot(
                     return localResult()
                 }
             }
+            Flowchart.draft(goal, replyTo)?.let { draft ->
+                englishSay = if (draft.localOnly) "" else draft.english
+                return draft.copy(ms = now() - began)
+            }
+            MemoryRequests.read(goal, replyTo, completed) { phone.apps() }?.let { memory ->
+                if (memory.reply) inferredNote = memory.step
+                act(memory.step)
+                if (memory.reply) return prepareMusic()
+                return localResult()
+            }
+            prepareMusic()?.let { return it }
+            if (music != null) return null
             Shade.answer(goal, phone, closed, says)?.let {
                 englishSay = ""
                 return it.copy(ms = now() - began)
@@ -631,18 +708,27 @@ class Pilot(
             val s = w.screen
             val context = known.joinToString("\n")
             if (s == null) {
-                if (usedModel) throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
+                if (usedModel || step.act in setOf("remember", "forget", "routine")) throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
                 if (step.act == "go") return@runInterruptible Gate.addressPrompt(step.need("url"), spoken(step), context)?.let { Question(it) }
                 return@runInterruptible (Gate.gravePrompt(step) ?: ReflexApps.questionPrompt(step))?.let { Question(it) }
             }
             fun risk(action: Step): Gate.Prompt? {
-                Gate.ruledOutLine(action, s, later.request)?.let { throw Blocked(it) }
+                Gate.ruledOutLine(action, s, if (inferredNote != null && replyTo != null) "$replyTo . " + later.request else later.request)?.let { throw Blocked(it) }
                 if (Gate.needsField(action, s, goal, recent, numberQuestionEpoch != stops.get(), later.added)) throw NeedField(
                     Line(if (Gate.numberName(goal)?.let { Gate.volumeChoice(s, it) } == true) Line.Key.CLARIFY_VOLUME else Line.Key.NEED_FIELD))
-                return Gate.riskPrompt(action, s, typed, spoken(action), context, written)
+                // Prior turns can identify a speaker but cannot grant permission to store a new fact.
+                val permission = when {
+                    action === inferredNote -> ""
+                    action.act == "remember" -> later.spoken(emptyList(), action)
+                    else -> spoken(action)
+                }
+                return Gate.riskPrompt(action, s, typed, permission, context, written)
             }
-            val raw = risk(step) ?: ReflexApps.questionPrompt(step)
+            val basePrompt = risk(step) ?: ReflexApps.questionPrompt(step)
             val page = w.seen
+            val group = page?.let { music?.prompt(it, step) }
+            if (basePrompt == null && group != null) return@runInterruptible Question(group)
+            val raw = if (basePrompt != null && group != null) Gate.Prompt(basePrompt.parts + group.parts, basePrompt.action) else basePrompt
             if (step.act !in gestures) {
                 if (raw == null) return@runInterruptible null
                 return@runInterruptible asking(raw, page?.let { Facts.read(step, it, it.row(if (step.act == "key") it.focus else step.id), context) })
@@ -735,6 +821,20 @@ class Pilot(
             agreed?.let { return it.asked?.deed !in priced && Countdown.goesOn(old, new, ms) && question(step, w) == it }
             return old.samePage(new) && !new.partial && old.focus == new.focus && old.selection == new.selection && old.hidden == new.hidden &&
                 new.row(row.id)?.let { Countdown.same(row, it, ms) } == true && besideTheSame(old, new, row, ms) && question(step, w) == null
+        }
+
+        // Only permit a new plan for one moving, uniquely identifiable native control.
+        // The previous step is discarded, never retargeted or replayed.
+        fun movedButton(before: Seen?, after: Seen?, button: Row?): Boolean {
+            if (before == null || after == null || button == null || button.kind != Kind.BUTTON ||
+                !button.enabled || button.secret || button.web || button.label.isBlank() ||
+                !before.samePage(after) || before.partial || after.partial || before.hidden != 0 || after.hidden != 0 ||
+                before.dialog != null || before.focus != after.focus || before.selection != after.selection ||
+                before.rows.any { it.secret } || after.rows.any { it.secret }) return false
+            fun Seen.only() = rows.singleOrNull { it.kind == button.kind && it.label == button.label }
+            if (before.only() != button) return false
+            val now = after.only() ?: return false
+            return now != button && now == button.copy(id = now.id, box = now.box)
         }
 
         /** A list uses its rows again: the same "Select" can stand beside another file a moment later. Where several are called alike, all that stands between
@@ -848,6 +948,10 @@ class Pilot(
                         old.samePage(page) && (failedProof || old == page)
                 } == true) throw Trouble(Line(Line.Key.ALREADY_TRIED_PRESS))
 
+            if (music?.allows(page, step) == false) {
+                if (page != null && music?.picker(page) == true) throw Blocked("Check the requested speaker in Spotify Connect.")
+                throw Trouble("Do not press a generic Play control. Find the requested playlist and verify the output.")
+            }
             w = authorized(step, w, box)
             var captured: ByteArray? = null
             if (gesture || screenshot) {
@@ -868,7 +972,15 @@ class Pilot(
                 emit(Event.Touch(box))
                 w = look()
                 if (page != w.seen) {
-                    if (!still(step, page, w, row, now() - since)) throw Blocked(changedLine)
+                    if (!still(step, page, w, row, now() - since)) {
+                        if (step.act == "click" && usedModel && !restoring && !approved && agreed == null &&
+                            !refreshedButton && latePress == null && movedButton(page, w.seen, row)) {
+                            refreshedButton = true
+                            emit(Event.Released)
+                            throw Trouble(changedLine)
+                        }
+                        throw Blocked(changedLine)
+                    }
                     page = w.seen
                     row = page?.row(if (atCursor) page.focus else row?.id)
                 }
@@ -950,6 +1062,7 @@ class Pilot(
                             override suspend fun picture(keep: Boolean) = captured
                         }
                         val result = services.reply(step, source)
+                        if (step.act == "navigate" && result.english.isNotBlank()) routeOpened = true
                         if (privateList) privateText = result
                         else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }
                         // The volume may be as high as it goes, and nothing may be playing. So the phone's own words count.
@@ -976,6 +1089,7 @@ class Pilot(
                 "wait", "mark" -> filledForm
                 else -> null
             }
+            music?.did(page, step)
             performed.add(stepLine.toString())
             englishLines.add(came.english)
             if (step.act in leading) touched = true
@@ -1114,6 +1228,7 @@ class Pilot(
 
         fun prompt() = buildString {
             append("Goal ").append(goal.json)
+            music?.let { append(it.instructions()) }
             val more = later.all.drop(1)
             if (more.isNotEmpty()) {
                 append("\nThe user said this while you worked. It is part of the goal and the newest counts most ").append(more.joinToString { it.json })
@@ -1128,19 +1243,37 @@ class Pilot(
         }
 
         suspend fun view(model: Brain, wantPhoto: Boolean): String {
-            val w = look()
-            shown = w.seen
+            var w = look()
             picture = null
             ids = emptySet()
-            val page = w.seen ?: return "No readable screen. Do not try to see a private screen."
-            known.add(page.known())
-            val listing = Describe.list(page, later.request, model.room)
-            ids = listing.ids
-            if (wantPhoto && model.sees && !listing.masked && page.rows.none { it.secret } && !page.partial && page.hidden == 0) {
-                picture = w.screen?.picture()?.copyOf()
-                if (picture != null && page != look().seen) throw Trouble(changedLine)
+            // A map or player can update between reading the tree and taking a picture.
+            // Discard unmatched pixels. Retry once on the same page, then use only fresh text.
+            for (attempt in 0..2) {
+                val page = w.seen ?: run {
+                    shown = null
+                    return "No readable screen. Do not try to see a private screen."
+                }
+                val listing = Describe.list(page, later.request, model.room)
+                if (wantPhoto && model.sees && !movingPicture && !listing.masked &&
+                    page.rows.none { it.secret } && !page.partial && page.hidden == 0) {
+                    val image = w.screen?.picture()?.copyOf()
+                    if (image != null) {
+                        val fresh = look()
+                        if (page != fresh.seen) {
+                            if (!page.samePage(fresh.seen)) throw Trouble(changedLine)
+                            w = fresh
+                            if (attempt > 0) movingPicture = true
+                            continue
+                        }
+                        picture = image
+                    }
+                }
+                shown = page
+                ids = listing.ids
+                known.add(page.known())
+                return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
             }
-            return listing.text + if (wantPhoto && picture == null) "\nA picture is unavailable." else ""
+            throw Trouble(changedLine)
         }
 
         suspend fun model(provider: suspend () -> Brain?): Brain {
@@ -1159,10 +1292,12 @@ class Pilot(
             var previous = ""
             var see = false
             var gone: Pair<Map<String, JsonElement>, Int>? = null
+            var lastLook: Pair<String, Int>? = null
             repeat(12) { turn ->
                 if (turns++ >= later.turns) return unproven()
                 if (turn > 0) emit(Event.Thinking)
                 val text = view(planner, see)
+                music?.let { output(it, shown)?.let { result -> return result } }
                 val update = if (planner.near && turn > 0 && problem.isEmpty()) Describe.changes(previous, text) ?: text else text
                 previous = text
                 later.read()
@@ -1171,13 +1306,41 @@ class Pilot(
                 see = false
                 try {
                     approved = false
-                    val end = follow(planner, question)
+                    val end = try { follow(planner, question) } catch (down: Down) {
+                        // A transport failure on the very first read-only question can be handed off once.
+                        // Never retry an action, a refusal, a partial answer or a failed approval.
+                        if (turn != 0 || turns != 1 || received || allowed == null || performed.isNotEmpty() ||
+                            held.isNotBlank() || approved || down.line?.key !in setOf(Line.Key.BRAIN_TIMEOUT,
+                                Line.Key.BRAIN_SOCKET, Line.Key.BRAIN_UNREACHABLE, Line.Key.BRAIN_BUSY,
+                                Line.Key.BRAIN_OUT_OF_MEMORY) || !secondAnswer()) throw down
+                        return think("screen")
+                    }
+                    if (end.act != "look") lastLook = null
+                    val song = music
+                    if (song != null && end.act in setOf("answer", "think", "done")) {
+                        val after = look().seen
+                        song.observe(after)
+                        if (song.verified(after)) return finish(Status.DONE, song.result())
+                        if (song.transferred() || repairs++ >= 2) return finish(Status.UNPROVEN, song.uncertain())
+                        problem = "\nPlayback or the speaker is still unverified. Inspect Spotify Connect. Never press Play twice."
+                        delay(120)
+                        return@repeat
+                    }
                     when (end.act) {
                         "look" -> {
+                            // Two identical requests to look again with no intervening action or screen
+                            // change cannot verify more. Never replay the last action to get unstuck.
+                            val look = text to performed.size
+                            if (look == lastLook && later.all.size == 1 && !later.fresh && end !== unended && problem.isEmpty())
+                                return unproven()
+                            lastLook = look
                             if (end === unended) problem = "\nThe last reply had no ending. Finish this one with exactly one ending."
                             delay(120)
                         }
-                        "see" -> see = true
+                        "see" -> {
+                            if (see && movingPicture) return unproven()
+                            see = true
+                        }
                         "ask" -> return finish(Status.ASK, end.need("say"))
                         "fail" -> return if (end.say.isBlank()) finish(Status.FAIL, Line(Line.Key.COULD_NOT_DO)) else finish(Status.FAIL, end.say)
                         "answer", "think" -> {
@@ -1208,7 +1371,12 @@ class Pilot(
                             val origin = shown
                             tried(end)
                             gone = place to englishLines.size
-                            if (end.say.isNotBlank() && !failedProof && before == null && arrived(goal, end)) {
+                            // A route-only hand-off is complete when Maps opens. A live map is not a stable
+                            // page for the model to keep inspecting or pressing after that.
+                            if (routeOpened && end.act == "navigate" && performed.size == 1 && music == null &&
+                                !failedProof && before == null && later.added.isEmpty() && ReflexApps.onlyRoute(goal, end))
+                                return localResult()
+                            if (music == null && end.say.isNotBlank() && !failedProof && before == null && arrived(goal, end)) {
                                 return finish(Status.DONE, shownLines.last(), shownLines.last(), englishLines.last())
                             }
                             // A later done must prove a change from before navigation.
@@ -1230,6 +1398,7 @@ class Pilot(
         }
 
         fun unproven(): Outcome {
+            music?.let { return finish(Status.UNPROVEN, it.uncertain()) }
             if (allowed != null) return finish(Status.FAIL, Asks.NO_ANSWER_LINE)
             val c = complaint
             // What the phone itself confirmed is told, or somebody starts the same timer again.
@@ -1269,6 +1438,7 @@ class Pilot(
                 }
             }
             stream(planner, question, picture, later.bell) { chunk ->
+                if (chunk.isNotBlank()) received = true
                 if (ending == null) {
                     reader.add(chunk)
                     drain()

@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Beranda</string>
+    <string name="menu">Menu</string>
+    <string name="close">Tutup</string>
+    <string name="undo">Urungkan</string>
+    <string name="typed_lost">Android menutup TerpPilot. Yang Anda ketik di sini tidak tersimpan.</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">ChatGPT 플랜이 연결되었습니다. 선택한 모델이 더 긴 요청을 처리합니다. 설정에서 모델을 변경하거나 사용량을 관리할 수 있습니다.</string>
+    <string name="quick_pick">추천 · %1$s</string>
+    <string name="quick_more">다른 모델</string>
+    <string name="quick_fast">빠른 모드</string>
+    <string name="quick_cost">지원되는 경우 더 빠른 응답을 요청합니다. 플랜이나 크레딧이 더 많이 사용될 수 있습니다.</string>
+    <string name="quick_low">낮음</string>
+    <string name="quick_medium">중간</string>
+    <string name="quick_effort">추론 강도</string>
+    <string name="quick_more_brains">다른 연결</string>
+    <string name="quick_default">제공업체 기본값</string>
+    <string name="quick_minimal">최소</string>
+    <string name="quick_high">높음</string>
+    <string name="quick_xhigh">매우 높음</string>
+</resources>

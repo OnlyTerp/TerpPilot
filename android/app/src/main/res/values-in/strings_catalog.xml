@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Model lokal</string>
+    <string name="catalog_pc">Ponsel ini atau port yang diteruskan</string>
+    <string name="brain_loopback_error">Alamat ini mengarah ke ponsel ini. Periksa server dan port. Untuk komputer, periksa penerusan port atau masukkan alamat LAN atau Tailscale komputer.</string>
+    <string name="brain_loopback_http">HTTP tidak terenkripsi. Port yang diteruskan dapat mengirim data ke luar ponsel ini.</string>
+    <string name="catalog_lan">Jaringan lokal</string>
+    <string name="catalog_add">Tambahkan server atau pindai kode QR</string>
+    <string name="catalog_pin">Simpan untuk pemeriksaan otomatis</string>
+    <string name="catalog_hint">Server tidak muncul? Tambahkan alamat LAN atau Tailscale sekali. Ponsel memeriksa alamat tersimpan dan pengumuman di sekitar saat halaman ini dibuka.</string>
+</resources>

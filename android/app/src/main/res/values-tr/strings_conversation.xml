@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Dinlemeye devam et</string>
+    <string name="chat_details">Sesli istekten sonra mikrofon sessizliğe veya Durdur’a kadar yeniden açılır. Yerel tanımayla araya girebilirsiniz. Diğer hizmetler yanıttan sonra ses alabilir.</string>
+</resources>

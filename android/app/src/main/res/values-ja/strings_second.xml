@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">第2のモデル</string>
+    <string name="second_server">このサーバーのモデルを選択</string>
+    <string name="second_cloud">ChatGPT モデルを選択</string>
+    <string name="second_off">第2のモデルをオフ</string>
+    <string name="second_missing">他のモデルはありません。</string>
+    <string name="second_local_info">任意。難しい質問でローカルモデルを補助します。接続できない場合は読み取り専用の質問だけ転送します。画像の送信や操作はありません。</string>
+    <string name="second_cloud_info">ChatGPT を選ぶと、プランを使って依頼、最近の会話、保存したメモ、画面の文字を OpenAI に送ることがあります。</string>
+</resources>

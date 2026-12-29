@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot आपके ऐप्लिकेशन में वही करता है जो आप कहते हैं. इसके लिए यह स्क्रीन पर जो है उसे पढ़ता है और आपके लिए दबाता, टाइप करता और स्क्रॉल करता है, केवल तब जब आप कुछ करने को कहते हैं. भेजने, पोस्ट करने, खरीदने, कॉल करने या मिटाने वाले किसी भी विकल्प को दबाने से पहले यह आपसे पूछता है. कोई ऐप्लिकेशन उसे किसी असामान्य नाम के पीछे छिपा सकता है, इसलिए ध्यान रखें. यह उन ऐप्लिकेशन से दूर रहता है जिन्हें आप बताते हैं, और उन पासवर्ड मैनेजर से भी जिन्हें यह जानता है.</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="welcome">अपने फ़ोन से बात करें.\nयह आपके लिए टैप करता है.</string>
+    <string name="history">इतिहास</string>
+    <string name="done">हो गया</string>
+    <string name="routines">रूटीन</string>
+    <string name="settings">सेटिंग</string>
+    <string name="failed">इसे सेव नहीं किया जा सका.</string>
+    <string name="back">वापस</string>
+    <string name="no_settings">इस अनुमति को बदलने के लिए अपने फ़ोन में सेटिंग खोलें.</string>
+    <string name="claude">Claude</string>
+    <string name="on">चालू</string>
+    <string name="off">बंद</string>
+    <string name="stop">रोकें</string>
+    <string name="request">अनुरोध टाइप करें</string>
+    <string name="clear_field">साफ़ करें</string>
+</resources>

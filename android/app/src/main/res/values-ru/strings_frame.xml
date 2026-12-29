@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Главная</string>
+    <string name="menu">Меню</string>
+    <string name="close">Закрыть</string>
+    <string name="undo">Отменить</string>
+    <string name="typed_lost">Android закрыл TerpPilot. То, что вы здесь ввели, не сохранилось.</string>
+</resources>

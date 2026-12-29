@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot robi to, o co poprosisz, w twoich aplikacjach. W tym celu odczytuje zawartość ekranu oraz naciska, wpisuje i przewija za ciebie, ale tylko wtedy, gdy o coś poprosisz. Pyta cię, zanim naciśnie coś, co wysyła, publikuje, kupuje, dzwoni lub usuwa. Aplikacja może ukryć to pod nietypową nazwą, więc miej na to oko. Trzyma się z dala od aplikacji, które wskażesz, oraz od menedżerów haseł, które zna.</string>
+    <string name="cancel">Anuluj</string>
+    <string name="welcome">Mów do telefonu.\nKlika za ciebie.</string>
+    <string name="history">Historia</string>
+    <string name="done">Gotowe</string>
+    <string name="routines">Rutyny</string>
+    <string name="settings">Ustawienia</string>
+    <string name="failed">Nie udało się tego zapisać.</string>
+    <string name="back">Wstecz</string>
+    <string name="no_settings">Otwórz Ustawienia na telefonie, aby zmienić to uprawnienie.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Włączono</string>
+    <string name="off">Wyłączono</string>
+    <string name="stop">Zatrzymaj</string>
+    <string name="request">Wpisz polecenie</string>
+    <string name="clear_field">Wyczyść</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Your ChatGPT plan is connected. Your chosen model handles longer requests. You can change it or manage usage in Settings.</string>
+    <string name="quick_pick">Recommended · %1$s</string>
+    <string name="quick_more">Other models</string>
+    <string name="quick_fast">Fast mode</string>
+    <string name="quick_cost">Requests faster replies where supported. Can use more of your plan or credits.</string>
+    <string name="quick_low">Low</string>
+    <string name="quick_medium">Medium</string>
+    <string name="quick_effort">Reasoning effort</string>
+    <string name="quick_more_brains">Other connections</string>
+    <string name="quick_default">Provider default</string>
+    <string name="quick_minimal">Minimal</string>
+    <string name="quick_high">High</string>
+    <string name="quick_xhigh">Extra high</string>
+</resources>

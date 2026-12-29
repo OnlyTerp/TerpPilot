@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">ChatGPTプランに接続済みです。選択したモデルが長いリクエストに対応します。設定でモデルの変更や利用状況の管理ができます。</string>
+    <string name="quick_pick">おすすめ · %1$s</string>
+    <string name="quick_more">その他のモデル</string>
+    <string name="quick_fast">高速モード</string>
+    <string name="quick_cost">対応している場合、より速い応答をリクエストします。プランやクレジットの消費が増える場合があります。</string>
+    <string name="quick_low">低</string>
+    <string name="quick_medium">中</string>
+    <string name="quick_effort">推論レベル</string>
+    <string name="quick_more_brains">その他の接続</string>
+    <string name="quick_default">プロバイダの既定値</string>
+    <string name="quick_minimal">最小</string>
+    <string name="quick_high">高</string>
+    <string name="quick_xhigh">非常に高い</string>
+</resources>

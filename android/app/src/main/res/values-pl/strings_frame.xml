@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Start</string>
+    <string name="menu">Menu</string>
+    <string name="close">Zamknij</string>
+    <string name="undo">Cofnij</string>
+    <string name="typed_lost">Android zamknął TerpPilot. To, co tu wpisano, nie zostało zapisane.</string>
+</resources>

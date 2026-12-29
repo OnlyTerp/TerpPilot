@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Доступ до програм</string>
+    <string name="access_hint">Дозвольте заблоковані програми або зробіть програми й сайти приватними.</string>
+    <string name="access_block">Зробити програму приватною</string>
+</resources>

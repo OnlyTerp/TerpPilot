@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Zijknop en vegen vanuit de hoek</string>
+    <string name="assist_words">assistent, digitale assistent, digitale assistent-app, standaard-apps, aan-uitknop, aan/uit-knop, zijknop, zijtoets, lang indrukken, ingedrukt houden, vegen, swipen, hoek, Samsung, Galaxy</string>
+    <string name="assist_about">Houd de aan/uit-knop ingedrukt om TerpPilot te openen.</string>
+    <string name="assist_corner">Als vegen vanuit de hoek je digitale assistent opent, veeg dan vanuit een onderste hoek omhoog om TerpPilot te openen.</string>
+    <string name="assist_first">Kies eerst TerpPilot.</string>
+    <string name="assist_if_button">Als je zijknop is ingesteld voor de digitale assistent, houd hem dan ingedrukt om TerpPilot te openen.</string>
+    <string name="assist_first_corner">Kies eerst TerpPilot. Als je telefoon gebaren gebruikt, veeg dan vanuit een onderste hoek omhoog om het over je app te openen.</string>
+    <string name="assist_on">TerpPilot is je digitale assistent.</string>
+    <string name="assist_off">TerpPilot is niet je digitale assistent.</string>
+    <string name="assist_unknown">Ik kan niet zien welke digitale assistent is ingesteld.</string>
+    <string name="assist_button_on">De aan/uit-knop ingedrukt houden opent je digitale assistent.</string>
+    <string name="assist_button_off">De aan/uit-knop ingedrukt houden opent je digitale assistent nog niet.</string>
+    <string name="assist_button_where">Zoek in de Android-instellingen naar “aan/uit-knop” en kies de digitale assistent om dat te wijzigen.</string>
+    <string name="assist_cost">TerpPilot vervangt je huidige digitale assistent.</string>
+    <string name="assist_change">Digitale assistent wijzigen</string>
+    <string name="assist_choose">Digitale assistent kiezen</string>
+    <string name="assist_samsung">Op Samsung kunnen deze stappen er anders uitzien.\n1. Open Instellingen en kies Geavanceerde functies.\n2. Zoek Zijknop en Lang indrukken.\n3. Kies Digitale assistent als dat beschikbaar is.</string>
+    <string name="assist_failed">Instellingen konden niet worden geopend. Zoek naar “Standaard-apps” in de Android-instellingen.</string>
+    <string name="assist_run">Routine uitvoeren</string>
+    <string name="assist_setup">Instellen afmaken in TerpPilot</string>
+    <string name="assist_hidden">Open TerpPilot om te praten zolang de bubbel uit staat.</string>
+    <string name="assist_damaged">Ik kan je routines niet lezen.</string>
+</resources>

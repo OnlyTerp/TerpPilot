@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">第二个模型</string>
+    <string name="second_server">选择此服务器上的模型</string>
+    <string name="second_cloud">选择 ChatGPT 模型</string>
+    <string name="second_off">关闭第二个模型</string>
+    <string name="second_missing">此服务器没有其他模型。</string>
+    <string name="second_local_info">可选。本地模型可以就难题请求帮助。不可用时只转交只读问题。不发送图片或执行操作。</string>
+    <string name="second_cloud_info">选择 ChatGPT 后，可能会通过你的订阅向 OpenAI 发送请求、最近对话、已保存的笔记和屏幕文字。</string>
+</resources>

@@ -21,6 +21,22 @@ class ReflexAppsTest {
             read("play One More Time by Daft Punk"))
     }
 
+    @Test fun commonNavigationPhrasesOpenOneRouteAndFinish() = kotlinx.coroutines.runBlocking {
+        for (phrase in listOf("navigate me to", "get me directions to", "start navigation to",
+                "give me directions to", "show directions to", "take me to", "navigate to")) {
+            val phone = FakePhone()
+            phone.onServe = { key++; rows = listOf(Row(2, Kind.BUTTON, "Start")); "Check the route in Maps." }
+            val result = Pilot(phone, phone, { null }, { null }, { false }).run("$phrase Central Station in Google Maps")
+            assertEquals(phrase, Status.DONE, result.status)
+            assertEquals("Check the route in Maps.", result.say)
+            assertEquals(listOf(Step("do" to "navigate", "to" to "Central Station", "how" to "drive")), phone.served)
+            assertTrue(phone.did.isEmpty())
+        }
+        for (phrase in listOf("navigate me to it", "start navigation to York avoiding tolls",
+                "get me directions to Leeds via York", "show directions to York then call Mia"))
+            assertNull(phrase, read(phrase))
+    }
+
     @Test fun spacesOutsideTheQuotedSearch() {
         val wiki = Step("do" to "go", "url" to "https://en.wikipedia.org/w/index.php?search=C%2B%2B++primer")
         assertEquals(wiki, read("look up \"C++  primer\"  on Wikipedia"))

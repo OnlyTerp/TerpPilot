@@ -91,7 +91,8 @@ class ChatGptPlan internal constructor(
     private fun registration(record: JsonObject) = JsonObject(record.filterKeys { it in listOf("host", "client", "subject", "welcomed") })
 
     class Status(val registered: Boolean, val connected: Boolean, val welcome: Boolean)
-    class Model(val id: String, val title: String)
+    class Model(val id: String, val title: String, val suggested: Boolean = false,
+        val efforts: Set<String> = emptySet())
     fun status(): Status {
         val saved = read()
         val connected = saved.field("refresh").isNotBlank()
@@ -220,16 +221,25 @@ class ChatGptPlan internal constructor(
                 val entry = item as? JsonObject ?: return@mapNotNull null
                 val id = entry.field("slug")
                 if (entry.field("visibility") != "list" || id.isBlank()) return@mapNotNull null
-                Model(id, entry.field("display_name").ifBlank { id })
+                val efforts = (entry["supported_reasoning_levels"] as? JsonArray).orEmpty().mapNotNull {
+                    when (it) {
+                        is JsonObject -> it.field("effort")
+                        is JsonPrimitive -> it.takeIf { level -> level.isString }?.content
+                        else -> null
+                    }
+                }.filter { it.isNotBlank() }.toSet()
+                val suggested = entry["is_default"] == JsonPrimitive(true) || id == reply.field("default_model")
+                Model(id, entry.field("display_name").ifBlank { id }, suggested, efforts)
             }.distinctBy { it.id }.ifEmpty { throw Down(Line(Line.Key.BRAIN_LOAD_MODEL)) }
         }
     }
 }
 
 /** Only text is accepted. Screen images remain disabled when this provider is chosen. */
-class ChatGptBrain(override val name: String, rules: String, plan: ChatGptPlan) : Brain {
+class ChatGptBrain(override val name: String, rules: String, plan: ChatGptPlan,
+    effort: String = "", fast: Boolean = false) : Brain {
     override val room = 24_000
-    private val talk = Conversation(resource, name, rules, { null }, anthropic = false, plan = plan)
+    private val talk = Conversation(resource, name, rules, { null }, anthropic = false, plan = plan, effort = effort, fast = fast)
     override suspend fun ask(text: String, picture: ByteArray?, onText: (String) -> Unit) =
         talk.ask(text, null, onText)
     override fun fresh() = talk.fresh()

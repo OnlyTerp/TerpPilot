@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">应用访问权限</string>
+    <string name="access_hint">允许已屏蔽的应用，或将应用和网站设为私密。</string>
+    <string name="access_block">将应用设为私密</string>
+</resources>

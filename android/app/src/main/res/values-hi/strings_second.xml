@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">दूसरा मॉडल</string>
+    <string name="second_server">इस सर्वर पर मॉडल चुनें</string>
+    <string name="second_cloud">ChatGPT मॉडल चुनें</string>
+    <string name="second_off">दूसरा मॉडल बंद करें</string>
+    <string name="second_missing">इस सर्वर पर कोई अन्य मॉडल नहीं है।</string>
+    <string name="second_local_info">वैकल्पिक। स्थानीय मॉडल कठिन सवालों में मदद ले सकता है। अनुपलब्ध होने पर केवल पढ़ने वाले सवाल आगे जाते हैं। कोई चित्र या कार्रवाई नहीं।</string>
+    <string name="second_cloud_info">ChatGPT चुनने पर आपके प्लान से अनुरोध, हाल की बातचीत, सहेजे नोट और स्क्रीन का पाठ OpenAI को जा सकते हैं।</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">Khi TerpPilot đang chạy</string>
+    <string name="notice_channel_microphone">Micrô</string>
+    <string name="notice_working">Đang xử lý</string>
+    <string name="notice_reading">Đang đọc màn hình</string>
+    <string name="notice_opening">Đang mở ứng dụng</string>
+    <string name="notice_typing">Đang nhập</string>
+    <string name="notice_using">Đang dùng ứng dụng</string>
+    <string name="notice_asks">TerpPilot cần câu trả lời của bạn</string>
+    <string name="notice_open">Mở</string>
+    <string name="notice_stop">Dừng</string>
+    <string name="notice_unlock">Mở khóa để mở TerpPilot</string>
+    <string name="notice_listening">Đang nghe</string>
+    <string name="notice_finish">Khi nói xong, chỉ cần ngừng nói.</string>
+</resources>

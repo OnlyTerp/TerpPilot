@@ -21,7 +21,13 @@ object ReflexApps {
     private const val MAP_SUFFIX = " +(?:with|using|in|on) +(?:(?:a|the) +map|(?:google +)?maps)"
     private val place = pattern("(?:show(?: me)?|find|locate) (.+?)$MAP_SUFFIX")
     private val walkHome = pattern("(?:(?:get(?: me)?|give me|show(?: me)?) )?walking directions home(?:$MAP_SUFFIX)?")
-    private val route = pattern("(?:(?:get |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate|drive|walk|bike|cycle) to (.+?)(?:$MAP_SUFFIX)?")
+    internal fun onlyRoute(goal: String, step: Step): Boolean {
+        val to = step.string("to")?.flat?.takeIf { it.isNotBlank() } ?: return false
+        if (Reflexes.hasJoin(goal)) return false
+        return Regex("""(?i)(?:(?:please|would you|could you|can you|i want you to|i need you to)[ ,]+)*(?:(?:use|open) (?:google )?maps to )?(?:navigate(?: me)?|start navigation|(?:give me |get me |show me )?(?:a route|directions)|take me) to ${Regex.escape(to)}(?: (?:in|using|on) (?:google )?maps)?[.!]?""").matches(goal.flat)
+    }
+
+    private val route = pattern("(?:use (?:google )?maps to )?(?:(?:get(?: me)? |give me |show(?: me)? )?(?:(walking|driving|cycling|transit) )?directions|navigate(?: me)?|start navigation|take me(?= to .+$MAP_SUFFIX$)|drive|walk|bike|cycle) to (.+?)(?:$MAP_SUFFIX)?")
     // "Cycle to" can mean switching controls. Keep quoted names and explicit Maps requests literal.
     private val cycleControl = pattern(
         """(?:.+ )?(?:settings?|timers?|alarms?|alarm ?clocks?|stop ?watch|modes?|themes?|tabs?|apps?|brightness|volume|""" +

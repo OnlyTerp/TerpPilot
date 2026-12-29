@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">측면 버튼 및 모서리 스와이프</string>
+    <string name="assist_words">어시스턴트, 디지털 어시스턴트 앱, 기본 앱, 전원 버튼, 전원 키, 측면 버튼, 측면 키, 길게 누르기, 스와이프, Samsung, Galaxy, 삼성, 갤럭시</string>
+    <string name="assist_about">전원 버튼을 길게 누르면 TerpPilot이 열립니다.</string>
+    <string name="assist_corner">모서리 스와이프로 디지털 어시스턴트가 열리는 경우, 화면 아래쪽 모서리에서 위로 스와이프하면 TerpPilot이 열립니다.</string>
+    <string name="assist_first">먼저 TerpPilot을 선택하세요.</string>
+    <string name="assist_if_button">측면 버튼이 디지털 어시스턴트를 열도록 설정되어 있으면, 길게 눌러 TerpPilot을 열 수 있습니다.</string>
+    <string name="assist_first_corner">먼저 TerpPilot을 선택하세요. 그다음 휴대전화를 제스처로 조작하고 있다면 화면 아래쪽 모서리에서 위로 스와이프해 사용 중인 앱 위에 열 수 있습니다.</string>
+    <string name="assist_on">TerpPilot이 디지털 어시스턴트로 설정되어 있습니다.</string>
+    <string name="assist_off">TerpPilot이 디지털 어시스턴트로 설정되어 있지 않습니다.</string>
+    <string name="assist_unknown">어떤 디지털 어시스턴트가 설정되어 있는지 확인할 수 없습니다.</string>
+    <string name="assist_button_on">전원 버튼을 길게 누르면 디지털 어시스턴트가 열립니다.</string>
+    <string name="assist_button_off">전원 버튼을 길게 눌러도 아직 디지털 어시스턴트가 열리지 않습니다.</string>
+    <string name="assist_button_where">바꾸려면 Android 설정에서 “전원 버튼”을 검색하고 디지털 어시스턴트를 선택하세요.</string>
+    <string name="assist_cost">TerpPilot이 현재 디지털 어시스턴트를 대체합니다.</string>
+    <string name="assist_change">디지털 어시스턴트 변경</string>
+    <string name="assist_choose">디지털 어시스턴트 선택</string>
+    <string name="assist_samsung">Samsung 기기에서는 단계가 다를 수 있습니다.\n1. 설정을 열고 유용한 기능을 선택하세요.\n2. 측면 버튼과 길게 누르기를 찾으세요.\n3. 항목이 있으면 디지털 어시스턴트를 선택하세요.</string>
+    <string name="assist_failed">설정을 열지 못했습니다. Android 설정에서 “기본 앱”을 찾아보세요.</string>
+    <string name="assist_run">루틴 실행</string>
+    <string name="assist_setup">TerpPilot에서 초기 설정 완료</string>
+    <string name="assist_hidden">버블이 꺼져 있을 때는 TerpPilot을 열어 말하세요.</string>
+    <string name="assist_damaged">루틴을 읽을 수 없습니다.</string>
+</resources>

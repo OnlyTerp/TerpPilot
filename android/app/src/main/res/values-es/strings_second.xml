@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Segundo cerebro</string>
+    <string name="second_server">Elegir un modelo de este servidor</string>
+    <string name="second_cloud">Elegir modelo de ChatGPT</string>
+    <string name="second_off">Desactivar segundo cerebro</string>
+    <string name="second_missing">No hay otros modelos en este servidor.</string>
+    <string name="second_local_info">Opcional. Tu modelo local puede pedir ayuda con preguntas difíciles. Si falla, solo se derivan consultas de lectura. Sin imágenes ni acciones.</string>
+    <string name="second_cloud_info">ChatGPT puede enviar solicitudes, conversación reciente, notas guardadas y texto en pantalla a OpenAI con tu plan.</string>
+</resources>

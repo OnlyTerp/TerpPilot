@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">साइड बटन और कोने से स्वाइप</string>
+    <string name="assist_words">असिस्टेंट, डिजिटल असिस्टेंट, डिफ़ॉल्ट ऐप्लिकेशन, पावर बटन, साइड बटन, लॉन्ग प्रेस, देर तक दबाएं, स्वाइप, Samsung, Galaxy, सैमसंग</string>
+    <string name="assist_about">TerpPilot खोलने के लिए पावर बटन दबाकर रखें.</string>
+    <string name="assist_corner">अगर कोने से स्वाइप करने पर आपका डिजिटल असिस्टेंट खुलता है, तो TerpPilot खोलने के लिए किसी निचले कोने से ऊपर स्वाइप करें.</string>
+    <string name="assist_first">पहले TerpPilot चुनें.</string>
+    <string name="assist_if_button">अगर आपका साइड बटन डिजिटल असिस्टेंट खोलने के लिए सेट है, तो TerpPilot खोलने के लिए उसे दबाकर रखें.</string>
+    <string name="assist_first_corner">पहले TerpPilot चुनें. फिर, अगर आपका फ़ोन जेस्चर इस्तेमाल करता है, तो अपने ऐप्लिकेशन के ऊपर इसे खोलने के लिए किसी निचले कोने से ऊपर स्वाइप करें.</string>
+    <string name="assist_on">TerpPilot आपका डिजिटल असिस्टेंट है.</string>
+    <string name="assist_off">TerpPilot आपका डिजिटल असिस्टेंट नहीं है.</string>
+    <string name="assist_unknown">मैं नहीं देख पा रहा कि कौन-सा डिजिटल असिस्टेंट सेट है.</string>
+    <string name="assist_button_on">पावर बटन दबाकर रखने से आपका डिजिटल असिस्टेंट खुलता है.</string>
+    <string name="assist_button_off">पावर बटन दबाकर रखने से अभी आपका डिजिटल असिस्टेंट नहीं खुलता.</string>
+    <string name="assist_button_where">इसे बदलने के लिए Android सेटिंग में “पावर बटन” खोजें और डिजिटल असिस्टेंट चुनें.</string>
+    <string name="assist_cost">TerpPilot आपके मौजूदा डिजिटल असिस्टेंट की जगह ले लेगा.</string>
+    <string name="assist_change">डिजिटल असिस्टेंट बदलें</string>
+    <string name="assist_choose">डिजिटल असिस्टेंट चुनें</string>
+    <string name="assist_samsung">Samsung पर ये चरण थोड़े अलग दिख सकते हैं.\n1. सेटिंग्स खोलें और उन्नत सुविधाएँ चुनें.\n2. साइड बटन और लॉन्ग प्रेस खोजें.\n3. उपलब्ध हो तो डिजिटल असिस्टेंट चुनें.</string>
+    <string name="assist_failed">सेटिंग नहीं खुल सकी. Android सेटिंग में “डिफ़ॉल्‍ट ऐप्लिकेशन” खोजें.</string>
+    <string name="assist_run">रूटीन चलाएं</string>
+    <string name="assist_setup">TerpPilot में सेटअप पूरा करें</string>
+    <string name="assist_hidden">जब बबल बंद हो, तब बात करने के लिए TerpPilot खोलें.</string>
+    <string name="assist_damaged">मैं आपके रूटीन नहीं पढ़ सकता.</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">الرئيسية</string>
+    <string name="menu">القائمة</string>
+    <string name="close">إغلاق</string>
+    <string name="undo">تراجع</string>
+    <string name="typed_lost">أغلق Android تطبيق TerpPilot. لم يُحفظ ما كتبته هنا.</string>
+</resources>

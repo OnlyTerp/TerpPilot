@@ -1,0 +1,16 @@
+<resources>
+    <color name="widgets_panel">#191C17</color>
+    <color name="widgets_edge">#929D8A</color>
+    <color name="widgets_neutral">#30362D</color>
+    <color name="widgets_green">#B6FF3B</color>
+    <color name="widgets_action_edge">#00000000</color>
+    <color name="widgets_line">#2A2F27</color>
+    <color name="widgets_strong">#000000</color>
+    <color name="widgets_strong_edge">#C9D1C2</color>
+    <color name="widgets_action">#B6FF3B</color>
+    <color name="widgets_deep">#0A0B09</color>
+    <color name="widgets_ink">#F4F6F0</color>
+    <color name="widgets_second">#BBC3B4</color>
+    <color name="widgets_asking">#FFB545</color>
+    <dimen name="widgets_corner">22dp</dimen>
+</resources>

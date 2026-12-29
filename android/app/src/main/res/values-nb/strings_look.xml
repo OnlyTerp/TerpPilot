@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">Utseende</string>
+    <string name="look_theme">Tema</string>
+    <string name="look_phone">Som telefonen</string>
+    <string name="look_light">Lyst</string>
+    <string name="look_dark">Mørkt</string>
+    <string name="look_theme_changed">Tema endret til %1$s</string>
+    <string name="look_wallpaper">Bakgrunnsfarger</string>
+    <string name="look_also_widgets">Også for widgeter.</string>
+    <string name="look_wallpaper_paused">Satt på pause mens Sterk kontrast er på.</string>
+    <string name="look_android12">Krever Android 12 eller nyere</string>
+    <string name="look_wallpaper_on">Bakgrunnsfarger på</string>
+    <string name="look_wallpaper_off">Bakgrunnsfarger av</string>
+    <string name="look_contrast">Sterk kontrast</string>
+    <string name="look_contrast_help">Svart på hvitt, hvitt på svart, tydelige kanter.</string>
+    <string name="look_forced">På, fordi telefonen din ber om det.</string>
+    <string name="look_contrast_on">Sterk kontrast på</string>
+    <string name="look_contrast_off">Sterk kontrast av</string>
+    <string name="look_text_help">Tekststørrelse og fet tekst følger telefonen din. Widgeter og brikken i Hurtiginnstillinger bruker telefonens tema.</string>
+    <string name="look_text_size">Tekststørrelse på telefonen</string>
+    <string name="look_display_help">Åpne Skjerm i innstillingene på telefonen din for å endre tekststørrelsen.</string>
+    <string name="look_language">Språk</string>
+    <string name="look_menus">Menyer</string>
+    <string name="look_like_phone">Som telefonen (%1$s)</string>
+    <string name="look_speak">Jeg snakker</string>
+    <string name="look_like_app">Som TerpPilot (%1$s)</string>
+    <string name="look_language_changed">TerpPilots språk endret</string>
+    <string name="look_speech_changed">Talespråk endret</string>
+    <string name="look_language_failed">Android kunne ikke endre språket. Prøv igjen i telefonens innstillinger.</string>
+    <string name="look_search">Søk i språk</string>
+    <string name="look_no_language">Fant ingen språk. Prøv et annet navn.</string>
+    <string name="look_checking">Sjekker tale på denne telefonen…</string>
+    <string name="look_missing">Tale for %1$s er ikke på denne telefonen ennå.</string>
+    <string name="look_download">Last ned</string>
+    <string name="look_pending">Android er bedt om å laste ned tale for %1$s.</string>
+    <string name="look_again">Sjekk igjen</string>
+    <string name="look_check_settings">Sjekk taleinnstillingene på telefonen din for %1$s.</string>
+    <string name="look_open_speech">Åpne taleinnstillinger</string>
+    <string name="look_speech_help">Se etter taleinndata i telefonens innstillinger.</string>
+    <string name="look_unavailable">Denne telefonen forstår ikke %1$s. Du kan skrive på %1$s.</string>
+    <string name="look_other_ways">Andre måter å snakke på</string>
+    <string name="look_check_failed">Kunne ikke sjekke tale på denne telefonen.</string>
+    <string name="look_help">Hjelp og info</string>
+    <string name="look_new_version">Se etter ny versjon</string>
+    <string name="look_github">Åpner TerpPilot-utgivelser på GitHub.</string>
+    <string name="look_github_failed">Kunne ikke åpne GitHub. Sjekk at du har en nettleser.</string>
+    <string name="look_delete_all">Slett alt TerpPilot har lagret</string>
+    <string name="look_delete_question">Slette alt på denne telefonen som TerpPilot har lagret?</string>
+    <string name="look_delete_list">Dette sletter historikk, notater, rutiner, listen over private apper og nettsteder, KI-er og nøkler, og alle innstillingene dine.</string>
+    <string name="look_delete_history">Historikk er av nå. Den blir slått på igjen og lagrer forespørsler i 30 dager.</string>
+    <string name="look_delete_warning">TerpPilot vil kunne bruke appene du gjorde private. Skjermbilder blir i galleriet ditt. Android-tillatelser forblir som de er. Dette kan ikke angres.</string>
+    <string name="look_keep">Behold alt</string>
+    <string name="look_delete">Slett alt</string>
+    <string name="look_deleting">Sletter…</string>
+    <string name="look_deleted">Alt er slettet</string>
+    <string name="look_delete_failed">Kunne ikke slette alt</string>
+    <string name="look_delete_some">Noen data er kanskje allerede borte. Den private listen din ble beholdt. Prøv igjen.</string>
+    <string name="look_setup">Gå gjennom oppsettet igjen</string>
+    <string name="look_continue">Fortsett oppsettet</string>
+    <string name="look_install">Installasjon og oppdatering</string>
+    <string name="look_sayings">Ting du kan si</string>
+    <string name="look_leaves">Hva som forlater telefonen</string>
+    <string name="look_report">Noe er galt</string>
+    <string name="look_review">Se over rapporten før du deler den. Den utelater forespørslene dine, navn og skjermtekst.</string>
+    <string name="look_version">TerpPilot %1$s · åpen kildekode · ingen bruksanalyse</string>
+    <string name="look_installed">Du har TerpPilot %1$s.</string>
+    <string name="look_update">Oppdater TerpPilot</string>
+    <string name="look_blocked">Hvis Android blokkerer filen</string>
+    <string name="look_samsung">Samsung Automatisk blokkering kan også stoppe oppdateringer. Hvis telefonen eller organisasjonen din blokkerer en installasjon, hør med den som styrer telefonen.</string>
+    <string name="look_access">Hvis Tilgjengelighet er begrenset</string>
+    <string name="look_restricted">Tilgjengelighet lar TerpPilot lese og bruke skjermen din. Du kan la den være av og skrive i TerpPilot.</string>
+    <string name="look_restricted_help">Hvis Android blokkerte deg etter at du trykket på TerpPilot i Tilgjengelighet, sjekk hvor filen kom fra. Bare hvis du stoler på den: åpne info om appen og se i menyen med tre prikker etter «Tillat begrensede innstillinger». Mangler den, trykk én gang til på den grå raden TerpPilot i Tilgjengelighet og se etter på nytt. Mangler den fortsatt, la tilgangen være av.</string>
+    <string name="look_after">Tilbake i Tilgjengelighet velger du TerpPilot under «Nedlastede apper» eller «Installerte apper». Les advarselen for «Bruk TerpPilot» før du bestemmer deg.</string>
+    <string name="look_app_info">Åpne info om appen</string>
+    <string name="look_app_info_help">Åpne Apper i innstillingene på telefonen din og velg TerpPilot.</string>
+    <string name="look_examples">Trykk på en forespørsel for å legge den i feltet på Hjem i TerpPilot. Du kan endre den før du kjører den.</string>
+    <string name="look_stop_title">Stopp en oppgave</string>
+    <string name="look_stop_help">Trykk på Stopp i TerpPilot for å stoppe nå, eller hold boblen inne og trykk på Stopp. Tidligere endringer blir stående.</string>
+    <string name="look_stop">Stopp</string>
+    <string name="look_more">Flere korte forespørsler</string>
+    <string name="look_apps_needed">For å bruke en knapp i en annen app åpner du appen og ber om det fra boblen.</string>
+    <string name="look_expanded">Utvidet</string>
+    <string name="look_collapsed">Sammenfoldet</string>
+    <string name="look_group_basics">Tid og regnestykker</string>
+    <string-array name="look_say_basics">
+        <item>Hva er klokka?</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">Beveg deg på skjermen</string>
+    <string-array name="look_say_screen">
+        <item>Gå tilbake</item>
+        <item>Rull ned</item>
+        <item>Rull opp</item>
+        <item>Rull til venstre</item>
+        <item>Rull til høyre</item>
+        <item>Rull til toppen</item>
+        <item>Rull til bunnen</item>
+    </string-array>
+    <string name="look_group_apps">Apper og filer</string>
+    <string-array name="look_say_apps">
+        <item>Åpne Maps</item>
+    </string-array>
+    <string name="look_group_sound">Volum og lyd</string>
+    <string-array name="look_say_sound">
+        <item>Sett volumet på 30</item>
+        <item>Skru opp</item>
+        <item>Skru ned</item>
+        <item>Slå av lyden</item>
+        <item>Slå på lyden</item>
+    </string-array>
+    <string name="look_group_media">Musikk og avspilling</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">Batteri, lys og skjerm</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">Timere og alarmer</string>
+    <string-array name="look_say_clock">
+        <item>Sett en timer på ti minutter</item>
+        <item>Sett en alarm til 7:30</item>
+    </string-array>
+    <string name="look_group_search">Søk og veibeskrivelse</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">Skriving og utkast</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">Telefoninnstillinger</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">Rapporten din</string>
+    <string name="look_share">Del rapport</string>
+    <string name="look_share_failed">Kunne ikke åpne deling. Ingenting ble sendt.</string>
+    <string name="look_report_loading">Forbereder rapporten din…</string>
+    <string name="look_none">Ingen</string>
+    <string name="look_server">Server</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nTelefon: %3$s %4$s\n\nTilgjengelighet: %5$s\nMikrofon: %6$s\nVarsler: %7$s\nEndre systeminnstillingene: %8$s\nTilgang til Ikke forstyrr: %9$s\n\nKI-modell: %10$s\nNylige feilkoder: %11$s</string>
+</resources>

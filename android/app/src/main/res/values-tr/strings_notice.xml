@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">TerpPilot çalışırken</string>
+    <string name="notice_channel_microphone">Mikrofon</string>
+    <string name="notice_working">Çalışıyor</string>
+    <string name="notice_reading">Ekran okunuyor</string>
+    <string name="notice_opening">Uygulama açılıyor</string>
+    <string name="notice_typing">Yazılıyor</string>
+    <string name="notice_using">Uygulama kullanılıyor</string>
+    <string name="notice_asks">TerpPilot yanıtınızı bekliyor</string>
+    <string name="notice_open">Aç</string>
+    <string name="notice_stop">Durdur</string>
+    <string name="notice_unlock">TerpPilot’u açmak için kilidi açın</string>
+    <string name="notice_listening">Dinleniyor</string>
+    <string name="notice_finish">Bitirdiğinizde konuşmayı bırakmanız yeterli.</string>
+</resources>

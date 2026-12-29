@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">続けて聞く</string>
+    <string name="chat_details">音声で依頼した後、無音または停止までマイクが再び開きます。端末内の認識なら割り込めます。他のサービスには回答後の音声が送信される場合があります。</string>
+</resources>

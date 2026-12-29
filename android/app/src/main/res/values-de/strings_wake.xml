@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">Sag „Hey Terp“</string>
+    <string name="wake_limit">Hört auf dem entsperrten Telefon 3 Minuten lokal zu. Mach nach „Hey Terp“ eine Pause. Deine nächsten Worte gehen an den gewählten Sprachdienst.</string>
+    <string name="wake_plan">Warte auf das Modell…</string>
+    <string name="wake_next">Plane den nächsten Schritt…</string>
+</resources>

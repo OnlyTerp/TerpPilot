@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot doet wat je vraagt in je eigen apps. Daarvoor leest het wat er op het scherm staat en drukt, typt en scrollt het voor je, pas nadat je ergens om hebt gevraagd. Het vraagt je toestemming voordat het op iets drukt dat verzendt, plaatst, koopt, belt of verwijdert. Een app kan dat achter een ongebruikelijke naam verbergen, dus houd het in de gaten. Het blijft uit de apps die je aanwijst, en uit de wachtwoordmanagers die het kent.</string>
+    <string name="cancel">Annuleren</string>
+    <string name="welcome">Praat tegen je telefoon.\nHij tikt voor je.</string>
+    <string name="history">Geschiedenis</string>
+    <string name="done">Klaar</string>
+    <string name="routines">Routines</string>
+    <string name="settings">Instellingen</string>
+    <string name="failed">Dat kon niet worden opgeslagen.</string>
+    <string name="back">Terug</string>
+    <string name="no_settings">Open Instellingen op je telefoon om dit recht te wijzigen.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Aan</string>
+    <string name="off">Uit</string>
+    <string name="stop">Stop</string>
+    <string name="request">Typ een opdracht</string>
+    <string name="clear_field">Wissen</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">App-Zugriff</string>
+    <string name="access_hint">Gesperrte Apps zulassen oder Apps und Websites privat machen.</string>
+    <string name="access_block">App als privat markieren</string>
+</resources>

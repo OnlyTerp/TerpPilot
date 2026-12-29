@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">आस-पास के मॉडल सर्वर</string>
+    <string name="nearby_looking">सर्वर खोज रहे हैं…</string>
+    <string name="nearby_none">कोई घोषणा नहीं मिली। आम पोर्ट देखने के लिए स्थानीय आईपी डालें या क्यूआर कोड स्कैन करें।</string>
+</resources>

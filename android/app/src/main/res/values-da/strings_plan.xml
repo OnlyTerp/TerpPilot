@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT-abonnement</string>
+    <string name="plan_more">Log ind med ChatGPT i din browser. Berettigede anmodninger bruger dit abonnement eller dine kreditter. Kræver ingen API-nøgle. Anmodninger og eventuel delt skærmtekst sendes til OpenAI.</string>
+    <string name="plan_continue">Fortsæt med ChatGPT</string>
+    <string name="plan_wait">Fuldfør login i din browser, og vend derefter tilbage hertil.</string>
+    <string name="plan_active">Bruger dit ChatGPT-abonnement</string>
+    <string name="plan_welcome">Vælg en model nedenfor for at bruge dit abonnement. Du kan administrere forbruget i ChatGPT-indstillingerne.</string>
+    <string name="plan_manage">Administrer forbrug</string>
+    <string name="plan_sign_out">Log ud af ChatGPT</string>
+    <string name="plan_failed">Kunne ikke oprette forbindelse til dit ChatGPT-abonnement. Tjek din forbindelse, og prøv at logge ind igen.</string>
+    <string name="plan_local_only">Logget ud på denne telefon. Åbn ChatGPT-indstillingerne for at afbryde forbindelsen helt.</string>
+    <string name="plan_choose">Vælg en ChatGPT-model</string>
+    <string name="plan_another">Brug en anden ChatGPT-konto</string>
+    <string name="plan_retry">Genindlæs modeller</string>
+    <string name="plan_open">Brug mit ChatGPT-abonnement</string>
+    <string name="plan_limit">Tjek forbruget på dit abonnement i ChatGPT-indstillingerne, eller prøv igen senere.</string>
+</resources>

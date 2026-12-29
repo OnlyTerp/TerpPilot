@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Słuchaj dalej</string>
+    <string name="chat_details">Po poleceniu głosowym mikrofon włącza się do ciszy lub zatrzymania. Lokalne rozpoznawanie pozwala przerwać. Inne usługi mogą otrzymać dźwięk po odpowiedzi.</string>
+</resources>

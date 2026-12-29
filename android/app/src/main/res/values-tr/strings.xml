@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot, kendi uygulamalarınızda istediğiniz işlemleri yapar. Bunun için ekranda olanları okur ve sizin yerinize basar, yazar ve kaydırır; bunu yalnızca bir şey istediğinizde yapar. Gönderen, yayınlayan, satın alan, arayan veya silen bir şeye basmadan önce size sorar. Bir uygulama bunu alışılmadık bir adın arkasına gizleyebilir, bu yüzden gözünüz üzerinde olsun. Söylediğiniz uygulamalardan ve bildiği şifre yöneticilerinden uzak durur.</string>
+    <string name="cancel">İptal</string>
+    <string name="welcome">Telefonunuzla konuşun.\nSizin yerinize dokunsun.</string>
+    <string name="history">Geçmiş</string>
+    <string name="done">Bitti</string>
+    <string name="routines">Rutinler</string>
+    <string name="settings">Ayarlar</string>
+    <string name="failed">Bu kaydedilemedi.</string>
+    <string name="back">Geri</string>
+    <string name="no_settings">Bu izni değiştirmek için telefonunuzda Ayarlar’ı açın.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Açık</string>
+    <string name="off">Kapalı</string>
+    <string name="stop">Durdur</string>
+    <string name="request">Bir istek yazın</string>
+    <string name="clear_field">Temizle</string>
+</resources>

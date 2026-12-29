@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Birincil</string>
+    <string name="role_second">İkincil</string>
+    <string name="role_fast">Günlük işler için hızlı bir model seçin.</string>
+    <string name="role_smart">Zor sorular için isteğe bağlı yardım.</string>
+    <string name="role_local">Yerel</string>
+    <string name="role_cloud">Bulut</string>
+    <string name="role_limits">İkincil model yalnızca soruları yanıtlar. Metin alabilir, resim veya eylem alamaz.</string>
+</resources>

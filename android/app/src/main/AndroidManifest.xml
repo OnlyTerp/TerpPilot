@@ -1,0 +1,89 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- JobScheduler needs this to remember the daily history cleanup across restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Up to Android 11 this is needed to read whether Bluetooth is on. Later versions say so without it. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <queries>
+        <!-- To open an app by its name. It sees which apps can be started. docs/PRIVACY.md says where their names can go. -->
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <intent><action android:name="android.provider.Telephony.SMS_DELIVER" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+    </queries>
+
+    <application
+        android:name=".Terp"
+        android:localeConfig="@xml/menus"
+        android:icon="@drawable/terp_icon"
+        android:label="@string/app_name"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/nothing_leaves"
+        android:networkSecurityConfig="@xml/network"
+        android:supportsRtl="true"
+        android:theme="@style/Terp">
+
+        <activity android:name=".ui.MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="uiMode">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+
+        <activity android:name=".ui.Assistant" android:exported="true" android:permission="android.permission.STATUS_BAR_SERVICE"
+            android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"
+            android:windowSoftInputMode="adjustResize" android:theme="@style/Clear"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode">
+            <intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+
+        <receiver android:name=".Notices$Stop" android:exported="false" />
+        <receiver android:name=".Notices$Show" android:exported="false" />
+        <service android:name=".HistoryCleanup" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".voice.Listening" android:exported="false" android:foregroundServiceType="microphone" />
+        <activity android:name=".voice.ListenHere" android:theme="@style/Clear"
+            android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" />
+
+        <service android:name=".hands.Hands" android:exported="false" android:label="@string/app_name" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/hands" />
+        </service>
+
+        <receiver android:name=".widgets.AskWidget" android:exported="false" android:label="@string/widgets_ask">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widgets_ask" />
+        </receiver>
+        <receiver android:name=".widgets.StatusWidget" android:exported="false" android:label="@string/widgets_status">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widgets_status" />
+        </receiver>
+        <receiver android:name=".widgets.TalkWidget" android:exported="false" android:label="@string/widgets_talk">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widgets_talk" />
+        </receiver>
+        <receiver android:name=".widgets.RoutinesWidget" android:exported="false" android:label="@string/widgets_routines">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widgets_routines" />
+        </receiver>
+        <receiver android:name=".widgets.Pinned" android:exported="false" />
+        <activity android:name=".widgets.OpenWidget" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@style/Clear" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".widgets.ConfigureWidget" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <service android:name=".widgets.TalkTile" android:exported="true" android:label="@string/app_name"
+            android:icon="@drawable/widgets_bars" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+    </application>
+</manifest>

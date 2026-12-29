@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Fortsätt lyssna</string>
+    <string name="chat_details">Efter en talad fråga öppnas mikrofonen igen tills det blir tyst eller du väljer Stopp. Lokal igenkänning låter dig avbryta. Andra tjänster kan få ljud efter svaret.</string>
+</resources>

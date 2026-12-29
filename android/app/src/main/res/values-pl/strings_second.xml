@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Drugi model</string>
+    <string name="second_server">Wybierz model na serwerze</string>
+    <string name="second_cloud">Wybierz model ChatGPT</string>
+    <string name="second_off">Wyłącz drugi model</string>
+    <string name="second_missing">Brak innych modeli na serwerze.</string>
+    <string name="second_local_info">Opcjonalnie. Lokalny model może poprosić o pomoc przy trudnych pytaniach. Przy awarii przekazuje tylko pytania do odczytu. Bez obrazów i działań.</string>
+    <string name="second_cloud_info">ChatGPT może w ramach planu wysyłać do OpenAI prośby, ostatnie rozmowy, notatki i tekst z ekranu.</string>
+</resources>

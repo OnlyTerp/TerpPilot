@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Ваш план ChatGPT підключено. Вибрана модель обробляє довші запити. Змінити модель або керувати використанням можна в Налаштуваннях.</string>
+    <string name="quick_pick">Рекомендовано · %1$s</string>
+    <string name="quick_more">Інші моделі</string>
+    <string name="quick_fast">Швидкий режим</string>
+    <string name="quick_cost">Запитує швидші відповіді, де це підтримується. Може витрачати більше ліміту плану чи кредитів.</string>
+    <string name="quick_low">Низький</string>
+    <string name="quick_medium">Середній</string>
+    <string name="quick_effort">Рівень міркувань</string>
+    <string name="quick_more_brains">Інші підключення</string>
+    <string name="quick_default">Типове значення постачальника</string>
+    <string name="quick_minimal">Мінімальний</string>
+    <string name="quick_high">Високий</string>
+    <string name="quick_xhigh">Дуже високий</string>
+</resources>

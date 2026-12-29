@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Główny</string>
+    <string name="role_second">Dodatkowy</string>
+    <string name="role_fast">Wybierz szybki model do codziennych zadań.</string>
+    <string name="role_smart">Opcjonalna pomoc w trudniejszych pytaniach.</string>
+    <string name="role_local">Lokalnie</string>
+    <string name="role_cloud">Chmura</string>
+    <string name="role_limits">Drugi model tylko odpowiada na pytania. Może otrzymać tekst, lecz nigdy obrazy ani działania.</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">Servidores de modelos próximos</string>
+    <string name="nearby_looking">Procurando servidores…</string>
+    <string name="nearby_none">Nenhum anúncio encontrado. Digite um IP local para ver portas comuns ou leia um código QR.</string>
+</resources>

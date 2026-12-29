@@ -15,6 +15,18 @@ import java.security.interfaces.RSAPublicKey
 import java.util.Base64
 
 class ChatGptPlanTest {
+    @Test fun usesOnlyCatalogMetadataForTheSuggestedModelAndEffort() {
+        val models = ChatGptPlan.catalog(Json.parseToJsonElement("""{"default_model":"future","models":[
+            {"slug":"hidden","visibility":"hidden","is_default":true},
+            {"slug":"other","visibility":"list"},
+            {"slug":"future","visibility":"list","supported_reasoning_levels":["low",{"effort":"high"},null,{}]}
+        ]}""").jsonObject)
+        assertEquals(listOf("other", "future"), models.map { it.id })
+        assertEquals(listOf(false, true), models.map { it.suggested })
+        assertEquals(setOf("low", "high"), models.last().efforts)
+        assertEquals(emptySet<String>(), models.first().efforts)
+    }
+
     private fun fields(url: String) = URI(url).rawQuery.split("&").associate {
         it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
     }
@@ -164,6 +176,27 @@ class ChatGptPlanTest {
         assertEquals(JsonPrimitive("rules"), body["instructions"])
         assertEquals(old, body.getValue("input").jsonArray.first())
         assertEquals("next", body.getValue("input").jsonArray.last().jsonObject.field("content"))
+    }
+
+    @Test fun supportedEffortIsSentIndependentlyOfPriority() {
+        for (level in listOf("none", "minimal", "low", "medium", "high", "xhigh")) {
+            val request = planInput("chosen", "rules", emptyList(), "query", level, false)
+            assertEquals(level, request.getValue("reasoning").jsonObject.field("effort"))
+            assertFalse("service_tier" in request)
+        }
+        val fast = planInput("chosen", "rules", emptyList(), "query", "", true)
+        assertEquals("priority", fast.field("service_tier"))
+        assertFalse("reasoning" in fast)
+        assertFalse("reasoning" in planInput("chosen", "rules", emptyList(), "query", "unknown", false))
+    }
+
+    @Test fun fasterRepliesAreOptIn() {
+        val tuned = planInput("gpt-6.2-sol", "rules", emptyList(), "example", "medium", true)
+        assertEquals("medium", tuned.getValue("reasoning").jsonObject.field("effort"))
+        assertEquals("priority", tuned.field("service_tier"))
+        val usual = planInput("gpt-6.2-sol", "rules", emptyList(), "example", "medium", false)
+        assertFalse("service_tier" in usual)
+        assertFalse("reasoning" in planInput("other", "rules", emptyList(), "example", "", false))
     }
 
     @Test fun onlyCompletedText() {

@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Botão lateral e gesto no canto</string>
+    <string name="assist_words">assistente, app de assistente digital, apps padrão, botão liga/desliga, botão de energia, botão lateral, tecla lateral, manter pressionado, segurar, deslizar, Samsung, Galaxy</string>
+    <string name="assist_about">Segure o botão liga/desliga para abrir o TerpPilot.</string>
+    <string name="assist_corner">Se o gesto no canto abre seu assistente digital, deslize para cima de um canto inferior para abrir o TerpPilot.</string>
+    <string name="assist_first">Escolha o TerpPilot primeiro.</string>
+    <string name="assist_if_button">Se seu botão lateral estiver definido para abrir o assistente digital, segure-o para abrir o TerpPilot.</string>
+    <string name="assist_first_corner">Escolha o TerpPilot primeiro. Depois, se seu celular usa gestos, deslize para cima de um canto inferior para abri-lo sobre o seu app.</string>
+    <string name="assist_on">O TerpPilot é seu assistente digital.</string>
+    <string name="assist_off">O TerpPilot não é seu assistente digital.</string>
+    <string name="assist_unknown">Não consigo ver qual assistente digital está definido.</string>
+    <string name="assist_button_on">Segurar o botão liga/desliga abre seu assistente digital.</string>
+    <string name="assist_button_off">Segurar o botão liga/desliga ainda não abre seu assistente digital.</string>
+    <string name="assist_button_where">Para mudar isso, procure “botão liga/desliga” nas configurações do Android e escolha o assistente digital.</string>
+    <string name="assist_cost">O TerpPilot substituirá seu assistente digital atual.</string>
+    <string name="assist_change">Mudar assistente digital</string>
+    <string name="assist_choose">Escolher assistente digital</string>
+    <string name="assist_samsung">Na Samsung, esses passos podem ser diferentes.\n1. Abra Configurações e escolha Recursos avançados.\n2. Encontre Tecla lateral e Manter pressionado.\n3. Escolha Assistente digital, se disponível.</string>
+    <string name="assist_failed">Não foi possível abrir as configurações. Procure “Apps padrão” nas configurações do Android.</string>
+    <string name="assist_run">Executar rotina</string>
+    <string name="assist_setup">Termine a configuração no TerpPilot</string>
+    <string name="assist_hidden">Abra o TerpPilot para falar enquanto o balão está desativado.</string>
+    <string name="assist_damaged">Não consigo ler suas rotinas.</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">Mô hình phiên âm</string>
+    <string name="voice_model_hint">Nhập mã mô hình như whisper-1.</string>
+</resources>

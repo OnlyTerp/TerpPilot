@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Modelli locali</string>
+    <string name="catalog_pc">Questo telefono o porta inoltrata</string>
+    <string name="brain_loopback_error">Questo indirizzo indica il telefono in uso. Verifica il server e la porta. Per un computer, controlla l’inoltro della porta o inserisci il suo indirizzo LAN o Tailscale.</string>
+    <string name="brain_loopback_http">HTTP non è crittografato. Una porta inoltrata può inviare dati fuori dal telefono.</string>
+    <string name="catalog_lan">Rete locale</string>
+    <string name="catalog_add">Aggiungi un server o scansiona un codice QR</string>
+    <string name="catalog_pin">Salva per i controlli automatici</string>
+    <string name="catalog_hint">Manca un server? Aggiungi una volta il suo indirizzo LAN o Tailscale. Il telefono verifica gli indirizzi salvati e gli annunci vicini quando apri questa pagina.</string>
+</resources>

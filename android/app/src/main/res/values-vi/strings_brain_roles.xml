@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Chính</string>
+    <string name="role_second">Phụ</string>
+    <string name="role_fast">Chọn mô hình nhanh cho việc hằng ngày.</string>
+    <string name="role_smart">Hỗ trợ tùy chọn cho câu hỏi khó.</string>
+    <string name="role_local">Cục bộ</string>
+    <string name="role_cloud">Đám mây</string>
+    <string name="role_limits">Mô hình phụ chỉ trả lời câu hỏi. Mô hình có thể nhận văn bản, không nhận hình ảnh hay thao tác.</string>
+</resources>

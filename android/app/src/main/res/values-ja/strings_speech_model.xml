@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">文字起こしモデル</string>
+    <string name="voice_model_hint">whisper-1 などのモデル ID を入力してください。</string>
+</resources>

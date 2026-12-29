@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Acceso a aplicaciones</string>
+    <string name="access_hint">Permite aplicaciones bloqueadas o marca aplicaciones y sitios web como privados.</string>
+    <string name="access_block">Marcar una aplicación como privada</string>
+</resources>

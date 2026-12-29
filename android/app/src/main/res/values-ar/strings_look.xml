@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">المظهر</string>
+    <string name="look_theme">السمة</string>
+    <string name="look_phone">مثل الهاتف</string>
+    <string name="look_light">فاتح</string>
+    <string name="look_dark">داكن</string>
+    <string name="look_theme_changed">تغيّرت السمة إلى: %1$s</string>
+    <string name="look_wallpaper">ألوان الخلفية</string>
+    <string name="look_also_widgets">وللأدوات أيضًا.</string>
+    <string name="look_wallpaper_paused">متوقفة مؤقتًا أثناء تفعيل التباين القوي.</string>
+    <string name="look_android12">يتطلّب Android 12 أو أحدث</string>
+    <string name="look_wallpaper_on">ألوان الخلفية مفعّلة</string>
+    <string name="look_wallpaper_off">ألوان الخلفية متوقفة</string>
+    <string name="look_contrast">تباين قوي</string>
+    <string name="look_contrast_help">أسود على أبيض، وأبيض على أسود، مع حواف واضحة.</string>
+    <string name="look_forced">مفعّل لأن هاتفك يطلبه.</string>
+    <string name="look_contrast_on">التباين القوي مفعّل</string>
+    <string name="look_contrast_off">التباين القوي متوقف</string>
+    <string name="look_text_help">يتبع حجم النص والخط العريض إعدادات هاتفك. وتستخدم الأدوات ومربّع الإعدادات السريعة سمة هاتفك.</string>
+    <string name="look_text_size">حجم النص على هاتفك</string>
+    <string name="look_display_help">افتح «الشاشة» في إعدادات هاتفك لتغيير حجم النص.</string>
+    <string name="look_language">اللغة</string>
+    <string name="look_menus">القوائم</string>
+    <string name="look_like_phone">مثل الهاتف (%1$s)</string>
+    <string name="look_speak">أتحدث</string>
+    <string name="look_like_app">مثل TerpPilot (%1$s)</string>
+    <string name="look_language_changed">تغيّرت لغة TerpPilot</string>
+    <string name="look_speech_changed">تغيّرت لغة التحدث</string>
+    <string name="look_language_failed">تعذّر على Android تغيير اللغة. حاول مجددًا في إعدادات هاتفك.</string>
+    <string name="look_search">البحث في اللغات</string>
+    <string name="look_no_language">لم يُعثر على لغة. جرّب اسمًا آخر.</string>
+    <string name="look_checking">جارٍ فحص التعرّف على الكلام…</string>
+    <string name="look_missing">حزمة الكلام للغة %1$s غير موجودة على هذا الهاتف بعد.</string>
+    <string name="look_download">تنزيل</string>
+    <string name="look_pending">طُلب من Android تنزيل حزمة الكلام للغة %1$s.</string>
+    <string name="look_again">التحقق مجددًا</string>
+    <string name="look_check_settings">تحقّق من إعدادات الكلام في هاتفك للغة %1$s.</string>
+    <string name="look_open_speech">إعدادات الكلام</string>
+    <string name="look_speech_help">ابحث عن الإدخال الصوتي في إعدادات هاتفك.</string>
+    <string name="look_unavailable">لا يستطيع هذا الهاتف فهم %1$s. يمكنك الكتابة باللغة %1$s.</string>
+    <string name="look_other_ways">طرق أخرى للتحدّث</string>
+    <string name="look_check_failed">تعذّر فحص التعرّف على الكلام على هذا الهاتف.</string>
+    <string name="look_help">المساعدة وحول التطبيق</string>
+    <string name="look_new_version">البحث عن إصدار جديد</string>
+    <string name="look_github">يفتح إصدارات TerpPilot على GitHub.</string>
+    <string name="look_github_failed">تعذّر فتح GitHub. تحقّق من وجود متصفح.</string>
+    <string name="look_delete_all">حذف كل ما حفظه TerpPilot</string>
+    <string name="look_delete_question">هل تريد حذف كل ما حفظه TerpPilot على هذا الهاتف؟</string>
+    <string name="look_delete_list">سيُحذف السجل والملاحظات والروتينات وقائمة التطبيقات والمواقع الخاصة، والذكاء الاصطناعي والمفاتيح، وجميع إعداداتك.</string>
+    <string name="look_delete_history">السجل متوقف الآن. سيُفعّل مرة أخرى ويحتفظ بالطلبات لمدة ثلاثين يومًا.</string>
+    <string name="look_delete_warning">سيتمكّن TerpPilot من استخدام التطبيقات التي جعلتها خاصة. تبقى لقطات الشاشة في معرض الصور. وتبقى أذونات Android كما هي. ولا يمكنك التراجع عن ذلك.</string>
+    <string name="look_keep">الاحتفاظ بالكل</string>
+    <string name="look_delete">حذف الكل</string>
+    <string name="look_deleting">جارٍ الحذف…</string>
+    <string name="look_deleted">تم حذف كل شيء</string>
+    <string name="look_delete_failed">تعذّر حذف الكل</string>
+    <string name="look_delete_some">قد تكون بعض البيانات قد حُذفت بالفعل. تم الاحتفاظ بقائمتك الخاصة. حاول مجددًا.</string>
+    <string name="look_setup">إعادة خطوات الإعداد</string>
+    <string name="look_continue">متابعة الإعداد</string>
+    <string name="look_install">مساعدة التثبيت والتحديث</string>
+    <string name="look_sayings">عبارات يمكنك قولها</string>
+    <string name="look_leaves">ما يغادر هذا الهاتف</string>
+    <string name="look_report">حدث خطأ ما</string>
+    <string name="look_review">راجع التقرير قبل مشاركته. فهو يستبعد طلباتك والأسماء ونص الشاشة.</string>
+    <string name="look_version">&#x200F;TerpPilot %1$s · مفتوح المصدر · بلا تحليلات</string>
+    <string name="look_installed">لديك إصدار TerpPilot %1$s.</string>
+    <string name="look_update">تحديث TerpPilot</string>
+    <string name="look_blocked">إذا حظر Android الملف</string>
+    <string name="look_samsung">يمكن أن توقف «أداة الحظر التلقائي» من Samsung التحديثات أيضًا. إذا منع هاتفك أو مؤسستك التثبيت، راجع الجهة التي تدير الهاتف.</string>
+    <string name="look_access">إذا كان تسهيل الاستخدام محظورًا</string>
+    <string name="look_restricted">يتيح «تسهيل الاستخدام» لتطبيق TerpPilot قراءة شاشتك واستخدامها. يمكنك تركه متوقفًا والكتابة داخل TerpPilot.</string>
+    <string name="look_restricted_help">إذا حظرك Android بعد النقر على TerpPilot في «تسهيل الاستخدام»، تحقّق من مصدر الملف. فقط إذا كنت تثق به، افتح «معلومات التطبيق» وابحث في قائمة النقاط الثلاث عن «السماح بالإعدادات المحظورة». وإذا لم تجد هذا الخيار، انقر مرة أخرى على صف TerpPilot الرمادي في «تسهيل الاستخدام» وابحث مجددًا. وإذا ظلّ غير موجود، اترك الوصول متوقفًا.</string>
+    <string name="look_after">عُد إلى «تسهيل الاستخدام» (أو «إمكانية الوصول» على Samsung) واختر TerpPilot ضمن «التطبيقات التي نزّلتها» أو «التطبيقات المثبتة». راجع التحذير الخاص بخيار «استخدام ميزة \"TerpPilot\"» قبل القرار.</string>
+    <string name="look_app_info">فتح معلومات التطبيق</string>
+    <string name="look_app_info_help">افتح «التطبيقات» في إعدادات هاتفك واختر TerpPilot.</string>
+    <string name="look_examples">انقر على أي طلب لوضعه في الحقل على صفحة «الرئيسية» في TerpPilot. يمكنك تعديله قبل تشغيله.</string>
+    <string name="look_stop_title">إيقاف مهمة</string>
+    <string name="look_stop_help">للإيقاف الآن، انقر على «إيقاف» في TerpPilot أو اضغط مطولًا على الفقاعة وانقر على «إيقاف». تبقى التغييرات السابقة كما هي.</string>
+    <string name="look_stop">توقف</string>
+    <string name="look_more">المزيد من الطلبات القصيرة</string>
+    <string name="look_apps_needed">لاستخدام عنصر في تطبيق آخر، افتح التطبيق واطلب من الفقاعة.</string>
+    <string name="look_expanded">موسّع</string>
+    <string name="look_collapsed">مطوي</string>
+    <string name="look_group_basics">الوقت والحساب</string>
+    <string-array name="look_say_basics">
+        <item>كم الساعة؟</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">التنقّل على الشاشة</string>
+    <string-array name="look_say_screen">
+        <item>ارجع</item>
+        <item>مرر للأسفل</item>
+        <item>مرر للأعلى</item>
+        <item>مرر لليسار</item>
+        <item>مرر لليمين</item>
+        <item>مرر إلى أعلى الصفحة</item>
+        <item>مرر إلى أسفل الصفحة</item>
+    </string-array>
+    <string name="look_group_apps">التطبيقات والملفات</string>
+    <string-array name="look_say_apps">
+        <item>افتح Maps</item>
+    </string-array>
+    <string name="look_group_sound">مستوى الصوت والأصوات</string>
+    <string-array name="look_say_sound">
+        <item>اضبط الصوت على ثلاثين</item>
+        <item>ارفع الصوت</item>
+        <item>اخفض الصوت</item>
+        <item>اكتم الصوت</item>
+        <item>ألغ كتم الصوت</item>
+    </string-array>
+    <string name="look_group_media">الموسيقى والتشغيل</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">البطارية والضوء والشاشة</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">المؤقتات والمنبهات</string>
+    <string-array name="look_say_clock">
+        <item>مؤقت لمدة عشر دقائق</item>
+        <item>اضبط المنبه على الساعة 7:30 في الصباح</item>
+    </string-array>
+    <string name="look_group_search">البحث والاتجاهات</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">الكتابة والمسودات</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">إعدادات الهاتف</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">تقريرك</string>
+    <string name="look_share">مشاركة التقرير</string>
+    <string name="look_share_failed">تعذّر فتح المشاركة. لم يُرسل أي شيء.</string>
+    <string name="look_report_loading">جارٍ تجهيز التقرير…</string>
+    <string name="look_none">لا يوجد</string>
+    <string name="look_server">خادم</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">&#x200F;TerpPilot %1$s\nAndroid %2$s\nالهاتف: %3$s %4$s\n\nتسهيل الاستخدام: %5$s\nالميكروفون: %6$s\nالإشعارات: %7$s\nتعديل إعدادات النظام: %8$s\nالوصول إلى عدم الإزعاج: %9$s\n\nالذكاء الاصطناعي (النموذج): %10$s\nرموز الأخطاء الأخيرة: %11$s</string>
+</resources>

@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT-plan</string>
+    <string name="plan_more">Logga in med ChatGPT i din webbläsare. Berättigade förfrågningar använder din plan eller dina krediter. Ingen API-nyckel behövs. Förfrågningar och eventuell delad skärmtext skickas till OpenAI.</string>
+    <string name="plan_continue">Fortsätt med ChatGPT</string>
+    <string name="plan_wait">Slutför inloggningen i din webbläsare och kom sedan tillbaka hit.</string>
+    <string name="plan_active">Använder din ChatGPT-plan</string>
+    <string name="plan_welcome">Välj en modell nedan för att använda din plan. Du kan hantera användningen i ChatGPT:s inställningar.</string>
+    <string name="plan_manage">Hantera användning</string>
+    <string name="plan_sign_out">Logga ut från ChatGPT</string>
+    <string name="plan_failed">Kunde inte ansluta till din ChatGPT-plan. Kontrollera din anslutning och försök logga in igen.</string>
+    <string name="plan_local_only">Utloggad på den här mobilen. Öppna ChatGPT:s inställningar för att koppla från helt.</string>
+    <string name="plan_choose">Välj en ChatGPT-modell</string>
+    <string name="plan_another">Använd ett annat ChatGPT-konto</string>
+    <string name="plan_retry">Ladda om modeller</string>
+    <string name="plan_open">Använd mitt ChatGPT-abonnemang</string>
+    <string name="plan_limit">Kontrollera användningen för din plan i ChatGPT:s inställningar eller försök igen senare.</string>
+</resources>

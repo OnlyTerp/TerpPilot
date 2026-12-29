@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">首页</string>
+    <string name="menu">菜单</string>
+    <string name="close">关闭</string>
+    <string name="undo">撤销</string>
+    <string name="typed_lost">Android 关闭了 TerpPilot。您在这里输入的内容未保存。</string>
+</resources>

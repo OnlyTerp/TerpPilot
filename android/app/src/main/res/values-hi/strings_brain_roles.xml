@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">मुख्य</string>
+    <string name="role_second">दूसरा</string>
+    <string name="role_fast">रोज़ के कामों के लिए तेज़ मॉडल चुनें।</string>
+    <string name="role_smart">मुश्किल सवालों के लिए वैकल्पिक मदद।</string>
+    <string name="role_local">लोकल</string>
+    <string name="role_cloud">क्लाउड</string>
+    <string name="role_limits">दूसरा मॉडल सिर्फ़ सवालों के जवाब देता है। उसे सिर्फ़ टेक्स्ट मिलता है, तस्वीरें या कार्रवाइयाँ नहीं।</string>
+</resources>

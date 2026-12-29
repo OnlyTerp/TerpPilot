@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">앱 접근</string>
+    <string name="access_hint">차단된 앱을 허용하거나 앱 및 웹사이트를 비공개로 설정하세요.</string>
+    <string name="access_block">앱을 비공개로 설정</string>
+</resources>

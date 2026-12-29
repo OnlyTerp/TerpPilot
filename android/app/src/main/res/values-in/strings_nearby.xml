@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">Server model di sekitar</string>
+    <string name="nearby_looking">Mencari server…</string>
+    <string name="nearby_none">Tidak ada pengumuman. Masukkan IP lokal untuk melihat port umum atau pindai kode QR.</string>
+</resources>

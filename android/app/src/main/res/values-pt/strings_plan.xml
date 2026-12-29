@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">Plano do ChatGPT</string>
+    <string name="plan_more">Entre com o ChatGPT no seu navegador. Pedidos elegíveis usam seu plano ou créditos. Você não precisa de chave de API. Os pedidos e qualquer texto compartilhado da tela vão para a OpenAI.</string>
+    <string name="plan_continue">Continuar com o ChatGPT</string>
+    <string name="plan_wait">Termine de entrar no seu navegador e depois volte aqui.</string>
+    <string name="plan_active">Usando seu plano do ChatGPT</string>
+    <string name="plan_welcome">Escolha um modelo abaixo para usar seu plano. Você pode gerenciar o uso nas configurações do ChatGPT.</string>
+    <string name="plan_manage">Gerenciar uso</string>
+    <string name="plan_sign_out">Sair do ChatGPT</string>
+    <string name="plan_failed">Não foi possível conectar ao seu plano do ChatGPT. Confira sua conexão e tente entrar de novo.</string>
+    <string name="plan_local_only">Você saiu neste celular. Para concluir a desconexão, abra as configurações do ChatGPT.</string>
+    <string name="plan_choose">Escolher um modelo do ChatGPT</string>
+    <string name="plan_another">Usar outra conta do ChatGPT</string>
+    <string name="plan_retry">Recarregar modelos</string>
+    <string name="plan_open">Usar o meu plano ChatGPT</string>
+    <string name="plan_limit">Confira o uso do seu plano nas configurações do ChatGPT ou tente novamente mais tarde.</string>
+</resources>

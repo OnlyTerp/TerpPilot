@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot làm những gì bạn yêu cầu trong các ứng dụng của bạn. Để làm điều đó, TerpPilot đọc nội dung trên màn hình rồi nhấn, nhập và cuộn thay bạn, nhưng chỉ sau khi bạn yêu cầu. TerpPilot sẽ hỏi bạn trước khi nhấn vào mục gửi, đăng, mua, gọi hoặc xóa. Một ứng dụng có thể giấu hành động đó dưới tên gọi khác thường, vì vậy hãy chú ý theo dõi. TerpPilot không vào các ứng dụng bạn đã cấm và những trình quản lý mật khẩu mà TerpPilot biết.</string>
+    <string name="cancel">Hủy</string>
+    <string name="welcome">Nói với điện thoại của bạn.\nMáy tự nhấn thay bạn.</string>
+    <string name="history">Lịch sử</string>
+    <string name="done">Xong</string>
+    <string name="routines">Quy trình</string>
+    <string name="settings">Cài đặt</string>
+    <string name="failed">Không thể lưu.</string>
+    <string name="back">Quay lại</string>
+    <string name="no_settings">Mở Cài đặt trên điện thoại để thay đổi quyền này.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Bật</string>
+    <string name="off">Tắt</string>
+    <string name="stop">Dừng</string>
+    <string name="request">Nhập yêu cầu</string>
+    <string name="clear_field">Xóa nội dung</string>
+</resources>

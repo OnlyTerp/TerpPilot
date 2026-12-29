@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Mô hình thứ hai</string>
+    <string name="second_server">Chọn mô hình trên máy chủ này</string>
+    <string name="second_cloud">Chọn mô hình ChatGPT</string>
+    <string name="second_off">Tắt mô hình thứ hai</string>
+    <string name="second_missing">Máy chủ không có mô hình khác.</string>
+    <string name="second_local_info">Tùy chọn. Mô hình cục bộ có thể nhờ trợ giúp câu hỏi khó. Nếu lỗi, chỉ chuyển câu hỏi chỉ đọc. Không hình ảnh hay thao tác.</string>
+    <string name="second_cloud_info">ChatGPT có thể gửi yêu cầu, hội thoại gần đây, ghi chú và chữ trên màn hình đến OpenAI qua gói của bạn.</string>
+</resources>

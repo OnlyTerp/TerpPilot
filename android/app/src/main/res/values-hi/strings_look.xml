@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">दिखावट</string>
+    <string name="look_theme">थीम</string>
+    <string name="look_phone">फ़ोन जैसी</string>
+    <string name="look_light">हल्की</string>
+    <string name="look_dark">गहरी</string>
+    <string name="look_theme_changed">थीम बदली गई: %1$s</string>
+    <string name="look_wallpaper">वॉलपेपर के रंग</string>
+    <string name="look_also_widgets">विजेट के लिए भी.</string>
+    <string name="look_wallpaper_paused">तेज़ कॉन्ट्रास्ट चालू रहने तक रुका है.</string>
+    <string name="look_android12">Android 12 या नया चाहिए</string>
+    <string name="look_wallpaper_on">वॉलपेपर के रंग चालू</string>
+    <string name="look_wallpaper_off">वॉलपेपर के रंग बंद</string>
+    <string name="look_contrast">तेज़ कॉन्ट्रास्ट</string>
+    <string name="look_contrast_help">सफ़ेद पर काला, काले पर सफ़ेद, साफ़ किनारे.</string>
+    <string name="look_forced">चालू है, क्योंकि आपका फ़ोन इसे मांगता है.</string>
+    <string name="look_contrast_on">तेज़ कॉन्ट्रास्ट चालू</string>
+    <string name="look_contrast_off">तेज़ कॉन्ट्रास्ट बंद</string>
+    <string name="look_text_help">टेक्स्ट का आकार और बोल्ड टेक्स्ट आपके फ़ोन के अनुसार चलते हैं. विजेट और क्विक सेटिंग टाइल आपके फ़ोन की थीम इस्तेमाल करते हैं.</string>
+    <string name="look_text_size">फ़ोन पर टेक्स्ट का आकार</string>
+    <string name="look_display_help">टेक्स्ट का आकार बदलने के लिए अपने फ़ोन की सेटिंग में “डिसप्ले” खोलें.</string>
+    <string name="look_language">भाषा</string>
+    <string name="look_menus">मेन्यू</string>
+    <string name="look_like_phone">फ़ोन जैसी (%1$s)</string>
+    <string name="look_speak">मेरी भाषा</string>
+    <string name="look_like_app">TerpPilot जैसी (%1$s)</string>
+    <string name="look_language_changed">TerpPilot की भाषा बदली गई</string>
+    <string name="look_speech_changed">बोली जाने वाली भाषा बदली गई</string>
+    <string name="look_language_failed">Android भाषा नहीं बदल सका. अपने फ़ोन की सेटिंग में फिर कोशिश करें.</string>
+    <string name="look_search">भाषाएं खोजें</string>
+    <string name="look_no_language">कोई भाषा नहीं मिली. दूसरा नाम आज़माएं.</string>
+    <string name="look_checking">इस फ़ोन पर बोली पहचानने की सुविधा जांची जा रही है…</string>
+    <string name="look_missing">%1$s के लिए स्पीच पैक अभी इस फ़ोन पर नहीं है.</string>
+    <string name="look_download">डाउनलोड करें</string>
+    <string name="look_pending">Android से %1$s के लिए स्पीच डाउनलोड करने को कहा गया है.</string>
+    <string name="look_again">फिर से जांचें</string>
+    <string name="look_check_settings">%1$s के लिए अपने फ़ोन की स्पीच सेटिंग जांचें.</string>
+    <string name="look_open_speech">स्पीच सेटिंग खोलें</string>
+    <string name="look_speech_help">अपने फ़ोन की सेटिंग में वॉइस इनपुट खोजें.</string>
+    <string name="look_unavailable">यह फ़ोन %1$s नहीं समझ सकता. आप %1$s में टाइप कर सकते हैं.</string>
+    <string name="look_other_ways">बोलने के अन्य तरीके</string>
+    <string name="look_check_failed">इस फ़ोन पर बोली पहचानने की सुविधा नहीं जांची जा सकी.</string>
+    <string name="look_help">सहायता और जानकारी</string>
+    <string name="look_new_version">नया वर्ज़न खोजें</string>
+    <string name="look_github">GitHub पर TerpPilot रिलीज़ खोलता है.</string>
+    <string name="look_github_failed">GitHub नहीं खुल सका. जांचें कि आपके पास ब्राउज़र है.</string>
+    <string name="look_delete_all">TerpPilot का सेव किया सब कुछ मिटाएं</string>
+    <string name="look_delete_question">क्या इस फ़ोन पर TerpPilot का सेव किया सब कुछ मिटाएं?</string>
+    <string name="look_delete_list">इससे आपका इतिहास, नोट्स, रूटीन, निजी ऐप्लिकेशन और वेबसाइटों की सूची, AI और कुंजियां, और आपकी सभी सेटिंग मिट जाती हैं.</string>
+    <string name="look_delete_history">इतिहास अभी बंद है. यह फिर से चालू हो जाएगा और अनुरोध 30 दिन तक रखेगा.</string>
+    <string name="look_delete_warning">TerpPilot उन ऐप्लिकेशन का इस्तेमाल कर सकेगा जिन्हें आपने निजी बनाया था. स्क्रीनशॉट आपकी गैलरी में रहते हैं. Android अनुमतियां वैसी ही रहती हैं. इसे वापस नहीं लाया जा सकता.</string>
+    <string name="look_keep">सब कुछ रखें</string>
+    <string name="look_delete">सब कुछ मिटाएं</string>
+    <string name="look_deleting">मिटाया जा रहा है…</string>
+    <string name="look_deleted">सब कुछ मिटा दिया गया</string>
+    <string name="look_delete_failed">सब कुछ मिटाया नहीं जा सका</string>
+    <string name="look_delete_some">कुछ डेटा पहले ही मिट चुका हो सकता है. आपकी निजी सूची सुरक्षित है. फिर कोशिश करें.</string>
+    <string name="look_setup">सेटअप फिर से देखें</string>
+    <string name="look_continue">सेटअप जारी रखें</string>
+    <string name="look_install">इंस्टॉल और अपडेट सहायता</string>
+    <string name="look_sayings">आप क्या कह सकते हैं</string>
+    <string name="look_leaves">इस फ़ोन से बाहर क्या जाता है</string>
+    <string name="look_report">कुछ गड़बड़ है</string>
+    <string name="look_review">शेयर करने से पहले रिपोर्ट की समीक्षा करें. इसमें आपके अनुरोध, नाम और स्क्रीन का टेक्स्ट शामिल नहीं होता.</string>
+    <string name="look_version">TerpPilot %1$s · ओपन सोर्स · कोई एनालिटिक्स नहीं</string>
+    <string name="look_installed">आपके पास TerpPilot %1$s है.</string>
+    <string name="look_update">TerpPilot अपडेट करें</string>
+    <string name="look_blocked">अगर Android फ़ाइल ब्लॉक करे</string>
+    <string name="look_samsung">Samsung ऑटो ब्लॉकर भी अपडेट रोक सकता है. अगर आपका फ़ोन या संस्थान इंस्टॉल ब्लॉक करता है, तो फ़ोन प्रबंधित करने वाले से पूछें.</string>
+    <string name="look_access">अगर सुलभता पर पाबंदी है</string>
+    <string name="look_restricted">सुलभता से TerpPilot आपकी स्क्रीन पढ़ और इस्तेमाल कर सकता है. आप इसे बंद रखकर TerpPilot में टाइप कर सकते हैं.</string>
+    <string name="look_restricted_help">अगर सुलभता में TerpPilot पर टैप करने के बाद Android ने आपको ब्लॉक किया, तो जांचें कि फ़ाइल कहां से आई. केवल भरोसा होने पर ही ऐप्लिकेशन की जानकारी खोलें और तीन बिंदुओं के मेन्यू में “पाबंदी वाली सेटिंग को अनुमति दें” खोजें. अगर यह न दिखे, तो सुलभता में ग्रे TerpPilot पंक्ति पर एक बार और टैप करें और फिर से देखें. अगर यह तब भी न दिखे, तो ऐक्सेस बंद रहने दें.</string>
+    <string name="look_after">सुलभता (Samsung पर “एक्सेसिबिलिटी”) में वापस जाकर “डाउनलोड किए गए ऐप्लिकेशन” या “इंस्टॉल किए गए ऐप्लिकेशन” में TerpPilot चुनें. निर्णय लेने से पहले “TerpPilot का इस्तेमाल करें” की चेतावनी पढ़ें.</string>
+    <string name="look_app_info">ऐप्लिकेशन की जानकारी खोलें</string>
+    <string name="look_app_info_help">अपने फ़ोन की सेटिंग में ऐप्लिकेशन खोलें और TerpPilot चुनें.</string>
+    <string name="look_examples">किसी अनुरोध को TerpPilot के होम फ़ील्ड में डालने के लिए उस पर टैप करें. चलाने से पहले आप इसे बदल सकते हैं.</string>
+    <string name="look_stop_title">काम रोकें</string>
+    <string name="look_stop_help">अभी रोकने के लिए TerpPilot में “रोकें” पर टैप करें या बबल को दबाए रखें और “रोकें” पर टैप करें. पहले किए गए बदलाव बने रहते हैं.</string>
+    <string name="look_stop">रुको</string>
+    <string name="look_more">और छोटे अनुरोध</string>
+    <string name="look_apps_needed">किसी दूसरे ऐप्लिकेशन के बटन का इस्तेमाल करने के लिए उसे खोलें और बबल से कहें.</string>
+    <string name="look_expanded">फैला हुआ</string>
+    <string name="look_collapsed">सिमटा हुआ</string>
+    <string name="look_group_basics">समय और हिसाब</string>
+    <string-array name="look_say_basics">
+        <item>कितने बजे हैं?</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">स्क्रीन पर नेविगेशन</string>
+    <string-array name="look_say_screen">
+        <item>वापस जाओ</item>
+        <item>नीचे स्क्रॉल करो</item>
+        <item>ऊपर स्क्रॉल करो</item>
+        <item>बाएं स्क्रॉल करो</item>
+        <item>दाएं स्क्रॉल करो</item>
+        <item>सबसे ऊपर</item>
+        <item>सबसे नीचे</item>
+    </string-array>
+    <string name="look_group_apps">ऐप्लिकेशन और फ़ाइलें</string>
+    <string-array name="look_say_apps">
+        <item>Maps खोलें</item>
+    </string-array>
+    <string name="look_group_sound">वॉल्यूम और ध्वनि</string>
+    <string-array name="look_say_sound">
+        <item>वॉल्यूम 30 पर सेट करो</item>
+        <item>आवाज़ बढ़ाओ</item>
+        <item>आवाज़ कम करो</item>
+        <item>आवाज़ बंद करो</item>
+        <item>आवाज़ चालू करो</item>
+    </string-array>
+    <string name="look_group_media">संगीत और प्लेबैक</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">बैटरी, लाइट और स्क्रीन</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">टाइमर और अलार्म</string>
+    <string-array name="look_say_clock">
+        <item>10 मिनट का टाइमर लगाओ</item>
+        <item>सुबह 7:30 बजे का अलार्म लगाओ</item>
+    </string-array>
+    <string name="look_group_search">खोज और रास्ते</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">टाइपिंग और ड्राफ़्ट</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">फ़ोन सेटिंग</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">आपकी रिपोर्ट</string>
+    <string name="look_share">रिपोर्ट शेयर करें</string>
+    <string name="look_share_failed">शेयरिंग नहीं खुल सकी. कुछ नहीं भेजा गया.</string>
+    <string name="look_report_loading">आपकी रिपोर्ट तैयार हो रही है…</string>
+    <string name="look_none">कोई नहीं</string>
+    <string name="look_server">सर्वर</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nफ़ोन: %3$s %4$s\n\nसुलभता: %5$s\nमाइक्रोफ़ोन: %6$s\nसूचनाएं: %7$s\nसिस्‍टम सेटिंग बदलने की अनुमति: %8$s\n“परेशान न करें” ऐक्सेस: %9$s\n\nAI (मॉडल): %10$s\nहाल के त्रुटि कोड: %11$s</string>
+</resources>

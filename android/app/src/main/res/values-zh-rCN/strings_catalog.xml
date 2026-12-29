@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">本地模型</string>
+    <string name="catalog_pc">本机或转发端口</string>
+    <string name="brain_loopback_error">此地址指向本机。请检查服务器和端口。如需连接电脑，请检查端口转发，或输入电脑的局域网或 Tailscale 地址。</string>
+    <string name="brain_loopback_http">HTTP 不加密。转发端口可能会将数据发送到手机以外的设备。</string>
+    <string name="catalog_lan">局域网</string>
+    <string name="catalog_add">添加服务器或扫描二维码</string>
+    <string name="catalog_pin">保存以便自动检查</string>
+    <string name="catalog_hint">找不到服务器？添加一次局域网或 Tailscale 地址即可。打开此页面时，手机会检查已保存的地址和附近的服务广播。</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot выполняет то, о чём вы просите, в ваших приложениях. Для этого он читает содержимое экрана, нажимает, вводит текст и прокручивает страницы за вас — только после вашей просьбы. Он спрашивает вас, прежде чем нажать то, что отправляет, публикует, покупает, звонит или удаляет. Приложение может скрывать такое действие под необычным названием, поэтому следите за этим. Он не заходит в приложения, которые вы указали, и в известные ему менеджеры паролей.</string>
+    <string name="cancel">Отмена</string>
+    <string name="welcome">Говорите с телефоном.\nОн нажимает за вас.</string>
+    <string name="history">История</string>
+    <string name="done">Готово</string>
+    <string name="routines">Сценарии</string>
+    <string name="settings">Настройки</string>
+    <string name="failed">Не удалось сохранить.</string>
+    <string name="back">Назад</string>
+    <string name="no_settings">Откройте «Настройки» на телефоне, чтобы изменить это разрешение.</string>
+    <string name="claude">Claude</string>
+    <string name="on">Включено</string>
+    <string name="off">Выключено</string>
+    <string name="stop">Остановить</string>
+    <string name="request">Введите запрос</string>
+    <string name="clear_field">Очистить</string>
+</resources>

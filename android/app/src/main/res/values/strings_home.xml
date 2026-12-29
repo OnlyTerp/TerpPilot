@@ -1,0 +1,94 @@
+<resources>
+    <string name="home_ready">Ready</string>
+    <string name="home_ready_limited">Ready for short requests</string>
+    <string name="home_offline">This phone is offline.</string>
+    <string name="home_ready_short">Timers, volume, opening apps. Add a brain for more.</string>
+    <string name="home_ready_brain">%1$s is the brain.</string>
+    <string name="home_ready_server">Your own server is the brain.</string>
+    <string name="home_setup">Setup is not finished</string>
+    <string name="home_setup_go">Go on where you stopped.</string>
+    <string name="home_off">TerpPilot is not connected</string>
+    <string name="home_off_talk">It can’t use other apps. Time and sums still work here.</string>
+    <string name="home_off_type">It can’t use other apps. You can still type here.</string>
+    <string name="home_connect">Connect it</string>
+    <string name="home_connect_app">Connect TerpPilot</string>
+    <string name="home_hidden">The bubble is hidden</string>
+    <string name="home_hidden_until">It comes back at %1$s. Tap to show it now.</string>
+    <string name="home_deaf">Speech isn’t available</string>
+    <string name="home_deaf_type">You can type, or choose another way to hear.</string>
+    <string name="home_voice_settings">Open Hearing and voice</string>
+    <string name="home_silent">The brain didn’t answer</string>
+    <string name="home_type_ready">You can type. The microphone is off.</string>
+    <string name="home_enable_speech">Enable speech</string>
+    <string name="home_scroll_failed">Couldn’t scroll</string>
+    <string name="home_mic">The microphone is off</string>
+    <string name="home_mic_type">You can type here instead.</string>
+    <string name="home_mic_on">Turn on</string>
+    <string name="home_mic_settings">Microphone settings</string>
+    <string name="home_damaged">Your private list can’t be read</string>
+    <string name="home_damaged_out">TerpPilot doesn’t look into any app until this is fixed.</string>
+    <string name="home_other_settings">Other settings to check</string>
+    <string name="home_repair_private">Repair private apps</string>
+
+    <string name="home_title">What should I do?</string>
+    <string name="home_talk">Talk</string>
+    <string name="home_talk_setup">Set up speech</string>
+    <string name="home_type">Type</string>
+    <string name="home_do">Do it</string>
+    <string name="home_show_all">Show all of it</string>
+    <string name="home_go_on">Go on typing</string>
+    <string name="home_cleared">Text cleared</string>
+    <string name="home_replaced">Text replaced</string>
+    <string name="home_nothing">I didn’t hear anything.</string>
+
+    <string name="home_last">Last result</string>
+    <string name="home_yesterday">Yesterday · %1$s</string>
+    <string name="home_done">Done</string>
+    <string name="home_answered">Answered</string>
+    <string name="home_asked">Asked</string>
+    <string name="home_declined">Not approved</string>
+    <string name="home_stopped">Stopped</string>
+    <string name="home_unproven">Couldn’t check</string>
+    <string name="home_failed">Didn’t work</string>
+
+    <string name="home_no_brain">That needs a brain</string>
+    <string name="home_no_brain_short">Short requests work without one.</string>
+    <string name="home_add_brain">Add a brain</string>
+    <string name="home_sayings">Things you can say</string>
+
+    <string name="home_all">All</string>
+    <string name="home_all_routines">All routines</string>
+    <string name="home_run">run this routine</string>
+    <string name="home_try">Try this</string>
+    <string name="home_put">put this into the field</string>
+    <string name="home_try_brain1">Text Tom that I’m running late</string>
+    <string name="home_try_brain2">Look up when the museum opens</string>
+    <string name="home_try_brain3">Find the way to the nearest pharmacy</string>
+    <string name="home_try_brain4">Wake me at seven tomorrow</string>
+    <string name="home_try_brain5">Add milk to my shopping list</string>
+    <string name="home_try_short1">Set a timer for ten minutes</string>
+    <string name="home_try_short2">Turn the volume to 30</string>
+    <string name="home_try_short3">Open the calculator</string>
+    <string name="home_try_short4">How much battery is left?</string>
+    <string name="home_try_short5">Show my notifications</string>
+    <string name="home_try_off1">What time is it?</string>
+    <string name="home_try_off2">17 times 23</string>
+    <string name="home_try_off3" formatted="false">25% of 80</string>
+    <string name="home_try_off4">144 divided by 12</string>
+    <string name="home_try_off5">200 minus 45</string>
+
+    <string name="home_moment">One moment</string>
+    <string name="home_listening">Listening</string>
+    <string name="home_working">Working</string>
+    <string name="home_steps">Steps</string>
+    <string name="home_question">TerpPilot needs your answer</string>
+    <string name="home_question_off">The question is in the bubble. Connect TerpPilot to see it.</string>
+    <string name="home_stop_question">Stop without answering</string>
+    <string name="home_show">Show the question</string>
+    <string name="home_key_missing">Key missing for %1$s</string>
+    <string name="home_key_enter">Short requests work. Tap to enter the key.</string>
+    <string name="home_brain_check">Short requests work. Tap to check the brain.</string>
+    <string name="home_cut">An earlier request was interrupted</string>
+    <string name="home_cut_look">Look in the app it was working in before you try again.</string>
+    <string name="home_cut_ok">OK</string>
+</resources>

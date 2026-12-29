@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">メイン</string>
+    <string name="role_second">サブ</string>
+    <string name="role_fast">日常の操作には高速なモデルを選びます。</string>
+    <string name="role_smart">難しい質問への追加サポートです（任意）。</string>
+    <string name="role_local">ローカル</string>
+    <string name="role_cloud">クラウド</string>
+    <string name="role_limits">サブモデルは質問への回答専用です。テキストのみ受け取り、画像や操作は扱いません。</string>
+</resources>

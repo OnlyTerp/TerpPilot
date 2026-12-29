@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">TerpPilot</string>
+    <string name="hands_what">TerpPilot은 사용자의 앱에서 요청한 작업을 수행합니다. 이를 위해 무언가를 요청한 후에만 화면 내용을 읽고 대신 누르거나 입력하고 스크롤합니다. 전송, 게시, 구매, 전화 걸기 또는 삭제에 해당하는 항목을 누르기 전에는 먼저 확인을 요청합니다. 앱이 생소한 이름으로 이러한 동작을 숨길 수 있으므로 주의해서 살펴보세요. 접근하지 않도록 지정한 앱과 TerpPilot이 알고 있는 비밀번호 관리자에는 접근하지 않습니다.</string>
+    <string name="cancel">취소</string>
+    <string name="welcome">휴대전화에 말해 보세요.\n대신 탭해 드립니다.</string>
+    <string name="history">기록</string>
+    <string name="done">완료</string>
+    <string name="routines">루틴</string>
+    <string name="settings">설정</string>
+    <string name="failed">저장하지 못했습니다.</string>
+    <string name="back">뒤로</string>
+    <string name="no_settings">이 권한을 변경하려면 휴대전화의 설정을 여세요.</string>
+    <string name="claude">Claude</string>
+    <string name="on">켜짐</string>
+    <string name="off">꺼짐</string>
+    <string name="stop">중지</string>
+    <string name="request">요청 입력</string>
+    <string name="clear_field">지우기</string>
+</resources>

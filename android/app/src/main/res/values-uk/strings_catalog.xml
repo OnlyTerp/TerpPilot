@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Локальні моделі</string>
+    <string name="catalog_pc">Цей телефон або перенаправлений порт</string>
+    <string name="brain_loopback_error">Ця адреса вказує на цей телефон. Перевірте сервер і порт. Для комп’ютера перевірте перенаправлення порту або введіть його адресу в локальній мережі чи Tailscale.</string>
+    <string name="brain_loopback_http">HTTP не шифрує дані. Через перенаправлений порт вони можуть передаватися за межі телефона.</string>
+    <string name="catalog_lan">Локальна мережа</string>
+    <string name="catalog_add">Додати сервер або сканувати QR-код</string>
+    <string name="catalog_pin">Зберегти для автоматичної перевірки</string>
+    <string name="catalog_hint">Бракує сервера? Один раз додайте його адресу в локальній мережі або Tailscale. Коли ви відкриваєте цю сторінку, телефон перевіряє збережені адреси та оголошення поблизу.</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Primär</string>
+    <string name="role_second">Sekundär</string>
+    <string name="role_fast">Wähle ein schnelles Modell für den Alltag.</string>
+    <string name="role_smart">Optionale Hilfe für schwierigere Fragen.</string>
+    <string name="role_local">Lokal</string>
+    <string name="role_cloud">Cloud</string>
+    <string name="role_limits">Das zweite Modell beantwortet nur Fragen. Es erhält Text, keine Bilder oder Aktionen.</string>
+</resources>

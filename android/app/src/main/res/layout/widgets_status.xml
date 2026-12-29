@@ -1,0 +1,41 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center" android:background="@drawable/widgets_panel" android:padding="12dp">
+    <LinearLayout android:id="@+id/w_headline" android:layout_width="match_parent" android:layout_height="0dp"
+        android:orientation="horizontal" android:gravity="center" android:layout_weight="1">
+        <ImageView android:id="@+id/w_state" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/s_check" android:tint="@color/widgets_green" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/w_title" android:textAlignment="viewStart" android:layout_width="0dp" android:layout_height="wrap_content" android:text="@string/widgets_ready" android:textColor="@color/widgets_ink"
+            android:fontFamily="sans-serif-medium" android:textSize="18sp" android:includeFontPadding="false" android:letterSpacing="0"
+            android:breakStrategy="simple" android:hyphenationFrequency="none" android:layout_weight="1" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_result" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+        android:orientation="horizontal" android:gravity="top">
+        <TextView android:id="@+id/w_answer" android:textAlignment="viewStart" android:layout_width="0dp" android:layout_height="wrap_content" android:text="@string/widgets_none" android:textColor="@color/widgets_second"
+            android:fontFamily="sans-serif-medium" android:textSize="16sp" android:includeFontPadding="false" android:letterSpacing="0"
+            android:breakStrategy="simple" android:hyphenationFrequency="none" android:layout_weight="1" />
+        <TextView android:id="@+id/w_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widgets_time" android:textColor="@color/widgets_second"
+            android:fontFamily="sans-serif-medium" android:textSize="14sp" android:includeFontPadding="false" android:letterSpacing="0"
+            android:breakStrategy="simple" android:hyphenationFrequency="none" android:layout_marginStart="8dp" android:visibility="gone" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_buttons" android:layout_width="match_parent" android:layout_height="48dp"
+        android:orientation="horizontal" android:gravity="center">
+        <LinearLayout android:id="@+id/w_talk" android:layout_width="0dp" android:layout_height="48dp"
+            android:orientation="horizontal" android:gravity="center" android:layout_weight="1" android:paddingHorizontal="12dp" android:background="@drawable/widgets_action">
+            <ImageView android:id="@+id/w_mic" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/s_mic" android:tint="@color/widgets_deep" android:importantForAccessibility="no" />
+            <FrameLayout android:id="@+id/w_talk_gap" android:layout_width="8dp" android:layout_height="1dp" />
+            <TextView android:id="@+id/w_talk_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widgets_talk" android:textColor="@color/widgets_deep"
+                android:fontFamily="sans-serif-medium" android:textSize="16sp" android:includeFontPadding="false" android:letterSpacing="0"
+                android:breakStrategy="simple" android:hyphenationFrequency="none" android:gravity="center" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_type" android:layout_width="0dp" android:layout_height="48dp"
+            android:orientation="horizontal" android:gravity="center" android:layout_weight="1" android:paddingHorizontal="12dp" android:background="@drawable/widgets_neutral" android:layout_marginStart="12dp">
+            <ImageView android:id="@+id/w_keyboard" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/s_keyboard" android:tint="@color/widgets_second" android:importantForAccessibility="no" />
+            <FrameLayout android:id="@+id/w_type_gap" android:layout_width="8dp" android:layout_height="1dp" />
+            <TextView android:id="@+id/w_type_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widgets_type" android:textColor="@color/widgets_ink"
+                android:fontFamily="sans-serif-medium" android:textSize="16sp" android:includeFontPadding="false" android:letterSpacing="0"
+                android:breakStrategy="simple" android:hyphenationFrequency="none" android:gravity="center" />
+        </LinearLayout>
+        <ImageView android:id="@+id/w_type_sign" android:layout_width="56dp" android:layout_height="48dp" android:layout_marginStart="12dp" android:src="@drawable/s_keyboard" android:scaleType="center"
+            android:tint="@color/widgets_second" android:background="@drawable/widgets_neutral" android:contentDescription="@string/widgets_type_request" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">화면 스타일</string>
+    <string name="look_theme">테마</string>
+    <string name="look_phone">휴대전화와 동일</string>
+    <string name="look_light">라이트</string>
+    <string name="look_dark">다크</string>
+    <string name="look_theme_changed">테마 변경됨: %1$s</string>
+    <string name="look_wallpaper">배경화면 색상</string>
+    <string name="look_also_widgets">위젯에도 적용됩니다.</string>
+    <string name="look_wallpaper_paused">고대비가 켜진 동안은 일시 중지됩니다.</string>
+    <string name="look_android12">Android 12 이상 필요</string>
+    <string name="look_wallpaper_on">배경화면 색상 켜짐</string>
+    <string name="look_wallpaper_off">배경화면 색상 꺼짐</string>
+    <string name="look_contrast">고대비</string>
+    <string name="look_contrast_help">흰 바탕에 검은 글씨, 검은 바탕에 흰 글씨, 뚜렷한 테두리.</string>
+    <string name="look_forced">휴대전화 설정에 따라 켜져 있습니다.</string>
+    <string name="look_contrast_on">고대비 켜짐</string>
+    <string name="look_contrast_off">고대비 꺼짐</string>
+    <string name="look_text_help">글자 크기와 굵게 설정은 휴대전화 설정을 따릅니다. 위젯과 빠른 설정 타일은 휴대전화 테마를 사용합니다.</string>
+    <string name="look_text_size">휴대전화 글자 크기</string>
+    <string name="look_display_help">글자 크기를 변경하려면 휴대전화 설정에서 디스플레이를 여세요.</string>
+    <string name="look_language">언어</string>
+    <string name="look_menus">메뉴</string>
+    <string name="look_like_phone">휴대전화와 동일(%1$s)</string>
+    <string name="look_speak">말하는 언어</string>
+    <string name="look_like_app">TerpPilot과 동일(%1$s)</string>
+    <string name="look_language_changed">TerpPilot 언어가 변경되었습니다</string>
+    <string name="look_speech_changed">말하는 언어가 변경되었습니다</string>
+    <string name="look_language_failed">Android에서 언어를 변경할 수 없었습니다. 휴대전화 설정에서 다시 시도하세요.</string>
+    <string name="look_search">언어 검색</string>
+    <string name="look_no_language">언어를 찾지 못했습니다. 다른 이름을 시도해 보세요.</string>
+    <string name="look_checking">이 휴대전화의 음성 데이터 확인 중…</string>
+    <string name="look_missing">%1$s 음성 데이터가 아직 이 휴대전화에 없습니다.</string>
+    <string name="look_download">다운로드</string>
+    <string name="look_pending">Android에 %1$s 음성 데이터 다운로드를 요청했습니다.</string>
+    <string name="look_again">다시 확인</string>
+    <string name="look_check_settings">휴대전화의 음성 설정에서 %1$s 항목을 확인하세요.</string>
+    <string name="look_open_speech">음성 설정 열기</string>
+    <string name="look_speech_help">휴대전화 설정에서 음성 입력을 찾아보세요.</string>
+    <string name="look_unavailable">이 휴대전화는 %1$s 음성을 인식할 수 없습니다. %1$s 입력은 가능합니다.</string>
+    <string name="look_other_ways">다른 말하기 방법</string>
+    <string name="look_check_failed">이 휴대전화의 음성 데이터를 확인할 수 없었습니다.</string>
+    <string name="look_help">도움말 및 정보</string>
+    <string name="look_new_version">새 버전 확인</string>
+    <string name="look_github">GitHub의 TerpPilot 릴리스 페이지를 엽니다.</string>
+    <string name="look_github_failed">GitHub를 열 수 없었습니다. 브라우저가 있는지 확인하세요.</string>
+    <string name="look_delete_all">TerpPilot 저장 데이터 모두 삭제</string>
+    <string name="look_delete_question">TerpPilot이 이 휴대전화에 저장한 모든 데이터를 삭제하시겠습니까?</string>
+    <string name="look_delete_list">기록, 메모, 루틴, 비공개 앱 및 웹사이트 목록, AI와 키, 모든 설정이 삭제됩니다.</string>
+    <string name="look_delete_history">지금은 기록이 꺼져 있습니다. 삭제하면 다시 켜지고 요청이 30일간 보관됩니다.</string>
+    <string name="look_delete_warning">비공개로 지정했던 앱을 TerpPilot이 사용할 수 있게 됩니다. 스크린샷은 갤러리에 남습니다. Android 권한은 그대로 유지됩니다. 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="look_keep">모두 보관</string>
+    <string name="look_delete">모두 삭제</string>
+    <string name="look_deleting">삭제 중…</string>
+    <string name="look_deleted">모두 삭제되었습니다</string>
+    <string name="look_delete_failed">모두 삭제하지 못했습니다</string>
+    <string name="look_delete_some">일부 데이터가 이미 삭제되었을 수 있습니다. 비공개 목록은 유지되었습니다. 다시 시도하세요.</string>
+    <string name="look_setup">초기 설정 다시 하기</string>
+    <string name="look_continue">초기 설정 계속하기</string>
+    <string name="look_install">설치 및 업데이트 도움말</string>
+    <string name="look_sayings">할 수 있는 말</string>
+    <string name="look_leaves">외부로 전송되는 정보</string>
+    <string name="look_report">문제 신고</string>
+    <string name="look_review">공유하기 전에 보고서를 검토하세요. 요청 내용, 이름, 화면 텍스트는 제외됩니다.</string>
+    <string name="look_version">TerpPilot %1$s · 오픈소스 · 분석 없음</string>
+    <string name="look_installed">현재 TerpPilot %1$s 버전을 사용 중입니다.</string>
+    <string name="look_update">TerpPilot 업데이트</string>
+    <string name="look_blocked">Android가 파일을 차단하는 경우</string>
+    <string name="look_samsung">Samsung의 보안 위험 자동 차단 기능이 업데이트를 막을 수도 있습니다. 휴대전화나 조직에서 설치를 차단하는 경우 기기 관리자에게 확인하세요.</string>
+    <string name="look_access">접근성이 제한된 경우</string>
+    <string name="look_restricted">접근성을 켜면 TerpPilot이 화면을 읽고 사용할 수 있습니다. 접근성을 끈 채로 TerpPilot에서 직접 입력해 사용할 수도 있습니다.</string>
+    <string name="look_restricted_help">접근성에서 TerpPilot을 탭했을 때 Android가 차단했다면 파일 출처를 확인하세요. 신뢰하는 경우에만 앱 정보를 열고 점 세 개 메뉴에서 “제한된 설정 허용”을 찾으세요. 해당 항목이 없으면 접근성에서 회색으로 된 TerpPilot 항목을 한 번 더 탭한 뒤 다시 찾아보세요. 그래도 없으면 접근성을 끈 상태로 두세요.</string>
+    <string name="look_after">접근성으로 돌아와 “다운로드한 앱” 또는 “설치된 앱”에서 TerpPilot을 선택하세요. 결정하기 전에 “TerpPilot 사용” 경고를 검토하세요.</string>
+    <string name="look_app_info">앱 정보 열기</string>
+    <string name="look_app_info_help">휴대전화 설정에서 앱을 열고 TerpPilot을 선택하세요.</string>
+    <string name="look_examples">요청을 탭하면 TerpPilot 홈 입력란에 들어갑니다. 실행하기 전에 수정할 수 있습니다.</string>
+    <string name="look_stop_title">작업 중지</string>
+    <string name="look_stop_help">지금 중지하려면 TerpPilot에서 “중지”를 탭하거나 버블을 길게 눌러 “중지”를 탭하세요. 이미 적용된 변경 사항은 그대로 남습니다.</string>
+    <string name="look_stop">멈춰</string>
+    <string name="look_more">더 많은 짧은 요청</string>
+    <string name="look_apps_needed">다른 앱의 기능을 사용하려면 해당 앱을 열고 버블에서 요청하세요.</string>
+    <string name="look_expanded">펼쳐짐</string>
+    <string name="look_collapsed">접힘</string>
+    <string name="look_group_basics">시간 및 계산</string>
+    <string-array name="look_say_basics">
+        <item>지금 몇 시예요?</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">화면 이동</string>
+    <string-array name="look_say_screen">
+        <item>뒤로 가기</item>
+        <item>아래로 스크롤</item>
+        <item>위로 스크롤</item>
+        <item>왼쪽으로 스크롤</item>
+        <item>오른쪽으로 스크롤</item>
+        <item>맨 위로</item>
+        <item>맨 아래로</item>
+    </string-array>
+    <string name="look_group_apps">앱 및 파일</string>
+    <string-array name="look_say_apps">
+        <item>Maps 열어주세요</item>
+    </string-array>
+    <string name="look_group_sound">볼륨 및 소리</string>
+    <string-array name="look_say_sound">
+        <item>볼륨을 30으로 맞춰주세요</item>
+        <item>볼륨 올려줘</item>
+        <item>볼륨 내려줘</item>
+        <item>음소거</item>
+        <item>음소거 해제</item>
+    </string-array>
+    <string name="look_group_media">음악 및 재생</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">배터리, 밝기 및 화면</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">타이머 및 알람</string>
+    <string-array name="look_say_clock">
+        <item>10분 타이머 맞춰주세요</item>
+        <item>오전 7:30에 알람 맞춰주세요</item>
+    </string-array>
+    <string name="look_group_search">검색 및 길 안내</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">입력 및 초안</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">휴대전화 설정</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">보고서 내용</string>
+    <string name="look_share">보고서 공유</string>
+    <string name="look_share_failed">공유 화면을 열 수 없었습니다. 아무것도 전송되지 않았습니다.</string>
+    <string name="look_report_loading">보고서 준비 중…</string>
+    <string name="look_none">없음</string>
+    <string name="look_server">서버</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\n기기: %3$s %4$s\n\n접근성: %5$s\n마이크: %6$s\n알림: %7$s\n시스템 설정 수정: %8$s\n방해 금지 액세스: %9$s\n\nAI 모델: %10$s\n최근 문제 코드: %11$s</string>
+</resources>

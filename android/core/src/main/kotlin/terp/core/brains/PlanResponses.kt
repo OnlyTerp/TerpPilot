@@ -3,15 +3,19 @@ package terp.core.brains
 import kotlinx.serialization.json.*
 import terp.core.Down
 import terp.core.Line
+import terp.core.Settings
 import java.io.BufferedReader
 import java.io.IOException
 
 /** Plan requests must carry their context. There is no server-side conversation or previous response ID. */
-internal fun planInput(model: String, rules: String, prior: List<JsonObject>, text: String) = buildJsonObject {
+internal fun planInput(model: String, rules: String, prior: List<JsonObject>, text: String,
+    effort: String = "", fast: Boolean = false) = buildJsonObject {
     put("model", model)
     put("store", false)
     put("stream", true)
     put("instructions", rules)
+    if (effort in Settings.planEfforts) putJsonObject("reasoning") { put("effort", effort) }
+    if (fast) put("service_tier", "priority")
     putJsonArray("input") {
         addAll(prior)
         addJsonObject {

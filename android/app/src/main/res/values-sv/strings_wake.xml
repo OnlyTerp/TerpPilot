@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">Säg ”Hey Terp”</string>
+    <string name="wake_limit">Lyssna lokalt i 3 minuter medan telefonen är upplåst. Pausa efter ”Hey Terp”. Nästa yttrande går till den valda taltjänsten.</string>
+    <string name="wake_plan">Väntar på modellen…</string>
+    <string name="wake_next">Planerar nästa steg…</string>
+</resources>

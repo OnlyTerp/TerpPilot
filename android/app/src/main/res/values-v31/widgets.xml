@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="widgets_corner">@android:dimen/system_app_widget_background_radius</dimen>
+    <color name="widgets_paper">@android:color/system_accent1_50</color>
+    <color name="widgets_tint">@android:color/system_accent2_100</color>
+</resources>

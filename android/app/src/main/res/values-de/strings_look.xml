@@ -1,0 +1,138 @@
+<resources>
+    <string name="look_title">Aussehen</string>
+    <string name="look_theme">Design</string>
+    <string name="look_phone">Wie mein Handy</string>
+    <string name="look_light">Hell</string>
+    <string name="look_dark">Dunkel</string>
+    <string name="look_theme_changed">Design geändert: %1$s</string>
+    <string name="look_wallpaper">Hintergrundfarben</string>
+    <string name="look_also_widgets">Auch für Widgets.</string>
+    <string name="look_wallpaper_paused">Pausiert, solange „Starker Kontrast“ an ist.</string>
+    <string name="look_android12">Ab Android 12</string>
+    <string name="look_wallpaper_on">Hintergrundfarben an</string>
+    <string name="look_wallpaper_off">Hintergrundfarben aus</string>
+    <string name="look_contrast">Starker Kontrast</string>
+    <string name="look_contrast_help">Schwarz auf Weiß, Weiß auf Schwarz, klare Kanten.</string>
+    <string name="look_forced">An, weil dein Handy das vorgibt.</string>
+    <string name="look_contrast_on">Starker Kontrast an</string>
+    <string name="look_contrast_off">Starker Kontrast aus</string>
+    <string name="look_text_help">Textgröße und fette Schrift folgen deinem Handy. Widgets und die Kachel in den Schnell&#173;einstel&#173;lungen nutzen das Design deines Handys.</string>
+    <string name="look_text_size">Textgröße auf dem Handy</string>
+    <string name="look_display_help">Öffne „Display“ in den Einstellungen deines Handys, um die Textgröße zu ändern.</string>
+    <string name="look_language">Sprache</string>
+    <string name="look_menus">Sprache der App</string>
+    <string name="look_like_phone">Wie mein Handy (%1$s)</string>
+    <string name="look_speak">Ich spreche</string>
+    <string name="look_like_app">Wie TerpPilot (%1$s)</string>
+    <string name="look_language_changed">Sprache von TerpPilot geändert</string>
+    <string name="look_speech_changed">Gesprochene Sprache geändert</string>
+    <string name="look_language_failed">Android konnte die Sprache nicht ändern. Versuch es in den Einstellungen deines Handys.</string>
+    <string name="look_search">Sprachen suchen</string>
+    <string name="look_no_language">Keine Sprache gefunden. Probier einen anderen Namen.</string>
+    <string name="look_checking">Prüfe Sprachdaten auf diesem Handy…</string>
+    <string name="look_missing">Sprachdaten für %1$s sind noch nicht auf diesem Handy.</string>
+    <string name="look_download">Herunterladen</string>
+    <string name="look_pending">Android wurde gebeten, Sprachdaten für %1$s herunterzuladen.</string>
+    <string name="look_again">Nochmal prüfen</string>
+    <string name="look_check_settings">Prüfe die Spracheinstellungen deines Handys für %1$s.</string>
+    <string name="look_open_speech">Sprach&#173;einstel&#173;lungen öffnen</string>
+    <string name="look_speech_help">Suche in den Handy-Einstellungen nach Spracheingabe.</string>
+    <string name="look_unavailable">Dieses Handy kann %1$s nicht verstehen. Du kannst auf %1$s schreiben.</string>
+    <string name="look_other_ways">Andere Wege zum Sprechen</string>
+    <string name="look_check_failed">Sprachdaten auf diesem Handy nicht prüfbar.</string>
+    <string name="look_help">Hilfe und Info</string>
+    <string name="look_new_version">Nach neuer Version suchen</string>
+    <string name="look_github">Öffnet TerpPilot-Releases auf GitHub.</string>
+    <string name="look_github_failed">GitHub konnte nicht geöffnet werden. Prüfe, ob ein Browser da ist.</string>
+    <string name="look_delete_all">Alles Gespeicherte löschen</string>
+    <string name="look_delete_question">Alles löschen, was TerpPilot auf diesem Handy gespeichert hat?</string>
+    <string name="look_delete_list">Das löscht Verlauf, Notizen, Abläufe, Liste privater Apps und Websites, KIs und Schlüssel sowie alle Einstellungen.</string>
+    <string name="look_delete_history">Der Verlauf ist gerade aus. Danach ist er wieder an und speichert Anfragen für 30 Tage.</string>
+    <string name="look_delete_warning">TerpPilot kann dann wieder auf Apps zugreifen, die du privat gemacht hast. Gespeicherte Screenshots bleiben in deiner Galerie. Android-Berech&#173;tigungen bleiben, wie sie sind. Das lässt sich nicht rückgängig machen.</string>
+    <string name="look_keep">Alles behalten</string>
+    <string name="look_delete">Alles löschen</string>
+    <string name="look_deleting">Lösche…</string>
+    <string name="look_deleted">Alles ist gelöscht</string>
+    <string name="look_delete_failed">Konnte nicht alles löschen</string>
+    <string name="look_delete_some">Einige Daten sind vielleicht schon weg. Deine Liste privater Apps blieb erhalten. Versuch es nochmal.</string>
+    <string name="look_setup">Einrichtung nochmal öffnen</string>
+    <string name="look_continue">Fertig einrichten</string>
+    <string name="look_install">Installation und Updates</string>
+    <string name="look_sayings">Was du sagen kannst</string>
+    <string name="look_leaves">Was das Handy verlässt</string>
+    <string name="look_report">Etwas stimmt nicht</string>
+    <string name="look_review">Prüfe einen Bericht vor dem Teilen. Er enthält weder Anfragen noch Namen oder Bildschirmtext.</string>
+    <string name="look_version">TerpPilot %1$s · Open Source · keine Nutzungsanalyse</string>
+    <string name="look_installed">Du hast TerpPilot %1$s.</string>
+    <string name="look_update">TerpPilot aktualisieren</string>
+    <string name="look_blocked">Wenn Android die Datei blockiert</string>
+    <string name="look_samsung">Auch die „Automatische Sperre“ von Samsung kann Updates blockieren. Falls dein Handy oder deine Organisation eine Installation blockiert, frag die Person, die das Handy verwaltet.</string>
+    <string name="look_access">Wenn Bedie&#173;nungs&#173;hilfen gesperrt sind</string>
+    <string name="look_restricted">Mit „Bedie&#173;nungs&#173;hilfen“ kann TerpPilot deinen Bildschirm lesen und bedienen. Du kannst sie ausgeschaltet lassen und in TerpPilot schreiben.</string>
+    <string name="look_restricted_help">Wenn Android dich blockiert hat, nachdem du unter „Bedie&#173;nungs&#173;hilfen“ auf TerpPilot getippt hast, prüfe die Herkunft der Datei. Nur wenn du ihr vertraust, öffne „App-Info“ und such im Drei-Punkte-Menü nach „Eingeschränkte Einstellungen zulassen“. Fehlt der Eintrag, tippe unter „Bedie&#173;nungs&#173;hilfen“ nochmal auf die graue Zeile „TerpPilot“ und such erneut. Fehlt er weiterhin, lass den Zugriff aus.</string>
+    <string name="look_after">Zurück in „Bedie&#173;nungs&#173;hilfen“ (bei Samsung „Eingabehilfe“) wählst du TerpPilot unter „Heruntergeladene Apps“ oder „Installierte Apps“. Lies die Warnung bei „TerpPilot verwenden“, bevor du entscheidest.</string>
+    <string name="look_app_info">App-Info öffnen</string>
+    <string name="look_app_info_help">Öffne „Apps“ in den Einstellungen deines Handys und wähle TerpPilot.</string>
+    <string name="look_examples">Tippe auf eine Anfrage, um sie auf „Start“ ins Feld zu übernehmen. Du kannst sie vor dem Starten ändern.</string>
+    <string name="look_stop_title">Aufgabe stoppen</string>
+    <string name="look_stop_help">Um sofort zu stoppen, tippe in TerpPilot auf „Stopp“ oder halte die Blase gedrückt und tippe auf „Stopp“. Frühere Änderungen bleiben.</string>
+    <string name="look_stop">Stopp</string>
+    <string name="look_more">Mehr kurze Anfragen</string>
+    <string name="look_apps_needed">Um etwas in einer anderen App zu bedienen, öffne die App und frag über die Blase.</string>
+    <string name="look_expanded">Aufgeklappt</string>
+    <string name="look_collapsed">Zugeklappt</string>
+    <string name="look_group_basics">Uhrzeit und Rechnen</string>
+    <string-array name="look_say_basics">
+        <item>Wie spät ist es?</item>
+        <item>17 × 23</item>
+        <item>84 geteilt durch 7</item>
+    </string-array>
+    <string name="look_group_screen">Auf dem Bildschirm bewegen</string>
+    <string-array name="look_say_screen">
+        <item>Geh zurück</item>
+        <item>Zum Startbildschirm</item>
+        <item>Nach unten scrollen</item>
+        <item>Nach oben scrollen</item>
+        <item>Nach links scrollen</item>
+        <item>Nach rechts scrollen</item>
+        <item>Ganz nach oben</item>
+        <item>Ganz nach unten</item>
+    </string-array>
+    <string name="look_group_apps">Apps und Dateien</string>
+    <string-array name="look_say_apps">
+        <item>Öffne Maps</item>
+    </string-array>
+    <string name="look_group_sound">Lautstärke und Ton</string>
+    <string-array name="look_say_sound">
+        <item>Stell die Lautstärke auf 30</item>
+        <item>Lauter</item>
+        <item>Leiser</item>
+        <item>Stummschalten</item>
+        <item>Ton wieder an</item>
+    </string-array>
+    <string name="look_group_media">Musik und Wiedergabe</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">Akku, Licht und Bildschirm</string>
+    <string-array name="look_say_phone">
+        <item>Wie viel Akku habe ich noch?</item>
+    </string-array>
+    <string name="look_group_clock">Timer und Wecker</string>
+    <string-array name="look_say_clock">
+        <item>Stell einen Timer auf zehn Minuten</item>
+        <item>Stell einen Wecker auf 7:30 Uhr</item>
+    </string-array>
+    <string name="look_group_search">Suche und Wege</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">Schreiben und Entwürfe</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">Handy-Einstellungen</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">Dein Bericht</string>
+    <string name="look_share">Bericht teilen</string>
+    <string name="look_share_failed">Teilen konnte nicht geöffnet werden. Nichts wurde gesendet.</string>
+    <string name="look_report_loading">Bericht wird erstellt…</string>
+    <string name="look_none">Keine</string>
+    <string name="look_server">Server</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nHandy: %3$s %4$s\n\nBedienungshilfen: %5$s\nMikrofon: %6$s\nBenachrichtigungen: %7$s\nSystemeinstellungen ändern: %8$s\nZugriff auf „Bitte nicht stören“: %9$s\n\nKI-Modell: %10$s\nLetzte Fehlercodes: %11$s</string>
+</resources>

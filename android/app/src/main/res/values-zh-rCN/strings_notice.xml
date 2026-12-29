@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">TerpPilot 工作时</string>
+    <string name="notice_channel_microphone">麦克风</string>
+    <string name="notice_working">正在处理</string>
+    <string name="notice_reading">正在读取屏幕</string>
+    <string name="notice_opening">正在打开应用</string>
+    <string name="notice_typing">正在输入</string>
+    <string name="notice_using">正在使用应用</string>
+    <string name="notice_asks">TerpPilot 需要您的回答</string>
+    <string name="notice_open">打开</string>
+    <string name="notice_stop">停止</string>
+    <string name="notice_unlock">解锁以打开 TerpPilot</string>
+    <string name="notice_listening">正在聆听</string>
+    <string name="notice_finish">说完后直接停止说话即可。</string>
+</resources>

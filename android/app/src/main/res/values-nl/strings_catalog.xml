@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Lokale modellen</string>
+    <string name="catalog_pc">Deze telefoon of doorgestuurde poort</string>
+    <string name="brain_loopback_error">Dit adres verwijst naar deze telefoon. Controleer de server en poort. Controleer voor een computer de poortdoorsturing of voer het LAN- of Tailscale-adres van de computer in.</string>
+    <string name="brain_loopback_http">HTTP is niet versleuteld. Via een doorgestuurde poort kunnen gegevens de telefoon verlaten.</string>
+    <string name="catalog_lan">Lokaal netwerk</string>
+    <string name="catalog_add">Server toevoegen of QR-code scannen</string>
+    <string name="catalog_pin">Opslaan voor automatische controle</string>
+    <string name="catalog_hint">Ontbreekt een server? Voeg het LAN- of Tailscale-adres één keer toe. Je telefoon controleert opgeslagen adressen en meldingen in de buurt als je deze pagina opent.</string>
+</resources>

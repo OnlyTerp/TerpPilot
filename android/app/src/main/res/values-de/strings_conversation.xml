@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">Weiter zuhören</string>
+    <string name="chat_details">Nach einer Sprachanfrage öffnet sich das Mikrofon erneut bis zur Stille oder Stopp. Lokale Erkennung erlaubt Unterbrechungen. Andere Dienste können danach Folgeaufnahmen erhalten.</string>
+</resources>

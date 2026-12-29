@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">ホーム</string>
+    <string name="menu">メニュー</string>
+    <string name="close">閉じる</string>
+    <string name="undo">元に戻す</string>
+    <string name="typed_lost">Android が TerpPilot を終了しました。ここに入力した内容は保存されていません。</string>
+</resources>

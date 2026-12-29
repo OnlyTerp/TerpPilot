@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Sideknap og stryg fra hjørnet</string>
+    <string name="assist_words">assistent, digital assistent, digital assistent-app, standardapps, tænd/sluk-knap, strømknap, afbryderknap, sideknap, sidetast, langt tryk, holde inde, stryg, swipe, hjørne, Samsung, Galaxy</string>
+    <string name="assist_about">Hold afbryderknappen inde for at åbne TerpPilot.</string>
+    <string name="assist_corner">Hvis din digitale assistent åbner, når du stryger fra hjørnet, så stryg op fra et af de nederste hjørner for at åbne TerpPilot.</string>
+    <string name="assist_first">Vælg TerpPilot først.</string>
+    <string name="assist_if_button">Hvis din sideknap er indstillet til at åbne den digitale assistent, så hold den inde for at åbne TerpPilot.</string>
+    <string name="assist_first_corner">Vælg TerpPilot først. Hvis din telefon bruger bevægelser, skal du derefter stryge op fra et af de nederste hjørner for at åbne den over din app.</string>
+    <string name="assist_on">TerpPilot er din digitale assistent.</string>
+    <string name="assist_off">TerpPilot er ikke din digitale assistent.</string>
+    <string name="assist_unknown">Jeg kan ikke se, hvilken digital assistent der er valgt.</string>
+    <string name="assist_button_on">Når du holder afbryderknappen inde, åbner din digitale assistent.</string>
+    <string name="assist_button_off">Når du holder afbryderknappen inde, åbner din digitale assistent ikke endnu.</string>
+    <string name="assist_button_where">For at ændre det skal du søge efter “afbryderknap” i Androids indstillinger og vælge den digitale assistent.</string>
+    <string name="assist_cost">TerpPilot erstatter din nuværende digitale assistent.</string>
+    <string name="assist_change">Skift digital assistent</string>
+    <string name="assist_choose">Vælg digital assistent</string>
+    <string name="assist_samsung">På Samsung kan disse trin se anderledes ud.\n1. Åbn Indstillinger, og vælg Avancerede funktioner.\n2. Find Sideknap og Langt tryk.\n3. Vælg Digital assistent, hvis det er tilgængeligt.</string>
+    <string name="assist_failed">Kunne ikke åbne indstillingerne. Find “Standardapps” i Androids indstillinger.</string>
+    <string name="assist_run">Kør rutine</string>
+    <string name="assist_setup">Færdiggør opsætningen i TerpPilot</string>
+    <string name="assist_hidden">Åbn TerpPilot for at tale, mens boblen er slået fra.</string>
+    <string name="assist_damaged">Jeg kan ikke læse dine rutiner.</string>
+</resources>

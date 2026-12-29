@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Tombol samping dan geser dari sudut</string>
+    <string name="assist_words">asisten, aplikasi asisten digital, aplikasi default, tombol daya, tombol power, tombol samping, tekan lama, tekan dan tahan, usap, geser, Samsung, Galaxy</string>
+    <string name="assist_about">Tahan tombol daya untuk membuka TerpPilot.</string>
+    <string name="assist_corner">Jika geser dari sudut dipakai untuk membuka asisten digital Anda, geser ke atas dari sudut bawah untuk membuka TerpPilot.</string>
+    <string name="assist_first">Pilih TerpPilot dulu.</string>
+    <string name="assist_if_button">Jika tombol samping disetel untuk membuka asisten digital, tahan tombol itu untuk membuka TerpPilot.</string>
+    <string name="assist_first_corner">Pilih TerpPilot dulu. Setelah itu, jika ponsel Anda memakai navigasi gestur, geser ke atas dari sudut bawah untuk membukanya di atas aplikasi Anda.</string>
+    <string name="assist_on">TerpPilot adalah asisten digital Anda.</string>
+    <string name="assist_off">TerpPilot bukan asisten digital Anda.</string>
+    <string name="assist_unknown">Saya tidak dapat melihat asisten digital mana yang disetel.</string>
+    <string name="assist_button_on">Menahan tombol daya membuka asisten digital Anda.</string>
+    <string name="assist_button_off">Menahan tombol daya belum membuka asisten digital Anda.</string>
+    <string name="assist_button_where">Untuk mengubahnya, cari “tombol daya” di setelan Android lalu pilih asisten digital.</string>
+    <string name="assist_cost">TerpPilot akan menggantikan asisten digital Anda saat ini.</string>
+    <string name="assist_change">Ubah asisten digital</string>
+    <string name="assist_choose">Pilih asisten digital</string>
+    <string name="assist_samsung">Di Samsung, langkah ini mungkin sedikit berbeda.\n1. Buka Pengaturan lalu pilih Fitur lanjutan.\n2. Cari Tombol samping dan Tekan dan tahan.\n3. Pilih Asisten digital jika tersedia.</string>
+    <string name="assist_failed">Tidak dapat membuka setelan. Cari “Aplikasi default” di setelan Android.</string>
+    <string name="assist_run">Jalankan rutinitas</string>
+    <string name="assist_setup">Selesaikan penyiapan di TerpPilot</string>
+    <string name="assist_hidden">Buka TerpPilot untuk berbicara saat gelembung nonaktif.</string>
+    <string name="assist_damaged">Saya tidak bisa membaca rutinitas Anda.</string>
+</resources>

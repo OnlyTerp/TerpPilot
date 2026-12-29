@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Andra modell</string>
+    <string name="second_server">Välj modell på servern</string>
+    <string name="second_cloud">Välj ChatGPT-modell</string>
+    <string name="second_off">Stäng av andra modellen</string>
+    <string name="second_missing">Inga andra modeller på servern.</string>
+    <string name="second_local_info">Valfritt. Den lokala modellen kan be om hjälp med svåra frågor. Vid fel skickas bara läsfrågor vidare. Inga bilder eller åtgärder.</string>
+    <string name="second_cloud_info">ChatGPT kan skicka frågor, senaste samtal, sparade anteckningar och skärmtext till OpenAI via ditt abonnemang.</string>
+</resources>

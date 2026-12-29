@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">Medan TerpPilot arbetar</string>
+    <string name="notice_channel_microphone">Mikrofon</string>
+    <string name="notice_working">Arbetar</string>
+    <string name="notice_reading">Läser skärmen</string>
+    <string name="notice_opening">Öppnar en app</string>
+    <string name="notice_typing">Skriver</string>
+    <string name="notice_using">Använder en app</string>
+    <string name="notice_asks">TerpPilot behöver ditt svar</string>
+    <string name="notice_open">Öppna</string>
+    <string name="notice_stop">Stopp</string>
+    <string name="notice_unlock">Lås upp för att öppna TerpPilot</string>
+    <string name="notice_listening">Lyssnar</string>
+    <string name="notice_finish">När du är klar är det bara att sluta prata.</string>
+</resources>

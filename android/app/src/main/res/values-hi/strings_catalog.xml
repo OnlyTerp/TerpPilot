@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">लोकल मॉडल</string>
+    <string name="catalog_pc">यह फ़ोन या फ़ॉरवर्ड किया गया पोर्ट</string>
+    <string name="brain_loopback_error">यह पता इसी फ़ोन का है। सर्वर और पोर्ट जाँचें। कंप्यूटर के लिए पोर्ट फ़ॉरवर्डिंग जाँचें या उसका LAN या Tailscale पता डालें।</string>
+    <string name="brain_loopback_http">HTTP एन्क्रिप्टेड नहीं है। फ़ॉरवर्ड किया गया पोर्ट डेटा को इस फ़ोन से बाहर भेज सकता है।</string>
+    <string name="catalog_lan">लोकल नेटवर्क</string>
+    <string name="catalog_add">सर्वर जोड़ें या QR कोड स्कैन करें</string>
+    <string name="catalog_pin">अपने आप जाँचने के लिए सेव करें</string>
+    <string name="catalog_hint">सर्वर नहीं दिख रहा? उसका LAN या Tailscale पता एक बार जोड़ें। यह पेज खोलने पर फ़ोन सेव किए गए पते और आस-पास की घोषणाएँ जाँचता है।</string>
+</resources>

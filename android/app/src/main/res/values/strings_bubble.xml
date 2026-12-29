@@ -1,0 +1,205 @@
+<resources>
+    <!-- The bubble itself, mostly for a screen reader -->
+    <string name="bubble_talk">Talk to TerpPilot</string>
+    <string name="bubble_finish">Finish speaking</string>
+    <string name="bubble_out">Show TerpPilot</string>
+    <string name="bubble_show_controls">Show controls</string>
+    <string name="bubble_close_controls">Close controls</string>
+    <string name="bubble_up">Move up</string>
+    <string name="bubble_down">Move down</string>
+    <!-- Said by a screen reader after “Move up” and “Move down” -->
+    <string name="bubble_moved_up">Moved up</string>
+    <string name="bubble_moved_down">Moved down</string>
+    <string name="bubble_marked">Marked %1$s</string>
+    <string name="bubble_working">Working</string>
+    <plurals name="bubble_numbered">
+        <item quantity="one">Numbered %1$d control</item>
+        <item quantity="other">Numbered %1$d controls</item>
+    </plurals>
+
+    <!-- What a hold on it opens -->
+    <string name="bubble_controls">TerpPilot controls</string>
+    <string name="bubble_write">Type</string>
+    <string name="bubble_side">Other side</string>
+    <string name="bubble_hide">Hide for an hour</string>
+    <string name="bubble_hide_here">Hide in this app</string>
+    <string name="bubble_open">Open TerpPilot</string>
+
+    <!-- Listening, working, the answer -->
+    <string name="bubble_listening">Listening</string>
+    <string name="bubble_done">Done</string>
+    <string name="bubble_silent">I didn’t hear anything.</string>
+    <string name="bubble_retry">Try again</string>
+    <string name="bubble_do">Do it</string>
+    <string name="bubble_review">Show all of it</string>
+    <string name="bubble_edit">Go on typing</string>
+    <string name="bubble_draft_left">Check the app first. A draft may still be there.</string>
+    <string name="bubble_open_routines">Open Routines</string>
+    <string name="bubble_press_failed">Couldn’t press %1$s</string>
+    <string name="bubble_count">%1$d/%2$d</string>
+    <string name="bubble_steps">Show the steps</string>
+    <string name="bubble_fewer">Hide steps</string>
+    <string name="bubble_step_done">Done</string>
+    <string name="bubble_step_failed">Didn’t work</string>
+    <string name="bubble_read">Read it aloud</string>
+    <string name="bubble_quiet">Stop reading</string>
+    <string name="bubble_copy">Copy</string>
+    <string name="bubble_copied">Copied</string>
+    <string name="bubble_unproven">Couldn’t check</string>
+    <string name="bubble_mic">The microphone is off.</string>
+    <string name="bubble_mic_what">Turn it on, or type.</string>
+    <string name="bubble_turn_on">Turn on</string>
+    <string name="bubble_brain">That needs a brain.</string>
+    <string name="bubble_brain_what">Short requests work without one.</string>
+    <string name="bubble_add_brain">Add a brain</string>
+    <string name="bubble_sayings">Things you can say</string>
+    <string name="bubble_no_reply">The brain doesn’t answer.</string>
+    <string name="bubble_check">Open Brain</string>
+    <string name="bubble_offline">There was no internet connection.</string>
+    <string name="bubble_offline_what">Short requests still work.</string>
+    <string name="bubble_no_speech">Speech isn’t available right now.</string>
+    <string name="bubble_no_speech_what">You can type instead.</string>
+    <string name="bubble_private">This app or site is private.</string>
+    <string name="bubble_private_what">TerpPilot stays out of it.</string>
+
+    <!-- The question -->
+    <string name="bubble_ask_form">Should I send this form?</string>
+    <string name="bubble_stopped_here">Stopped. Finish it here yourself.</string>
+    <string name="bubble_channel_questions">Questions</string>
+    <string name="bubble_question">TerpPilot needs your answer</string>
+    <string name="bubble_ask_send">Should I send this?</string>
+    <string name="bubble_ask_post">Should I post this?</string>
+    <string name="bubble_ask_share">Should I share this?</string>
+    <string name="bubble_ask_call">Should I make this call?</string>
+    <string name="bubble_ask_buy">Should I buy this?</string>
+    <string name="bubble_ask_pay">Should I pay this?</string>
+    <string name="bubble_ask_book">Should I book this?</string>
+    <string name="bubble_ask_delete">Should I delete this?</string>
+    <string name="bubble_ask_install">Should I install this?</string>
+    <string name="bubble_ask_allow">Should I allow this?</string>
+    <string name="bubble_ask_save">Should I save this?</string>
+    <string name="bubble_ask_press">Should I press “%1$s”?</string>
+    <string name="bubble_ask_press_here">Should I press here?</string>
+    <string name="bubble_ask_hold">Should I hold “%1$s”?</string>
+    <string name="bubble_ask_hold_here">Should I hold this place?</string>
+    <string name="bubble_ask_swipe">Should I swipe here?</string>
+    <string name="bubble_ask_enter">Should I press Enter?</string>
+    <string name="bubble_ask_on">Should I turn on “%1$s”?</string>
+    <string name="bubble_ask_off">Should I turn off “%1$s”?</string>
+    <string name="bubble_ask_set">Should I change “%1$s”?</string>
+    <string name="bubble_ask_other">Should I do this?</string>
+    <string name="bubble_yes_send">Yes, send</string>
+    <string name="bubble_yes_post">Yes, post</string>
+    <string name="bubble_yes_share">Yes, share</string>
+    <string name="bubble_yes_call">Yes, call</string>
+    <string name="bubble_yes_buy">Yes, buy</string>
+    <string name="bubble_yes_pay">Yes, pay</string>
+    <string name="bubble_yes_book">Yes, book</string>
+    <string name="bubble_yes_delete">Yes, delete</string>
+    <string name="bubble_yes_install">Yes, install</string>
+    <string name="bubble_yes_allow">Yes, allow</string>
+    <string name="bubble_yes_save">Yes, save</string>
+    <string name="bubble_yes_press">Yes, press</string>
+    <string name="bubble_yes_hold">Yes, hold</string>
+    <string name="bubble_yes_swipe">Yes, swipe</string>
+    <string name="bubble_yes_on">Yes, turn on</string>
+    <string name="bubble_yes_off">Yes, turn off</string>
+    <string name="bubble_yes_set">Yes, change it</string>
+    <string name="bubble_yes_other">Yes, do it</string>
+    <string name="bubble_no_send">No, don’t send</string>
+    <string name="bubble_no_post">No, don’t post</string>
+    <string name="bubble_no_share">No, don’t share</string>
+    <string name="bubble_no_call">No, don’t call</string>
+    <string name="bubble_no_buy">No, don’t buy</string>
+    <string name="bubble_no_pay">No, don’t pay</string>
+    <string name="bubble_no_book">No, don’t book</string>
+    <string name="bubble_no_delete">No, don’t delete</string>
+    <string name="bubble_no_install">No, don’t install</string>
+    <string name="bubble_no_allow">No, don’t allow</string>
+    <string name="bubble_no_save">No, don’t save</string>
+    <string name="bubble_no_press">No, don’t press</string>
+    <string name="bubble_no_hold">No, don’t hold</string>
+    <string name="bubble_no_swipe">No, don’t swipe</string>
+    <string name="bubble_no_on">No, leave it off</string>
+    <string name="bubble_no_off">No, leave it on</string>
+    <string name="bubble_no_set">No, don’t change it</string>
+    <string name="bubble_no_other">No, don’t</string>
+    <string name="bubble_to">To %1$s</string>
+    <!-- Name and app in one line, on the later pages of a long question -->
+    <string name="bubble_to_app">To %1$s&#160;· %2$s</string>
+    <string name="bubble_who_app">%1$s&#160;· %2$s</string>
+    <!-- The exact text, in the quotation marks of this language -->
+    <string name="bubble_quote">“%1$s”</string>
+    <!-- Name of a box in the app and what stands in it, such as the subject of a mail -->
+    <string name="bubble_box">%1$s: %2$s</string>
+    <string name="bubble_total_is">Total: %1$s</string>
+    <string name="bubble_forever">This can’t be undone</string>
+    <string name="bubble_answer">Speak answer</string>
+    <string name="bubble_say">Say yes or no</string>
+    <!-- The same as “Speak answer” and “Read it aloud”, in one short word beside the ring. A screen reader says the long one -->
+    <string name="bubble_speak">Speak</string>
+    <string name="bubble_read_short">Read</string>
+    <!-- Below a question, on the button that speaks an answer: it did not listen, because the screen reader still spoke -->
+    <string name="bubble_reader">Your screen reader is still speaking. Try again.</string>
+    <string name="bubble_moment">You can answer in a moment</string>
+    <string name="bubble_page">Page %1$d of %2$d</string>
+    <string name="bubble_last">You can answer yes on the last page.</string>
+    <!-- The same in a few words, in one line below the number of the page -->
+    <string name="bubble_yes_page">Yes is on page %1$d</string>
+    <string name="bubble_next">Next page</string>
+    <string name="bubble_previous">Previous page</string>
+    <string name="bubble_changed">Something changed. Please look again.</string>
+    <string name="bubble_covered">Something may be covering this question. Move it away.</string>
+    <string name="bubble_stop_show">Stop and show app</string>
+    <string name="bubble_who_where">Who and where</string>
+    <string name="bubble_window">Another window covers this question. Move it away.</string>
+    <string name="bubble_keyboard">The keyboard covers this question. Close it first.</string>
+    <string name="bubble_unclear">I can’t tell if the question is clear. Move other windows away.</string>
+    <string name="bubble_minute">1 min left</string>
+    <string name="bubble_show_app">Stop and show the app</string>
+    <string name="bubble_finish_in">Finish it in %1$s</string>
+    <string name="bubble_finish_here">Finish it in the app</string>
+
+    <!-- There is no yes for it -->
+    <string name="bubble_cant_who">I can’t see who this goes to.</string>
+    <string name="bubble_cant_call">I can’t see who this calls.</string>
+    <string name="bubble_cant_which">There is more than one %1$s, and I can’t see which one this is.</string>
+    <string name="bubble_cant_what">I can’t see what this would do.</string>
+    <string name="bubble_cant_total">I can’t see what this costs.</string>
+    <string name="bubble_cant_fit">I can’t show all the details here.</string>
+    <string name="bubble_check_press">Please check in %1$s and press “%2$s” there yourself.</string>
+    <string name="bubble_check_do">Please check in %1$s and do it there yourself.</string>
+    <string name="bubble_check_here">Please check in the app and do it there yourself.</string>
+
+    <!-- The question went away without an answer -->
+    <string name="bubble_expired">This question has expired.</string>
+    <string name="bubble_nothing_send">It wasn’t sent.</string>
+    <string name="bubble_nothing_post">It wasn’t posted.</string>
+    <string name="bubble_nothing_share">It wasn’t shared.</string>
+    <string name="bubble_nothing_call">The call wasn’t made.</string>
+    <string name="bubble_nothing_buy">It wasn’t bought.</string>
+    <string name="bubble_nothing_pay">It wasn’t paid.</string>
+    <string name="bubble_nothing_book">It wasn’t booked.</string>
+    <string name="bubble_nothing_delete">It wasn’t deleted.</string>
+    <string name="bubble_nothing_install">It wasn’t installed.</string>
+    <string name="bubble_nothing_allow">It wasn’t allowed.</string>
+    <string name="bubble_nothing_save">It wasn’t saved.</string>
+    <string name="bubble_nothing_other">It wasn’t done.</string>
+    <string name="bubble_locked_send">The screen went off, so it wasn’t sent.</string>
+    <string name="bubble_locked_post">The screen went off, so it wasn’t posted.</string>
+    <string name="bubble_locked_share">The screen went off, so it wasn’t shared.</string>
+    <string name="bubble_locked_call">The screen went off, so the call wasn’t made.</string>
+    <string name="bubble_locked_buy">The screen went off, so it wasn’t bought.</string>
+    <string name="bubble_locked_pay">The screen went off, so it wasn’t paid.</string>
+    <string name="bubble_locked_book">The screen went off, so it wasn’t booked.</string>
+    <string name="bubble_locked_delete">The screen went off, so it wasn’t deleted.</string>
+    <string name="bubble_locked_install">The screen went off, so it wasn’t installed.</string>
+    <string name="bubble_locked_allow">The screen went off, so it wasn’t allowed.</string>
+    <string name="bubble_locked_save">The screen went off, so it wasn’t saved.</string>
+    <string name="bubble_locked_other">The screen went off, so it wasn’t done.</string>
+    <string name="bubble_unsure">I couldn’t check what happened. Please look in %1$s.</string>
+    <string name="bubble_unsure_here">I couldn’t check what happened. Please look at the app.</string>
+    <string name="bubble_open_failed">Couldn’t open %1$s</string>
+    <string name="bubble_write_failed">Couldn’t write in %1$s</string>
+    <string name="bubble_close_app">Close TerpPilot</string>
+</resources>

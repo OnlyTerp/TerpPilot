@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Ekstra modell</string>
+    <string name="second_server">Velg modell på denne serveren</string>
+    <string name="second_cloud">Velg ChatGPT-modell</string>
+    <string name="second_off">Slå av ekstra modell</string>
+    <string name="second_missing">Ingen andre modeller på serveren.</string>
+    <string name="second_local_info">Valgfritt. Lokal modell kan be om hjelp med vanskelige spørsmål. Ved feil sendes bare lesespørsmål videre. Ingen bilder eller handlinger.</string>
+    <string name="second_cloud_info">ChatGPT kan sende forespørsler, nylig samtale, notater og skjermtekst til OpenAI via abonnementet ditt.</string>
+</resources>

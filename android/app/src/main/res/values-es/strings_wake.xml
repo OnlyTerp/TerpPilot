@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">Di «Hey Terp»</string>
+    <string name="wake_limit">Escucha localmente durante 3 minutos con el teléfono desbloqueado. Haz una pausa tras «Hey Terp». Las siguientes palabras van al servicio de voz elegido.</string>
+    <string name="wake_plan">Esperando al modelo…</string>
+    <string name="wake_next">Preparando el siguiente paso…</string>
+</resources>

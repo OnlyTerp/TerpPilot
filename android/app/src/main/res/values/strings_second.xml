@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">Second brain</string>
+    <string name="second_server">Choose a model on this server</string>
+    <string name="second_cloud">Choose a ChatGPT model</string>
+    <string name="second_off">Turn off second brain</string>
+    <string name="second_missing">This server has no other models.</string>
+    <string name="second_local_info">Optional. Your local model can ask for help with hard questions. If it’s unavailable, only read-only questions can pass on. No pictures or actions.</string>
+    <string name="second_cloud_info">Choosing ChatGPT can send requests, recent conversation, saved notes and screen text to OpenAI using your plan.</string>
+</resources>

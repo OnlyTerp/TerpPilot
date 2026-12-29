@@ -1,0 +1,10 @@
+<!-- Android gives the start screen 288, of which a circle of 192 is seen. The disc is 96. At night it is one with the ground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <path android:fillColor="#0A0B09" android:pathData="M144,96a48,48 0,1 1,0 96a48,48 0,1 1,0 -96z" />
+    <group android:translateX="96" android:translateY="96" android:scaleX="0.8889" android:scaleY="0.8889">
+        <path android:strokeColor="#B6FF3B" android:strokeLineCap="round" android:strokeWidth="6.5"
+            android:pathData="M32,50v8 M43,41v26 M54,31v46 M65,41v26 M76,50v8" />
+    </group>
+</vector>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Đã kết nối gói ChatGPT của bạn. Mô hình bạn chọn xử lý các yêu cầu dài hơn. Bạn có thể đổi mô hình hoặc quản lý mức sử dụng trong Cài đặt.</string>
+    <string name="quick_pick">Đề xuất · %1$s</string>
+    <string name="quick_more">Mô hình khác</string>
+    <string name="quick_fast">Chế độ nhanh</string>
+    <string name="quick_cost">Yêu cầu phản hồi nhanh hơn khi được hỗ trợ. Có thể dùng nhiều hạn mức gói hoặc tín dụng hơn.</string>
+    <string name="quick_low">Thấp</string>
+    <string name="quick_medium">Trung bình</string>
+    <string name="quick_effort">Mức độ suy luận</string>
+    <string name="quick_more_brains">Kết nối khác</string>
+    <string name="quick_default">Mặc định của nhà cung cấp</string>
+    <string name="quick_minimal">Tối thiểu</string>
+    <string name="quick_high">Cao</string>
+    <string name="quick_xhigh">Rất cao</string>
+</resources>

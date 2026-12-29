@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">Gói ChatGPT</string>
+    <string name="plan_more">Đăng nhập bằng ChatGPT trong trình duyệt. Các yêu cầu đủ điều kiện sẽ dùng gói hoặc tín dụng của bạn. Không cần khóa API. Yêu cầu và mọi chữ trên màn hình được chia sẻ sẽ gửi tới OpenAI.</string>
+    <string name="plan_continue">Tiếp tục với ChatGPT</string>
+    <string name="plan_wait">Hoàn tất đăng nhập trong trình duyệt, rồi quay lại đây.</string>
+    <string name="plan_active">Đang dùng gói ChatGPT của bạn</string>
+    <string name="plan_welcome">Chọn một mô hình bên dưới để dùng gói của bạn. Bạn có thể quản lý mức sử dụng trong cài đặt ChatGPT.</string>
+    <string name="plan_manage">Quản lý mức sử dụng</string>
+    <string name="plan_sign_out">Đăng xuất khỏi ChatGPT</string>
+    <string name="plan_failed">Không thể kết nối với gói ChatGPT của bạn. Hãy kiểm tra kết nối và thử đăng nhập lại.</string>
+    <string name="plan_local_only">Đã đăng xuất trên điện thoại này. Để hoàn tất ngắt kết nối, hãy mở cài đặt ChatGPT.</string>
+    <string name="plan_choose">Chọn mô hình ChatGPT</string>
+    <string name="plan_another">Dùng tài khoản ChatGPT khác</string>
+    <string name="plan_retry">Tải lại mô hình</string>
+    <string name="plan_open">Dùng gói ChatGPT của tôi</string>
+    <string name="plan_limit">Kiểm tra mức sử dụng gói của bạn trong cài đặt ChatGPT hoặc thử lại sau.</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">기본</string>
+    <string name="role_second">보조</string>
+    <string name="role_fast">일상 작업에 빠른 모델을 선택하세요.</string>
+    <string name="role_smart">어려운 질문에 도움을 받습니다. 선택 사항입니다.</string>
+    <string name="role_local">로컬</string>
+    <string name="role_cloud">클라우드</string>
+    <string name="role_limits">보조 모델은 질문에만 답합니다. 텍스트만 받을 수 있고 이미지나 작업은 받지 않습니다.</string>
+</resources>

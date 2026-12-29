@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">外観</string>
+    <string name="look_theme">テーマ</string>
+    <string name="look_phone">スマートフォンと同じ</string>
+    <string name="look_light">ライト</string>
+    <string name="look_dark">ダーク</string>
+    <string name="look_theme_changed">テーマを「%1$s」に変更しました</string>
+    <string name="look_wallpaper">壁紙の色</string>
+    <string name="look_also_widgets">ウィジェットにも適用されます。</string>
+    <string name="look_wallpaper_paused">高コントラストがオンの間は一時停止されます。</string>
+    <string name="look_android12">Android 12 以降が必要です</string>
+    <string name="look_wallpaper_on">壁紙の色をオンにしました</string>
+    <string name="look_wallpaper_off">壁紙の色をオフにしました</string>
+    <string name="look_contrast">高コントラスト</string>
+    <string name="look_contrast_help">白地に黒、黒地に白、はっきりした枠線。</string>
+    <string name="look_forced">スマートフォンの設定によりオンになっています。</string>
+    <string name="look_contrast_on">高コントラストをオンにしました</string>
+    <string name="look_contrast_off">高コントラストをオフにしました</string>
+    <string name="look_text_help">文字サイズと太字はスマートフォンの設定に従います。ウィジェットとクイック設定タイルはスマートフォンのテーマを使います。</string>
+    <string name="look_text_size">スマートフォンの文字サイズ</string>
+    <string name="look_display_help">文字サイズを変更するには、スマートフォンの「設定」で「ディスプレイ」を開いてください。</string>
+    <string name="look_language">言語</string>
+    <string name="look_menus">メニュー</string>
+    <string name="look_like_phone">スマートフォンと同じ（%1$s）</string>
+    <string name="look_speak">話す言語</string>
+    <string name="look_like_app">TerpPilot と同じ（%1$s）</string>
+    <string name="look_language_changed">TerpPilot の言語を変更しました</string>
+    <string name="look_speech_changed">話す言語を変更しました</string>
+    <string name="look_language_failed">Android で言語を変更できませんでした。スマートフォンの設定からもう一度お試しください。</string>
+    <string name="look_search">言語を検索</string>
+    <string name="look_no_language">言語が見つかりません。別の名前で試してください。</string>
+    <string name="look_checking">このスマートフォンの音声データを確認中…</string>
+    <string name="look_missing">%1$s の音声データはまだこのスマートフォンにありません。</string>
+    <string name="look_download">ダウンロード</string>
+    <string name="look_pending">Android に %1$s の音声データのダウンロードを要求しました。</string>
+    <string name="look_again">もう一度確認</string>
+    <string name="look_check_settings">スマートフォンの音声設定で %1$s を確認してください。</string>
+    <string name="look_open_speech">音声設定を開く</string>
+    <string name="look_speech_help">スマートフォンの設定で「音声入力」を探してください。</string>
+    <string name="look_unavailable">このスマートフォンは %1$s の音声を聞き取れません。%1$s で文字入力できます。</string>
+    <string name="look_other_ways">他の音声入力の方法</string>
+    <string name="look_check_failed">このスマートフォンの音声データを確認できませんでした。</string>
+    <string name="look_help">ヘルプと情報</string>
+    <string name="look_new_version">新しいバージョンを探す</string>
+    <string name="look_github">GitHub の TerpPilot リリースページを開きます。</string>
+    <string name="look_github_failed">GitHub を開けませんでした。ブラウザーがあるか確認してください。</string>
+    <string name="look_delete_all">TerpPilot の保存データをすべて削除</string>
+    <string name="look_delete_question">TerpPilot がこのスマートフォンに保存したデータをすべて削除しますか？</string>
+    <string name="look_delete_list">履歴、メモ、ルーティン、非公開アプリとウェブサイトのリスト、AI 設定とキー、すべての設定が削除されます。</string>
+    <string name="look_delete_history">現在、履歴はオフです。削除すると再びオンになり、リクエストが 30 日間保存されます。</string>
+    <string name="look_delete_warning">非公開にしていたアプリを TerpPilot が使えるようになります。スクリーンショットはギャラリーに残ります。Android の権限はそのまま残ります。この操作は元に戻せません。</string>
+    <string name="look_keep">すべて残す</string>
+    <string name="look_delete">すべて削除</string>
+    <string name="look_deleting">削除中…</string>
+    <string name="look_deleted">すべて削除しました</string>
+    <string name="look_delete_failed">すべてを削除できませんでした</string>
+    <string name="look_delete_some">一部のデータはすでに消去されている可能性があります。非公開リストは残っています。やり直してください。</string>
+    <string name="look_setup">初期設定をやり直す</string>
+    <string name="look_continue">初期設定を続ける</string>
+    <string name="look_install">インストールと更新のヘルプ</string>
+    <string name="look_sayings">話しかけ方の例</string>
+    <string name="look_leaves">外部に送信される情報</string>
+    <string name="look_report">不具合を報告</string>
+    <string name="look_review">共有前にレポート内容を確認できます。リクエスト、名前、画面のテキストは含まれません。</string>
+    <string name="look_version">TerpPilot %1$s · オープンソース · 分析なし</string>
+    <string name="look_installed">現在のバージョンは TerpPilot %1$s です。</string>
+    <string name="look_update">TerpPilot を更新</string>
+    <string name="look_blocked">Android がファイルをブロックする場合</string>
+    <string name="look_samsung">Samsung の「自動ブロッカー」が更新を止めることもあります。スマートフォンや組織によってインストールが制限されている場合は、管理者に確認してください。</string>
+    <string name="look_access">「ユーザー補助」が制限されている場合</string>
+    <string name="look_restricted">「ユーザー補助」を使うと TerpPilot が画面を読み取って操作できます。オフのまま TerpPilot 内で文字入力することもできます。</string>
+    <string name="look_restricted_help">「ユーザー補助」で TerpPilot をタップした際に Android にブロックされた場合は、ファイルの入手元を確認してください。信頼できる場合にのみ、「アプリ情報」を開いて 3 つの点のメニューから「制限付き設定を許可」を探してください。項目がない場合は、「ユーザー補助」でグレー表示の TerpPilot をもう一度タップしてから、再度探してください。それでもない場合はオフのままにしてください。</string>
+    <string name="look_after">「ユーザー補助」に戻り、「ダウンロードしたアプリ」または「インストール済みアプリ」から TerpPilot を選びます。「TerpPilotを使用」の警告をよく確認してから決めてください。</string>
+    <string name="look_app_info">アプリ情報を開く</string>
+    <string name="look_app_info_help">スマートフォンの「設定」で「アプリ」を開き、TerpPilot を選んでください。</string>
+    <string name="look_examples">例をタップすると TerpPilot のホーム入力欄に入ります。実行前に書き換えられます。</string>
+    <string name="look_stop_title">作業を止める</string>
+    <string name="look_stop_help">今すぐ止めるには、TerpPilot の「停止」をタップするか、バブルを長押しして「停止」をタップしてください。それまでの変更は残ります。</string>
+    <string name="look_stop">ストップ</string>
+    <string name="look_more">その他の短いリクエスト</string>
+    <string name="look_apps_needed">他のアプリの操作を使うには、そのアプリを開いてバブルから依頼してください。</string>
+    <string name="look_expanded">展開中</string>
+    <string name="look_collapsed">折りたたみ中</string>
+    <string name="look_group_basics">時刻と計算</string>
+    <string-array name="look_say_basics">
+        <item>今何時ですか？</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">画面の移動</string>
+    <string-array name="look_say_screen">
+        <item>戻って</item>
+        <item>下にスクロールして</item>
+        <item>上にスクロールして</item>
+        <item>左にスクロールして</item>
+        <item>右にスクロールして</item>
+        <item>一番上までスクロールして</item>
+        <item>一番下までスクロールして</item>
+    </string-array>
+    <string name="look_group_apps">アプリとファイル</string>
+    <string-array name="look_say_apps">
+        <item>Mapsを開いて</item>
+    </string-array>
+    <string name="look_group_sound">音量とサウンド</string>
+    <string-array name="look_say_sound">
+        <item>音量を30にして</item>
+        <item>音量を上げて</item>
+        <item>音量を下げて</item>
+        <item>音を消して</item>
+        <item>ミュートを解除して</item>
+    </string-array>
+    <string name="look_group_media">音楽と再生</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">バッテリー・明るさ・画面</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">タイマーとアラーム</string>
+    <string-array name="look_say_clock">
+        <item>10分のタイマーをセットして</item>
+        <item>午前7:30にアラームをセットして</item>
+    </string-array>
+    <string name="look_group_search">検索と道案内</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">入力と下書き</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">スマートフォンの設定</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">レポート内容</string>
+    <string name="look_share">レポートを共有</string>
+    <string name="look_share_failed">共有画面を開けませんでした。何も送信されていません。</string>
+    <string name="look_report_loading">レポートを準備中…</string>
+    <string name="look_none">なし</string>
+    <string name="look_server">サーバー</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\n端末：%3$s %4$s\n\nユーザー補助：%5$s\nマイク：%6$s\n通知：%7$s\nシステム設定の変更：%8$s\nサイレント モードへのアクセス：%9$s\n\nAI モデル：%10$s\n最近のエラーコード：%11$s</string>
+</resources>

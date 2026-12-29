@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">أثناء عمل TerpPilot</string>
+    <string name="notice_channel_microphone">الميكروفون</string>
+    <string name="notice_working">جارٍ العمل</string>
+    <string name="notice_reading">قراءة الشاشة</string>
+    <string name="notice_opening">فتح تطبيق</string>
+    <string name="notice_typing">الكتابة</string>
+    <string name="notice_using">استخدام تطبيق</string>
+    <string name="notice_asks">يحتاج TerpPilot إلى إجابتك</string>
+    <string name="notice_open">فتح</string>
+    <string name="notice_stop">إيقاف</string>
+    <string name="notice_unlock">افتح قفل الهاتف لفتح TerpPilot</string>
+    <string name="notice_listening">جارٍ الاستماع</string>
+    <string name="notice_finish">عندما تنتهي، توقّف عن الكلام فحسب.</string>
+</resources>

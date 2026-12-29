@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">Hjem</string>
+    <string name="menu">Meny</string>
+    <string name="close">Lukk</string>
+    <string name="undo">Angre</string>
+    <string name="typed_lost">Android lukket TerpPilot. Det du skrev her, ble ikke lagret.</string>
+</resources>

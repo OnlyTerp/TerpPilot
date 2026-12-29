@@ -1,0 +1,6 @@
+<resources>
+    <string name="wake_wait">“Hey Terp”이라고 말하기</string>
+    <string name="wake_limit">잠금이 풀린 동안 이 기기에서 3분간 듣습니다. “Hey Terp” 다음에 잠시 쉬세요. 그다음 말은 선택한 음성 서비스로 전송됩니다.</string>
+    <string name="wake_plan">모델 응답 대기 중…</string>
+    <string name="wake_next">다음 단계 준비 중…</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_listen">持续聆听</string>
+    <string name="chat_details">语音请求后麦克风会再次开启，直到安静或停止。使用本机识别时可打断回答。其他语音服务可能会收到回答后的后续录音。</string>
+</resources>

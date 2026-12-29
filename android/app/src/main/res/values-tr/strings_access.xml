@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Uygulama erişimi</string>
+    <string name="access_hint">Engellenen uygulamalara izin verin veya uygulamaları ve siteleri gizli yapın.</string>
+    <string name="access_block">Bir uygulamayı gizli yap</string>
+</resources>

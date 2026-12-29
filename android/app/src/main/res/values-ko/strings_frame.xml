@@ -1,0 +1,7 @@
+<resources>
+    <string name="home">홈</string>
+    <string name="menu">메뉴</string>
+    <string name="close">닫기</string>
+    <string name="undo">실행 취소</string>
+    <string name="typed_lost">Android가 TerpPilot을 종료했습니다. 여기에 입력한 내용은 저장되지 않았습니다.</string>
+</resources>

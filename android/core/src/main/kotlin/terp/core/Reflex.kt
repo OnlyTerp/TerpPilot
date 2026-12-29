@@ -126,6 +126,7 @@ object Reflexes {
     private fun settingsTopic(s: String) = (settings.matchEntire(s) ?: directPage.matchEntire(s) ?: where.matchEntire(s))?.groupValues?.get(1)
     private fun settingsPage(raw: String): String? {
         val s = raw.removeSuffix(" right now")
+        if (s in setOf("open settings menu", "open up settings menu", "open the settings menu", "open up the settings menu")) return ""
         return when (val topic = settingsTopic(s)) {
             "android", "system" -> if (s.endsWith(" settings")) "" else null
             "wi-fi", "wi fi", "wifi" -> "wifi"
@@ -318,7 +319,7 @@ object Reflexes {
     }
 
     private val separator = Regex("""(?:,? (?:and then|and|then),? |[,.;] )""", RegexOption.IGNORE_CASE)
-    private val simpleApp = Regex("(?:open|launch|switch to|go to) (?:the )?(?:maps|settings|camera|calendar|clock|messages|contacts|chrome|gmail|you ?tube|spotify|photos|calculator|notes|gallery|my files|files|phone|voice recorder)(?: app)?")
+    private val simpleApp = Regex("(?:open(?: up)?|launch|switch to|go to) (?:the )?(?:maps|settings|camera|calendar|clock|messages|contacts|chrome|gmail|you ?tube|spotify|photos|calculator|notes|gallery|my files|files|phone|voice recorder)(?: app)?")
 
     // Do not let a planner hunt around the launcher for a missing or ambiguous app.
     fun launchOnly(said: String): Boolean {

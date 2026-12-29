@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Sideknapp og sveip fra hjørnet</string>
+    <string name="assist_words">assistent, digital assistent, digital assistent-app, standardapper, av/på-knapp, på/av-knapp, strømknapp, sideknapp, sidetast, langt trykk, holde inne, sveip, hjørne, Samsung, Galaxy</string>
+    <string name="assist_about">Hold inne av/på-knappen for å åpne TerpPilot.</string>
+    <string name="assist_corner">Hvis den digitale assistenten din åpnes når du sveiper fra hjørnet, sveip opp fra et av de nederste hjørnene for å åpne TerpPilot.</string>
+    <string name="assist_first">Velg TerpPilot først.</string>
+    <string name="assist_if_button">Hvis sideknappen din er satt til å åpne den digitale assistenten, hold den inne for å åpne TerpPilot.</string>
+    <string name="assist_first_corner">Velg TerpPilot først. Hvis telefonen din bruker bevegelser, sveiper du deretter opp fra et av de nederste hjørnene for å åpne den over appen din.</string>
+    <string name="assist_on">TerpPilot er den digitale assistenten din.</string>
+    <string name="assist_off">TerpPilot er ikke den digitale assistenten din.</string>
+    <string name="assist_unknown">Jeg kan ikke se hvilken digital assistent som er valgt.</string>
+    <string name="assist_button_on">Når du holder inne av/på-knappen, åpnes den digitale assistenten din.</string>
+    <string name="assist_button_off">Når du holder inne av/på-knappen, åpnes ikke den digitale assistenten din ennå.</string>
+    <string name="assist_button_where">For å endre dette, søk etter «på/av-knappen» i Android-innstillingene og velg den digitale assistenten.</string>
+    <string name="assist_cost">TerpPilot erstatter den nåværende digitale assistenten din.</string>
+    <string name="assist_change">Bytt digital assistent</string>
+    <string name="assist_choose">Velg digital assistent</string>
+    <string name="assist_samsung">På Samsung kan disse stegene se annerledes ut.\n1. Åpne Innstillinger og velg Avanserte funksjoner.\n2. Finn Sideknapp og Langt trykk.\n3. Velg Digital assistent hvis det er tilgjengelig.</string>
+    <string name="assist_failed">Kunne ikke åpne innstillingene. Se etter «Standardapper» i Android-innstillingene.</string>
+    <string name="assist_run">Kjør rutine</string>
+    <string name="assist_setup">Fullfør oppsettet i TerpPilot</string>
+    <string name="assist_hidden">Åpne TerpPilot for å snakke mens boblen er av.</string>
+    <string name="assist_damaged">Jeg kan ikke lese rutinene dine.</string>
+</resources>

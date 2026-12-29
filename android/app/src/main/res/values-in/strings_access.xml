@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Akses aplikasi</string>
+    <string name="access_hint">Izinkan aplikasi yang diblokir atau jadikan aplikasi dan situs pribadi.</string>
+    <string name="access_block">Jadikan aplikasi pribadi</string>
+</resources>

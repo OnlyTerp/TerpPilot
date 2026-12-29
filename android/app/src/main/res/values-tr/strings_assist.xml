@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Yan tuş ve köşeden kaydırma</string>
+    <string name="assist_words">asistan, dijital asistan uygulaması, varsayılan uygulamalar, güç düğmesi, güç tuşu, yan tuş, uzun basma, basılı tut, kaydır, Samsung, Galaxy</string>
+    <string name="assist_about">TerpPilot’u açmak için güç düğmesine basılı tutun.</string>
+    <string name="assist_corner">Köşeden kaydırma dijital asistanınızı açıyorsa TerpPilot’u açmak için bir alt köşeden yukarı kaydırın.</string>
+    <string name="assist_first">Önce TerpPilot’u seçin.</string>
+    <string name="assist_if_button">Yan tuşunuz dijital asistanı açacak şekilde ayarlıysa TerpPilot’u açmak için ona basılı tutun.</string>
+    <string name="assist_first_corner">Önce TerpPilot’u seçin. Sonra, telefonunuz hareketleri kullanıyorsa uygulamanızın üzerinde açmak için bir alt köşeden yukarı kaydırın.</string>
+    <string name="assist_on">Dijital asistanınız TerpPilot.</string>
+    <string name="assist_off">Dijital asistanınız TerpPilot değil.</string>
+    <string name="assist_unknown">Hangi dijital asistanın ayarlı olduğunu göremiyorum.</string>
+    <string name="assist_button_on">Güç düğmesine basılı tutmak dijital asistanınızı açar.</string>
+    <string name="assist_button_off">Güç düğmesine basılı tutmak henüz dijital asistanınızı açmıyor.</string>
+    <string name="assist_button_where">Bunu değiştirmek için Android ayarlarında “güç düğmesi” diye arayın ve dijital asistanı seçin.</string>
+    <string name="assist_cost">TerpPilot mevcut dijital asistanınızın yerini alacak.</string>
+    <string name="assist_change">Dijital asistanı değiştir</string>
+    <string name="assist_choose">Dijital asistan seç</string>
+    <string name="assist_samsung">Samsung’da bu adımlar farklı görünebilir.\n1. Ayarlar’ı açın ve Gelişmiş özellikler’i seçin.\n2. Yan tuş ve Uzun basma seçeneklerini bulun.\n3. Varsa Dijital asistan’ı seçin.</string>
+    <string name="assist_failed">Ayarlar açılamadı. Android ayarlarında “Varsayılan uygulamalar” bölümünü arayın.</string>
+    <string name="assist_run">Rutini çalıştır</string>
+    <string name="assist_setup">Kurulumu TerpPilot’ta bitirin</string>
+    <string name="assist_hidden">Baloncuk kapalıyken konuşmak için TerpPilot’u açın.</string>
+    <string name="assist_damaged">Rutinlerinizi okuyamıyorum.</string>
+</resources>

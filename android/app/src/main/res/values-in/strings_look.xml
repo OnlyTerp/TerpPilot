@@ -1,0 +1,135 @@
+<resources>
+    <string name="look_title">Tampilan</string>
+    <string name="look_theme">Tema</string>
+    <string name="look_phone">Ikuti ponsel</string>
+    <string name="look_light">Terang</string>
+    <string name="look_dark">Gelap</string>
+    <string name="look_theme_changed">Tema diubah ke %1$s</string>
+    <string name="look_wallpaper">Warna wallpaper</string>
+    <string name="look_also_widgets">Juga untuk widget.</string>
+    <string name="look_wallpaper_paused">Dijeda saat Kontras kuat aktif.</string>
+    <string name="look_android12">Perlu Android 12 atau lebih baru</string>
+    <string name="look_wallpaper_on">Warna wallpaper aktif</string>
+    <string name="look_wallpaper_off">Warna wallpaper nonaktif</string>
+    <string name="look_contrast">Kontras kuat</string>
+    <string name="look_contrast_help">Hitam di atas putih, putih di atas hitam, tepi jelas.</string>
+    <string name="look_forced">Aktif karena diminta oleh ponsel Anda.</string>
+    <string name="look_contrast_on">Kontras kuat aktif</string>
+    <string name="look_contrast_off">Kontras kuat nonaktif</string>
+    <string name="look_text_help">Ukuran teks dan teks tebal mengikuti ponsel Anda. Widget dan Kartu Setelan Cepat menggunakan tema ponsel Anda.</string>
+    <string name="look_text_size">Ukuran teks di ponsel Anda</string>
+    <string name="look_display_help">Buka Tampilan di setelan ponsel untuk mengubah ukuran teks.</string>
+    <string name="look_language">Bahasa</string>
+    <string name="look_menus">Menu</string>
+    <string name="look_like_phone">Ikuti ponsel (%1$s)</string>
+    <string name="look_speak">Saya berbicara</string>
+    <string name="look_like_app">Ikuti TerpPilot (%1$s)</string>
+    <string name="look_language_changed">Bahasa TerpPilot diubah</string>
+    <string name="look_speech_changed">Bahasa ucapan diubah</string>
+    <string name="look_language_failed">Android tidak dapat mengubah bahasa. Coba lagi di setelan ponsel Anda.</string>
+    <string name="look_search">Cari bahasa</string>
+    <string name="look_no_language">Bahasa tidak ditemukan. Coba nama lain.</string>
+    <string name="look_checking">Memeriksa ucapan di ponsel ini…</string>
+    <string name="look_missing">Paket ucapan %1$s belum ada di ponsel ini.</string>
+    <string name="look_download">Unduh</string>
+    <string name="look_pending">Android telah diminta mengunduh paket ucapan %1$s.</string>
+    <string name="look_again">Periksa lagi</string>
+    <string name="look_check_settings">Periksa setelan ucapan ponsel Anda untuk %1$s.</string>
+    <string name="look_open_speech">Buka setelan ucapan</string>
+    <string name="look_speech_help">Cari Input suara di setelan ponsel Anda.</string>
+    <string name="look_unavailable">Ponsel ini tidak dapat memahami %1$s. Anda dapat mengetik dalam %1$s.</string>
+    <string name="look_other_ways">Cara bicara lain</string>
+    <string name="look_check_failed">Tidak dapat memeriksa ucapan di ponsel ini.</string>
+    <string name="look_help">Bantuan dan info</string>
+    <string name="look_new_version">Cari versi baru</string>
+    <string name="look_github">Membuka rilis TerpPilot di GitHub.</string>
+    <string name="look_github_failed">Tidak dapat membuka GitHub. Pastikan Anda memiliki browser.</string>
+    <string name="look_delete_all">Hapus semua data simpanan TerpPilot</string>
+    <string name="look_delete_question">Hapus semua yang disimpan TerpPilot di ponsel ini?</string>
+    <string name="look_delete_list">Ini menghapus riwayat, catatan, rutinitas, daftar aplikasi dan situs web pribadi, AI dan kunci, serta semua setelan Anda.</string>
+    <string name="look_delete_history">Riwayat sekarang nonaktif. Riwayat akan aktif lagi dan menyimpan permintaan selama 30 hari.</string>
+    <string name="look_delete_warning">TerpPilot akan dapat menggunakan aplikasi yang sebelumnya Anda jadikan pribadi. Screenshot tetap ada di galeri Anda. Izin Android tetap seperti semula. Tindakan ini tidak dapat diurungkan.</string>
+    <string name="look_keep">Pertahankan semua</string>
+    <string name="look_delete">Hapus semua</string>
+    <string name="look_deleting">Menghapus…</string>
+    <string name="look_deleted">Semuanya sudah dihapus</string>
+    <string name="look_delete_failed">Tidak semuanya terhapus</string>
+    <string name="look_delete_some">Sebagian data mungkin sudah hilang. Daftar pribadi Anda tetap tersimpan. Coba lagi.</string>
+    <string name="look_setup">Ulangi penyiapan</string>
+    <string name="look_continue">Lanjutkan penyiapan</string>
+    <string name="look_install">Bantuan instal dan pembaruan</string>
+    <string name="look_sayings">Hal yang bisa diucapkan</string>
+    <string name="look_leaves">Data yang keluar dari ponsel ini</string>
+    <string name="look_report">Ada yang bermasalah</string>
+    <string name="look_review">Tinjau laporan sebelum membagikannya. Permintaan, nama, dan teks layar Anda tidak disertakan.</string>
+    <string name="look_version">TerpPilot %1$s · sumber terbuka · tanpa analitik</string>
+    <string name="look_installed">Anda memakai TerpPilot %1$s.</string>
+    <string name="look_update">Perbarui TerpPilot</string>
+    <string name="look_blocked">Jika Android memblokir file</string>
+    <string name="look_samsung">Pemblokir Otomatis Samsung juga dapat menghentikan pembaruan. Jika ponsel atau organisasi Anda memblokir instalasi, tanyakan kepada pengelola ponsel.</string>
+    <string name="look_access">Jika Aksesibilitas dibatasi</string>
+    <string name="look_restricted">Aksesibilitas memungkinkan TerpPilot membaca dan memakai layar Anda. Anda dapat membiarkannya nonaktif dan mengetik di TerpPilot.</string>
+    <string name="look_restricted_help">Jika Android memblokir Anda setelah mengetuk TerpPilot di Aksesibilitas, periksa asal file tersebut. Hanya jika Anda memercayainya, buka Info aplikasi lalu cari “Izinkan setelan terbatas” di menu tiga titik. Jika tidak ada, ketuk sekali lagi baris TerpPilot yang abu-abu di Aksesibilitas, lalu periksa lagi. Jika tetap tidak ada, biarkan akses nonaktif.</string>
+    <string name="look_after">Kembali ke Aksesibilitas, pilih TerpPilot di “Aplikasi yang didownload” atau “Aplikasi terinstal”. Tinjau peringatan “Gunakan TerpPilot” sebelum memutuskan.</string>
+    <string name="look_app_info">Buka Info aplikasi</string>
+    <string name="look_app_info_help">Buka Aplikasi di setelan ponsel Anda lalu pilih TerpPilot.</string>
+    <string name="look_examples">Ketuk permintaan untuk memasukkannya ke kolom di Beranda TerpPilot. Anda dapat mengubahnya sebelum dijalankan.</string>
+    <string name="look_stop_title">Hentikan tugas</string>
+    <string name="look_stop_help">Untuk berhenti sekarang, ketuk Berhenti di TerpPilot atau tahan gelembung lalu ketuk Berhenti. Perubahan sebelumnya tetap berlaku.</string>
+    <string name="look_stop">Berhenti</string>
+    <string name="look_more">Permintaan singkat lainnya</string>
+    <string name="look_apps_needed">Untuk memakai kontrol di aplikasi lain, buka aplikasi itu lalu minta dari gelembung.</string>
+    <string name="look_expanded">Dibuka</string>
+    <string name="look_collapsed">Ditutup</string>
+    <string name="look_group_basics">Waktu dan hitungan</string>
+    <string-array name="look_say_basics">
+        <item>Jam berapa sekarang?</item>
+        <item>17 × 23</item>
+        <item>84 ÷ 7</item>
+    </string-array>
+    <string name="look_group_screen">Berpindah di layar</string>
+    <string-array name="look_say_screen">
+        <item>Kembali</item>
+        <item>Gulir ke bawah</item>
+        <item>Gulir ke atas</item>
+        <item>Gulir ke kiri</item>
+        <item>Gulir ke kanan</item>
+        <item>Gulir ke paling atas</item>
+        <item>Gulir ke paling bawah</item>
+    </string-array>
+    <string name="look_group_apps">Aplikasi dan file</string>
+    <string-array name="look_say_apps">
+        <item>Buka Maps</item>
+    </string-array>
+    <string name="look_group_sound">Volume dan suara</string>
+    <string-array name="look_say_sound">
+        <item>Atur volume ke 30</item>
+        <item>Naikkan volume</item>
+        <item>Turunkan volume</item>
+        <item>Matikan suara</item>
+        <item>Nyalakan suara</item>
+    </string-array>
+    <string name="look_group_media">Musik dan pemutaran</string>
+    <string-array name="look_say_media"/>
+    <string name="look_group_phone">Baterai, cahaya, dan layar</string>
+    <string-array name="look_say_phone"/>
+    <string name="look_group_clock">Timer dan alarm</string>
+    <string-array name="look_say_clock">
+        <item>Pasang timer 10 menit</item>
+        <item>Pasang alarm jam 7:30 pagi</item>
+    </string-array>
+    <string name="look_group_search">Pencarian dan rute</string>
+    <string-array name="look_say_search"/>
+    <string name="look_group_writing">Mengetik dan draf</string>
+    <string-array name="look_say_writing"/>
+    <string name="look_group_settings">Setelan ponsel</string>
+    <string-array name="look_say_settings"/>
+    <string name="look_report_title">Laporan Anda</string>
+    <string name="look_share">Bagikan laporan</string>
+    <string name="look_share_failed">Tidak dapat membuka menu berbagi. Tidak ada yang dikirim.</string>
+    <string name="look_report_loading">Menyiapkan laporan Anda…</string>
+    <string name="look_none">Tidak ada</string>
+    <string name="look_server">Server</string>
+    <string name="look_claude">Claude</string>
+    <string name="look_report_text">TerpPilot %1$s\nAndroid %2$s\nPonsel: %3$s %4$s\n\nAksesibilitas: %5$s\nMikrofon: %6$s\nNotifikasi: %7$s\nUbah setelan sistem: %8$s\nAkses Jangan Ganggu: %9$s\n\nModel AI: %10$s\nKode gangguan terbaru: %11$s</string>
+</resources>

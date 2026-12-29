@@ -1,0 +1,17 @@
+<resources>
+    <string name="plan_name">ChatGPT planı</string>
+    <string name="plan_more">Tarayıcınızda ChatGPT ile oturum açın. Uygun istekler planınızı veya kredilerinizi kullanır. API anahtarı gerekmez. İstekleri ve paylaşılan ekran metnini OpenAI alır.</string>
+    <string name="plan_continue">ChatGPT ile devam et</string>
+    <string name="plan_wait">Tarayıcınızda oturum açmayı tamamlayıp buraya dönün.</string>
+    <string name="plan_active">ChatGPT planınız kullanılıyor</string>
+    <string name="plan_welcome">Planınızı kullanmak için aşağıdan bir model seçin. Kullanımı ChatGPT ayarlarından yönetebilirsiniz.</string>
+    <string name="plan_manage">Kullanımı yönet</string>
+    <string name="plan_sign_out">ChatGPT oturumunu kapat</string>
+    <string name="plan_failed">ChatGPT planınıza bağlanılamadı. Bağlantınızı kontrol edip oturum açmayı tekrar deneyin.</string>
+    <string name="plan_local_only">Bu telefonda oturum kapatıldı. Bağlantıyı tamamen kesmek için ChatGPT ayarlarını açın.</string>
+    <string name="plan_choose">ChatGPT modeli seçin</string>
+    <string name="plan_another">Başka bir ChatGPT hesabı kullan</string>
+    <string name="plan_retry">Modelleri yeniden yükle</string>
+    <string name="plan_open">ChatGPT planımı kullan</string>
+    <string name="plan_limit">Plan kullanımınızı ChatGPT ayarlarından kontrol edin veya daha sonra tekrar deneyin.</string>
+</resources>

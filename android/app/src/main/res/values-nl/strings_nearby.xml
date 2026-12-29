@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">Modelservers in de buurt</string>
+    <string name="nearby_looking">Servers zoeken…</string>
+    <string name="nearby_none">Geen aankondigingen gevonden. Voer een lokaal IP-adres in voor gangbare poorten of scan een QR-code.</string>
+</resources>

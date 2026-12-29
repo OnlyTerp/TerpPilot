@@ -1,0 +1,9 @@
+<resources>
+    <string name="second_title">두 번째 모델</string>
+    <string name="second_server">이 서버의 모델 선택</string>
+    <string name="second_cloud">ChatGPT 모델 선택</string>
+    <string name="second_off">두 번째 모델 끄기</string>
+    <string name="second_missing">서버에 다른 모델이 없습니다.</string>
+    <string name="second_local_info">선택 사항입니다. 어려운 질문을 도울 수 있습니다. 로컬 모델 장애 시 읽기 전용 질문만 전달합니다. 이미지나 작업은 없습니다.</string>
+    <string name="second_cloud_info">ChatGPT 선택 시 요금제를 통해 요청, 최근 대화, 메모와 화면 텍스트가 OpenAI에 전송될 수 있습니다.</string>
+</resources>

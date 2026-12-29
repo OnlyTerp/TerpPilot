@@ -1,0 +1,27 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center" android:background="@drawable/widgets_panel" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="bottom">
+        <ImageView android:layout_width="24dp" android:layout_height="28dp" android:src="@drawable/s_check" android:tint="@color/widgets_green" android:importantForAccessibility="no" />
+        <TextView android:layout_width="0dp" android:layout_height="28dp" android:layout_weight="1" android:layout_marginStart="8dp"
+            android:text="@string/widgets_ready" android:textColor="@color/widgets_ink" android:fontFamily="sans-serif-medium"
+            android:gravity="center_vertical|start" android:maxLines="1" android:includeFontPadding="false" android:letterSpacing="0"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12dp" android:autoSizeMaxTextSize="18sp" android:autoSizeStepGranularity="1dp" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="4dp" android:layout_marginBottom="28dp"
+        android:text="@string/widgets_none" android:textColor="@color/widgets_second" android:fontFamily="sans-serif-medium"
+        android:gravity="center_vertical|start" android:maxLines="1" android:includeFontPadding="false" android:letterSpacing="0"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+        android:orientation="horizontal" android:gravity="center">
+        <LinearLayout android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+            android:orientation="horizontal" android:gravity="center" android:paddingHorizontal="10dp" android:background="@drawable/widgets_action">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/s_keyboard" android:tint="@color/widgets_deep" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                android:text="@string/widgets_type" android:textColor="@color/widgets_deep" android:fontFamily="sans-serif-medium"
+                android:textSize="16dp" android:maxLines="1" android:includeFontPadding="false" android:letterSpacing="0" tools:ignore="SpUsage"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="16dp" android:autoSizeStepGranularity="1dp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

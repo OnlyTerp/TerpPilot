@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">Model transkrypcji</string>
+    <string name="voice_model_hint">Wpisz identyfikator modelu, np. whisper-1.</string>
+</resources>

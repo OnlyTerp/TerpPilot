@@ -1,0 +1,5 @@
+<resources>
+    <string name="access_name">Accesso alle app</string>
+    <string name="access_hint">Consenti le app bloccate o rendi privati siti e app.</string>
+    <string name="access_block">Rendi privata una app</string>
+</resources>

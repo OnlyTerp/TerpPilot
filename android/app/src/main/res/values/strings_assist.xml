@@ -1,0 +1,24 @@
+<resources>
+    <string name="assist_title">Side button and corner swipe</string>
+    <string name="assist_words">assistant, digital assistant app, default apps, power button, power key, side button, long press, hold, swipe, Samsung, Galaxy</string>
+    <string name="assist_about">Hold the power button to open TerpPilot.</string>
+    <string name="assist_corner">If the corner swipe opens your digital assistant, swipe up from a bottom corner to open TerpPilot.</string>
+    <string name="assist_first">Choose TerpPilot first.</string>
+    <string name="assist_if_button">If your side button is set to open the digital assistant, hold it to open TerpPilot.</string>
+    <string name="assist_first_corner">Choose TerpPilot first. Then, if your phone uses gestures, swipe up from a bottom corner to open it over your app.</string>
+    <string name="assist_on">TerpPilot is your digital assistant.</string>
+    <string name="assist_off">TerpPilot isn’t your digital assistant.</string>
+    <string name="assist_unknown">I can’t see which digital assistant is set.</string>
+    <string name="assist_button_on">Holding the power button opens your digital assistant.</string>
+    <string name="assist_button_off">Holding the power button doesn’t open your digital assistant yet.</string>
+    <string name="assist_button_where">To change that, search Android settings for “power button” and choose the digital assistant.</string>
+    <string name="assist_cost">TerpPilot will replace your current digital assistant.</string>
+    <string name="assist_change">Change digital assistant</string>
+    <string name="assist_choose">Choose digital assistant</string>
+    <string name="assist_samsung">On Samsung, these steps may look different.\n1. Open Settings and choose Advanced features.\n2. Find Side button and Long press.\n3. Choose Digital assistant if available.</string>
+    <string name="assist_failed">Couldn’t open settings. Look for “Default apps” in Android settings.</string>
+    <string name="assist_run">Run routine</string>
+    <string name="assist_setup">Finish setup in TerpPilot</string>
+    <string name="assist_hidden">Open TerpPilot to talk while the bubble is off.</string>
+    <string name="assist_damaged">I can’t read your routines.</string>
+</resources>

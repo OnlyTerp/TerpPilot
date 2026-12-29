@@ -1,0 +1,15 @@
+<resources>
+    <string name="notice_channel">Terwijl TerpPilot werkt</string>
+    <string name="notice_channel_microphone">Microfoon</string>
+    <string name="notice_working">Bezig</string>
+    <string name="notice_reading">Leest het scherm</string>
+    <string name="notice_opening">Opent een app</string>
+    <string name="notice_typing">Typt</string>
+    <string name="notice_using">Gebruikt een app</string>
+    <string name="notice_asks">TerpPilot heeft je antwoord nodig</string>
+    <string name="notice_open">Openen</string>
+    <string name="notice_stop">Stop</string>
+    <string name="notice_unlock">Ontgrendel om TerpPilot te openen</string>
+    <string name="notice_listening">Luistert</string>
+    <string name="notice_finish">Als je klaar bent, stop je gewoon met praten.</string>
+</resources>

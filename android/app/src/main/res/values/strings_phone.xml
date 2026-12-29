@@ -1,0 +1,259 @@
+<resources>
+    <!-- Files -->
+    <string name="phone_read_failed">I couldn’t read what was saved on this phone.</string>
+    <string name="phone_save_failed">I couldn’t save that. Check the free space on your phone.</string>
+    <string name="phone_remove_failed">I couldn’t remove that from this phone.</string>
+    <string name="phone_save_key_failed">I couldn’t save the key. Please enter it again.</string>
+
+    <!-- Touch -->
+    <string name="phone_gesture_unavailable">I can’t make that gesture now.</string>
+    <string name="phone_bubble_blocks">The bubble is in the way.</string>
+    <string name="phone_spot_covered">That spot is covered or outside the window.</string>
+    <string name="phone_touch_failed">I couldn’t touch that spot.</string>
+    <string name="phone_touch_unsure">I couldn’t tell whether that touch worked.</string>
+
+    <!-- Glass -->
+    <string name="phone_window_gone">That window is no longer in front.</string>
+    <string name="phone_control_changed">That control changed. Look again first.</string>
+    <string name="phone_own_settings">I can’t use my own settings. Open another app first.</string>
+    <string name="phone_wait_for_phone">I need to wait for the phone to respond.</string>
+    <string name="phone_check_whole_window">I couldn’t check the whole window.</string>
+    <string name="phone_check_window">I couldn’t check the window.</string>
+    <string name="phone_window_changed">The window changed. Look again first.</string>
+    <string name="phone_control_gone">That control is no longer available.</string>
+    <string name="phone_password_fields">I can’t use password fields.</string>
+    <string name="phone_action_unsure">I couldn’t tell whether that worked.</string>
+    <string name="phone_press_changed">The screen changed during the press. I didn’t try again.</string>
+    <string name="phone_not_button">That isn’t a button.</string>
+    <string name="phone_button_blocked">Something is in the way of that button.</string>
+    <string name="phone_switch_direction">Tell me whether to switch it on or off.</string>
+    <string name="phone_switch_unsure">I couldn’t check that switch.</string>
+    <string name="phone_no_text">I can’t put text there.</string>
+    <string name="phone_tap_box">Tap the text box first.</string>
+    <string name="phone_cursor_missing">I couldn’t find the cursor.</string>
+    <string name="phone_write_denied">That box would not let me write there.</string>
+    <string name="phone_no_enter">There is no Enter key for that box.</string>
+    <string name="phone_enter_unsure">I couldn’t check the Enter key.</string>
+    <string name="phone_key_denied">The phone didn’t accept that key.</string>
+    <string name="phone_keyboard_unsure">I couldn’t check whether the keyboard closed.</string>
+    <string name="phone_list_missing">I couldn’t find a list to scroll.</string>
+    <string name="phone_list_lost">I lost sight of that list.</string>
+    <string name="phone_scroll_direction">The list can’t scroll that way.</string>
+    <string name="phone_scroll_denied">The list would not scroll.</string>
+    <string name="phone_list_end_unsure">I scrolled, but I couldn’t check the end of the list.</string>
+    <string name="phone_own_window">I can’t touch my own window.</string>
+    <string name="phone_check_spot">I can’t check that spot.</string>
+    <string name="phone_page_changed">The page changed. Look again first.</string>
+    <string name="phone_check_web_page">I can’t check which web page is open here.</string>
+    <string name="phone_show_address">I can’t check which page is open. Show the address bar first.</string>
+    <string name="phone_check_address">I can’t check this web address.</string>
+
+    <!-- Apps -->
+    <string name="phone_app_missing">I couldn’t find %1$s on this phone.</string>
+    <string name="phone_search_unknown">I didn’t understand that search.</string>
+    <string name="phone_different_search">Please give me a different search.</string>
+    <string name="phone_app_unknown">I couldn’t match that app.</string>
+    <string name="phone_music_unsure">I asked the music app to play that. I can’t check what is playing.</string>
+    <string name="phone_open_clock_failed">I couldn’t open Clock.</string>
+    <string name="phone_unknown_app_command">I don’t know that app command.</string>
+    <string name="phone_search_open">%1$s is open. Check the results there.</string>
+    <string name="phone_camera_open">The camera is open. Use the shutter when you are ready.</string>
+    <string name="phone_email_open">The email app is open. Check the draft. I didn’t send anything.</string>
+    <string name="phone_contacts_open">Contacts is open. Check the details before saving.</string>
+    <string name="phone_clock_open">Clock is open.</string>
+    <string name="phone_stopwatch_open">Clock is open. Choose Stopwatch there.</string>
+
+    <!-- Controls -->
+    <string name="phone_read_battery">I can’t read the battery level.</string>
+    <string name="phone_lock_failed">I couldn’t lock the screen.</string>
+    <string name="phone_lock_unsure">I can’t tell whether the screen locked.</string>
+    <string name="phone_unknown_command">I don’t know that phone command.</string>
+    <string name="phone_no_restore">There is no setting to restore.</string>
+    <string name="phone_setting_changed">The setting changed, so I left it alone.</string>
+    <string name="phone_read_volume">I can’t read the media volume.</string>
+    <string name="phone_fixed_volume">This device has no adjustable media volume.</string>
+    <string name="phone_mute_unsure">I couldn’t confirm whether media is muted.</string>
+    <string name="phone_volume_changed">The volume changed, so I left it alone.</string>
+    <string name="phone_restore_volume_unsure">I couldn’t confirm the old volume.</string>
+    <string name="phone_track_unsure">I asked the player to change tracks. I can’t check the track.</string>
+    <string name="phone_playback_unsure">I couldn’t confirm whether playback changed.</string>
+    <string name="phone_read_brightness">I can’t read the brightness setting.</string>
+    <string name="phone_brightness_failed">I couldn’t change the brightness.</string>
+    <string name="phone_adaptive_failed">I couldn’t change adaptive brightness.</string>
+    <string name="phone_level_range">Choose a level from %1$d to %2$d.</string>
+    <string name="phone_read_dnd">I can’t read Do Not Disturb.</string>
+    <string name="phone_allow_dnd">In Settings, allow Do Not Disturb access for TerpPilot, then ask again.</string>
+    <string name="phone_read_ringer">I can’t read the ringer mode.</string>
+    <string name="phone_battery">Battery is at %1$s.</string>
+    <string name="phone_charging">Battery is at %1$s. It is charging.</string>
+    <string name="phone_flash_on">The flashlight is on.</string>
+    <string name="phone_flash_off">The flashlight is off.</string>
+    <string name="phone_locked">The screen is locked.</string>
+    <string name="phone_restored">I restored the previous setting.</string>
+    <string name="phone_muted">Media is muted.</string>
+    <string name="phone_volume">Media volume is %1$s.</string>
+    <string name="phone_already_playing">Audio is already playing.</string>
+    <string name="phone_no_media">No media is playing.</string>
+    <string name="phone_playing">Audio is playing.</string>
+    <string name="phone_stopped">Audio has stopped.</string>
+    <string name="phone_allow_settings">In Settings, turn on Allow modifying system settings for TerpPilot, then ask again.</string>
+    <string name="phone_brightness">Brightness is %1$s.</string>
+    <string name="phone_adaptive_off">Brightness is %1$s. Adaptive brightness is off.</string>
+    <string name="phone_dnd_on">Do Not Disturb is on.</string>
+    <string name="phone_dnd_off">Do Not Disturb is off.</string>
+    <string name="phone_vibrate">The phone is on vibrate.</string>
+    <string name="phone_silent">The phone is on silent.</string>
+    <string name="phone_ring">The ringer is on.</string>
+    <string name="phone_volume_unsure">I couldn’t confirm the change to volume.</string>
+    <string name="phone_brightness_unsure">I couldn’t confirm the change to brightness.</string>
+    <string name="phone_dnd_unsure">I couldn’t confirm the change to Do Not Disturb.</string>
+    <string name="phone_ringer_unsure">I couldn’t confirm the change to ringer mode.</string>
+
+    <!-- FormChecks -->
+    <string name="phone_open_failed">I couldn’t open %1$s on this phone.</string>
+    <string name="phone_default_app">Choose a default app for %1$s first.</string>
+    <string name="phone_clock_options">I can’t set those options. Please choose them in Clock.</string>
+    <string name="phone_open_music">I couldn’t open a music app on this phone.</string>
+    <string name="phone_default_music">Choose a default music app first.</string>
+    <string name="phone_open_camera">I couldn’t open the camera on this phone.</string>
+    <string name="phone_default_camera">Choose a default camera app first.</string>
+    <string name="phone_open_email">I couldn’t open an email app on this phone.</string>
+    <string name="phone_default_email">Choose a default email app first.</string>
+    <string name="phone_open_dialler">I couldn’t open the dialler on this phone.</string>
+    <string name="phone_default_dialler">Choose a default phone app first.</string>
+    <string name="phone_open_timers">I couldn’t open the timers in Clock on this phone.</string>
+    <string name="phone_default_timers">Choose a default clock app for timers first.</string>
+
+    <!-- PhoneServices -->
+    <string name="phone_unlock_access">Unlock the phone and turn on TerpPilot in Accessibility first.</string>
+    <string name="phone_routine_unsure">I couldn’t check the saved routine.</string>
+    <string name="phone_denied">Android didn’t allow that here.</string>
+    <string name="phone_action_unknown">I couldn’t check what happened on this phone.</string>
+    <string name="phone_note_missing">I couldn’t find that note.</string>
+    <string name="phone_notes_unsure">I couldn’t check the saved notes.</string>
+    <string name="phone_private_missing">I couldn’t find that exact name on your private list.</string>
+    <string name="phone_private_unsure">I couldn’t check the private list.</string>
+    <string name="phone_name_app_site">Please name the app or site.</string>
+    <string name="phone_name_site">Please name the site.</string>
+    <string name="phone_field_required">I need a value for %1$s.</string>
+    <string name="phone_routine_saved">I saved the routine.</string>
+    <string name="phone_remembered">I will remember that.</string>
+    <string name="phone_forgotten">I forgot that note.</string>
+    <string name="phone_private_entry">Private entry</string>
+    <string name="phone_private_empty">I stay out of the password managers and authenticators I know.</string>
+    <string name="phone_private_list">I stay out of the password managers and authenticators I know. You also chose %1$s.</string>
+    <string name="phone_private_removed">I removed that name from your private list.</string>
+    <string name="phone_private_added">I added that to your private list.</string>
+    <string name="phone_settings_open">Settings is open.</string>
+    <string name="phone_settings_page_open">“%1$s” is open in Settings.</string>
+    <string name="phone_maps_open">Maps is open. Check the route there.</string>
+    <string name="phone_dialler_open">The dialler is open. I didn’t call.</string>
+    <string name="phone_messages_open">Messages is open. Check the draft. I didn’t send anything.</string>
+    <string name="phone_calendar_open">Calendar is open. Check the details before saving.</string>
+    <string name="phone_next_alarm">The next alarm is at %1$s.</string>
+    <string name="phone_alarm_days">The next alarm is at %1$s. Check its days in Clock: %2$s.</string>
+    <string name="phone_alarm_when">The next alarm is set for %1$s.</string>
+    <string name="phone_alarm_check">I can’t see a next alarm. Check Alarms in Clock.</string>
+    <string name="phone_bluetooth_on">Bluetooth is on.</string>
+    <string name="phone_bluetooth_off">Bluetooth is off.</string>
+    <string name="phone_bluetooth_check">I can’t check Bluetooth here. Look for Bluetooth in Quick Settings.</string>
+    <string name="phone_timer_check">I can’t read the time left. Check Timers in Clock.</string>
+
+    <!-- Pictures -->
+    <string name="phone_flash_missing">I couldn’t find a flashlight on this phone.</string>
+    <string name="phone_flash_changed">The flashlight changed, so I left it alone.</string>
+    <string name="phone_flash_busy">The flashlight is unavailable. Close the camera and try again.</string>
+    <string name="phone_flash_unsure">I couldn’t check the flashlight.</string>
+    <string name="phone_screenshot_failed">I couldn’t save the screenshot.</string>
+    <string name="phone_screenshot_space">I couldn’t save the screenshot. Check your free space.</string>
+    <string name="phone_screenshot_saved">I saved the screenshot in Pictures, under Screenshots.</string>
+
+    <!-- Terp -->
+    <string name="phone_settings_changed">Settings changed. Please ask again.</string>
+    <string name="phone_need_server">Enter a server address in Settings first.</string>
+
+    <!-- Hands -->
+    <string name="phone_locked_wait">The phone locked while I was waiting.</string>
+    <string name="phone_open_unsure">I couldn’t tell whether it opened.</string>
+    <string name="phone_need_access">Turn on TerpPilot in Accessibility first.</string>
+    <string name="phone_app_not_found">I couldn’t find that app on this phone.</string>
+    <string name="phone_app_open_failed">I couldn’t open that app.</string>
+    <string name="phone_web_blocked">I can’t open that web address.</string>
+    <string name="phone_web_scheme">I need a web address that starts with https:// or http://.</string>
+    <string name="phone_need_browser">Choose a browser first.</string>
+    <string name="phone_open_unavailable">I couldn’t open that on this phone.</string>
+    <string name="phone_app_left">The app didn’t stay in front.</string>
+    <string name="phone_play_services">Google Play services opened instead.</string>
+    <string name="phone_need_permissions">Android needs you to check permissions first.</string>
+    <string name="phone_browser_unsure">I couldn’t check the browser page.</string>
+
+    <!-- Forms -->
+    <string name="phone_page_missing">I couldn’t find that page.</string>
+    <string name="phone_settings_unsure">I couldn’t confirm that Settings page opened.</string>
+    <string name="phone_unknown_page">I don’t know that Settings page.</string>
+    <string name="phone_one_number">Please give me one phone number.</string>
+    <string name="phone_number_unsure">I couldn’t check the number. I didn’t call.</string>
+    <string name="phone_default_messages">Choose a default messaging app first.</string>
+    <string name="phone_pick_recipient">Choose the recipient in Messages. I didn’t send anything.</string>
+    <string name="phone_draft_unsure">I couldn’t check the draft and recipient. I didn’t send anything.</string>
+    <string name="phone_event_unsure">I couldn’t check the event form. I didn’t save it.</string>
+    <string name="phone_draft_recipient">Messages is open with your text. Check who it is for. I didn’t send anything.</string>
+    <string name="phone_directions">I can ask for directions by car, on foot, by bike or by public transport.</string>
+    <string name="phone_event_time">I need a date and local time for the event.</string>
+    <string name="phone_clock_change">That time changes with the clocks. Please choose another time.</string>
+    <string name="phone_event_year">Please check the year.</string>
+    <string name="phone_event_order">The event needs to end after it starts.</string>
+    <string name="phone_cancel_timer">Please cancel the timer in Clock. I can’t safely select it by name.</string>
+    <string name="phone_timer_range">Choose a timer from one second to %1$s hours.</string>
+    <string name="phone_timer_running">The timer is running: %1$s.</string>
+    <string name="phone_timer_unsure">I asked Clock to start the timer. I can’t check whether it is running.</string>
+    <string name="phone_time_example">Use a time like %1$s.</string>
+    <string name="phone_alarm_unsure">I asked Clock to set the alarm. I can’t check whether it was saved.</string>
+
+    <!-- Aloud -->
+    <string name="phone_on_call">You are on a call, so I didn’t read this aloud.</string>
+    <string name="phone_audio_lost">Something else needed the sound, so I stopped reading aloud.</string>
+    <string name="phone_unplugged">Your headphones were disconnected, so I stopped reading aloud.</string>
+    <string name="phone_speak_incomplete">I couldn’t finish speaking.</string>
+
+    <!-- Listening -->
+    <string name="phone_listen_denied">I can’t listen here. Open TerpPilot and try again.</string>
+    <string name="phone_mic_permission">Allow TerpPilot to use the microphone in Settings first.</string>
+    <string name="phone_mic_busy">The microphone is busy. Try again in a moment.</string>
+    <string name="phone_switched_off">TerpPilot was switched off.</string>
+    <string name="phone_call_interrupted">A call came in, so I stopped listening.</string>
+    <string name="phone_reader_speaks">Your screen reader is still speaking.</string>
+
+    <!-- PhoneVoice -->
+    <string name="phone_no_voice">I couldn’t speak. Check the installed voices on this phone.</string>
+    <string name="phone_install_voice">Install a voice for this language on your phone first.</string>
+
+    <!-- Sentence -->
+    <string name="phone_offline_missing">This phone can’t recognise speech offline. Try typing instead.</string>
+    <string name="phone_unheard">I couldn’t hear that. Try again or type your request.</string>
+    <string name="phone_recognition_stopped">Speech recognition stopped. Try again or type your request.</string>
+    <string name="phone_not_understood">I didn’t understand that. Please say it again.</string>
+    <string name="phone_allow_mic">Allow TerpPilot to use the microphone, then try again.</string>
+    <string name="phone_install_recognition">Install speech recognition for this language on your phone, or try typing.</string>
+    <string name="phone_recognition_busy">Speech recognition is busy. Try again in a moment.</string>
+    <string name="phone_mic_unavailable">I couldn’t use the microphone. Another app may be using it.</string>
+    <string name="phone_recognition_network">I couldn’t reach speech recognition. Check your connection or type your request.</string>
+    <string name="phone_request_incomplete">I didn’t hear the whole request. Please try again.</string>
+
+    <!-- Server -->
+    <string name="phone_bad_speech_reply">I couldn’t use the server’s reply.</string>
+    <string name="phone_speech_unreachable">I couldn’t reach your speech server. Check its address and try again.</string>
+    <string name="phone_speech_moved">Your speech server moved. Check its address in Settings.</string>
+    <string name="phone_speech_failed">Your speech server couldn’t do that. Check its address and what it supports.</string>
+
+    <!-- ServerEars -->
+    <string name="phone_record_failed">I couldn’t use the microphone. Try typing instead.</string>
+    <string name="phone_record_too_long">I didn’t hear the end of that. Try a shorter request.</string>
+    <string name="phone_mic_taken">The microphone went silent. Another app may be using it. Try again in a moment.</string>
+    <string name="phone_already_listening">I’m already listening.</string>
+    <string name="phone_choose_speech">Choose a server that listens in Settings first.</string>
+    <string name="phone_speech_changed">The speech settings changed. Please try again.</string>
+
+    <!-- ServerVoice -->
+    <string name="phone_bad_audio">Your server that speaks didn’t send a playable recording.</string>
+</resources>

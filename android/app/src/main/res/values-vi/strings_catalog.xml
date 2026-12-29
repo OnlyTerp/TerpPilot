@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_title">Mô hình cục bộ</string>
+    <string name="catalog_pc">Điện thoại này hoặc cổng chuyển tiếp</string>
+    <string name="brain_loopback_error">Địa chỉ này trỏ đến điện thoại này. Hãy kiểm tra máy chủ và cổng. Để dùng máy tính, hãy kiểm tra chuyển tiếp cổng hoặc nhập địa chỉ LAN hay Tailscale của máy tính.</string>
+    <string name="brain_loopback_http">HTTP không được mã hóa. Cổng chuyển tiếp có thể gửi dữ liệu ra khỏi điện thoại.</string>
+    <string name="catalog_lan">Mạng cục bộ</string>
+    <string name="catalog_add">Thêm máy chủ hoặc quét mã QR</string>
+    <string name="catalog_pin">Lưu để tự động kiểm tra</string>
+    <string name="catalog_hint">Thiếu máy chủ? Thêm địa chỉ LAN hoặc Tailscale một lần. Khi mở trang này, điện thoại sẽ kiểm tra các địa chỉ đã lưu và thông báo dịch vụ ở gần.</string>
+</resources>

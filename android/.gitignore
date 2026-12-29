@@ -6,3 +6,9 @@ local.properties
 *.jks
 *.p12
 *.apk
+captures/
+
+# Kotlin sources only. The repository ignores runtime data folders.
+!/app/src/main/kotlin/com/onlyterp/terppilot/data/
+/app/src/main/kotlin/com/onlyterp/terppilot/data/*
+!/app/src/main/kotlin/com/onlyterp/terppilot/data/Files.kt

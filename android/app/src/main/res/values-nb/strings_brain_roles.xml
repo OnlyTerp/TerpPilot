@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">Primær</string>
+    <string name="role_second">Sekundær</string>
+    <string name="role_fast">Velg en rask modell for daglige oppgaver.</string>
+    <string name="role_smart">Valgfri hjelp til vanskeligere spørsmål.</string>
+    <string name="role_local">Lokal</string>
+    <string name="role_cloud">Sky</string>
+    <string name="role_limits">Den sekundære modellen svarer bare på spørsmål. Den kan motta tekst, aldri bilder eller handlinger.</string>
+</resources>

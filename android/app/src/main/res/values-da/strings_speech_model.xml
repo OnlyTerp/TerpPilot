@@ -1,0 +1,4 @@
+<resources>
+    <string name="voice_model">Transskriptionsmodel</string>
+    <string name="voice_model_hint">Angiv et model-id som whisper-1.</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="quick_ready">Ваш тариф ChatGPT подключён. Выбранная модель обрабатывает более длинные запросы. Сменить её или управлять использованием можно в Настройках.</string>
+    <string name="quick_pick">Рекомендуется · %1$s</string>
+    <string name="quick_more">Другие модели</string>
+    <string name="quick_fast">Быстрый режим</string>
+    <string name="quick_cost">Запрашивает более быстрые ответы, если это поддерживается. Может расходовать больше ресурсов тарифа или кредитов.</string>
+    <string name="quick_low">Низкий</string>
+    <string name="quick_medium">Средний</string>
+    <string name="quick_effort">Уровень рассуждений</string>
+    <string name="quick_more_brains">Другие подключения</string>
+    <string name="quick_default">По умолчанию у провайдера</string>
+    <string name="quick_minimal">Минимальный</string>
+    <string name="quick_high">Высокий</string>
+    <string name="quick_xhigh">Очень высокий</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="role_first">主模型</string>
+    <string name="role_second">辅助模型</string>
+    <string name="role_fast">为日常任务选择快速模型。</string>
+    <string name="role_smart">可选，用于解答更难的问题。</string>
+    <string name="role_local">本地</string>
+    <string name="role_cloud">云端</string>
+    <string name="role_limits">辅助模型只回答问题。它可以接收文本，不接收图片或操作。</string>
+</resources>

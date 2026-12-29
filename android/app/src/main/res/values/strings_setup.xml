@@ -1,0 +1,219 @@
+<resources>
+    <!-- The first start. Names of Android's own pages and buttons are written as Android and Samsung write them in the same language. -->
+    <string name="setup_of">%1$d of %2$d</string>
+    <string name="setup_at_1">Step 1 of 6, welcome</string>
+    <string name="setup_at_2">Step 2 of 6, connect</string>
+    <string name="setup_at_3">Step 3 of 6, talk or type</string>
+    <string name="setup_at_4">Step 4 of 6, brain</string>
+    <string name="setup_at_5">Step 5 of 6, try it</string>
+    <string name="setup_at_6">Step 6 of 6, ready</string>
+    <string name="setup_later">Set up later</string>
+    <string name="setup_skip">Skip this step</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_example">Example</string>
+
+    <!-- 1 -->
+    <string name="setup_welcome">Talk to your&#160;phone.\nIt taps for you.</string>
+    <string name="setup_deed">Example: you say “Set a timer for ten minutes”, TerpPilot starts it in the clock app, and the timer is set.</string>
+    <string name="setup_deed_said">Set a timer for ten minutes</string>
+    <string name="setup_deed_start">Start</string>
+    <string name="setup_deed_time" translatable="false">%1$d:%2$02d</string>
+    <string name="setup_deed_done">Timer set</string>
+    <string name="setup_promise_reads">Reads the screen only when you talk, type or tap a request.</string>
+    <string name="setup_promise_never">Skips password fields and apps you make private.</string>
+    <string name="setup_promise_asks">Asks before anything it knows will send, buy, call or delete.</string>
+    <string name="setup_start">Get started</string>
+
+    <!-- 2 -->
+    <string name="setup_connect">Let TerpPilot use other apps</string>
+    <string name="setup_connect_why">Android calls this Accessibility. It lets TerpPilot read the screen, tap, type and scroll when you ask. You can turn it off at any time in TerpPilot’s Settings →&#160;Permissions.</string>
+    <string name="setup_see">What you will see</string>
+    <string name="setup_see_installed">Installed apps</string>
+    <string name="setup_see_downloaded">Downloaded apps</string>
+    <string name="setup_see_name" translatable="false">TerpPilot</string>
+    <string name="setup_see_off">Off</string>
+    <string name="setup_see_use">Use TerpPilot</string>
+    <string name="setup_see_shortcut">TerpPilot shortcut</string>
+    <string name="setup_see_upper">Turn on the upper switch, “Use TerpPilot”. The other one stays off.</string>
+    <string name="setup_see_allow">Allow</string>
+    <string name="setup_see_deny">Deny</string>
+    <string name="setup_see_uninstall">Uninstall</string>
+    <string name="setup_see_asks">Android asks: “Allow TerpPilot to have full control of your device?” It needs that to tap for you. Tap <b>Allow</b>.</string>
+    <string name="setup_not_samsung">Not a Samsung phone?</string>
+    <string name="setup_is_samsung">This is a Samsung phone</string>
+    <string name="setup_connect_short">This lets TerpPilot read and tap in other apps when you ask.</string>
+    <string name="setup_then_back">If you don’t see “%1$s”, use Android’s Back until you see “%2$s”.</string>
+    <string name="setup_open_access">Open Accessibility</string>
+    <string name="setup_blocked_ask">Can’t turn it on?</string>
+    <string name="setup_no_access">Android didn’t open the page. Open Settings on your phone, then Accessibility.</string>
+    <string name="setup_no_info">Android didn’t open the page. Open Settings on your phone, then Apps, then TerpPilot.</string>
+
+    <string name="setup_off">TerpPilot is still off</string>
+    <string name="setup_off_what">What did you see?</string>
+    <string name="setup_off_grey">TerpPilot was grey</string>
+    <string name="setup_off_grey_said">Android said “App was denied access” or “Restricted setting”</string>
+    <string name="setup_off_lost">I can’t find it</string>
+    <string name="setup_off_lost_do">Find Downloaded apps. On a Samsung phone it is called Installed apps. TerpPilot is in there.</string>
+    <string name="setup_off_deny">I tapped Deny</string>
+    <string name="setup_off_deny_do">No harm done. Tap “Try again”, turn TerpPilot on and tap Allow.</string>
+    <string name="setup_off_else">Something else</string>
+    <string name="setup_off_else_do">You can go on without it and type in TerpPilot. It can’t work in other apps then.</string>
+
+    <string name="setup_blocked">Unblock the switch: %1$d&#160;of&#160;%2$d</string>
+    <string name="setup_blocked_why">Android can restrict Accessibility for apps installed from a file. Go on only if you trust where you got TerpPilot.</string>
+    <string name="setup_blocked_like">TerpPilot is grey in Android’s list</string>
+    <string name="setup_blocked_restricted">Controlled by Restricted Setting</string>
+    <string name="setup_blocked_or">or</string>
+    <string name="setup_blocked_1">Tap the grey TerpPilot row once.</string>
+    <!-- The same step while it is to be done: first where the row is. -->
+    <string name="setup_blocked_1_list"><b>Downloaded apps</b> →&#160;tap the grey <b>TerpPilot</b> row once.</string>
+    <string name="setup_blocked_1_more">Close “App was denied access” or tap OK on “Restricted setting”. Use Back to return here.</string>
+    <string name="setup_blocked_2">Open App info. Tap the three dots at the top. Choose <b>Allow restricted settings</b>.</string>
+    <string name="setup_blocked_2_more">Android may ask for your PIN. Avoid “Force stop” — it turns TerpPilot off. Use Back to return here.</string>
+    <string name="setup_blocked_3">Turn TerpPilot on.</string>
+    <string name="setup_blocked_path"><b>Downloaded apps</b> →&#160;<b>TerpPilot</b> →&#160;<b>Use TerpPilot</b>. Leave the shortcut off. Tap Allow.</string>
+    <string name="setup_galaxy_1"><b>Installed apps</b> →&#160;tap the grey <b>TerpPilot</b> row once.</string>
+    <string name="setup_galaxy_path"><b>Installed apps</b> →&#160;<b>TerpPilot</b>. Turn it on. Tap Allow.</string>
+    <string name="setup_blocked_still">It is still grey</string>
+    <string name="setup_blocked_again">The menu only appears after you tap the grey TerpPilot row. Go on only if you trust where you got TerpPilot.</string>
+    <string name="setup_open_info">Open App info</string>
+    <string name="setup_blocked_saw">I closed the warning</string>
+    <string name="setup_blocked_allowed">I allowed restricted settings</string>
+    <string name="setup_step_done">Done</string>
+    <string name="setup_again_grey">Repeat the grey-row step</string>
+    <string name="setup_again_info">Repeat the App info step</string>
+    <string name="setup_step_now">Do this now</string>
+    <string name="setup_step_next">Later</string>
+
+    <string name="setup_connected">Connected</string>
+    <string name="setup_connected_bubble">Here is your bubble. Drag it where you like.</string>
+
+    <!-- The card over Android's page -->
+    <string name="setup_back_connected">TerpPilot is connected.</string>
+    <string name="setup_back">Back to TerpPilot</string>
+
+    <!-- 3 -->
+    <string name="setup_talk">Do you want to talk or type?</string>
+    <string name="setup_talk_here">Your voice is turned into text on this phone. The recording isn’t sent anywhere.</string>
+    <string name="setup_talk_unknown">TerpPilot can’t tell yet whether your speech stays on this phone.</string>
+    <string name="setup_talk_other">Your voice goes to the speech service that you chose in Settings.</string>
+    <string name="setup_talk_only">The microphone only starts when you tap for it, never by itself.</string>
+    <string name="setup_talk_next">Android asks next. Choose “While using the app”.</string>
+    <string name="setup_talk_allow">Allow microphone</string>
+    <string name="setup_talk_continue">Continue with typing</string>
+    <string name="setup_talk_type">I’d rather type</string>
+    <string name="setup_talk_yes_app">Microphone allowed. Tap Talk in TerpPilot to talk. Tap Done when you finish.</string>
+    <string name="setup_talk_no_app">That’s fine. You can type in TerpPilot. You can turn the microphone on later in Settings.</string>
+    <string name="setup_talk_missing">Speech for %1$s isn’t on this phone yet.</string>
+    <string name="setup_talk_download">Download it</string>
+    <string name="setup_talk_loading">Android was asked to download speech for %1$s.</string>
+    <string name="setup_talk_load_failed">The download didn’t work. Try again, or type.</string>
+    <string name="setup_talk_cannot">This phone can’t turn speech into text by itself. You can type now. Other ways to talk are in Settings, Hearing and voice.</string>
+
+    <!-- 4 -->
+    <string name="setup_think">Does TerpPilot need a brain?</string>
+    <string name="setup_think_why">A brain is an AI model, such as Claude. Short requests work without one: timers, volume, opening apps. A brain is for longer ones.</string>
+    <string name="setup_think_off">A brain is an AI model, such as Claude, for longer requests. Time and sums work now. Timers, volume and opening apps need the connection first.</string>
+    <string name="setup_think_none">No brain for now</string>
+    <string name="setup_think_none_more">Good to start with. You can add one later.</string>
+    <string name="setup_think_these">These see your request and the text on the screen</string>
+    <string name="setup_think_server">My own server</string>
+    <string name="setup_think_server_more">A computer of yours that runs an AI model. You need its address, a model and perhaps a key. Renting one costs money.</string>
+    <string name="setup_think_provider">Provider with a key</string>
+    <string name="setup_think_provider_more">OpenAI, OpenRouter or Google Gemini. Needs an API key. They may charge for use.</string>
+    <string name="setup_think_claude">Claude</string>
+    <string name="setup_think_claude_more">From Anthropic. Needs an API key. You pay for use.</string>
+    <string name="setup_think_set_up">Set it up</string>
+
+    <!-- 5. The two requests have to be understood in every language: see SetupTryTest. -->
+    <string name="setup_try">Try it once</string>
+    <string name="setup_try_say">Tap the bubble and say:</string>
+    <string name="setup_try_timer">Set a timer for ten minutes</string>
+    <string name="setup_try_sum">What is 17 times 23?</string>
+    <string name="setup_try_quoted">“%1$s”</string>
+    <string name="setup_try_write">Hold the bubble, tap Type and write:</string>
+    <string name="setup_try_actions">In the bubble’s actions, choose %1$s and write:</string>
+    <string name="setup_try_here">Or type here</string>
+    <string name="setup_try_type">Type it instead</string>
+    <string name="setup_try_field">Your request</string>
+    <string name="setup_try_do">Do it</string>
+    <string name="setup_try_only">For now only this works: “%1$s”. After setup you can ask for more.</string>
+    <string name="setup_try_set">The timer started</string>
+    <string name="setup_try_set_more">Ten minutes, in Clock.</string>
+    <string name="setup_try_asked">Look in Clock</string>
+    <string name="setup_try_asked_more">TerpPilot asked Clock for ten minutes. Look in Clock to see if it’s running.</string>
+    <string name="setup_try_failed">The timer didn’t start.</string>
+    <string name="setup_try_failed_go">You can go on anyway.</string>
+    <string name="setup_try_show">Show the timer</string>
+    <string name="setup_try_no_clock">Your clock app didn’t open. Open it to see the timer.</string>
+    <string name="setup_try_silent">I didn’t hear anything.</string>
+    <string name="setup_try_again">Try again</string>
+
+    <!-- 6 -->
+    <string name="setup_ready">You’re ready</string>
+    <string name="setup_ready_short">Ready for short requests</string>
+    <string name="setup_ready_off">Still off. Tap to turn on:</string>
+    <string name="setup_ready_connect">Use other apps</string>
+    <string name="setup_ready_microphone">Microphone</string>
+    <string name="setup_ready_bar">Ask bar</string>
+    <string name="setup_ready_bar_more">Talk or type from your phone’s Home screen.</string>
+    <string name="setup_ready_bar_how">Hold an empty spot on your phone’s Home screen. Tap Widgets, then TerpPilot. Choose Ask bar and tap Add or drag it into place.</string>
+    <string name="setup_ready_tile">Quick Settings tile</string>
+    <string name="setup_ready_tile_more">In Quick Settings. Swipe across the tiles if you don’t see it.</string>
+    <string name="setup_ready_tile_how">Open Quick Settings and tap the pencil.\nDrag TerpPilot up.</string>
+    <string name="setup_ready_stop">Stop button in notifications</string>
+    <string name="setup_ready_stop_more">Stop a longer request from your notifications.</string>
+    <string name="setup_ready_add">Add</string>
+    <string name="setup_ready_add_bar">Add the ask bar</string>
+    <string name="setup_ready_add_tile">Add the Quick Settings tile</string>
+    <string name="setup_ready_allow">Allow</string>
+    <string name="setup_ready_allow_stop">Allow notifications</string>
+    <string name="setup_ready_how">How to add</string>
+    <string name="setup_ready_how_bar">How to add the ask bar</string>
+    <string name="setup_ready_how_tile">How to add the Quick Settings tile</string>
+    <string name="setup_ready_added">Added</string>
+    <string name="setup_ready_allowed">Allowed</string>
+    <string name="setup_ready_later">Later: Settings →&#160;Widgets and shortcuts</string>
+    <string name="setup_ready_permissions">Later: Settings →&#160;Permissions</string>
+    <string name="setup_ready_private">Add your bank to keep TerpPilot out.</string>
+    <string name="setup_ready_protect">Turn protection back on</string>
+    <string name="setup_ready_protect_more">If you had to allow the file or turn off Auto Blocker, change that back.</string>
+    <string name="setup_ready_keeps">TerpPilot keeps your requests and answers on this phone for 30 days. You can change that in Settings.</string>
+    <string name="setup_ready_go">Start using TerpPilot</string>
+    <string name="setup_skip_short">Skip</string>
+    <string name="setup_galaxy">On Samsung Galaxy</string>
+    <string name="setup_galaxy_switch">Turn on the TerpPilot switch.</string>
+    <string name="setup_galaxy_warning">Android warns about full control. TerpPilot needs it to tap for you. Tap <b>Allow</b>.</string>
+    <string name="setup_blocked_menu">I can’t find the menu</string>
+    <string name="setup_try_bubble">Try with the bubble</string>
+    <string name="setup_ready_disconnected">Short requests in TerpPilot</string>
+    <string name="setup_ready_tile_galaxy">Swipe down from the top right. Tap the pencil, then Edit or Add a control. Choose TerpPilot and tap Done.</string>
+    <string name="setup_install_source">Allow from this source</string>
+    <string name="setup_install_source_help">Open the trusted file in Files or your browser. Tap Settings, then “Allow from this source”. Go back and tap Install or Update. Afterwards, open Settings, Apps, Special app access, Install unknown apps. Choose the same app and turn it off.</string>
+    <string name="setup_install_play">Play Protect</string>
+    <string name="setup_install_play_help">Check that the file came from the TerpPilot project on GitHub. If offered, tap Scan app. If the scan passes, return to the installer and tap Install or Update. If Play Protect blocks it, stop.</string>
+    <string name="setup_install_galaxy">Samsung Auto Blocker</string>
+    <string name="setup_install_galaxy_help">On your own Galaxy, check the file first. In Settings, open Security and privacy, then Auto Blocker. If you turn it off, return to Files or your browser and open the file again. After installing, go back to Auto Blocker and turn it on again.</string>
+    <string name="setup_ready_add_brain">Add a brain</string>
+    <string name="setup_ready_longer">Longer requests need a brain.</string>
+    <string name="setup_deed_action">TerpPilot starts the timer</string>
+    <string name="setup_deed_taps">TerpPilot starts the timer</string>
+    <string name="setup_update_file">Open the new file from the same trusted source and choose “Update”. If Android reports a conflict, check with whoever gave you the file. Uninstalling erases your data.</string>
+    <!-- With large text or little height: what to do right above the button, the reasons and the example folded below it. -->
+    <string name="setup_why">Why Android asks</string>
+    <string name="setup_see_example">See an example</string>
+    <string name="setup_blocked_trust">Go on only if you trust where you got TerpPilot.</string>
+    <string name="setup_blocked_typing">Keep typing only</string>
+    <!-- On a Samsung phone. Here Accessibility is called what Samsung calls it in this language, which can be another word than Android's. -->
+    <string name="setup_galaxy_why">Samsung calls this Accessibility. It lets TerpPilot read the screen, tap, type and scroll when you ask. You can turn it off at any time in TerpPilot’s Settings →&#160;Permissions.</string>
+    <string name="setup_galaxy_open">Open Accessibility</string>
+    <string name="setup_galaxy_no_access">Android didn’t open the page. Open Settings on your phone, then Accessibility.</string>
+    <string name="setup_galaxy_blocked_why">Android can restrict Accessibility for apps installed from a file. Go on only if you trust where you got TerpPilot.</string>
+    <string name="setup_galaxy_differs">It may look different on your phone.</string>
+    <string name="setup_talk_blocked">Android won’t ask for the microphone again. To talk, open the app settings, then Permissions, and allow Microphone.</string>
+    <string name="setup_think_without">Go on without a brain</string>
+    <string name="setup_talk_absent">This phone can’t understand %1$s by itself. You can type now. Other ways to talk are in Settings, Hearing and voice.</string>
+    <string name="setup_talk_meanwhile">You can allow the microphone now, or type instead.</string>
+    <string name="setup_talk_wait">You can go on now. Talk works once the download is done.</string>
+    <string name="setup_think_also">A brain can also get recent conversation, notes and what its steps did.</string>
+</resources>

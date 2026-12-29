@@ -1,0 +1,5 @@
+<resources>
+    <string name="nearby_servers">Серверы моделей поблизости</string>
+    <string name="nearby_looking">Поиск серверов…</string>
+    <string name="nearby_none">Нет объявлений. Введите локальный IP для выбора порта или отсканируйте QR-код.</string>
+</resources>
