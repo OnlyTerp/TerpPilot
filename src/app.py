@@ -2915,7 +2915,7 @@ class Session:
         else:
             import sums
             answer = sums.answer(text, bare=False)
-        if not answer:
+        if not answer or self.pending and not self.no_news(self.pending, text):
             return False
         if preview:
             return True

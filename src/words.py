@@ -1061,13 +1061,13 @@ _SIDE_KEEP = re.compile(
     r"(?:the )?[\w ]+ can keep running|keep going(?: on the job)?|don't stop(?: the [\w ]+)?|"
     r"don't lose the [\w ]+|keep the [\w ]+ going|let the [\w ]+ finish|lauft weiter)")
 _SIDE_ASK = re.compile(
-    r"^(?:what(?:'s)?|how (?:much|many|far|long)|is it going to rain|convert|spell|"
+    r"^(?:what(?:'s)?|how(?:'s| (?:is|much|many|far|long))|are you done|is it going to rain|convert|spell|"
     r"wie (?:viel|viele|weit|lange|spat)|was|cuant[oa]s?|que (?:hora|tiempo|tal|tengo)|"
     r"combien|ca fait combien|quel(?:le)? (?:temps|heure)|depuis combien|ou en est|il reste combien|"
-    r"quant[oa]s?|como esta|que horas|ha quanto|che (?:tempo|ore)|cosa ho|come sta andando)\b")
+    r"quant[oaie]s?|como esta|que horas|ha quanto|che (?:tempo|ore)|cosa ho|come sta andando)\b")
 _SIDE_WORDS = set("""
 what what's is are does did the a an of in on at to from by for it my we i you have has had been be
-how much many far along longer long until left free talking used plan memory progress step job
+how how's much many far along longer long until left free talking used plan memory progress step job done yet now
 time current date weather rain sunset going say yes calendar days day months month year leap
 next square root power half percent off divided times plus minus squared cups litre ounces grams
 miles km pounds kg seconds minutes hours hour minutes light speed tallest mountain players soccer team
@@ -1107,7 +1107,7 @@ def side_query(text):
     line = "".join(c for c in unicodedata.normalize("NFD", text.casefold().replace("’", "'")) if unicodedata.category(c) != "Mn").strip(" .?!¡¿")
     # Only explicit keep-working clauses can be discarded; arbitrary text before
     # or after a question must still be understood, or the card is retired.
-    parts = re.split(r"\s*[—–:;?!]\s*|(?<!\d)\.(?!\d)\s*|,\s*(?:and )?", line)
+    parts = re.split(r"\s*[—–:;?!]\s*|\.(?!\d)\s*|,\s*(?:and )?", line)
     questions = []
     for part in parts:
         part = _SIDE_FRONT.sub("", part.strip(" ¡¿")).strip()

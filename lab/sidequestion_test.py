@@ -59,7 +59,9 @@ class SideQuestions(unittest.TestCase):
         for text in ("What time is it in Tokyo?", "How far are you?", "What's 12 times 12?",
                      "By the way, how much memory is free?", "Wie viel ist 12 mal 12?",
                      "¿Cuánto es 12 por 12?", "Combien font 12 fois 12 ?",
-                     "Quanto é 12 vezes 12?", "Quanto fa 12 per 12?"):
+                     "Quanto é 12 vezes 12?", "Quanto fa 12 per 12?",
+                     "Side note, what's 9 times 8. Don't lose the email draft.",
+                     "Comunque, quante once in una libbra?"):
             with self.subTest(text=text):
                 s = self.session(True)
                 p = s.pending
@@ -76,6 +78,15 @@ class SideQuestions(unittest.TestCase):
                         self.assertTrue(s.overtaken(p, text))
                         self.assertTrue(p["done"].is_set())
                         self.assertFalse(p["yes"])
+
+    def test_service_side_answer_retires_unfinished_yes(self):
+        s = self.session(True)
+        p = s.pending
+        p.update(what="Send this to Alex", service_yes=(1, None, "voice"), captured_yes=True)
+        rules.hear(s, "What time is it?")
+        self.assertFalse(p["done"].is_set())
+        self.assertNotIn("service_yes", p)
+        self.assertNotIn("captured_yes", p)
 
     def test_possible_replacements_and_mixed_questions_close_send(self):
         for text in ("What about Sam?", "What time is it, actually make that Sam",
