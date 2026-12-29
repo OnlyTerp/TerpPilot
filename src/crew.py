@@ -1,5 +1,6 @@
 """One desktop job, independent windows. No worker ever borrows Session's planner or hands."""
 import json
+import ntpath
 import re
 import secrets
 import threading
@@ -768,6 +769,12 @@ class Crew:
             mate.pressing = row  # journaling an intent isn't a press; wait for the driver receipt
             core.check()        # a stop or screen lock may have crossed the journal write
         core.crew_dispatch = dispatch
+        # “The open table” has no format until we bind the actual document.
+        # Keep the same resolved name for the writer, independent verifier and join.
+        if part.gives == 'table' and not hasattr(window, 'tap') and not ntpath.splitext(part.where)[1]:
+            path = saves.of_title(target['title'], target['pid'])
+            if path and ntpath.splitext(path)[1].lower() in ('.tsv', '.csv', '.xls', '.xlsx', '.ods'):
+                part.where = privacy.scrub(ntpath.basename(path))
         inputs = {k: job.claims[k] for k in part.needs}
         order = crewmind.order(part, inputs)
         if self.previous:
