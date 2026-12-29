@@ -81,4 +81,27 @@ one = behind((VOICE, 30), (TAIL, 24), (QUIET, 60)); check("the end of a request 
 one = behind((VOICE, 30), (QUIET, 5), (TAIL, 14), (QUIET, 60)); check("and after a short breath", (one[0][-1] >= 49 + 6, one[1], one[2]), (True, ["Open the notes"], 0))
 one = behind((VOICE, 30), (QUIET, 60)); check("a plain request is over as soon as ever", (one[0], one[1], one[2]), ([30 + wake.EARLY], ["Open the notes"], 0))
 one = behind((VOICE, 30), (TAIL, 200)); check("a television goes on behind him: that holds nothing up for long", (one[1], sum(one[0][-1:]) <= 30 + ears.SOFT + wake.DONE + 2), (["Open the notes"], True))
+
+
+# "Hey Hermes, check the build. No wait, ask OMP instead.", with the last words said softly. The no in it is no answer: until he is quiet, nothing is handed over, and no word of it is lost
+def request(short, whole, *parts):
+    """What is handed over, and how much of a voice the ears of the call get. short: what the model writes as long as the soft words are not in the sound."""
+    loud = sum(many for level, many in parts if level == VOICE)
+    handed, fed = [], []; ears.voices = lambda: lambda frame: float(np.abs(frame).max() > .001)
+    ears.read = lambda model, sound, names=None: "Hey Hermes, " + (whole if len(sound) // FRAME >= loud + SOFTS - 2 else short)
+    w = wake.Wake.__new__(wake.Wake); w.sound = queue.Queue(); w.hung_up = -1.0; w.request = Fake()
+    w.s = Fake(ears=Fake(model="m", feed=lambda data, at=None: fed.append(np.frombuffer(data, np.int16))), names=None, state="live", push=lambda **k: None, log=lambda *a, **k: None, voice=Fake(kind="local"), address_sent=None)
+    w.told, w.at, w.pressed, w.judge = "Hey Hermes", 1.0, 0.0, Fake(alone=False, lead=1, request=lambda *a: "")
+    w.fresh(); w.mode, w.called, w.address, w.first, w.since, w.top = "said", "Hey Hermes", "hermes", True, 0.0, VOICE; w.hand = lambda text: handed.append(text) or True
+    for level, many in parts:
+        for _ in range(many):
+            if w.mode: w.take((1.0, np.full(FRAME, level * 32767).astype(np.int16).tobytes()))
+            elif level > .001: fed.append(np.full(FRAME, level * 32767, np.int16))
+    return handed, sum(len(x) // FRAME for x in fed if len(x) and np.abs(x).max() > 40)
+
+
+SOFTS = 28
+for short, whole in (("check the bill. No wait, Asco.", "check the build. No wait, ask OMP instead."), ("draft a letter with no jokes", "draft a letter with no jokes and no emojis."), ("tell them no", "tell them no, and say why.")):
+    check(f"a no in a request is no answer: {whole}", request(short, whole, (VOICE, 60), (TAIL, SOFTS), (QUIET, 60))[0], ["Hey Hermes, " + whole])
+check("a stop behind the name still waits for nothing", request("stop.", "stop.", (VOICE, 30), (TAIL, 12), (QUIET, 60))[0], ["Hey Hermes, stop."])
 print("good" if not bad else "not good"); sys.exit(bool(bad))

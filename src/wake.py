@@ -614,8 +614,9 @@ class Wake:
         return addressed.parts(text)[1] if self.address else text
 
     def answer(self, text):
+        """A stop, a yes or a no, and nothing else: a no in the middle of a request, "check the build. No wait, ask OMP instead", is part of what he wants."""
         said = self.words_of(text)
-        return "stop" if words.is_stop(said) else words.verdict(said)
+        return "stop" if words.is_stop(said) else words.verdict(said) if words.only_answer(said) else None
 
     def surest(self, text):
         """More of the quiet behind a word can make the model write nothing at all, or something else. What it wrote at his first pause is not lost by that, least of all a stop, a yes or a no."""
