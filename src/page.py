@@ -1383,6 +1383,7 @@ class Page(Window):
     """Same as a Window for the brain: rows with ids. Only what is visible on the page is listed."""
     settle_for = 2.5
     in_bar = False                              # an address is being typed, so it is right that the address field has the cursor
+    sure = None                                 # the check that a step gets right before it is done, for whatever presses a control itself: gives its row, or raises
     firm = False                                # does what is pressed now have consequences? Then its place is looked at once more at the very last moment
     kept, keeps = "title doc outer_page tabs body url rows options labels text snapshot blind canvas asks".split(), Known
     outer_page = None                          # the browser's document when the reading below chose a different one
@@ -2255,24 +2256,49 @@ class Page(Window):
         """Around a press: if it takes the keyboard from him that way, he gets it back at once."""
         return native.keep_focus(self.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) if self.beside() else contextlib.nullcontext()
 
-    def softly(self, r):
+    def softly(self, r, x, y):
         """Presses it as a screen reader does. That leaves the keyboard where he types, so not even one letter of his goes astray. Gives whether it did.
-        Not what opens a list: pages often wait for the mouse there."""
-        if r["role"] not in ("Button", "Hyperlink", "CheckBox", "RadioButton") or not self.beside():
+        Not what opens a list: pages often wait for the mouse there. This presses the control itself and not its place, and a page can use the same one for
+        another line by now: so it is looked at once more at the very last moment, in the same way as before a press with the mouse."""
+        if r.get("win") or r["role"] not in ("Button", "Hyperlink", "CheckBox", "RadioButton") or not self.beside():
             return False
-        try:
-            press = r["el"].GetCurrentPattern(10018)
-            if not press or r["el"].GetCurrentPropertyValue(30028) or not r["el"].CurrentIsEnabled:
-                return False
-            press = press.QueryInterface(U.IUIAutomationLegacyIAccessiblePattern)
-            if not press.CurrentDefaultAction:
-                return False
-            self.stir()
-        except (comtypes.COMError, ValueError, AttributeError):
+        self.stir()                             # waking the page can take a while, so before the last look
+        press = self.takes_it(r, x, y) and self.default(r)
+        if not press:
             return False
+        now = self.sure and self.sure()
+        if now and now is not r:                # the page was read again, and this is its row now
+            r, press = now, self.takes_it(now, x, y) and self.default(now)
+            if not press:                       # and something else can stand at its old place
+                raise Slid(f"{r['label'][:60]!r} moved away while it was being pressed, so nothing was pressed; look again")
+            now = None
+        if not now and not self.as_read(r):     # else its words and those beside it were asked for just now
+            raise Stop("the target changed since it was read, so nothing was pressed; look again")
         with contextlib.suppress(comtypes.COMError):        # it may have been pressed all the same, so never a second time with the mouse
             press.DoDefaultAction()
         return True
+
+    def default(self, r):
+        """What presses this control without the mouse, or nothing."""
+        try:
+            press = r["el"].GetCurrentPattern(10018)
+            if press and not r["el"].GetCurrentPropertyValue(30028) and r["el"].CurrentIsEnabled:
+                press = press.QueryInterface(U.IUIAutomationLegacyIAccessiblePattern)
+                return press if press.CurrentDefaultAction else None
+        except (comtypes.COMError, ValueError, AttributeError):
+            return None
+
+    def as_read(self, r):
+        """Does this control itself still say what it said when the page was read?"""
+        import stepfresh
+        nudge(self.doc)                         # else it tells of a change only 100 ms later
+        time.sleep(stepfresh.SOON)
+        try:
+            was, now = r["el"], r["el"].BuildUpdatedCache(client().wanted)
+            return (now.CachedControlType == was.CachedControlType and stepfresh.same_words(was.CachedName, now.CachedName, self.firm) and bool(now.CachedIsEnabled)
+                    and now.GetCachedPropertyValue(TOGGLE) == was.GetCachedPropertyValue(TOGGLE))
+        except (comtypes.COMError, OSError, ValueError, AttributeError):
+            return False
 
     def tap(self, *a, **more):
         his = self.beside() and u.GetForegroundWindow()
@@ -2533,10 +2559,10 @@ class Page(Window):
             x, y = self.reach(r)
             try:
                 if not self.firm:
-                    return not r.get("win") and self.softly(r) or self.tap(x, y, r.get("win"))
+                    return self.softly(r, x, y) or self.tap(x, y, r.get("win"))
                 self.lies_at(r, x, y)
                 if not r.get("win") and self.takes_it(r, x, y):
-                    return self.softly(r) or self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
+                    return self.softly(r, x, y) or self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
                 if again and not r.get("win"):  # the page is moving, or a part of this control is drawn by something else: that is the same the next time
                     time.sleep(.04)
                     continue

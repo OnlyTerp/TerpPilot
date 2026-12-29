@@ -3222,10 +3222,20 @@ class TerpPilot:
             r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
         elif colour_point is not None or page and (not window.blind or has() and do != "scroll"):
             window.firm = bool(gate and gate.full)
-            if colour_point is not None:
-                r = self.on_page(step, window, row, spot=(x, y))
-            else:
-                r = self.on_page(step, window, window.rows.get(step.get("id")) if do == "menu" else row)
+            def sure():
+                self.check()
+                try:
+                    return window.rows[gate.verify(step.get("id"))]
+                except stepfresh.Stale as e:
+                    raise Stop(str(e)) from e
+            window.sure = sure if gate else None
+            try:
+                if colour_point is not None:
+                    r = self.on_page(step, window, row, spot=(x, y))
+                else:
+                    r = self.on_page(step, window, window.rows.get(step.get("id")) if do == "menu" else row)
+            finally:
+                window.sure = None
             if getattr(window, "cleared", ""):
                 self.told.append(window.cleared)
                 window.cleared = ""
