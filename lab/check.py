@@ -31,6 +31,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
+TESTS += ["leases_test.py", "crew_attack_test.py"]; STRICT |= {"leases", "crew_attack"}          # who may touch what while several cores work
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("crew_test.py"); STRICT.add("crew")
 TESTS.append("crew_attack_test.py"); STRICT.add("crew_attack")
@@ -69,6 +70,7 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "undo": "Chrome and a hidden desktop", "day": "Chrome and a hidden desktop",
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
+ELSEWHERE |= {"front_real": "Cua Driver and a desktop that nobody uses", "leases_real": "Cua Driver, a browser and a desktop that nobody uses"}
 TESTS.append("planes_test.py")
 TESTS.append("ink_test.py")
 TESTS.append("easel_test.py")

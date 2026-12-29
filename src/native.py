@@ -2,7 +2,6 @@
 import base64
 import contextlib
 import ctypes as c
-import functools
 import io
 import itertools
 import os
