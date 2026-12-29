@@ -1060,11 +1060,14 @@ _SIDE_KEEP = re.compile(
     r"(?:while (?:the )?[\w ]+ (?:keeps going|finishes)|while that's going|"
     r"(?:the )?[\w ]+ can keep running|keep going(?: on the job)?|don't stop(?: the [\w ]+)?|"
     r"don't lose the [\w ]+|keep the [\w ]+ going|let the [\w ]+ finish|lauft weiter)")
-_SIDE_ASK = re.compile(
-    r"^(?:what(?:'s)?|how(?:'s| (?:is|much|many|far|long))|are you done|is it going to rain|convert|spell|"
-    r"wie (?:viel|viele|weit|lange|spat)|was|cuant[oa]s?|que (?:hora|tiempo|tal|tengo)|"
-    r"combien|ca fait combien|quel(?:le)? (?:temps|heure)|depuis combien|ou en est|il reste combien|"
-    r"quant[oaie]s?|como esta|que horas|ha quanto|che (?:tempo|ore)|cosa ho|come sta andando)\b")
+_SIDE_ASK = {lang: re.compile(r"^(?:" + pattern + r")\b") for lang, pattern in {
+    "en": r"what(?:'s| (?:is|are|does|did|step|time))|how(?:'s| (?:is|much|many|far|long))|are you done|is it going to rain|convert|spell",
+    "de": r"wie (?:viel|viele|weit|lange|spat|das wetter)|was (?=.*\b(?:ist|sind|steht|hat)\b)",
+    "es": r"cuant[oa]s?|que (?:hora|tiempo|tal|tengo)",
+    "fr": r"combien|ca fait combien|quel(?:le)? (?:temps|heure)|depuis combien|ou en est|il reste combien",
+    "pt": r"quant[oa]s?|como esta|que horas|ha quanto",
+    "it": r"quant[oaie]|che (?:tempo|ore)|cosa ho|come sta andando",
+}.items()}
 _SIDE_WORDS = set("""
 what what's is are does did the a an of in on at to from by for it my we i you have has had been be
 how how's much many far along longer long until left free talking used plan memory progress step job done yet now
@@ -1118,7 +1121,7 @@ def side_query(text):
             if any(t not in _SIDE_WORDS and t not in {"while", "that's", "keeps", "finishes", "can", "keep", "running", "don't", "stop", "lose", "let", "finish", "lauft", "weiter"} for t in re.findall(r"[\w']+", part)):
                 return False
             continue
-        if not _SIDE_ASK.match(part):
+        if tongue.code not in _SIDE_ASK or not _SIDE_ASK[tongue.code].match(part):
             return False
         questions.append(part)
     if len(questions) != 1:

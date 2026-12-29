@@ -55,14 +55,20 @@ class SideQuestions(unittest.TestCase):
                 self.assertEqual(len(s.told), 1, (pending, text, s.told))
 
     def test_read_only_aside_preserves_send_but_retires_old_yes(self):
-        import words
-        for text in ("What time is it in Tokyo?", "How far are you?", "What's 12 times 12?",
-                     "By the way, how much memory is free?", "Wie viel ist 12 mal 12?",
-                     "¿Cuánto es 12 por 12?", "Combien font 12 fois 12 ?",
-                     "Quanto é 12 vezes 12?", "Quanto fa 12 per 12?",
-                     "Side note, what's 9 times 8. Don't lose the email draft.",
-                     "Comunque, quante once in una libbra?"):
-            with self.subTest(text=text):
+        import words, tongue
+        samples = {
+            "en": ("What time is it in Tokyo?", "How far are you?", "What's 12 times 12?",
+                   "By the way, how much memory is free?", "Side note, what's 9 times 8. Don't lose the email draft."),
+            "de": ("Wie viel ist 12 mal 12?",),
+            "es": ("¿Cuánto es 12 por 12?",),
+            "fr": ("Combien font 12 fois 12 ?",),
+            "pt": ("Quanto é 12 vezes 12?",),
+            "it": ("Quanto fa 12 per 12?", "Comunque, quante once in una libbra?"),
+        }
+        self.addCleanup(tongue.use, "en")
+        for lang, text in ((lang, text) for lang, texts in samples.items() for text in texts):
+            tongue.use(lang)
+            with self.subTest(lang=lang, text=text):
                 s = self.session(True)
                 p = s.pending
                 p.update(what="Send this to Alex", service_yes=(1, None, "voice"), captured_yes=True)
@@ -93,7 +99,7 @@ class SideQuestions(unittest.TestCase):
                      "What time is it? Send it to Sam.", "Thursday?", "60?",
                      "What time is it in Teams?", "How many days until Thursday?",
                      "What is $60 plus $10?", "What time is it, and open Chrome.",
-                     "What's 12 times 12? Yes.", "How far is Sam?"):
+                     "What's 12 times 12? Yes.", "How far is Sam?", "Was for my team.", "What to my team?"):
             with self.subTest(text=text):
                 s = self.session(True)
                 p = s.pending

@@ -3681,7 +3681,7 @@ class Session:
         plain = re.sub(rf"(?i)\s+(?:to|for) {re.escape(to)}(?!\w)", "", text) if to else text        # "yes, send it to Alex"
         plain = re.sub(r"[^\w\s'\u2019-]", " ", plain)       # "yes?", "yes..."
         amount = re.search(r"[$€£]\s*\d|\b\d+(?:[.,]\d+)?\s*(?:dollars?|euros?|pounds?)\b", p.get("what") or "")
-        if words.side_query(text) and not (amount and re.search(r"\d", text)) and not dictate.replaced(self.active or p.get("what") or "", text):
+        if words.side_query(text) and not (amount and re.search(r"\d", text)) and not mends.replaced(self.active or p.get("what") or "", text):
             # Neither listener may carry a yes across a different question.
             # The ordinary freshness check still requires this card to be asked
             # again after eight seconds; the aside does not refresh its lease.
