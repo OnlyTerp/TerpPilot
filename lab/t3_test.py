@@ -151,8 +151,9 @@ def home(port):
     runtime(port)
 
 
-def runtime(port, pid=1):
-    (HOME / "userdata" / "server-runtime.json").write_text(json.dumps(dict(origin=f"http://192.0.2.7:{port}", pid=pid, port=port, serverVersion="0.1.18")), "utf-8")
+def runtime(port, pid=None):
+    """pid: this test's own, since its server runs here. A made-up one belongs to no program, and then T3 Code counts as closed."""
+    (HOME / "userdata" / "server-runtime.json").write_text(json.dumps(dict(origin=f"http://192.0.2.7:{port}", pid=pid or os.getpid(), port=port, serverVersion="0.1.18")), "utf-8")
 
 
 def says(what):
@@ -926,7 +927,7 @@ def connection():
     a = T.T3Adapter(str(HOME)); a._ask = lambda *args: (403, b"")
     check("a forbidden read cannot issue a replacement session", all("permission denied" in says(a.list) for _ in range(2)) and len(W.calls) == calls + 1)
     a = T.T3Adapter(str(HOME)); check("after a restart he can connect again", len(a.list()) == 5)
-    runtime(PORT, pid=2); a.list(); check("T3 Code was started again: a new sign-in", sum(c[0][0] == "auth" for c in W.calls) == 4)
+    runtime(PORT, pid=os.getppid()); a.list(); check("T3 Code was started again: a new sign-in", sum(c[0][0] == "auth" for c in W.calls) == 4)
     W.protocol = "3"; check("a version that speaks differently is told as that", "speaks differently" in says(a.list), says(a.list)); W.protocol = "2"
     msgs = a.read(rows["c3"]); check("what was said there, without what it only thought", [(m["role"], m["text"]) for m in msgs] == [("user", "What does the lamp cost?"), ("agent", "Nine dollars.")], msgs)
     check("a step that waits for his OK is no answer", a.read(rows["mcp:d4"])[-1]["role"] == "tools", a.read(rows["mcp:d4"]))
