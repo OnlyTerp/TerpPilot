@@ -41,7 +41,7 @@ class Stops(unittest.TestCase):
                 self.assertEqual(words.called_off(text, work), "")
                 self.assertIsNone(words.called_off(text, "play the music"))
         self.assertIsNone(words.called_off("Stop reading.", "write a letter"))
-        self.assertIsNone(words.called_off("Stop clicking.", "send a message to Codex"))
+        self.assertEqual(words.called_off("Stop clicking.", "send a message to Codex"), "")         # hands do every job, so that means all of it
         self.assertIsNone(words.called_off("Stop typing, don't stop playback.", "play a video"))
 
     def test_addon_stop_keeps_its_owner(self):

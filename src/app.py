@@ -330,6 +330,7 @@ class Head:
             due = meanwhile()
 
 
+ECHO = 5            # seconds in which the second listener may still write down what the first one heard
 # "Who is it to?", "which one?" about the card: it is put again
 ABOUT_CARD = re.compile(r"(?:(?:um|uh|oh|sorry|hey|and|to|for|wait) )*(?:who|whom|which|what|where|huh|pardon)(?: (?:is|are|was|it|that|this|one|to|for|going|does|say|says|did|you|again|the|message|recipient|goes|sorry))*")
 
@@ -410,6 +411,7 @@ class Session:
     chess_saved = chess_revision = 0
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
     onset = 0.0                             # when his latest words began
+    asides = "", -99.0                      # the question that was answered beside a job last, and when
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
@@ -2925,6 +2927,9 @@ class Session:
             return False
         if preview:
             return True
+        was, self.asides = self.asides, (line, time.perf_counter())
+        if was[0] == line and self.asides[1] - was[1] < ECHO:
+            return True                         # the slower listener wrote the same question down
         self.push(t="note", text=answer)
         self.speak(answer)
         return True
@@ -3076,14 +3081,16 @@ class Session:
     def called_off(self, text, began):
         """"Cancel that and go home": what is running ends now, and this gives his new words. "" if there are none, None if he takes nothing back.
         Once for each time he says it: two listeners write it down, and by the time the slower one has it the new request may be running."""
-        if named := words.named_stop(text):
-            if self.off[0] > began:
-                return named[1]                # the second listener must not stop the next job
-            doing = self.active or self.his_part() or (self.going.text if self.going else "")
-            if (not named[1] and (not self.pending or self.verdict(self.pending, text) is not False)
-                    and (not doing or words.stop_matches(named[0], doing) is not True)
-                    and self.host.quick(reflex.gist(text), None, wait=.01)):
-                return None                    # a setting or an add-on's own work belongs to that owner
+        doing = self.active or self.his_part() or (self.going.text if self.going else "")
+        named = words.named_stop(text)
+        if named and self.off[0] > began:
+            return named[1]                    # the second listener must not stop the next job
+        if named and (self.pending or self.cancellation(text, doing) is None):
+            if (not self.pending or self.verdict(self.pending, text) is not False) and (not doing or not words.stop_matches(named[0], doing)):
+                if not named[1] and self.host.quick(words.steady(reflex.gist(text)), None):
+                    return None                # a setting or an add-on's own work belongs to that owner
+                if not words.stop_ours(named[0]) and not (doing and words.stop_matches(named[0], doing) is None):
+                    return None                # "kill my camera for a sec": something of his, so it is a request
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
                 clock = door.ask(self.host, "habits", "quick", text)
                 if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
@@ -3158,7 +3165,7 @@ class Session:
             self.off = time.perf_counter(), doing
         if notice:
             self.speak(notice)
-        elif not stopped and not (p and p["done"].is_set()):
+        elif not stopped and not (p and p["done"].is_set()) and not (time.perf_counter() - self.off[0] < ECHO and words.stop_matches(target, self.off[1]) is not False):          # the slower listener comes with the stop that is done
             self.speak("No matching TerpPilot work is running.")
         return rest
 
