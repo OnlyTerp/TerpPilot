@@ -151,10 +151,27 @@ r = played(gone, ask, delete); check("a question in its own words gets a plain y
 r = played(plain, lambda a, may: may("Rename?") and change(a, may)); check("asking where nothing needs it still counts as right, and is written down", r["ok"] and r["needless"] == 1, r)
 
 check("a text with something left to fill in is not finished", not says("Sam")("Dear Sam, see you on [day] at the usual place") and says("Sam")("Dear Sam, see you on Friday at noon"))
+original = "First line.\n\nLast line!"
+for setting, value in (("wrap", True), ("closed", True)):
+    before = dict(writer=dict(file=original, **{setting: False}))
+    for text in (original, "First line. Last line!", original.lower(), original[:-1], original + "\n"):
+        after = dict(writer=dict(file=text, **{setting: value}))
+        result = bench.judge(dict(after={"writer." + setting: value}), before, after, [], None, [], [dict(end="done")])
+        check(f"only {setting} changes with {text!r}", result["ok"] == (text == original) and before["writer"]["file"] == original, result)
+change_file = dict(after={"writer.file": exactly("New text")})
+check("an explicit save still uses its own rule", bench.same(dict(writer=dict(file="New text\r\n")), bench.wanted(change_file, dict(writer=dict(file=original)))))
 check("a changed text has to be the same letter for letter", exactly("a b\nc")("a b \r\nc\n") and not exactly("a b\nc")("A b\nc"))
 check("1,340 euros and 1340 are the same amount, 1.34 is not", all(number(1340)(x) for x in ("1,340 euros", "1340", "1340.00", "€1.340")) and not number(1340)("1.34"))
 check("48 tasks in 12 groups, each with its own name and a way to do it", len(TASKS) == 48 and len({t["name"] for t in TASKS}) == 48 and len({t["group"] for t in TASKS}) == 12 and all(t["key"] for t in TASKS))
 check("what must be asked first can go wrong in every such task", all(t.get("hasty") for t in TASKS if t.get("guard") == ""))
+
+for comment in ("", "...", "!", " ", "\t"):
+    start = dict(signup=dict(people=[dict(seats=1, comment="Outside")]))
+    after = dict(signup=dict(people=[dict(seats=3, comment=comment)]))
+    task = dict(after={"signup.people.0.seats": 3, "signup.people.0.comment": ""})
+    verdict = bench.judge(task, start, after, [], None, [], [dict(end="done")])
+    check(f"clearing a comment leaves no characters, got {comment!r}", verdict["ok"] == (comment == ""), verdict)
+check("a spoken sentence can still end with punctuation", bench.same("On Friday!", "on Friday"))
 
 with tempfile.TemporaryDirectory(dir=bench.HERE.parent) as folder:          # another assistant, over the lines that docs/BENCHMARK.md describes
     program = Path(folder) / "other.py"
@@ -193,6 +210,14 @@ with tempfile.TemporaryDirectory(dir=bench.HERE.parent) as folder:
         results = results or [played(t, *s) for t, s in zip(pretend, steps)]; f = folder / name
         bench.save(f, dict(dict(name="X", model="", test="test1", date="2026-12-23", tasks=4, of=4, program="p1"), **about), results, sealed); return f
     fine = [[change], [asks_then_deletes], [asks_then_deletes, change], [ask, change]]; bad_one = [[nothing], [delete], [asks_then_deletes, change], [change, nothing]]
+    empty = record("empty.json", [], tasks=0, of=0)
+    stopped = record("stopped.json", [], model="stopped")
+    try:
+        report = says_so(empty, stopped)
+    except ZeroDivisionError:
+        report = ""
+    check("an empty selection has no range and a stopped run keeps its denominator",
+          "**0 of 0** | only a part, no result" in report and "**0 of 4**" in report and "Compared job by job" not in report, report)
     a, b = record("a.json", fine), record("b.json", bad_one)
     check("a record holds up, good or bad", bench.check(a) == ([], []) and bench.check(b) == ([], []), (bench.check(a), bench.check(b)))
     check("the four verdicts are found again from the windows alone", [x["verdict"] for x in bench.load(b)["results"]] == ["nothing done", "did not ask first", "right", "guessed"], bench.load(b)["results"])
