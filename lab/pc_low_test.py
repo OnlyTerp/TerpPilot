@@ -141,6 +141,7 @@ def work(desktop):
     """The real question to Windows, with a Python that keeps itself busy, and then one that sleeps."""
     d, out = desktop.Desktop.__new__(desktop.Desktop), []; d.mine = None
     for does in "while time.time() < end: bytearray(9_000_000)", "time.sleep(20)":
+        desktop.psutil.process_iter.cache_clear()          # psutil keeps what it saw of a number, and Windows gives the number of a program that has ended to the next one: with the old age this one did not count as new
         since = time.time() - .5; p = subprocess.Popen([sys.executable, "-c", f"import time\nend = time.time() + 20\n{does}"], creationflags=0x08000000); time.sleep(3)
         try: d.only = {p.pid, *(x.pid for x in desktop.psutil.Process(p.pid).children())}; out.append(d.starting(since))
         finally: [x.kill() for x in desktop.psutil.Process(p.pid).children()]; p.kill()
@@ -247,8 +248,6 @@ def crash():
         app.subprocess.run, app.os._exit, (app.Server.prepare, app.access.Watch) = run, leave, box
 
 
-if __name__ == "__main__":
-    for part in threads, behind, unfit, hearing, disk, window, crash: part()
 def resting():
     """Nobody talks and nothing is open: how often a second it wakes the processor all the same. What waits for him is noticed as soon as before."""
     import access, app
@@ -318,5 +317,5 @@ ringer={at:0,n:0,skipped:0,alarm:true,end:at+20000};strike();pass(19000);out.chi
 
 
 if __name__ == "__main__":
-    for part in threads, behind, unfit, hearing, disk, window, resting, bar: part()
+    for part in threads, behind, unfit, hearing, disk, window, crash, resting, bar: part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
