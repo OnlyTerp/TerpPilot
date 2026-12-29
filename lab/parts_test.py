@@ -195,6 +195,8 @@ def pretend():
     check("a server that says no to the form after its 200 is asked without it", b.form is None and ["response_format" in x[2] for x in P.got[n:]] == [True, False, False] and "gave no answer" in why and len(b.talk) == 1, (b.form, P.got[n:], why))
     P.plan.clear(); P.plan.update(empty_once=True); n = len(P.got); heard = []; r = b.ask("Retry", heard.append)
     check("one empty turn at home, then one answer and one pair in the conversation", len(P.got) == n + 2 and r["text"] == "Hello." and heard == ["Hel", "lo."] and len(b.talk) == 3, (P.got[n:], heard, b.talk))
+    b.slow = False; P.plan.update(empty_once=True); n = len(P.got); r = b.ask("Retry"); b.slow = True
+    check("and the same with a service", len(P.got) == n + 2 and r["text"] == "Hello.", (P.got[n:], r)); del b.talk[-2:]
     P.plan.update(say=[], end="length"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Long"))
     check("no retry when the model ran out of room", len(P.got) == n + 1 and "ran out of room" in why and len(b.talk) == 3, (P.got[n:], why))
     P.plan.update(say=['{"do":"set","id":5,"value":"hello'], end="length"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Long"))

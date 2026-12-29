@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]; sys.stdout.reconfigure(encoding="utf-8")
-import brain, pilot, parts, small
+import brain, ledger, pilot, parts, small
 from steps import Flow, Steps
 good = bad = 0
 
@@ -417,21 +417,26 @@ def desk():
     check("fewer wrong changes, even from a model that never listens", harm[True] < harm[False], harm)
 
 
-def planned(*lines, careful=True, controls=None, stop=False):
+def planned(*lines, careful=True, controls=None, stop=False, heard=None, pages=()):
     """One request to a brain that writes these lines, in a pretend window."""
     class Script:
         long, name, short, slow, sees = 10 ** 9, "script", False, False, False
         def __init__(s): s.careful, s.lines = careful, list(lines)
         def ask(s, text, on_text=None, picture=None):
             if stop: agent.halted = True
+            if heard is not None: heard.append(text)
             on_text(s.lines.pop(0) + "\n")
             return dict(text="", final="")
         def drop(s): return True
     class W(pilot.Window):
         def __init__(s): super().__init__(None, 1, 1)
-        def read(s): s.rows, s.options, s.title, s.snapshot, s.labels, s.text = controls or {5: dict(role="Button", label="Save", value="")}, {}, "Desk", "s", [], "Save"; return s
+        def read(s): s.rows, s.options, s.title, s.snapshot, s.labels, s.text = controls or {5: dict(role="Button", label="Save", value="")}, {}, "Desk", "s", [], "Save"; pages and s.turn(pages[0]); return s
+        def turn(s, page): s.title, s.labels = page; s.text = " ".join(s.labels)
     agent = pilot.TerpPilot(None, Script(), lambda *a: False)
-    return agent.run("help me here", W(), desktop=Fake(describe=lambda w: "", known=lambda h: None))
+    if pages:                               # each question is one of a clean conversation, and shows the next page
+        pages, agent.brain.long = list(pages), 0
+        agent.renew = lambda: len(pages) > 1 and bool(pages.pop(0))
+    return agent.run("help me here", W(), pilot.LOCAL_TURNS if pages else 5, Fake(describe=lambda w: "", known=lambda h: None))
 
 
 def ambiguous():
@@ -452,6 +457,52 @@ def ambiguous():
     check("an explicit limitation stays a failure", r["status"] == "fail" and r["say"] == "This app cannot do that." and r["calls"] == 2, r)          # it is sent to look once, and says the same
     r = planned('{"do":"unavailable_tool"}', fail)
     check("an unknown tool is never run or turned into a search", r["status"] == "fail" and not r["steps"] and r["calls"] == 2, r)
+
+
+def behind():
+    """Steps behind a look never run. A small model that was not told so wrote its whole plan again, from the first step, until the turns were used up."""
+    for careful in (True, False):
+        heard, long = [], "a" * 200
+        planned('{"do":"look"}\n{"do":"window","window":4}\n{"do":"type","text":"%s"}' % long, '{"do":"look"}', '{"do":"fail","say":"stop"}', '{"do":"fail","say":"stop"}', careful=careful, heard=heard)
+        check(f"it hears which steps behind its look did not run (careful={careful})", len(heard) > 1 and "did not run" in heard[1] and '"window": 4' in heard[1] and "aaa..." in heard[1] and long not in heard[1], heard[1:2])
+        check(f"and nothing of it when nothing stood there (careful={careful})", len(heard) > 2 and "did not run" not in heard[2], heard[2:3])
+        heard = []
+        planned('{"do":"look"}\n{"do":"done","say":"I looked."}', *['{"do":"fail","say":"stop"}'] * 2, careful=careful, heard=heard)
+        check(f"nor of a done behind its look, or it would think that this is next (careful={careful})", len(heard) > 1 and "did not run" not in heard[1], heard[1:2])
+
+
+def round_and_round():
+    """A small model wrote the same steps behind its look for four minutes, and none of them would have run."""
+    class Endless:
+        long, name, short, slow, sees, careful, off, said = 10 ** 9, "script", False, False, False, True, False, 0
+        def ask(s, text, on_text=None, picture=None):
+            on_text('{"do":"look"}\n')
+            for n in range(200):
+                if s.off: break
+                s.said += 1; on_text('{"do":"window","window":%d}\n' % (n % 3)); time.sleep(.01)
+            return dict(text="", final="")
+        def drop(s): s.off = True; return True
+    class W(pilot.Window):
+        def __init__(s): super().__init__(None, 1, 1)
+        def read(s): s.rows, s.options, s.title, s.snapshot, s.labels, s.text = {}, {}, "Desk", "s", [], ""; return s
+    b = Endless(); agent = pilot.TerpPilot(None, b, lambda *a: False)
+    agent.run("help me here", W(), 1, Fake(describe=lambda w: "", known=lambda h: None))
+    check("a plan that never ends behind a look is cut off", b.off and b.said < 40, b.said)
+
+
+def pages():
+    """A clean conversation in the middle of a job that reads several pages. It was told only the page in front, so what it had read before was lost, and it began with the first page again."""
+    for careful in (True, False):
+        heard = []
+        planned(*['{"do":"look"}'] * 3, '{"do":"fail","say":"stop"}', '{"do":"fail","say":"stop"}', careful=careful, heard=heard, pages=[("Shop A", ["Lamp $12.50"]), ("Shop B", ["Lamp $19.00"]), ("Shop C", ["Lamp $15.75"])])
+        last = heard[2] if len(heard) > 2 else ""
+        check(f"it is told what the pages before showed (careful={careful})", "Lamp $15.75" in last and "read earlier" in last and all(x in last.partition("read earlier")[2].partition("The window now")[0] for x in ("Shop A", "12.50", "Shop B", "19.00")), heard)
+    s = ledger.Seen(); page = lambda n: Fake(at=dict(window_id=n), url="", title=f"Page {n}")
+    s.add(page(1), 'Window: "Page 1"\n[4] button "Buy"\n[5] edit "Sum" = "10"\n"Total 88"'); s.add(page(1), 'Window: "Page 1"\n[5] edit "Sum" = "12"\n"Total 88"'); told = s.told("")
+    check("only the last value of a field, no button and no number of a control", '"Sum" = "12"' in told and "10" not in told and "Buy" not in told and "[5]" not in told and told.count("Total 88") == 1, told)
+    check("what stands in the window now is not told twice", "Total 88" not in s.told('"Total 88"'), s.told('"Total 88"'))
+    for n in range(2, 40): s.add(page(n), f'"{n} {"x" * 900}"')
+    check("the newest pages stay when there are too many, and it hears that some are missing", len(s.told("")) < s.ROOM + 500 and '"39 ' in s.told("") and "Older pages are left out" in s.told(""), len(s.told("")))
 
 
 def ids():
@@ -481,6 +532,6 @@ def answers():
 
 
 if "desk" in sys.argv: desk()
-else: servers(); instructions(); points(); nearly(); second(); whole_run(); ambiguous(); ids(); paths(); answers()
+else: servers(); instructions(); points(); nearly(); second(); whole_run(); ambiguous(); behind(); round_and_round(); pages(); ids(); paths(); answers()
 print(f"{good}/{good + bad}")
 sys.stdout.flush(); sys.exit(bad > 0)

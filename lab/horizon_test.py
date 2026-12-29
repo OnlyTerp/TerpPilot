@@ -2578,7 +2578,7 @@ class Turns(unittest.TestCase):
             p.brain = make()
             return True
         p.renew = renew
-        with patch.object(pilot, "full", lambda x: len(w.did) == 3):
+        with patch.object(pilot, "full", lambda x, wide=False: len(w.did) == 3):
             result = p.run(WORK, w, pilot.LOCAL_TURNS, d, begun=early)
         self.assertEqual((result["status"], len(w.did), len(made)), ("done", 6, 2))
         self.assertTrue(all("Notepad was already opened" in b.prompts[0] for b in made))

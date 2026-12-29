@@ -1414,8 +1414,8 @@ class OpenBrain(Web):
         if why == "length":                     # half an answer is none, even when it was written down completely
             raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
-            if self.slow and why == "stop" and not wrote and not self.dropped and not self.tries.once:
-                self.tries.once = True          # a local model ended cleanly without a single token. Nothing has run, so ask once more
+            if why == "stop" and not wrote and not self.dropped and not self.tries.once:
+                self.tries.once = True          # the model ended cleanly without a single token. Nothing has run, so ask once more
                 return True
             raise Down(f"{self.name} gave no answer. Ask me once more.")
 
