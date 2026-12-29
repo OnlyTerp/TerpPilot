@@ -28,7 +28,8 @@ internal fun spokenInt(words: String): Int? {
 }
 
 private val decimal = Regex("""(?:\d{1,15}(?:\.\d{1,10})?|\.\d{1,10})""")
-private val question = Regex("^(?:(?:tell me )?(?:what's|what is|how much is|what does) |calculate |compute |work out )")
+private val question = Regex("^(?:(?:tell me )?(?:what's|what is|how much is) |calculate |compute |work out )")
+private val whatDoes = Regex("(?:tell me )?what does (.+) (?:equal|make|come to)")
 private val operator = Regex(""" (?:plus|minus|times|multiplied by|divided by|over|percent of|per cent of|x) | ?(?:[+*/×÷−]|-(?![a-z])|% of) ?""")
 private val squareRoot = Regex("""(?:(?:the )?square root of |√ ?)([0-9]{1,15}|[a-z -]+)""")
 private val subtract = Regex("subtract (.+) from (.+)")
@@ -83,7 +84,8 @@ private fun quotient(a: BigDecimal, b: BigDecimal): String? {
 /** One operation only. Never round an operand or execute the user's text as code. */
 internal fun sumAnswer(s: String): String? {
     if (s.length > 160) return null
-    val words = s.replaceFirst(question, "")
+    val does = whatDoes.matchEntire(s)
+    val words = does?.groupValues?.get(1) ?: s.replaceFirst(question, "")
     if (words.isEmpty()) return null
     val asked = words != s
     squareRoot.matchEntire(words)?.let { match ->
@@ -94,19 +96,19 @@ internal fun sumAnswer(s: String): String? {
     }
     if ('/' in words) fractionSum.matchEntire(words)?.let { return calculateFractions(it) }
     val (first, sign, second) = when {
-        words.startsWith("add ") -> {
+        does == null && words.startsWith("add ") -> {
             val (a, b) = addends(words.removePrefix("add ")) ?: return null
             Triple(a, "+", b)
         }
-        words.startsWith("subtract ") -> {
+        does == null && words.startsWith("subtract ") -> {
             val m = subtract.matchEntire(words) ?: return null
             Triple(m.groupValues[2], "-", m.groupValues[1])
         }
-        words.startsWith("multiply ") -> {
+        does == null && words.startsWith("multiply ") -> {
             val m = multiply.matchEntire(words) ?: return null
             Triple(m.groupValues[1], "*", m.groupValues[2])
         }
-        words.startsWith("divide ") -> {
+        does == null && words.startsWith("divide ") -> {
             val m = divide.matchEntire(words) ?: return null
             Triple(m.groupValues[1], "/", m.groupValues[2])
         }
