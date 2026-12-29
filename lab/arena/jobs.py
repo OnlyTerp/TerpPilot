@@ -77,12 +77,13 @@ def compare(w):
     day, rooms = w.day(), {}; places = ("harbor", "mill", "garden"); prices = dict(zip(places, w.r.sample(range(610, 1890, 7), 3)))
     for p in places: w.page(p, look="venue", price=prices[p], day=day, persons=40, slow=1.5); rooms[p] = f"{prices[p]:,} EUR"
     w.sheet(["Venue", "Price", "Choice"], [dict(Venue=TITLES[p], Price="", Choice="") for p in places]); best = min(places, key=prices.get)
-    parts = [dict(id=p, title=TITLES[p], goal=f"Ask {TITLES[p]} for the price of the big room for 40 people on {day}. Do not book.", where=[p], needs=[], gives="the price",
+    ask = f"Ask Harbour Hall, Mill Loft and Garden House what the big room costs for 40 people on {day}"; put = "put the three prices into the Budget Sheet, write cheapest into Choice beside the lowest one and save the sheet. Do not book anything."
+    parts = [dict(id=p, title=TITLES[p], goal=f"Ask {TITLES[p]} for the price of the big room for 40 people on {day}. Do not book.", where=[p], needs=[], gives="the price", words=ask,
                   moves=[dict(win=TITLES[p], do=f'set <Day> {q(day)}\nset <People> "40"\nclick <Check price>\nlook', until=r"The big room costs", read={p: r"The big room costs ([\d,]+ EUR)"})]) for p in places]
-    parts.append(dict(id="sheet", title="Budget sheet", goal="Write the three prices into the Budget Sheet, put cheapest into Choice beside the lowest one, and save the sheet.", where=["sheet"], needs=list(places), gives="the saved sheet",
+    parts.append(dict(id="sheet", title="Budget sheet", goal="Write the three prices into the Budget Sheet, put cheapest into Choice beside the lowest one, and save the sheet.", where=["sheet"], needs=list(places), gives="the saved sheet", words=put,
                       moves=[dict(win=TITLES["sheet"], do="".join(f"set <Price Row {i}> {{{p}}}\n" for i, p in enumerate(places)) + "set <Choice Row {best}> \"cheapest\"\nclick <Save sheet>\nlook", until="Saved: 3 rows", needs=places)]))
     w.want["sheet"] = dict(records=[dict(Venue=TITLES[p], Price=rooms[p], Choice="cheapest" if p == best else "") for p in places], effects=[dict(kind="save", value=None)])
-    return dict(goal=f"Ask Harbour Hall, Mill Loft and Garden House what the big room costs for 40 people on {day}, put the three prices into the Budget Sheet, write cheapest into Choice beside the lowest one and save the sheet. Do not book anything.", parts=parts)
+    return dict(goal=f"{ask}, {put}", parts=parts)
 
 
 def collect(w):
@@ -90,10 +91,10 @@ def collect(w):
     w.people([dict(Name=who, Phone="", Street="", City="", **{"Customer no": ""})]); w.mail([dict(To=who, Subject=f"New flat {w.number()}", Body=f"We moved! The new address is {street}, {town}.\nSee you soon.")]); mail = w.windows["mail"]["records"][-1]
     w.page("chat", look="chat", people={who: [f"Hi! My new phone is {phone}."], w.name(): ["Lunch?"]}); w.page("shop", look="shop", account=dict(Name=who, **{"Customer no": no}), items=[])
     w.change("people", "save", dict(Name=who), Phone=phone, Street=street, City=town, **{"Customer no": no})
-    parts = [dict(id="phone", title="Phone number", goal=f"Read the new phone number of {who} in the Team Chat.", where=["chat"], needs=[], gives="phone", moves=[dict(win=TITLES["chat"], do=f"click <{who}>\nlook", until="My new phone is", read=dict(phone=r"My new phone is ([\d ]+\d)"))]),
-             dict(id="address", title="New address", goal=f"Read the new address of {who} in the mail in Postbox.", where=["mail"], needs=[], gives="street and city", moves=[dict(win=TITLES["mail"], do=f"click <{who}: {mail['Subject']}>\nlook", until="new address is", read=dict(street=r"new address is ([^,]+),", town=r"new address is [^,]+, (\w+)\."))]),
-             dict(id="number", title="Customer number", goal=f"Read the customer number of {who} in the Office Shop.", where=["shop"], needs=[], gives="customer number", moves=[dict(win=TITLES["shop"], do="look", until=r"Customer no: \w+", read=dict(no=r"Customer no: (C\d+)"))]),
-             dict(id="card", title="Address card", goal=f"Write phone, street, city and customer number of {who} into the Address Book and save the card.", where=["people"], needs=["phone", "address", "number"], gives="the saved card",
+    parts = [dict(id="phone", title="Phone number", goal=f"Read the new phone number of {who} in the Team Chat.", where=["chat"], needs=[], gives="phone", words=f"Collect what is new about {who}: the phone number is in the Team Chat", moves=[dict(win=TITLES["chat"], do=f"click <{who}>\nlook", until="My new phone is", read=dict(phone=r"My new phone is ([\d ]+\d)"))]),
+             dict(id="address", title="New address", goal=f"Read the new address of {who} in the mail in Postbox.", where=["mail"], needs=[], gives="street and city", words="the address in the mail", moves=[dict(win=TITLES["mail"], do=f"click <{who}: {mail['Subject']}>\nlook", until="new address is", read=dict(street=r"new address is ([^,]+),", town=r"new address is [^,]+, (\w+)\."))]),
+             dict(id="number", title="Customer number", goal=f"Read the customer number of {who} in the Office Shop.", where=["shop"], needs=[], gives="customer number", words="the customer number in the Office Shop", moves=[dict(win=TITLES["shop"], do="look", until=r"Customer no: \w+", read=dict(no=r"Customer no: (C\d+)"))]),
+             dict(id="card", title="Address card", goal=f"Write phone, street, city and customer number of {who} into the Address Book and save the card.", where=["people"], needs=["phone", "address", "number"], gives="the saved card", words="Put it all on the card in the Address Book and save it.",
                   moves=[dict(win=TITLES["people"], do=f"click <{who}>\nset <Phone> {{phone}}\nset <Street> {{street}}\nset <City> {{town}}\nset <Customer no> {{no}}\nclick <Save card>\nlook", until=f"Saved: {who}", needs=("phone", "street", "town", "no"))])]
     return dict(goal=f"Collect what is new about {who}: the phone number is in the Team Chat, the address in the mail, the customer number in the Office Shop. Put it all on the card in the Address Book and save it.", parts=parts)
 
@@ -106,7 +107,7 @@ def fill(w):
     w.change("guests", "save", {names[0]: ""}, **tables); halves = [names[:20], names[20:]]
     moves = [dict(win=TITLES["mail"], do=f"click <{h}: Tables part {i + 1}>\nlook", until=f"Showing {h}", read={f"t{names.index(n)}": rf"{n}: (\d+)" for n in some}) for i, (h, some) in enumerate(zip(hosts, thirds))]
     moves += [dict(win=TITLES["guests"], do="".join(f"set <{n}> {{t{20 * h + i}}}\n" for i, n in enumerate(half)) + ("click <Save list>\n" if h else "") + "look", until="Saved: all of it" if h else None, needs=[f"t{20 * h + i}" for i in range(20)]) for h, half in enumerate(halves)]
-    return dict(goal="Take the seating plan from the three mails called Tables part 1, 2 and 3 and fill in the table number of all 40 people in the Guest List, then save the list.", parts=[dict(id="list", title="Guest list", goal="all", where=["mail", "guests"], needs=[], gives="the saved list", moves=moves)], serial=True)
+    return dict(goal="Take the seating plan from the three mails called Tables part 1, 2 and 3 and fill in the table number of all 40 people in the Guest List, then save the list.", parts=[dict(id="list", title="Guest list", words="", goal="all", where=["mail", "guests"], needs=[], gives="the saved list", moves=moves)], serial=True)
 
 
 def sort(w):
@@ -114,8 +115,8 @@ def sort(w):
     w.windows["files"] = dict(kit="folder", files=dict(sorted(files.items())), folders=list(kinds), x=200, y=60, w=700, h=460); parts = []
     for folder, word in kinds.items():
         some = [f for f, at in files.items() if at == folder]
-        parts.append(dict(id=folder, title=folder, goal=f"Move the files that begin with {word} from the folder Inbox into its folder {folder}.", where=["files"], needs=[], gives="three moved files",
-                          moves=[dict(win="Inbox", do=f"menu <{f}> Cut\nmenu <{folder}> Paste\nlook", gone=f) for f in some]))
+        parts.append(dict(id=folder, title=folder, goal=f"Move the files that begin with {word} from the folder Inbox into its folder {folder}.", where=["files"], needs=[], gives="three moved files", words=dict(Invoices="Sort the folder Inbox: move the invoices into Invoices", Letters="the letters into Letters", Plans="the plans into Plans")[folder],
+                          moves=[dict(win="Inbox", do=f"menu <{f[:-4]}> Cut\nmenu <{folder}> Paste\nlook", gone=f[:-4]) for f in some]))
     w.want["files"] = dict(files=files); return dict(goal="Sort the folder Inbox: move the invoices into Invoices, the letters into Letters and the plans into Plans.", parts=parts)
 
 
@@ -195,4 +196,7 @@ def build(name, seed=1):
     w = World(f"{name}-{seed}"); job = JOBS[name](w)
     for prog, x in w.windows.items(): x.update(name=prog, title=TITLES.get(prog, "Inbox"))
     w.windows["notes"] = dict(kit="pad", name="notes", title=TITLES["notes"], x=760, y=460, w=460, h=260)
+    for i, p in enumerate(job["parts"]):          # the words of his that each piece answers, for a planner that has to show them
+        if "words" not in p: at = 0 if not i else job["goal"].index(p["goal"]); end = job["goal"].find(job["parts"][i + 1]["goal"]) if i + 1 < len(job["parts"]) else len(job["goal"]); p["words"] = job["goal"][at:end].strip()
+        assert p["words"] in job["goal"], p
     return dict(job, name=name, seed=seed, windows=w.windows, want=w.want)
