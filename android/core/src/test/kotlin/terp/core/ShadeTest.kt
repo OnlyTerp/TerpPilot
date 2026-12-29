@@ -504,4 +504,31 @@ class ShadeTest {
         assertFalse("Leeds" in veiled)
         assertTrue("Meet at nine" in veiled)
     }
+
+    @Test fun unlistedVaultsStayOutOfThePanelAndItsPicture() {
+        phone.installed = listOf(AppInfo("Messages", "example.sms"), AppInfo("Safe", "example.safe", other = "Samsung Pass"))
+        val rows = listOf(framed(1, "Google Password Manager, •, now, Request, Example", 100),
+            inside(2, "Approve", 100), framed(3, "Bitwarden, •, now, Check device", 400),
+            framed(4, "Safe, •, now, Access, Review tablet", 700),
+            framed(5, "Messages, •, now, Mia, At the park", 1000))
+        val (text, picture) = told(rows)
+        for (part in listOf("Google Password Manager", "Approve", "Bitwarden", "Check device", "Review tablet"))
+            assertFalse(part, part in text)
+        assertTrue("At the park" in text)
+        assertFalse(picture)
+    }
+
+    @Test fun privateNotificationActionsStayWithTheirCard() {
+        phone.installed = listOf(AppInfo("Messages", "example.sms"))
+        closed.add(Closed.Shut("Private app", "example.private"))
+        val rows = listOf(Row(1, Kind.TEXT, "Private reminder", code = "title"),
+            Row(2, Kind.BUTTON, "Open private reminder", code = "action0"),
+            Row(3, Kind.BUTTON, "Answer privately", code = "reply_icon_action"),
+            framed(4, "Messages, •, now, Mia, At the park", 1000), inside(5, "Reply", 1000))
+        val (text, picture) = told(rows)
+        assertFalse("private reminder" in text.lowercase())
+        assertFalse("Answer privately" in text)
+        assertTrue("At the park" in text && "Reply" in text)
+        assertFalse(picture)
+    }
 }
