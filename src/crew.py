@@ -367,7 +367,7 @@ class Job:
         self.epoch = crew.s.epoch
         self.budget = crew.budget or meter.CrewBudget(getattr(crew.s, 'data', None))
         self.started = self.budget.started
-        self.limited = self.warned = False
+        self.limited = False
         self.provisional = crew.streaming
         self.incomplete = False
         self.first, self.joined = None, 0
@@ -388,7 +388,7 @@ class Job:
         self.register(plan)
         self.owner = crew.s.terppilot
         self.request = sent.BOOK.current()
-        self.record = ledger.CrewRecord(self, crew.previous)
+        self.record = ledger.CrewRecord(self, crew.previous or crew.planning)
         self.checkpointing = set()
         self.earlier = crew.previous['checked'] if crew.previous else {}
         for key, value in self.earlier.items():
@@ -431,9 +431,8 @@ class Job:
 
     def allowance(self):
         exhausted = self.budget.check()
-        if self.budget.warned and not self.warned and not self.gone():
-            self.warned = True
-            self.crew.notice(f'This job has used 80% of its {self.budget.warned} limit.')
+        if not self.gone():
+            self.crew.warning(self.budget)
         if exhausted:
             self.crew.stop(limit=exhausted)
             return False
@@ -450,7 +449,7 @@ class Job:
 
     def extend(self):
         """Only the lead installs parts. An invalid tail can never replay the request solo."""
-        while self.provisional and not self.incomplete:
+        while self.provisional and not self.incomplete and not self.gone() and not self.budget.check():
             try:
                 item = self.crew.updates.get_nowait()
             except queue.Empty:
@@ -638,17 +637,22 @@ class Crew:
         self.bindings = {}
         self.sources = None
         self.pages = ()
-        self.previous = self.budget = None
-        self.extended = False
+        self.previous = self.planning = self.budget = None
+        self.extended = self.warned = False
         self.planner_mate = None
         self.warm = {}
         self.updates = queue.SimpleQueue()
         self.streaming = False
         self.plan_ms = 0
 
+    def warning(self, budget):
+        if budget.warned and not self.warned:
+            self.warned = True
+            self.notice(f'This job has used 80% of its {budget.warned} limit.')
+
     def notice(self, text):
         self.s.push(t='note', text=text)
-        if self.s.state == 'live' and not self.s.pending and not self.s.active:
+        if self.job and self.s.state == 'live' and not self.s.pending and not self.s.active:
             self.s.tell(text, current=lambda: self.s.crew is self and not self.s.pending and
                         self.job.epoch == self.s.epoch and not self.s.gone and native.locked() is False)
 
@@ -668,8 +672,13 @@ class Crew:
         if re.search(r'\b(?:these|the open)\s+(?:web\s*)?pages\b', goal, re.I):
             self.pages = tuple(str(w['window_id']) for w in windows if w['app'].casefold() in desktop.BROWSERS)
             limits['open_pages'] = len(self.pages)
+        self.budget.more = self.extended
+        if self.previous and self.previous.get('planning'):
+            if (not self.previous.get('brief') or self.previous['crew'] is not None
+                    or self.previous['trail'] or self.previous['checked']):
+                raise ValueError('A job that started cannot be replanned as a new request.')
+            self.planning, self.previous = self.previous, None
         if self.previous:
-            self.budget.more = self.extended
             plan = ledger.crew_plan(self.previous)
             plan.width = min(plan.width, limits['pc'], limits['slots'])
             return plan
@@ -712,13 +721,18 @@ class Crew:
                 planner.close()
         threading.Thread(target=decide, daemon=True, name='Crew planning').start()
         while True:
-            if (self.cancelled() or epoch != self.s.epoch or self.s.gone or self.s.terppilot.gone() or native.locked() is not False
-                    or time.monotonic() - planner.last >= STUCK):
+            if self.cancelled() or epoch != self.s.epoch or self.s.gone or self.s.terppilot.gone() or native.locked() is not False:
                 self.discard()
                 return None
             try:
                 answer = self.updates.get(timeout=.05)
             except queue.Empty:
+                exhausted = self.budget.check()
+                self.warning(self.budget)
+                if exhausted or time.monotonic() - planner.last >= STUCK:
+                    self.budget.reason = exhausted or 'planning time'
+                    self.discard()
+                    return None
                 continue
             if isinstance(answer, crewmind.Part):
                 self.streaming = True
@@ -728,6 +742,14 @@ class Crew:
             if isinstance(answer, brain.Refused):
                 raise answer
             return answer
+
+    def planning_limit(self, goal):
+        """No part yet. Keep only the goal in memory so an explicit restart can plan it."""
+        self.warning(self.budget)
+        if h := self.s.host.addons.get('habits'):
+            h.crew_planning(self.planning, goal)
+        return dict(status='ask', say=f'I reached the {self.budget.reason} limit. Should I go on with it?',
+                    calls=self.budget.used, steps=[])
 
     def prepare(self, mate):
         threading.current_thread().crew_process = mate.attach

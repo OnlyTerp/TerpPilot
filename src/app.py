@@ -5508,6 +5508,10 @@ class Session:
             crew.discard()
             return dict(status="stopped", say="", calls=0, steps=[])
         if not plan:
+            if crew.budget and crew.budget.reason:
+                return crew.planning_limit(goal)
+            if crew.planning:
+                return dict(status="failed", say="I couldn't plan that work safely. Nothing was started.", calls=crew.budget.used, steps=[])
             return
         if self.crew_mode == "ask" and not self.approve("Work in parallel in separate windows", [p.title for p in plan.parts]):
             crew.discard()

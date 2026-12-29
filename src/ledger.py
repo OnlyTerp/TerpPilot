@@ -415,7 +415,7 @@ class CrewRecord:
                        how="paused" if job.limited else "stopped" if job.gone() else "failed" if final else "",
                        why=why, crew=self.graph, checked=checked, trail=trail, asks=job.limited,
                        private=self.private, brief=not self.long, provisional=provisional,
-                       anchors=self.anchors, joining=joining)
+                       anchors=self.anchors, joining=joining, planning=False)
             h.crew_progress(run, self.new, not left, final)
             self.new = False
 
