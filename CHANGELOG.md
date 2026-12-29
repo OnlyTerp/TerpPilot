@@ -10,6 +10,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- With the voice on your PC, say "Send the invoice to Karen" and let the end drop. The last words are heard much more often now when they are soft, or come after a short breath. Stop, yes and no are as quick as before.
+- Hold the call key, say "What is the weather tomorrow?" and let go right on the last word. That word is no longer lost.
+- With the voice on your PC, change the language and start talking at once. What you say while the speech model loads waits for it.
 - Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
@@ -63,7 +66,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - An update that was cut off by a file in use can no longer leave files of two versions behind unnoticed. `update.cmd` and `install.cmd` find them and put them right.
 - Setup installs Python without asking for an administrator, works from the 32-bit PowerShell window, and no longer blames the internet when Microsoft's Visual C++ runtime is missing.
 - Removing TerpPilot also takes Cua Driver's folder off your path.
-- With the voice on your PC, let the end of a sentence drop: "Send the invoice to Karen." The last word or two are heard much more often now when you say them softly, or after a short breath. Stop, yes and no are as quick as before.
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.
 - Ask for a line chart with just one reading. Its marker and label appear without a broken line.
