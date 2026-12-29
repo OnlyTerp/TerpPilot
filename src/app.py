@@ -429,7 +429,7 @@ class Session:
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
-    spoke = 0.0             # when its own voice last began to talk
+    spoke = broke_off = 0.0     # when its own voice last began to talk; when the window made it quiet because he does
     unclear = -99.0         # when he was last told that a request may have come out of this PC
     address_maybe = None    # the request that is being said now may be for an app: with that address, and as the beginning of it was written
     address_open = address_sent = address_doubt = None      # an app that he named without a request, and until when; the last request to one, see addressed.Sent; words that may be for it, and he was asked
@@ -2629,7 +2629,7 @@ class Session:
             self.speak(addressed.unsure(self, text, perhaps, ended))
             return True
         if not self.piece[0]:
-            self.address_maybe = (perhaps, text) if perhaps else None      # he is asked once he has said all of it
+            self.address_maybe = (perhaps, "" if heard == perhaps else text) if perhaps else None      # he is asked once he has said all of it
             text = perhaps or text
         elif perhaps and addressed.wake_target(perhaps) == addressed.wake_target(opening) and addressed.parts(perhaps)[1]:
             text = addressed.parts(perhaps)[1]  # he said the name twice
@@ -2807,7 +2807,8 @@ class Session:
         If he was first, it stops at once and nothing is lost. Only while he talks to such apps: anybody else may cut in as he likes, and so may a stop, a yes, a no or a short command."""
         with addressed._LOCK:
             last = self.address_sent
-        over = self.spoke <= began and (self.speaking or began < self.stilled + .25)
+        until = self.broke_off if self.broke_off > self.spoke else None if self.speaking else self.stilled         # None: it still talks
+        over = self.spoke <= began and (until is None or began < until + .25)
         return bool(over and self.alone and last and began - last.ended < addressed.TALKS_TO and not (self.mode or self.pending or self.far() or self.choosing() or self.address_doubt or self.address_open and not self.speaking)
                     and not (addressed.wake_target(text) or addressed.mine(self, text) or turns.settled(text) or words.is_um(text) or words.is_nod(text, True) or words.mode(text) or reflex.shaped(reflex.gist(text))))
 
@@ -6757,9 +6758,11 @@ class Server:
                 else:
                     player.spoke(d.get("n"), bool(d.get("over")))
             elif d["t"] == "paused":        # he cut in, or something made a noise, in the middle of one
+                s.broke_off = time.perf_counter()
                 (not s.alone and s.mouth or s.voice).paused(d.get("n"), d.get("heard"))
             elif d["t"] == "cough":         # that voice went quiet for a noise, and nothing has come of it
                 if not s.ears.talking:      # they may still be reading what he said
+                    s.broke_off = 0.0
                     s.voice.go_on()
             elif d["t"] == "dictate":       # its button, or no microphone
                 s.dictation.end() if d.get("do") == "end" else s.dictation.drop(str(d.get("why") or "")[:140])

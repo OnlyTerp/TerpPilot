@@ -261,6 +261,8 @@ def read(model, sound, likely=None, *, prompt=False):
         parts = [p for p in parts if not (NOTHING.fullmatch(p.text.strip()) and (p.no_speech_prob > .6 or NOTE_FIRST.fullmatch(p.text)))]
     quiet = [p.no_speech_prob > .6 for p in parts]
     if all(quiet) or min(p.avg_logprob for p in parts) < MIN_LOGPROB:
+        if kept and not any(quiet):             # "Hail on P-chick!": a name that it does not know makes it unsure of all of it
+            kept.wrote = unlooped(" ".join(p.text.strip() for p in parts), len(sound) / RATE)
         return ""
     said = " ".join(p.text.strip() for p in parts)      # also a part that may be quiet: without its "Do not", "Do not send" was "send"
     if (any(quiet) or len(parts) < len(all_)) and agrees(said):
@@ -624,7 +626,7 @@ class Ears:
                         if self.tell:
                             tell(self.tell, f"{missing}. This PC listens by itself meanwhile" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
-                    if text and self.address and not self.best and not self.approving():
+                    if (text or loud >= SURE and fits) and self.address and not self.best and not self.approving():
                         try:
                             was, (text, perhaps) = text, self.address(model, np.concatenate(phrase), text)
                             if perhaps:

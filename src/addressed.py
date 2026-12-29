@@ -237,6 +237,8 @@ def asked(session):
 
 def written(perhaps, began, whole):
     """What the speech model wrote, now that he has said more. began: as it wrote the beginning; perhaps: what that became; whole: that and the rest."""
+    if not began:
+        return ""                               # it was too uncertain of these words to count them at all
     first, all_ = parts(perhaps)[1], parts(whole)[1]
     return f"{began} {all_[len(first):] if all_.startswith(first) else all_}".strip()
 
@@ -249,7 +251,7 @@ def goes_on(session, text, began, ended):
     if last.body or not 0 <= began - last.ended + .2 < RIGHT_BEHIND or not belongs(text) or turns.settled(text) or began > last.asked + .3 and reflex.shaped(reflex.gist(text)):
         return False
     last.ended = ended
-    session.address_doubt = last, f"{body} {text}".strip(), time.monotonic() + REPLY_WAIT, f"{plainly} {text}"
+    session.address_doubt = last, f"{body} {text}".strip(), time.monotonic() + REPLY_WAIT, plainly and f"{plainly} {text}"
     return True
 
 
@@ -261,7 +263,7 @@ def told(session, text):
         return text
     if not yes:
         session.address_sent = None
-        return kept[3]
+        return kept[3] or text
     last = session.address_sent = kept[0]
     last.rest, last.left = kept[1], True
     return f"{last.head}, {kept[1]}" if kept[1] else last.head
