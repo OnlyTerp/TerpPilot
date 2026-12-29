@@ -395,6 +395,15 @@ class Flow(unittest.TestCase):
                     page.rows[7]['focused'] = False
                     self.assertFalse(series.allows(page, click))
 
+    def test_duplicate_model_lookup_is_not_a_second_dispatch(self):
+        page = Box(url='https://example.org/', labels=['Results'],
+                   rows={7: dict(role='Edit', value='', at=(10, 10, 100, 40))})
+        first = dict(do='set', id=7, value='Red')
+        series = crew.Searches.learn(page, first, ['Red', 'Blue', 'Blue', 'Green'], 'Red, Blue and Green')
+        self.assertEqual(series.items, ['Red', 'Blue', 'Green'])
+        self.assertIsNone(crew.Searches.learn(page, first, ['Red', 'Red'], 'Red'))
+        self.assertIsNone(crew.Searches.learn(page, first, ['Red', 'Blue', 'blue'], 'Red Blue blue'))
+
     def test_web_form_remount_binds_new_runtime_numbers_only_after_a_new_answer(self):
         for change in ('', 'id', 'moved', 'duplicate', 'old'):
             with self.subTest(change=change):
@@ -720,6 +729,18 @@ class Parallel(unittest.TestCase):
             job.declined.clear()
             job.off.set()
             self.assertIsNone(job.recovery_key())
+
+    def test_lead_does_not_accept_a_model_only_success_for_missing_output(self):
+        with Practice(2, 'plain', 0).use() as p:
+            job = crew.Job(p.c, p.goal, p.plan)
+            job.result = dict(failed=['Practice 1'], results={'2': 'Orchid 2'})
+            job.plan.parts[0].mode = 'write'
+            job.targets['1'] = (1, 101)
+            self.assertFalse(job.output_proved({}, []))
+            self.assertFalse(job.output_proved({2: 'Orchid 1'}, []))
+            self.assertTrue(job.output_proved({1: 'Orchid 1'}, []))
+            job.actions['1'] = [dict(kind='send', status='unproven', dispatched=True)]
+            self.assertFalse(job.output_proved({1: 'Orchid 1'}, []))
 
     def test_incomplete_stream_requests_one_continuation_without_replaying_checked_work(self):
         with Practice(2, 'plain', 0).use() as p:

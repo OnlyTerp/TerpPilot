@@ -730,6 +730,13 @@ class OpenPlans(unittest.TestCase):
             filled = dict(proof, before=before, file_readback=actual, readings=[dict(text=actual, where='file', when=3)])
             self.assertEqual(judge(part, None, filled, Planner(dict(ok=True))) == 'ok', actual == pivot)
 
+    def test_wrapped_lookup_quotation_remains_one_record_not_two(self):
+        p = Part('2', 'Log', 'Save prices', 'Log', ['1'], mode='write', request='Write all costs in Log.')
+        proof = dict(inputs={'1': dict(where='Source', seen=[
+            dict(item='Maple', text='Maple\n€5.50'), dict(item='Oak', text='Oak\n€6.10')])}, before='Name\tCost')
+        self.assertIsNone(mind._saved_fault(p, 'Name\tCost\nMaple\t€5.50\nOak\t€6.10', proof))
+        self.assertTrue(mind._saved_fault(p, 'Name\tCost\nOak\t€5.50\nMaple\t€6.10', proof))
+
     def test_pivot_source_columns_and_explicit_missing_marker(self):
         request = 'Compare the two sensors. If a reading is missing write "N/A". Save the values.'
         part = Part('3', 'Log', 'Save values', 'Log', ['1', '2'], mode='write', request=request)

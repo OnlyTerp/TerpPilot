@@ -1576,7 +1576,11 @@ def _saved_fault(part, text, evidence):
                 return 'missing source quotation'
             continue
         name = str(note.get('where', ''))
-        quotes = [_separate(q) for quote in _quotes(note) for q in quote.splitlines() if q.strip()]
+        # A structured quote is already a single observed record, even when
+        # accessibility puts its key and value on successive lines. A raw page
+        # excerpt, on the other hand, can span several unrelated records.
+        records = note['seen'].splitlines() if isinstance(note['seen'], str) else _quotes(note)
+        quotes = [_separate(q) for q in records if q.strip()]
         if not quotes:
             return 'missing source quotation'
         sources.append((name, quotes))
