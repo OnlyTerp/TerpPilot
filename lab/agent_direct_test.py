@@ -602,5 +602,307 @@ class Direct(unittest.TestCase):
         self.assertFalse(self.sink or self.h.asked)
 
 
+class Handoff(unittest.TestCase):
+    """Five synthetic apps; no transports, windows, voice or account access."""
+
+    def setUp(self):
+        Direct.setUp(self)
+        self.enterContext(patch.object(agents.native, "locked", return_value=False))
+        for name in ("claude", "codex"):
+            self.apps[name] = Local(name, self.sink, self.h.data)
+        for name, ad in self.apps.items():
+            ad.chats = [ad.row(title=name + " result")]
+        self.a.file = self.h.data / "agents_open.json"
+
+    def restart(self, *, warm=True):
+        self.a.close()
+        self.a = agents.Agents(self.h, Hub(self.apps), file=self.h.data / "agents_open.json")
+        self.addCleanup(self.a.close)
+        if warm:
+            self.a.look()
+            self.a.resume()
+        return self.a
+
+    def receive(self, app, text="Fixed the login redirect. Seven tests passed."):
+        conv = self.apps[app].chats[0]
+        self.a.arrived(conv, text, agents.brief(text), defer=True)
+
+    def test_completed_replies_survive_restart_without_resending(self):
+        for app in self.apps:
+            self.receive(app)
+        self.restart()
+        self.assertEqual(set(self.a.answers), {(app, "abc") for app in self.apps})
+        preview = self.a.missed()
+        for app in self.apps:
+            self.assertIn(app + " result", preview)
+            self.assertIn("Fixed the login redirect.", self.a.more(dict(of=[app, "abc"], again=True)))
+        self.assertFalse(self.sink)
+        self.restart()
+        self.assertFalse(self.a.missed(), "already read answers were announced again")
+        self.assertEqual(len(self.a.answers), 5)
+
+    def test_next_call_recovers_without_background_startup(self):
+        self.receive("hermes")
+        self.restart(warm=False)
+        self.assertFalse(self.a.answers)
+        self.assertIn("Fixed the login redirect.", self.a.missed())
+        self.a.began()
+        self.restart(warm=False)
+        self.assertFalse(self.a.missed() or self.sink)
+
+    def test_partial_inventory_keeps_reply_until_it_can_be_verified(self):
+        from agent_connect.core import ThreadList
+        ad = self.apps["codex"]
+        self.receive("codex")
+        original = ad.chats
+        ad.chats = ThreadList(original, 1, partial=True)
+        self.restart()
+        self.assertFalse(self.a.missed())
+        ad.chats = original
+        self.assertIn("Fixed the login redirect.", self.a.missed())
+        self.assertFalse(self.sink)
+
+    def test_absent_app_does_not_discard_reply_before_it_returns(self):
+        ad = self.apps["claude"]
+        self.receive("claude")
+        original, ad.chats = ad.chats, []
+        self.restart()
+        self.assertFalse(self.a.missed())
+        ad.chats = original
+        self.assertIn("Fixed the login redirect.", self.a.missed())
+        self.assertFalse(self.sink)
+
+    def test_hidden_after_recovery_stays_unspoken(self):
+        self.receive("claude", "PRIVATE RESULT")
+        self.restart()
+        with patch.object(self.a, "private", side_effect=lambda app, title="": title == "claude result"):
+            self.assertFalse(self.a.missed())
+            with self.assertRaises(agents.pc.Trouble):
+                self.a.more(dict(of=["claude", "abc"]))
+            self.a.save()
+            self.restart()
+            self.assertFalse(self.a.answers or self.sink)
+
+    def test_repoll_of_completed_reply_after_restart_is_not_announced_twice(self):
+        from unittest.mock import Mock
+        import time
+        before = time.time() - 1
+        self.receive("codex")
+        self.restart()
+        self.a.more(dict(of=["codex", "abc"], again=True))
+        self.h.spoken.clear()
+        self.a.answered(dict(conv=self.apps["codex"].chats[0], since=before, team=None, turn=Mock()),
+                        "Fixed the login redirect. Seven tests passed.")
+        self.assertFalse(self.h.spoken or self.sink)
+
+    def test_unread_reply_is_durable_before_shutdown(self):
+        import json
+        self.receive("t3")
+        saved = json.loads(self.a.file.read_text("utf-8"))["answers"]
+        self.assertEqual(saved[0]["text"], "Fixed the login redirect. Seven tests passed.")
+        self.assertFalse(saved[0]["heard"])
+
+    def test_forget_cutoff_preserves_older_answers_with_agents_on_or_off(self):
+        import json
+        import time
+        now = time.time()
+        for active in (True, False):
+            with self.subTest(active=active):
+                self.a.answers.clear()
+                with patch.object(agents.time, "time", return_value=now - 1200):
+                    self.receive("claude", "Older result.")
+                with patch.object(agents.time, "time", return_value=now - 60):
+                    self.receive("t3", "Recent result.")
+                if active:
+                    self.assertTrue(self.a.forget(now - 600)[1])
+                else:
+                    self.a.close()
+                    self.assertTrue(agents.privacy.Privacy._forget_queue(self.a.file, now - 600))
+                self.assertTrue(self.a.file.exists(), "the older reply must survive the cutoff")
+                self.assertEqual([a["text"] for a in json.loads(self.a.file.read_text("utf-8"))["answers"]], ["Older result."])
+                self.restart()
+                self.assertEqual(set(self.a.answers), {("claude", "abc")})
+                self.assertTrue(self.a.forget(0)[1])
+                self.assertFalse(self.a.file.exists())
+        self.assertFalse(self.sink)
+
+    def test_answer_expiry_matches_open_wait_retention(self):
+        import json
+        import time
+        now = time.time()
+        with patch.object(agents.time, "time", return_value=now):
+            self.receive("codex")
+            self.receive("claude")
+            self.a.answers["claude", "abc"]["heard"] = True
+            self.a.save()
+        with patch.object(agents.time, "time", return_value=now + agents.KEEP - 1):
+            self.a.save()
+            self.assertTrue(self.a.file.exists(), "heard and unheard replies use the open-wait lifetime")
+            self.assertEqual(len(json.loads(self.a.file.read_text("utf-8"))["answers"]), 2)
+        with patch.object(agents.time, "time", return_value=now + agents.KEEP):
+            self.a.save()
+            self.assertFalse(self.a.file.exists())
+            self.a.answers.clear()
+
+    def test_hidden_answers_are_never_written(self):
+        import json
+        self.receive("codex", "Public result.")
+        with patch.object(self.a, "private", side_effect=lambda app, title="": app != "codex"):
+            for app in ("hermes", "t3", "omp", "claude"):
+                self.receive(app, "PRIVATE RESULT " + app)
+            stored = self.a.file.read_text("utf-8")
+            self.assertNotIn("PRIVATE RESULT", stored)
+            self.assertEqual([a["text"] for a in json.loads(stored)["answers"]], ["Public result."])
+            self.a.close()
+            self.assertNotIn("PRIVATE RESULT", self.a.file.read_text("utf-8"))
+
+    def test_damaged_answer_record_does_not_replace_saved_messages(self):
+        import json
+        before = json.dumps(dict(kept=[], open=[], answers=[dict(conv={}, text="incomplete")]))
+        self.a.file.write_text(before, encoding="utf-8")
+        self.a.file = None  # do not replace the intentionally damaged fixture on close
+        self.restart(warm=False)
+        self.assertIsNone(self.a.was)
+        self.assertFalse(self.a.save())
+        self.assertEqual(self.a.file.read_text("utf-8"), before)
+        self.assertFalse(self.sink)
+
+    def test_restored_reply_requires_current_unique_visible_destination(self):
+        for changed in ("hidden", "binding", "missing", "duplicate", "partial"):
+            with self.subTest(changed=changed):
+                from agent_connect.core import ThreadList
+                ad = self.apps["t3"]
+                ad.chats = [ad.row(title="t3 result")]
+                self.receive("t3", "PRIVATE RESULT")
+                original = ad.chats[0]
+                if changed == "binding":
+                    ad.chats = [dict(original, _binding=["replacement", None])]
+                elif changed == "missing":
+                    ad.chats = []
+                elif changed == "duplicate":
+                    ad.chats *= 2
+                elif changed == "partial":
+                    ad.chats = ThreadList(ad.chats, 1, partial=True)
+                with patch.object(agents.Agents, "private", side_effect=lambda app, title="": changed == "hidden" and title == "t3 result"):
+                    self.restart()
+                    self.assertFalse(self.a.missed())
+                    self.assertNotIn(("t3", "abc"), self.a.answers)
+        self.assertFalse(self.sink)
+
+    def test_forget_removes_completed_reply_on_disk(self):
+        self.receive("claude")
+        self.restart()
+        self.assertIn(("claude", "abc"), self.a.answers)
+        self.assertTrue(self.a.forget(0)[1])
+        self.restart()
+        self.assertFalse(self.a.answers or self.a.missed() or self.sink)
+
+    def test_completion_speaks_one_result_not_markdown_heading(self):
+        from unittest.mock import Mock
+        for app, ad in self.apps.items():
+            with self.subTest(app=app):
+                text = "## Result\n\nFixed the login redirect.\n\n## Checks\n\nSeven tests passed.\n```text\nraw diagnostic output\n```"
+                self.h.spoken.clear()
+                self.a.answered(dict(conv=ad.chats[0], team=None, since=0, turn=Mock()), text)
+                self.assertIn("says: Fixed the login redirect.", self.h.spoken[-1])
+                self.assertNotIn("Result.", self.h.spoken[-1])
+                self.assertNotIn("Seven tests", self.h.spoken[-1])
+                self.assertEqual(self.a.answers[app, "abc"]["text"], text)
+
+    def test_five_agent_voice_audit(self):
+        from unittest.mock import Mock
+        import time
+        for ad in self.apps.values():
+            ad.chats[0].update(state=NEEDS_YOU, updated=time.time())
+            ad.read = Mock(return_value=[dict(role="agent", text="Should I add tests?")])
+        self.a.look()
+        for sentence in ("which agents are done", "what did hermes change", "what did omp change",
+                         "what did t3 code change", "what did codex change", "what did claude change",
+                         "which ones are done", "what did it change", "tell it yes", "also add tests"):
+            print("AUDIT", repr(sentence), self.a.quick(sentence))
+        with patch.object(self.a, "front", return_value=False):
+            now = time.time()
+            self.a.notice(now)
+            self.a.notice(now + 121)
+        self.assertTrue(self.h.spoken)
+        self.assertIn("Waiting for you:", self.h.spoken[-1])
+        self.assertIn("and 2 more", self.h.spoken[-1])
+        waiting = self.a.serve(self.a.quick("which agents need me"))
+        self.assertIn("Five are waiting", waiting)
+        self.assertEqual({p["app"] for p in self.h.pushed if p.get("do") == "needs"}, set(agents.APPS[a] for a in self.apps))
+        for name in self.apps:
+            self.assertIn("Should I add tests?", self.a.asks(self.apps[name].chats[0]))
+        self.assertFalse(self.sink)
+
+    def test_followup_missing_recent_chat_is_not_retargeted(self):
+        for app in self.apps:
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                previous = ad.row()
+                self.a._last_contact(previous)
+                ad.chats = [ad.row("replacement", "Another task")]
+                self.h.said, self.h.yes = "Tell " + agents.APPS[app] + " to also add tests", True
+                with self.assertRaises(agents.pc.Trouble):
+                    self.a.serve(dict(act="ask", to=[agents.APPS[app]], text="also add tests"))
+                self.assertFalse(self.sink)
+                ad.chats = [previous]
+
+    def test_rebound_or_hidden_recent_chat_does_not_receive_followup(self):
+        for app, ad in self.apps.items():
+            for changed in ("title", "_binding", "extra", "hidden"):
+                with self.subTest(app=app, changed=changed):
+                    prior = ad.row()
+                    self.a._last_contact(prior)
+                    ad.chats = [dict(prior, **({changed: ["other", None] if changed == "_binding" else "other"}
+                                             if changed != "hidden" else {})),
+                                ad.row("replacement", "Another task")]
+                    self.h.said, self.h.yes = "Tell " + agents.APPS[app] + " to also add tests", True
+                    with patch.object(self.a, "private", side_effect=lambda name, title="": changed == "hidden" and title == "Login"):
+                        with self.assertRaises(agents.pc.Trouble):
+                            self.a.serve(dict(act="ask", to=[agents.APPS[app]], text="also add tests"))
+                    self.assertFalse(self.sink)
+                    ad.chats = [prior]
+
+    def test_planner_cannot_approve_an_agent_question(self):
+        for app, ad in self.apps.items():
+            with self.subTest(app=app):
+                ad.chats[0].update(state=NEEDS_YOU, _request=("question-1",))
+                self.h.said, self.h.yes = "What does " + agents.APPS[app] + " need?", False
+                with self.assertRaises(agents.pc.Trouble):
+                    self.a.serve(dict(act="ask", to=[agents.APPS[app]], text="yes"))
+                self.assertFalse(self.sink)
+
+    def test_explicit_followup_with_five_chats_uses_original_destination(self):
+        for app in self.apps:
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                prior = ad.row()
+                ad.chats = [prior] + [ad.row(str(i), "Other " + str(i)) for i in range(4)]
+                self.a._last_contact(prior)
+                self.h.said, self.h.yes = "Tell " + agents.APPS[app] + " to also add tests", True
+                self.a.serve(dict(act="ask", to=[agents.APPS[app]], text="also add tests"))
+                self.assertEqual(self.sink, [(app, "abc", "also add tests")])
+                self.sink.clear()
+                ad.chats = [prior]
+
+    def test_addressed_followups_and_yes_never_switch_chats(self):
+        for app in ("hermes", "omp", "t3"):
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                self.sink.clear()
+                self.a.last.clear()
+                ad.chats = [ad.row()]
+                Direct.say(self, "Hey " + agents.APPS[app] + ", check the build")
+                step = self.a.direct_request("Hey " + agents.APPS[app] + ", also add tests")
+                self.a.direct_run(step, cancelled=lambda: False)
+                self.a.direct_run(step, cancelled=lambda: False)
+                self.assertEqual(self.sink, [(app, "abc", "check the build"), (app, "abc", "also add tests")])
+                ad.chats = [dict(ad.row("other"), state=NEEDS_YOU, _request=("question-2",))]
+                Direct.say(self, "Hey " + agents.APPS[app] + ", yes")
+                Direct.say(self, "Hey " + agents.APPS[app] + ", also add tests")
+                self.assertEqual(len(self.sink), 2)
+                ad.chats = [ad.row()]
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Finished agent replies survive restarting TerpPilot, and spoken results skip Markdown headings. If the last chat disappears, naming Hermes, OMP, T3 Code, Codex or Claude alone no longer sends a follow-up to another chat. Try this: "Tell Codex to also add tests", then "What did Codex say?"
+
 - Direct agent replies are read back only for the current request. Stop, locking Windows or turning listening off cancels pending voice work. Work an agent already accepted may continue. Try this: "Hey OMP, what's your status?"
 - More ordinary multi-part requests stay together, and more requests meant for another recipient ask for clarification. You can name the agent again when answering a destination question. Try this: "Hey Hermes, run the tests and tell me what failed."
 - When an agent answers two pending questions together, overlapping reply checks no longer read the same answer twice. Try this: "Ask Codex whether the tests pass."
