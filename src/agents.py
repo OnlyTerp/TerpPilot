@@ -683,6 +683,7 @@ class _Direct(dict):
         self.adapter = self.hub.apps.get(app)
         self.original = dict(self)
         self.title, self.project, self.selected = title, project, selected
+        self.follows = None                     # the chat that it is an addition to
 
     def check_omp_target(self, adapter, ident=None):
         if self["act"] == "ask" and hasattr(adapter, "implicit_target"):
@@ -2622,6 +2623,27 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 step.entered = entered
             return step
 
+    def asks_only(self, raw):
+        """Is it about what an agent is doing, or a stop for it, and no work?"""
+        parsed = _addressed(raw)
+        return bool(self.status_question(raw) or parsed and parsed[1] in ("status", "cancel"))
+
+    def where_to(self, app):
+        """The chat that the last message to this app went to."""
+        with self.lock:
+            last = self.last.get(app)
+            return last and (last[0]["app"], last[0]["id"])
+
+    def direct_addition(self, whole, text, chat, *, entered=None):
+        """He went on after his request had left. The rest goes to the same chat, word for word. Whether it may go at all is judged by the whole request: "to save and close" alone is none."""
+        with self.lock:
+            step = self.direct_request(whole, entered=entered)
+            if step is None or step["act"] not in ("ask", "new") or step.selected:
+                return step
+            more = _Direct(self, step["app"], "ask", text)
+            more.generation, more.entered, more.follows = step.generation, entered, chat
+            return more
+
     def _direct_parse(self, raw, pending):
         if app := self.status_question(raw):
             return _Direct(self, app, "status")
@@ -2792,7 +2814,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or getattr(pilot, "window", None) and hasattr(pilot, "hidden") and
                     pilot.hidden(step["text"], getattr(pilot.window, "text", ""), talk=True)):
                 raise pc.Trouble("I can't share that private information.")
-            if act == "cancel" and app != "hermes":
+            if act == "cancel" and app not in ("hermes", "omp", "t3"):
                 raise pc.Trouble(f"I can't interrupt a running turn in {APPS[app]}.")
             if app in _STATUS_ONLY and act != "status":
                 raise pc.Trouble("I can only check activity there.")
@@ -2855,12 +2877,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if got[0].get("hidden"):
                 raise pc.Trouble("I can't verify a unique visible chat. Start a new one by name.")
             if act == "cancel":
-                rows = [r for r in rows if r.get("_live_turn")]
+                rows = [r for r in rows if (r.get("_live_turn") if app == "hermes" else r["state"] == WORKING)]
             if app == "omp" and not step.title:
                 rows = [r for r in rows if r.get("status") != "closed"]
             if app == "hermes" and not step.title and not step.selected and act == "ask":
                 rows = [r for r in rows if not r.get("_superseded")]
-            if t3 and rows and not step.title and not step.selected:
+            if t3 and act != "cancel" and rows and not step.title and not step.selected:
                 # A single open chat is not proof of the project named in the task.
                 projects = deepcopy(t3.projects(fresh=True))
                 task, names = reflex.LITERAL.sub(" , ", text), set()
@@ -2883,16 +2905,22 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                         or sum(_choice_name(approval_label(r["title"])) == label for r in rows) != 1):
                     raise ChangedThread()
                 rows = [selected]  # still_open compares the original binding, including the live turn.
+            if step.follows:
+                rows = [r for r in rows if (r["app"], r["id"]) == step.follows]
+                if len(rows) != 1:
+                    raise pc.Trouble(f"I could not send the end of your request. That {APPS[app]} chat is not there any more.")
             if len(rows) > 1:
                 return self._direct_which(step, rows, "chat", stopped, runtime)
             if act == "cancel":
                 if not rows:
-                    raise pc.Trouble("There is no active Hermes turn here to stop.")
-                return dict(status="done", say=self.cancel_hermes(rows[0], cancelled=stopped))
+                    raise pc.Trouble(f"There is no active {APPS[app]} turn here to stop.")
+                if app == "hermes":
+                    return dict(status="done", say=self.cancel_hermes(rows[0], cancelled=stopped))
+                return self._stop_reply(rows[0], stopped)
             with self.lock:
                 last = self.last.get(app)
                 changed_at = self._hermes_changed_at
-            if not step.selected:
+            if not step.selected and not step.follows:
                 continuing = (app == "hermes" and re.match(
                     rf"(?i){KINDLY}(?:continue|resume|go on|keep going|pick up where|"
                     r"(?:keep working on|finish|do|make|wrap(?: up)?|use|go with) (?:it|that|this)|"
@@ -3005,6 +3033,39 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         return (row.get("_request") or row.get("_stopping") or row.get("state") == NEEDS_YOU or row.get("status") in ("closed", "not connected")
                 or row["app"] == "t3" and binding and len(binding) == 2 and binding[1])
 
+    def _stop_reply(self, conv, stopped):
+        """Stop the readback, and interrupt OMP only on the very same admitted request."""
+        current = self.still_open(conv, unique=True)
+        if (not current or current["state"] != WORKING or stopped()
+                or any(current.get(k) != conv.get(k) for k in ("_stop_source", "_stop_ref"))):
+            raise ChangedThread()
+        app, ident, ref = current["app"], current["id"], current.get("_stop_ref")
+        field = "id" if app == "omp" else "runId"
+        with self.lock:
+            waits = [x for k, x in self.open.items() if k[:2] == (app, ident)
+                     and x["what"] == "answer" and not x["gone"].is_set()
+                     and x["conv"].get("_binding") == current.get("_binding")]
+            # Older receivers have no live reference. One wait can still be
+            # silenced locally, but it can never authorize a remote abort.
+            if ref:
+                waits = [x for x in waits if x["receipt"].get(field) == ref]
+            if len(waits) != 1:
+                waits = []
+            if waits:
+                waits[0]["what"] = "history"
+                self.save()     # history-only polls never resume across a restart
+        if waits and not waits[0]["later"]:
+            self.push("dropped", current)
+        if app == "omp" and waits and ref and not stopped():
+            try:
+                self.hub[app].abort(current, cancelled=stopped)
+            except ConnectError:
+                raise pc.Trouble("I couldn't confirm the Stop request; press Escape in OMP.") from None
+            return dict(status="done", say="I told OMP to stop.")
+        control = "press Escape in OMP" if app == "omp" else "use Stop in T3 Code"
+        why = "I stopped listening for the reply" if waits else "I can't interrupt that turn here"
+        return dict(status="fail", say=f"{why}; {control}.")
+
     def cancel_hermes(self, conv=None, *, cancelled=None):
         """A bare voice request means the only running turn, never the most recent chat."""
         turn, panel = self.turn, conv is not None
@@ -3033,7 +3094,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 raise pc.Trouble("Hermes had already finished.")
         except ConnectError as e:
             raise pc.Trouble(plain(e)) from None
-        return "I asked Hermes to stop. Work already done may remain."
+        return "I asked Hermes to stop."
 
     def readdressed(self, order, step):
         """Did he name somebody else after the one this step goes to? "Send this to Alex. Actually, make that Sam". What he corrects inside the message stays part of it."""
@@ -5029,7 +5090,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if self.was is None:
                 return False                    # a held or damaged queue is not an empty one
             old = {k: [x for x in self.was[k] if not prune or time.time() - x[at] < KEEP] for k, at in (("kept", "at"), ("open", "since"))}      # not taken up yet
-            now = dict(kept=old["kept"] + self.kept, open=old["open"] + [dict({k: x.get(k) for k in ("receipt", "since", "owed")}, conv={k: v for k, v in x["conv"].items() if k not in ("pulls", "linked")}, shut=x["turn"].shut) for x in self.open.values() if x["what"] == "answer" and x["conv"]["app"] != "hermes"])
+            now = dict(kept=old["kept"] + self.kept, open=old["open"] + [dict({k: x.get(k) for k in ("receipt", "since", "owed")}, conv={k: v for k, v in x["conv"].items() if k not in ("pulls", "linked")}, shut=x["turn"].shut) for x in self.open.values() if x["what"] == "answer" and x["conv"]["app"] != "hermes" and not x["gone"].is_set()])
             replies = {(a["conv"]["app"], a["conv"]["id"]): a for a in self.was.get("answers", [])}
             replies.update(self.answers)
             answers = [dict(conv={k: v for k, v in a["conv"].items() if k not in ("pulls", "linked")},
@@ -5563,6 +5624,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     self.push("dropped", conv)
                     return self.settle(mine["team"], key, lost="it is private now")
                 try:
+                    if mine.get("what") == "history":
+                        # No nudges, follow-ups or voice queue. The same receipt
+                        # may still complete and belong on the Agents page.
+                        late = ad.answer(conv, receipt)
+                        if mine["gone"].is_set() or self.veiled(conv):
+                            return
+                        if late["done"] or age > KEEP:
+                            return mine["turn"].end(bare(late["text"]) if late["done"] else "", "Stop requested")
+                        continue
                     if receipt.get("trouble"):
                         raise ConnectError(receipt["trouble"])
                     if got != "landed":
@@ -5592,7 +5662,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     quiet = quiet + 1 if a["done"] else 0
                     if mine["gone"].is_set():
                         return                  # he let go of it while it was being read
-                    if self.veiled(conv):       # or made it private in that moment: the next round ends it
+                    if mine.get("what") == "history" or self.veiled(conv):  # silenced or made private during the poll
                         continue
                     # A standalone ACP end_turn closes its helper. It cannot
                     # supply another answer later without a new user request.
@@ -5632,6 +5702,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                             still=lambda: not gone() and not self.veiled(replacement))
                     return
                 except NotOpen:                 # restarting or closed; its chats come back with it, under another address
+                    if mine.get("what") == "history":
+                        return
                     away, quiet, start = away + 1, 0, max(start, time.time() - 30)
                     if key[0] == "omp":
                         conv = mine["conv"] = self.omp_again(conv) or conv
@@ -5642,11 +5714,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     if time.time() - mine["since"] > KEEP:
                         raise
         except HermesStopRequested as stopped:
-            mine["turn"].end(why="Stop requested")
+            if mine["gone"].is_set() or self.veiled(conv):
+                return
+            mine["turn"].end(bare(stopped.answer), "Stop requested")
             if stopped.latest and not mine["later"]:  # The bar is keyed by chat, not receipt.
                 self.push("dropped", conv)
             return self.settle(mine["team"], key, lost="Stop requested")
         except (ConnectError, pc.Trouble) as e:
+            if mine["gone"].is_set() or mine.get("what") == "history":
+                return
             mine["turn"].end(why=plain(e))
             self.push("sent", conv, ok=False, why=plain(e), waiting=False)
             if mine["team"]:
@@ -5654,7 +5730,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             pc.news(self.host, f"{self.name(conv)}: {plain(e).rstrip('.')}.")
         except Exception as e:                  # never die without a word: he is waiting for this
             self.host.log("note", text=f"agents.stay: {type(e).__name__}")
-            if self.off.is_set() or mine["gone"].is_set() or (answer and mine["turn"].over is not None):
+            if self.off.is_set() or mine["gone"].is_set() or mine.get("what") == "history" or (answer and mine["turn"].over is not None):
                 return
             why = "I couldn't verify the reply" if answer and got == "landed" else "I couldn't verify delivery"
             mine["turn"].end(mine["turn"].answer, why)
@@ -5716,7 +5792,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         conv, key = mine["conv"], (mine["conv"]["app"], mine["conv"]["id"])
         gone = mine.get("gone")        # Stop everything or Forget can still retire this wait after the final poll.
         mine["turn"].end(text, "" if text else "It is done, but wrote nothing back")
-        if gone and gone.is_set():
+        if gone and gone.is_set() or mine.get("what") == "history":
             return
         with self.lock:
             before = self.answers.get(key)
@@ -6299,7 +6375,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
     def stop_notice(self):
         """Only known, accepted work; stopping our wait is not a remote abort."""
         with self.lock:
-            apps = {x["conv"]["app"] for x in self.open.values() if not x["gone"].is_set()}
+            apps = {x["conv"]["app"] for x in self.open.values() if x.get("what") != "history" and not x["gone"].is_set()}
         names = ", ".join(APPS[a] for a in sorted(apps) if a in APPS)
         control = "press Escape there" if apps == {"omp"} else "use Stop in that app" if len(apps) == 1 else "use Stop in those apps"
         return f"I stopped listening for it; {names} may still be working: {control}." if names else ""
@@ -6309,7 +6385,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         with self.lock:
             return bool(self.summing() or self.writing or self.kept or self.eyes
                         or self.was and (self.was["kept"] or self.was["open"])
-                        or any(not x["gone"].is_set() for x in self.open.values()))
+                        or any(x.get("what") != "history" and not x["gone"].is_set() for x in self.open.values()))
 
     def stop(self):
         """Waiting ends; what the agents are doing goes on."""

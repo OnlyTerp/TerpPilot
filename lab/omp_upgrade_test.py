@@ -22,9 +22,17 @@ class Upgrade(unittest.TestCase):
         self.ext.parent.mkdir()
         self.adapter = omp.OmpAdapter()
         self.current = omp_tools.BRIDGE.read_text("utf-8")
-        # Reverse exactly the two pickup checks and verify against v0.5.0's shipped source.
-        sign_in = self.current.index('\t// Signed out and no model on this PC.')
-        unsigned = self.current[:sign_in] + self.current[self.current.index('\tconst fresh = ', sign_in):]
+        # Reconstruct the exact previous receivers; an edited copy must never be accepted.
+        before = ''.join(line for line in self.current.splitlines(True) if 'activeRef' not in line)
+        start = before.index('\t\tif (!mine(ctx) || msg?.role')
+        before = (before[:start] + '\t\tif (!pending.size || !mine(ctx) || msg?.role !== "user" || msg.attribution !== "agent") return;\n'
+                  + before[before.index('\t\tconst text = Array', start):])
+        start = before.index('\t\tconst ref = msg.attribution')
+        before = before[:start] + '\t\tconst ref = typeof text === "string" && reference(text);\n' + before[before.index('\t\tif (ref) for', start):]
+        before = before[:before.index('\t\t\t\tif ("abort" in m)')] + before[before.index('\t\t\t\tif (typeof m.text'):]
+        self.assertEqual(hashlib.sha256(before.encode()).hexdigest(), omp_tools._BEFORE_ABORT)
+        sign_in = before.index('\t// Signed out and no model on this PC.')
+        unsigned = before[:sign_in] + before[before.index('\tconst fresh = ', sign_in):]
         unsigned = unsigned.replace('\t' * 3 + 'noModel: noModel(ctx),\n', '').replace('(waiting.size || noModel(ctx))', 'waiting.size')
         self.assertEqual(hashlib.sha256(unsigned.encode()).hexdigest(),
                          '28c98cd2d8331bc4c17bc1e95845273b3c86731d4c14274517697e1bb5784bdd')
@@ -36,6 +44,7 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(hashlib.sha256(old.encode()).hexdigest(),
                          '9eeea800d41bb3a77e7bf606111bdbb0f178b6fc58ec8d75017dbf656f08e04d')
         self.key = "1234abcd" * 4
+        self.before = before.replace(omp_tools._PLACEHOLDER, self.key)
         self.previous = previous.replace(omp_tools._PLACEHOLDER, self.key)
         self.old = old.replace(omp_tools._PLACEHOLDER, self.key)
         self.unsigned = unsigned.replace(omp_tools._PLACEHOLDER, self.key)
@@ -49,7 +58,7 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(self.ext.stat().st_ino, old_id)
 
     def test_previous_receiver_kept_byte_exact(self):
-        for text in (self.previous, self.unsigned):
+        for text in (self.previous, self.unsigned, self.before):
             self.ext.write_bytes(text.encode())
             self.adapter.ensure_outbound(lambda: False)
             self.assertEqual(self.adapter.connection(), self.key)
@@ -64,7 +73,7 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(self.adapter.connection(), key)
 
     def test_modified_copies_preserved_and_refused(self):
-        for text in (self.old, self.previous, self.unsigned, self.current.replace(omp_tools._PLACEHOLDER, self.key)):
+        for text in (self.old, self.previous, self.unsigned, self.before, self.current.replace(omp_tools._PLACEHOLDER, self.key)):
             for other in (text + "// local edit", text.replace("const DIR", "let DIR"),
                           text.replace(self.key, self.key.upper()), text.replace("\n", "\r\n")):
                 self.ext.write_bytes(other.encode())

@@ -221,6 +221,7 @@ class Wake:
         self.s, self.sound, self.phrase, self.told = session, queue.Queue(), "", None
         self.spoken = False                     # what the program is given now he has said, and not typed
         self.request = threading.local()        # a delayed spoken request must not cancel an unrelated typed one
+        self.reading = self.handing = False     # is it at work on a piece of sound just now; or on what came of it
         self.mode = ""                          # "said": the phrase was heard, "held": the key is down. Until that is over, no other ears get the sound
         self.judge, self.spare, self.looked, self.renewed = None, 1.0, time.monotonic(), -999
         self.at = self.began = self.pressed = 0.0          # when the newest sound came in, the first of what was read last, and when the key went down
@@ -281,9 +282,14 @@ class Wake:
     def close(self):
         self.sound.put(None)
 
+    def hears_now(self):
+        """Is he talking, or are his words being read? And how far has the sound been heard: this can be seconds behind the clock."""
+        return self.handing or self.mode == "said" and self.loud > 0 and self.quiet < DONE + self.more(), self.at if self.reading or not self.sound.empty() else time.perf_counter()
+
     # ---- in the thread -----------------------------------------------------
     def run(self):
         while (x := self.sound.get()) is not None:
+            self.reading = True
             try:
                 self.take(x)
             except Exception as e:              # it goes on listening, and a call that is waiting for this gets its sound
@@ -293,6 +299,7 @@ class Wake:
                     self.renewed, self.judge = time.monotonic(), None        # after a sleep the graphics card may have forgotten the model, and without a call nobody else would notice
                     self.s.ears.anew()
                     self.look()  # Withdraw the listener while the replacement model loads.
+            self.reading = self.handing = False
 
     def fresh(self):
         self.before, self.kept, self.rest = collections.deque(maxlen=SOFT), [], np.zeros(0, np.float32)
@@ -311,14 +318,14 @@ class Wake:
         live, tail = self.s.state == "live", [*tail, self.rest] if len(tail) else ()
         self.fresh()
         if live and len(tail):
-            self.s.ears.feed((np.concatenate(tail) * 32768).astype(np.int16).tobytes())
+            self.s.ears.feed((np.concatenate(tail) * 32768).astype(np.int16).tobytes(), self.at)
         for self.mode in (self.mode, ""):       # once more after the door is shut, for what came in between
             while live and not self.sound.empty():
                 x = self.sound.get()
                 if x is None:                   # the end of it all
                     return self.sound.put(x)
                 if isinstance(x, tuple) and x[0] > self.hung_up:
-                    self.s.ears.feed(x[1])
+                    self.s.ears.feed(x[1], x[0])
         self.s.push(t="catch", on=False)
 
     def take(self, x):
@@ -576,24 +583,25 @@ class Wake:
             self.kept, self.loud, self.guess = [], 0, None
             return
         if self.quiet >= DONE + self.more() and (self.first or self.loud > 3) or len(self.kept) >= LONG or self.more() and self.quiet == DONE and self.loud > 3 and self.stops():
-            self.said = self.parts
+            self.said, self.handing = self.parts, True
             text = self.read()
             if self.first and not self.address:
                 text = behind(text, self.called)
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset = False, self.kept[-8:], 0, None, [], [], None
             if text and self.hand(text):
                 self.since = time.monotonic()
-                if self.s.voice.kind == "none":         # no call will come: that was it
+                if self.s.voice.kind == "none" and not self.s.address_sent:         # no call will come: that was it
                     return self.over()
+            self.handing = False
         if not self.first and not self.loud and self.quiet >= DONE:
-            if self.s.state == "live" or time.monotonic() - self.since > PATIENCE + 2 * words.extra():
+            if self.s.state == "live" or time.monotonic() - self.since > (PATIENCE if self.s.voice.kind != "none" else addressed.RIGHT_BEHIND) + 2 * words.extra():
                 return self.over(self.kept[-12:])
             self.kept = self.kept[-12:]
 
     def hand(self, text):
         """His words go the way of what he types. An answer is no request: the question is put again, and only what he says after that counts."""
         s, at, began = self.s, self.at, self.began
-        text = addressed.followed(s, addressed.joined(s, addressed.plain(text), not s.pending), began)
+        text = addressed.joined(s, addressed.plain(text), not s.pending)
         if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
             return False
         checked = self.mode == "said" or addressed.candidate(s, text)
@@ -611,8 +619,18 @@ class Wake:
         if p and words.only_answer(text) and not words.is_stop(text):
             s.speak(p["question"])
             return True
+        ended = at - self.quiet * FRAME / RATE
+        rest = None if s.pending else addressed.follows(s, text, began)
+        if rest == "":                          # it goes with the beginning, which has not left yet
+            addressed.reaches(s, ended)
+            return True
+        if rest is False:
+            s.speak(addressed.doubt(s, text))
+            return True
+        text = rest or text
         s.log("woke", how=self.mode)
-        addressed.sent(s, text, at - self.quiet * FRAME / RATE)
+        addressed.sent(s, text, ended)
+        given = s.address_sent
 
         def does():
             if not still():
@@ -625,6 +643,7 @@ class Wake:
                 s.written(text[:4000])
             finally:
                 self.spoken = False
+                addressed.handed(s, given)
             s.moved = time.time()               # quiet begins after his work: he hears first how it went
         threading.Thread(target=does, daemon=True).start()
         return True

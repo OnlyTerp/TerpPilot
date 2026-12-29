@@ -248,6 +248,46 @@ class Direct(unittest.TestCase):
         self.assertEqual(self.sink, [("hermes", "abc", "one")])
         self.assertFalse(self.h.asked)
 
+    def test_addressed_stop_retires_only_the_named_live_receipt(self):
+        import threading
+        import agentlog
+        from unittest.mock import Mock
+        for app in ("omp", "t3"):
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                ad.chats = [dict(ad.row(turn="running"), _stop_ref="ours", _stop_source=91)]
+                ad.abort = Mock()
+                def watch(ref):
+                    return dict(conv=ad.chats[0], what="answer", receipt=dict(id=ref, runId=ref),
+                                gone=threading.Event(), turn=agentlog.Turn(windows=({}, {})), later=False, since=0, team=None)
+                first, queued = watch("ours"), watch("queued")
+                self.a.open[app, "abc", 1] = first
+                self.a.open[app, "abc", 2] = queued
+                result = self.say(f"Hey {agents.APPS[app]}, stop")
+                with patch.object(ad, "answer", return_value=dict(seen=True, done=True, text="the delayed answer")), \
+                        patch.object(first["gone"], "wait", side_effect=[False, False, True]):
+                    self.a.stay(first, True, "landed")
+                self.assertEqual(agentlog.shown(first["turn"])["answer"], "the delayed answer", result)
+                self.assertFalse(queued["gone"].is_set())
+                self.assertEqual(queued["what"], "answer")
+                self.assertFalse(self.a.answers)
+                self.assertFalse(self.sink or self.h.spoken or self.h.asked)
+                if app == "omp":
+                    ad.abort.assert_called_once()
+                    self.assertEqual(result["say"], "I told OMP to stop.")
+                else:
+                    ad.abort.assert_not_called()
+                    self.assertIn("use Stop in T3 Code", result["say"])
+
+    def test_stop_cannot_interrupt_an_unrelated_omp_turn(self):
+        from unittest.mock import Mock
+        ad = self.apps["omp"]
+        ad.abort = Mock()
+        ad.chats = [dict(ad.row(turn="other"), _stop_ref="other", _stop_source=91)]
+        self.assertIn("Escape", self.say("Hey OMP, stop")["say"])
+        ad.abort.assert_not_called()
+        self.assertFalse(self.sink)
+
     def test_read_content_and_visibility(self):
         ad = self.apps["hermes"]
         self.assertIn("Hermes", self.say("What's going on in Hermes?")["say"])
@@ -311,10 +351,10 @@ class Direct(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(self.say("Hey OMP, " + body)["status"], "ask")
                 self.assertFalse(self.sink or self.h.asked)
-        # Stop is recognized, but the OMP adapter cannot interrupt a running turn.
+        # No live turn. Stop cannot be sent as a prompt.
         stop = self.say("Hey OMP, please stop")
         self.assertEqual(stop["status"], "fail")
-        self.assertIn("interrupt", stop["say"])
+        self.assertIn("no active", stop["say"])
         self.assertFalse(self.sink or self.h.asked)
         for body in ("please check the build", "stop the build", 'write the words "do not run"'):
             with self.subTest(body=body):

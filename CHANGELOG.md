@@ -39,6 +39,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - You can take a breath after "Hey", after the name or in the middle of the request, and far more voices wake it. Say only the name, and it asks what the app should do.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
 - With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
+- Pause in the middle, and the rest still goes to the same agent. Try this: "Hey Hermes, write a summary", take a breath, "of the meeting notes from Tuesday." If you go on within a second and a half it arrives as one message, later as an addition in the same chat, also on a PC without a graphics card. After three seconds it asks "For Hermes?" when it cannot tell.
 - With the voice on your PC, soft last words and a last word after a short breath are heard more often, while stop, yes and no are as quick as before. Try this: "Send the invoice to Karen", and let the end drop.
 - Let go of the call key right on your last word, and that word is no longer lost. With the voice on your PC, what you say while the speech model loads waits for it.
 - If it is unclear which agent or chat you mean, answer the spoken question with its name or number. Desktop access can stay off.

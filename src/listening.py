@@ -82,6 +82,7 @@ class Listening:
         self.s, self.now, self.health = session, now, Health()
         self.off, self.thread, self.failed = threading.Event(), None, False
         self.duck = Duck(self.apps, self.media)
+        self.said, self.echo_until, self.live = "", -99.0, False
 
     @staticmethod
     def apps():
@@ -98,12 +99,32 @@ class Listening:
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             return False
 
+    def own_voice(self):
+        s = self.s
+        if getattr(s, "speaking", False):
+            return True
+        playing = getattr(s, "playing", 0.0)
+        return bool(playing and time.perf_counter() - playing < .5)
+
     def feed(self, data):
-        self.health.feed(data, self.now())
+        now = self.now()
+        if data and any(data):
+            if self.own_voice():
+                self.echo_until = now + .5
+            elif now >= self.echo_until:
+                self.said = ""
+        self.health.feed(data, now)
 
     def poll(self):
         s, now = self.s, self.now()
-        active = not silent.on and bool(s.state == "live" or s.dictation.on or s.wake and s.wake.listens())
+        live = s.state == "live"
+        active = not silent.on and bool(live or s.dictation.on or s.wake and s.wake.listens())
+        if live and not self.live:
+            self.said, self.echo_until = "", -99.0
+            self.health.check(False, now)
+        self.live = live
+        if not active:
+            self.said, self.echo_until = "", -99.0
         fault = self.health.check(active, now)
         receiving = now - max(self.health.since, self.health.last) < Health.GONE
         talking = bool(s.ears.talking or s.dictation.on and getattr(s.dictation, "now", None)
@@ -113,8 +134,17 @@ class Listening:
         finally:
             if fault:
                 s.push(t="note", text=fault)
-                # No synthetic approval or job dispatch is involved.
-                s.speak(fault)
+                if fault != self.said:
+                    self.said = fault
+                    try:
+                        s.mic_warning = s.unmoved = fault
+                        # No synthetic approval or job dispatch is involved.
+                        s.speak(fault)
+                    finally:
+                        if getattr(s, "mic_warning", None) == fault:      # a stand-in speak() did not take it
+                            s.mic_warning = ""
+                            if getattr(s, "unmoved", None) == fault:
+                                s.unmoved = ""
 
     def start(self):
         self.thread = threading.Thread(target=self.run, daemon=True)
