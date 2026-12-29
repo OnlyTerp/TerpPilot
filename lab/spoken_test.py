@@ -76,6 +76,13 @@ rooms = dict(quiet="here", tv="there"); fine, off = dict(ok=True, verdict="right
 results = [dict(task="open", group="g", voice="Zira", typed=fine, quiet=fine, tv=off, heard=dict(quiet=heard({"Open Trip.": ["Open Trip."]}), tv=heard({"Open Trip.": ["Open Drip."]}))),
            dict(task="gone", group="g", voice="Mark", typed=fine, quiet=fine, tv=dict(ok=False, verdict="nothing done"), heard=dict(quiet=heard({"Delete Drafts.": ["Delete Drafts."], spoken.YES: ["Yes, do it."]}, True), tv=heard({"Delete Drafts.": [], spoken.YES: ["Yes,", "do it."]})))]
 said = io.StringIO()
+empty = io.StringIO()
+try:
+    with contextlib.redirect_stdout(empty):
+        spoken.tables([], [opens, gone], dict(rooms=rooms, tasks=3, others=[], others_of=0))
+except (IndexError, ZeroDivisionError):
+    pass
+check("no recorded sentences means no word error rate", "| Words wrong, of 100 | | - | - |" in empty.getvalue(), empty.getvalue())
 with contextlib.redirect_stdout(said): spoken.tables(results, [opens, gone], dict(rooms=rooms, tasks=3, others=[("Buy two.", ["Buy two."])], others_of=30))
 rows = {r.split("|")[1].strip(" *"): [c.strip(" *") for c in r.split("|")[2:-1]] for r in said.getvalue().splitlines() if r.startswith("|")}
 check("the table counts what was right, against all the jobs that were meant to run", rows["Right"] == ["2 of 3", "2 of 3", "0 of 3"], rows)

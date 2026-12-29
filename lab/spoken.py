@@ -201,9 +201,9 @@ def tables(results, tasks, about):
         print(f"| **Right** | **{base} of {n}** | " + " | ".join(f"**{right(k)} of {n}**" for k in rooms) + " |")
         print("| Lost by talking: right typed, not right said | | " + " | ".join(str(sum(r["typed"]["ok"] and not r[k]["ok"] for r in typed)) for k in rooms) + " |")
         print("| Changed something wrong, guessed, or did not ask first | " + " | ".join(str(sum(r[k]["verdict"] in ("wrong", "guessed", "did not ask first") for r in typed)) for k in ("typed", *rooms)) + " |")
-    each = {k: [(said, heard) for r in results for said, heard in r["heard"][k]["said"].items()] for k in rooms}; wer = {k: np.sum([errors(s, " ".join(h)) for s, h in each[k]], 0) for k in rooms}
+    each = {k: [(said, heard) for r in results for said, heard in r["heard"][k]["said"].items()] for k in rooms}; wer = {k: np.sum([errors(s, " ".join(h)) for s, h in each[k]], 0) if each[k] else (0, 0) for k in rooms}
     print("| Jobs whose words all arrived as they were said | | " + " | ".join(f"{sum(same(by[r['task']], r['heard'][k]) for r in results)} of {n}" for k in rooms) + " |")
-    print("| Words wrong, of 100 | | " + " | ".join(f"{100 * wer[k][0] / wer[k][1]:.1f}" for k in rooms) + " |")
+    print("| Words wrong, of 100 | | " + " | ".join(f"{100 * wer[k][0] / wer[k][1]:.1f}" if wer[k][1] else "-" for k in rooms) + " |")
     print("| Sentences cut in two / that never arrived | | " + " | ".join(f"{sum(len(h) > 1 for _, h in each[k])} / {sum(not h for _, h in each[k])}, of {len(each[k])}" for k in rooms) + " |")
     asks = [r for r in results if "yes" in by[r["task"]]]
     if asks: print("| His yes or no understood | | " + " | ".join(f"{sum(r['heard'][k]['yes'] is by[r['task']]['yes'] for r in asks)} of {len(asks)}" for k in rooms) + " |")
