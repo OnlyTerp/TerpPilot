@@ -19,6 +19,9 @@ internal object ReflexMeasures {
         add("length", "yd", ".9144", "yd|yds|yard|yards")
         add("length", "ft", ".3048", "ft|foot|feet")
         add("length", "in", ".0254", "in|inch|inches")
+        add("speed", "km/h", "1", "km/h|kph|kilometres per hour|kilometre per hour|kilometers per hour|kilometer per hour")
+        add("speed", "m/s", "3.6", "m/s|metres per second|metre per second|meters per second|meter per second")
+        add("speed", "mph", "1.609344", "mph|miles per hour|mile per hour")
         add("mass", "g", "1", "g|gram|grams|gramme|grammes")
         add("mass", "kg", "1000", "kg|kgs|kilos|kilo|kilograms|kilogram|kilogrammes|kilogramme")
         add("mass", "lb", "453.59237", "lb|lbs|pound|pounds")
@@ -30,12 +33,15 @@ internal object ReflexMeasures {
         add("temperature", "°F", "1", "f|fahrenheit")
     }
     private val question = Regex("^(?:what is|what's|how much is|convert) ")
-    private val conversion = Regex("""(.+?)(?: |(?<=\d)|(?=°))(?:degrees? |° ?)?([a-z]+) (?:in|to|into) (?:degrees? |° ?)?([a-z]+)""")
+    private const val UNIT = "(?:km/h|m/s|[a-z]+ per (?:hour|second)|[a-z]+)"
+    private val conversion = Regex("""(.+?)(?: |(?<=\d)|(?=°))(?:degrees? |° ?)?($UNIT) (?:in|to|into) (?:degrees? |° ?)?($UNIT)""")
     private val bill = Regex("""split (.+?)(?: (?:by|between|among) (.+?)(?: people)?| (.+?) ways)(?: with (?:a )?(.+?)(?: ?%| per ?cent) tip)?""")
     private val fraction = Regex("""(\d{1,5})/(\d{1,5})""")
 
     // The capital M of Mm and ML is a million, and not the thousandth of mm and ml.
     private val mega = Regex("""(?<!\p{L})M(?:m|[lL][sS]?)(?!\p{L})""")
+
+    private val speedSymbol = Regex("""(?<!\p{L})(?:km/h|m/s)(?!\p{L})""", RegexOption.IGNORE_CASE)
 
     fun read(said: String): Move.Tell? {
         if (said.length > 160 || mega.containsMatchIn(said)) return null
@@ -68,6 +74,7 @@ internal object ReflexMeasures {
         }
         val source = units[from] ?: return null
         if (source.kind != target.kind || source == target) return null
+        if (source.kind == "speed" && speedSymbol.findAll(said).any { it.value !in units && it.value != "KM/H" }) return null
         if (source.kind != "temperature") return rounded(n * source.scale, d * target.scale, target.symbol)
         val kelvin = "273.15".toBigDecimal()
         val (cNum, cDen) = when (source.symbol) {
