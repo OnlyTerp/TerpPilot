@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import app, hello, outside, practice
 from practice import Lesson, TEXT
+from pilot_fixture import recording
 now, bad, count = time.perf_counter, [], 0
 hello.online, hello.slow, hello.agents = lambda: True, lambda: False, lambda: True
 
@@ -75,7 +76,7 @@ def session(kind="local", ears=True, live=True):
     s.speakers, s.whose = Fake(others=lambda: False, surely=lambda *a: False, theirs=lambda *a: False, above=lambda *a: None, on=False), Fake(doubt=lambda *a: "", clicked=lambda *a: None)
     s.push, s.log, s.ringing, s.logs, s.data = lambda **m: s.pushed.append(m), lambda *a, **k: s.logged.append((a, k)), False, Path("."), Path(os.environ["TERPPILOT_DATA"])
     s.voice = Fake(say=s.told.append, know=lambda t: None, kind=kind, hush=lambda: None, go_on=lambda: None, sure=True)
-    s.terppilot = Fake(coming=lambda: None, has_read=lambda: False, halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False, reads_ahead=True), clear=threading.Event(), roll=Fake(on=False, stop=lambda: None), window=None, card={}, live_task=None)
+    s.terppilot = recording(coming=lambda: None, has_read=lambda: False, halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False, reads_ahead=True), window=None, card={}, live_task=None)
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.alone, s.outcome, s.asked, s.asking = outside.Jobs(), None, 0.0, None, "live" if live else "idle", 1, alone, None, (0.0, 0.0), threading.Lock()
     s.ears, s.lane, s.drafting, s.worker, s.timers = Fake(talking=False, since=0.0, level=.08, peak=.08, sure=None, model=1 if ears else None, up=Fake(is_set=lambda: True)), threading.RLock(), False, None, None
     s.desktop, s.quiet, s.moved, s.file, s.last, s.head, s.odd = Fake(front=0, current=lambda: None, installed=lambda: {"notepad": {}}), None, 0, None, None, None, {}
