@@ -136,6 +136,7 @@ def moments(s, c):
     def shopping(): (lists / "Shopping list.txt").write_text("\n".join(f"- {n} eggs" for n in range(MANY)), "utf-8"); pad()
     def sky(): weather.WHERE = getattr(weather, "WHERE", None); s.host.weather.silent = 0; s.host.weather.found.clear(); pad()
     was = weather.ask; weather.ask = lambda url, **k: importlib.import_module("urllib.request").urlopen(f"{AT}/hangs", timeout=15) and was(url, **k)
+    def written(stop, over): time.sleep(.6); return int((lists / "Shopping list.txt").stat().st_mtime > stop + .15), 0, False
     letter = " ".join(f"This is sentence {n} of a long letter." for n in range(700)); id_ = lambda name: lambda text: next((int(m) for m in __import__("re").findall(r"\[(\d+)\] \w+ \"" + name, text)), 0)
     tap = lambda **k: dict(do="drag", **k); done = dict(do="done", say="Done.")
     P = c.after
@@ -146,7 +147,7 @@ def moments(s, c):
         "Explorer with 5000 files is read": ("Which file is the newest?", [dict(do="answer", say="None.")], explore, (.03, .8), NONE),
         "it goes down Explorer to a file": ("Show me the file 04800", [dict(do="scroll", to="file 04800"), done], explore, (.6, 3), NONE),
         "a PDF of 600 pages is read": ("What does my lease agreement say about the garden?", [dict(do="papers", ask="What does it say about the garden?", file="Lease agreement"), done], shelf, (.2, 1.5), NONE),
-        "a saved list of 10,000 rows": ("Take the 12 eggs off my shopping list", [*[dict(do="list", act="remove", list="shopping", items=[f"{n} eggs"]) for n in range(1, 40)], done], shopping, (.1, 1), NONE),
+        "a saved list of 10,000 rows": ("Take the 12 eggs off my shopping list", [*[dict(do="list", act="remove", list="shopping", items=[f"{n} eggs"]) for n in range(1, 40)], done], shopping, (.02, .3), written),
         "a CSV of 10,000 rows is read": ("Which town is customer 9000 in?", [dict(do="papers", ask="Which town is customer 9000 in?", file="customers"), done], shelf, (.05, .5), NONE),
         "a page that hardly answers": ("What does customer 3 owe?", [dict(do="answer", say="Nothing.")], here_(f"{AT}/?rows=300&busy=1"), (.05, 1.5), P),
         "Excel does not answer": ("Put a total under column C", [dict(do="cells", total="C"), done], excel, (.1, 2), NONE),
