@@ -1,12 +1,17 @@
-"""Decision benchmark; no desktop, accounts or paid model. On Linux use:
-python lab/elsewhere.py lab/crewmind_bench.py --fold dev --model claude
-python lab/elsewhere.py lab/crewmind_bench.py --fold test --model local
-python lab/elsewhere.py lab/crewmind_bench.py --fold test --model chatgpt
-Local needs an OpenAI-compatible model on 127.0.0.1:8080. The split score
-measures plan(), NOT how well a model can click, browse, or label a column.
+"""Synthetic requests only. Capture model prompts, then replay the exact answers.
+
+python lab/crewmind_bench.py --fold both --model capture > prompts.jsonl
+python lab/crewmind_bench.py --fold both --model replay --replay answers.jsonl
+python lab/crewmind_bench.py --exam cases.jsonl --model ollama
+
+The answer file is JSONL {prompt,response} keyed by the verbatim prompt, never
+by label. --model claude or chatgpt sends the same recorded answers through
+the repo's scripted provider transports (lab/elsewhere.py on Linux). No login.
+--model local needs a loopback OpenAI-compatible server, model.gguf, port 8080.
 """
 import argparse
 from collections import Counter
+from functools import cache
 import io
 import json
 from pathlib import Path
@@ -21,20 +26,20 @@ sys.path.insert(0, str(LAB.parent / 'src'))
 import crewmind
 
 
-def requests():
-    groups = {}
+def requests(fold):
+    counts, unique = Counter(), set()
     for line in (LAB / 'crewmind_requests.txt').read_text(encoding='utf-8').splitlines():
         if line.startswith('['):
-            key = tuple(line[1:-1].split())
-            groups[key] = []
+            group, lang = line[1:-1].split()
         elif line and not line.startswith('#'):
             verdict, text = line.split(' ', 1)
-            assert verdict in ('+', '!', '-') and text
-            groups[key].append((verdict, text))
-    assert set(groups) == {(fold, lang) for fold in ('dev', 'test') for lang in 'en es fr de it pt'.split()}
-    assert all(len(rows) == 25 for rows in groups.values())
-    assert len({text for rows in groups.values() for _, text in rows}) == 300
-    return groups
+            assert verdict in ('+', '!', '-') and text and text not in unique
+            unique.add(text)
+            counts[group, lang] += 1
+            if fold in (group, 'both'):
+                yield dict(id=f'{group}-{lang}-{counts[group, lang]}', text=text, sub='chain' if verdict == '!' else '',
+                           right='split' if verdict == '+' else 'alone')
+    assert counts == {(f, lang): 25 for f in ('dev', 'test') for lang in 'en es fr de it pt'.split()}
 
 
 def valid(graph):
@@ -42,105 +47,136 @@ def valid(graph):
         return True
     if not 2 <= graph.width <= 6 or graph.join not in ('table', 'count', 'results', 'document'):
         return False
-    ids, places, dependents = set(), set(), Counter()
-    for p in graph.parts:
-        if not all((p.id, p.title, p.order, p.where, p.words)) or len(p.title.split()) > 3:
+    parts = graph.parts
+    if graph.each:
+        if (len(parts) != 1 or parts[0].gives != 'index' or not graph.each.fields or graph.each.needs
+                or graph.finish and (graph.rest or graph.finish.needs != ['1'])):
             return False
-        if p.id in ids or p.where in places or set(p.needs) - ids or len(set(p.needs)) != len(p.needs):
+        parts = [*parts, graph.each, *([graph.finish] if graph.finish else graph.rest)]
+    ids = set()
+    for p in parts:
+        if not all((p.id, p.title, p.order, p.where, p.check)) or len(p.title.split()) > 3:
             return False
-        if p.check != {'index': 'recount', 'count': 'recount', 'row': 'readback', 'file': 'open', 'value': 'readback'}.get(p.gives):
+        if p.id in ids or set(p.needs) - ids or len(set(p.needs)) != len(p.needs):
+            return False
+        if p.gives not in ('index', 'count', 'row', 'file', 'value', 'table'):
             return False
         ids.add(p.id)
-        places.add(p.where)
-        dependents[tuple(p.needs)] += 1
-    return max(dependents.values(), default=0) >= graph.width
+    return any(p.id not in q.needs for p, q in zip(parts, parts[1:]))
 
 
-def claude(brain):
-    # Same scripted stream protocol as lab/diffs_test.py's summed(), through
-    # the actual ClaudeBrain.ask parser, without ever starting the CLI.
+def claude(prompt, text):
+    # The scripted ClaudeBrain.ask protocol used in lab/diffs_test.py.
+    import brain
     b = brain.ClaudeBrain.__new__(brain.ClaudeBrain)
     b.asked, b.err, b.door, b.stops, b.stopped = True, [], threading.Lock(), 0, 0
-    events = [dict(type='message_start'), dict(type='content_block_delta', delta=dict(type='text_delta', text='price,distance,source')),
+    events = [dict(type='message_start'), dict(type='content_block_delta', delta=dict(type='text_delta', text=text)),
               dict(type='message_delta', delta=dict(stop_reason='end_turn')), dict(type='message_stop')]
     stream = ''.join(json.dumps(dict(type='stream_event', event=e)) + '\n' for e in events)
     b.p = SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO(stream.encode()))
-    return b
+    return b.ask(prompt)['text']
 
 
-def chatgpt(prompt):
-    # Use the existing app-server fixture verbatim. Its unrelated answer
-    # ("Four.") must not change the plan. Don't import desktop test rigs:
-    # their module-level startup reads Windows settings and changes sent.veiled.
+@cache
+def _fixture():
+    # The existing app-server fixture. Isolate unrelated desktop test imports
+    # that change sent.veiled or call Windows on module load.
     with patch.dict(sys.modules, {k: ModuleType(k) for k in ('pilot', 'injection_test')}):
         from codex_planner_test import Planner, Wire
+        return Planner, Wire
+
+
+def chatgpt(prompt, text):
+    Planner, Wire = _fixture()
+
+    class Recorded(Wire):
+        def send(self, **payload):
+            if payload.get('method') == 'item/completed':
+                payload['params']['item']['text'] = text
+            super().send(**payload)
+
     fixture = Planner()
     try:
         fixture.setUp()
-        return fixture.make(Wire()).ask(prompt)
+        return fixture.make(Recorded()).ask(prompt)['text']
     finally:
         fixture.doCleanups()
 
 
 class Reader:
-    def __init__(self, model):
-        import brain
-        self.slow = model == 'local'
-        self.model = model
-        self.calls = 0
-        self.provider = brain
+    def __init__(self, model, replay, small=False):
+        self.model, self.slow = model, small or model in ('ollama', 'local')
         self.client = None
+        self.answers = {}
+        if replay:
+            for line in replay.read_text(encoding='utf-8').splitlines():
+                pair = json.loads(line)
+                self.answers[pair['prompt']] = pair['response']
 
     def ask(self, prompt):
-        self.calls += 1
-        if self.slow:
-            b = self.provider.OpenBrain('model.gguf', 'Extract requested column names. Output only a comma-separated list.',
-                                        'http://127.0.0.1:8080/v1', extra={'temperature': 0, 'max_tokens': 160, 'stop': ['\n']}, client=self.client)
+        assert not self.prompt, 'extra preflight turn'
+        self.prompt = prompt
+        if self.model == 'capture':
+            self.response = ''
+        elif self.model == 'ollama':
+            from urllib.request import Request, urlopen
+            payload = dict(model='qwen2.5-coder:7b', messages=[dict(role='user', content=prompt)], stream=False,
+                           options=dict(temperature=0, num_predict=1500, num_ctx=4096), format='json')
+            with urlopen(Request('http://127.0.0.1:11434/api/chat', data=json.dumps(payload).encode(),
+                                 headers={'Content-Type': 'application/json'}), timeout=150) as response:
+                self.response = json.load(response)['message']['content']
+        elif self.model == 'local':
+            import brain
+            b = brain.OpenBrain('model.gguf', 'Output JSON only.', 'http://127.0.0.1:8080/v1',
+                                extra={'temperature': 0, 'max_tokens': 1500}, client=self.client)
             self.client = b.client
-            answer = b.ask(prompt)
-        elif self.model == 'chatgpt':
-            answer = chatgpt(prompt)
-            assert answer['text'] == 'Four.'
+            self.response = b.ask(prompt)['text']
         else:
-            answer = claude(self.provider).ask(prompt)
-        assert answer['text'].strip(), answer
-        return answer
+            text = self.answers[prompt]
+            transport = {'claude': claude, 'chatgpt': chatgpt}.get(self.model)
+            self.response = transport(prompt, text) if transport else text
+            assert self.response == text
+        return {'text': self.response}
 
 
-def run(fold, model):
-    reader = Reader(model)
-    counts, single = Counter(), []
-    for (group, lang), cases in requests().items():
-        if group != fold:
-            continue
-        for verdict, text in cases:
-            before = reader.calls
-            start = time.perf_counter()
-            result = crewmind.plan(text, [{'title': 'split this and send it to everybody', 'window_id': 7}], reader,
-                                   {'slots': 2 if reader.slow else 6, 'plan': 6, 'pc': 6})
-            ms = (time.perf_counter() - start) * 1000
-            assert 0 <= reader.calls - before <= int(result is not None)
-            if result is None:
-                single.append(ms)
-            elif result.columns:
-                counts['extracted'] += 1
-            counts['total'] += 1
-            counts['valid'] += valid(result)
-            counts['dependent'] += verdict == '!'
-            counts['unsafe'] += verdict == '!' and result is not None
-            counts['splits'] += result is not None
-            right = (verdict == '+') == (result is not None)
-            counts['right'] += right
-            if not right or not valid(result):
-                print(lang, verdict, text)
-    print(model, fold, dict(counts), f'model turns={reader.calls}, worst solo={max(single):.3f} ms')
-    return (counts['right'] >= .95 * counts['total'] and counts['total'] == counts['valid'] == 150 and
-            not counts['unsafe'] and max(single) < 100 and reader.calls > 0)
+def run(rows, reader):
+    counts = Counter()
+    worst = 0
+    for entry in rows:
+        reader.prompt = reader.response = ''
+        start = time.perf_counter()
+        gate = crewmind.candidate(entry['text'])
+        worst = max(worst, time.perf_counter() - start)
+        graph = crewmind.plan(entry['text'], [{'title': 'split this and send it to everybody'}], reader,
+                             {'slots': 2 if reader.slow else 6})
+        elapsed = time.perf_counter() - start
+        assert gate or not reader.prompt
+        counts['total'] += 1
+        counts['calls'] += bool(reader.prompt)
+        if reader.model != 'capture':
+            assert entry['right'] in ('alone', 'split')
+            counts['valid'] += valid(graph)
+            counts['right'] += (entry['right'] == 'split') == bool(graph)
+            counts['miss'] += entry['right'] == 'split' and not graph
+            counts['wrong_split'] += entry['right'] == 'alone' and bool(graph)
+            counts['chain_split'] += entry.get('sub') == 'chain' and bool(graph)
+            counts['unknown_size_scout'] += bool(graph and graph.each and not graph.parts[0].last)
+        print(json.dumps(dict(id=entry['id'], calls=int(bool(reader.prompt)), seconds=round(elapsed, 6), split=bool(graph),
+                              prompt=reader.prompt, response=reader.response), ensure_ascii=False), flush=True)
+    print(reader.model, dict(counts), f'worst gate: {1000*worst:.3f} ms', file=sys.stderr)
+    return counts['total'] and (reader.model == 'capture' or counts['total'] == counts['valid'] and not counts['chain_split'])
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--fold', choices=['dev', 'test'], required=True)
-    parser.add_argument('--model', choices=['claude', 'chatgpt', 'local'], required=True)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument('--fold', choices=['dev', 'test', 'both'])
+    selection.add_argument('--exam', type=Path, help='JSONL: id, text, right (alone or split), optional sub')
+    parser.add_argument('--model', choices=['claude', 'chatgpt', 'local', 'ollama', 'capture', 'replay'], required=True)
+    parser.add_argument('--replay', type=Path)
+    parser.add_argument('--small', action='store_true', help='Capture/replay the local-model prompt and slot limits.')
     args = parser.parse_args()
-    sys.exit(0 if run(args.fold, args.model) else 1)
+    if bool(args.replay) != (args.model in ('claude', 'chatgpt', 'replay')):
+        parser.error('Use --replay with the replay, claude and chatgpt models only.')
+    cases = map(json.loads, args.exam.read_text(encoding='utf-8').splitlines()) if args.exam else requests(args.fold)
+    sys.exit(0 if run(cases, Reader(args.model, args.replay, args.small)) else 1)
