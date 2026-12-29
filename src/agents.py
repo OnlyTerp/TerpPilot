@@ -3022,6 +3022,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if self.was is None or self.file and not self.save(adding=draft):
                 raise pc.Trouble("I could not save this message. I did not queue it.")
             self.kept.append(draft)
+            leaving.waits(stopped)
             if mine:
                 line = mine["line"]
                 line.append((draft, step, stopped))
