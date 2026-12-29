@@ -333,7 +333,7 @@ class OpenPlans(unittest.TestCase):
         p.order = 'In Contacts, save the updated phone number.'
         p.request = 'Find the new number and save it on the contact.'
         proof = dict(actions=[action], saved_at=2, readings=[dict(text='Phone 404', where='Contacts', when=3)])
-        self.assertEqual(judge(p, mind.report(p, '', proof), proof, Planner(dict(ok=False, fault='wrong phone'))),
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof, Planner(dict(ok=False, at='404', fault='wrong phone'))),
                          'redo(wrong phone)')
 
     def test_named_drafts_need_a_save_for_each_recipient(self):
@@ -730,6 +730,27 @@ class OpenPlans(unittest.TestCase):
             filled = dict(proof, before=before, file_readback=actual, readings=[dict(text=actual, where='file', when=3)])
             self.assertEqual(judge(part, None, filled, Planner(dict(ok=True))) == 'ok', actual == pivot)
 
+    def test_saved_finding_needs_a_contradiction_not_a_single_matching_line(self):
+        part = Part('2', 'Report', 'Save the readings', 'Report', ['1'], mode='write',
+                    request='Save both names and readings, with the total, in Report.')
+        proof = dict(inputs={'1': dict(where='Panel', seen='Maple\n17.00\nHazel\n25.00')},
+                     before='Name\tReading')
+        text = 'Name\tReading\nMaple\t17\nHazel\t25\nTotal\t42'
+        self.assertIsNone(mind._saved_fault(part, text, proof))
+        for bad in (text.replace('42', '43'), text.replace('25', '26'), text.replace('Hazel', 'Pine')):
+            self.assertTrue(mind._saved_fault(part, bad, proof), bad)
+
+    def test_vague_reader_doubt_is_not_an_instruction_to_overwrite(self):
+        part = Part('2', 'Report', 'Save the readings', 'Report', ['1'], mode='write',
+                    request='Save the name and reading in Report.')
+        text = 'Name\tReading\nMaple\t17'
+        proof = dict(inputs={'1': dict(where='Panel', seen='Maple | 17')}, before='Name\tReading')
+        row = dict(where='Report', text=text, when=2)
+        for reply in (dict(ok=False, fault='I cannot verify this.'), dict(ok=True)):
+            self.assertEqual(mind._final(part, row, text, proof.copy(), Planner(reply)), 'ok')
+        self.assertNotEqual(mind._final(part, row, text, proof, Planner(
+            dict(ok=False, fault='Maple is missing its unit', at='Maple\t17'))), 'ok')
+
     def test_requested_heading_order_is_checked_before_semantic_review(self):
         p = Part('2', 'Report', 'Save results', 'Report', ['1'], mode='write',
                  request='Save the values sorted by family name.')
@@ -974,7 +995,7 @@ class OpenPlans(unittest.TestCase):
         self.assertIn('Shop Birch EUR 148', prompt)
         self.assertNotIn('Return one JSON', prompt)
         self.assertNotIn('file:///', prompt)
-        lead = Planner(dict(ok=False, fault='wrong item'), dict(ok=True))
+        lead = Planner(dict(ok=False, at='Shop Maple', fault='wrong item'), dict(ok=True))
         lines = expected.splitlines()
         for fault in ('\n'.join(reversed(lines)), expected.replace('Shop Maple', 'Maple'),
                       expected.replace('EUR 115', 'EUR 1150'), '\n'.join(lines[:2]), expected + '\n' + lines[0],

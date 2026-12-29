@@ -5631,6 +5631,11 @@ class TerpPilot:
                                             and progress.extend(calls, self.window, edits, goal, mode))
                                 departed = bool(verified or departed)
                             actions.clear()
+                        if destination is not self.window and (resume := getattr(desktop, "resume_window", None)):
+                            live = resume(destination)
+                            if live.text != destination.text or live.rows != destination.rows:
+                                ending = dict(do="look")  # steps for the preview are stale
+                            destination = self.near[step["window"]] = live
                         self.window = destination
                         met(self.window)
                         acted = True

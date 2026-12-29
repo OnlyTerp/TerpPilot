@@ -730,6 +730,29 @@ class Parallel(unittest.TestCase):
             job.off.set()
             self.assertIsNone(job.recovery_key())
 
+    def test_lead_takes_destination_lease_on_silent_and_cached_switch(self):
+        with Practice(2, 'plain', 0).use() as p:
+            view = crew.LeadView(None, None, {1: 101, 2: 102}, None)
+            view.windows = lambda age=2: [r for r in p.rows if r['window_id'] not in p.closed]
+            view.numbers, view.front, view.at = {1: 5, 2: 8}, 1, p.at
+            p.table.take = lambda owner, key, **kw: p.table.held.update({owner: key})
+            p.table.look = p.table.give_back = lambda: None
+            cached = p.at(p.rows[0])
+            with patch.object(native.u, 'IsIconic', return_value=False):
+                self.assertEqual(view.view(8, False).at['window_id'], 2)
+                self.assertEqual((view.front, p.table.held.get(None)), (2, ('window', 2)))
+                p.values[1] = 'New after preview'
+                window = view.resume_window(cached)
+                self.assertEqual((view.front, p.table.held.get(None)), (1, ('window', 1)))
+                self.assertEqual(window.text, 'New after preview')
+                p.closed.add(1)
+                with self.assertRaises(crew.pilot.Stop):
+                    view.resume_window(cached)
+                p.closed.clear()
+                p.rows[0]['pid'] = 201
+                with self.assertRaises(crew.pilot.Stop):
+                    view.resume_window(cached)
+
     def test_lead_begins_in_the_unique_requested_note_without_choosing_between_two(self):
         with Practice(2, 'plain', 0).use() as p:
             p.rows[0]['app_name'] = 'browser.exe'
@@ -931,6 +954,47 @@ class Parallel(unittest.TestCase):
             self.assertFalse(job.ledger['1'])
             self.assertFalse(job.claims)
 
+    def test_bad_patch_never_replaces_first_saved_version(self):
+        first = 'Name\tCount\nAspen\t40\nFir\t5'
+        for proposal, good in [('Name\tCount\nAspen\t4\nFir\t5', True),
+                               ('Name\tCount\nAspen\t9\nFir\t5', False),
+                               ('Name\tCount\nAspen\t4\nFir\t7', False)]:
+            with self.subTest(proposal=proposal), tempfile.TemporaryDirectory() as tmp, Practice(2, 'normal', 1).use() as p:
+                path = Path(tmp) / 'results.tsv'
+                part = p.plan.parts[1]
+                part.mode, part.request, part.needs = 'write', 'Save counts in results.tsv.', ['1']
+                p.values[2] = 'Name\tCount'
+                attempts = []
+                def work(core, order, window, turns, desktop):
+                    if core.mate.part.id == '1':
+                        return dict(status='answer', say='Aspen 4 and Fir 5')
+                    value = proposal if attempts else first
+                    attempts.append(value)
+                    core.crew_dispatch(dict(do='set', id=1, value=value), window, dict(role='Edit'))
+                    p.values[2] = value
+                    path.write_text(value, encoding='utf-8')
+                    core.saves[2] = Box(state='yes', how='disk', file=str(path))
+                    return dict(status='done', say='Saved.')
+                def report(part, say, evidence):
+                    if part.id == '1':
+                        return dict(where='Panel', seen='Aspen | 4\nFir | 5')
+                    return dict(where=evidence['readings'][-1]['where'], when=evidence['readings'][-1]['when'])
+                original = crewmind.judge
+                def check(part, claim, proof, brain=None):
+                    if part.id == '1':
+                        return 'ok'
+                    return original(part, claim, proof, brain)
+                with patch.object(crew.Core, 'run', work), patch.object(crew.saves, 'of_title', return_value=str(path)), \
+                        patch.object(crewmind, 'report', report), patch.object(crewmind, 'judge', check), \
+                        patch.object(crew.Advice, 'ask', return_value=dict(text='{"ok":true}')):
+                    job = p.c.start(p.goal, p.plan)
+                    self.assertTrue(job.done.wait(3))
+                    self.assertEqual(attempts, [first, proposal], p.logs)
+                    self.assertEqual(path.read_text(encoding='utf-8'), proposal if good else first)
+                    self.assertEqual('2' in job.claims, good, p.logs)
+                    if not good:
+                        self.assertIn('40', job.speech)
+
     def test_one_correction_requires_an_unchanged_confirmed_save(self):
         for deny in ('', 'changed', 'lost save', 'again'):
             with self.subTest(deny=deny), tempfile.TemporaryDirectory() as tmp, Practice(1, 'normal', 1).use() as p:
@@ -948,6 +1012,7 @@ class Parallel(unittest.TestCase):
                     return dict(status='done', say='Done.')
                 def check(part, claim, proof, brain=None):
                     checks.append(proof.get('file_readback'))
+                    proof['reorder'] = True
                     if deny == 'changed':
                         path.write_text('his own work', encoding='utf-8')
                     return 'redo(lowest first)' if len(orders) == 1 or deny == 'again' else 'ok'
