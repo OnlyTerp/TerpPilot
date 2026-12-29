@@ -5603,7 +5603,7 @@ class WindowEdits(unittest.TestCase):
                 expected = "Draft" + "".join(lines)
                 def plan(prompt):
                     n = len(p.brain.prompts) - 1
-                    if n == len(lines):
+                    if n >= len(lines):     # over several windows it is asked once to compare, and says the same again
                         return [dict(do="window", window=2), dict(do="done", expect=[dict(id=1, value=expected)])]
                     return [dict(do="window", window=2), dict(do="set", id=1, add=True, value=lines[n]),
                             dict(do="window", window=1), dict(do="look")]
