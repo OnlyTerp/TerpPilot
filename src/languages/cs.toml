@@ -290,6 +290,27 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "leave the call" = ["opusť hovor", "opusť schůzku", "ukonči schůzku"]
 
 [cs.says]
+"Should I save it under another name?" = "Mám to uložit pod jiným jménem?"
+"Which name should I use?" = "Jaké jméno mám použít?"
+"Where should I save it instead?" = "Kam to mám místo toho uložit?"
+"The file was busy at first, so I pressed Save twice." = "Soubor byl nejdřív zaneprázdněný, takže jsem dvakrát stiskl Uložit."
+"Should I press {} once more? It could submit the same thing twice." = "Mám {} stisknout ještě jednou? Mohlo by to poslat to samé dvakrát."
+"Your text is still in the window." = "Tvůj text je pořád v okně."
+"Your text is still in the form." = "Tvůj text je pořád ve formuláři."
+"I cannot confirm your text is still in the form." = "Nemůžu potvrdit, že tvůj text je pořád ve formuláři."
+"I cannot confirm it was saved." = "Nemůžu potvrdit, že se to uložilo."
+"I {}, and nothing shows whether it worked." = "Udělal jsem {}, a nikde není vidět, jestli to zabralo."
+"I {}, and the window says: {}" = "Udělal jsem {}, a okno říká: {}"
+"I tried it twice." = "Zkusil jsem to dvakrát."
+"The window changed, so I did not press {} again." = "Okno se změnilo, takže jsem {} znovu nestiskl."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Čekal jsem {} sekund a aplikace je pořád zaneprázdněná. Mám čekat dál?"
+"I couldn't watch for your typing, so I left the window alone" = "Nemohl jsem sledovat, co píšeš, tak jsem okno nechal být"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Nemohl jsem poznat, jestli to řekl ty nebo tenhle počítač, takže se nic neposlalo. Můžeš to napsat"
+"Please confirm with a click or key, not your voice." = "Potvrď kliknutím nebo klávesou, ne hlasem."
+"Start phrase unchanged. Ask in a local call on this PC." = "Startovací fráze je stejná. Řekni ji v místním hovoru na tomto počítači."
+"Say {} and what you want" = "Řekni {} a co chceš"
+"When you hang up, say {} and what you want" = "Až zavěsíš, řekni {} a co chceš"
+"I heard two versions. Please say the app and request again." = "Slyšel jsem dvě verze. Zopakuj aplikaci a co chceš."
 "I asked Hermes to stop. Work already done may remain." = "Agentovi Hermes odešla žádost o zastavení. Hotová práce může zůstat zachovaná."
 "Hermes is still working." = "Hermes ještě pracuje."
 "Hermes had already finished." = "Hermes už měl hotovo."
@@ -652,6 +673,9 @@ blank = "mezera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
 
 [cs.cards]
+"Do {} once more" = "Udělat {} ještě jednou"
+"Do {} once more, although it was done before the job stopped" = "Udělat {} ještě jednou, i když to bylo hotové před zastavením práce"
+"Do {} once more, although it was done before the job stopped ({})" = "Udělat {} ještě jednou, i když to bylo hotové před zastavením práce ({})"
 "Send to Hermes in T3 Code" = "Poslat agentovi Hermes v T3 Code"
 "Send to Hermes Agent" = "Poslat do aplikace Hermes Agent"
 "Send to T3 Code" = "Poslat do aplikace T3 Code"
@@ -1031,6 +1055,13 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Handed off" = "Předáno"
+"Sent" = "Odesláno"
+"Checking" = "Kontroluji"
+"Could not verify" = "Nepodařilo se ověřit"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Výsledek se nepodařilo ověřit"
 "Switch it on there, then press Talk" = "Zapni to tam a pak stiskni Mluvit"
 "That did not start. Try once more" = "To se nespustilo. Zkus to ještě jednou"
 "Your plan's voice is used up. Choose another one" = "Hlas tvého tarifu je vyčerpaný. Vyber jiný"
