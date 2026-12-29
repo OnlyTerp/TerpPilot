@@ -55,6 +55,7 @@ class Talk:
     def __init__(self, wait=0.0):
         c = self.c = R.Call(("a", "b"), "local", .05)
         s = self.s = c.s
+        s.ears.hears_now = lambda: (s.ears.talking, time.perf_counter())
         self.sink, self.said = [], []
         s.voice.say = lambda t, **k: self.said.append(t)
         host = s.host
@@ -94,11 +95,10 @@ class Talk:
         return dict(sent=self.sink, brain=self.c.brain.goals, said=self.said)
 
 
-def talk(first, *then, wait=0.0, gap=.3, begun=True):
+def talk(first, *then, wait=0.0, gap=.3, left=False):
     t = Talk(wait)
     t.hear(first)
-    if begun:
-        t.until(lambda: t.s.active or t.sink)
+    t.until(lambda: t.sink if left else t.s.active)
     for x in then:
         time.sleep(gap)
         t.hear(x)
@@ -144,10 +144,10 @@ def session():
             cases.append((f"moved in {wait} s: {' '.join(moved)}", lambda t: t.sink == [("hermes", "new", "draft a test plan.")], "Hey OMP, draft a test plan.", *moved, dict(wait=wait)))
     cases += [("said in one breath: to Hermes", lambda t: t.sink == [("hermes", "new", "draft a test plan.")], "Hey OMP, draft a test plan. No, I meant Hermes.", {}),
               ("said in one breath: not at all", lambda t: not t.sink and "not sent" in " ".join(t.said), "Hey OMP, draft a test plan. No, wait.", {}),
-              ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(gap=1)),
-              ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2)),
-              ("OMP has it, and no", lambda t: t.apps_got() == ["omp"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "No.", dict(gap=1.2)),
-              ("too late for OMP", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Press Escape there to stop it.", "Hey OMP, draft a test plan.", "No, wait.", dict(gap=1)),
+              ("OMP has it: he is asked", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Should Hermes get it as well?", "Hey OMP, draft a test plan.", "No, I meant Hermes.", dict(left=True)),
+              ("OMP has it, and yes", lambda t: t.apps_got() == ["omp", "hermes"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "Yes.", dict(gap=1.2, left=True)),
+              ("OMP has it, and no", lambda t: t.apps_got() == ["omp"], "Hey OMP, draft a test plan.", "No, I meant Hermes.", "No.", dict(gap=1.2, left=True)),
+              ("too late for OMP", lambda t: t.apps_got() == ["omp"] and t.said[-1] == "OMP already has it. Press Escape there to stop it.", "Hey OMP, draft a test plan.", "No, wait.", dict(left=True)),
               ("another task", lambda t: not t.sink and "What should Hermes do?" in t.said[-1], "Hey Hermes, draft a test plan.", "No, check the build instead.", dict(wait=2))]
     for word, app in (("Hermes", "hermes"), ("OMP", "omp"), ("T3 Code", "t3")):
         cases.append((f"an ordinary request to {word} goes out", lambda t, app=app: t.apps_got() == [app], f"Hey {word}, draft a test plan.", {}))
@@ -172,6 +172,38 @@ def session():
     t.hear("No, wait.")
     t.wait()
     check(t.apps_got() == ["omp"], "of two requests only the newer one is taken back", t.seen())
+    for back in (True, False):      # Hermes is busy: he says yes to sending it later, and takes it back while it waits
+        t = Talk()
+        ad, free = t.apps["hermes"], threading.Event()
+        ad.chats = [ad.row(turn="one")]
+
+        def after_turn(row, gone, ad=ad, free=free):
+            while not free.wait(.02):
+                if gone():
+                    raise ConnectError("Stopped, so nothing was sent.")
+            return ad.row()
+        ad.after_turn = after_turn
+        t.s.host.approve = lambda *a, **k: True
+        t.a._unlocked_for_reply = lambda: True
+        t.hear("Hey Hermes, check the build.")
+        t.until(lambda: t.s.recalls.flight and t.s.recalls.flight.over)
+        if back:
+            t.hear("No, wait.")
+        ad.chats = [ad.row()]
+        free.set()
+        t.wait()
+        if back:
+            check(t.s.recalls.flight.sent and not t.sink and t.said[-1] == "I have not sent it to Hermes.", "taken back while it waits until Hermes is free", t.seen())
+        else:
+            check(t.apps_got() == ["hermes"], "and it goes out when he does not take it back", t.seen())
+    t = Talk()                      # what he adds goes along when it is moved
+    t.hear("Hey OMP, draft a test plan.")
+    t.until(lambda: t.s.active)
+    t.hear("and list the risks.")
+    time.sleep(.4)
+    t.hear("No, I meant Hermes.")
+    t.wait()
+    check(t.apps_got() == ["hermes"] and "list the risks" in t.sink[0][2], "what he added goes along to the other app", t.seen())
     took = []
     for _ in range(3):
         t, start = Talk(), time.perf_counter()
@@ -187,7 +219,7 @@ def senders():
     from agent_connect.adapters import t3
     from agent_connect.acp import ACP
     def flying(app="hermes"):
-        f = recall.Flight(Fake(ears=Fake(talking=False), far=lambda: False), app, "x")
+        f = recall.Flight(Fake(hears_now=lambda: (False, 0)), app, "x")
         c = lambda: False
         c.flight = f
         return f, c
@@ -260,7 +292,7 @@ def race(n=320):
             first, back = dice.choice(("OMP", "T3 Code")), dice.choice(("No, I meant Hermes.", "No, Hermes.", "Nein, ich meinte Hermes."))
         t.hear(f"Hey {first}, draft a test plan.")
         t.until(lambda: s.active or t.sink)
-        time.sleep(dice.random() * 1.2)
+        time.sleep(dice.random() * 3.5)
         t.hear(back)
         had = len(t.sink)           # what had left when his words were done with
         t.wait(15)

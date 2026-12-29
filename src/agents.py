@@ -1044,6 +1044,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         self.host, self.hub = host, hub or Hub()
         self._direct_choice = None
         self._direct_generation = 0
+        self.unwanted = set()                   # requests that he took back when Hermes had them, see recall_hermes
         self._hermes_changed_at = 0
         self._omp_prompt_chat = None  # In-memory speech hint only. Never used to select a destination.
         if hub is None and "hermes" in self.hub.apps:

@@ -313,18 +313,8 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
     if not agents or not candidate(session, goal):
         return
     goal = plain(goal)
-    recalls, back = recall.of(session), recall.within(goal)
-    if back:                                    # he took it back, or gave it to another app, in the same breath
-        front, _, what = back
-        with agents.lock:
-            step = None if gone() else agents.direct_request(front, entered=entered)
-        if step is not None and step["act"] in ("ask", "new"):
-            flight = recalls.begin(step)
-            if flight.take(what):
-                recalls.stayed(flight, what)
-            flight.done(False)
-            agents.direct_clear(step)
-            return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
+    recalls, asked = recall.of(session), gone
+    gone = lambda: asked() or recalls.took(session)
     if (head := salutation(goal)) and not gone():
         return dict(status="ask", say=opened(session, head), calls=0, steps=[], report=True, addressed=True)
     last, before = None, goal
@@ -335,6 +325,17 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
             goal = f"{last.head}, {last.body}"
             if goal != before:
                 session.push(t="working", text=goal)
+    if back := recall.within(goal):                                    # he took it back, or gave it to another app, in the same breath
+        front, _, what = back
+        with agents.lock:
+            step = None if gone() else agents.direct_request(front, entered=entered)
+        if step is not None and step["act"] in ("ask", "new"):
+            flight = recalls.begin(step)
+            if flight.take(what):
+                recalls.stayed(flight, what)
+            flight.done(False)
+            agents.direct_clear(step)
+            return dict(status="stopped", say="", calls=0, steps=[], addressed=True, **recalls.words(flight))
     # A stale turn must not take a choice that belongs to a newer turn.
     with agents.lock:
         if gone():

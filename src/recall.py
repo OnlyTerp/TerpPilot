@@ -97,7 +97,7 @@ class Flight:
 
     def listen(self):
         s, end = self.session, time.perf_counter() + LISTEN
-        while not self.withdrawn and getattr(getattr(s, "ears", None), "talking", False) and not s.far() and time.perf_counter() < end:
+        while not self.withdrawn and s.hears_now()[0] and time.perf_counter() < end:
             time.sleep(.01)
 
     def leave(self):
@@ -134,6 +134,11 @@ class Recall:
         self.spent = "", 0.0
 
     # ---- the request ------------------------------------------------------
+    def took(self, session):
+        """Has he taken back the request whose turn it is, before it was looked at?"""
+        job = getattr(session, "job", None)
+        return job is not None and any(same(job, j) for j in self.pulled)
+
     def begin(self, step):
         """This request is looked at now."""
         with self.lock:
@@ -166,7 +171,10 @@ class Recall:
                 return f
             if any(same(job, j) for j in self.pulled):
                 continue
-            got = asked(job[1] or "")
+            text, last = job[1] or "", s.address_sent
+            if last and not last.left and addressed.parts(text)[0] == last.head:
+                text = f"{last.head}, {last.body}"      # with what he has added to it
+            got = asked(text)
             return got and Flight(s, got[0], got[2], got[1], not any(got[3:]), job)
         return f
 
@@ -198,13 +206,12 @@ class Recall:
             what = meant(text, unsent=not f.left)
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
-            if f.over:
-                if now - f.over > LATELY or not f.left and what not in APPS:
-                    return False
-                if what in ("stop", "else") or what == "back" and not self.surely(text):
+            waits = f.sent and not f.left       # it goes out when Hermes is free
+            if f.over and not (waits and (now - f.over < LATELY or what in APPS or self.surely(text))):
+                if now - f.over > LATELY or not f.left and what not in APPS or what in ("stop", "else") or what == "back" and not self.surely(text):
                     return False                # by now this can be an answer to what the app said, or about something else
             if f is not self.flight:
-                self.pulled.append(f.job)
+                self.pulled = [*self.pulled[-7:], f.job]
                 self.flight = f
             stays = f.take(what)
             if what == "stop":
@@ -242,7 +249,7 @@ class Recall:
 
     # ---- what comes of it -------------------------------------------------
     def stayed(self, f, what):
-        self.s.address_sent = None              # nothing he says next belongs to it
+        self.s.address_sent = self.s.address_doubt = None              # nothing he says next belongs to it
         if what == "stop":
             return
         if what in APPS:
@@ -262,6 +269,7 @@ class Recall:
     def send(self, text):
         s = self.s
         s.log("moved", text=text)
+        addressed.sent(s, text, time.perf_counter())
         if s.alone and s.state == "live":
             talk = s._VoiceHistory(s.recent[-8:])
             talk.entered = time.perf_counter_ns()
