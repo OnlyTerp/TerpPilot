@@ -316,6 +316,13 @@ class Pilot(
                     return localResult()
                 }
             }
+            if (allowed == null) SpotifyRequest.namedPlaylist(goal)?.let { playlist ->
+                val here = look(metadataOnly = true).screen?.pack == SpotifyRequest.PACKAGE
+                if (here || goal.contains("spotify", true)) {
+                    if (!here) act(Step("do" to "open", "app" to "Spotify"))
+                    return playPlaylist(playlist)
+                }
+            }
             val direct = SpotifyRequest.read(goal)
             val reply = if (direct == null) SpotifyRequest.reply(goal, replyTo) else null
             if (direct == null && reply == null || allowed != null) return null
@@ -326,6 +333,49 @@ class Pilot(
             if (request.target.isBlank()) return finish(Status.ASK, request.missing())
             shown = page
             return output(request, page)
+        }
+
+        private suspend fun playPlaylist(playlist: NamedPlaylist): Outcome {
+            var searched = false
+            var opened = false
+            var pressed = false
+            var justActed = false
+            val unsure = "I couldn’t verify that playlist in Spotify. Check the playlist and player."
+            repeat(10) {
+                if (it > 0 && !justActed) delay(100)
+                justActed = false
+                heed()
+                val window = look()
+                if (window.screen?.isBrowser == true) return finish(Status.UNPROVEN, unsure)
+                val current = window.seen ?: return@repeat
+                if (!playlist.usable(current)) return finish(Status.UNPROVEN, unsure)
+                if (playlist.playing(current)) return finish(Status.DONE, "Spotify is playing the requested playlist.")
+                if (pressed) return@repeat
+                if (playlist.ambiguous(current)) return finish(Status.ASK, "Several playlists have that name. Which one do you mean?")
+                val play = playlist.play(current)
+                val entry = if (!opened && play == null) playlist.entry(current) else null
+                val button = play ?: entry
+                if (button == null) {
+                    if (!searched && !opened) playlist.search(current)?.let { search ->
+                        searched = true
+                        act(search)
+                        justActed = true
+                    }
+                    return@repeat
+                }
+                shown = current
+                if (play != null || button.name.flat.startsWith("play playlist ", true)) pressed = true else opened = true
+                try {
+                    act(Step("do" to "click", "id" to button.id),
+                        recheck = if (play != null) playlist::play else playlist::entry)
+                } catch (e: Trouble) {
+                    if (e.line != changedLine) throw e
+                    return finish(Status.UNPROVEN, "The playlist changed in Spotify. Check the title before trying again.")
+                }
+                justActed = true
+            }
+            return finish(Status.UNPROVEN, if (pressed || opened) unsure
+                else "I can’t see that playlist. Open it in Spotify and try again.")
         }
 
         suspend fun output(request: SpotifyRequest, page: Seen?): Outcome? {
@@ -939,7 +989,8 @@ class Pilot(
             approved = true
         }
 
-        suspend fun act(step: Step, restoring: Boolean = false, route: Guidance? = null, latePress: ((Seen) -> Boolean)? = null) {
+        suspend fun act(step: Step, restoring: Boolean = false, route: Guidance? = null,
+                        recheck: ((Seen) -> Row?)? = null, latePress: ((Seen) -> Boolean)? = null) {
             currentCoroutineContext().ensureActive()
             if (usedModel || step.act != "app") validate(step)
             if (!restoring) {
@@ -1027,7 +1078,7 @@ class Pilot(
                 row = page?.row(if (atCursor) page.focus else row?.id)
                 box = row?.box
             }
-            if (!restoring && heed()) return act(step, false, route, latePress)
+            if (!restoring && heed()) return act(step, false, route, recheck, latePress)
             if (box != null && step.act != "mark") {
                 val since = now()
                 emit(Event.Touch(box))
@@ -1070,6 +1121,8 @@ class Pilot(
             val target = row?.let { s?.row(it.id) ?: throw Trouble(changedLine) }
             if (route != null && step.act == "click" &&
                 (s?.isBrowser != false || w.seen?.let(route::target) != target || target == null)) throw Blocked(changedLine)
+            if (recheck != null && (s?.isBrowser != false || target == null || w.seen?.let(recheck) != target))
+                throw Blocked(changedLine)
             val stepLine = when (step.act) {
                 "app" -> Line(Line.Key.STEP_ASKED_APP_OPEN)
                 // A choice is bound to its package. Nobody should have to read that.
@@ -1082,7 +1135,7 @@ class Pilot(
             val started = now()
             // The highlight and its final screen read can receive new words too.
             // Replan or resume through authorization before committing this step.
-            if (!restoring && heed()) return act(step, false, route, latePress)
+            if (!restoring && heed()) return act(step, false, route, recheck, latePress)
             currentCoroutineContext().ensureActive()
             val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set") ||
                 row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))

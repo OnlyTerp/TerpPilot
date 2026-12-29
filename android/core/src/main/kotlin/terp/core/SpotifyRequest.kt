@@ -89,17 +89,6 @@ internal class SpotifyRequest private constructor(
         else if (first && offered != null && playlist(row) == offered) selected = offered
     }
 
-    private fun playlist(row: Row): String? {
-        if (row.web || row.secret || !row.enabled || !row.kind.pressable) return null
-        val text = row.reading()
-        return when {
-            text.startsWith("playlist, ") -> text.removePrefix("playlist, ")
-            text.startsWith("play playlist ") -> text.removePrefix("play playlist ")
-            text.endsWith(", playlist") -> text.removeSuffix(", playlist")
-            else -> null
-        }?.takeIf { it.isNotBlank() }
-    }
-
     private fun playing(page: Seen) = page.safeRows().any { it.reading() == "pause" ||
         it.reading().startsWith("pause, ") || it.reading().startsWith("now playing, ") ||
         it.reading().startsWith("playing on ") }
@@ -180,6 +169,20 @@ internal class SpotifyRequest private constructor(
         private val count = Regex("""\s+plus (one|two|three|four|[1-9]\d*)$""")
         private val firstPlaylist = Regex("""\b(?:first|top|suggested|recommended|presented|shown|offered|displayed|visible)\b""")
 
+        private val titleRequest = Regex("""(?i)(?:(?:please|can you|could you|would you)[, ]+)*(?:(?:open(?: up)?|launch) spotify[, ]+(?:and )?(?:then )?)?play (?:my |the )?(?:playlist (?:(?:called|named) )?([\p{L}\p{N} ’'-]{1,80}?)|([\p{L}\p{N} ’'-]{1,80}?) playlist)(?: (?:on|in|using) spotify)?[.!]?""")
+        private val nonTitle = Regex("""\b(?:playlist|speaker|device|spotify|second|third|last|latest|most|favourite|favorite|random|cancel|either|any|another|this|that|next|then|and|via|over|through|group|outside)\b""")
+        fun namedPlaylist(said: String): NamedPlaylist? {
+            if (said.length > 320 || !said.contains("playlist", true)) return null
+            val match = titleRequest.matchEntire(said.flat) ?: return null
+            val name = match.groupValues[1].ifEmpty { match.groupValues[2] }
+            val plain = name.lowercase()
+            if (firstPlaylist.containsMatchIn(plain) || excluded.containsMatchIn(plain) ||
+                nonTitle.containsMatchIn(plain)) return null
+            // Reject compound requests, player or speaker qualifiers and nonliteral media references.
+            if (ReflexApps.read("play $name")?.string("query") != name) return null
+            return NamedPlaylist(name)
+        }
+
         private val follow = Regex("""(?i)^(?:it['’]?s |it is |I mean |use |choose |play it on )?(?:actually )?(?:called |named )?(?:the )?([\p{L}\p{N} +’'-]{1,40}?)(?: speaker)?(?:[, .]+(?:please )?remember (?:it|this|that))?[.!]?$""")
         fun reply(said: String, previous: String?): SpotifyRequest? {
             val original = previous?.let { read(it) } ?: return null
@@ -216,5 +219,61 @@ internal class SpotifyRequest private constructor(
             val playlist = "playlist" in text && (firstPlaylist.containsMatchIn(text) || "the playlist" in text || "this playlist" in text)
             return SpotifyRequest(target, playlist, text.startsWith("transfer ") || text.startsWith("move ") || text.startsWith("switch "))
         }
+    }
+}
+
+private fun playlist(row: Row): String? {
+    if (row.web || row.secret || !row.enabled || !row.kind.pressable) return null
+    val text = row.name.flat.lowercase()
+    return when {
+        text.startsWith("playlist, ") -> text.removePrefix("playlist, ")
+        text.startsWith("play playlist ") -> text.removePrefix("play playlist ")
+        text.endsWith(", playlist") -> text.removeSuffix(", playlist")
+        else -> null
+    }?.takeIf { it.isNotBlank() }
+}
+
+/** A library tile can open the playlist or start it. Never resume the unrelated mini-player. */
+internal class NamedPlaylist(private val name: String) {
+    private val title = name.lowercase()
+
+    /** Search inside Spotify only when the library or home screen has no sign of the title. */
+    fun search(page: Seen): Step? {
+        if (!usable(page) || page.title.flat.lowercase() !in setOf("spotify", "your library", "home") ||
+            page.rows.any { it.text().startsWith("playing from ") || title in it.text() }) return null
+        val url = ReflexPlaces.search("search Spotify for “$name”") ?: return null
+        if (ReflexApps.searchApp(url) != "Spotify") return null
+        return Step("do" to "go", "url" to url)
+    }
+
+    fun usable(page: Seen) = page.pack == SpotifyRequest.PACKAGE && page.url.isBlank() && page.dialog == null &&
+        !page.partial && page.hidden == 0 && page.rows.none { it.secret || it.web }
+
+    private fun Row.text() = name.flat.lowercase()
+    private fun entries(page: Seen) = page.rows.filter { playlist(it) == title }
+    fun ambiguous(page: Seen) = entries(page).size > 1
+    fun entry(page: Seen): Row? = if (!usable(page) || playing(page)) null else entries(page).singleOrNull()
+        ?.takeIf { it.kind in setOf(Kind.ROW, Kind.BUTTON) && it.url.isBlank() && !it.holds }
+
+    fun playing(page: Seen): Boolean {
+        if (!usable(page)) return false
+        val sources = page.rows.filter { it.text().startsWith("playing from ") }
+        val source = sources.singleOrNull() ?: return false
+        return source.kind == Kind.TEXT && source.enabled && source.text() in setOf("playing from playlist $title", "playing from playlist, $title") &&
+            page.rows.count { it.enabled && it.kind == Kind.BUTTON && it.text() == "pause" } == 1
+    }
+
+    fun play(page: Seen): Row? {
+        if (!usable(page) || page.title.flat.lowercase() != title) return null
+        val rows = page.rows
+        if (rows.count { it.kind == Kind.TEXT && it.text() == title } != 1 ||
+            rows.any { it.text().startsWith("paused") || it.text().startsWith("now playing") ||
+                it.text().startsWith("playing from ") || it.text() == "pause" || playlist(it) != null }) return null
+        return rows.singleOrNull { it.kind == Kind.BUTTON && it.text() == "play" }
+            ?.takeIf { button ->
+                val preceding = rows.getOrNull(rows.indexOf(button) - 1)
+                button.enabled && button.url.isBlank() && !button.holds && preceding?.kind == Kind.TEXT &&
+                    (preceding.text() == "playlist" || preceding.text().startsWith("playlist ·"))
+            }
     }
 }

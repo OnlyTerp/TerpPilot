@@ -71,6 +71,142 @@ class SpotifyRequestTest {
         assertNull(Reflexes.read("Stop this podcast?", null, emptyList()))
     }
 
+    private val library = listOf(Row(1, Kind.ROW, "Morning Focus, Playlist"),
+        Row(2, Kind.ROW, "Evening Mix, Playlist"), Row(3, Kind.BUTTON, "Play"))
+    private val detail = listOf(Row(10, Kind.TEXT, "Morning Focus"), Row(11, Kind.TEXT, "Playlist · 12 songs"),
+        Row(12, Kind.BUTTON, "Play"))
+    private val running = listOf(Row(13, Kind.BUTTON, "Pause"), Row(14, Kind.TEXT, "Playing from playlist Morning Focus"))
+
+    @Test fun namedPlaylistCanOpenAndPlayLocallyAndNeedsEvidence() = runBlocking {
+        val model = Model("""{"do":"phone","act":"play"}""")
+        phone.rows = library
+        phone.title = "Your Library"
+        phone.onPress = { row ->
+            when (row.id) {
+                1 -> { key++; title = "Morning Focus"; rows = detail }
+                12 -> rows = running
+                else -> error("Unexpected tap")
+            }
+        }
+        val app = pilot(model)
+        val result = app.run("Play the Morning Focus playlist")
+        assertEquals(listOf("press Morning Focus, Playlist", "press Play"), phone.did)
+        assertEquals(result.say, Status.DONE, result.status)
+        assertTrue(phone.served.isEmpty() && model.requests.isEmpty())
+        phone.did.clear()
+        assertEquals(Status.DONE, app.run("Play playlist called Morning Focus on Spotify").status)
+        assertTrue(phone.did.isEmpty() && phone.served.isEmpty())
+    }
+
+    @Test fun playlistDoesNotResumeAnotherTrackOrGuessBetweenDuplicateRows() = runBlocking {
+        phone.title = "Your Library"
+        val brain = Model("""{"do":"phone","act":"play"}""")
+        val app = pilot(brain)
+        phone.rows = library + library.first().copy(id = 4)
+        assertEquals(Status.ASK, app.run("Play my Morning Focus playlist").status)
+        phone.rows = library + Row(5, Kind.TEXT, "Paused: Evening Mix")
+        phone.onPress = { row ->
+            assertEquals(1, row.id)
+            title = "Evening Mix"
+            rows = listOf(Row(10, Kind.TEXT, "Evening Mix"), detail[1], detail[2])
+        }
+        assertEquals(Status.UNPROVEN, app.run("Play playlist Morning Focus").status)
+        assertEquals(listOf("press Morning Focus, Playlist"), phone.did)
+        assertTrue(phone.served.isEmpty() && brain.requests.isEmpty())
+    }
+
+    @Test fun genericPlayNeverProvesTheRequestedPlaylist() = runBlocking {
+        phone.title = "Morning Focus"
+        phone.rows = detail
+        phone.onPress = { rows = listOf(Row(20, Kind.BUTTON, "Pause"), Row(21, Kind.TEXT, "Playing from playlist Evening Mix")) }
+        val result = pilot().run("Play my Morning Focus playlist")
+        assertEquals(listOf("press Play"), phone.did)
+        assertEquals(Status.UNPROVEN, result.status)
+        assertTrue(phone.served.isEmpty())
+    }
+
+    @Test fun playlistChecksTheFreshScreenAndLeavesAmbiguousPlayersAlone() = runBlocking {
+        for (extra in listOf(Row(16, Kind.BUTTON, "Play"), Row(16, Kind.TEXT, "Paused: Morning News"),
+            Row(16, Kind.TEXT, "Now playing, Evening Mix"), Row(16, Kind.TEXT, "Web page", web = true))) {
+            phone.title = "Morning Focus"
+            phone.rows = detail + extra
+            assertNotEquals(Status.DONE, pilot().run("Play the Morning Focus playlist").status)
+            assertTrue(phone.did.isEmpty() && phone.served.isEmpty())
+        }
+        phone.title = "Your Library"
+        phone.rows = library
+        val runner = Pilot(phone, phone, { null }, { null }, { false }, { event ->
+            if (event is Event.Touch) phone.rows = library + library.first().copy(id = 9)
+        })
+        assertEquals(Status.UNPROVEN, runner.run("Play the Morning Focus playlist").status)
+        assertTrue(phone.did.isEmpty() && phone.served.isEmpty())
+    }
+
+    @Test fun namedPlaylistKeepsCompoundCommandsAndOtherPlayersOut() {
+        for (request in listOf(long, "play my most played playlist this year", "Play the first playlist",
+            "Play a random playlist", "Play my playlist on the Den speaker", "Play playlist Morning Focus via the Den",
+            "Play playlist Morning Focus then stop", "Play playlist Morning Focus and open Notes",
+            "Play my Morning Focus playlist in Apple Music", "Play “The Playlist” on Spotify", "Don't play my Morning Focus playlist")) {
+            assertNull(request, SpotifyRequest.namedPlaylist(request))
+        }
+        assertNotNull(SpotifyRequest.namedPlaylist("Open up Spotify, then play my Morning Focus playlist."))
+    }
+
+    @Test fun absentPlaylistSearchesSpotifyOnceAndDoesNotPressPlayTwice() = runBlocking {
+        phone.title = "Spotify"
+        phone.rows = listOf(Row(1, Kind.BUTTON, "Play"))
+        phone.onServe = { step ->
+            assertEquals(Step("do" to "go", "url" to "https://open.spotify.com/search/Morning%20Focus"), step)
+            rows = listOf(Row(4, Kind.BUTTON, "Play playlist Morning Focus"))
+            "Search opened"
+        }
+        phone.onPress = { row ->
+            assertEquals(4, row.id)
+            title = "Morning Focus"
+            rows = detail
+        }
+        val request = "Play playlist named Morning Focus on Spotify"
+        assertEquals(Status.DECLINED, pilot().run(request).status)
+        assertTrue(phone.served.isEmpty() && phone.did.isEmpty())
+        val approvals = mutableListOf<Event.Hold>()
+        val result = pilot { approvals += it; true }.run(request)
+        assertEquals(1, approvals.size)
+        assertEquals(Status.UNPROVEN, result.status)
+        assertEquals(1, phone.served.size)
+        assertEquals(listOf("press Play playlist Morning Focus"), phone.did)
+    }
+
+    @Test fun anotherPlayerDoesNotHandOverToSpotify() = runBlocking {
+        phone.pack = "com.google.android.apps.youtube.music"
+        phone.app = "YouTube Music"
+        phone.installed = listOf(AppInfo(phone.app, phone.pack), AppInfo("Spotify", SpotifyRequest.PACKAGE))
+        phone.title = "Your Library"
+        phone.rows = library
+        val result = pilot { true }.run("Play the Morning Focus playlist")
+        assertTrue(phone.did.isEmpty())
+        assertEquals(result.say, 1, phone.served.size)
+        val step = phone.served.single()
+        assertEquals("play", step.string("kind"))
+        assertEquals("", step.string("player"))
+    }
+
+    @Test fun noTitleGuessFromAPlayerOrAnIncompletePage() = runBlocking {
+        phone.title = "Spotify"
+        phone.rows = detail + Row(20, Kind.TEXT, "Evening Mix")
+        assertEquals(Status.UNPROVEN, pilot().run("Play my Morning Focus playlist").status)
+        phone.isBrowser = true
+        phone.rows = running
+        assertNotEquals(Status.DONE, pilot().run("Play my Morning Focus playlist").status)
+        phone.isBrowser = false
+        phone.partial = true
+        phone.rows = library
+        assertNotEquals(Status.DONE, pilot().run("Play my Morning Focus playlist").status)
+        phone.partial = false
+        phone.rows = listOf(Row(1, Kind.BUTTON, "Pause"), Row(2, Kind.ROW, "Playing from playlist Morning Focus"))
+        assertNotEquals(Status.DONE, pilot().run("Play my Morning Focus playlist").status)
+        assertTrue(phone.did.isEmpty() && phone.served.isEmpty())
+    }
+
     @Test fun rankedPlaylistNeedsANameNotRepeatedScreenSteps() = runBlocking {
         val words = "Open Spotify and play my most played playlist this year"
         val model = Model(finish)
