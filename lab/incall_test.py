@@ -141,6 +141,22 @@ check("nor while a question is open", not Judge.asked, Judge.asked)
 s = session(); s.speakers = Fake(required=False, failed=None, on=True, theirs=lambda *a: True, surely=lambda *a: True); says(s, "Hail on paycheck. to build.", UNSURE, "Hey OMP, check the build.")
 check("what this PC played itself asks nothing", not s.said and not brain(s), (s.said, brain(s)))
 
+def over_it(text, voice_from, voice_to, sent=8.0, more=lambda s: None):
+    """He says that while or after this program talks: seconds before now, and he began 6 seconds ago."""
+    s, t = session(), time.perf_counter(); s.near = .05
+    if sent: addressed.sent(s, "Hey Hermes, draft a test plan", t - sent); s.address_sent.left = True
+    s.saying, s.spoke, s.speaking, s.stilled = "Working on it.", t - voice_from, voice_to is None, t - (voice_to or 99)
+    more(s); says(s, text); return s
+s = over_it("You check the belt.", 6.2, 5.35)
+check("its own voice was first and hid his beginning: nothing goes to Hermes or the brain, he is asked to say it again", s.said == ["Say that again?"] and not brain(s) and s.address_sent.body == "draft a test plan", (s.said, brain(s), s.address_sent.body))
+s = over_it("On P, check the build.", 6.2, None); check("the same while it still talks", s.said == ["Say that again?"] and not brain(s) and s.address_sent.body == "draft a test plan", (s.said, brain(s)))
+s = over_it("and check the spelling", 4.5, None); check("he was first: that is whole and goes with the request", s.said == [] and s.address_sent.body + s.address_sent.rest == "draft a test planand check the spelling", (s.said, s.address_sent.body, s.address_sent.rest))
+s = over_it("You check the belt.", 9, 7); check("its voice was over before he began: whole", s.said == [], s.said)
+s = over_it("You check the belt.", 6.2, 5.35, sent=0); check("he has not talked to an app: as ever", s.said == [] and brain(s) == "You check the belt.", (s.said, brain(s)))
+s = over_it("You check the belt.", 6.2, 5.35, sent=80); check("nor lately", s.said == [], s.said)
+for text in ("Stop.", "Yes.", "No.", "Open YouTube.", "Hey OMP, check the build.", "Hey Terp, what did I say?"):
+    s = over_it(text, 6.2, 5.35); check(f"{text} over its voice counts as ever", "Say that again?" not in s.said, s.said)
+
 s = session(); s.speakers = Fake(required=False, failed=None, on=True, theirs=lambda *a: None, surely=lambda *a: False); s.local_address = lambda text: True; got = says(s, "Hey OMP, check the build.")
 check("nobody can tell whether this PC played it: nothing goes out, and he hears so", not brain(s) and len(s.said) == 1 and any(k == "unclear" for k, _ in s.logged), (s.said, brain(s)))
 

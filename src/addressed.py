@@ -54,6 +54,7 @@ REPLY_WAIT = 30         # seconds he has to say what the app should do, once he 
 REPLY = re.compile(r"(?i)yes[, ]+(?:please )?do that(?: please)?[.!? ]*")
 HOLD = 1.6              # seconds of quiet behind his last word before a request leaves for an app. Until then what he adds goes with it
 RIGHT_BEHIND = 3.0      # what he says so soon after a request is part of it, whatever it is
+TALKS_TO = 60          # so long after a request to an app what he says next may well be another one
 PERHAPS = 6.0           # and up to here it may be: "and the notes beside it" is. For anything else he is asked, unless it is plainly for this PC
 BREAK = .6               # seconds of pause that a command for this PC needs before it. Without one it is part of the task
 _JOINS = re.compile(r"(?i)\W*(?:and|then|but|so|or|also|with|of|to|for|from|in|on|because|before|after|until|unless|that|which)\b")

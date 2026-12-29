@@ -113,6 +113,7 @@ from whose import Whose
 import terppilot
 import system
 import tongue
+import turns
 import undo
 import veil
 import wake
@@ -2610,6 +2611,14 @@ class Session:
             self.piece = ("", 0.0)
             self.voice.hush()
             return self.no_head()
+        if not perhaps and self.beginless(text, began):
+            self.voice.hush()
+            self.no_head()
+            self.piece = ("", 0.0)
+            self.push(t="heard", text=text, final=True)
+            self.log("beginless", text=kept)
+            self.speak("Say that again?")
+            return True
         if perhaps and self.far():
             return self.log("far", text=kept)
         opening = addressed.salutation(self.piece[0])
@@ -2791,6 +2800,15 @@ class Session:
             wait = max(wait, ended + .75 - time.perf_counter())
         self.later(wait + words.extra())        # at the latest: see rested()
         return True
+
+    def beginless(self, text, began):
+        """May the beginning of this be missing, and with it the name of the app it is for? The window takes its own voice out of the microphone, and with that whatever he says over it, until it is quiet.
+        If he was first, it stops at once and nothing is lost. Only while he talks to such apps: anybody else may cut in as he likes, and so may a stop, a yes, a no or a short command."""
+        with addressed._LOCK:
+            last = self.address_sent
+        over = self.spoke <= began and (self.speaking or began < self.stilled + .25)
+        return bool(over and self.alone and last and began - last.ended < addressed.TALKS_TO and not (self.mode or self.pending or self.far() or self.choosing() or self.address_doubt or self.address_open and not self.speaking)
+                    and not (addressed.wake_target(text) or addressed.mine(self, text) or turns.settled(text) or words.is_um(text) or words.is_nod(text, True) or words.mode(text) or reflex.shaped(reflex.gist(text))))
 
     def for_app(self, text, began, talked=False):
         """May these words go to the app that he named just before? Never while a question is open, from over there, or out of what was read to him."""
