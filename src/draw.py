@@ -1536,7 +1536,8 @@ class Lesson:
                                            "the drawing follows your words. If the user says something meanwhile, answer as always.")
                         self.host.say(beat["say"], exact=True)
                 count = len(self.narration) - base if said is not None else 0
-                heard = said is not None and self.voiced >= said
+                talks = getattr(getattr(self.host, "s", None), "speaking", True)
+                heard = said is not None and self.voiced >= said and (talks or now - self.voiced < 3)          # when he cut the voice off, the rest of this line is never said, and the clock goes on
                 at = 0 if said is None else (now - said - .35) * PACE
                 if heard:                                       # once speech is reported, a pause must pause the pen too
                     at = max(0, self.spot - base) + min(1, max(0, now - self.voiced) * PACE)
