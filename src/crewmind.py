@@ -475,6 +475,12 @@ def _decode(raw, goal, width, pages, small, destination):
             if 'list' in raw and ITEM_REF.search(p.order) and p.needs in ([], ['1']):
                 p.per_item = True
                 p.needs = ['1']
+            elif pages and p.where.startswith('page '):
+                # "This page" denotes this reader's own bound source. A
+                # reference to another reader's result is still a real edge.
+                local = re.sub(r'\bthis (?:page|tab|site|window|document)\b', '', p.order, flags=re.I)
+                if not p.needs and RESULT_REF.search(local):
+                    return
             elif (not p.needs and (ref := RESULT_REF.search(p.order))
                   and not re.search(r'\b(?:and|then)\b', p.order[:ref.start()], re.I)):
                 if number != 2:
