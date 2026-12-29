@@ -2078,7 +2078,7 @@ class TerpPilot:
                     return f'Press {keys} in {words.plain(r["label"]) or "the password box"}'
                 box, (text, more) = words.plain(r["label"]), window.says(r, text)
                 text = " ".join(text.split())
-                return None if effects.searchy(r["label"]) and not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)) else f'Send "{text}"{more} in {box or "this box"}' if len(text) < 240 else f'Press enter in {box or "this box"}, after "{text[-120:]}"{more}'
+                return None if (effects.searchy(r["label"]) or not effects.talks(r["label"]) and window.seeks()) and not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)) else f'Send "{text}"{more} in {box or "this box"}' if len(text) < 240 else f'Press enter in {box or "this box"}, after "{text[-120:]}"{more}'
             box, raw = words.plain(box), box
             if self.typed and keys == "enter" and effects.searchy(raw) and not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)):       # it stands in the box by now
                 return self.by_key(keys, window) if not page and disguise.left(self.steps) else None        # running a search sends nothing to anybody, but after Tab it presses what is there now

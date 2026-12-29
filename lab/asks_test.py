@@ -51,6 +51,7 @@ class Web(Native):
         super().__init__(*what, says=says, **more); self.rows = rows(*what); self.said, self.dialog, self.focus, self.code, self.url = says, dialog, focus, code, "https://practice.test/"
     def tap(self, *a): pass
     def cursor(self): return self.rows.get(self.focus)
+    def seeks(self): return False
     def value_of(self, r): return r.get("value") or ""
     body = property(lambda self: list(self.rows.values()))
     def signature(self, step): return page.Page.signature(self, step)
