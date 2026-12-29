@@ -29,6 +29,7 @@ WAIT = 4.0                      # how long a step waits for its window: another 
 MOMENT = .12                    # how long a mate types in front before he has it back and it waits for the next pause
 POLL = .05                      # who waits looks this often by itself
 LOOK = .1                       # how often it is noted which window he is in, while there is a crew
+GRACE = 2.0                     # seconds: an effect outside of a step is on its way for so long after need() at most. Until then nobody else gets the window, whatever ends meanwhile
 SAYS = dict(window="{who} is working in that window, so nothing was done there. Use a window of your own",
             file="{who} is writing in {what}, and only one may do that. Do another part first, or read it only",
             site="{who} is signing in at {what} right now. Wait until that is through", clipboard="{who} is using the clipboard right now",
@@ -39,6 +40,7 @@ HIS = "the user is working in that window right now, so it was left alone. Use a
 CIRCLE = "{who} waits for something of yours and has what you need, so nothing was done. Go on with something else first"
 LOST = "you did nothing there for so long that the window was given to somebody else meanwhile. Look at it again before you go on"
 ENDED = "this part of the work was stopped, so nothing more is done for it"
+MET = "the user began to work in that window in the very moment this was done. Look at it again before anything else is done there"
 SHEETS = re.compile(r"(?i)^https?://(docs\.google\.com/(?:document|spreadsheets|presentation|forms)(?:/u/\d+)?/d/[\w-]+|[\w.-]*\.(?:officeapps\.live|sharepoint)\.com/[^?#]*|(?:www\.)?notion\.(?:so|com)/[^?#]*)")
 NAMED = re.compile(r"[*•●\s]*([^\\/:*?\"<>|]+\.[A-Za-z][A-Za-z0-9]{1,4})(?:[*•●\s]*(?:$| [-\u2013\u2014(\[]))")
 
@@ -90,11 +92,12 @@ def bound(do):
 
 
 class Entry:
-    __slots__ = "member", "until", "limit", "count", "stays", "busy", "thread", "why"
+    __slots__ = "member", "until", "limit", "count", "stays", "busy", "thread", "why", "sent"
 
     def __init__(self, member, thread, why):
         self.member, self.thread, self.why = member, thread, why
         self.until, self.limit, self.count, self.stays, self.busy = 0.0, 0.0, 0, False, 0          # count: how many blocks have it; stays: also after them; busy: effects that are going on
+        self.sent = -99.0                       # when need() last said yes to something outside of a step
 
 
 class Ticket:
@@ -175,7 +178,7 @@ class Leases:
         self.seen, self.up, self.went = None, None, True        # the last look: (turns, tick, cursor); what was in front then; and did he go there, or did it just come up
         self.last = None                        # the window he went to last himself
         self.away, self.turn, self.touched = False, None, -99.0         # is somebody else in front right now, and its front.Turn; when he last touched the keyboard or the mouse
-        self.waits = self.refused = 0
+        self.waits = self.refused = self.met = 0        # met: how often he came to a window between the last look and the end of an effect there
         self.slowest, self.moments = 0.0, collections.deque(maxlen=500)         # how long the front was away: the longest, in seconds, and the last ones, in ms
 
     @property
@@ -236,7 +239,7 @@ class Leases:
         with self.news:
             m.ended = True
             self.queue[:] = [t for t in self.queue if t.member is not m]
-            for thing in [x for x, e in self.held.items() if e.member is m and not e.busy and not e.count]:
+            for thing in [x for x, e in self.held.items() if e.member is m and not e.busy and not e.count and self.clock() - e.sent > GRACE]:
                 del self.held[thing]
             self.news.notify_all()
         if not self.at_work() and (front := sys.modules.get("front")):
@@ -394,7 +397,9 @@ class Leases:
                                 m.lost.remove(x)
                                 raise Taken(LOST)
                             e = self.held.get(x)
-                            if e and e.member is m and e.busy and e.thread != self.desk.thread(x[1]):
+                            if e and e.member is m and e.thread != self.desk.thread(x[1]):
+                                if not e.busy and not e.count:
+                                    del self.held[x]
                                 raise Taken(LOST)
                     if by is None:
                         break
@@ -438,14 +443,16 @@ class Leases:
             self.news.notify_all()
 
     def _drop(self, x, e):
-        if not e.busy and not e.count and (e.member.ended or e.member.interrupted or not e.stays):
+        if not e.busy and not e.count and self.clock() - e.sent > GRACE and (e.member.ended or e.member.interrupted or not e.stays):
             del self.held[x]
 
     def _over(self, thing, e):
         """Is this lease no longer worth anything?"""
         if e.member.thread is not None and not e.member.thread.is_alive():
             return True
-        return not e.busy and ((e.member.ended or e.member.interrupted) and not e.count or self.clock() > e.until or thing[0] == "window" and self.desk.thread(thing[1]) != e.thread)
+        if e.busy or self.clock() - e.sent <= GRACE:
+            return False
+        return ((e.member.ended or e.member.interrupted) and not e.count or self.clock() > e.until or thing[0] == "window" and self.desk.thread(thing[1]) != e.thread)
 
     def _blocker(self, m, thing):
         """Who keeps this one from having that thing."""
@@ -498,7 +505,7 @@ class Leases:
         return Step(self, me(), self.window(hwnd), more, wait)
 
     def need(self, hwnd):
-        """Right before something is sent to a window. The usual case, that it is mine already, costs a microsecond."""
+        """Right before something is sent to a window: the last look. Between it and the effect he can still come, as Windows has no lock against him; Step looks again behind it."""
         m = me()
         if m.ended:
             raise Taken(ENDED)
@@ -510,12 +517,19 @@ class Leases:
                 raise Taken(HIS)
             if m.interrupted:
                 raise Taken(HIS)
-            e.until = self.clock() + e.limit
+            now = self.clock()
+            e.until = now + e.limit
+            if not e.busy:
+                e.sent = now
+                if self.held.get(thing) is not e:            # it ended just now
+                    raise Taken(ENDED if m.ended else LOST)
             return
         if thing in m.lost:
             m.lost.discard(thing)
             raise Taken(LOST)
         self._get(m, (thing,), WAIT, LONG if m.mate else SHORT, "", True, 0)
+        if e := self.held.get(thing):
+            e.sent = self.clock()
 
     def sure(self, thing):
         """Is this still mine? For what has a time limit and is used in several goes, as the clipboard. Counts from anew."""
@@ -570,7 +584,7 @@ class Leases:
 
 class Step:
     def __init__(self, table, member, thing, more, wait):
-        self.table, self.member, self.things, self.wait = table, member, (thing, *more), wait
+        self.table, self.member, self.things, self.wait, self.met = table, member, (thing, *more), wait, False
 
     def __enter__(self):
         t, m = self.table, self.member
@@ -578,9 +592,14 @@ class Step:
             m.lost.discard(self.things[0])
             raise Taken(LOST)
         t._get(m, self.things, self.wait, LONG if m.mate else SHORT, "", False, 1)
+        self.begun = t.clock()
 
     def __exit__(self, *_):
-        t, m = self.table, self.member
+        t, m, root = self.table, self.member, self.things[0][1]
+        if m.mate and root not in m.named:      # the second look
+            t.look()
+            if t.hands.get(root, -99.0) > self.begun or root in t.writing:
+                self.met, t.met = True, t.met + 1
         with t.news:
             for x in self.things:
                 if (e := t.held.get(x)) and e.member is m:
@@ -662,8 +681,11 @@ def gated(error, more=lambda step, window: ()):
             if not HERE.crew:
                 return act(self, step, window, *a, **named)
             try:
-                with personal(self, window), HERE.step(window.at["window_id"], *more(step, window)):
-                    return act(self, step, window, *a, **named)
+                with personal(self, window), (one := HERE.step(window.at["window_id"], *more(step, window))):
+                    back = act(self, step, window, *a, **named)
+                if one.met:
+                    self.told.append(MET)       # not taken back: that would be one more effect in a window he works in
+                return back
             except Taken as e:
                 raise error(str(e)) from e
         return step
