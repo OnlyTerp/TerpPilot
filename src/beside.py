@@ -61,7 +61,7 @@ class Echo:
     @property
     def there(self):
         """Does it come back at all? None: nobody can tell yet, or it comes in a way that this cannot take out (a wireless loudspeaker that jumps). Then the other track stays."""
-        return True if self.trust > .3 or self.told > .4 and self.long > .4 else None if self.long < 1.2 or self.told > .15 or self.alike > SAME else False
+        return True if self.trust > .3 or self.told > .4 and self.long > .4 else None if self.long < .6 or self.told > .15 or self.alike > SAME else False
 
     def of(self, ours):
         """The echo of it. ours has FRONT samples more in front."""
@@ -115,7 +115,7 @@ class Echo:
             return
         self.long = on.sum() / RATE
         self.told = 1 - left / heard - min(1.0, 1500 / (on.sum() + 1))          # a filter of that length explains a bit of anything
-        if self.told <= .15 and self.long >= 1.2 and self.trust <= .3:
+        if self.told <= .15 and self.long >= .6 and self.trust <= .3:
             self.alike = alike(mic, whole)
         size = smooth(self.w ** 2, 80)
         first = int(np.argmax(size > .05 * size.max())) - 240
