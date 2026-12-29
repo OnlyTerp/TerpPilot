@@ -126,6 +126,24 @@ def task(order, where='web', fields=('name', 'price'), mode='read', needs=()):
 
 
 class OpenPlans(unittest.TestCase):
+    def test_direct_before_window_enumeration(self):
+        goal = ('In the Vault Desk, write the note Check supplies and submit it. '
+                'In Postbox, write a draft to Jo and save.')
+        graph = mind.direct(goal, 2, ())
+        self.assertEqual([p.where for p in graph.parts], ['Vault Desk', 'Postbox'])
+        self.assertEqual(graph.width, 2)
+        self.assertIsNone(mind.direct(goal, 1))
+        self.assertIsNone(mind.direct(goal.replace('write a draft', 'send the result'), 2))
+        self.assertIsNone(mind.direct(goal.replace('Check supplies', 'use one login'), 2))
+        named = mind.direct('For each of Oak, Bay and Dune, check the room price', 2)
+        self.assertEqual([p.assigned for p in named.parts], [('Oak',), ('Bay',), ('Dune',)])
+        p = graph.parts[0]
+        proof = dict(actions=[dict(kind='press', status='done', when=4, where=p.where, dispatched=True,
+                                   acknowledged=True, proof='Entry recorded; new copy visible')])
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof), 'ok')
+        proof['actions'][0]['proof'] = ''
+        self.assertEqual(judge(p, None, proof), 'unproven')
+
     def test_arena_independent_bindings(self):
         clean = ('In Postbox, archive the three mails from News. In the Day Planner, delete the three entries '
                  'that begin with Cancelled. In the Stock Desk, delete the three items Old toner with amount 0.')

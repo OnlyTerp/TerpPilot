@@ -472,8 +472,15 @@ def _background(intro, windows=()):
                      or any(w.get('title') and str(w['title']).casefold() in intro.casefold() for w in windows)))
 
 
-def _bound_orders(goal, width, windows):
-    """Explicit owner-named app orders need neither paraphrase nor a planning turn."""
+def direct(goal, width, windows=()):
+    """Resolve explicit owner targets before listing windows or calling a model.
+
+    Pass the result of capacity(). A miss leaves discovery to the caller.
+    """
+    if not 2 <= width <= 6 or not candidate(goal):
+        return
+    if goal.lower().startswith('for '):
+        return _named_items(goal, width)
     hits = []
     for hit in _BOUND.finditer(goal):
         # Find the *boundary* independently of the verb: an unfamiliar
@@ -819,8 +826,8 @@ def plan(goal, windows=(), brain=None, limits=None):
             graph.width = min(width, sum(p.gives != 'index' and not set(p.needs) - {'index'} for p in graph.parts))
         return graph
     destination = OPEN_TABLE.search(goal) if pages else None
-    if not pages and (direct := _bound_orders(goal, width, windows or ()) or _named_items(goal, width)):
-        return direct
+    if not pages and (graph := direct(goal, width, windows or ())):
+        return graph
     clauses = None if pages else _clauses(goal)
     if callable(getattr(brain, 'stream', None)) and (pages or clauses):
         return _point_plan(goal, clauses, pages, destination, width, small, brain, limits.get('on_part'))
