@@ -39,6 +39,69 @@ class Bar:
         if SHOTS: self.p.evaluate("document.body.style.background='#8b98a8'"); self.p.screenshot(path=str(Path(SHOTS) / f"{name}.png")); self.p.evaluate("document.body.style.background=''")
 
 
+def speakers(chrome):
+    """The two pages share only their own origin. No microphone, hardware, or sound."""
+    context = chrome.new_context(viewport=dict(width=520, height=680))
+    context.route("**/*", lambda r: r.fulfill(path=PAGE.with_name("panel.html") if "/panel" in r.request.url else PAGE, content_type="text/html"))
+    context.add_init_script(FAKE + """
+    window.list=['default','communications','desk','desk','usb',''];window.playedOutputs=[];
+    navigator.mediaDevices.getUserMedia=async()=>{throw Error('no microphone')};
+    navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput',deviceId:'mic'},...list.map(deviceId=>({kind:'audiooutput',deviceId,label:deviceId==='usb'?'Headset':'Desk'}))];
+    window.plug=ids=>{list=ids;navigator.mediaDevices.dispatchEvent(new Event('devicechange'))};
+    window.Audio=class{constructor(src){this.src=src}async setSinkId(id){this.sinkId=id}pause(){this.on=false}async play(){this.on=true;playedOutputs.push(this.sinkId||'')}};
+    AudioContext.prototype.setSinkId=async function(id){if(id==='slow')await new Promise(r=>window.release=r);if(id==='bad')throw Error();Object.defineProperty(this,'sinkId',{value:id,configurable:true});window.bound=id};
+    """)
+    panel, bar = context.new_page(), context.new_page()
+    panel.goto("http://127.0.0.1/panel?preview#settings"); bar.goto("http://127.0.0.1/?k=x")
+    pick = panel.get_by_role("combobox", name="Audio output", exact=True)
+    panel.wait_for_function("document.querySelector('select.output')?.value===''&&document.querySelector('select.output option[value=usb]')", timeout=4000)
+    check("only named outputs and the Windows default, once each", pick.evaluate("s=>[...s.options].map(o=>o.value)") == ["", "desk", "usb"])
+    bar.evaluate("""async()=>{await sound();window.connections=0;const b=ctx.speakers;
+        b.connect=()=>connections++;b.disconnect=()=>connections=0;pc={sound:new Audio()};switchOutput();await pc.sound.routing}""")
+    pick.select_option("usb"); bar.wait_for_function("window.bound==='usb'&&pc.sound.on&&pc.sound.sinkId==='usb'&&connections===1")
+    pick.focus(); panel.keyboard.press("Tab")
+    check("Tab goes from the speaker to Test sound", panel.evaluate("document.activeElement.textContent") == "Test sound")
+    panel.evaluate("ws=new WebSocket();1"); panel.keyboard.press("Enter")
+    check("Test sound asks for a Windows sample without sending a device id", panel.evaluate("OUT.at(-1)") == {"t": "choose", "do": "hear"})
+    panel.evaluate("sample({wav:'AQ=='})")
+    check("both the call and the preview use the headset", panel.evaluate("playedOutputs.join()") == "usb" and bar.evaluate("playedOutputs.join()") == ",usb")
+    panel.reload(); panel.wait_for_function("document.querySelector('select.output')?.value==='usb'")
+    for p in (bar, panel): p.evaluate("plug(['desk'])")
+    panel.wait_for_function("document.querySelector('select.output')?.title.includes('unavailable')")
+    bar.evaluate("ctx.routing"); check("unplugging does not send voices to the room", pick.input_value() == "usb" and bar.evaluate("!connections&&!pc.sound.on"))
+    bar.evaluate("""async()=>{ctx.decodeAudioData=async()=>ctx.createBuffer(1,4800,48000);
+        aloud({n:41,wav:'AQ=='});await line;await replay({n:42})}""")
+    receipts = bar.evaluate("OUT.filter(m=>m.t==='spoke'||m.t==='hears')")
+    check("disconnected speech and replay do not claim playback", receipts == [
+        dict(t="spoke", n=41, failed=True), dict(t="hears", n=42, do="over", failed=True)], receipts)
+    bar.evaluate("plug(['usb','desk'])"); bar.wait_for_function("connections===1&&pc.sound.on")
+    check("reconnecting resumes on the saved device", bar.evaluate("bound==='usb'&&playedOutputs.at(-1)==='usb'"))
+    bar.evaluate("aloud({n:43,wav:'AQ=='});line")
+    check("an audible route gets both playback receipts", bar.evaluate("OUT.filter(m=>m.n===43)") == [
+        dict(t="spoke", n=43), dict(t="spoke", n=43, over=True)])
+    bar.evaluate("ctx.decodeAudioData=async()=>ctx.createBuffer(1,48000,48000);aloud({n:44,wav:'AQ=='});1")
+    bar.wait_for_function("OUT.some(m=>m.n===44)")
+    bar.evaluate("plug(['desk']);line")
+    check("losing the output during a sentence never acknowledges its end",
+          bar.evaluate("OUT.filter(m=>m.n===44).at(-1)") == dict(t="spoke", n=44, failed=True))
+    bar.evaluate("plug(['usb','desk']);ctx.routing")
+    bar.evaluate("list.push('slow','bad');localStorage.terpOutput='bad';routeAudio(ctx)")
+    check("an output that Windows refuses stays quiet", bar.evaluate("!connections"))
+    bar.evaluate("localStorage.terpOutput='slow';switchOutput();1"); bar.wait_for_function("!!window.release", timeout=4000)
+    bar.evaluate("aloud({n:45,wav:'AQ=='});1"); bar.wait_for_function("play?.n===45")
+    bar.evaluate("hold();release();ctx.routing")
+    check("a slow switch cannot talk over someone who has cut in", not bar.evaluate("OUT.some(m=>m.n===45)"))
+    bar.evaluate("goOn();line")
+    check("the held sentence plays after they finish", bar.evaluate("OUT.filter(m=>m.n===45)") == [
+        dict(t="spoke", n=45), dict(t="spoke", n=45, over=True)])
+    bar.evaluate("window.release=null;switchOutput();1"); bar.wait_for_function("!!window.release", timeout=4000)
+    bar.evaluate("pc=null;localStorage.terpOutput='';switchOutput();release();ctx.routing")
+    check("the latest choice wins even when a previous switch was slow", bar.evaluate("bound===''&&connections===1"))
+    panel.evaluate("set.silent=true;sample({wav:'AQ=='})")
+    check("Silent stops previews too", panel.evaluate("playedOutputs.length") == 0)
+    context.close()
+
+
 def blocked(chrome):
     b = Bar(chrome).ready(); b.js("STATUS='denied';WRONG='NotAllowedError';1"); b.say(t="toggle"); b.wait("$('main').textContent==='Settings'"); b.picture("blocked"); got = b.seen()
     check("blocked by Windows: what, how to type instead, and a button to the settings", got == ["Windows blocked the microphone. Allow it in Settings, then try again.", "Or press Ctrl + Alt + K and type", "Settings"], got)
@@ -175,6 +238,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, window): part(chrome)
+        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

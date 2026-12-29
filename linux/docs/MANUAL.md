@@ -104,7 +104,7 @@ The first reply matches `status` for the same caller. An ordinary widget gets a 
 Here a test desktop starts idle and then begins listening. The examples wrap for readability.
 
 ```json
-{"ok":true,"version":"0.1.0",
+{"ok":true,"version":"0.1.0","guards":true,
   "state":{"phase":"asleep","question":"","asked":0.0,
     "source":"you","open":false,"muted":false,"quiet":false,"speaking":false,
     "dictating":false,"failed":false,"busy":false,
@@ -127,6 +127,9 @@ Here a test desktop starts idle and then begins listening. The examples wrap for
 - Replace `state` on each `state` event. Keep `parts`, `took` and `problems` when absent. Replace each field when present, even with `{}` or `[]`.
 - This stream is read-only. It grants no control or approval rights. Use another connection for commands.
 - On `"ok":false`, check `error`. If the stream closes, wait briefly and subscribe again. Start from the new snapshot. Slow readers can be disconnected.
+- Check for `"guards":true` in the widget's first reply before using these fields. Older versions ignore them and still toggle. Agent connections do not offer them.
+- `{"cmd":"mute","want":true,"expect":{"open":true,"asked":null}}` mutes only if the call is still open and no question is waiting. `want` sets `muted` for `mute` or `open` for `talk` instead of toggling. A blocked change returns `"ok":false`.
+- `talk`, `mute` and `stop` can check one or more of `open`, `muted`, `phase` and `asked` in `expect`. Only the fields supplied are compared, just before acting. For `asked`, send the snapshot's number only while `phase` is `holding`; otherwise send `null`. A stale Stop then leaves a new question alone. These commands cannot say yes.
 
 ### The key to talk
 
