@@ -311,3 +311,161 @@
 - Mostre os relatórios.
 - Que dia é hoje?
 - Feche o navegador.
+
+# Fresh audit partition after revising the planner. Same class mix; no label-dependent prompt.
+[blind en]
++ Can you price the train to Cardiff and also check the history of that used car on Auto Trader?
++ Get the ferry times from three different operators and compare the bicycle charges.
++ Put the 28 applications from the spreadsheet into the conference portal, one form per applicant.
++ Check how long delivery takes for all nine of my open orders.
++ Ask Hermes to review the parser tests while you organize the conference photos.
++ Prepare the board meeting from the invitation, last month's notes and this quarter's public results. I want a briefing document.
++ Divide my 85 scanned letters into folders by subject.
++ Change the opening hours for all six branches in their business listings.
++ Compare the weekend rates and cancellation policy at Harbor House, Belmont Inn and Villa Verdant.
++ Research noise pollution from airports using eight studies, with links.
++ On Etsy inspect the reviews of my shop, and on LinkedIn draft a hiring post.
++ File the May travel expenses, renew the community center calendar and research accessible buses to Leeds.
+! Sign into the member portal and get my three most recent receipts.
+! Open the draft, replace the heading, and export it with the new name.
+! Take the amount in the previous row as the starting balance for each of these fourteen rows.
+! Type the three lines of the poem in this window.
+! Use the same account for the refund and for the follow-up email.
+! Read the number from the invoice and put it on the return slip.
+! Compare the plans one at a time and wait for my answer after each.
+- How far have you got?
+- Wait for my colleague to finish editing the slides.
+- Launch Edge and Notepad.
+- Please do not split the review of these eleven contracts.
+- Scroll to the top of the page.
+- What day is the tenth of June?
+[blind es]
++ Averigua las tarifas de tres compañías de autobús para ir a Córdoba el viernes.
++ Comprueba en doce farmacias si tienen el mismo producto y anota el precio.
++ Registra a los quince invitados en el portal con un formulario por persona.
++ Ordena por contenido los 60 archivos de la carpeta de prácticas.
++ Actualiza el texto de presentación en los perfiles de las cuatro tiendas.
++ Busca diez artículos sobre conservación del agua y conserva las referencias.
++ Encarga a OMP la revisión del código mientras preparas una propuesta para el cliente en Word.
++ Para la reunión del jueves investiga al proveedor, revisa los correos y crea una nota con las conclusiones.
++ Contrasta las opiniones sobre el Museo del Prado, el Reina Sofía y el Thyssen.
++ Verifica los reembolsos en Shopify y organiza los contratos de alquiler en Drive.
++ De cada uno de estos 40 expedientes extrae el nombre del responsable y la fecha de cierre.
++ Necesito la previsión de ventas para Madrid en Excel y una selección de fotos de Sevilla para la web.
+! Inicia sesión en el portal y corrige allí las cinco direcciones.
+! Abre la factura, mira el código y úsalo para buscar el pedido.
+! Modifica los nombres de las cinco columnas en la misma ventana.
+! En cada etapa espera la confirmación del paso anterior.
+! Calcula los ingresos y crea un gráfico con ese cálculo.
+! Guarda las fotos una por una y no abras la siguiente sin que te lo diga.
+! Copia el número que aparece en esa página y pégalo en el formulario.
+- Espera a que hayan terminado los cuatro vídeos.
+- Hazlo solo: consulta los precios en siete tiendas.
+- Abre la aplicación de correo.
+- ¿Qué hora es en Lisboa?
+- Recuérdame que mañana vencen cinco contratos.
+- Cierra la calculadora.
+[blind fr]
++ Cherche les billets de nuit chez quatre compagnies et compare les conditions de remboursement.
++ Classe les 150 images de l'atelier par sujet.
++ Saisis les coordonnées des vingt stagiaires dans le portail, un formulaire par personne.
++ Vérifie la date de livraison pour chacun des neuf colis.
++ Fais corriger la compilation par Hermes pendant que tu vérifies mes réservations de train.
++ Pour le comité, consulte les courriels, l'ordre du jour et les annonces publiques et fais une fiche.
++ Modifie les horaires des trois agences dans leurs fiches en ligne.
++ Compare les forfaits mobiles de Free, Orange, Bouygues et SFR.
++ Rassemble six sources sérieuses sur les baleines et cite les liens.
++ Examine le budget dans Excel et cherche des photographies de Strasbourg dans les archives.
++ Pour chaque produit de la liste de 40 références, trouve un fournisseur de remplacement.
++ Prépare une offre de stage, recherche des salles de conférence et vérifie les dépenses de février.
+! Connecte-toi au site et vérifie mes deux derniers paiements.
+! Dans la même fenêtre ouvre le tableau, remplis le titre et masque les colonnes vides.
+! Chaque nouvelle ligne reprend la valeur de la ligne précédente.
+! Ouvre la note et traduis son contenu en italien.
+! Recopie ces descriptions une par une en attendant ma réponse.
+! Trouve le reçu de Paul et envoie-le à Paul.
+! Crée une feuille de calcul puis un graphique qui reprend les valeurs de cette feuille.
+- Attends que la synchronisation des douze dossiers soit terminée.
+- Ne divise pas ce travail de recherche sur les cinq candidats.
+- Affiche la météo de demain.
+- Ferme le navigateur.
+- Quelle est la date du jour ?
+- Rappelle-moi d'appeler les trois artisans.
+[blind de]
++ Vergleich die Tarife von vier Stromanbietern für einen Haushalt in Köln.
++ Ordne die 92 eingescannten Briefe nach Inhalt in die richtigen Ordner.
++ Trag alle 18 Teilnehmer in das Anmeldeportal ein, für jeden ein eigenes Formular.
++ Such für jedes der 40 Werkzeuge die passende Bedienungsanleitung.
++ Lass OMP den Fehler in der Suche beheben, während du in Outlook die Liefertermine prüfst.
++ Bereite das Treffen mit der Bank vor: Kalender prüfen, die letzten Mails lesen, aktuelle Zinsen recherchieren und ein Dokument erstellen.
++ Ändere die Lieferkosten in fünf verschiedenen Onlineshops.
++ Recherchiere in sieben Studien die Auswirkungen von Lärm auf den Schlaf und notiere die Quellen.
++ Ermittel die Zimmerpreise im Hotel Adler, im Landhaus am See und im Grünen Baum.
++ Prüf in Excel die Umsätze und sortier in der Fotoablage die Urlaubsbilder.
++ Schreib einen Entwurf für den Newsletter und such mir die Bahnverbindungen nach Hamburg heraus.
++ Untersuche die drei Fehlermeldungen aus den unabhängigen Projekten und notiere die jeweiligen Ursachen.
+! Melde dich im Kundenkonto an und lade die Rechnungen herunter.
+! Ändere die Schrift und den Zeilenabstand im selben Fenster.
+! Jede der zehn Berechnungen braucht das Ergebnis der vorherigen.
+! Öffne die Bestellbestätigung und suche mit deren Nummer die Sendung.
+! Schreibe den Bericht und erzeuge daraus eine Präsentation.
+! Bearbeite die Formulare nacheinander und halte nach jedem an.
+! Kopiere den Link aus der Mail und füge ihn in das Ticket ein.
+- Warte auf die drei Rückmeldungen.
+- Mach das allein: vergleich die Angebote von sechs Druckereien.
+- Starte Word und Excel.
+- Wie spät ist es in Madrid?
+- Erinnere mich daran, die fünf Karten zu bestellen.
+- Schließe den Rechner.
+[blind it]
++ Trova le tariffe per il traghetto di sabato presso quattro compagnie e confronta i prezzi.
++ Organizza i 75 file audio per argomento.
++ Inserisci i dati dei 16 iscritti nel portale usando un modulo per persona.
++ Controlla la garanzia per ognuno dei 40 prodotti del catalogo.
++ Fai correggere il test a Hermes mentre controlli in Gmail le richieste di rimborso.
++ Per la riunione con il sindaco consulta il calendario, la posta e i dati pubblici e prepara una relazione.
++ Aggiorna le spese di spedizione su sei negozi online.
++ Cerca otto pubblicazioni sull'energia eolica e indicami le fonti.
++ Confronta le recensioni dei ristoranti Alba, Luna e Stella.
++ Esamina la contabilità in Excel e prepara in Word la proposta per la nuova biblioteca.
++ Trova le fatture di marzo in Drive e cerca le previsioni meteo per Torino per la settimana prossima.
++ Verifica i posti disponibili per ciascuno dei nove corsi di lingua.
+! Accedi al mio account e controlla gli indirizzi registrati.
+! Nella stessa finestra cambia il titolo e la descrizione.
+! Ogni importo dipende da quello della riga precedente.
+! Apri il messaggio e copia il suo codice nel modulo.
+! Compila la tabella e usa quei dati per fare un grafico.
+! Verifica le fatture una alla volta aspettando il mio consenso.
+! Scarica il documento e traducilo in francese.
+- Aspetta il completamento dei sei caricamenti.
+- Fallo da solo: esamina i dieci preventivi.
+- Avvia la calcolatrice e il browser.
+- Che ore sono a Roma?
+- Ricordami di cercare i prezzi di cinque computer.
+- Chiudi la cartella.
+[blind pt]
++ Consulte as tarifas de quatro empresas de ônibus para a viagem até Salvador.
++ Organize os 120 arquivos do escritório por assunto.
++ Cadastre as 14 pessoas no portal de cursos com um formulário por pessoa.
++ Para cada um dos 40 equipamentos encontre o manual e o prazo de garantia.
++ Peça ao OMP que revise o código do relatório enquanto você organiza as mensagens do Gmail.
++ Prepare a reunião com o fornecedor: confira o calendário, leia as mensagens, procure notícias e faça um documento.
++ Altere o prazo de entrega em cinco lojas diferentes.
++ Pesquise o uso de bicicletas nas cidades com referências de nove artigos.
++ Compare o preço da diária e o café da manhã nas pousadas Sol, Lua e Horizonte.
++ Revise os pagamentos no Excel e escreva um anúncio para a vaga de fotógrafo no LinkedIn.
++ Encontre os recibos de outubro no Drive e verifique a previsão do tempo para Curitiba no domingo.
++ Confira a situação de cada um dos doze pedidos que fizemos este mês.
+! Entre na conta do banco e baixe os extratos.
+! Na mesma janela altere a largura e a cor das colunas.
+! Em cada linha use o saldo da linha anterior.
+! Abra a mensagem e use o endereço que está nela para preencher o cadastro.
+! Salve o arquivo e transforme esse arquivo em PDF.
+! Verifique as fotos uma por vez e aguarde minha resposta.
+! Copie o código da fatura e cole no campo de pagamento.
+- Aguarde a conclusão dos oito downloads.
+- Faça isso sozinho: compare os serviços de sete oficinas.
+- Inicie o navegador e a calculadora.
+- Que horas são em Recife?
+- Lembre-me de pesquisar passagens em três sites.
+- Feche a planilha.

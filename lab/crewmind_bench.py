@@ -1,7 +1,7 @@
 """Synthetic requests only. Capture model prompts, then replay the exact answers.
 
-python lab/crewmind_bench.py --fold both --model capture > prompts.jsonl
-python lab/crewmind_bench.py --fold both --model replay --replay answers.jsonl
+python lab/crewmind_bench.py --fold audit --model capture > prompts.jsonl
+python lab/crewmind_bench.py --fold audit --model replay --replay answers.jsonl
 python lab/crewmind_bench.py --exam cases.jsonl --model ollama
 
 The answer file is JSONL {prompt,response} keyed by the verbatim prompt, never
@@ -28,6 +28,7 @@ import crewmind
 
 def requests(fold):
     counts, unique = Counter(), set()
+    chosen = {'both': ('dev', 'test'), 'audit': ('dev', 'blind')}.get(fold, (fold,))
     for line in (LAB / 'crewmind_requests.txt').read_text(encoding='utf-8').splitlines():
         if line.startswith('['):
             group, lang = line[1:-1].split()
@@ -36,10 +37,10 @@ def requests(fold):
             assert verdict in ('+', '!', '-') and text and text not in unique
             unique.add(text)
             counts[group, lang] += 1
-            if fold in (group, 'both'):
+            if group in chosen:
                 yield dict(id=f'{group}-{lang}-{counts[group, lang]}', text=text, sub='chain' if verdict == '!' else '',
                            right='split' if verdict == '+' else 'alone')
-    assert counts == {(f, lang): 25 for f in ('dev', 'test') for lang in 'en es fr de it pt'.split()}
+    assert counts == {(f, lang): 25 for f in ('dev', 'test', 'blind') for lang in 'en es fr de it pt'.split()}
 
 
 def valid(graph):
@@ -170,7 +171,8 @@ def run(rows, reader):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group(required=True)
-    selection.add_argument('--fold', choices=['dev', 'test', 'both'])
+    selection.add_argument('--fold', choices=['dev', 'test', 'blind', 'both', 'audit'],
+                           help='both = original dev + test; audit = dev + fresh blind partition')
     selection.add_argument('--exam', type=Path, help='JSONL: id, text, right (alone or split), optional sub')
     parser.add_argument('--model', choices=['claude', 'chatgpt', 'local', 'ollama', 'capture', 'replay'], required=True)
     parser.add_argument('--replay', type=Path)
