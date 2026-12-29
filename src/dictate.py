@@ -341,7 +341,7 @@ def by_rules(text, own, ordinary):
         if late:                                        # "bullet point milk bullet point eggs, scratch that": only the eggs go
             head, gone = was[:len(was) - len(gone) + late].rstrip(" ,"), gone[late:]
         item = outline.opens(gone, bool(late)) if on["lists"] or re.match(r"\s*(?:\t?-|(?:next |new )?bullet)", gone, re.I) else ""
-        if item and gone[len(item):].strip(" .,") and (outline.END.match(rest) or not outline.opens(rest)) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
+        if item and gone[len(item):].strip(" .,") and rest.strip(" .,") and (outline.END.match(rest) or not outline.opens(rest)):          # "Number one, call Sam, scratch that, call Jane" is number one still; with nothing after, no bare bullet is left
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
         at = len(head)
