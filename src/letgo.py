@@ -15,6 +15,7 @@ import re
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import door
 
@@ -172,6 +173,10 @@ def sleep(seconds):
         if rest <= 0:
             return
         time.sleep(min(rest, TICK))
+
+
+pause = time.sleep              # to its end, also after a stop: for where a button is down
+clock = SimpleNamespace(**dict(vars(time), sleep=sleep))         # the module time, for whoever works for a request: its sleep ends with his stop
 
 
 @contextlib.contextmanager

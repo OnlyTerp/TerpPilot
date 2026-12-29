@@ -16,7 +16,6 @@ import json
 import re
 import sys
 import threading
-import time
 import unicodedata
 from collections import Counter, deque
 from urllib.parse import urlsplit
@@ -30,6 +29,7 @@ import gecko                                                            # noqa: 
 import handover                                                         # noqa: E402
 import knobs                                                            # noqa: E402
 import letgo                                                            # noqa: E402
+from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
 import overlay                                                          # noqa: E402
@@ -1063,7 +1063,7 @@ class Lift:
             except comtypes.COMError:           # a row went away while it was read
                 if not left:
                     raise
-                letgo.sleep(.01)
+                time.sleep(.01)
         self.slow = max(self.slow, time.perf_counter() - begun)
         tops = {}
         for r in self.rows:
@@ -1154,7 +1154,7 @@ class Lift:
                 self.stuck = True
                 return
             self.check()
-            time.sleep(.02)
+            letgo.pause(.02)
         most = .95 * (b[3] - b[1])              # a page takes no more than a screen at once
         for _ in range(min(200, int(abs(far) / most) + 1)):
             now = max(-most, min(most, far))
@@ -1174,7 +1174,7 @@ class Lift:
         for n in itertools.count():
             self.check()
             if n or not self.p:                 # a part that scrolls when asked is there already with the first look
-                letgo.sleep(.004)
+                time.sleep(.004)
             if self.nudge and (n or not self.p):                      # asked to show what is already showing, a page tells at once what has changed, and not only 150 ms later
                 try:
                     self.nudge.ScrollIntoView()
@@ -1217,7 +1217,7 @@ class Lift:
         """At its end some lists load more. Then the part that shows is a smaller share of it, or no longer the last one."""
         was, end = self.where(), time.perf_counter() + wait
         while not (more := self.where() != was) and time.perf_counter() < end and not over():
-            letgo.sleep(.025)
+            time.sleep(.025)
         if more:
             self.grew = True
             self.rest()
@@ -1248,7 +1248,7 @@ class Lift:
                     return
                 if n > 2:                       # a very busy PC draws the rows later
                     self.check()
-                    letgo.sleep(.1)
+                    time.sleep(.1)
                 self.rest()                     # perhaps it is only not there yet
                 if not self.sure:
                     apart = t.lo - self.top - view if way < 0 else t.hi - self.top
@@ -1423,10 +1423,10 @@ class Page(Window):
                 elif (rests := time.perf_counter() - since) > .11 and self.is_all(rests):
                     known.thin = (self.title, self.url)
                     break
-                letgo.sleep(.06)
+                time.sleep(.06)
                 self.steady()
             while self.fox and self.unplaced and time.perf_counter() < known.since + 1.5 and u.IsWindow(w.HWND(self.at["window_id"])):          # a page that has only just come up
-                letgo.sleep(.04)
+                time.sleep(.04)
                 self.steady()
             if self.blind and not self.tabs:
                 self.unveil(known)
@@ -1471,7 +1471,7 @@ class Page(Window):
             wake(hwnd)
         while self.blind and not known.bare and u.IsWindow(w.HWND(hwnd)):
             known.bare = time.perf_counter() - begun > (1 if self.doc else 3)
-            letgo.sleep(.07)
+            time.sleep(.07)
             self.steady()
 
     def holds_still(self, was):
@@ -1506,7 +1506,7 @@ class Page(Window):
                 last, since = now, time.perf_counter()
             elif time.perf_counter() - since > .35:
                 break
-            letgo.sleep(.05)
+            time.sleep(.05)
             self.steady()
         return self.body
 
@@ -1529,7 +1529,7 @@ class Page(Window):
                 tries += 1
                 if tries > 3 and not (GONE in str(e) and time.perf_counter() < end) or not u.IsWindow(w.HWND(self.at["window_id"])):
                     raise
-                letgo.sleep(.06)
+                time.sleep(.06)
 
     @property
     def known_page(self):
@@ -1567,7 +1567,7 @@ class Page(Window):
                 if wake(hwnd):
                     end = time.perf_counter() + 1.5
                     while not self.doc and time.perf_counter() < end:
-                        letgo.sleep(.08)
+                        time.sleep(.08)
                         self.doc = awake(root, hwnd)
             if self.doc and fox(hwnd) and (page := tuple(self.doc.GetRuntimeId())) != known.page:
                 known.page, known.since = page, time.perf_counter()
@@ -1586,7 +1586,7 @@ class Page(Window):
                     rows = told(rows_of(doc.FindAllBuildCache(4, a.showing, a.wanted), known, True))
                     if known.placed or told is list or not any(r["at"] == (0, 0, 0, 0) for r in rows):
                         break
-                    letgo.sleep(.03)         # Firefox starts to note where things are when somebody asks for the first time, and until then all of it is nowhere
+                    time.sleep(.03)         # Firefox starts to note where things are when somebody asks for the first time, and until then all of it is nowhere
                 if rows and not known.placed:
                     known.placed = True
                     if told is dated:
@@ -1622,7 +1622,7 @@ class Page(Window):
                 try:
                     seen, end = lambda: his(rows_of(el.FindAllBuildCache(4, a.visible, a.wanted), known, False)), time.perf_counter() + .4
                     while not (more := [dict(r, win=x) for r in seen()]) and x == hwnd and time.perf_counter() < end:
-                        letgo.sleep(.01)         # a message box of the page is there about 40 ms before its words are
+                        time.sleep(.01)         # a message box of the page is there about 40 ms before its words are
                 except comtypes.COMError:
                     continue                    # it went away meanwhile; the page itself can be read all the same
                 body, self.asks = body + more, self.asks or question(more) or x == hwnd and " ".join(r["label"] for r in more if r["role"] == "Text")[:400] or ""
@@ -1846,7 +1846,7 @@ class Page(Window):
         begun = since = time.perf_counter()
         last = box_of(el)
         while (now := time.perf_counter()) < begun + least or since > begun and now < min(since + .15, begun + most):
-            letgo.sleep(.03)
+            time.sleep(.03)
             if self.doc:
                 nudge(self.doc)
             if (at := box_of(el)) != last:
@@ -1895,7 +1895,7 @@ class Page(Window):
                 return same[0]
             if time.perf_counter() > end:
                 return r
-            letgo.sleep(.04)
+            time.sleep(.04)
 
     def named(self, r):
         """What the control says at this very moment, however old the reading is."""
@@ -1911,7 +1911,7 @@ class Page(Window):
         top, out, self.docs, self.hits, self.meets = self.felt[1] if self.felt and self.felt[0] == (x, y) else None, [], [], [], None       # docs: which of them are pages; meets: what kind of thing lies there
         if not top:
             top = self.guess(x, y)
-            letgo.sleep(.016)
+            time.sleep(.016)
         self.felt = None
         hit = top and top.accHitTest(x, y)
         if isinstance(hit, int) and hit == 0:   # the page itself: there is nothing at this spot
@@ -1974,7 +1974,7 @@ class Page(Window):
                     lines = text.RangeFromChild(own).GetBoundingRectangles() or ()
                 if lines:
                     break
-                letgo.sleep(wait)
+                time.sleep(wait)
             page = box_of(self.doc)
             for left, top, wide, high in zip(*[iter(lines)] * 4) if len(lines) > 4 else ():
                 x, y = round(left + wide / 2), round(top + high / 2)
@@ -2107,9 +2107,9 @@ class Page(Window):
                 self.tap(x, y)
                 end = time.perf_counter() + 1.5
                 while time.perf_counter() < end:
-                    letgo.sleep(.05)
+                    time.sleep(.05)
                     if r["id"] not in self.steady().rows:
-                        letgo.sleep(.1)          # it often fades out
+                        time.sleep(.1)          # it often fades out
                         self.cleared = f"{what!r} lay over the page and was closed with {r['label'][:40]!r}"
                         return r["label"]
                 return None                    # never try a second dismissal on a changed page
@@ -2161,7 +2161,7 @@ class Page(Window):
                     return True
             except comtypes.COMError:
                 return False
-            letgo.sleep(.03)
+            time.sleep(.03)
         return False
 
     def select(self, tab):
@@ -2222,7 +2222,7 @@ class Page(Window):
             press.Invoke()
         end = time.perf_counter() + 2
         while time.perf_counter() < end:
-            letgo.sleep(GLIMPSE)
+            time.sleep(GLIMPSE)
             left = [t["id"] for t in tabs(self.at["window_id"])]
             if left and now["id"] not in left:              # there were two at least, so none at all means that they could not be read just now
                 return
@@ -2239,10 +2239,10 @@ class Page(Window):
                 closed = True
             if time.perf_counter() > end:
                 raise Stop("the list under the address field is in the way" if bar else "Firefox does not say whether the list under its address field is open")
-            letgo.sleep(.01)
+            time.sleep(.01)
             was = True
         if was:
-            letgo.sleep(.03)                     # pressed at once, it still hits what was there
+            time.sleep(.03)                     # pressed at once, it still hits what was there
 
     @native.single
     def tap(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
@@ -2273,7 +2273,7 @@ class Page(Window):
                     if keys:                    # once it answers again it must not believe that the button is still down
                         u.PostMessageW(hwnd, 0x202, 0, spot)
                     raise
-                time.sleep(pause)
+                letgo.pause(pause)
             return
         if u.AttachThreadInput(me, them, True):
             try:
@@ -2304,7 +2304,7 @@ class Page(Window):
                 raise Slid("the page moved while I was pressing, so nothing was pressed; look again")
             u.PostMessageW(hwnd, message, keys, spot)
             native.FED.pop(self.at["window_id"], None)
-            time.sleep(pause)
+            letgo.pause(pause)
 
     @staticmethod
     def sure_of(still):
@@ -2325,7 +2325,7 @@ class Page(Window):
 
     def ripe(self):
         """Firefox takes no press and no key for a page that has only been there for a tenth of a second, so that nobody hits what he has not seen yet. Nothing says that they are lost."""
-        letgo.sleep(max(0, Known.of(self.at["window_id"]).since + .15 - time.perf_counter()))
+        time.sleep(max(0, Known.of(self.at["window_id"]).since + .15 - time.perf_counter()))
 
     def tell(self, hwnd, message, keys, spot):
         """Firefox: a movement or a press, taken at once. It asks Windows whether the button is down and does not go by the message; and shift, ctrl and alt of his do not count."""
@@ -2359,8 +2359,8 @@ class Page(Window):
                 u.ScreenToClient(self.at["window_id"], c.byref(p))
                 u.PostMessageW(self.at["window_id"], 0x200, 0, (p.y & 0xFFFF) << 16 | p.x & 0xFFFF)
                 native.FED.pop(self.at["window_id"], None)
-                letgo.sleep(.015)
-            letgo.sleep(.09)
+                time.sleep(.015)
+            time.sleep(.09)
 
     def player(self):
         """The volume slider of the one video or stream on this page, or nothing. It is often there without being drawn, so it is asked for by name."""
@@ -2404,7 +2404,7 @@ class Page(Window):
                     self.tap(*spot)
                 end = time.perf_counter() + 1
                 while (b := button()) and silent(b) != off and time.perf_counter() < end:
-                    letgo.sleep(.05)
+                    time.sleep(.05)
                 self.loudness = self.loudness or (None, None)
             if not b or silent(b) != off:
                 raise Stop("the video's sound did not change")
@@ -2420,8 +2420,8 @@ class Page(Window):
         def settled(old, wait):
             end = time.perf_counter() + wait
             while abs(now() - old) < .5 and time.perf_counter() < end:
-                letgo.sleep(.02)
-            letgo.sleep(.04)
+                time.sleep(.02)
+            time.sleep(.04)
             return now()
         self.stir()
         try:
@@ -2439,7 +2439,7 @@ class Page(Window):
                 threading.Thread(target=focus, daemon=True).start()
             end = time.perf_counter() + 3       # usually a third of a second, more while the page is still loading
             while not slider.CurrentHasKeyboardFocus and time.perf_counter() < end:
-                letgo.sleep(.02)
+                time.sleep(.02)
             if not slider.CurrentHasKeyboardFocus:
                 raise Stop("the video's volume cannot be reached")
             step = 0
@@ -2449,7 +2449,7 @@ class Page(Window):
                     break
                 for _ in range(max(1, round(abs(left) / step)) if step else 1):
                     self.key("up" if left > 0 else "down")
-                    letgo.sleep(.008)
+                    time.sleep(.008)
                 step = step or abs(settled(at, .5) - at)
                 settled(at, .3)
                 if not step:
@@ -2500,7 +2500,7 @@ class Page(Window):
                 if not r.get("win") and self.takes_it(r, x, y):
                     return self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
                 if again and not r.get("win"):  # the page is moving, or a part of this control is drawn by something else: that is the same the next time
-                    letgo.sleep(.04)
+                    time.sleep(.04)
                     continue
                 return self.tap(x, y, r.get("win"), stay=lambda: self.lies_at(r, x, y))
             except Slid:                        # only the pointer has gone there so far, and nothing was pressed
@@ -2522,7 +2522,7 @@ class Page(Window):
     def lies_at(self, r, x, y):
         """Is this still the spot of this control? An advert that opens above a list moves the next line under a press."""
         nudge(self.doc)
-        letgo.sleep(.006)
+        time.sleep(.006)
         try:
             if holds_spot(box_of(r["el"]), x, y):
                 return
@@ -2592,7 +2592,7 @@ class Page(Window):
             return
         went, end, free = self.wandered(), time.perf_counter() + 2, None
         while free is None or time.perf_counter() - free < .12:        # the browser needs a moment to do what he pressed, and he can press the next one
-            letgo.sleep(.01)
+            time.sleep(.01)
             free = None if busy() else free or time.perf_counter()
             if time.perf_counter() > end:
                 raise Deaf("he is holding shift, ctrl or alt in this browser right now, so this was not pressed")
@@ -2636,7 +2636,7 @@ class Page(Window):
         hwnd, out = w.HWND(self.at["window_id"]), c.c_size_t()
         again = again or time.perf_counter() - native.FED.get(self.at["window_id"], 0) < .3
         for _ in range(1 if again else 4):
-            again or time.sleep(.001)
+            again or letgo.pause(.001)
             if not letgo.ask(u.SendMessageTimeoutW, hwnd, 0, 0, 0, 2, 5000, c.byref(out)):
                 if u.IsWindow(hwnd):
                     raise Deaf("the window does not answer right now, so nothing was pressed")
@@ -2748,7 +2748,7 @@ class Page(Window):
                 hit = hit and hit.accHitTest(*spot)
                 if hit and not isinstance(hit, int):
                     break
-                letgo.sleep(wait)
+                time.sleep(wait)
             for _ in range(8):                  # from the words in it to the box itself
                 hit = hit.QueryInterface(U.IAccessible)
                 said = hit.QueryInterface(Provider).QueryService(c.byref(U.IAccessible._iid_), c.byref(IAccessible2._iid_)).QueryInterface(IAccessible2).states()
@@ -2798,12 +2798,12 @@ class Page(Window):
                 before = asks and self.by_now(box, last[listed.end():])
                 if box and self.gone_from(box):
                     raise Astray("the cursor went to another box while I was typing, so I stopped there")
-                letgo.sleep(.02)                 # and the time that chord() waits for the letters
+                time.sleep(.02)                 # and the time that chord() waits for the letters
                 if send:
                     send("\n")
                 else:
                     self.chord("shift+enter")
-                letgo.sleep(.03)
+                time.sleep(.03)
                 if asks and (kind in self.dots or not (sign := self.signed(box, before))):
                     end, sign = before.rpartition("\n")[2].strip().casefold(), ""
                     if end and end in (last[listed.end():].strip().casefold(), last[listed.start(2):].strip().casefold()):       # it took the sign for itself and draws a dot that is no letter, or a number. The next line has one, too
@@ -2842,7 +2842,7 @@ class Page(Window):
             if time.perf_counter() > till:
                 self.as_typed = False
                 break
-            letgo.sleep(.01)
+            time.sleep(.01)
         return now
 
     def signed(self, box, before):
@@ -2854,7 +2854,7 @@ class Page(Window):
                 if there := READY.search(now):
                     return there[0].strip()
                 before, end = now, min(end, time.perf_counter() + .2)
-            letgo.sleep(.01)
+            time.sleep(.01)
         return ""
 
     def astray(self, box):
@@ -2868,7 +2868,7 @@ class Page(Window):
                 away = True
             if not away or time.perf_counter() > end:
                 return away
-            letgo.sleep(.03)
+            time.sleep(.03)
 
     def gone_from(self, box):
         """The same before what is typed, where only another box counts, or the address field: a page can put a new box in the place of this one while it is written in."""
@@ -2966,7 +2966,7 @@ class Page(Window):
                 raise Astray("the cursor went somewhere else at that moment, so nothing was typed")
             self.key("backspace")
             if listed:
-                letgo.sleep(.05)
+                time.sleep(.05)
                 self.unsign(box)
 
     def unsign(self, box):
@@ -2989,11 +2989,11 @@ class Page(Window):
                 self.key("right")               # what was marked is not any more, and the cursor is where he put it
                 raise Stop(HIS)
             self.key("backspace")
-            letgo.sleep(.05)
+            time.sleep(.05)
             while READY.search(seen) and self.value_of(box) == seen:             # a page can be late to show it, and a second backspace would take a line of his
                 if time.perf_counter() > end:
                     raise Stop("the box did not show that the sign of the list went away, so I stopped there")
-                letgo.sleep(.01)
+                time.sleep(.01)
         self.signs = None
 
     def marked(self, box):
@@ -3012,7 +3012,7 @@ class Page(Window):
         while (now := self.marked(box)) and self.words_behind(box, now):
             if time.perf_counter() > end:
                 return True
-            letgo.sleep(.02)
+            time.sleep(.02)
         return False
 
     def words_behind(self, box, now):
@@ -3024,7 +3024,7 @@ class Page(Window):
         """Is nothing marked but the sign of a list, and spaces, in the last line? A dot that is drawn cannot be marked, so then it is nothing at all."""
         end = time.perf_counter() + .08
         while (now := self.marked(box)) and not now[0] and time.perf_counter() < end:
-            letgo.sleep(.01)
+            time.sleep(.01)
         return not now or bool(BARE.fullmatch(now[0])) and not self.words_behind(box, now)
 
     def bare_line(self, box):
@@ -3060,7 +3060,7 @@ class Page(Window):
                 raise Stop("he said stop in the middle of the text")
             end = time.perf_counter() + .5 * named          # a name was taken from a list, and the box has the cursor back a moment later
             while not (here := still()) and time.perf_counter() < end:
-                letgo.sleep(.02)
+                time.sleep(.02)
             if not here:
                 break
             try:
@@ -3085,7 +3085,7 @@ class Page(Window):
         def wait():
             end = time.perf_counter() + .06
             while now() == was and time.perf_counter() < end:
-                letgo.sleep(.005)
+                time.sleep(.005)
         was = now()
         return wait
 
@@ -3114,7 +3114,7 @@ class Page(Window):
         old: what was there before the name was typed, so it is no answer to it. Says whether the app put a space behind the name."""
         end, hits, box = time.perf_counter() + (.7 if self.lists else .15), [], self.cursor()
         while box and not hits and time.perf_counter() < end:
-            letgo.sleep(.04)
+            time.sleep(.04)
             hits = [r for r in self.offers(name, box) if r["id"] not in old]
         self.lists = bool(hits)                 # a box that offers nobody is not waited for at every name
         exact = [r for r in hits if r["label"].casefold() == name.casefold()] or hits
@@ -3123,7 +3123,7 @@ class Page(Window):
         self.tap(*self.point(exact[0]))
         end = time.perf_counter() + .6
         while time.perf_counter() < end and self.offers(name, box):
-            letgo.sleep(.03)
+            time.sleep(.03)
         box = self.cursor()
         try:
             return bool(box) and re.sub("[\u200b\ufeff]", "", box["el"].GetCurrentPropertyValue(VALUE) or "")[-1:] in (" ", "\u00a0")
@@ -3166,7 +3166,7 @@ class Page(Window):
         """It is all there. But an editor can put a number of its own in the place of his a moment later, and with "1, 3, 7" that matters."""
         if not skips(text):
             return True
-        letgo.sleep(.25)
+        time.sleep(.25)
         return bool(self.took(r, text, None, True))
 
     def mixed(self, r):
@@ -3215,14 +3215,14 @@ class Page(Window):
         had_it = not self.fox and self.got_it(r)          # else it may be late to say it: asked once more below
         if had or seen:
             self.chord("ctrl+end")
-            letgo.sleep(.15)
+            time.sleep(.15)
         had_it = had_it or not self.fox and self.got_it(r)
         if (sent := self.letters(r, mine, value, many, self.so_far(r, had), had_it)) < len(value):
             return self.finish(r, had, said, max(0, sent - len(value) + len(said)), many, seen)
         was, end = " ".join((had.rpartition("\n")[0] if waits else had).split()), time.perf_counter() + 1.2 + len(value) / 1000          # was: a sign that waits can go, or become another one
         pause = self.pause(r, had, value)
         while time.perf_counter() < end:
-            letgo.sleep(pause)
+            time.sleep(pause)
             shown = " ".join(self.all_of(r).split())
             new = beyond(had, shown)            # the same words can have stood there before
             if waits and new == shown:
@@ -3248,11 +3248,11 @@ class Page(Window):
             full = had or seen
             if full and add:
                 self.chord("ctrl+end")
-                letgo.sleep(.15)
+                time.sleep(.15)
             elif full:
                 try:
                     self.mark(r, had, mine)
-                    letgo.sleep(.25)
+                    time.sleep(.25)
                 except (comtypes.COMError, ValueError, AttributeError):
                     return self.set(r, flow.whole(check))
         waits = not here and add and self.waits(r, had)
@@ -3271,7 +3271,7 @@ class Page(Window):
                 piece, held = piece[:half.start()], piece[half.start():]
             if lost or not piece:
                 continue
-            letgo.sleep(max(0, last + .03 - time.perf_counter()))
+            time.sleep(max(0, last + .03 - time.perf_counter()))
             last = time.perf_counter()
             if done is None:                    # known only now: at the beginning there may be no letter of it yet
                 gap = before = "" if piece[0] in "\n ,.;:!?" else gap
@@ -3295,7 +3295,7 @@ class Page(Window):
             if (new != shown or here or not add or not was.strip() or not self.fox) and self.took(r, text, new, True if new == shown else "start", seen if add and not here else 0) and \
                     (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, shown)) and self.keeps_numbers(r, text):
                 return
-            letgo.sleep(pause)
+            time.sleep(pause)
         if here:
             raise Stop("not all of the text arrived where the cursor was")
         if self.lost(r):
@@ -3324,7 +3324,7 @@ class Page(Window):
                     last, since = now, t
                 if now and self.took(r, want, now, less=seen) or t - since > (min(2, wait) if now and len(now) > .9 * len(flat(want)) else wait):        # so long, but not the same: the editor writes it in its own way
                     return now
-                letgo.sleep(.03)
+                time.sleep(.03)
             return None
         now = behind(text[:done], 1 if text[done:] else long)
         got = None if now is None else done if not text[done:] else next((n for n in range(done, -1, -1) if (same(text[:n], now) if text[:n].strip() else not now)), None)
@@ -3338,7 +3338,7 @@ class Page(Window):
             if not (mine := self.aim(r)) or not self.fox and self.elsewhere(r):
                 raise Stop(f"{'only a part' if done else 'nothing'} of the text is in {r['label']!r}: the cursor went on to another box")
             self.chord("ctrl+end")
-            letgo.sleep(.15)
+            time.sleep(.15)
             old = self.all_of(r)                # the new line can be there already
             rest = ("" if done or not had or old[-1:].isspace() or self.waits(r, old) or text[:1] in "\n ,.;:!?" else "\n" if many else " ") + text[done:]
             self.begins(self.so_far(r, old), mine)
@@ -3499,7 +3499,7 @@ class Page(Window):
             while (not fox or gecko.active(hwnd)) and other():       # Firefox is woken before a key goes there, and asked again then
                 if time.perf_counter() > end:
                     return True
-                letgo.sleep(.02)
+                time.sleep(.02)
             return False
         return gone
 
@@ -3580,7 +3580,7 @@ class Page(Window):
             if had or self.pictures(r):         # a box with nothing but an emoji in it says that it is empty
                 try:
                     self.mark(r, had, mine, now == had)
-                    letgo.sleep(pause)
+                    time.sleep(pause)
                 except (comtypes.COMError, ValueError, AttributeError):
                     return self.put(r, value)
             try:
@@ -3598,7 +3598,7 @@ class Page(Window):
             now, since, end = None, 0, time.perf_counter() + 1 + len(flat) / 1000
             again = .03 if not want or self.took(r, want, had) else GLIMPSE        # the same text once more, or none: what stood there, or a box that cannot be read just now, looks like it
             while time.perf_counter() < end:
-                letgo.sleep(again)
+                time.sleep(again)
                 if not (seen := text()) and self.lost(r):
                     r = self.renewed(r)
                     seen = text()
@@ -3647,10 +3647,10 @@ class Page(Window):
             if again and ((now := there()) is not True and (now is None or now != lay) or self.meets in PUSHED):
                 break
             self.tap(*spot)
-            letgo.sleep(.06)
+            time.sleep(.06)
             end = time.perf_counter() + .6
             while self.fox and not (mine := self.took_cursor(r, had, old)) and time.perf_counter() < end:
-                letgo.sleep(.02)
+                time.sleep(.02)
             if not self.fox or mine:
                 return True if not self.fox else mine
         return None
@@ -3718,7 +3718,7 @@ class Page(Window):
                 if time.perf_counter() > end:
                     return True
                 seen = True
-                letgo.sleep(.03)
+                time.sleep(.03)
         except comtypes.COMError:
             return seen
         return False
@@ -3746,7 +3746,7 @@ class Page(Window):
                     return False
                 if time.perf_counter() > end:
                     return True
-                letgo.sleep(.05)
+                time.sleep(.05)
         except (comtypes.COMError, Stop):
             pass
         return False
@@ -3768,7 +3768,7 @@ class Page(Window):
         while had and text.strip() and self.value_of(box) == had:
             if time.perf_counter() > end:
                 raise Stop("the box with the cursor did not take what was typed. Look before anything is typed again")
-            letgo.sleep(.03)
+            time.sleep(.03)
 
     def put(self, r, value):
         self.stir()
@@ -3778,7 +3778,7 @@ class Page(Window):
             raise Stop(f"{r['label']!r} did not take the text")
         end = time.perf_counter() + .6
         while time.perf_counter() < end:
-            letgo.sleep(.03)
+            time.sleep(.03)
             if (now := self.value_of(r)).casefold().split() == clean(value).casefold().split() or reshaped(value, now):         # an editor of the page's own has its own way with empty lines
                 return
         raise Stop(f"{r['label']!r} did not keep the text")
@@ -3795,7 +3795,7 @@ class Page(Window):
         threading.Thread(target=focus, daemon=True).start()
         end = time.perf_counter() + 3
         while not r["el"].CurrentHasKeyboardFocus and time.perf_counter() < end:
-            letgo.sleep(.02)
+            time.sleep(.02)
         if not r["el"].CurrentHasKeyboardFocus:
             raise Stop(f"{r['label']!r} cannot be reached")
         self.write(value, False, still=lambda: self.cursor_in(r, None))
@@ -3803,7 +3803,7 @@ class Page(Window):
         while self.value_of(r).casefold() != value.casefold():
             if time.perf_counter() > end:
                 raise Stop(f"{r['label']!r} says {self.value_of(r)[:60]!r}, not {value!r}")
-            letgo.sleep(.02)
+            time.sleep(.02)
 
     def choose(self, r, value):
         self.stir()
@@ -3863,7 +3863,7 @@ class Page(Window):
             u.PostMessageW(self.at["window_id"], 0x319, self.at["window_id"], dict(back=1, forward=2, reload=3)[way] << 16)
         began = time.perf_counter()
         while time.perf_counter() < began + (2.5 if way != "reload" else .3) or way != "reload" and time.perf_counter() < began + 25 and self.coming():
-            letgo.sleep(.04)
+            time.sleep(.04)
             if self.quit() and not over:
                 raise Stop("he said stop while the page was on its way")
             try:
@@ -3892,7 +3892,7 @@ class Page(Window):
         while not el.CurrentHasKeyboardFocus:
             if time.perf_counter() > end:
                 return False
-            letgo.sleep(.02)
+            time.sleep(.02)
         return True
 
     def another(self, old):
@@ -3952,7 +3952,7 @@ class Page(Window):
         for again in (self.fox, False):         # Firefox can still be busy with the page before, and then the first press is lost
             stays()
             self.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2, top=True)
-            letgo.sleep(.08)
+            time.sleep(.08)
             if self.fox and not self.has_cursor(bars[0]):       # all of it would go into what he was writing on the page
                 stays()                         # gone to another tab: then it is not opened in a new one either, nor tried again
                 if again:
@@ -3971,10 +3971,10 @@ class Page(Window):
                 except Stop:
                     stays()                     # if that was his stop, it is said as such
                     raise
-            letgo.sleep(.05)
+            time.sleep(.05)
             end = time.perf_counter() + 1
             while stays() and not there() and time.perf_counter() < end:    # a busy PC needs a moment longer
-                letgo.sleep(.02)
+                time.sleep(.02)
             if there() and stays():
                 break
             stays() and self.key("escape")
@@ -3988,7 +3988,7 @@ class Page(Window):
             self.key(key, surely)               # he can hold ctrl at this moment, and until he lets go he can say stop
         began, came = time.perf_counter(), False
         while time.perf_counter() < began + 10 or time.perf_counter() < began + 25 and self.loading():
-            letgo.sleep(.05)
+            time.sleep(.05)
             if self.quit() and not over:
                 raise Stop("he said stop while the page was on its way")
             try:
@@ -4024,17 +4024,17 @@ class Page(Window):
                 way()
                 end = time.perf_counter() + 1.5
                 while pc.covers(hwnd) and time.perf_counter() < end:
-                    letgo.sleep(.03)
+                    time.sleep(.03)
         if pc.covers(hwnd):
             raise Stop("it is still full screen")
         if not settle:                          # nothing else was asked
             return self
         end = time.perf_counter() + 1
         while not self.glance().tabs and time.perf_counter() < end:
-            letgo.sleep(.04)
+            time.sleep(.04)
         end = time.perf_counter() + 1.2         # the rest of the page, its search box too, comes back a moment later
         while len(self.steady().body) < few + 12 and time.perf_counter() < end:
-            letgo.sleep(.04)
+            time.sleep(.04)
         return self
 
     def links(self):
@@ -4050,7 +4050,7 @@ class Page(Window):
             if now and now == last and (now != links or self.another(old)):
                 return True
             last = now
-            letgo.sleep(.04)
+            time.sleep(.04)
         return False
 
     def covered(self, r, x, y):
@@ -4109,9 +4109,9 @@ class Page(Window):
         for again in (True, False):             # a page that is still waking up can miss the first press, or put a new box there
             self.tap(*spot)
             end = time.perf_counter() + .6
-            letgo.sleep(.07)
+            time.sleep(.07)
             while not (mine := self.took_cursor(r, had, old)) and time.perf_counter() < end:
-                letgo.sleep(.02)
+                time.sleep(.02)
             if self.other_tab():
                 raise Moved("you went to another tab, so I did not search there")
             if not mine:                        # never typed at the page itself: there every letter is a shortcut
@@ -4125,7 +4125,7 @@ class Page(Window):
             while not there():
                 if time.perf_counter() > end:
                     break
-                letgo.sleep(.02)
+                time.sleep(.02)
             else:
                 break
         else:
@@ -4157,7 +4157,7 @@ class Page(Window):
             self.wheel(where, row, gone)
             end = time.perf_counter() + .6
             while time.perf_counter() < end:
-                letgo.sleep(.06)
+                time.sleep(.06)
                 if mark() != before:
                     return
             if not last and row is None and self.at_end(where):
@@ -4357,7 +4357,7 @@ class Page(Window):
         turns = dict(down=-6, up=6, bottom=-60, top=60)[where]
         for _ in range(abs(turns)):
             turn(x, y, 120 if turns > 0 else -120)
-            time.sleep(.01)
+            letgo.pause(.01)
 
     def turner(self, gone=None):
         """A function that turns the wheel at a spot of this page. In Firefox no longer once he has gone to another tab, or another window lies there: it would move what he is reading."""
@@ -4395,7 +4395,7 @@ class Page(Window):
                 mark = now
             if not idle or time.perf_counter() > done + 1:
                 return False
-            letgo.sleep(.015)
+            time.sleep(.015)
 
     def settle(self, wait=None, most=10):
         """After something was done the page changes a moment later, or the next one is on its way. Wait until it stands still, and have it read by then.
@@ -4423,7 +4423,7 @@ class Page(Window):
             except Stop:
                 if not u.IsWindow(w.HWND(hwnd)):
                     break
-            letgo.sleep(.015)
+            time.sleep(.015)
         return self
 
 
@@ -4688,7 +4688,7 @@ def at_rest(el, wait=.6):
     end, was = time.perf_counter() + wait, None
     while (now := box_of(el)) != was and time.perf_counter() < end:
         was = now
-        letgo.sleep(.05)
+        time.sleep(.05)
     return now
 
 

@@ -6,10 +6,10 @@ What is not announced: a part that only slides to another place. Fresh.recent al
 import ctypes as c
 import queue
 import threading
-import time
 from ctypes import wintypes as w
 
 import letgo
+from letgo import clock as time
 import native
 
 u = c.WinDLL("user32", use_last_error=True)         # of its own: other parts give the same functions other types
@@ -132,7 +132,7 @@ class Fresh:
     def now(self):
         if self.sleeping(self.at["window_id"]):
             with native.lit():                  # covered Chrome can report the old button even on a new reading, until it draws again
-                letgo.sleep(.2)
+                time.sleep(.2)
         self.seen_from = time.perf_counter()
         return self.seen_from, changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
 
