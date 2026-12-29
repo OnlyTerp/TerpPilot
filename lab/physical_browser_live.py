@@ -1,6 +1,7 @@
 """Disposable guest: Chromium textarea with actual autocomplete and auto-indent."""
 import argparse
 import ctypes as c
+from dataclasses import asdict
 from ctypes import wintypes as w
 import json
 import math
@@ -56,26 +57,35 @@ def main():
                 u.GetWindowTextW(h,name,len(name))
                 if 'TerpPilot input acceptance' in name.value:found.append(h)
                 return True
-            u.EnumWindows(enum(visit),0)
+            deadline=time.monotonic()+5
+            while not found and time.monotonic()<deadline:
+                u.EnumWindows(enum(visit),0)
+                page.wait_for_timeout(50)
             if not found:raise RuntimeError('browser window unavailable')
             hwnd=found[0]
             u.SetForegroundWindow(hwnd)
             page.locator('#edit').focus()
             time.sleep(.2)
             for length in (20,300,5000):
-                text=('word\t\U0001f642\u03a9\n  next\n'*(length//16+2))[:length]
+                seed='word\t\U0001f642\u03a9\n  next\n'
+                text=(seed*(length//len(seed)+1))[:length]
                 for n in range(args.runs):
                     page.locator('#edit').fill('')
                     page.locator('#edit').focus()
                     began=time.perf_counter()
                     try:
-                        with physical.Session(hwnd) as hand:result=hand.text(text)
+                        with physical.Session(hwnd) as hand:
+                            initial=asdict(hand.backend.text_state())
+                            result=hand.text(text)
                         got=page.locator('#edit').input_value()
                         row=dict(app='Chromium autocomplete textarea',length=length,run=n,right=got==text,
                                  wrong=sum(a!=b for a,b in zip(text,got)),lost=max(0,len(text)-len(got)),
                                  seconds=time.perf_counter()-began,delivered=result.delivered,verified=result.verified)
                     except Exception as exc:
-                        row=dict(app='Chromium autocomplete textarea',length=length,run=n,right=False,error=str(exc),seconds=time.perf_counter()-began)
+                        got=page.locator('#edit').input_value()
+                        row=dict(app='Chromium autocomplete textarea',length=length,run=n,right=False,error=str(exc),
+                                 wrong=sum(a!=b for a,b in zip(text,got)),lost=max(0,len(text)-len(got)),
+                                 seconds=time.perf_counter()-began,value=got,initial=initial,state=asdict(hand.backend.text_state()))
                     rows.append(row)
                     print(json.dumps(row),flush=True)
                     args.output.write_text(json.dumps(rows,indent=2),encoding='utf-8')

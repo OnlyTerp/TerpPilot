@@ -263,7 +263,10 @@ class Session:
                 before = self.backend.text_state()
                 if before.identity != state.identity:
                     raise DeliveryError("the text box changed")
-                self.character("\r" if char == "\n" else char)
+                if char == "\n":
+                    self.chord([13])
+                else:
+                    self.character(char)
                 progress.delivered = index + 1
                 end = time.monotonic() + .75
                 expected = prefix + text[:index + 1] if prefix is not None else None
@@ -409,13 +412,13 @@ class Windows:
         return p.x, p.y
 
     def point(self, x, y, target):
-        if not any(l <= x < r and t <= y < b for l, t, r, b in self.layout()[1]):
-            raise DeliveryError("the point falls in a gap between displays")
-        rect = w.RECT()
-        if not self.u.GetClipCursor(c.byref(rect)) or not rect.left <= x < rect.right or not rect.top <= y < rect.bottom:
-            raise DeliveryError("the pointer is confined outside that point")
         old = self.u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
         try:
+            if not any(l <= x < r and t <= y < b for l, t, r, b in self.layout()[1]):
+                raise DeliveryError("the point falls in a gap between displays")
+            rect = w.RECT()
+            if not self.u.GetClipCursor(c.byref(rect)) or not rect.left <= x < rect.right or not rect.top <= y < rect.bottom:
+                raise DeliveryError("the pointer is confined outside that point")
             under = self.u.WindowFromPoint(w.POINT(x, y))
             if target and self.u.GetAncestor(under, 2) != self.hwnd:
                 raise DeliveryError("another window covers the input point")
@@ -471,7 +474,7 @@ class Windows:
                     # must also match. Marked mouse movement may be coalesced by apps.
                     flags = event[4]
                     expected = (0x101 if flags & 2 else 0x100) if kind else next(m for f, m in ((2, 0x201), (4, 0x202), (8, 0x204), (16, 0x205), (32, 0x207), (64, 0x208), (0x800, 0x20A), (0x1000, 0x20E), (1, 0x200)) if flags & f)
-                    matches = kind == event[0] and message in ((expected, expected + 4) if kind else (expected,))
+                    matches = kind == event[0] and bool(item.flags & (0x10 if kind else 1)) and message in ((expected, expected + 4) if kind else (expected,))
                     if kind and matches:
                         matches = bool(item.flags & 0x80) == bool(flags & 2) and item.scan == event[2]
                     if matches:
@@ -617,7 +620,18 @@ class Windows:
             left = doc.Clone()
             left.MoveEndpointByRange(1, spot, 0)
             head, selected, full = (tidy(x.GetText(-1) or "") for x in (left, spot, doc))
-            return (runtime,), full, len(head), len(head) + len(selected)
+            if full == "\ufffc" or full.endswith("\n"):
+                # TextPattern can include an empty embedded object or a final
+                # paragraph terminator absent from the actual editable value.
+                # ValuePattern must prove the difference; never strip real text.
+                try:
+                    value = current.GetCurrentPattern(10002).QueryInterface(page.U.IUIAutomationValuePattern)
+                    actual = tidy(value.CurrentValue or "")
+                    if (full == "\ufffc" and not actual and not head and not selected) or full == actual + "\n":
+                        full = actual
+                except (page.comtypes.COMError, AttributeError, ValueError):
+                    pass
+            return (runtime,), full, min(len(head), len(full)), min(len(head) + len(selected), len(full))
         return read
 
 

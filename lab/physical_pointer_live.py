@@ -96,7 +96,10 @@ def run():
                 for n in range(args.runs):
                     u.SendMessageW(edit, 0xB1, 0, 0)
                     u.SendMessageW(edit, 0xB6, 0, -10000)
-                    time.sleep(.01)
+                    # Independent single-action trials must not become Windows
+                    # double/triple clicks at the same point. Exclude this setup
+                    # quiet period from the measured action latency.
+                    time.sleep(u.GetDoubleClickTime() / 1000 + .02)
                     first = u.SendMessageW(edit, 0xCE, 0, 0)
                     began = time.perf_counter()
                     if action == "drag":

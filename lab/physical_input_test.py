@@ -52,6 +52,10 @@ class Fake:
             (self.keys.discard if flags & 2 else self.keys.add)(("key", y))
             if not flags & 2 and y == 8:
                 self.words, self.pos = self.words[:self.pos - 1] + self.words[self.pos:], self.pos - 1
+            if not flags & 2 and y == 13 and not self.lose:
+                char = "\n" + self.insert
+                self.words = self.words[:self.pos] + char + self.words[self.pos:]
+                self.pos += len(char)
         if kind == 1 and flags == 4 and not self.lose:
             if 0xD800 <= y <= 0xDBFF:
                 self.surrogate = y
@@ -67,6 +71,31 @@ class Fake:
 
 
 class InputTests(unittest.TestCase):
+    def test_uia_empty_object_is_not_literal_text(self):
+        class Range:
+            def __init__(self, text): self.text = text
+            def GetText(self, count): return self.text
+            def Clone(self): return Range(self.text)
+            def MoveEndpointByRange(self, *args): self.text = ""
+        selection = types.SimpleNamespace(Length=1, GetElement=lambda n: Range(""))
+        text = types.SimpleNamespace(DocumentRange=Range("\ufffc"), GetSelection=lambda: selection)
+        value = types.SimpleNamespace(CurrentValue="")
+        element = types.SimpleNamespace(CurrentIsPassword=False, GetRuntimeId=lambda: (1, 2))
+        element.GetCurrentPattern = lambda kind: types.SimpleNamespace(QueryInterface=lambda _: text if kind == 10014 else value)
+        page = types.SimpleNamespace(
+            client=lambda: types.SimpleNamespace(GetFocusedElement=lambda: element),
+            U=types.SimpleNamespace(IUIAutomationTextPattern=object(), IUIAutomationValuePattern=object()),
+            comtypes=types.SimpleNamespace(COMError=RuntimeError))
+        backend = physical.Windows.__new__(physical.Windows)
+        backend.u = types.SimpleNamespace(GetClassNameW=lambda *args: 0, GetWindowLongW=lambda *args: 0)
+        with patch.dict(sys.modules, {"page": page}):
+            reader = backend.text_reader(1)
+            self.assertEqual(reader(), (((1, 2),), "", 0, 0))
+            value.CurrentValue = "\ufffc"
+            self.assertEqual(reader(), (((1, 2),), "\ufffc", 0, 0))
+            text.DocumentRange = Range("hello\n\n")
+            value.CurrentValue = "hello\n"
+            self.assertEqual(reader(), (((1, 2),), "hello\n", 0, 0))
     def test_exact_pixels_negative_monitors_and_scaling(self):
         rng = random.Random(73)
         for size in (1920, 2560, 3840, 5120, 7680, 65536):
@@ -144,10 +173,25 @@ class InputTests(unittest.TestCase):
             session.text("x" + chr(10) + "  y")
         self.assertEqual(backend.words, "x" + chr(10) + "  y")
 
+    def test_newline_reaches_keyboard_driven_editor(self):
+        class KeyboardEditor(Fake):
+            def send(self, event):
+                if event == (1, 0, 13, 0, 4):
+                    self.events.append(event)
+                    return
+                super().send(event)
+        backend = KeyboardEditor()
+        with physical.Session(7, backend=backend) as session:
+            session.pause = lambda seconds: session.guard()
+            result = session.text("a\nb")
+        self.assertEqual(backend.words, "a\nb")
+        self.assertEqual(result.verified, 3)
+
     def test_long_unicode_exact(self):
         text = ("a\U0001f600e\u0301\t\n" * 834)[:5000]
         backend = Fake()
         with physical.Session(7, backend=backend) as session:
+            session.pause = lambda seconds: session.guard()
             result = session.text(text)
         self.assertEqual(backend.words, text)
         self.assertEqual((result.delivered, result.verified), (5000, 5000))
