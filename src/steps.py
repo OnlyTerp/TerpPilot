@@ -432,8 +432,8 @@ class Steps:
 
     def __init__(self):
         self.text, self.all = "", []            # all: every step so far, as it was understood
-        self.flow, self.rest, self.late = None, False, False      # the step whose text is still coming in; is the end of its line still to come
         self.no_pour = False                    # the whole buffer has been searched, no header found, and no quote has come since; the text moving under it clears this
+        self.flow, self.rest, self.late = None, False, False      # the step whose text is still coming in; is the end of its line still to come
 
     def add(self, text):
         chunk = text.replace("\r", "")

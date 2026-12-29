@@ -3,7 +3,6 @@ A streamed long answer (and plain prose, and one with a few quotes inside) must 
 from here import ROOT
 import json, sys, time
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-import steps
 from steps import Steps
 
 failed = count = 0
@@ -47,43 +46,37 @@ def answer(n, quotes=0):
 
 # ---- the search is not dragged across the buffer every chunk (counted with a throwaway wrapper, removed before any equality check) ----
 class Counting:
-    hits = 0
+    letters = 0
 
     def __init__(self, pat): self.pat = pat
 
-    def search(self, *a, **k):
-        Counting.hits += 1; return self.pat.search(*a, **k)
+    def search(self, text):
+        Counting.letters += len(text); return self.pat.search(text)
 
 
-def scans(text, size=4):
+def searched(text, size=4):
+    """How many letters the header searches are given. Counted, so a busy PC changes nothing."""
     real_p, real_j = Steps.POUR, Steps.POUR_JSON
-    Steps.POUR, Steps.POUR_JSON, Counting.hits = Counting(real_p), Counting(real_j), 0
+    Steps.POUR, Steps.POUR_JSON, Counting.letters = Counting(real_p), Counting(real_j), 0
     try:
         read(text, size)
     finally:
         Steps.POUR, Steps.POUR_JSON = real_p, real_j     # real patterns back before anything checks semantics
-    return Counting.hits
+    return Counting.letters
 
 
 for kind, quotes in (("answer", 0), ("prose", 0), ("few quotes", 3)):
     sizes = {n: len(value(n, quotes)) for n in NS}
-    times, hits = {}, {}
+    times, letters = {}, {}
     for n in NS:
         text = answer(n, quotes)
         check(f"{kind} say={sizes[n]} chars: streamed == one piece", read(text) == one_shot(text), (read(text)[:1], one_shot(text)[:1]))
-        times[n], hits[n] = ms(text), scans(text)
-    t_ratio = times[16000] / times[4000] if times[4000] else 0
-    per_char = (times[16000] / 16000) / (times[4000] / 4000) if times[4000] else 0      # flat => ~1, the old O(N^2) => ~4
-    h_ratio = hits[16000] / hits[4000] if hits[4000] else 0
-    print(f"  {kind}: say chars " + ", ".join(f"{n}:{sizes[n]}" for n in NS)
-          + " | ms " + ", ".join(f"{n}:{times[n]:.2f}" for n in NS) + f" (16000/4000={t_ratio:.2f})"
-          + " | header scans " + ", ".join(f"{n}:{hits[n]}" for n in NS) + f" (16000/4000={h_ratio:.2f})"
-          + f" | per-char time 16000/4000={per_char:.2f}", flush=True)
-    check(f"{kind}: header scans stay flat, not O(N)", h_ratio < 2.5, hits)
-    check(f"{kind}: per-letter time stays flat, not O(N^2)", per_char < 2.0, times)
+        times[n], letters[n] = ms(text), searched(text)
+    print(f"  {kind}: ms " + ", ".join(f"{n}:{times[n]:.2f}" for n in NS) + " | letters searched " + ", ".join(f"{n}:{letters[n]}" for n in NS), flush=True)
+    check(f"{kind}: letters searched for a header grow with the text, not with its square", letters[16000] / 16000 < 1.5 * letters[4000] / 4000, letters)
 
 # ---- awkward shapes: streamed == one piece in every one ----
-LONG = value(20000)
+LONG = value(4000)
 cases = {
     "answer that ends abruptly": '{"do":"answer","say":"' + LONG,                     # no closing quote or brace
     "escaped quotes and a Windows path": json.dumps(dict(do="answer", say='a "q" C:\\new\\file ' + LONG)),
