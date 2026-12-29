@@ -857,7 +857,7 @@ def offline():
     assert "come by itself" in back and not h.asked and "Still waiting for" in a.around()
     assert until(lambda: len(h.spoken) == 2), h.spoken
     assert "Research says: All three passed." in " ".join(h.spoken) and sum(d["do"] == "answer" for d in h.pushed) == 2
-    assert not a.open and len(apps["grok"].sent) == len(apps["codex"].sent) == 1        # an order inside an answer moved nothing
+    assert until(lambda: not a.open) and len(apps["grok"].sent) == len(apps["codex"].sent) == 1        # an order inside an answer moved nothing
     assert all("passed" not in json.dumps(x) for x in h.logged)                         # and no contents in the log
 
     # the list of all chats is read by a thread of its own, and is not always there yet: the names in his order are not taken for lost words
@@ -880,6 +880,7 @@ def offline():
     b.serve(dict(do="agent", act="ask", to="the research bot", text="Did the tests pass?"))
     assert until(lambda: sum(d["do"] == "answer" for d in i.pushed) == 2) and until(lambda: not b.open) and not i.spoken
     b.serve(dict(do="agent", act="ask", to="the research bot", text="Did the tests pass?"))
+    i.said = "stop waiting for the agent"
     b.serve(dict(do="agent", act="drop"))
     assert i.pushed[-1]["do"] == "dropped" and i.pushed[-1]["id"] == "g1" and until(lambda: not b.open)
     b.clicked(dict(t="agent", do="open", app="Codex", id="x1"))                         # the fake host has no desktop: said plainly, nothing breaks
@@ -2160,7 +2161,7 @@ def on_it():
     apps["codex"].put("x1", "user", "leave it"); apps["claude"].words("c1", "Ten dollars.")
     assert until(lambda: len(h.spoken) == 2, 12) and "Ten dollars" in h.spoken[1] and "took it from there" in h.spoken[1], h.spoken; a.close()
     a, h, x = fresh(); x.words("x1", "On it."); assert until(lambda: h.spoken)
-    a.serve(dict(do="agent", act="drop")); x.words("x1", "Still running."); assert until(lambda: not a.open, 6) and len(h.spoken) == 1, h.spoken; a.close()
+    h.said = "stop waiting for Codex"; a.serve(dict(do="agent", act="drop")); x.words("x1", "Still running."); assert until(lambda: not a.open, 6) and len(h.spoken) == 1, h.spoken; a.close()
     was, agents.OWED = agents.OWED, 2
     a, h, x = fresh(); x.words("x1", "On it.")
     assert until(lambda: not a.open, 12) and len(h.spoken) == 2 and "nothing came" in h.spoken[1], h.spoken

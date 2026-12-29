@@ -385,6 +385,12 @@ def brief(text, most=240, enough=90):
     return text[:end] + ("" if end == len(text) or text[end - 1] in ".!?" else "...")
 
 
+def behind(whole, start):
+    """Where the rest begins when he has heard the start. A heading before it was left out, and is not worth hearing it all again."""
+    at = whole.find(start, 0, len(start) + 300)
+    return at + len(start) if at >= 0 else 0
+
+
 def reply_start(text):
     """One sentence of the reply, not its Markdown section labels or code."""
     prose = re.sub(r"```.*?(?:```|\Z)", " ", str(text), flags=re.S)
@@ -4483,7 +4489,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 answer = new[0]
                 start = reply_start(answer["text"])
                 whole = spoken(answer["text"])
-                pos = len(start) if whole.startswith(start) else 0
+                pos = behind(whole, start)
                 if told:  # A preview must not advance the explicit-read cursor.
                     answer["pos"] = pos
                 report = f"{speaker(answer['conv'])} answered: {start}" + (" There is more." if pos < len(whole) else "")
@@ -5735,7 +5741,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         reading = self.card == (conv["app"], conv["id"])
         whole = spoken(text)
         prefix = start.removesuffix("...")
-        a["pos"] = len(whole) if reading else len(prefix) if whole.startswith(prefix) else 0
+        a["pos"] = len(whole) if reading else behind(whole, prefix)
         a["heard"] = reading
         left = len(whole) - a["pos"] > 40
         if (reading or left) and "digest" not in conv:      # no history digest in the voice model's context
