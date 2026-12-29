@@ -165,7 +165,7 @@ internal object ReflexTimes {
                 else -> null
             }
             val count = when {
-                whole == "a" || whole == "an" -> BigDecimal.ONE
+                (whole == "a" || whole == "an") && mixed == null -> BigDecimal.ONE
                 (whole == "half" || whole == "a half") && extra == null -> "0.5".toBigDecimal()
                 (whole == "quarter" || whole == "a quarter") && extra == null -> "0.25".toBigDecimal()
                 decimal.matches(whole) -> whole.toBigDecimal()
