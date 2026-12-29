@@ -19,7 +19,7 @@ internal object ReflexMeasures {
         add("length", "yd", ".9144", "yd|yds|yard|yards")
         add("length", "ft", ".3048", "ft|foot|feet")
         add("length", "in", ".0254", "in|inch|inches")
-        add("speed", "km/h", "1", "km/h|kph|kilometres per hour|kilometre per hour|kilometers per hour|kilometer per hour")
+        add("speed", "km/h", "1", "km/h|kmh|kph|kilometres per hour|kilometre per hour|kilometers per hour|kilometer per hour")
         add("speed", "m/s", "3.6", "m/s|metres per second|metre per second|meters per second|meter per second")
         add("speed", "mph", "1.609344", "mph|miles per hour|mile per hour")
         add("mass", "g", "1", "g|gram|grams|gramme|grammes")
@@ -53,7 +53,8 @@ internal object ReflexMeasures {
             val extra = if (tip.isEmpty()) BigDecimal.ZERO else amount(tip)?.takeIf { it.signum() >= 0 } ?: return null
             return rounded(total * (BigDecimal.ONE + extra.movePointLeft(2)), people.toBigDecimal(), "each")
         }
-        val (raw, from, to) = conversion.matchEntire(s.replaceFirst(question, ""))?.destructured ?: return null
+        val request = s.replaceFirst(question, "").replace(" an hour", " per hour").replace(" a second", " per second")
+        val (raw, from, to) = conversion.matchEntire(request)?.destructured ?: return null
         val target = units[to] ?: return null
         val value = raw.trim().removePrefix("half of ")
         val half = raw.trim().startsWith("half of ")
