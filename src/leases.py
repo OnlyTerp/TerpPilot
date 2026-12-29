@@ -172,6 +172,7 @@ class Leases:
         self.fronted, self.hands, self.turns = {}, {}, 0        # window -> when he last had it in front; when he last worked in it; how often somebody else had the front
         self.writing = collections.Counter()    # his requests or dictations still open in each window
         self.seen, self.up, self.went = None, None, True        # the last look: (turns, tick, cursor); what was in front then; and did he go there, or did it just come up
+        self.last = None                        # the window he went to last himself
         self.away, self.turn, self.touched = False, None, -99.0         # is somebody else in front right now, and its front.Turn; when he last touched the keyboard or the mouse
         self.waits = self.refused = 0
         self.slowest, self.moments = 0.0, collections.deque(maxlen=500)         # how long the front was away: the longest, in seconds, and the last ones, in ms
@@ -254,7 +255,16 @@ class Leases:
     def _watch(self):
         while self.watcher is threading.current_thread() and self.at_work():
             self.look()
+            if self.up and not self.went and not self.away:
+                self.give_back()
             time.sleep(LOOK)
+
+    def give_back(self):
+        """A window of a mate came up by itself, as new ones of many programs do, and took his keyboard. His own comes back, unless he has begun to work in the new one."""
+        up, his = self.up, self.last
+        if his and his != up and (e := self.held.get(("window", up))) and e.member.mate and not self._his(up, True) and self.desk.root(self.desk.front()) == up and self.desk.thread(his):
+            import front                        # here, because that one needs this file
+            front.bring(his)
 
     def look(self):
         """Note which window he is in. Without a hook: when Windows last had any input, and what was in front then. What happened while somebody else had the front was not his."""
@@ -264,6 +274,7 @@ class Leases:
             was, self.seen = self.seen, (self.turns, tick, at)
             if not was and front:               # the crew is just beginning: what is in front is his
                 self.up, self.went = d.root(front), True
+                self.last = self.up
                 self.fronted[self.up] = now
             if self.away or not was or was[0] != self.turns:
                 return
@@ -277,7 +288,7 @@ class Leases:
                     self.fronted[self.up] = now         # the five seconds start when he leaves, not at his last key
                 self.went, self.up = self.up is None or now - self.touched < CAME, front
             if self.went:
-                self.fronted[front] = now
+                self.fronted[front], self.last = now, front
             if tick != was[1] and (at == was[2] or pressed):         # a key, a click or the wheel. Moving the mouse over a window is no work in it
                 self.went = True
                 self.worked(front)
