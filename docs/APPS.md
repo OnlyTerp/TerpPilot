@@ -23,7 +23,7 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 | Modern apps, such as Discord, Claude and ChatGPT | The same way as websites |
 | Ordinary Windows programs | By the names of their buttons, fields and menus |
 | Spreadsheets and documents | LibreOffice Calc and Writer: cells, totals, sorting, bold, headings. The same is built for Excel and Word, but nobody has tried it in the real programs yet |
-| Certain apps and sites, such as GitHub, Gmail and Discord | It also knows their pages, searches and shortcuts by name: [which ones, and what to say](KNOWN.md). Not tried in the real apps yet |
+| Certain apps and sites, such as GitHub, Gmail and Discord | It also knows their pages, searches and shortcuts by name: [which ones, and what to say](KNOWN.md). Only those of Obsidian were tried in the real app yet |
 | Windows and pages that paint themselves | It reads their picture: words, buttons and icons. It presses in the background and looks whether the picture changed |
 
 **Windows or a browser in another language.** Players, tabs, zoom, search boxes, menus and popups are also known by their German, French, Spanish, Portuguese and Italian names, whatever language you speak to it. This was only tested with stand-ins, not on such a PC.
@@ -45,7 +45,7 @@ For certain apps and sites it knows the way already, so it goes there at once, w
 
 To switch all of this off: Settings, **Add-ons**, "Knowing your apps".
 
-The addresses and shortcuts come from help pages and from the code of other programs; each file in `src/book` names its sources. Nobody has tried any of them in the real apps yet. If one is wrong or your app is missing, [you can add it](../CONTRIBUTING.md#add-an-app) without programming.
+The addresses and shortcuts come from help pages and from the code of other programs; each file in `src/book` names its sources. Only those of Obsidian have been tried in the real app yet. If one is wrong or your app is missing, [you can add it](../CONTRIBUTING.md#add-an-app) without programming.
 
 ### Which browser is tried how
 

@@ -7,7 +7,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 - These are examples. Click a name to see all of its file.
 - A file can open a page or press a harmless shortcut. Sending, buying and deleting are never in it and [wait for your yes](SAFETY.md).
 
-**These files have not been tried in the real apps yet.** They were written from help pages and from the code of other programs; each file names its sources.
+**Most of these files have not been tried in the real apps yet.** They were written from help pages and from the code of other programs; each file names its sources. The last column says which were tried.
 
 | App | From anywhere | While it is in front | Tried in the real app |
 |---|---|---|---|
@@ -167,7 +167,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Notepad++](../src/book/notepad-plus-plus.toml) |  | "Find in files." "Go to a line." | Not yet |
 | [Notion](../src/book/notion.toml) |  | "Jump to a page." "Go up one level." | Not yet |
 | [npm](../src/book/npm.toml) | "Search npm for lighthouse." |  | Not yet |
-| [Obsidian](../src/book/obsidian.toml) |  | "Open the quick switcher." "Open the command palette." | Not yet |
+| [Obsidian](../src/book/obsidian.toml) |  | "Open the quick switcher." "Open the command palette." | Yes |
 | [Okular](../src/book/okular.toml) |  | "Go to a page." "Toggle the sidebar." | Not yet |
 | [OneDrive](../src/book/onedrive.toml) | "Open OneDrive recycle bin." "Go to my storage on OneDrive." |  | Not yet |
 | [OneNote](../src/book/onenote.toml) |  | "Search all notebooks." "Search this page." | Not yet |

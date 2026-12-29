@@ -4,6 +4,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.1
 
+### New
+
+- **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
+
 ### Fixed
 
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
