@@ -57,7 +57,7 @@ VIDEOS = [re.compile(x) for x in (              # a link with one of these behin
     r"open\.spotify\.com/(?:intl-\w+/)?(?:track|episode)/(\w+)", r"bing\.com/videos/riverview/relatedvideo\?(?:.*&)?mid=(\w+)")]
 SPELLED = [re.compile(x) for x in (r"(?P<title>.+?) from [\w .]+? \u00b7 Duration: .+", r"(?P<title>.+?)(?: by (?P<by>.+?))? on [\w .]+?\. Play on .+", r"(?P<title>.+?) YouTube \u00b7 (?P<by>.+?) [\d.,]+[KMB]?\+? views.*")]
 COUNTS = re.compile(r"(?i)\d|^\W*$|\bago\b|\bviews?\b|\b(?:new|live|verified|playlist|mix)\b")
-SOUNDCLOUD = re.compile(r"soundcloud\.com/((?!(?:search|you|discover|stream|upload|charts|pages|tags|people|settings|messages|notifications|terms-of-use|mobile|pro|go|stations|imprint|jobs)\b)[\w-]+/(?!(?:sets|tracks|albums|popular-tracks|reposts|likes|followers|following|comments|recommended)(?:[/?]|$))[\w-]+)/?(?:\?.*)?$")
+SOUNDCLOUD = re.compile(r"soundcloud\.com/((?!(?:search|popular|you|discover|stream|upload|charts|pages|tags|people|settings|messages|notifications|terms-of-use|mobile|pro|go|stations|imprint|jobs)\b)[\w-]+/(?!(?:sets|tracks|albums|popular-tracks|reposts|likes|followers|following|comments|recommended)(?:[/?]|$))[\w-]+)/?(?:\?.*)?$")
 CHANNEL = re.compile(r"(?:youtube\.com)?/(?:@|channel/|c/|user/)|soundcloud\.com/[\w-]+/?$|vimeo\.com/(?!\d)[\w-]+/?$|/artist/")
 TWITCH = re.compile(r"twitch\.tv/((?!(?:directory|videos|search|downloads|jobs|turbo|settings|subscriptions|p|products|prime|wallet|drops|store|legal|privacy)\b)\w{3,25})/?(?:\?.*)?$")
 SHOWN_AT = re.compile(r"youtube\.com/(?:watch|live/|shorts/)|vimeo\.com/\d|dailymotion\.com/video/|twitch\.tv/videos/|netflix\.com/(?:\w\w(?:-\w\w)?/)?watch/")
@@ -70,7 +70,8 @@ LASTS = re.compile(r"(?i)(?:,? ?\b\d+ (?:hours?|minutes?|seconds?))+$")
 OTHER = re.compile(r"(?i)\b(?:cover|karaoke|reaction|reacts?|reacting|remix|slowed|sped up|reverb|nightcore|8d|instrumental|type beat|tutorial|lesson|how to|loop(?:ed)?|\d+ hours?|extended|mashup|parody|full album|playlist|compilation|bass boosted|clean version|trailer|teaser|interview|snippet|reversed?|unofficial|not offici\w*|fan ?made|guitar|piano|8.?bit|live (?:at|in|from|on|aid|performance|session|version))\b|\(live\)")
 KEEPS_OUT = re.compile(r"(?i)^playback error$|confirm you.re not a (?:bot|robot)|sign in to confirm|video (?:is )?(?:unavailable|private|not available)|isn.t available|age.restricted|not available in your (?:country|region)|(?:log|sign) (?:in|up)(?: for free)? to (?:listen|play|watch)|start listening with a free")
 OPEN = {"the", "a", "an", "of", "by", "and", "with", "from", "my", "some", "um", "uh"}          # more of the name is coming
-SMALL = set("a an the by of and or to in on for from with my me some it is this that official video audio music song songs track feat ft featuring one hd hq 4k lyrics lyric now".split())
+SMALL = set("a an the by of and or to in on for from at with my me some it is this that now".split())
+ABOUT = set("official video audio music song songs track feat ft featuring one hd hq 4k lyrics lyric".split())          # what a title says besides the name
 BUTTON = r"(?i)play(?: video| \(k\))?|abspielen|lire|reproducir|reproduzir|riproduci"
 RECENT = 600                                # seconds in which what was named last is still what "it" is
 
@@ -89,9 +90,11 @@ def tokens(text):
 
 
 def core(text):
-    """The words that tell one thing from another. All of them, where it has no others."""
+    """The words that tell one thing from another. All of them, where it has no others: of "Take On Me" only one would be left, and many titles have that."""
     every = tokens(text)
-    return [x for x in every if x not in SMALL] or every
+    named = [x for x in every if x not in ABOUT] or every
+    rest = [x for x in named if x not in SMALL]
+    return rest if len(rest) > 1 or rest and len(named) < 3 else named
 
 
 def meant(text):
@@ -159,15 +162,16 @@ def share(want, thing):
     return sum(any(same(x, y) for y in has) or len(x) > 4 and x in joined for x in want) / max(1, len(want))
 
 
-def best(things, name, some=False):
-    """The one that fits the name best, of what a search for it brought: not a cover, a loop of an hour or a reaction, unless he asked for that. The order of the site decides between equals."""
+def best(things, name, some=False, near=()):
+    """The one that fits the name best, of what a search for it brought: not a cover, a loop of an hour or a reaction, unless he asked for that. The order of the site decides between equals.
+    near: what was on the page he said it on. "One more time", said among songs of one band, is theirs."""
     want = core(name)
 
     def worth(at):
         n, x = at
         odd = bool(OTHER.search(x.title)) and not OTHER.search(name)
         off = 0 < x.long < 60 or x.long > (4800 if some else 900)
-        return -(share(want, x) - .4 * odd - .3 * off - .3 * x.short - .04 * n)
+        return -(share(want, x) + .3 * (bool(near) and share(near, x) == 1) - .4 * odd - .3 * off - .3 * x.short - .04 * n)
     return min(enumerate(things), key=worth)[1] if things else None
 
 
@@ -184,6 +188,11 @@ def bare(label):
     return " ".join(LASTS.sub("", label).split())
 
 
+def named_tab(title):
+    """The name of the page, without the site's and the browser's behind it."""
+    return bare(re.sub(r"(?: [-\u2013\u2014|:] (?:YouTube|Google Chrome|Chromium|Brave|Vivaldi|Opera|Mozilla Firefox|(?:\w+ \w* ?- )?Microsoft\W* Edge|Internet Archive))+$", "", title or ""))
+
+
 def key_of(url):
     return next((m[1] for rule in (*VIDEOS, SOUNDCLOUD) for m in [rule.search(url or "")] if m), "")
 
@@ -194,8 +203,8 @@ def told_by(label):
     return m and (m["title"].strip(), " ".join((m.groupdict().get("by") or "").split()), seconds(m[0]))
 
 
-LISTS = re.compile(r"[?&]list=(?:PL|OLAK|UU|LL|FL)")
-MIXED = re.compile(r"(?:My )?Mix\s*[-\u2013\u2014]\s")
+LISTS = re.compile(r"[?&]list=(?:PL|OLAK|UU|LL|FL|RDEM|RDCLAK|RDMM)")
+MIXED = re.compile(r"(?:My )?Mix(?:$|\s*[-\u2013\u2014]\s)")
 
 
 def things(rows, url):
@@ -477,7 +486,7 @@ class Playit:
         if full:
             return full[0]
         plays = [r for r in page.body if r["role"] == "Button" and re.match(r"(?i)(?:play|abspielen|wiedergeben|lire|reproducir|reproduzir|riproduci)\b", r["label"] or "") and r.get("enabled", True)]
-        return Thing("", bare(page.title), "", plays[0]) if len(plays) == 1 else None
+        return Thing("", named_tab(page.title), "", plays[0]) if len(plays) == 1 else None
 
     def fits(self, name, pile):
         want = core(name)
@@ -491,9 +500,13 @@ class Playit:
         return len(in_title) == 1 and in_title[0] is fits[0] or not first or all(2 * len(first & set(core(x.title))) >= len(first) for x in fits[1:])
 
     @staticmethod
-    def searched(name, page):
+    def sought(page):
+        """What this page is a search for, if it is one."""
+        return next((v for k, v in parse_qsl(urlsplit(page.url or "").query) if k in ASKED_AS), "")
+
+    def searched(self, name, page):
         """Is this page a search for that?"""
-        asked = next((v for k, v in parse_qsl(urlsplit(page.url or "").query) if k in ASKED_AS), "")
+        asked = self.sought(page)
         return bool(asked) and any(same(x, y) for x in core(name) for y in tokens(asked))
 
     @staticmethod
@@ -516,7 +529,7 @@ class Playit:
         """What is open plays, or goes on."""
         if "youtube.com" in (page.url or "") or deck.Deck(page).look():
             return self.media_key("play", page)
-        self.where = bare(page.title)[:90]
+        self.where = named_tab(page.title)[:90]
         self.runs(page, Thing(key_of(page.url), self.where, "", None))
         return f"Playing {self.where}."
 
@@ -660,7 +673,7 @@ class Playit:
         address = SEARCH[on] + quote(name, safe="")
         if me.lifted(name, me.spoken + " " + " ".join(self.sentences()), getattr(page, "text", "") or "", 6) and not self.host.approve(f'Look for "{words.shown(name)}" on {on.title()}'):
             raise No(f"look for it on {on.title()}")
-        was = undo.spot(page) if page is not None else None
+        was, near = undo.spot(page) if page is not None else None, core(self.sought(page)) if page is not None and self.sought(page) and " by " not in name else ()
         there = desk.go(address, False, page)
         me.window, found = there, []
         if not hasattr(there, "tap"):
@@ -668,10 +681,10 @@ class Playit:
 
         def look():
             found[:] = [x for x in things(there.steady().body, there.url) if not x.short]
-            return bool(found) and self.searched(name, there) or bool(found) and not SHOWN_AT.search(there.url)
-        self.until(look, 7)
-        hit = best(found, name, some)
-        if not hit:
+            return (self.searched(name, there) or not SHOWN_AT.search(there.url)) and any(share(core(name), x) >= .5 for x in found)
+        self.until(look, 5)
+        hit = best(found, name, some, near)
+        if not hit or not share(core(name), hit) and not self.searched(name, there):
             raise Trouble(f"{on.title()} shows nothing for {name!r}")
         undo.went(me, desk, was)
         return self.start(there, hit)

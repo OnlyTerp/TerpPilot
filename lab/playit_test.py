@@ -166,6 +166,7 @@ def lists():
     check("links without a name", T("https://duckduckgo.com/?q=x", link("", TUBE + "watch?v=aaaaaaaaaaa"), text("2:09"), text("Paper Lanterns (Official)"), dict(role="Button", label="Menu"), link("", TUBE + "watch?v=bbbbbbbbbbb"), text("Cold Morn live")) == [("Paper Lanterns (Official)", "", 0), ("Cold Morn live", "", 0)])
     check("the channels at the edge of the page are no results", T("https://www.twitch.tv/search?term=x", side("harbour", 200), side("tides", 260), link("miravale painting lanterns Art Live 300 viewers", "https://www.twitch.tv/miravale", at=(300, 200, 900, 400))) == [("miravale painting lanterns Art Live 300 viewers", "", 0)])
     check("a player's own links", T("https://music.youtube.com/search?q=x", link("Play Paper Lanterns - Mira Vale", "https://music.youtube.com/watch?v=aaaaaaaaaaa")) == [("Paper Lanterns - Mira Vale", "", 0)])
+    check("a mix or a playlist is not one of the videos", T(AT, link("Mix", TUBE + "watch?v=mmmmmmmmmmm&list=RDEMabc&start_radio=1"), link("Mix - Mira Vale", TUBE + "watch?v=mmmmmmmmmmm&list=RDEMabc&start_radio=1"), link("Tides, all parts", TUBE + "watch?v=nnnnnnnnnnn&list=PLabc"), link("Paper Lanterns 2 minutes", TUBE + "watch?v=aaaaaaaaaaa&list=RDaaaaaaaaaaa&start_radio=1")) == [("Paper Lanterns", "", 120)])
     check("tracks, not their makers", T("https://soundcloud.com/search/sounds?q=x", link("Mira Vale", "https://soundcloud.com/miravale"), link("Paper Lanterns", "https://soundcloud.com/miravale/paper-lanterns"), link("Mira Vale", "https://soundcloud.com/miravale"), link("Library", "https://soundcloud.com/you/library")) == [("Paper Lanterns", "Mira Vale", 0)])
 
 
@@ -173,6 +174,7 @@ def names():
     q = playit.quoted
     check("what a sentence names", q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want.")[0] == ["Cold Mornëy"] and q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want.")[1] == "Cold Mornëy by Mira Vale", q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want."))
     check("an apostrophe is no quote", q("It's Mira's best one, isn't it?") == ([], ""), q("It's Mira's best one, isn't it?"))
+    few = [playit.Thing("a", "Rook Takes All", "", None), playit.Thing("b", "Give It To Me Now", "", None)]; check("a name of small words is all of them", playit.told(few, "You could go with \u201cTake On Me\u201d by A-Tide.") is None and playit.told([*few, playit.Thing("c", "A-Tide - Take On Me", "", None)], "Try \u201cTake On Me\u201d.").key == "c")
     T = lambda title, long=180, **k: playit.Thing(title, title, "", None, long, **k)
     pile = [T("Paper Lanterns (cover) by Joe"), T("Mira Vale - Paper Lanterns"), T("Paper Lanterns 10 hours", 36000)]; check("the song itself before a cover and a loop", playit.best(pile, "paper lanterns by mira vale").title == "Mira Vale - Paper Lanterns")
     check("a cover, if he says so", "cover" in playit.best(pile, "paper lanterns cover").title)
