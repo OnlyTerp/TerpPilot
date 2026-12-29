@@ -552,6 +552,7 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     private var active: [Float] = []
     private var inSpeech = false
     private var trailingQuiet = 0
+    private var zeroQuiet = 0
     private var voicedSamples = 0
     private var noiseFloor: Float = 0
     private var cooldownUntil = Date.distantPast
@@ -559,7 +560,7 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     public init(
         speechThreshold: Float = 0.012,
         silenceSeconds: Double = 0.38,
-        preRollSeconds: Double = 0.25,
+        preRollSeconds: Double = 0.5,
         minSpeechSeconds: Double = 0.18,
         maxUtteranceSeconds: Double = 25.0,
         adaptiveNoiseFloor: Bool = true,
@@ -599,7 +600,7 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
     /// Discard audio at a cut. Relearn the room when the input session changes.
     public func reset(keepingNoiseFloor: Bool = true) {
         lock.withLock {
-            preRoll = []; active = []; inSpeech = false; trailingQuiet = 0; voicedSamples = 0
+            preRoll = []; active = []; inSpeech = false; trailingQuiet = 0; zeroQuiet = 0; voicedSamples = 0
             if !keepingNoiseFloor { noiseFloor = 0 }
         }
     }
@@ -612,11 +613,15 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
             let threshold = adaptiveNoiseFloor && noiseFloor > 0
                 ? max(speechThreshold, noiseFloor * noiseMultiplier)
                 : speechThreshold
-            let voiced = rms >= threshold
+            // Once speech is established, keep a softer last syllable above
+            // the learned room floor. An idle impulse still uses the full gate.
+            let continuingThreshold = max(threshold * 0.35, noiseFloor * 1.8)
+            let voiced = rms >= (inSpeech && voicedSamples >= minSpeechSamples ? continuingThreshold : threshold)
             if !inSpeech {
                 if voiced {
                     inSpeech = true
                     trailingQuiet = 0
+                    zeroQuiet = 0
                     voicedSamples = samples.count
                     active = preRoll + samples
                     preRoll = []
@@ -635,16 +640,21 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
                 active.append(contentsOf: samples)
                 if voiced {
                     trailingQuiet = 0
+                    zeroQuiet = 0
                     voicedSamples += samples.count
                 } else {
                     trailingQuiet += samples.count
+                    zeroQuiet = rms == 0 && samples.allSatisfy({ $0 == 0 }) ? zeroQuiet + samples.count : 0
                 }
             }
 
             if active.count >= maxUtteranceSamples || trailingQuiet >= silenceSamples {
                 let captured = trimTrailingSilence()
                 let enough = voicedSamples >= minSpeechSamples
-                active = []; preRoll = []; inSpeech = false; trailingQuiet = 0; voicedSamples = 0
+                // Keep the quiet lead-in for the next phrase, never the words
+                // from the previous one.
+                preRoll = Array(active.suffix(min(preRollSamples, trailingQuiet)))
+                active = []; inSpeech = false; trailingQuiet = 0; zeroQuiet = 0; voicedSamples = 0
                 return enough ? captured : nil
             }
             return nil
@@ -658,14 +668,16 @@ public final class ServerSpeechBuffer: @unchecked Sendable {
             // At key-up a soft last syllable may still be in a quiet block.
             let enough = inSpeech && voicedSamples >= minSpeechSamples
             let captured = enough ? active : nil
-            active = []; preRoll = []; inSpeech = false; trailingQuiet = 0; voicedSamples = 0
+            active = []; preRoll = []; inSpeech = false; trailingQuiet = 0; zeroQuiet = 0; voicedSamples = 0
             return captured
         }
     }
 
     private func trimTrailingSilence() -> [Float] {
         guard let tailPadSamples else { return active }
-        let excess = max(0, trailingQuiet - tailPadSamples)
+        // RMS below a gate is not silence: it can still be the last word.
+        // Only trim a suffix that consists entirely of zero samples.
+        let excess = max(0, zeroQuiet - tailPadSamples)
         guard excess > 0, active.count > excess else { return active }
         return Array(active.dropLast(excess))
     }

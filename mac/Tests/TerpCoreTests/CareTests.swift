@@ -808,15 +808,16 @@ private func button(_ n: String) -> Row { Row(id: 1, kind: .button, label: n) }
                 }
                 #expect(!Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.36, text: text, partial: false))
             }
-            #expect(!Tongue.en.speechContinues(quietFor: 0.46, unchangedFor: 0.49, text: start + "calculator", partial: true))
-            #expect(!Tongue.en.speechContinues(quietFor: 0, unchangedFor: 4, text: start + "calculator", partial: true))
+            #expect(Tongue.en.speechContinues(quietFor: 0.46, unchangedFor: 0.49, text: start + "calculator", partial: true))
+            #expect(Tongue.en.speechContinues(quietFor: 0, unchangedFor: 4, text: start + "calculator", partial: true))
         }
         var pending = Words.Beginning()
         #expect(pending.take("Open", listening: true) == nil)
         #expect(Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.9, text: "calc", beginning: pending, partial: true))
         #expect(pending.take("Calculator", listening: true) == "Open Calculator")
-        for text in ["stop", "scroll down", "click cal", "type open calc"] {
-            #expect(!Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.4, text: text, partial: true))
+        #expect(!Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.4, text: "stop", partial: true))
+        for text in ["scroll down", "click cal", "type open calc"] {
+            #expect(Tongue.en.speechContinues(quietFor: 0.05, unchangedFor: 0.4, text: text, partial: true))
         }
     }
 

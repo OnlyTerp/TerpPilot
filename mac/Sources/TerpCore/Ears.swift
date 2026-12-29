@@ -642,6 +642,23 @@ public final class Ears: @unchecked Sendable {
         cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: finishing)?.taken
     }
 
+    /// Silence is not proof that Apple's provisional last word is complete.
+    /// Fail closed if final recognition never arrives; never consume its audio
+    /// boundary and later treat a corrected suffix as a separate command.
+    public func consumeCommand(_ receipt: Receipt, unchanged: TimeInterval, finishing: Bool = false) -> Phrase? {
+        if !receipt.isFinal && !finishing {
+            if unchanged >= 10 {
+                lock.withLock {
+                    guard pending === receipt, !_muted, accepting, !failed else { return }
+                    failLocked("I couldn't finish hearing that. Please try again.", during: sessionID)
+                }
+            }
+            return nil
+        }
+        return cut(receipt.place, question: false, tell: true, expecting: receipt,
+                   finishing: finishing, finalOnly: true)?.taken
+    }
+
     /// An interim "yes" can still become "yes, cancel that". Only the final
     /// transcript that owns the last audio can authorize, even at key-up.
     /// Stop and refusals can use the ordinary receipt path.

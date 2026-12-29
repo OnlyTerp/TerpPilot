@@ -1111,8 +1111,10 @@ struct MCPSession {
             phrase = ears.consumeDictation(settled, tongue: tongue, unchanged: Date().timeIntervalSince(changedAt),
                                            previous: previous, many: old?.many ?? true, writing: writer != nil,
                                            finishing: finishing)
-        } else {
+        } else if tongue.isStop(settled.text) || phase == .holding && tongue.verdict(settled.text, to: wants) == false {
             phrase = ears.consume(settled, finishing: finishing)
+        } else {
+            phrase = ears.consumeCommand(settled, unchanged: Date().timeIntervalSince(changedAt), finishing: finishing)
         }
         guard let phrase else { return nil }
         if dictating && !pen { aiming = job == nil || unasked ? phrase.target.map { ($0, phrase.isFinal) } : nil }
@@ -1152,7 +1154,7 @@ struct MCPSession {
     /// A finished short command does not have to wait for the pause after it.
     private func early(_ t: String) {
         let accepted = ContinuousClock.now
-        guard job == nil, !beginning.waiting(), pilot.onGrid(t) || tongue.stump(t) == nil else { return }
+        guard receipt?.isFinal == true, job == nil, !beginning.waiting(), pilot.onGrid(t) || tongue.stump(t) == nil else { return }
         // A translated example can mean something different from its first verb.
         // Let the normal commit path check dictation and approvals before resolving it.
         if tongue.needsClarification(t) || Sayings.resolve(t, language: tongue) != t { return }

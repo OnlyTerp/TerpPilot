@@ -12,6 +12,32 @@ import Testing
                                          text: "Stop", partial: true))
     }
 
+    @Test func aRevisionAtTheSameAudioBoundaryKeepsTheWholeCommand() async throws {
+        let ears = Ears()
+        ears.pretendCall()
+        let range = CMTimeRange(start: .zero, duration: CMTime(value: 1000, timescale: 1000))
+        ears.got("Open the cal", range, false)
+        let partial = try #require(ears.latest)
+        #expect(ears.consumeCommand(partial, unchanged: 2) == nil)
+        #expect(ears.latest === partial)
+        ears.got("Open the calculator", range, true)
+        let final = try #require(ears.latest)
+        #expect(ears.consumeCommand(partial, unchanged: 3) == nil)
+        #expect(ears.consumeCommand(final, unchanged: 0.8)?.text == "Open the calculator")
+        #expect(ears.consumeCommand(final, unchanged: 1) == nil)
+        await ears.stop()
+    }
+
+    @Test func aStalledPartialFailsWithoutRunningIt() async throws {
+        let ears = Ears()
+        ears.pretendCall()
+        ears.got("Delete the", CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), false)
+        let partial = try #require(ears.latest)
+        #expect(ears.consumeCommand(partial, unchanged: 10) == nil)
+        #expect(ears.latest == nil)
+        await ears.stop()
+    }
+
     @Test func aSoftLastWordStaysWithItsSentence() throws {
         let buffer = ServerSpeechBuffer(tailPadSeconds: 0.25)
         let room = [Float](repeating: 0.002, count: 320)

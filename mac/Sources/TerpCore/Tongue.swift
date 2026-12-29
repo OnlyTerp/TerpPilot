@@ -113,10 +113,12 @@ public enum Tongue: String, Codable, CaseIterable, Sendable {
     /// A gap in transcript revisions is not necessarily a gap in speech.
     /// Bound the wait in case steady background sound keeps resetting the meter.
     public func speechContinues(quietFor: TimeInterval, unchangedFor: TimeInterval, text: String = "", beginning: Words.Beginning = .init(), partial: Bool = false) -> Bool {
+        // A soft microphone can report silence while recognition is still
+        // revising the last word. Only Stop may cut a provisional command.
+        // At ten seconds the command consumer reports failure, never runs it.
+        if partial && !text.isEmpty && !isStop(text) { return unchangedFor < 10 }
         guard unchangedFor < 4 else { return false }
         if self == .de || self == .zh { return quietFor < 0.65 }
-        if self != .en, partial, quietFor < 0.45, !text.isEmpty, !isStop(text),
-           Reflexes.mayLaunchApp(command(text)) { return true }
         guard self == .en, quietFor < 0.65, !text.isEmpty else { return false }
         // An artist or condition can follow a seemingly complete shortcut.
         if beginning.needsPause(text, partial: partial) { return quietFor < 0.45 }
