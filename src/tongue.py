@@ -441,6 +441,8 @@ class Words:
                         fill[slot] = None       # "às vinte e cinco" is five past eight, and the pattern with {when} knows that
                     continue
                 if slot == "site":
+                    if english.startswith("search ") and self.local_sources.search(said):
+                        return None             # "procura fatura no WhatsApp": his own things stay for the planner
                     fill[slot] = self.names.get(got, got).casefold()
                     continue
                 if slot == "x":                 # "the browser" is the browser
@@ -865,6 +867,15 @@ def put(said, question, about):
 
 def only_answer(text):
     return code != "en" and (bool(known(code).answer.fullmatch(plain(text))) or verdict(text) is True)
+
+
+def says_little(text):
+    """Only words that say nothing on their own, "vale", "bueno", "ja ...", or a yes without its accent, "si ...": an open question stays open."""
+    if code == "en":
+        return False
+    bare = lambda x: "".join(c for c in unicodedata.normalize("NFD", plain(x)) if unicodedata.category(c) != "Mn").split()
+    said = re.findall(r"\w+", " ".join(bare(text)))
+    return bool(said) and set(said) <= {w for k in ("fill", "please", "heads") for x in ALL[code].get(k, ()) for y in spread(x) for w in bare(y)} or said in [bare(y) for x in ALL[code]["yes"] for y in spread(x)]
 
 
 def spared(text):

@@ -520,6 +520,7 @@ class Outside:
         for owner in list(g._holds):            # nobody lets go of these any more: what he goes on saying is heard by his own planner
             g.release(owner)
         g.halted, g.guest, g.approve, g.emit, g.goal = False, None, own.approve, own.emit, ""       # the way back runs with these hands too, and then it is him who asked
+        g.gone = lambda: own.halted or own.gone()          # so a stop of his since then is over, and his next one ends that too
         took = round(1000 * (time.perf_counter() - start))
         if r["status"] == "declined":
             job.refused = True

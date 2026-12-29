@@ -363,6 +363,11 @@ def half_heard():
     try: hands[0].check(); ok = True
     except pilot.Halt: ok = False
     check("  so what it did can still be taken back with the same hands", ok and not hands[0].halted)
+    def free():
+        try: hands[0].check(); return True
+        except pilot.Halt: return False
+    s.epoch += 1; check("  also after he stopped something else since", free())
+    own.halted = True; check("  and his stop ends the way back as well", not free()); own.halted = False
 
 
 def names():

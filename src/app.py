@@ -1943,7 +1943,7 @@ class Session:
         elif not self.speakers.theirs(began or now - 7, ended or now):
             return None
         elif off:
-            self.stop(everybody=words.stops_all(text))      # the stop counts here too, the rest does not
+            self.stop(said=text)      # the stop counts here too, the rest does not
         if began:
             self.traced.append((now, words.clean(text), True))
         self.log("played")                      # and not what: these are other people's words
@@ -2610,7 +2610,7 @@ class Session:
         elif self.alone and not earlier:
             text = addressed.joined(self, text, self.for_app(text, began))
         if self.mode in ("dictate", "count", "hold") and words.is_stop(words.names(text)):
-            self.stop(everybody=True)
+            self.stop(said=words.names(text))
             return
         named = words.named_stop(text) if self.mode != "dictate" else None
         scoped = named and "listen" not in words.stop_keys(named[0]) and not (named[1] and words.turns_to(text) == "hush")
@@ -3105,8 +3105,8 @@ class Session:
             if (not self.pending or self.verdict(self.pending, text) is not False) and (not doing or not words.stop_matches(named[0], doing)):
                 if not named[1] and self.host.quick(words.steady(reflex.gist(text)), None):
                     return None                # a setting or an add-on's own work belongs to that owner
-                if not words.stop_ours(named[0]) and not (doing and words.stop_matches(named[0], doing) is None):
-                    return None                # "kill my camera for a sec": something of his, so it is a request
+                if (not words.stop_ours(named[0]) or "wait" in words.stop_keys(named[0]) and not self.his_part()) and not (doing and words.stop_matches(named[0], doing) is None):
+                    return None                # "kill my camera for a sec": something of his, so it is a request. So is "stop waiting for my agents", which are not at work here
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
                 clock = door.ask(self.host, "habits", "quick", text)
                 if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
@@ -3119,7 +3119,7 @@ class Session:
         if self.piece[0] and self.waiting() and not self.alone:
             self.spend(*self.piece)             # the voice service writes those words down as well, and they are not to come back
         if not done or not rest and (self.active or self.pending) and not self.terppilot.halted:       # a bare stop is never taken for an old one while something runs
-            self.stop(everybody=words.is_stop(words.stop_request(text)) or words.stops_all(text))
+            self.stop(said=text)
             all_, new = words.clean(text), words.clean(rest)
             self.put_off = all_[:len(all_) - len(new) - (all_[-1] == "instead" and new[-1:] != ["instead"])]
         end = time.perf_counter() + .5
@@ -3529,7 +3529,7 @@ class Session:
                 if len(words.clean(raw)) >= len(self.put_off):
                     self.put_off = []
             elif rest and words.clean(rest)[-1:] not in (['keep'], ['go'], ['carry'], ["don't"]) and self.over < self.began and (self.active or self.pending or self.his_part()) and not words.quotes(" ".join(turn[self.taken:self.phrase])) and not self.quoting(self.began - 1):        # written down about a second after he said it
-                self.stop(everybody=words.stops_all(raw), revision=revision)       # "cancel that and open the ...": no need to hear the end of it. "Never mind, keep" may still become "keep going"
+                self.stop(said=raw, revision=revision)       # "cancel that and open the ...": no need to hear the end of it. "Never mind, keep" may still become "keep going"
             stop = words.is_stop(raw) and self.over < self.began and not not_his         # with its marks: "sure?" is no yes, and "não, para" no "don't stop"
             with self.showing:
                 if self.current_transcript(revision) and stop and self.active:
@@ -3718,7 +3718,7 @@ class Session:
         return bool(not words.clean(text) or words.is_um(text) or words.is_nod(text) or words.mode(text) or words.DOUBTS.match(" ".join(words.clean(text)))
                     or self.verdict(p, plain) or self.verdict(p, words.steadied(plain))
                     or unfinished_yes != plain and self.verdict(p, unfinished_yes)
-                    or tongue.code != "en" and words.stop_text(plain).strip() in {words.stop_text(x) for y in tongue.ALL[tongue.code]["yes"] for x in tongue.spread(y)}          # "Si...": without its accent it is no yes, and nothing else either
+                    or tongue.says_little(plain)
                     or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
                     or words.clean(text)[0] in words.YES and words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
                     or words.named_stop(text) and self.verdict(p, text) is None
@@ -3884,7 +3884,7 @@ class Session:
         if self.ends(text):
             return self.enough(text)
         if self.running(text) and self.over < began and self.cancellation(text, self.active or self.his_part(), bool(self.pending), preview=preview) == "" and not self.in_video(text):
-            self.stop(everybody=words.is_stop(words.stop_request(text)) or words.stops_all(text), revision=revision)
+            self.stop(said=text, revision=revision)
             self.release_transcript(revision)
             return
         if stale():
@@ -4120,8 +4120,31 @@ class Session:
             if not self.chess_saved or self.chess_saved >= since:
                 self.chess_report = ""
 
-    def stop(self, quiet=False, everybody=False, *, revision=None, keep_card=None):
-        """Revoke local work first. A named stop may spare independent work."""
+    plain_stop = -9.0
+
+    def in_front(self):
+        """Is something of his going on at this PC that a plain stop means first: a job, a card, a request being taken, speech, a held key, a watch?"""
+        return bool(self.taking_request() or self.active or self.pending or self.part() or self.his_part() or self.trying or self.standing or not self.jobs.empty() or self.alone and self.waiting()
+                    or self.speaking or self.mode or self.dictation.on or self.terppilot.roll.on or held.on() or glide.on() or self.choosing() or self.chess_report
+                    or self.routine() or self.summing() or self.followed() or self.dwelling() or "system" in self.host.addons and self.host.system.busy())
+
+    def means_all(self, said, front):
+        """Do these words end the helpers and the waiting for his agents as well? "Stop everything" does. A plain "stop" ends what goes on in front of him,
+        and only when there is nothing, or when he says it again right away, what works beside it."""
+        if words.stops_all(said):
+            return True
+        if not words.is_stop(words.stop_request(said)):
+            return False
+        now, again = time.perf_counter(), self.plain_stop
+        self.plain_stop = now
+        return now - again < 5 and self.terppilot.halted or not front           # halted: nothing new has begun since the first one
+
+    def stop(self, quiet=False, everybody=False, *, said="", revision=None, keep_card=None):
+        """Revoke local work first. said: his own words, and how far they reach is decided here."""
+        if said and revision is not None and not self.current_transcript(revision):
+            return
+        front = self.in_front()                 # asked before his voice is quiet: that counts as well
+        everybody = everybody or bool(said) and self.means_all(said, front)
         if not quiet:                           # finish() already did this when the microphone closed
             if self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision) is False:
                 return
@@ -4135,7 +4158,7 @@ class Session:
         job = self.taking_request() or self.active or self.pending or self.part() or self.his_part() or self.trying or not self.jobs.empty() or self.alone and self.waiting()
         if not (job or quiet) and (v := self.followed()):
             v.halt = True
-        spare = [a for a in beside if a is not self.terppilot.serving] if job and not (quiet or everybody) else []
+        spare = [a for a in beside if a is not self.terppilot.serving and a.about["name"] not in vars(self.terppilot).get("beside", ())] if (job or front) and not (quiet or everybody) else []
         if self.alone:
             self.voice.hush()
         with self.lane:
@@ -4156,7 +4179,7 @@ class Session:
         self.dictation.drop()
         agent_note = None
         if not quiet:
-            # A plain spoken stop also retires independent local briefings/waits.
+            # Everything he has going ends, the waiting for his agents too.
             # It does not claim to abort work already accepted by another app.
             agent_note = door.ask(self.host, "agents", "stop_notice") if everybody else None
             door.ask(self.host, "agents", "stop" if everybody else "letgo")
@@ -4164,6 +4187,7 @@ class Session:
             self.push(t="result", status="stopped", text="Stopped watching.", ms=0)
         self.unasked()
         self.host.stop(spare=spare) if spare else self.host.stop()
+        vars(self.terppilot).pop("beside", None)
         if everybody:
             door.ask(self.host, "captions", "off")
         self.ringing = False
@@ -4707,7 +4731,7 @@ class Session:
             if stale_choice():
                 return
             self.voice_app = None               # even when nothing else is running, a later close needs a new opening
-        at_work = stopping and (self.at_work() or self.chess_report)       # asked before its voice is quiet: that counts as well
+        at_work = stopping and (self.at_work() or self.chess_report or self.running(text))       # asked before its voice is quiet: that counts as well
         if self.alone:
             door.ask(self.host, *self.taker("hush")) if self.mode == "count" else self.voice.hush()         # he is doing something else now, so it does not go on talking
         if self.rung(text):
@@ -4723,7 +4747,7 @@ class Session:
                 elif live and not self.alone:
                     self.discard_piece()
                 return door.ask(self.host, "captions", "off") if door.ask(self.host, "captions", "on") else self.push(t="note", text="Nothing is running")
-            self.stop(everybody=everybody or words.is_stop(text))
+            self.stop(said=text)
             return
         if submitted != self.epoch:
             return

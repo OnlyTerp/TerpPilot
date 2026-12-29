@@ -1798,11 +1798,15 @@ def punctuation_only_final_finishes_its_own_direction():
 
 def live_switches_and_side_commands():
     for command in ("Hey, I need you to pull up Calculator.", "Switch gears, summarize the quarterly report.",
-                    "One second, open Calculator.", "Quick question, what time is it?",
+                    "One second, open Calculator.",
                     "Could you set an alarm for seven?", "Remind me to walk the dog in ten minutes."):
         s = steer_game()
         part(s, command); hand(s, command); hear(s, command)
         if not s.terppilot.halted or [j[1] for j in s.jobs.queue] != [command]: return False
+    s = steer_game()                            # the time is told beside the game
+    text = "Quick question, what time is it?"
+    part(s, text); hand(s, text); hear(s, text)
+    if s.terppilot.halted or not s.jobs.empty() or len(s.told) != 1: return False
     s = steer_game()
     for text in ("Please next open Calculator", "Actually make it blue", "Instead don't send it",
                  "When you're done, summarize the quarterly report.", "Switch gears after this."):
