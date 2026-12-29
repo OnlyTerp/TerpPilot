@@ -274,6 +274,7 @@ TESTS.append("cookies_test.py"); STRICT.add("cookies")
 TESTS.append("leftover_test.py"); STRICT.add("leftover")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
 ELSEWHERE["paper"] = "a hidden desktop"
+ELSEWHERE["ending"] = "a File Explorer window, and it switches the file endings off and on"
 ELSEWHERE["rename"] = "a File Explorer window"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("workers_test.py apart")

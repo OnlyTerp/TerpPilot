@@ -5072,6 +5072,11 @@ class TerpPilot:
                     continue
                 try:
                     step = self.in_order(proper(item), goal)
+                    if step.get("do") in ("set", "type") and self.window is not None and str(getattr(self.window, "app", "")).casefold() == "explorer.exe":
+                        import carry            # it needs page, which needs this
+                        k = "value" if step["do"] == "set" else "text"
+                        name = step[k].whole(self.check) if isinstance(step.get(k), Flow) else step.get(k)
+                        step = dict(step, **{k: carry.new_name(self.window.at["window_id"], name, step["do"] == "set")}) if isinstance(name, str) else step
                     self.sent_off, agreed = False, self.approval_count
                     if recovery:
                         if recovery.again(step, self):
