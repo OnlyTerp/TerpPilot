@@ -322,7 +322,9 @@ def seconds(span):
         if size >= last:
             return None
         last = 0 if half else size               # nor are "half an hour. Thirty minutes."
-        n = .5 if amount in ("half", "half a", "half an", "a half") else int(amount[0]) + .5 if unit[0] == "h" and re.fullmatch(r"[1-9] 5", amount) else 1 if amount in ("a", "an") else tenths(amount) if " point " in amount else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else hundreds(amount)
+        dot = re.fullmatch(r"(\d+)(?:\.|point)(\d+)", amount)       # 1.30 is as likely 1:30 as 1.3: only a tenth, or a quarter, is clear
+        whole = float(amount) if amount.isdigit() else float(f"{dot[1]}.{dot[2]}") if dot and (len(dot[2]) == 1 or dot[2] in ("25", "75")) else None
+        n = .5 if amount in ("half", "half a", "half an", "a half") else int(amount[0]) + .5 if unit[0] == "h" and re.fullmatch(r"[1-9] 5", amount) else 1 if amount in ("a", "an") else tenths(amount) if " point " in amount else whole if whole is not None else hundreds(amount)
         if n is None:
             return None
         total += (n + more) * size
@@ -337,7 +339,7 @@ LENGTHS = [(re.compile(x), y) for x, y in ((r"\b(?:an? )?quarter of an hour\b", 
 def quiet_for(text):
     """"Be quiet for ten minutes": how many seconds, or nothing. The marks he puts are kept: "for five minutes, two hours would be too long" is five minutes."""
     said = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", words.hushed(smooth(text)))         # 1,000 is a thousand, and 1.5 is one and a half
-    said, marks, parts = re.sub(r"(\d)[.,](\d)", r"\1point\2", said), set(), []
+    said, marks, parts = re.sub(r"(\d)[.,](\d)", r"\1point\2", re.sub(r"(?<![\d.])\.(?=\d)", "0.", said)), set(), []
     for part in re.split(r"[,;:.!?\u2026\u2014]+", said):
         part = " ".join(words.clean(part))
         for rule, short in LENGTHS:
