@@ -14,6 +14,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Write that down and save it." If the program says that the file is busy, it is saved once more, but only by itself where that cannot save anything twice. Otherwise you are asked first. If the file is read-only, the disk is full or you may not write there, you hear that it was not saved and why, and what you wrote stays in the window.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
 - Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
+- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true`; hard requests stay with your usual brain and a failed helper never silently switches services.
 
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.

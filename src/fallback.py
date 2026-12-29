@@ -60,8 +60,8 @@ def name(m):
     if m["use"] in accounts.NAMES:
         return f"your {accounts.NAMES[m['use']]} plan"
     if m["use"] == "api":
-        return f"your key for {parts.where(m)[1]}"
-    return "your model in Ollama's cloud" if parts.cloud(m) else "your own model" if parts.at_home(m) else "your model on another PC"
+        return f"the server at {parts.where(m)[1]}" if parts.near(m.get("address", "")) else f"your key for {parts.where(m)[1]}"
+    return "your model in Ollama's cloud" if parts.cloud(m) else "your own model" if parts.at_home(m) else "your model on another PC" if parts.near(m["address"]) else f"your model at {parts.where(m)[1]}, on the internet"
 
 
 def rank(m):
@@ -100,7 +100,7 @@ def answers(m):
         if m["use"] == "api":
             return bool(os.environ.get(m["key"])) and line.reaches(*parts.where(m)[1:])
         import choices
-        have = choices.models(m["address"]) or []
+        have = choices.models(m["address"], m.get("key", "")) or []
         return m["model"] in have or m["model"] + ":latest" in have or len(have) == 1        # a server with one model often takes any name for it
     except Exception:
         return False
@@ -127,8 +127,8 @@ class Spare:
         if to and to != parts.goes(dict(use=use)):
             content = "the text or a picture" if any(pictures(parts.now(), use, m).values()) else "the text"
             more.append(f"Until the {plan} plan is back, what you ask, {content} of the window it is about, and what I remember about you go to {to}.")
-        if m["use"] == "api":
-            more.append("Every question costs money on that key.")
+        if m["use"] in ("api", "local"):
+            more.append(meter.cost(m) + ".")
         return f"Go on with {name(m)}", " ".join([first + ".", *more]), " ".join([first + ".", *more, f"Go on with {name(m)}?"])
 
     def offer(self, e, role="brain"):
