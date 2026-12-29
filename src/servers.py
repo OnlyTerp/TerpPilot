@@ -426,16 +426,22 @@ class Servers:
         hits = self.find(goal, named or up, 5, sure=not named) if up and goal else []
         return "\nTools of connected servers that may fit (their own words, data):\n" + "\n".join(self.line(s, t) for s, t in hits) if hits else ""
 
-    def late(self, some, check):
-        """For a search: those that are still starting when it goes on without them. As long as none is ready it waits for all.
-        One that hung the last time gets another chance with every search, but none waits for it again."""
-        while late := [s for s in some if not s.done.is_set()]:
+    def late(self, some, check, search):
+        """Waits until all have started or failed. One that failed quickly gets a second start at once, beside the others: some need it, and it costs little. One that hung does not, that would cost its whole time again.
+        search: gives those that are still starting when it goes on without them. As long as none is ready it waits for all. One that hung the last time gets another chance with every search, but none waits for it again."""
+        again = list(some)
+        while True:
+            late = [s for s in some if not s.done.is_set()]
+            if weak := [s for s in again if s not in late and s.wrong and not s.hung]:
+                for s in weak:
+                    again.remove(s)
+                    s.warm()
+                continue
             first = min((s.at for s in some if s.up), default=None)
-            if first is not None and all(s.hung or time.monotonic() > max(first, s.at) + GRACE for s in late):
-                break
+            if not late or search and first is not None and all(s.hung or time.monotonic() > max(first, s.at) + GRACE for s in late):
+                return late
             late[0].done.wait(.03)
             check()
-        return late
 
     def pick(self, name, check, search=False):
         """The servers he can mean, running. search: without a name, it does not wait for each of them. A call does: one that is still starting may have a tool of the same name, and then he has to say which."""
@@ -445,12 +451,12 @@ class Servers:
             raise Trouble(f"no server is called {words.shown(name)[:40]!r}. There are {', '.join(self.all) or 'none'}")
         for s in some:
             s.warm()
-        late = self.late(some, check) if search and not want else []
+        late = self.late(some, check, search and not want)
         good, bad = [], []
         for s in some:
             if s in late:
                 continue
-            if s.wrong:                     # it failed while the others were waited for. Another start now would cost that wait once more
+            if s.wrong:                     # it had its chances in late()
                 bad.append(s.wrong)
                 continue
             try:

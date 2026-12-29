@@ -8,14 +8,15 @@ from types import SimpleNamespace as Fake
 
 
 def stand(kind, tool, folder):
-    """The server: well | gate (answers once its file "open" is there) | silent | dies | once (silent at its first start, well from then on)."""
+    """The server: well | gate (answers once its file "open" is there) | silent | dies | once (silent at its first start, well from then on) | weak (ends at its first start, well from then on) | worse (ends at its first start, silent from then on) | drags (ends after a second and a half)."""
     folder = Path(folder); starts = folder / f"{tool}.starts"; first = not starts.exists()
     with open(starts, "a") as f: f.write("x")
-    if kind == "dies": sys.exit("no such folder")
+    if kind == "drags": time.sleep(1.5)
+    if kind in ("dies", "drags") or kind in ("weak", "worse") and first: sys.exit("no such folder")
     for line in sys.stdin:
         m = json.loads(line); do = m.get("method")
         while kind == "gate" and not (folder / "open").exists(): time.sleep(.01)
-        if kind == "silent" or kind == "once" and first or "id" not in m: continue
+        if kind in ("silent", "worse") or kind == "once" and first or "id" not in m: continue
         if do == "tools/call":
             with open(folder / f"{tool}.calls", "a") as f: f.write("x")
         r = {"initialize": dict(protocolVersion="2025-11-25", capabilities={}), "tools/list": dict(tools=[dict(name=n, description="Find a note.", inputSchema=dict(type="object", properties={})) for n in ("get_note", tool)]), "tools/call": dict(content=[dict(type="text", text="ok")])}
@@ -89,7 +90,37 @@ with Rig(a="well", b="once") as r:
     check("  but it got another chance", until(lambda: r.all["b"].up) and r.count("b") == 2); out, _ = r.search(); check("  and is found from then on", "find_b" in out and LATE not in out, out)
 
 with Rig(grace=10, a="well", b="dies") as r:
-    r.search(at="a"); out, took = r.search(); check("one that ends at once: its reason, and no wait", "find_a" in out and "no such folder" in out and LATE not in out and took < 8, (out, took)); n = r.count("b"); r.search(); check("  started once for each search", (n, r.count("b")) == (1, 2), (n, r.count("b")))
+    r.search(at="a"); out, took = r.search(); check("one that ends at once: its reason, and no wait", "find_a" in out and "no such folder" in out and LATE not in out and took < 8, (out, took)); n = r.count("b"); r.search(); check("  started twice for each search, and no more", (n, r.count("b")) == (2, 4), (n, r.count("b")))
+
+for what, go in ("search", lambda r: r.search()), ("call", lambda r: r.call("find_b")):
+    with Rig(grace=10, a="gate", b="weak") as r:
+        later(1.5, r.open); out, took = go(r); check(f"one fails quickly while another is waited for, and works the second time: the same {what} has it", ("find_b" in out and "no such folder" not in out if what == "search" else str(out) == "b, find_b: ok") and r.count("b") == 2, (out, took, r.count("b")))
+    with Rig(grace=10, a="well", b="weak") as r:
+        r.search(at="a"); out, took = go(r); check(f"  beside one that runs already, a {what} has it too", "find_b" in str(out) and isinstance(out, str) and "no such folder" not in out and took < 8 and r.count("b") == 2, (out, took, r.count("b")))
+    with Rig(grace=10, a="well", b="dies") as r:
+        r.search(at="a"); out, took = go(r); check(f"  it fails twice: the {what} gives the reason and waits for nothing more", "no such folder" in str(out) and LATE not in str(out) and took < 8 and r.count("b") == 2, (out, took, r.count("b")))
+    with Rig(b="weak") as r:
+        out, took = r.search(at="b") if what == "search" else r.call("find_b", at="b"); check(f"  so does a {what} with its name", isinstance(out, str) and "find_b" in out and r.count("b") == 2, (out, took, r.count("b")))
+
+class Broken:
+    """A start that fails before anything runs, as when the program is not there."""
+    tried = []
+    def __init__(self, name, *_): self.tried.append(name); raise servers.Trouble(f"{name} is not there")
+
+real, servers.Run, few = servers.Run, Broken, []
+for _ in range(40):
+    with Rig(a="well", b="well", c="well") as r: Broken.tried.clear(); r.search(); few += [sorted(Broken.tried)] * (sorted(Broken.tried) != [*"aabbcc"])
+servers.Run = real; check("three fail in the same moment: each has its second start, every time", not few, few)
+
+with Rig(a="well", b="worse") as r:
+    r.search(at="a"); out, took = r.search(); check("one fails quickly and hangs the second time: a search goes on without it and says so", "find_a" in str(out) and "starting: b." in str(out) and took < 8 and r.count("b") == 2, (out, took, r.count("b")))
+
+with Rig(begin=2, a="well", b="worse") as r:
+    r.search(at="a"); out, took = r.call("find_a"); check("  a call waits for that second start, and there is no third", str(out) == "a, find_a: ok" and 1.9 < took < 8 and r.count("b") == 2, (out, took, r.count("b")))
+
+for what, go in ("search", lambda r: r.search()), ("call", lambda r: r.call("find_a")):
+    with Rig(grace=10, a="well", b="drags", c="drags", d="drags") as r:
+        r.search(at="a"); out, took = go(r); check(f"three fail: their second starts go side by side in a {what}", "find_a" in str(out) and took < 5.5 and [r.count(n) for n in "bcd"] == [2, 2, 2], (out, took, [r.count(n) for n in "bcd"]))
 
 with Rig(a="well", b="gate") as r:
     out, _ = r.search(); check("one is slow: not in the first search, which says so", "find_b" not in out and LATE in out, out); r.open(); until(lambda: r.all["b"].up); out, _ = r.search(); check("  in the second it is there", "find_b" in out and LATE not in out, out)
