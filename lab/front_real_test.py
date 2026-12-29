@@ -140,7 +140,6 @@ def main(args):
         x.unlink()
     import front
     import leases
-    import native
     front.also = 0 if outside else TYPIST
     front.PAUSE = front.PAUSE if pause is None else pause
     names = ["his", "blue", "coral", "green", "violet"]

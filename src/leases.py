@@ -20,7 +20,6 @@ import sys
 import threading
 import time
 from ctypes import wintypes as w
-from urllib.parse import urlsplit
 
 CLIPBOARD, FRONT, MICROPHONE = ("clipboard",), ("front",), ("microphone",)
 CAME = 1.0                      # seconds: a window that comes up so long after his last key or click came by itself
@@ -336,6 +335,18 @@ class Leases:
                     if look:
                         self.look()
                     by, thing = self._blocked(ticket)
+                    if look:
+                        # _blocked can be the first observer of expiry. Don't silently
+                        # reacquire the same number for a step based on the old window.
+                        for x in things:
+                            if x[0] != "window":
+                                continue
+                            if x in m.lost:
+                                m.lost.remove(x)
+                                raise Taken(LOST)
+                            e = self.held.get(x)
+                            if e and e.member is m and e.busy and e.thread != self.desk.thread(x[1]):
+                                raise Taken(LOST)
                     if by is None:
                         break
                     if not waited:
@@ -395,7 +406,7 @@ class Leases:
             thread = e.thread if e else self.desk.thread(thing[1])
             if (t := self.held.get(("thread", thread))) and t.member is not m and not self._over(("thread", thread), t):
                 return t.member
-            if e is None and m.mate and thing[1] not in m.named and self._his(thing[1]):
+            if m.mate and thing[1] not in m.named and self._his(thing[1], e is not None):          # one that it has already he takes back with his hand, not by its coming up in front
                 return HIM
         elif thing[0] == "thread":
             return next((o.member for x, o in self.held.items() if x[0] == "window" and o.thread == thing[1] and (o.busy or o.count) and o.member is not m), None)
@@ -439,7 +450,9 @@ class Leases:
             raise Taken(ENDED)
         thing = self.window(hwnd)
         e = self.held.get(thing)
-        if e and e.member is m and (e.busy or self.clock() < e.until and e.thread == self.desk.thread(thing[1])):
+        if e and e.member is m and (e.busy or self.clock() < e.until) and e.thread == self.desk.thread(thing[1]):
+            if m.mate and thing[1] not in m.named and self.his(thing[1], True):
+                raise Taken(HIS)
             e.until = self.clock() + e.limit
             return
         if thing in m.lost:
