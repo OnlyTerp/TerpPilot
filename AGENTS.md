@@ -125,6 +125,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/native.py`, `src/fresh.py`, `src/byname.py` | small Windows calls, whether a window changed since it was read, and controls that are not there yet |
 | `src/pointat.py`, `src/went.py` | what the mouse was on when the user said "this", and whether they went to a window themselves or it just came up |
 | `src/borrow.py` | using the clipboard for a moment and giving it back as it was |
+| `src/leases.py`, `src/front.py` | several pairs of hands at once: who may touch which window, file, sign-in or the clipboard, which windows are the user's, and the short moment in front that some programs need. Whatever presses or types asks `leases.need` first |
 | `src/sight.py`, `src/eyes.py` | windows that paint themselves: text recognition, and boxes and icons in the picture |
 | `src/knobs.py`, `src/chords.py`, `src/strokes.py`, `src/carry.py`, `src/held.py` | menus, dates and sliders, shortcuts, dragging and drawing, real drag and drop, keys held down |
 | `src/terminal.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |

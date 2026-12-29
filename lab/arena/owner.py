@@ -22,7 +22,7 @@ def place(): p = w.POINT(); u.GetCursorPos(ctypes.byref(p)); return p.x, p.y
 class Owner:
     """works: does he type and move, or does he only look on? pad: the window that is his."""
     def __init__(self, pad, works=True, seed=1):
-        self.pad, self.works, self.r = pad, works, random.Random(seed); self.typed, self.on, self.moves, self.pulled, self.away, self.clicks, self.at, self.lost_since = "", True, 0, 0, 0.0, 0, None, None; self.gate = threading.Lock(); self.fronts = []
+        self.busy = False; self.pad, self.works, self.r = pad, works, random.Random(seed); self.typed, self.on, self.moves, self.pulled, self.away, self.clicks, self.at, self.lost_since = "", True, 0, 0, 0.0, 0, None, None; self.gate = threading.Lock(); self.fronts = []
         self.home(); self.threads = [threading.Thread(target=self.watch, daemon=True)] + [threading.Thread(target=self.work, daemon=True)] * works; [t.start() for t in self.threads]
     def front(self): return (u.GetForegroundWindow() or 0) == self.pad
     def go(self, x, y):
@@ -31,6 +31,11 @@ class Owner:
     def home(self):
         r = w.RECT(); u.GetWindowRect(ctypes.c_void_p(self.pad), ctypes.byref(r)); x, y = (r.left + r.right) // 2, r.bottom - 60; [u.SetWindowPos(ctypes.c_void_p(self.pad), ctypes.c_void_p(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; time.sleep(.05); self.go(x, y); click(); self.clicks += 1; time.sleep(.15); chord(0x11, 0x23)
         if not self.front(): u.SetForegroundWindow(ctypes.c_void_p(self.pad)); time.sleep(.1)
+    def visit(self, hwnd, words="mine now "):
+        """He goes to another window for a moment, clicks into it and types there."""
+        self.busy = True; time.sleep(.2); r = w.RECT(); u.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(r)); [u.SetWindowPos(ctypes.c_void_p(hwnd), ctypes.c_void_p(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; self.go((r.left + r.right) // 2, r.top + 12); click(); time.sleep(.2)
+        for c in words: char(c); time.sleep(.12)
+        self.busy = False
     def watch(self):
         last = time.perf_counter(); name = ctypes.create_unicode_buffer(99)
         while self.on:
@@ -44,6 +49,7 @@ class Owner:
             last = now
     def work(self):
         while self.on:
+            if self.busy: time.sleep(.1); continue
             word = self.r.choice(WORDS)
             for c in word + " ":
                 if not self.on: return

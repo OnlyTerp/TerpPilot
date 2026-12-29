@@ -14,10 +14,10 @@ import sys
 import threading
 import time
 from ctypes import wintypes as w
-from pathlib import Path
+
 
 import front_real_test as real
-from front_real_test import OUT, k, u
+from front_real_test import OUT, u
 
 sys.argv[0] = "guest"           # native.launch opens no address for a test, because of whoever uses the PC. Here nobody does
 bad, NAMES = [], ["blue", "coral", "green", "violet"]
@@ -77,7 +77,7 @@ def crew(jobs, wait=120):
 def clipboard():
     import borrow
     import leases
-    programs, at = windows(NAMES)
+    programs, at = windows([*NAMES, "his"])          # the last one is in front, and that is his
     own = u.RegisterClipboardFormatW("TerpPilot lab")
     his = [(13, "what he copied\0".encode("utf-16-le")), (u.RegisterClipboardFormatW("HTML Format"), b"<b>what he copied</b>\0"), (own, bytes(range(256)))]
     x = borrow.Clip()
@@ -145,7 +145,7 @@ def browser():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     at = f"http://127.0.0.1:{server.server_port}/"
-    print("     the usual browser:", desktop.Desktop.browser())
+    print("     the usual browser:", desktop.Desktop.browser(), flush=True)
     subprocess.Popen([desktop.Desktop.browser(), "--new-window", "--no-first-run", at + "his"])       # his own window of it
     time.sleep(6)
     his = u.GetForegroundWindow()
@@ -163,7 +163,9 @@ def browser():
     def fills(name):
         h, d = desk()
         try:
+            begun = time.time()
             page = d.go(at + name)
+            print(f"      {name}: its window after {time.time() - begun:.1f} s", flush=True)
             hwnd = page.at["window_id"]
             row = next(r for r in page.read().body if r["role"] == "Edit")
             with leases.HERE.step(hwnd):

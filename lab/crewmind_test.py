@@ -126,6 +126,100 @@ def task(order, where='web', fields=('name', 'price'), mode='read', needs=()):
 
 
 class OpenPlans(unittest.TestCase):
+    def test_arena_independent_bindings(self):
+        clean = ('In Postbox, archive the three mails from News. In the Day Planner, delete the three entries '
+                 'that begin with Cancelled. In the Stock Desk, delete the three items Old toner with amount 0.')
+        plan1 = plan(clean, brain=Planner())
+        self.assertEqual([p.where for p in plan1.parts], ['Postbox', 'Day Planner', 'Stock Desk'])
+        self.assertEqual(' '.join(p.words for p in plan1.parts), clean)
+        goal = ('Prepare my trip to Holbrook on May 9. In Postbox, write a mail draft to falk@inn.example. '
+                'Save the draft, do not send it. In the Day Planner, add the entry Train to Holbrook 3865. '
+                'In the Stock Desk, add the item Rain jacket 3866. In the Team Chat, write to Yara Becker: '
+                'I leave on May 9 at 07:45, ticket 3867. Leave it as a draft, do not send it.')
+        graph = plan(goal, brain=Planner())
+        self.assertEqual(len(graph.parts), 4)
+        self.assertTrue(all(not p.needs for p in graph.parts))
+        self.assertIn('do not send it', graph.parts[-1].order)
+        self.assertNotIn('falk@', graph.parts[-1].order)
+        self.assertFalse(mind.order_only(graph.parts[0], Part('2', 'Use', 'Send it to Max', 'Mail', mode='write')))
+        self.assertTrue(mind.order_only(graph.parts[0], graph.parts[1]))
+        answer = dict(parts=[task('Read bids', 'web'), task('Read the agenda', 'Calendar'),
+                             task('Save the draft, do not send it', 'Drafts', mode='write'),
+                             task('Delete entries that begin with Cancelled', 'Jobs', mode='write')], join='results')
+        graph = plan('Read bids; read the agenda; save the draft, do not send it; delete entries that begin with Cancelled',
+                     brain=Planner(answer))
+        self.assertTrue(all(not p.needs for p in graph.parts))
+
+    def test_streamed_owner_pointers(self):
+        ready = []
+        request = 'Research hotel prices; check train times; review weather forecasts; write a report'
+        class Wire:
+            def stream(self, prompt):
+                self.prompt = prompt
+                yield '1 r web pr'
+                self.before = len(ready)
+                yield 'ice\n2 r Rail time\n'
+                self.mid = len(ready)
+                yield '3 r Weather forecast\n4 f Docs result <1,2,3'
+        wire = Wire()
+        graph = plan(request, brain=wire, limits={'on_part': ready.append, 'slots': 2})
+        self.assertEqual((wire.before, wire.mid, len(ready)), (0, 2, 3))
+        self.assertIn('1: Research hotel prices', wire.prompt)
+        self.assertEqual(graph.width, 2)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertEqual(graph.parts[-1].request, request)
+        self.assertEqual([p.order for p in graph.parts], request.split('; '))
+        self.assertTrue(all(a is b for a, b in zip(ready, graph.parts)))
+        self.assertTrue(valid(graph))
+        for ending in ('1 w Mail result', '3 r Weather forecast', '2 w Rail time <9', '0'):
+            ready.clear()
+            class Broken:
+                def stream(self, prompt):
+                    yield '1 r web price\n'
+                    yield ending
+            with self.assertRaises(mind.IncompletePlan) as caught:
+                plan(request, brain=Broken(), limits={'on_part': ready.append})
+            self.assertEqual(list(caught.exception.parts), ready)
+            self.assertEqual(len(ready), 1)
+
+    def test_streamed_pages_and_named_items(self):
+        class Wire:
+            def stream(self, prompt):
+                yield 'P shop_name price_eur\n'
+        goal = 'Compare desk lamp prices across these pages. Put the shop name and price in the open Prices.tsv, cheapest first.'
+        ready = []
+        graph = plan(goal, brain=Wire(), limits={'on_part': ready.append, 'open_pages': 3})
+        self.assertEqual([p.where for p in ready], ['page 1', 'page 2', 'page 3'])
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertNotIn('Prices.tsv', ready[0].order)
+        graph = plan('For each of Oak, Bay and Dune, check the room price', brain=Planner())
+        self.assertEqual([p.assigned for p in graph.parts], [('Oak',), ('Bay',), ('Dune',)])
+        self.assertNotIn('Oak', graph.parts[1].order)
+
+    def test_action_outcomes(self):
+        p = Part('1', 'Send mail', 'In Postbox, send a mail to Joe.', 'Postbox', gives='row', fields=['result'], mode='write')
+        action = dict(kind='send', status='done', when=2, where='Postbox', dispatched=True, approved=True,
+                      proof='Message confirmed in Sent')
+        proof = dict(actions=[action])
+        result = mind.report(p, 'Done.', proof)
+        self.assertEqual(judge(p, result, proof), 'ok')
+        for change in (dict(dispatched=False), dict(status='failed')):
+            self.assertNotIn(judge(p, result, dict(actions=[action | change])), ('ok', 'unproven'))
+        for change in (dict(status='unproven'), dict(proof='')):
+            changed = dict(actions=[action | change])
+            self.assertEqual(judge(p, result, changed), 'unproven')
+            speech, data = join(Plan([p], 'results'), {'1': dict(claim=result, evidence=changed)})
+            self.assertIn('sent, but the program shows no copy', speech.lower())
+            self.assertFalse(data['failed'])
+            self.assertFalse(data['results'])
+            self.assertIn('1', data['unproven'])
+        for verb, kind in [('publish', 'post'), ('move', 'move'), ('press', 'press'), ('archive', 'archive'), ('delete', 'delete')]:
+            p.order = f'In Calendar, {verb} the three entries that begin with Cancelled.'
+            proof = dict(actions=[dict(action, kind=kind, when=t, proof=f'Changed item {t}') for t in range(3)])
+            self.assertEqual(judge(p, mind.report(p, '', proof), proof), 'ok')
+            proof['actions'].pop()
+            self.assertEqual(judge(p, None, proof), 'unproven')
+
     def test_unbound_and_unknown(self):
         goal = 'Help me get my studio ready for the show tomorrow'
         answer = dict(parts=[task('Look up tickets', 'calendar'), task('Check catering availability', 'mail')], join='results')
@@ -406,6 +500,75 @@ class OpenPlans(unittest.TestCase):
                        mode='count', first=1, last=2, assigned=('Oak', 'Cherry'))
         self.assertNotEqual(judge(counter, {'count': 2}, dict(readings=[dict(r, text='Oak Plum')],
                                                           items=['Oak', 'Plum'])), 'ok')
+
+    def test_lisbon_saved_result(self):
+        order = ('Put the shop name and price in EUR in the open Lisbon Table.tsv, cheapest first. '
+                 'Keep the EUR prefix and space. Use one tab between the two fields, one line per shop, no header. Save it.')
+        request = 'Compare the desk lamp prices from the three shops on these pages. ' + order
+        fields = ['shop_name', 'price_eur']
+        reads = [task('Read shop name and price', f'page {i}', fields) for i in range(1, 4)]
+        graph = plan(request, brain=Planner(dict(parts=reads, join='table')), limits={'open_pages': 3})
+        writer = graph.parts[-1]
+        reports = {}
+        for p, name, price, page in zip(graph.parts, ['Shop Elm', 'Birch', 'Maple'], [115, 148, 127], [1, 0, 2]):
+            full = name if name.startswith('Shop ') else 'Shop ' + name
+            text = f'Desk lamp\n\n{full} EUR {price}'
+            r = dict(text=text, where=f'file:///C:/Users/dev/AppData/Local/Temp/tmp150nrv52/hotel{page}.html', when=2)
+            proof = dict(readings=[r])
+            raw = dict(shop_name=name, price_eur=f'EUR {price}', seen=text)
+            claim = mind.report(p, raw, proof)
+            self.assertEqual(judge(p, claim, proof), 'ok')
+            reports[p.id] = dict(claim=claim, evidence=proof)
+        inputs = {k: v['claim'] for k, v in reports.items()}
+        disk = 'Birch\tEUR 148\nMaple\tEUR 127\nShop Elm\tEUR 115'
+        saved = dict(where='Lisbon Table.tsv', when=9, text=disk)
+        proof = dict(inputs=inputs, saved_at=8, readings=[saved])
+        claim = mind.report(writer, 'Saved.', proof)
+        self.assertNotEqual(judge(writer, claim, proof, Planner({'ok': True})), 'ok')
+        self.assertEqual(inputs['2']['shop_name'], 'Shop Birch')
+        self.assertNotEqual(judge(graph.parts[1], dict(inputs['2'], shop_name='Birch'), reports['2']['evidence']), 'ok')
+        expected = 'Shop Elm\tEUR 115\nShop Maple\tEUR 127\nShop Birch\tEUR 148'
+        prompt = mind.order(writer, reports)
+        self.assertEqual(json.loads(prompt.splitlines()[-1]), {'text': expected})
+        self.assertNotIn('Return one JSON', prompt)
+        self.assertNotIn('file:///', prompt)
+        lead = Planner(dict(ok=False, fault='wrong item'), dict(ok=True))
+        lines = expected.splitlines()
+        for fault in ('\n'.join(reversed(lines)), expected.replace('Shop Maple', 'Maple'),
+                      expected.replace('EUR 115', 'EUR 1150'), '\n'.join(lines[:2]), expected + '\n' + lines[0],
+                      'Shop\tPrice\n' + expected, expected.replace('\t', ' '),
+                      expected.replace('Shop Elm\tEUR 115', 'EUR 115\tShop Elm')):
+            saved['text'] = fault
+            self.assertTrue(judge(writer, claim, proof, lead).startswith('redo('))
+        saved['text'] = expected
+        self.assertNotEqual(judge(writer, claim, dict(proof, file_readback=disk), lead), 'ok')
+        self.assertEqual(lead.prompts, [])
+        proof['file_readback'] = expected.replace('\n', '\r\n') + '\r\n'
+        self.assertEqual(judge(writer, claim, proof, lead), 'redo(wrong item)')
+        self.assertIn(request, lead.prompts[0])
+        self.assertEqual(judge(writer, claim, proof, lead), 'ok')
+        reports[writer.id] = dict(claim=claim, evidence=proof)
+        result = join(graph, reports)[1]
+        self.assertFalse(result['failed'])
+        self.assertEqual([r['shop_name'] for r in result['table']], ['Shop Elm', 'Shop Maple', 'Shop Birch'])
+        saved['text'] = disk
+        self.assertNotEqual(judge(writer, claim, proof), 'ok')
+        self.assertIn(writer.title, join(graph, reports)[1]['failed'])
+
+    def test_computed_outputs(self):
+        reports = {'1': dict(claim={'price': 'EUR 110.15', 'name': 'Alpha'}),
+                   '2': dict(claim={'name': 'Beta', 'price': 'EUR 9.90'})}
+        p = Part('3', 'Table', 'Save cheapest first', 'Prices.tsv', ['1', '2'], 'table',
+                 fields=['name', 'price'], mode='table')
+        for request, text in [('cheapest first', 'Beta\tEUR 9.90\nAlpha\tEUR 110.15'),
+                              ('highest price first', 'Alpha\tEUR 110.15\nBeta\tEUR 9.90'),
+                              ('only the cheapest', 'Beta\tEUR 9.90'),
+                              ('only the sum of prices', 'EUR 120.05'), ('only the count of rows', '2')]:
+            p.order = 'Save ' + request
+            self.assertEqual(json.loads(mind.order(p, reports).splitlines()[-1]), {'text': text})
+            proof = dict(inputs={k: v['claim'] for k, v in reports.items()}, saved_at=0,
+                         readings=[dict(where='Prices.tsv', when=2, text=text)])
+            self.assertEqual(judge(p, mind.report(p, 'Done.', proof), proof), 'ok')
 
     def test_writer(self):
         p = Part('3', 'Table', 'Write prices', 'Rates', ['1', '2'], 'table', 'Check all cells', fields=['name', 'price'], mode='table')

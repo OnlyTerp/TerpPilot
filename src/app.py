@@ -63,7 +63,7 @@ import busy
 import callers
 import chatgpt
 import ears
-import front
+import front as moments
 import gaming
 import glide
 import page             # first: it sets up Windows' accessibility before anything else loads comtypes its own way
@@ -427,6 +427,7 @@ class Session:
     searching = threading.Lock()            # held while a new searcher takes its place, and while close() looks which one there is
     standing = None                # an explicit request to watch until Stop, in this session only
     crew, crew_mode = None, "auto"       # separate from active/job: local requests keep the ordinary hands
+    crew_epoch = 0                      # also retires a plan before it has any hands to stop
     crew_panel, crew_windows = False, ()
     crew_small = None
     chess_report = ""              # one requested follow-up, kept in memory until return or Stop
@@ -1307,8 +1308,7 @@ class Session:
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
-        if crew := self.crew:
-            crew.stop()
+        self.end_crew()
         self.fell = time.time()
         self.drop_speech(kept)
         for one in ("count", "formfill"):         # also when he dictates in the middle of it
@@ -1411,10 +1411,11 @@ class Session:
         while True:
             self.tick = time.monotonic()            # this clock runs on while the PC sleeps
             time.sleep(2)
-            gap, self.tick = time.monotonic() - self.tick - 2, None
+            gap = time.monotonic() - self.tick - 2
             try:
                 if gap > 10:
                     self.slept(gap)
+                self.tick = None
                 if self.terppilot.roll.on:
                     self.moved = time.time()            # he is reading along
                 self.limits()
@@ -1506,6 +1507,7 @@ class Session:
 
     def slept(self, gap):
         """The PC was asleep, and every connection from before is dead without knowing it. The microphone does not open again by itself after that."""
+        self.end_crew()                 # a typed job has no live call for finish() to end
         self.log("note", text=f"the PC was asleep for {gap:.0f} s")
         late, self.ringing = gap > LATE, False
         with self.door:
@@ -5435,18 +5437,41 @@ class Session:
                     raise brains.Down("That window shows another page by now, so I stopped. Ask me again if you still want it.")
             return fresh
 
+    def end_crew(self):
+        self.crew_epoch += 1
+        if crew := self.crew:
+            crew.stop()
+
+    def unfinished_crew(self, goal):
+        if not re.match(r"(?i)^\s*(?:please )?(?:go on|continue|carry on|resume|keep going|proceed|use as much)\b", goal):
+            return
+        habits = self.host.addons.get("habits")
+        if habits and hasattr(habits, "crew_run"):
+            return habits.crew_run(goal)
+
     def crew_candidate(self, goal):
-        if (self.crew or self.crew_mode not in ("auto", "ask") or self.mode or not goal or len(goal) < 8
+        if (self.crew or self.crew_mode not in ("auto", "ask") or self.mode or not goal
                 or self.practising or self.pending or self.standing or self.dictation.on or self.hush or VOICE_COMPANION):
+            return False
+        if self.unfinished_crew(goal):
+            return True
+        if len(goal) < 8:
             return False
         import crewmind
         return crewmind.candidate(goal)
 
     def start_crew(self, goal, epoch):
         """Only a complete request from him here. No phone, guest, routine, partial speech or wake callback."""
-        if (epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
+        if (self.crew or self.crew_mode not in ("auto", "ask") or self.dictation.on
+                or epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
                 or self.gone or native.locked() is not False or privacy.secret(goal) or sent.BOOK.here()):
             return
+        from crew import Crew
+        crew = Crew(self)
+        previous = self.unfinished_crew(goal)
+        extend = " ".join(words.clean(goal)) == "use as much as you need"
+        if previous:
+            goal = previous["goal"]
         setup = spare.setup("brain") or parts.now()
         model = setup["brain"]
         local = model["use"] == "local"
@@ -5461,24 +5486,29 @@ class Session:
                 return
             limited = not size or size < 20
         limits = dict(pc=min(6, os.cpu_count() or 1), slots=model.get("slots", 2 if limited else 4 if local else 6), small=limited)
-        from crew import Crew
         windows = [dict(window_id=x["window_id"], pid=x["pid"], title=privacy.scrub(x["title"]), app=x["app_name"])
                    for x in self.desktop.windows() if not (privacy.names.shut(x["window_id"])
                    or outside.Outside.secret(x["window_id"], x["app_name"], x["title"]))]
-        crew = Crew(self)
+        crew.previous, crew.extended = previous, extend
+        if previous and previous.get("provisional"):
+            return dict(status="ask", say="The plan was interrupted. Please tell me which parts are still missing.", calls=0, steps=[])
         try:
             plan = crew.plan(goal, windows, limits, setup, epoch)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            if not previous:
+                raise
+            return dict(status="failed", say="I couldn't read the unfinished parts safely. I left them alone.", calls=0, steps=[])
         except brains.Refused as refusal:
             return dict(status="declined", say=brains.plainly(refusal) if isinstance(refusal, brains.Unchecked)
                         else f"{refusal.who} turned that question down.", calls=1, steps=[])
-        if epoch != self.epoch or self.terppilot.gone() or self.gone or native.locked() is not False:
+        if crew.cancelled() or epoch != self.epoch or self.terppilot.gone() or self.gone or native.locked() is not False:
             return dict(status="stopped", say="", calls=0, steps=[])
         if not plan:
             return
         if self.crew_mode == "ask" and not self.approve("Work in parallel in separate windows", [p.title for p in plan.parts]):
             return dict(status="declined", say="I left those windows alone.", calls=0, steps=[])
         with self.lane:
-            if self.crew or self.crew_mode == "off" or self.terppilot.gone() or self.gone or epoch != self.epoch or native.locked() is not False:
+            if self.crew or crew.cancelled() or self.terppilot.gone() or self.gone or epoch != self.epoch or native.locked() is not False:
                 return dict(status="stopped", say="", calls=0, steps=[])
             job = crew.start(goal, plan)
         return dict(status="working", crew=job.id, say="", calls=0, steps=[])
@@ -6391,7 +6421,7 @@ class Server:
         tongue.use(self.settings["language"])
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.live.update(hand=self.settings["hand"])
-        front.use(self.settings)
+        moments.use(self.settings)
         access.use(self.settings)
         silent.use(self.settings)
         # how many of the first three things to try are behind him. Somebody who has made calls before needs none of them
@@ -6608,8 +6638,8 @@ class Server:
         self.settings.update({k: v for k, v in new.items() if k in self.settings and type(v) in (str, int, float, bool)})
         if "crew" in new and self.session:
             self.session.crew_mode = new["crew"]
-            if new["crew"] == "off" and (crew := self.session.crew):
-                crew.stop()
+            if new["crew"] == "off":
+                self.session.end_crew()
         changed = access.wants.keys() & new.keys()
         if changed:
             # Make the choice effective before saving or notifying the windows. A speaker check may still be running.
@@ -6656,7 +6686,7 @@ class Server:
             self.waits_for()
         gaming.wants.update({k: self.settings[k] for k in gaming.wants})
         gaming.live.update(hand=self.settings["hand"])
-        front.use(self.settings)
+        moments.use(self.settings)
         self.push(t="shell", do="capture", on=bool(self.settings["record"]))
         self.push(t="settings", **self.current_settings())
         if changed:
