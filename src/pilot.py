@@ -4642,7 +4642,7 @@ class TerpPilot:
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
             glance, had, rethink = None, len(self.steps), False
-            unclear = looking = pressed_already = False       # looking: it was told just now where else to look
+            unclear = looking = slip = False       # looking: it was told just now where else to look
             source_square, before_square = "", None
             drag_window = self.window if game else None
             drag_board = horizon.DragBoard.read(drag_window, game.positions) if game else None
@@ -5377,7 +5377,7 @@ class TerpPilot:
                                 ending = dict(do="look")
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending = step
-                        unclear = bool(recovery) and not local_only and unstick.unclear(step) and not recovery.begun(self) and not unstick.dead(self.window)
+                        unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step) and not recovery.begun(self) and not unstick.dead(self.window)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
                 except DirectionChanged:
@@ -5407,7 +5407,8 @@ class TerpPilot:
                     if recovery and isinstance(e, Hint) and not isinstance(e, Aside):
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
-                    if recovery and not (pressed_already or isinstance(e, (His, Hint))):
+                    slip = isinstance(e, (Stop, Aside)) and not pressed_already     # not a step that was only written wrong
+                    if recovery and slip and not isinstance(e, (His, Hint)):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
@@ -5419,6 +5420,10 @@ class TerpPilot:
                         if isinstance(step.get("id"), (list, dict)):      # a list or the like cannot be looked up, and that must not end the job
                             step.pop("id", None)
                         self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], e if isinstance(e, Stop) else "I did not get that step right"
+                        if recovery:
+                            recovery.stuck = self.stuck
+                    elif isinstance(e, Aside):
+                        self.stuck = self.stuck or recovery.stuck       # it was not tried again, and he is told how it went the first time
                 finally:
                     self.lap("steps")
                 if ending and ending.get("do") == "think" and not guard and not trouble:
@@ -5779,7 +5784,7 @@ class TerpPilot:
                 return finish("fail", gone_ + " What I did before that stays." * bool(self.steps))         # no other way round helps, so he hears at once what is missing
             if recovery and trouble and not looking:
                 recovery.doubt(self.pressed)
-                recovery.failures = 0 if len(self.steps) > had else recovery.failures + (fault and not pressed_already)
+                recovery.failures = 0 if len(self.steps) > had else recovery.failures + (fault and (slip or recovery.active))
                 if recovery.reword:             # it may put that in other words
                     recovery.reword, looking = False, True
                 elif recovery.failures >= (1 if recovery.active else 2):

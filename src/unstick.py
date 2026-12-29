@@ -17,6 +17,7 @@ import tongue
 import truth
 import webstate
 import words
+from steps import Flow
 
 ROUTES = ("book", "menus", "help", "web")
 ENDINGS = {"look", "done", "ask", "fail"}
@@ -48,13 +49,14 @@ def dead(window):
 
 
 def control(step, window):
-    """What a step is about. A control keeps that when the numbers change, and the second "Open" is not the first."""
-    rows, id = getattr(window, "rows", {}), step.get("id")
-    row = rows.get(id) if isinstance(id, int) else None
-    what = {k: v for k, v in step.items() if k not in ("say", "expect", "ms", "called", "careful")}
+    """What a step is about. A control keeps that when the numbers change, and the second "Open" is not the first.
+    A text that is still being written is not waited for: it goes in while it comes."""
+    rows, at = getattr(window, "rows", {}), step.get("id")
+    row = rows.get(at) if isinstance(at, int) else None
+    what = {k: id(v) if isinstance(v, Flow) else v for k, v in step.items() if k not in ("say", "expect", "ms", "called", "careful")}
     if row:
         name = lambda r: (r.get("role"), r.get("label"), r.get("automation_id"), r.get("hint"))
-        what["id"] = [*name(row), [i for i, r in rows.items() if name(r) == name(row)].index(id)]
+        what["id"] = [*name(row), [i for i, r in rows.items() if name(r) == name(row)].index(at)]
     return getattr(window, "at", {}).get("window_id"), json.dumps(what, sort_keys=True, ensure_ascii=False, default=str)
 
 
@@ -69,6 +71,7 @@ class Ladder:
         self.failed, self.spent = {}, set()             # steps that did not go, each with what the window showed then; those of them that may have sent something all the same
         self.failures, self.at, self.quiet = 0, -1, 0   # failures: answers in a row that did nothing
         self.note, self.reason, self.kind, self.looked, self.reword, self.worded = "", "", "ask", "", False, False      # looked: the site of the one lookup he said yes to
+        self.stuck = None           # the step that did not go, as he is told of it at the end
         self.warned = False         # a step was held back for a good reason, such as a message that is out already. If the brain gives up after that, it is because of it
         self.asked = self.unsure = None                 # the last press that he had to agree to, and whether nobody knows what came of it
         self.home, self.boxes, self.had, self.began, self.since = 0, (), set(), 0, 0
@@ -76,7 +79,7 @@ class Ladder:
     def begun(self, pilot):
         """Was something done for this request already? Then a brain that gives up is not sent off again: it could write its whole answer once more, and three rows are added twice.
         What it presses while it looks for a way counts only if it adds, sends or deletes."""
-        return bool(self.asked) or self.warned or (self.at < 0 and any(s.get("do") in ("click", "set", "type", "key", "menu", "point") for s in pilot.steps) or
+        return bool(self.asked) or self.warned or (self.at < 0 and any(s.get("do") not in ("scroll", "window") for s in pilot.steps) or
                                     any(d and (truth.ONCE.search(d) or effects.effect(d.partition(" ")[2])) for d in pilot.deeds))
 
     @property
@@ -143,14 +146,14 @@ class Ladder:
         row = rows.get(step.get("id")) if isinstance(step.get("id"), int) else None
         if do in ("set", "type"):
             row = row or getattr(window, "cursor", lambda: None)()
-            box, text = str((row or {}).get("label") or ""), str(step.get("value", step.get("text")) or "")
+            box, text = str((row or {}).get("label") or ""), step.get("value", step.get("text")) or ""
             searches = bool(box) and effects.searchy(box)
             if route == "help" and not searches and not HELP.search(box) and len(pilot.steps) > self.began and self.helped(pilot):
                 return "help was opened just now and this box is not its search, so nothing was typed. Look first"
             if searches and not HELP.search(box):
                 if SEARCHES.search(urlsplit(getattr(window, "url", "") or "").hostname or ""):
                     return "a web search needs his yes to the exact address. Use go for it"
-                if lent := private(text, pilot):
+                if lent := private(text.whole(pilot.check) if isinstance(text, Flow) else str(text), pilot):
                     return f"he did not say {json.dumps(lent[:3], ensure_ascii=False)}, and it stands in his window. Search without that"
         if do == "click" and row and row.get("role") == "Hyperlink" and self.looked:
             to, here = (urlsplit(str(x or "")).hostname for x in (row.get("value"), getattr(window, "url", "")))
