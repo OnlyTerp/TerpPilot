@@ -1,8 +1,9 @@
 """The header scan in Steps.add must not re-read the whole buffer on every chunk of a long step that never switches to streaming.
-A streamed long answer (and plain prose, and one with a few quotes inside) must cost the same per letter, and come out as it does in one piece.    python lab/steps_headscan_perf_test.py"""
+A streamed long answer (and plain prose, and one with a few quotes inside) must cost the same per letter and come out as it does in one piece.    python lab/steps_headscan_perf_test.py"""
 from here import ROOT
 import json, sys, time
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+import steps
 from steps import Steps
 
 failed = count = 0
@@ -29,80 +30,95 @@ def ms(text, size=4):
 
 
 NS = (2000, 4000, 8000, 16000)
+FILLER = "the lamp has to be wrapped twice and left at the desk "
 
 
-def body(kind, n):
-    if kind == "answer":
-        return " ".join("word%d" % i for i in range(n // 6))
-    if kind == "prose":
-        return ("The lamp has to be wrapped twice and left at the desk. " * (n // 55 + 1))[:n]
-    # a few (fixed count, not growing with n) escaped quotes scattered through a long value
-    words = ["word%d" % i for i in range(n // 6)]
-    for at in (3, len(words) // 3, 2 * len(words) // 3, len(words) - 3):
-        if 0 <= at < len(words):
-            words[at] = 'a \\"quoted\\" bit'
-    return " ".join(words)
+def value(n, quotes=0):
+    """A say-value of exactly n characters, with a fixed, small number of quotes in it (not growing with n)."""
+    buf = list((FILLER * (n // len(FILLER) + 1))[:n])
+    for k in range(quotes):
+        buf[(k + 1) * n // (quotes + 1)] = '"'
+    return "".join(buf)
 
 
-import steps
+def answer(n, quotes=0):
+    return json.dumps(dict(do="answer", say=value(n, quotes)))
 
 
-class Counted:                                   # counts how often a header pattern is dragged across the whole buffer
+# ---- the search is not dragged across the buffer every chunk (counted with a throwaway wrapper, removed before any equality check) ----
+class Counting:
     hits = 0
 
     def __init__(self, pat): self.pat = pat
 
     def search(self, *a, **k):
-        Counted.hits += 1; return self.pat.search(*a, **k)
-
-    def __getattr__(self, name): return getattr(self.pat, name)
+        Counting.hits += 1; return self.pat.search(*a, **k)
 
 
 def scans(text, size=4):
-    Counted.hits = 0; read(text, size); return Counted.hits
+    real_p, real_j = Steps.POUR, Steps.POUR_JSON
+    Steps.POUR, Steps.POUR_JSON, Counting.hits = Counting(real_p), Counting(real_j), 0
+    try:
+        read(text, size)
+    finally:
+        Steps.POUR, Steps.POUR_JSON = real_p, real_j     # real patterns back before anything checks semantics
+    return Counting.hits
 
 
-steps.Steps.POUR, steps.Steps.POUR_JSON = Counted(steps.Steps.POUR), Counted(steps.Steps.POUR_JSON)
-
-for kind in ("answer", "prose", "quotes"):
+for kind, quotes in (("answer", 0), ("prose", 0), ("few quotes", 3)):
+    sizes = {n: len(value(n, quotes)) for n in NS}
     times, hits = {}, {}
     for n in NS:
-        text = json.dumps(dict(do="answer", say=body(kind, n)))
-        check(f"{kind} N~{n}: streamed == one piece", read(text) == one_shot(text))
+        text = answer(n, quotes)
+        check(f"{kind} say={sizes[n]} chars: streamed == one piece", read(text) == one_shot(text), (read(text)[:1], one_shot(text)[:1]))
         times[n], hits[n] = ms(text), scans(text)
-    hit_ratio = hits[16000] / hits[4000] if hits[4000] else 0
-    print(f"  {kind} ms: " + ", ".join(f"{n}:{times[n]:.2f}" for n in NS)
-          + "  header scans: " + ", ".join(f"{n}:{hits[n]}" for n in NS) + f"  (scans 16000/4000={hit_ratio:.2f})", flush=True)
-    check(f"{kind}: header scans stay flat, not O(N)", hit_ratio < 2.5, (hits, hit_ratio))
-    check(f"{kind}: streamed per-letter time is modest (<100ms at N=16000)", times[16000] < 100, times)
+    t_ratio = times[16000] / times[4000] if times[4000] else 0
+    per_char = (times[16000] / 16000) / (times[4000] / 4000) if times[4000] else 0      # flat => ~1, the old O(N^2) => ~4
+    h_ratio = hits[16000] / hits[4000] if hits[4000] else 0
+    print(f"  {kind}: say chars " + ", ".join(f"{n}:{sizes[n]}" for n in NS)
+          + " | ms " + ", ".join(f"{n}:{times[n]:.2f}" for n in NS) + f" (16000/4000={t_ratio:.2f})"
+          + " | header scans " + ", ".join(f"{n}:{hits[n]}" for n in NS) + f" (16000/4000={h_ratio:.2f})"
+          + f" | per-char time 16000/4000={per_char:.2f}", flush=True)
+    check(f"{kind}: header scans stay flat, not O(N)", h_ratio < 2.5, hits)
+    check(f"{kind}: per-letter time stays flat, not O(N^2)", per_char < 2.0, times)
 
-# ---- bad conditions: streamed == one piece in every awkward shape ----
-LONG = "word " * 4000
+# ---- awkward shapes: streamed == one piece in every one ----
+LONG = value(20000)
 cases = {
     "answer that ends abruptly": '{"do":"answer","say":"' + LONG,                     # no closing quote or brace
-    "escaped quotes and a Windows path": '{"do":"answer","say":"a \\"q\\" C:\\\\new\\\\file ' + LONG + '"}',
+    "escaped quotes and a Windows path": json.dumps(dict(do="answer", say='a "q" C:\\new\\file ' + LONG)),
     "a long type value then an answer": 'type "' + LONG + '"\n{"do":"answer","say":"' + LONG + '"}',
     "an answer then a long type value": '{"do":"answer","say":"' + LONG + '"}\ntype "' + LONG + '"',
-    "a 50 KB answer": '{"do":"answer","say":"' + "word " * 10000 + '"}',
+    "a 50 KB answer": answer(50000),
 }
 for name, text in cases.items():
-    check(f"{name}: streamed == one piece", read(text) == one_shot(text), (read(text), one_shot(text)))
-
-steps.Steps.POUR, steps.Steps.POUR_JSON = steps.Steps.POUR.pat, steps.Steps.POUR_JSON.pat   # back to the real patterns for the timing below
-
-big = '{"do":"answer","say":"' + "word " * 10000 + '"}'
-took = ms(big); check("a 50 KB answer is sub-100ms", took < 100, took); print(f"  50 KB answer: {took:.2f} ms", flush=True)
+    check(f"{name}: streamed == one piece", read(text) == one_shot(text))
 
 # ---- the long type/set flow path still activates and streams ----
-text = 'type "' + LONG + '"\nclick 3'
-s = Steps(); got = [x for i in range(0, len(text), 4) for x in s.add(text[i:i + 4])]
-got += s.end()
-check("a long type value still streams, same as one piece", got == one_shot(text) and got[0]["do"] == "type", got[:1])
-s = Steps()
-for i in range(0, len(text), 4):
-    s.add(text[i:i + 4])
-    if s.flow:
-        break
-check("steps.flow activates mid-stream for a long type value", s.flow is not None and s.flow["do"] == "type")
+def activates(text):
+    s = Steps()
+    for i in range(0, len(text), 4):
+        s.add(text[i:i + 4])
+        if s.flow:
+            return True
+    return False
+
+for name, step in (
+    ("type", dict(do="type", text=LONG)),
+    ("json set", dict(do="set", id=5, value=LONG)),
+    ("json set with add", dict(do="set", id=5, value=LONG, add=True)),
+):
+    for form in (json.dumps(step),) if step["do"] != "type" else (json.dumps(step), 'type "' + LONG + '"'):
+        text = form + "\nclick 3"
+        got = read(text)
+        check(f"{name}: flow activates mid-stream", activates(form))
+        check(f"{name}: streamed == one piece and the step is right", got == one_shot(text) and got[0] == step and got[1] == dict(do="click", id=3), got[:1])
+
+# the short "add" form: set the box and keep what is there
+text = 'add 5 "' + LONG + '"\nclick 3'
+got = read(text)
+check("add short form: flow activates mid-stream", activates('add 5 "' + LONG + '"'))
+check("add short form: streamed == one piece and value/add are right",
+      got == one_shot(text) and got[0] == dict(do="set", id=5, value=LONG, add=True) and got[1] == dict(do="click", id=3), got[:1])
 
 print(f"{count} checks, " + ("all good" if not failed else f"{failed} failed")); sys.exit(bool(failed))
