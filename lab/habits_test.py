@@ -81,7 +81,7 @@ def test_words():
     from types import SimpleNamespace
     from unittest.mock import patch
     noted = []
-    sample = SimpleNamespace(host=None, touched=False, running=False, errands=[], remote=lambda: False, recent=[],
+    sample = SimpleNamespace(host=None, rehearsal=lambda said: False, touched=False, running=False, errands=[], remote=lambda: False, recent=[],
                              lesson_noted=lambda request, result, private: noted.append(private))
     with patch.object(habits.privacy.names, "all", return_value=habits.privacy.Names.UNREAD):
         Habits.noted(sample, "open calculator", dict(status="done"))

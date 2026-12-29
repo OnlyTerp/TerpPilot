@@ -37,6 +37,7 @@ class Physical(unittest.TestCase):
                     for code in ("en", *tongue.ALL):
                         tongue.use(code)
                         yeses = ["Yes"] if code == "en" else [p for x in tongue.ALL[code]["yes"] for p in tongue.spread(x)]
+                        p["again"] = True               # the question goes on: unanswered it ends by itself after a while, and a slow PC needs longer for all these languages
                         for yes in yeses:
                             verdict = s.verdict(p, yes)
                             s.settled(yes, time.perf_counter())
@@ -85,6 +86,8 @@ class Physical(unittest.TestCase):
         for kind in ("buy", "pay", "out", "security"):
             self.assertTrue(effects.physical("Press OK", dict(does=effects.DOES[kind])))
         self.assertFalse(effects.physical('Send "buy a lamp" in Chat', dict(does=effects.DOES["send"])))
+        for what in ("Use your skill pay it", "Delete the routine restart the PC", "Set a timer: 5 minutes, sign out"):
+            self.assertFalse(effects.physical(what, {}), what)
         self.assertFalse(effects.physical("Delete order", dict(does=effects.DOES["delete"])))
 
 

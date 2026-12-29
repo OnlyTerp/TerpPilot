@@ -1,7 +1,7 @@
 """The call's own rules, checked without a call: who may start a job, what counts as a yes, what stop does."""
 import pathlib, sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from here import LAB, ROOT, SCRATCH
-import queue, sys, threading, time
+import queue, re, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path.insert(0, ROOT)
@@ -1569,7 +1569,7 @@ def stop_playing_the_active_game():
                            ("Stop playing chess, then open Calculator.", ["open Calculator."]),
                            ("Stop playing chess, then explain the phases of the moon.", ["explain the phases of the moon."]),
                            ("Stop playing chess, then read the next paragraph.", ["read the next paragraph."]),
-                           ("Stop playing chess, then what time is it?", []),
+                           ("Stop playing chess, then what time is it?", []),          # answered at once, see below
                            ("Stop playing the game of chess.", []), ("Stop playing the chess game.", []),
                            ("Stop chess and open Notes.", ["open Notes."]),
                            ("Stop playing an open notepad.", [])):
@@ -1583,7 +1583,7 @@ def stop_playing_the_active_game():
             else:
                 part(s, text); hand(s, text); hear(s, text)
             if not s.terppilot.halted or [job[1] for job in s.jobs.queue] != expected: return False
-            if text.endswith("what time is it?") and not any("It's " in answer for answer in s.told): return False
+            if [bool(re.fullmatch(r"It's \d+:\d\d [AP]M\.", x)) for x in s.told] != [True] * ("time" in text): return False          # said once, whoever wrote it down
     s = steer_game()
     if s.cancellation("Stop playing and open Notepad.", s.active, asked=True) is not None: return False
     for text in ("Don't stop playing.", 'Type "Stop playing."', "Stop playing after this move."):
@@ -2290,7 +2290,7 @@ def only_he_goes_on_with_a_routine():      # what a page says can reach a model,
     import course, habits, notices, outside, pc
     n = notices.Notices.__new__(notices.Notices); n.offered, n.told_at = ["one"], time.time()
     if any(n.quick(x) for x in ("No, set it up", "Hey Terp, no, set it up", "Oh no, set up the first one")) or n.quick("Hey Terp, set it up")["act"] != "take": return False
-    steps = ["open OBS", "write Sam that we are live", "open Twitch"]; h, asked_, did, yes = habits.Habits.__new__(habits.Habits), [], [], [False]
+    steps = ["open OBS", "write Sam that we are live", "open Twitch"]; h, asked_, did, yes = habits.Habits.__new__(habits.Habits), [], [], [False]; h.waiting = []
     h.state = dict(routines={"stream mode": dict(steps=list(steps))}, course=course.new("stream mode", steps)); h.running, h.sign, h.which, h.own, h.lately, h.lesson = set(), "a" * 16, None, False, ("", 0), Fake(begin=lambda name: did.append("lesson"), do=lambda edit: did.append("lesson"), state="")
     h.waiting = []
     course.mark(h.state["course"], 0, "done"); course.stop(h.state["course"], 1, "failed", "it did not load"); h.host = Fake(said="go on with stream mode", addons={}, approve=lambda what, item="": asked_.append((what, item)) or yes[0])
@@ -2440,7 +2440,7 @@ def an_agents_command_is_asked_every_time():    # the same words run what stands
     real, W.pc.later = W.pc.later, lambda *a: None
     try: ran = [runs(x) for x in ("Yes, do it.", "Yes, do it.", "No.")]
     finally: W.pc.later = real
-    h, asked_, before = habits.Habits.__new__(habits.Habits), [], tongue.code
+    h, asked_, before = habits.Habits.__new__(habits.Habits), [], tongue.code; h.waiting = []
     def watch(code, said): tongue.use(code); h.host = Fake(said=said, approve=lambda what, item="": asked_.append(said) and False); attempt(lambda: h.his("watch", "Tell you when the page changes"))
     try: [watch(*x) for x in (("en", "Tell me the time"), ("de", "Sag mir die Uhrzeit"), ("en", "Tell me when the page changes"), ("de", "Sag mir, wenn sich die Seite ändert"))]
     finally: tongue.use(before)

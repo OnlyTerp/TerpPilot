@@ -114,6 +114,7 @@ def disk():
         state.clear(); state["needs"] = needs; begun = clock.at
         desktop.psutil.process_iter = lambda *a: [Process(1, begun, 900), Process(5, 0, 900)] + ([Process(1 if own else 77, state["at"], reads if not up() else 1)] if "at" in state else [])
         d.quit = lambda: stopped is not None and clock.at - begun > stopped
+        desktop.psutil.process_iter.cache_clear = lambda: None
         try: got = what()
         except Stop as e: got = str(e)
         return got, clock.at - begun

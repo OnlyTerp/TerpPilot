@@ -411,6 +411,7 @@ class Session:
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
     onset = 0.0                             # when his latest words began
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
+    piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
     transcript_revision = 0                 # every replacement, even another copy of the same words
@@ -3695,6 +3696,7 @@ class Session:
                     or self.verdict(p, plain) or self.verdict(p, words.steadied(plain))
                     or unfinished_yes != plain and self.verdict(p, unfinished_yes)
                     or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
+                    or words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
                     or words.named_stop(text) and self.verdict(p, text) is None
                     or door.ask(self.host, "narrate", "again", text))
 
@@ -3728,9 +3730,9 @@ class Session:
     def heard_already(self, p):
         """He took it back a moment before this card came up, and his turn is not passed on yet. A quick yes must not be faster than that."""
         text, ended = self.piece
-        doing = " ".join(words.clean(self.active or ""))
         if not text or not p["job"] or ended <= self.asked[0] or not self.goes_out(p):
             return
+        doing = " ".join(words.clean(self.active or ""))
         if doing and " ".join(words.clean(text)).startswith(doing + " "):
             text = words.tail(text, len(words.clean(text)) - len(doing.split()))          # both halves, joined by this PC's ears
         if words.corrects(text) or mends.which(text, [self.active or ""]) is not None:

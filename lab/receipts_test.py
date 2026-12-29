@@ -35,7 +35,9 @@ class Asker(app.Session):
     def ask(self, what, item="", yes=True, how="voice", who="", job=True):
         got, self.wrote = [], ""
         def go(): self.worker = threading.current_thread() if job else None; got.append(self.approve(what, item, who))
-        t = threading.Thread(target=go, daemon=True); t.start(); until(lambda: self.pending and self.wrote == "hold"); self.answer(yes, how); t.join(5); return got
+        t = threading.Thread(target=go, daemon=True); t.start(); until(lambda: self.pending and self.wrote == "hold")
+        if yes and self.pending["card"].get("physical"): how = "click"          # no voice pays or signs out
+        self.answer(yes, how); t.join(5); return got
 
     def request(self, goal, status="done", say="Done."):
         self.log("result", status=status, say=say, ms=9); self.log("trace", goal=goal[:80], way="brain")
