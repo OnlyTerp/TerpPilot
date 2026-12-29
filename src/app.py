@@ -547,6 +547,8 @@ class Session:
         builds = dict(voice=offline.unless(gone, "voice", call_up), brain=lambda: self.spare.first(offline.unless(gone, "brain", self.new_brain)))
         threads = [threading.Thread(target=make, args=kv, daemon=True) for kv in builds.items()]
         [t.start() for t in threads]
+        if not VOICE_COMPANION and self.crew_mode != "off":
+            importlib.import_module("crew")  # load only the code while the ordinary model is warming
         end = time.time() + (300 if "local" in (parts.now()[r].get("use") for r in ("brain", "spare") if parts.now().get(r)) else 60)      # a model on his own PC is loaded from disk first
         [t.join(max(0, end - time.time())) for t in threads]
         if self.alone and not silent.on:

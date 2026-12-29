@@ -476,13 +476,14 @@ class Job:
 
     def extend(self):
         """Only the lead installs parts. An invalid tail can never replay the request solo."""
+        changed = False
         while self.provisional and not self.incomplete and not self.gone() and not self.budget.check():
             try:
                 item = self.crew.updates.get_nowait()
             except queue.Empty:
                 if time.monotonic() - self.crew.planner_mate.last >= STUCK:
                     self.incomplete = True
-                return
+                break
             with self.crew.lock:
                 if isinstance(item, crewmind.Part):
                     self.register(replace(self.plan, parts=[*self.plan.parts, item]))
@@ -492,6 +493,8 @@ class Job:
                     self.provisional = False
                 else:
                     self.incomplete = True
+            changed = True
+        if changed:
             self.record.write()
 
     def show(self):
@@ -708,6 +711,8 @@ class Crew:
             return None
         self.budget = meter.CrewBudget(getattr(self.s, 'data', None), setup['brain']['use'])
         width = min(self.budget.width, crewmind.capacity(goal, None, limits))
+        if width < 2 and not self.previous:
+            return None
         pages = re.search(r'\b(?:these|the open)\s+(?:web\s*)?pages\b', goal, re.I)
         # No title context is needed when the very first clause names its app.
         # Each worker still resolves the live target, checks privacy and takes its lease.
