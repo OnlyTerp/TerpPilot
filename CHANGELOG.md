@@ -69,6 +69,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Forget all my notes." The card names every note that goes and how many notes, corrections and quick ways there are. If you named one note, a model cannot turn it into all of them or into a different note.
 - Try this: "Stop watching for the build." A model cannot stop every watcher, take a schedule off, drop a routine step, drop waiting agent messages, forget your Obsidian vault or undo an Obsidian note, or forget a skill, on a sentence that did not ask for it.
 - **Linux: 24:00 is the end of the day.** Try this: "Wake me on 5 January at 24:00." It now rings when the 5th ends, not when it starts. A time that does not exist, such as 24:00:01, is refused instead of being set for just after midnight.
+- Set the voice of your PC to talk fast, then ask "What time is it?" It no longer swallows the first word of the answer.
 
 ### Known gaps
 
