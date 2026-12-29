@@ -2,7 +2,7 @@
 
     python lab/check_test.py
 """
-import _thread, contextlib, io, subprocess, sys, tempfile, threading, time
+import _thread, base64, contextlib, io, json, subprocess, sys, tempfile, textwrap, threading, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.stdout.reconfigure(encoding="utf-8")
 import check as c
@@ -39,6 +39,43 @@ for what, name, text in [("an import with its reason beside it", "a.py", "import
                          ("a script of another kind, and one from a file", "a.html", '<script type="application/json">{x</script>\n<script src="x.js"></script>\n<script type="module">import a from "./a.js"; await a;</script>'),
                          ("paths that are nobody's", "a.md", "C:/path/to/TerpPilot, C:\\Windows, https://x.com/home, me@example.com\n"), ("PowerShell 5 as it is", "a.ps1", "param([string]$Name = 'x')\nforeach ($n in 1..3) { \"$Name $n\" }\n")]:
     got = found(name, text); check(f"left alone: {what}", not got, got)
+
+# ---- live key shapes and committed .env files. Made up and put together here, so this file stays clean
+BODY = "a1B2c3D4e5F6g7H8j9K0"
+HEX48 = "0123456789abcdef" * 3
+def jwt(claim):
+    enc = lambda x: base64.urlsafe_b64encode(json.dumps(x, separators=(",", ":")).encode()).decode().rstrip("=")
+    return enc({"alg": "HS256", "typ": "JWT"}) + "." + enc(claim) + "." + "s1gn4tur3" * 4
+for what, text in [
+        ("a Stripe live secret key", 'key = "sk_' + 'live_' + BODY + '"\n'),
+        ("a Stripe test secret key", 'key = "sk_' + 'test_' + BODY + '"\n'),
+        ("a Stripe restricted live key", 'key = "rk_' + 'live_' + BODY + '"\n'),
+        ("a Stripe publishable live key", 'key = "pk_' + 'live_' + BODY + '"\n'),
+        ("a Stripe webhook secret", 'key = "wh' + 'sec_' + BODY + '"\n'),
+        ("a Supabase secret key", 'key = "sb_' + 'secret_' + BODY + 'AbCdEfGhIjK"\n'),
+        ("a Supabase service role JWT", 'key = "' + jwt({"role": "service_" + "role", "iss": "supabase"}) + '"\n'),
+        ("a Supabase service role value in config", 'service_' + 'role = "' + BODY + 'AbCdEfGhIjKlMnOp"\n'),
+        ("an AWS temporary key id", 'key = "ASIA' + "A1B2C3D4E5F6G7H8" + '"\n'),
+        ("an AWS secret access key", 'aws_' + 'secret_' + 'access_' + 'key = "' + BODY + BODY + '"\n'),
+        ("a Google OAuth client secret", 'key = "GOC' + 'SPX-' + BODY + 'AbCd"\n'),
+        ("a Google OAuth access token", 'key = "ya' + '29.' + BODY + 'AbCd"\n'),
+        ("a GitHub token", 'key = "gh' + 'p_' + BODY + '"\n'),
+        ("a GitHub fine-grained token", 'key = "github_' + 'pat_' + BODY + '"\n'),
+        ("an OpenAI key", 'key = "sk-' + 'proj-' + BODY + '"\n'),
+        ("an Anthropic key", 'key = "sk-' + 'ant-' + 'api03-' + BODY + '"\n'),
+        ("an ElevenLabs key", 'key = "sk_' + HEX48 + '"\n'),
+        ("a Fireworks key", 'key = "fw_' + BODY + 'Ab12"\n'),
+        ("a private key block", "-----BEGIN " + "PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n")]:
+    got = found("a.txt", text); check(f"found: {what}", any("a key" in x and n == 1 for n, x in got), got)
+    check("  and the key itself is not written into the log", not any(frag in x for _, x in got for frag in (BODY, HEX48)), got)
+for name, text in [(".env", "API_KEY=12345\n"), (".env.local", "API_KEY=12345\n"), (".env.production", "DB=12345\n")]:
+    got = found(name, text); check(f"refused: a committed {name} file", any(n == 0 and ".env" in x for n, x in got), got)
+for name in (".env.example", ".env.sample", ".env.template", ".envrc"):
+    got = found(name, "API_KEY=name\n"); check(f"left alone: a clean {name} file", not got, got)
+got = found(".env.example", 'key = "sk_' + 'live_' + BODY + '"\n'); check("found: a real key in an example .env file", any("a key" in x for _, x in got), got)
+for what, text in [("a short lookalike", 'key = "sk_' + 'live_' + 'abc"\n'), ("an env name that only mentions it", 'key = "SUPABASE_' + 'SERVICE_' + 'ROLE_KEY"\n'),
+                   ("a short Slack lookalike", 'key = "xox' + 'b-' + 'abcdefghij"\n'), ("an uppercase hex body", 'key = "sk_' + "A" * 48 + '"\n')]:
+    got = found("a.txt", text); check(f"left alone: {what}", not got, got)
 check("in the project itself paths may stand", not found("a.py", "x = 'T:" + "/work/things'\n", public=False))
 put("src/a.py", "x = 1\n"); put("data/calls/his.py", "nobody\n"); put(".venv/b.py", "nobody\n"); here = [p.relative_to(TOP).as_posix() for p in c.files(TOP)]
 check("nobody's data and no packages are looked at", here == ["src/a.py"], here)
@@ -93,7 +130,27 @@ WORKS = c.TOP / ".github/workflows/tests.yml"
 if WORKS.is_file():
     text = WORKS.read_text("utf-8"); line = c.re.search(r"^ +share: \[(.*)\]", text, c.re.M); shares = c.re.findall(r"'(\d+)/(\d+)'", line[1]) if line else []; of = len(shares)
     check("GitHub runs everything on every Python: in one piece, or in all the shares there are", "exclude:" not in text and ("python lab/check.py share=${{ matrix.share }}\n" in text and shares == [(str(n), str(of)) for n in range(1, of + 1)] if line else "run: python lab/check.py\n" in text), shares)
-    check("and where it is shared out, the last job fails unless all of them are good", not line or all(x in text for x in ("needs: shares", "if: always()", '"${{ needs.shares.result }}" = success')))
+    jobs = lambda text: dict(c.re.findall(r"(?ms)^  (\w+):[^\n]*\n(.*?)(?=^  \w|\Z)", text.split("\njobs:\n")[1])); these, bench = jobs(text), jobs(WORKS.with_name("bench.yml").read_text("utf-8"))
+    check("and where it is shared out, the last job fails unless all of them are good", not line or all(x in these["tests"] for x in ("needs: [changed, shares, files]", "if: always()", 'else test "${{ needs.shares.result }}" = success; fi')))
+    check("  or left out for a reason, with the files read instead", all(x in these["tests"] for x in ("ELSEWHERE: ${{ needs.changed.outputs.elsewhere }}", 'if [ "$ELSEWHERE" = yes ]; then test "$CAME" = "changed success, shares skipped, files success"\n')) and all(f"- run: {x}" in these["files"] for x in ("python lab/check.py quick\n", "python lab/elsewhere.py lab/docs_test.py ")))
+    unless, only = "    needs: changed\n    if: ${{ !cancelled() && needs.changed.outputs.elsewhere != 'yes' }}\n", "    needs: changed\n    if: ${{ !cancelled() && needs.changed.outputs.elsewhere == 'yes' }}\n"
+    check("only a plain yes leaves Windows out: an error, no answer and a push run everything", unless in these["shares"] and unless in bench["controls"] and only in these["files"] and all("if: github.event_name == 'pull_request' " in x["changed"] for x in (these, bench)))
+    look = textwrap.dedent(these["changed"].split("        run: |\n")[1]); check("both workflows ask in the same words", these["changed"] == bench["changed"], (these["changed"], bench["changed"]))
+    if c.shutil.which("git"):
+        own = JS / "asks"; own.mkdir(); (own / "look.py").write_text(look, "utf-8")
+        def git(*a, **k): return subprocess.run(["git", "-C", str(own / "repo"), "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "core.autocrlf=false", "-c", "core.protectNTFS=false", *a], capture_output=True, encoding="utf-8", check=True, creationflags=c.HIDE, **k).stdout.strip()
+        subprocess.run(["git", "init", "-q", str(own / "repo")], check=True, creationflags=c.HIDE); blob = git("hash-object", "-w", "--stdin", input="a file\n")
+        def commit(names, *parents):          # out of names alone, so that one that Windows cannot have is tried as well
+            git("read-tree", "--empty"); git("update-index", "-z", "--index-info", input="".join(f"100644 {blob}\t{n}\0" for n in names)); return git("commit-tree", git("write-tree"), *(x for p in parents for x in ("-p", p)), "-m", "x")
+        def asked(new, merge=True, gone=()):
+            old = ["src/app.py", "android/Old.kt", "linux/old.py"]; new = [*(x for x in old if x not in gone), *new]; base = commit(old); head = commit(new, base); head = commit(new, base, head) if merge else head; git("update-ref", "--no-deref", "HEAD", head)
+            out = own / "out"; out.write_text(""); r = subprocess.run([sys.executable, str(own / "look.py")], cwd=own / "repo", env=dict(c.os.environ, GITHUB_OUTPUT=str(out)), capture_output=True, encoding="utf-8", creationflags=c.HIDE); return out.read_text(), r.returncode
+        YES, NO = ("elsewhere=yes\n", 0), ("", 0)
+        for what, wants, how in (("only Android", YES, dict(new=["android/core/A.kt"])), ("Android, Linux and Mac at once", YES, dict(new=["android/a.kt", "linux/a.py", "mac/a b.swift"])), ("a file that Android no longer has", YES, dict(new=[], gone=["android/Old.kt"])), ("one that moves from Linux to Android", YES, dict(new=["android/old.py"], gone=["linux/old.py"])),
+                                 ("Android and one file of ours", NO, dict(new=["android/a.kt", "src/b.py"])), ("a file of ours that moves to Android", NO, dict(new=["android/app.py"], gone=["src/app.py"])), ("one of Android that moves to us", NO, dict(new=["src/Old.kt"], gone=["android/Old.kt"])), ("a workflow, also that of Android", NO, dict(new=["android/a.kt", ".github/workflows/android.yml"])),
+                                 ("nothing at all", NO, dict(new=[])), ("a folder that only sounds like it", NO, dict(new=["androids/a.kt", "Android/a.kt"])), ("the notes of a release", NO, dict(new=["android/a.kt", "CHANGELOG.md"])), ("a script that only Windows can read", NO, dict(new=["android/a.PS1"])),
+                                 *((f"a name that Windows cannot have: {x}", NO, dict(new=[x])) for x in ("android/aux.kt", "android/a:b.kt", "android/con/a.kt", "android/a.", "android/a /b.kt", "android/" + "a" * 200)), ("a name over two lines", NO, dict(new=["android/a\nelsewhere=yes"])), ("a commit that is no merge", ("", 1), dict(new=["android/a.kt"], merge=False))):
+            got = asked(**how); check(f"what GitHub leaves out: {what}", got == wants, got)
 # main() with everything that takes time put aside: what would it read, and what would it run?
 kept = {x: getattr(c, x) for x in ("tests", "files", "read", "whole", "loaded", "TOP", "CHROME", "CI", "subprocess")}; ran, looked = [], []
 c.tests = lambda picked, tmp, once=False: ran.append(picked) or []; c.files = lambda: looked.append(1) or []; c.read = lambda *a: []; c.whole = lambda: []; c.loaded = lambda src: []; c.TOP = JS; c.subprocess = type("Idle", (), dict(run=lambda *a, **k: None))
