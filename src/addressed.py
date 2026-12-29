@@ -59,7 +59,7 @@ _LOCK = threading.RLock()
 
 
 # One such word behind the address, and nothing else, is what the speech model makes of a breath, or the first word of what comes after it
-_STUB = re.compile(r"(?i)(?:you|thank you|hey|hi|hello|and|to|in|on|a|the|i|it|so|for|of|oh|um|uh|we're|where's|let's|it's|please)\W*")
+_STUB = re.compile(r"(?i)(?:you|thank you|hey|hi|hello|and|to|in|on|a|the|i|it|so|for|of|oh|um|uh|(?:he|she|it|that|where|what|let)'s|(?:we|you|they)'re|i'm|please)\W*")
 
 
 def parts(text):
