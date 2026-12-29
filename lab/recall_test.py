@@ -12,11 +12,10 @@ import random, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace as Fake
-from unittest.mock import patch
 
 import rightperson_test as R
 import agents, native, tongue
-from agent_direct_test import Hub, Local, SCRATCH, receipt_for
+from agent_direct_test import Hub, Local, SCRATCH
 from agent_connect.core import ConnectError
 try:
     from agent_connect import leaving
@@ -260,7 +259,6 @@ def senders():
     time.sleep(.5)
     check(not f.left and not read.exists() and "nothing was sent" in str(got), "T3's command is ended without the text when he took it back while it started", (got, read.exists()))
 
-    from hermes_test import FakeACP
     f, c = flying()
     f.take("back")
     check(leaving.held(c, "turn"), "Hermes: held")
@@ -306,7 +304,7 @@ def race(n=320):
         else:
             ok = len(got) == had and ("have not sent it" in said if not had else "already has it" in said or "may already have it" in said)
         return ok and not t.c.brain.goals, seed, first, back, had, t.seen()
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(24) as pool:       # nearly all of it is waiting
         got = list(pool.map(one, range(n)))
     bad = [x[1:] for x in got if not x[0]]
     late = sum(bool(x[4]) for x in got)

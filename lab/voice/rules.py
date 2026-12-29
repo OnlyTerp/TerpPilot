@@ -204,7 +204,7 @@ def the_whole_answer_survives_a_pause():
             s.speakers = Fake(others=lambda: False, theirs=lambda *a: None)
             s.whose = Fake(doubt=lambda *_: "")
             onset = time.perf_counter() - .5
-            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True)):
+            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True, level=.08)):
                 s.ears = s.new_ears(dict(voice=dict(use="chatgpt"), ears={}))
             def pc():
                 s.ears.heard("Yes.", onset, onset + .4)

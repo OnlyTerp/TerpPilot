@@ -42,7 +42,13 @@ class Host:
 
 def kept_in(file):
     """What stands in the file of the open messages. Answers stay a while, to be read again after a restart."""
-    return {k: v for k, v in json.loads(file.read_text("utf-8")).items() if v} if file.exists() else {}
+    for left in range(50, -1, -1):
+        try:
+            return {k: v for k, v in json.loads(file.read_text("utf-8")).items() if v} if file.exists() else {}
+        except PermissionError:         # it is being written at this moment, and Windows lets nobody read then
+            if not left:
+                raise
+            time.sleep(.02)
 
 
 class App(Adapter):
