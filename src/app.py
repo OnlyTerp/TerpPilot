@@ -2400,6 +2400,8 @@ class Session:
             if (not change or new == active or line == active
                     or re.match(r"^(?:open|play|start|resume|pause|go to|switch to) (?:it|that|this|the other one|home|the (?:next|previous) (?:page|tab|step))$", new)):
                 return False
+            if addressed.wake_target(addressed.plain(self.active)) or recall.asked(self.active):
+                return False                    # a request on its way to an agent needs neither his hands nor his screen: this one is done behind it, and only his "stop" ends that
             # If an earlier audio request blocked a side command, leave it in order.
             if SOUNDS.search(new) and self.sound_step(text) and horizon.chess(self.active, None, ()):
                 return False

@@ -786,7 +786,7 @@ def _addressed(raw):
             return app, "status", "", "", ""
         stop = r"(?:(?:can|could|would|will) you )?(?:please )?(?:stop|cancel|interrupt)"
         doing = r"(?: (?:that|it|this|running|working(?: on (?:that|it|this))?|what (?:you're|you are|youre) doing))?"
-        if re.fullmatch(rf"(?:{stop} (?:the )?{name}(?: (?:task|turn|chat|session))?|{name} {stop}|{name} (?:please )?stop{doing}|{name} (?:please )?(?:stop|cancel) (?:the|that|this|your) (?:task|turn)|(?:tell|ask) {name} to stop{doing})", query, re.I):
+        if re.fullmatch(rf"(?:{stop} (?:the )?{name}(?: (?:task|turn|chat|session))?|{name} {stop}|{name} (?:please )?(?:stop|cancel){doing}|{name} (?:please )?(?:stop|cancel) (?:the|that|this|your) (?:task|turn)|(?:tell|ask) {name} to stop{doing})", query, re.I):
             return app, "cancel", "", "", ""
         if app == "hermes":
             target = r"(?:the )?(?:(?P<title>[\w.-]+(?: [\w.-]+){0,5}) (?:thread|session|chat)|(?P<number>chat \w+))"
@@ -2595,6 +2595,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return _Direct(self, app, "status")
         parsed = _addressed(raw)
         valid = pending and pending[0] > time.monotonic() and pending[1].turn == self.turn
+        if valid and parsed and parsed[1] == "cancel" and re.search(r"(?i)\bcancel (?:that|it|this)\W*$", raw):
+            parsed = parsed[0], "clarify", "control", "", ""        # the question that is open, and not what the agent is doing
         if parsed and valid and addressed.REPLY.fullmatch(parsed[2]):
             return _Direct(self, pending[1]["app"], "which_choice")
         if parsed and valid and any(_choice_name(raw) == _choice_name(r["title"]) for r in pending[2]):

@@ -536,6 +536,26 @@ class Joined(Direct):
                 self.assertEqual(seen, [("", True, "find out who wrote this file. and when it was last changed.")])
                 self.assertFalse(self.sink)
 
+    def test_command_for_this_pc_does_not_end_the_request(self):
+        """A timer while Hermes starts: it waits its turn, and Hermes still gets its request. It replaces only work of this PC."""
+        s, seen = self.s, []
+        s.hears_now = lambda: (False, time.perf_counter() + 9)
+        s.in_video, s.near, s.ears.level = lambda *a: False, .1, .1
+        s.dictation, s.line, s.unasked = SimpleNamespace(on=False), SimpleNamespace(first=Mock()), Mock()
+        s.terppilot.roll = SimpleNamespace(on=False, stop=Mock())
+        s.head = None
+        def says():
+            began = time.perf_counter()
+            for text in ("Set a timer for ten minutes.", "What time is it?", "Open YouTube."):
+                seen.append(s.steer(text, began, confirmed=True))
+        self.starting_hermes(says)
+        self.turn("Hey Hermes, draft a test plan.")
+        self.assertEqual(seen, [False] * 3)
+        self.assertEqual(self.sink, [("hermes", "new", "draft a test plan.")])
+        s.active, s.terppilot.halted, s.terppilot.gone = "find the invoice from May", False, lambda: False
+        s.terppilot.live_task = app.LiveTask(s.epoch)
+        self.assertTrue(s.steer("Set a timer for ten minutes.", time.perf_counter(), confirmed=True))
+
     def test_what_comes_while_the_app_starts_is_judged_too(self):
         s = self.s
         s.hears_now = lambda: (False, time.perf_counter() + 9)
@@ -666,6 +686,7 @@ class Joined(Direct):
             self.assertFalse(kw["cancelled"]())
             self.sink.append((conv["id"], text))
             if switch:
+                s.address_sent.ended -= 9       # long after the request, so it is no part of it
                 s.deliver_turn("Open calculator", time.perf_counter(), s.epoch, s.speech_cut, None)
             else:
                 s.stop(said="Stop." if spoken else "")
@@ -679,15 +700,17 @@ class Joined(Direct):
         with self.assertRaises(Complete):
             s.carry_out()
         self.assertEqual(self.sink, [("abc", "check the build")])
-        self.assertEqual(self.h.spoken, ["I stopped waiting for OMP."] if spoken else [])
+        told = "OMP has it." if acknowledged else "I couldn't verify the result in OMP. I haven't retried."
+        self.assertEqual(self.h.spoken, [told] if switch else ["I stopped waiting for OMP."] if spoken else [])
         self.assertFalse(self.h.asked)
-        self.follow.assert_not_called()
+        self.assertEqual(self.follow.call_count, int(switch and acknowledged))         # his next command does not cost him the answer
         s.terppilot.run.assert_not_called()
         s.desktop.current.assert_not_called()
         self.assertEqual(s.jobs.qsize(), int(switch))
         old = [e for e in self.h.pushed if e.get("t") == "result"]
-        self.assertEqual([e["status"] for e in old], ["stopped"])
+        self.assertEqual([e["status"] for e in old], [("done" if acknowledged else "fail") if switch else "stopped"])
         if switch:
+            self.h.spoken.clear()
             self.assertEqual(s.jobs.queue[0][1], "Open calculator")
             s.desktop.current = Mock(return_value=SimpleNamespace())
             s.terppilot.run = Mock(return_value=dict(status="answer", say="Replacement result.", calls=0, steps=[]))
@@ -701,7 +724,7 @@ class Joined(Direct):
             last = next(i for i,e in enumerate(self.h.pushed) if e.get("t") == "working" and e.get("text") == "Open calculator")
             self.assertFalse(any(e.get("t") == "agent" for e in self.h.pushed[last:]))
             self.assertEqual([e["text"] for e in self.h.pushed[last:] if e.get("t") == "result"], ["Replacement result."])
-        self.assertEqual(old[0]["text"], "", "OMP may have the message. Never claim nothing changed.")
+        self.assertEqual(old[0]["text"], told if switch else "", "OMP may have the message. Never claim nothing changed.")
 
     def test_spoken_stop_while_agent_handoff_is_uncertain(self):
         self.omp_handoff_interrupted(False, False, spoken=True)
@@ -712,10 +735,10 @@ class Joined(Direct):
     def test_omp_stop_after_claim(self):
         self.omp_handoff_interrupted(False, False)
 
-    def test_omp_replaced_during_ack(self):
+    def test_omp_goes_on_during_ack(self):
         self.omp_handoff_interrupted(True, True)
 
-    def test_omp_replaced_after_claim(self):
+    def test_omp_goes_on_after_claim(self):
         self.omp_handoff_interrupted(True, False)
 
     def test_every_phrase_that_is_shown_wakes(self):
