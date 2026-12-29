@@ -132,6 +132,8 @@ never = ["(nie|ne|nikdy|nechcem|nemám|nemal|nemala|nemáš|nemusíš|nesmieš|n
 spares = ["odblokovať", "odblokovanie", "odoslané", "odoslaná pošta", "odoslané správy", "odoslané položky", "spôsob platby", "spôsoby platby", "história objednávok", "história platieb", "odstránené položky", "vymazané položky", "naposledy odstránené", "naposledy vymazané", "blokovať reklamy", "blokovanie reklám", "opustiť stránku", "zanechať komentár", "opustiť celú obrazovku", "opustiť režim celej obrazovky", "nákupný zoznam", "pripnuté", "ako zaplatiť", "ako objednať", "ako nakupovať", "ako odoslať", "zobraziť kôš", "otvoriť kôš", "kôš je prázdny", "vymazať formátovanie", "nič neodoslať", "kde nakúpiť", "zrušiť označenie"]
 
 [sk.do]
+"change {x} to {words} in this text" = ["(zmeň|zmeniť|vymeň|vymeniť|nahraď|nahradiť) {x} (na|za) {words} v tomto texte"]
+"replace {x} with {words}" = ["(nahraď|nahradiť|vymeň|vymeniť|zmeň|zmeniť) {x} (za|na) {words}"]
 "press enter" = ["(stlač|stlačte) [kláves ]enter"]
 "press tab" = ["(stlač|stlačte) (tabulátor|kláves tab)"]
 "press escape" = ["(stlač|stlačte) [kláves ]escape"]
@@ -307,6 +309,27 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "leave the call" = ["opusti hovor", "opusti stretnutie", "ukonči stretnutie", "zlož hovor"]
 
 [sk.says]
+"Should I save it under another name?" = "Mám to uložiť pod iným menom?"
+"Which name should I use?" = "Aké meno mám použiť?"
+"Where should I save it instead?" = "Kam to mám namiesto toho uložiť?"
+"The file was busy at first, so I pressed Save twice." = "Súbor bol najprv zaneprázdnený, takže som dvakrát stlačil Uložiť."
+"Should I press {} once more? It could submit the same thing twice." = "Mám {} stlačiť ešte raz? Mohlo by to poslať to isté dvakrát."
+"Your text is still in the window." = "Tvoj text je stále v okne."
+"Your text is still in the form." = "Tvoj text je stále vo formulári."
+"I cannot confirm your text is still in the form." = "Nemôžem potvrdiť, že tvoj text je stále vo formulári."
+"I cannot confirm it was saved." = "Nemôžem potvrdiť, že sa to uložilo."
+"I {}, and nothing shows whether it worked." = "Urobil som {}, ale nič neukazuje, či to zabralo."
+"I {}, and the window says: {}" = "Urobil som {}, a okno hovorí: {}"
+"I tried it twice." = "Skúsil som to dvakrát."
+"The window changed, so I did not press {} again." = "Okno sa zmenilo, takže som {} znovu nestlačil."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Čakal som {} sekúnd a aplikácia je stále zaneprázdnená. Mám čakať ďalej?"
+"I couldn't watch for your typing, so I left the window alone" = "Nemohol som sledovať, čo píšeš, tak som okno nechal na pokoji"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Nedokázal som rozlíšiť, či to povedal ty alebo tento počítač, takže sa nič neposlalo. Môžeš to napísať"
+"Please confirm with a click or key, not your voice." = "Potvrď kliknutím alebo klávesou, nie hlasom."
+"Start phrase unchanged. Ask in a local call on this PC." = "Štartovacia fráza je rovnaká. Povedz ju v miestnom hovore na tomto počítači."
+"Say {} and what you want" = "Povedz {} a čo chceš"
+"When you hang up, say {} and what you want" = "Keď zavesíš, povedz {} a čo chceš"
+"I heard two versions. Please say the app and request again." = "Počul som dve verzie. Zopakuj aplikáciu a čo chceš."
 "I asked Hermes to stop. Work already done may remain." = "Agentovi Hermes odišla žiadosť o zastavenie. Hotová práca môže zostať zachovaná."
 "Hermes is still working." = "Hermes ešte pracuje."
 "Hermes had already finished." = "Hermes už mal hotovo."
@@ -669,6 +692,9 @@ blank = "medzera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvojho plánu je zatiaľ vyčerpaný, takže tento hovor používa vlastný hlas tohto počítača."
 
 [sk.cards]
+"Do {} once more" = "Urobiť {} ešte raz"
+"Do {} once more, although it was done before the job stopped" = "Urobiť {} ešte raz, aj keď to bolo hotové pred zastavením práce"
+"Do {} once more, although it was done before the job stopped ({})" = "Urobiť {} ešte raz, aj keď to bolo hotové pred zastavením práce ({})"
 "Send to Hermes in T3 Code" = "Poslať agentovi Hermes v T3 Code"
 "Send to Hermes Agent" = "Poslať do aplikácie Hermes Agent"
 "Send to T3 Code" = "Poslať do aplikácie T3 Code"
@@ -1025,6 +1051,13 @@ over = ["(ukonči|skonči) (test|kvíz)", "už žiadne otázky", "dosť otázok"
 
 # what the bar says in the first minutes
 [sk.bar]
+"Handed off" = "Odovzdané"
+"Sent" = "Odoslané"
+"Checking" = "Kontrolujem"
+"Could not verify" = "Nepodarilo sa overiť"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Výsledok sa nepodarilo overiť"
 "Switch it on there, then press Talk" = "Zapni to tam a potom stlač Hovoriť"
 "That did not start. Try once more" = "To sa nespustilo. Skús to ešte raz"
 "Your plan's voice is used up. Choose another one" = "Hlas tvojho plánu je vyčerpaný. Vyber iný"

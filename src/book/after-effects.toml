@@ -2,7 +2,7 @@
 name = "After Effects"
 exe = ["afterfx.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/Adobe.AfterEffects.en-US.yml"]
+sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/Adobe.AfterEffects.en-US.yml", "https://helpx.adobe.com/after-effects/desktop/get-started/keyboard-shortcuts/keyboard-shortcuts-reference.html"]
 note = "Letters alone switch tools or show properties, so click into a field before typing. Many shortcuts depend on the active panel: click the timeline before working on layers. Traps: ctrl+shift+e takes all effects off the selected layers, ctrl+h replaces the selected footage. Splitting with no layer selected splits all layers, so select the right one first."
 
 [[do]]
@@ -55,4 +55,25 @@ told = "Fitted the layer to the composition"
 say = ["toggle the effects and presets panel", "toggle effects and presets"]
 keys = "ctrl+5"
 told = "Switched the effects and presets panel"
+toggle = true
+
+[[do]]
+say = ["save project", "save the project", "save my project"]
+keys = "ctrl+s"
+told = "Saved the project"
+
+[[do]]
+say = ["effect controls", "open the effect controls", "show the effect controls panel"]
+keys = "ctrl+shift+t"
+told = "Opened the Effect Controls panel"
+
+[[do]]
+say = ["deselect all layers", "deselect everything", "deselect the layers"]
+keys = "ctrl+shift+a"
+told = "Deselected all layers"
+
+[[do]]
+say = ["toggle render queue", "switch the render queue", "toggle the render queue"]
+keys = "ctrl+alt+0"
+told = "Toggled the Render Queue panel"
 toggle = true

@@ -197,6 +197,8 @@ def pretend():
     check("one empty turn at home, then one answer and one pair in the conversation", len(P.got) == n + 2 and r["text"] == "Hello." and heard == ["Hel", "lo."] and len(b.talk) == 3, (P.got[n:], heard, b.talk))
     P.plan.update(say=[], end="length"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Long"))
     check("no retry when the model ran out of room", len(P.got) == n + 1 and "ran out of room" in why and len(b.talk) == 3, (P.got[n:], why))
+    P.plan.update(say=['{"do":"set","id":5,"value":"hello'], end="length"); n = len(P.got); why = raises(brain.Down, lambda: b.ask("Long"))
+    check("a cut-off answer is not handed on as if it were whole", "ran out of room" in why and len(P.got) == n + 1 and len(b.talk) == 3, (P.got[n:], why, b.talk))
     P.plan.clear(); b = local(); b.at_once(); b.ask("Draw"); check("a drawing is begun without thinking first", P.got[-1][2].get("reasoning_effort") == "none", P.got[-1][2])
     b = local(effort="high"); b.at_once(); b.ask("Draw"); check("unless the setup says how much", P.got[-1][2].get("reasoning_effort") == "high", P.got[-1][2])
     b = local(); b.at_once(); P.plan.update(picky=True); r = b.ask("Draw"); b.ask("Again"); check("a server that does not know the word is asked without it", r["text"] == "Hello." and "reasoning_effort" not in P.got[-1][2] and len(P.got[-1][2]["messages"]) == 4, P.got[-1][2])
@@ -235,6 +237,8 @@ def pretend():
         P.plan.update(blank=blank); a.ask("Hi"); P.plan.clear(); a.ask("Again"); back = P.got[-1][2]["messages"][-2]["content"]
         check(f"Claude thinks and then says {blank!r}: the thought goes back with a word behind it, else the service refuses", [c["type"] for c in back] == ["thinking", "text"] and back[0]["signature"] == "sig" and back[1]["text"].strip(), back)
     P.plan.update(end="refusal"); n = len(a.talk); check("Claude refuses", raises(brain.Refused, lambda: a.ask("Hi")) == "Claude turned that one down" and len(a.talk) == n, len(a.talk) - n)
+    P.plan.update(say=["Hel"], end="max_tokens"); n = len(a.talk); why = raises(brain.Down, lambda: a.ask("Hi"))
+    check("Claude cut off at its answer length says so, and keeps no half answer", "ran out of room" in why and len(a.talk) == n, (why, a.talk))
     P.plan.clear(); P.plan.update(status=401, kind="authentication_error"); check("a wrong Claude key", "did not accept the key" in raises(brain.Down, lambda: a.ask("Hi")))
     P.plan.update(status=400, kind="invalid_request_error", why="Your credit balance is too low"); check("no credit left", "no credit left" in raises(brain.Down, lambda: a.ask("Hi"))); P.plan.clear()
     P.plan.update(breaks="overloaded_error"); n, app = len(a.talk), (Path(brain.__file__).with_name("app.py")).read_text("utf-8")
@@ -430,11 +434,11 @@ def recover():
         long = 10 ** 9
         def __init__(self, *said): self.said = list(said)
         def ask(self, text, on_text=None, picture=None): on_text(self.said.pop(0) + "\n"); return {}
-    window.holds = lambda x: False; l.brain = Writes('done shows "Saved",', 'fail "enough"'); r = l.run("do something odd", window); check("a comma too many at the end of an answer is not a brain that broke", r["status"] != "error", r)
+    window.holds = lambda x: False; l.brain = Writes('done shows "Saved",', 'fail "enough"', 'fail "enough"'); r = l.run("do something odd", window); check("a comma too many at the end of an answer is not a brain that broke", r["status"] != "error", r)
     window.holds = lambda x: isinstance(x, dict) and "Saved" in str(x.get("shows"))
     for name, wrote, want, say in [("a number", dict(do="answer", say=42), "answer", "42"), ("two sentences in a list", dict(do="ask", say=["Which?", "A or B?"]), "ask", "Which? A or B?"), ("nothing", dict(do="answer", say=None), "answer", ""),
                                    ("a check that is only true", dict(do="done", expect=True, say="ok"), "fail", "enough"), ("a control in brackets", dict(do="click", id=[3]), "fail", "enough"), ("two controls", dict(do="click", id=[3, 4]), "fail", "enough")]:
-        l.brain = Writes(json.dumps(wrote), 'fail "enough"')
+        l.brain = Writes(json.dumps(wrote), 'fail "enough"', 'fail "enough"')
         try: r = l.run("do something odd", window, 5, Fake(describe=lambda w: "", known=lambda h: None))
         except Exception as e: r = dict(status=repr(e), say="")
         check(f"another form than asked for ends no request: {name}", (r["status"], r["say"]) == (want, say), r)
@@ -483,7 +487,7 @@ def menus(path, layers, fails=()):
     win = Win()
     def call(what, element_token=None, **k):
         pressed.append(win.rows[int(element_token.split(":")[1])]["label"]); depth[0] += 1; return dict(ok=pressed[-1] not in fails, ms=1, data={}, text="")
-    me = types.SimpleNamespace(hands=types.SimpleNamespace(call=call)); return pressed, bool(L.TerpPilot.menu_by_name(me, win, path))
+    me = types.SimpleNamespace(hands=types.SimpleNamespace(call=call), check=lambda: None); return pressed, bool(L.TerpPilot.menu_by_name(me, win, path))
 M, B = "MenuItem", "Button"
 for name, got, want in (
         ("one entry after the other", menus(["File", "Export"], [[(M, "File"), (M, "Edit")], [(M, "File"), (M, "Export..."), (M, "Exit")]]), (["File", "Export..."], True)),

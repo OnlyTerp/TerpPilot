@@ -125,9 +125,7 @@ class Addon:
     def keep(self, root):
         same = os.path.normcase(root)
         new = json.dumps([root, *(p for p in self.known() if os.path.normcase(p) != same)][:30], indent=1)
-        beside = self.kept.with_suffix(".new")
-        beside.write_text(new, "utf-8")
-        os.replace(beside, self.kept)
+        self.host.keep(self.kept, new)
 
     def among(self, names):
         """The one folder of that name, or an error that says what is missing."""

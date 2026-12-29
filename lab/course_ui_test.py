@@ -59,6 +59,22 @@ try { pw = require('playwright'); if (!require('fs').existsSync(pw.chromium.exec
   for (const act of ['resume', 'again', 'skip', 'over', 'forget']) { await show('stopped'); await p.locator('[data-k="course ' + act + '"]').click() } got.acts = await p.evaluate(() => out.splice(0));
   await show('stopped'); got.tree = await p.locator('.run').ariaSnapshot(); await p.evaluate(() => on({ t: 'veil', why: 'you share your screen' })); got.shy = await look();
   got.toldShy = await p.evaluate(([a, b]) => { on(a); document.getElementById('told').textContent = ''; on(b); return document.getElementById('told').textContent }, [cases.going, cases.stopped]);
+  const jobs = ['Mail the summary','Add the rows','Place the order'].map((goal,i)=>({id:String(i+1).repeat(16),goal,when:Date.now()/1000-60*(i+1),why:['Connection stopped','Waiting for a name','You stopped it'][i],steps:[{text:['Message sent','Row added','Order placed'][i],state:'done'},{text:'Check the rest',state:'todo'}]}));
+  await p.evaluate(jobs=>{on({t:'veil',why:''});on({t:'habit',do:'course',steps:[],jobs});out.length=0},jobs);
+  await p.waitForTimeout(90);
+  const unfinished=p.getByRole('region',{name:'Unfinished work'});
+  got.jobs=await unfinished.innerText();
+  await unfinished.getByRole('button',{name:'Show checked steps'}).nth(1).focus();await press('Enter');
+  got.checked=await unfinished.innerText();
+  await unfinished.getByRole('button',{name:'Go on',exact:true}).nth(1).focus();await press('Enter');await press('Enter');
+  got.jobSent=await p.evaluate(()=>out.splice(0).filter(x=>x.t==='habit'));
+  await p.evaluate(()=>{pressed=0});await unfinished.getByRole('button',{name:'Forget',exact:true}).first().click();
+  got.jobForgot=await p.evaluate(()=>out.splice(0).filter(x=>x.t==='habit'));
+  for(const width of [1440,390]){
+    await p.setViewportSize({width,height:900});await p.waitForTimeout(90);await shot('unfinished-'+width);
+    got['jobsWide'+width]=await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth)
+  }
+  await p.evaluate(()=>on({t:'veil',why:'you share your screen'}));got.jobsHidden=await unfinished.count()===0;
   got.trouble = trouble; await b.close(); console.log(JSON.stringify(got));
 })().catch(e => { console.error(e); process.exit(1) });
 """
@@ -83,6 +99,12 @@ def looks(got):
     ok("each button says its own word", [m["act"] for m in got["acts"] if m.get("do") == "course"] == ["resume", "again", "skip", "over", "forget"], got["acts"])
     ok("a screen reader hears where it stopped", got["told"] == "Stream mode. Stopped at step 3 of 5. Twitch did not load.", got["told"]); ok("and finds the list, the buttons and their names", all(w in got["tree"] for w in ('region "Last run: Stream mode"', 'group "Stream mode"', 'list "Steps"', "listitem", 'button "Skip step 3"')), got["tree"])
     ok("while others see the screen it is hidden, and not said either", not got["shy"]["there"] and got["toldShy"] == "", (got["shy"]["main"][:100], got["toldShy"])); ok("no error in the page", not got["trouble"], got["trouble"])
+    ok("all stopped jobs have a goal, reason and age", all(x in got["jobs"] for x in ("Mail the summary", "Add the rows", "Place the order", "Connection stopped", "Waiting for a name", "You stopped it", "minutes ago")), got["jobs"])
+    ok("checked steps open with the keyboard", "Row added" in got["checked"] and "Message sent" not in got["checked"], got["checked"])
+    ok("resume is bound to the second job, and a double Enter sends once", got["jobSent"] == [dict(t="habit", do="course", act="resume", job="2"*16)], got["jobSent"])
+    ok("forget is bound to the first job", got["jobForgot"] == [dict(t="habit", do="course", act="forget", job="1"*16)], got["jobForgot"])
+    ok("the list fits desktop and mobile", got["jobsWide1440"] and got["jobsWide390"])
+    ok("the entire unfinished list is veiled", got["jobsHidden"])
 
 
 def main():

@@ -2,7 +2,7 @@ name = "Best Buy"
 says = ["best buy", "bestbuy"]
 site = ["bestbuy.com"]
 tried = false
-sources = ["https://www.bestbuy.com/site/help-topics/view-order-history/pcmcat204400050029.c?id=pcmcat204400050029", "https://www.bestbuy.com/site/customer/lists/manage/saveditems", "https://github.com/rheeloaded/paperpull/blob/HEAD/apps/bestbuy/bestbuy_site.py", "https://github.com/SnickerdoodleLabs/protocol/blob/HEAD/documentation/ai-scraper/order-history-page-identification.md"]
+sources = ["https://www.bestbuy.com/site/help-topics/view-order-history/pcmcat204400050029.c?id=pcmcat204400050029", "https://www.bestbuy.com/site/customer/lists/manage/saveditems", "https://github.com/rheeloaded/paperpull/blob/HEAD/apps/bestbuy/bestbuy_site.py", "https://github.com/SnickerdoodleLabs/protocol/blob/HEAD/documentation/ai-scraper/order-history-page-identification.md", "https://www.bestbuy.com/site/searchpage.jsp?st=ps5"]
 
 [[place]]
 say = ["orders", "order history", "purchase history", "purchases"]
@@ -35,3 +35,8 @@ url = "https://www.bestbuy.com/top-deals"
 [[place]]
 say = ["cart", "basket"]
 url = "https://www.bestbuy.com/cart"
+
+[[find]]
+say = ["products", "items"]
+url = "https://www.bestbuy.com/site/searchpage.jsp?st={}"
+main = true

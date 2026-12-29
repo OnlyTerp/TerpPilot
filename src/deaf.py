@@ -368,6 +368,7 @@ def front(me, window, tool, args):
             me.emit("front", text=f"{who} hears keys and clicks only while it is in front. I bring it up for a moment, and then you are back where you were.")
         u.GetCursorPos(c.byref(mouse))
         with native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
+            me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
             up = me.hands.call("bring_to_front", **window.at)
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
@@ -376,6 +377,7 @@ def front(me, window, tool, args):
                 left, top = corner(hwnd)
                 if not tk.on_top(hwnd, (left + round(args["x"]), top + round(args["y"]))):
                     raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
+            me.check()
             r = me.hands.call(tool, **args, delivery_mode="foreground")
         if press:
             u.SetCursorPos(mouse.x, mouse.y)
@@ -407,6 +409,7 @@ def deliver(me, window, tool, args):
         return dict(me.knob(send, tool, args, me.check), back=None)
     if how:
         return outcome(me.knob(watched, hwnd, what, how, lambda: send(tool, args, me.check)))
+    me.check()
     r = me.hands.call(tool, **args)
     if unsent(r) and not terminal.WINDOW.match(native.kind(hwnd)):         # nothing was sent: this window only takes that while it is in front, as its menus do
         gaming.keys_free()

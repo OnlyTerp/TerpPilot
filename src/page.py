@@ -67,6 +67,7 @@ STOPS = re.compile(r"stop|nicht weiter|abbrechen|beenden|anhalten|interr[ou]mp|\
 TABS = re.compile(r"Tab|^tab-wrapper|^tabbrowser-tab\b")
 GONE = "0x80040201"                             # Windows: that part of the window is not there any more
 LIVELY = 20                              # seconds a page counts as one that changes by itself, after it was seen to
+UP = 3                                   # seconds without a hand on it, after which a page that was there before is not still coming up
 THIN = 6                                # fewer things than this on a web page: probably not described yet
 KEYS = dict(enter=13, tab=9, escape=27, esc=27, space=32, backspace=8, delete=46, up=38, down=40, left=37, right=39,
             pageup=33, pagedown=34, home=36, end=35, plus=187, minus=189, **{f"f{i}": 111 + i for i in range(1, 13)})
@@ -310,6 +311,7 @@ class Known(Kept):
         self.page, self.since = None, 0         # its page, and when that was seen for the first time
         self.bare = False                       # it does not describe itself, however long one waits
         self.full = None                        # the tab that was last read with something on it
+        self.stood = None, 0.0                  # that tab and its address, and since when this has been so
         self.lively = -1e9                      # when it last changed although nothing was done here
         self.thin, self.counting = None, threading.Lock()      # a page that really has next to nothing on it; one reader at a time
 
@@ -1405,6 +1407,8 @@ class Page(Window):
                 self.unveil(known)
             if len(self.body) >= THIN:
                 known.full = self.open_tab()
+                if known.stood[0] != (known.full, self.url):
+                    known.stood = (known.full, self.url), self.begun[0]
             if was and was[0] - known.stirred > 1.2 and was[4]["url"] == self.url and [r["label"] for r in was[4]["body"]] != [r["label"] for r in self.body] and wordings(was[4]["body"]) != wordings(self.body):
                 known.lively = time.perf_counter()      # nothing was done here, so that was the page itself: a chat, a ticker
             self.keep(self.begun)
@@ -1445,9 +1449,15 @@ class Page(Window):
         except comtypes.COMError:               # that page is gone
             return False
 
+    def up(self):
+        """Has this page been there for a while, with nobody touching anything? Then what changes on it is a clock, a chat or a video, and does not stop for whoever waits for that."""
+        known, long = self.known_page, time.perf_counter() - UP
+        return (known.stood[0] == (self.open_tab(), self.url) and max(known.stood[1], known.stirred) < long and native.untouched() > UP
+                and len(self.body) >= THIN and not self.loading() and not overlay.waiting(self.body))
+
     def filled(self, wait=1.6):
         """Wait until a page that is still coming up stops growing, then give what is on it."""
-        if self.still(4) and changes.quiet(self.at["window_id"]) > 1.2:
+        if self.still(4) and changes.quiet(self.at["window_id"]) > 1.2 or self.up():
             return self.body                    # it is up, and has been for a while
         end, last, since = time.perf_counter() + wait, None, time.perf_counter()
         while time.perf_counter() < end:

@@ -133,8 +133,15 @@ class Narrate:
         if getattr(s.terppilot, "guest", None) or act not in ("again", "on", "steps", "did", "asked", "screen", "focus", "clock"):
             raise RuntimeError("Only the user can ask for that.")
         if act in ("again", "on"):
-            text = s.lastly if act == "again" else s.rest["text"] if s.rest else "That was all."
-            s.rest = s.rest if act == "again" else None
+            if act == "again":
+                text = s.lastly
+            else:
+                rest, s.rest = s.rest, None
+                if rest and rest.get("scope") is not None:
+                    if not s.status_visible(rest["scope"]):
+                        return "That was all."
+                    s.resumed_scope = rest["scope"]
+                text = rest["text"] if rest else "That was all."
             if s.secret(text, 1e9):             # his notifications: no log may have them the second time either
                 self.host.private()
                 s.secrets = [*s.secrets, (time.time(), set(words.clean(text)))][-4:]

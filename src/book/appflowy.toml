@@ -5,6 +5,7 @@ sources = [
   "https://raw.githubusercontent.com/AppFlowy-IO/AppFlowy/main/frontend/appflowy_flutter/lib/workspace/presentation/home/hotkeys.dart",
   "https://raw.githubusercontent.com/AppFlowy-IO/AppFlowy/main/frontend/appflowy_flutter/lib/workspace/presentation/command_palette/command_palette.dart",
   "https://raw.githubusercontent.com/AppFlowy-IO/AppFlowy/main/frontend/scripts/windows_installer/inno_setup_config.iss",
+  "https://docs.appflowy.io/docs/~/revisions/flm3KH922JAkRX7R2r49/essential-documentation/shortcuts",
 ]
 note = "Ctrl+o does not open a file here: it goes to the next space. Ctrl+p does not print: it opens the search over all pages, and pressed again it shuts it. Ctrl+w shuts the tab."
 
@@ -34,3 +35,13 @@ say = ["toggle dark mode", "switch the theme", "toggle the theme"]
 keys = "ctrl+shift+l"
 told = "Switched between light and dark"
 toggle = true
+
+[[do]]
+say = ["move to the next tab", "go to the tab on the right"]
+keys = "ctrl+pagedown"
+told = "Went to the next tab"
+
+[[do]]
+say = ["move to the previous tab", "go to the tab on the left"]
+keys = "ctrl+pageup"
+told = "Went to the previous tab"

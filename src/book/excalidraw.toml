@@ -58,3 +58,28 @@ say = ["toggle the shape lock", "toggle the lock of these shapes"]
 keys = "ctrl+shift+l"
 told = "Switched the lock of the selection"
 toggle = true
+
+[[do]]
+say = ["save the drawing", "save this drawing"]
+keys = "ctrl+s"
+told = "Saved the drawing"
+
+[[do]]
+say = ["undo the last change", "undo the last action"]
+keys = "ctrl+z"
+told = "Undid the last change"
+
+[[do]]
+say = ["redo the last change", "redo the last action"]
+keys = "ctrl+shift+z"
+told = "Redid the last change"
+
+[[do]]
+say = ["select all the shapes", "select everything on the canvas"]
+keys = "ctrl+a"
+told = "Selected everything on the canvas"
+
+[[do]]
+say = ["open a drawing", "load a drawing"]
+keys = "ctrl+o"
+told = "Opened a drawing"

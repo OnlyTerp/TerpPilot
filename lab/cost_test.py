@@ -55,7 +55,7 @@ def renewed(calls, sent=0, times=30, goals=0):
         speech_cut, voice_app = 0, None
         chess_revision, chess_report = 0, ""
         takes = app.Session.takes
-        from_phone = app.Session.from_phone
+        from_phone, status_visible, planner_talk, resumed_scope = app.Session.from_phone, app.Session.status_visible, app.Session.planner_talk, None
 
         def log(self, kind, **fields):
             if kind == "result" and fields["status"] != "answer":

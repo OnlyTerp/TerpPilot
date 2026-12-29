@@ -9,7 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/openai/codex/main/README.md",
   "https://raw.githubusercontent.com/openai/codex/main/codex-rs/tui/src/status/card.rs",
 ]
-note = "The desktop app holds ChatGPT and Codex: temporary chats are only in ChatGPT, the review tab, terminal and file search only in Codex. ctrl+f looks only in the open chat; searching all chats has no shortcut by default."
+note = "The desktop app holds ChatGPT and Codex: temporary chats are only in ChatGPT, the review tab, terminal and file search only in Codex. ctrl+f looks only in the open chat; searching all chats has no shortcut by default. ctrl+shift+m selects the effort; alt+m opens recent models, which this book leaves out."
 
 [[place]]
 say = ["codex", "codex web", "codex on the web"]
@@ -44,9 +44,28 @@ told = "Opened the search in this chat"
 only = "app"
 
 [[do]]
-say = ["open the model picker", "show the model picker"]
+say = ["select the effort", "choose the effort", "change the effort level"]
 keys = "ctrl+shift+m"
-told = "Opened the model picker"
+told = "Opened the effort selector"
+only = "app"
+
+[[do]]
+say = ["search files", "find a file in codex"]
+keys = "ctrl+p"
+told = "Opened the file search"
+only = "app"
+
+[[do]]
+say = ["toggle the bottom panel", "switch the bottom panel"]
+keys = "ctrl+j"
+told = "Switched the bottom panel"
+toggle = true
+only = "app"
+
+[[do]]
+say = ["cycle the workspace layout", "change the workspace layout"]
+keys = "ctrl+shift+b"
+told = "Changed the workspace layout"
 only = "app"
 
 [[do]]

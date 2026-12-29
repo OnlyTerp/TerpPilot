@@ -57,3 +57,8 @@ toggle = true
 say = ["group these objects", "group these shapes", "group the selected objects"]
 keys = "ctrl+g"
 told = "Grouped the objects"
+
+[[do]]
+say = ["start a new presentation", "create a new presentation", "make a new presentation"]
+keys = "ctrl+n"
+told = "Started a new presentation"

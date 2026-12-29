@@ -2,7 +2,7 @@ name = "UltiMaker Cura"
 exe = ["ultimaker-cura.exe"]
 tried = false
 sources = [
-  "https://raw.githubusercontent.com/Ultimaker/Cura/5.10.0/resources/qml/Actions.qml",
+  "https://raw.githubusercontent.com/Ultimaker/Cura/5.14.1/resources/qml/Actions.qml",
   "https://raw.githubusercontent.com/Ultimaker/Cura/main/resources/qml/Actions.qml",
   "https://raw.githubusercontent.com/Ultimaker/Cura/main/packaging/NSIS/create_windows_installer.py",
 ]
@@ -47,3 +47,18 @@ told = "Opened the materials"
 say = ["manage profiles", "open the print profiles", "show my print profiles"]
 keys = "ctrl+j"
 told = "Opened the profiles"
+
+[[do]]
+say = ["select all the models", "select all models"]
+keys = "ctrl+a"
+told = "Selected all the models"
+
+[[do]]
+say = ["open a model file", "open a model"]
+keys = "ctrl+o"
+told = "Opened the file chooser"
+
+[[do]]
+say = ["undo the last change", "undo my last change"]
+keys = "ctrl+z"
+told = "Undid the last change"

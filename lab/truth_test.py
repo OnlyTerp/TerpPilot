@@ -15,12 +15,12 @@ def session(best=True):
         setattr(s, name, getattr(app.Session, name).__get__(s))
     now = time.perf_counter()
     s.__dict__.update(truth=("", -99.0), handed=[], since=[], taken=0, turn=[], kept="", owed=0.0, put_off=[], off=(0.0, ""), piece=("", 0.0), state="live", mode="", playing=False, saying="", caught=0.0, covered=0.0,
-                      pending=None, active=None, trying="", head=None, jobs=queue.Queue(), lane=threading.RLock(), ear=now, wrote=now - 1, closed=now, turned=0.0, silenced=(0.0, ""), outcome=None, alone=False, claim=None,
+                      pending=None, active=None, trying="", head=None, address_open=None, address_sent=None, address_doubt=None, jobs=queue.Queue(), lane=threading.RLock(), ear=now, wrote=now - 1, closed=now, turned=0.0, silenced=(0.0, ""), outcome=None, alone=False, claim=None,
                       phrase=0, began=None, near=0.0, recent=[], tried="", epoch=1, got_for=("", []), last=None, ears=N(best=best, far=N(failed=None) if best else None, talking=False, level=1.0, model=1), log=lambda kind, **k: ran.append((kind, k)))
     s.without.side_effect = s.meant.side_effect = lambda t: t
-    for quiet in "played rung moded quoting ends in_line beside adds far running may_go_on".split():
+    for quiet in "side_question takes_back overtaken played doubtful rung moded quoting ends in_line beside adds far running may_go_on".split():
         if hasattr(s, quiet): getattr(s, quiet).return_value = False
-    s.terppilot, s.steer = N(live_task=None), lambda *a, **k: False; s.traced = []; s.push = MagicMock(); s.voice = N(kind='chatgpt', hush=lambda: None); s.lined, s.going, s.quiet, s.raw, s.answered = -99.0, None, None, '', -99.0; s.line = MagicMock(); s.line.about.return_value = False; s.called_off.return_value = None; s.host.doing.return_value = s.host.awaits.return_value = False; s.onto.return_value = []
+    s.terppilot, s.steer = N(live_task=None), lambda *a, **k: False; s.traced = []; s.push = MagicMock(); s.voice = N(kind='chatgpt', hush=lambda: None); s.lined, s.going, s.quiet, s.raw, s.answered = -99.0, None, None, '', -99.0; s.line = MagicMock(); s.line.about.return_value = False; s.called_off.return_value = None; s.host.doing.return_value = s.host.awaits.return_value = False; s.host.addons = {}; s.onto.return_value = []
     return s, ran
 
 

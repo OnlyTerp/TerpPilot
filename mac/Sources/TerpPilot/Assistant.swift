@@ -338,6 +338,7 @@ struct MCPSession {
             await self?.approveAction(what) ?? false
         }
         pilot.creationJournal = CreationJournal(store: store)
+        pilot.taskLedger = TaskLedger(store: store)
         pilot.reviewCreation = { [weak self] question in await self?.reviewEarlierCreation(question) ?? false }
         pilot.room = { [weak self] w in await MainActor.run { self.map { $0.watches.count < 12 || $0.watches.contains { $0.same(as: w) } } ?? false } }
         ears.heard = { [weak self, weak ears = self.ears] text, age in
@@ -996,6 +997,13 @@ struct MCPSession {
             self.receipt = current
             return false
         }
+        // The same words again, with a capital or a full stop. The pause after
+        // them goes on. A yes keeps its own clock.
+        if let receipt, phase != .holding, !pen, !dictating, current.revises(receipt), Words.clean(current.text) == Words.clean(receipt.text) {
+            self.receipt = current
+            if phase == .listening { line = current.text }
+            return false
+        }
         receipt = current; changedAt = Date(); lastWord = Date()
         if phase == .listening { line = current.text; sub = ""; yours = true; took = ""; shownAt = Date() }
         return true
@@ -1035,6 +1043,7 @@ struct MCPSession {
     }
 
     private func tick() {
+        pilot.taskLedger?.expire()
         if pendingStop != nil { settleStop(at: Date(), quiet: ears.levels.quietFor) }
         waker.look(want: prefs.wake && prefs.ready && permits.mic && !locked && !open && !opening && !pen, hush: speaking || Date() < deaf)
         if waker.called { shownAt = Date() }
@@ -1075,6 +1084,7 @@ struct MCPSession {
                 }
             }
             else if trying {}                               // the short command decides first, or it would be done twice
+            else if !dictating, let receipt, !tongue.isStop(heard), ears.isBehind(receipt, unchanged: still) {}
             else if !dictating, !pilot.onGrid(heard), tongue.speechContinues(quietFor: ears.levels.quietFor, unchangedFor: still, text: heard, beginning: beginning, partial: receipt?.isFinal == false) {}
             else if !(woken && endAfter), !busy, !dictating, tried != heard, still > 0.32, pilot.chooses(heard) || !pilot.mayChoose(heard) && (Reflexes.shaped(tongue.command(heard)) || services.routine(for: heard) != nil) {
                 tried = heard; early(heard)
@@ -1109,8 +1119,12 @@ struct MCPSession {
             phrase = ears.consumeDictation(settled, tongue: tongue, unchanged: Date().timeIntervalSince(changedAt),
                                            previous: previous, many: old?.many ?? true, writing: writer != nil,
                                            finishing: finishing)
-        } else {
+        } else if tongue.isStop(settled.text) || phase == .holding && tongue.verdict(settled.text, to: wants) == false
+                    || (awaitingStop || phase == .holding) && tongue.isStopRequest(settled.text) {
+            // Nothing that stops or refuses waits for the final words.
             phrase = ears.consume(settled, finishing: finishing)
+        } else {
+            phrase = ears.consumeCommand(settled, unchanged: Date().timeIntervalSince(changedAt), finishing: finishing)
         }
         guard let phrase else { return nil }
         if dictating && !pen { aiming = job == nil || unasked ? phrase.target.map { ($0, phrase.isFinal) } : nil }
@@ -2210,16 +2224,17 @@ struct MCPSession {
     }
     /// The files are changed already. This is what the app still has of it.
     private func forgot(_ scope: Helpers.Removal) {
+        pilot.forgetTask()
         history = store.load("history", []); talk = []; written = [:]; stale = true; renewIfStale()
         helpers.forget(scope)
         late.removeAll { $0.helper.map { !helpers.isCurrent($0) } ?? false }
     }
     /// One of them. What a brain still remembers of it goes, too.
-    func remove(_ r: Record) { history.removeAll { $0.id == r.id }; store.save("history", history); talk = []; stale = true; renewIfStale() }
+    func remove(_ r: Record) { pilot.forgetTask(); history.removeAll { $0.id == r.id }; store.save("history", history); talk = []; stale = true; renewIfStale() }
     func save(_ r: Record) {
         do { NSWorkspace.shared.activateFileViewerSelecting([try r.save(in: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads"))]) } catch { tell("\(error)".capital + ".", bad: true, aloud: false) }
     }
-    func clearHistory() { history = []; talk = []; brains.reset(); store.save("history", history) }
+    func clearHistory() { pilot.forgetTask(); history = []; talk = []; brains.reset(); store.save("history", history) }
     func renew() { disableSkills(); brains.reset() }
     /// TerpPilot ends, and whatever it started with it.
     func quit() { disableSkills(); cancelMCPStart(); mcpHub.closeAll(); helpers.close(); brains.reset() }
@@ -2374,7 +2389,7 @@ struct MCPSession {
     /// For pictures of every state, without a microphone or a job.
     /// Listens without a microphone: `demoHear` brings the words instead. From there on everything is real.
     func demo() { prefs.ready = true; prefs.speaks = false; open = true; phase = .listening; ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } } }
-    func demoHear(_ t: String, scrolling: Bool? = nil) { ears.levels.pretend(); hear(ears.pretend(t), scrolling: scrolling) }
+    func demoHear(_ t: String, scrolling: Bool? = nil, final: Bool = true) { ears.levels.pretend(); hear(ears.pretend(t, final: final), scrolling: scrolling) }
     func demoSettleStop(after delay: TimeInterval, quiet: TimeInterval = 1) {
         settleStop(at: changedAt.addingTimeInterval(delay), quiet: quiet)
     }
@@ -2400,7 +2415,7 @@ struct MCPSession {
     }
     func demoDeliver() { if let current = ears.latest { hear(current) } }
     var demoSpeechAge: Int { ears.age }
-    func demoPause() { changedAt = Date().addingTimeInterval(-2); tick() }
+    func demoPause(_ seconds: Double = 2) { changedAt = Date().addingTimeInterval(-seconds); tick() }
     func demoAfterClose() async { await waker.before?.value }
     func demoCommit(finishing: Bool = false) { commit(finishing: finishing) }
     func demoTalkDown(at time: Double) { keyDown(at: time) }

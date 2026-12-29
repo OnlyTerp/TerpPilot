@@ -2,7 +2,7 @@
 
 Once a day at most it asks GitHub which release is the newest, with a request that says nothing about him or this PC; a switch turns that off, and with every part on this PC it only looks when he
 asks. What it finds is one line in the panel. An update starts with his own words or his own click and nothing else, and after his yes: the ZIP comes from one address, its SHA-256 has to be the one
-that was released with it, it is unpacked beside the running copy and has to pass its own health check there. Then swap.py puts it in place, and takes it back if it does not come up.
+that was released with it, the owner has to have signed what is in it (signed.py, once there is a key), it is unpacked beside the running copy and has to pass its own health check there. Then swap.py puts it in place, and takes it back if it does not come up.
 """
 import contextlib
 import hashlib
@@ -28,6 +28,7 @@ from pathlib import Path
 import parts
 import pc
 import privacy
+import signed
 import swap
 import tongue
 import undo
@@ -132,6 +133,17 @@ def fetch(version, sha, going=lambda: None):
         return {i.filename.split("/", 1)[1]: z.read(i) for i in files}
     except (zipfile.BadZipFile, zlib.error, NotImplementedError, EOFError, RuntimeError) as e:
         raise Trouble("the file of the release is broken") from e
+
+
+def owners(version, files):
+    """Nothing, or Trouble: the checksum comes from the same place as the ZIP, so it cannot say who made it. The key in this copy can."""
+    if not signed.KEYS:
+        return
+    signature = get(f"{SITE}/releases/download/v{version}/SIGNATURE.txt")
+    if signature is None:
+        raise Trouble(f"{version} is not signed by the people who make me, so I took nothing. Please do not install it by hand either until the project says what happened")
+    if not signed.right(version, files, signature):
+        raise Trouble(f"the signature of {version} is not from the people who make me, or its files were changed afterwards, so I threw it away. Please do not install it by hand either until the project says what happened")
 
 
 # ---- which files change ----------------------------------------------------
@@ -485,6 +497,9 @@ class Renew:
         going, home, new = self.host.terppilot.check, self.home, self.home / "new"
         self.tell(f"Getting {to}")
         files = fetch(to, sha, going)
+        owners(to, files)
+        if clone:                                # git knows the scripts without Microsoft's signature, and would take it for a change of his
+            files = {f: signed.bare(f, data) for f, data in files.items()}
         if missing := [f for f in NEEDED if f not in files]:
             raise Trouble(f"{missing[0]} is missing in that release, so I took nothing")
         if files["VERSION"].decode("utf-8", "replace").strip() != to:

@@ -28,6 +28,7 @@ class Asker(app.Session):
         self.asking, self.pending, self.state, self.mode, self.cards, self.terppilot = threading.Lock(), None, "idle", "", [], Fake(card=None, window=None, goal="", spoken="", halted=False)
         self.data, self.logs, self.answered, self.file, self.hush, self.active = OUT, LOGS, 0.0, None, False, ""
         self.outside, self.whose = Fake(now=None, about=lambda job: ""), Fake(clicked=lambda goal: None); self.worker = None
+        self.lane, self.going, self.asked = threading.RLock(), None, (0.0, 0.0)
     def push(self, **m): self.cards.append(m)
     def speak(self, text): pass
     def log(self, kind, **f): super().log(kind, **f); self.wrote = kind
@@ -35,7 +36,9 @@ class Asker(app.Session):
     def ask(self, what, item="", yes=True, how="voice", who="", job=True):
         got, self.wrote = [], ""
         def go(): self.worker = threading.current_thread() if job else None; got.append(self.approve(what, item, who))
-        t = threading.Thread(target=go, daemon=True); t.start(); until(lambda: self.pending and self.wrote == "hold"); self.answer(yes, how); t.join(5); return got
+        t = threading.Thread(target=go, daemon=True); t.start(); until(lambda: self.pending and self.wrote == "hold")
+        if yes and self.pending["card"].get("physical"): how = "click"          # no voice pays or signs out
+        self.answer(yes, how); t.join(5); return got
 
     def request(self, goal, status="done", say="Done."):
         self.log("result", status=status, say=say, ms=9); self.log("trace", goal=goal[:80], way="brain")

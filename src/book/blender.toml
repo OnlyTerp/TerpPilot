@@ -2,7 +2,7 @@
 name = "Blender"
 exe = ["blender.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/blender/blender/main/scripts/presets/keyconfig/keymap_data/blender_default.py", "https://raw.githubusercontent.com/blender/blender/v4.2.0/scripts/presets/keyconfig/keymap_data/blender_default.py", "https://raw.githubusercontent.com/blender/blender/main/source/blender/windowmanager/intern/wm_event_system.cc"]
+sources = ["https://raw.githubusercontent.com/blender/blender/main/scripts/presets/keyconfig/keymap_data/blender_default.py", "https://raw.githubusercontent.com/blender/blender/v4.2.0/scripts/presets/keyconfig/keymap_data/blender_default.py", "https://raw.githubusercontent.com/blender/blender/main/source/blender/windowmanager/intern/wm_event_system.cc", "https://docs.blender.org/manual/en/latest/interface/keymap/blender_default.html"]
 note = "A key goes to the area under the mouse pointer and means something else in each area. Bare letters act at once: type only into an open text field. After g, r or s the object follows the mouse; escape cancels. Exact values: f9 right after the action, or the n sidebar. f12 starts a render; ctrl+a is the apply menu, not select all."
 
 [[do]]
@@ -62,3 +62,28 @@ say = ["toggle the maximized area", "switch the maximized area"]
 keys = "ctrl+space"
 told = "Toggled the maximized area"
 toggle = true
+
+[[do]]
+say = ["save the file", "save this file", "save the blend"]
+keys = "ctrl+s"
+told = "Saved the file"
+
+[[do]]
+say = ["undo the last action", "undo the last change", "undo the last edit"]
+keys = "ctrl+z"
+told = "Undid the last action"
+
+[[do]]
+say = ["redo the last action", "redo the last change", "redo that"]
+keys = "ctrl+shift+z"
+told = "Redid the last action"
+
+[[do]]
+say = ["render the current frame", "render this frame", "render the scene"]
+keys = "f12"
+told = "Started rendering the frame"
+
+[[do]]
+say = ["open a file", "open a blend file", "open a blender file"]
+keys = "ctrl+o"
+told = "Opened the file"

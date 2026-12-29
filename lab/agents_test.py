@@ -40,6 +40,16 @@ class Host:
         return self.yes
 
 
+def kept_in(file):
+    """What stands in the file of the open messages. Answers stay a while, to be read again after a restart."""
+    for again in range(50):                     # Windows lets nobody read it in the moment it is put in place
+        try:
+            return {k: v for k, v in json.loads(file.read_text("utf-8")).items() if v} if file.exists() else {}
+        except PermissionError:
+            time.sleep(.02)
+    raise PermissionError(file)
+
+
 class App(Adapter):
     """An app with a few chats, which answers after a moment."""
 
@@ -857,7 +867,7 @@ def offline():
     assert "come by itself" in back and not h.asked and "Still waiting for" in a.around()
     assert until(lambda: len(h.spoken) == 2), h.spoken
     assert "Research says: All three passed." in " ".join(h.spoken) and sum(d["do"] == "answer" for d in h.pushed) == 2
-    assert not a.open and len(apps["grok"].sent) == len(apps["codex"].sent) == 1        # an order inside an answer moved nothing
+    assert until(lambda: not a.open) and len(apps["grok"].sent) == len(apps["codex"].sent) == 1        # an order inside an answer moved nothing
     assert all("passed" not in json.dumps(x) for x in h.logged)                         # and no contents in the log
 
     # the list of all chats is read by a thread of its own, and is not always there yet: the names in his order are not taken for lost words
@@ -880,6 +890,7 @@ def offline():
     b.serve(dict(do="agent", act="ask", to="the research bot", text="Did the tests pass?"))
     assert until(lambda: sum(d["do"] == "answer" for d in i.pushed) == 2) and until(lambda: not b.open) and not i.spoken
     b.serve(dict(do="agent", act="ask", to="the research bot", text="Did the tests pass?"))
+    i.said = "stop waiting for the agent"
     b.serve(dict(do="agent", act="drop"))
     assert i.pushed[-1]["do"] == "dropped" and i.pushed[-1]["id"] == "g1" and until(lambda: not b.open)
     b.clicked(dict(t="agent", do="open", app="Codex", id="x1"))                         # the fake host has no desktop: said plainly, nothing breaks
@@ -912,7 +923,7 @@ def offline():
     assert until(lambda: any("is done" in x for x in h.spoken), 12), h.spoken
 
     # status, the panel, an app that is shut
-    a, h, apps = made(agy=NotOpen("agy: Antigravity is not open"), codex=KeyError("x"))
+    a, h, apps = made(agy=NotOpen("agy: Antigravity is not open"), codex=NotOpen(f"codex: {agents.NO_CODEX}"))
     said = a.serve(a.quick("what are my agents doing"))
     print("status:", said)
     assert len(said.split()) <= 25 and "Video edit" in said and said.startswith("One is waiting for you")
@@ -922,10 +933,13 @@ def offline():
     assert len(said.split()) <= 25 and said.startswith("Six are waiting")
     apps["claude"].rows = apps["claude"].rows[:-5]
     assert a.serve(a.quick("show me my agents")) is None and any(d.get("shell") == "open-panel" and d["page"] == "agents" for d in h.pushed)
+    apps["codex"].available = lambda: False
     a.clicked(dict(t="agent", do="list"))
     got = {x["app"]: x for x in h.pushed[-1]["apps"]}
     assert list(got) == ["Grok Bot", "Claude", "Codex", "Antigravity"] or set(got) == set(APPS.values())
     assert not got["Antigravity"]["ok"] and got["Antigravity"]["why"] == "Antigravity is not open" and not got["Codex"]["ok"]
+    assert got["Codex"]["why"] == "not found on this PC", got["Codex"]
+    assert h.pushed[-1]["here"] == dict(codex=False), h.pushed[-1]["here"]        # the others could not say, so the page claims nothing about them
     assert got["Claude"]["agents"][0]["state"] == "needs_you" and got["Claude"]["agents"][1]["last"]
     print("shut:", fails(lambda: a.find("Antigravity"), "not open"))
     a.clicked(dict(t="agent", do="send", app="Grok Bot", id="g2", text="typed by hand 12345"))
@@ -1286,6 +1300,7 @@ def delivery_privacy():
         a = object.__new__(Agents)
         a.host, a.lock, a.off = Host(), threading.RLock(), threading.Event()
         a.was, a.open, a.kept, a.last, a.file = dict(kept=[], open=[]), {}, [], {}, None
+        a.answers, a.contacts = {}, {}
         a.writing, a.sums, a.destination_reads = set(), 0, {"codex": threading.Lock()}
         a.eyes = []
         a.look = lambda **kw: [dict(app="codex", ok=True, rows=[row])]
@@ -1880,7 +1895,7 @@ def chief():
     a.serve(ask("ask", "Codex", "Did the tests pass?"))
     long = "## Summary\nThree of the tests fail because the clock in the build machine is wrong by one hour.\n- " + "\n- ".join(f"Test number {i} compares the time of day with a fixed value and that is wrong" for i in range(12)) + "\n```\ncode\n```"
     x.words("x1", long)
-    assert told(h, "Summary. Three of the tests", "There is more.") and not a.quick("play the rest")
+    assert told(h, "says: Three of the tests", "There is more.") and not a.quick("play the rest")
     rest = [a.serve(a.quick("what else did codex say"))]
     while rest[-1].endswith("There is more."):
         rest.append(a.serve(a.quick("read me the rest")))
@@ -1935,7 +1950,7 @@ def chief():
     apps["claude"].door("c1", "idle")
     assert told(i, "Pricing page in Claude is open again and has your message") and len(i.asked) == 1 and [m[1] for m in apps["claude"].sent] == ["Did the tests pass?"] and not b.kept
     apps["claude"].words("c1", "Yes.")
-    assert told(i, "Pricing page says: Yes.") and until(lambda: not b.open) and until(lambda: not file.exists()), "done, but still on the disk"
+    assert told(i, "Pricing page says: Yes.") and until(lambda: not b.open) and until(lambda: set(kept_in(file)) <= {"answers"}), "done, but still on the disk"
     # the whole app is closed: the same, by the name he said; "drop" lets go of it
     apps["agy"].down = NotOpen("agy: Antigravity is not open")
     i.said = "tell Antigravity the tests passed"
@@ -1944,10 +1959,11 @@ def chief():
     assert told(i, "Portfolio in Antigravity is open again") and len(apps["agy"].sent) == 1 and len(i.asked) == 1       # asked only for what came from the disk
     apps["agy"].down = NotOpen("agy: Antigravity is not open")
     fails(lambda: b.serve(ask("send", "Antigravity", "The tests passed")), "not open")
+    i.said = "stop waiting for Antigravity"
     b.serve(dict(do="agent", act="drop"))
     apps["agy"].down = None
     time.sleep(.6)
-    assert len(apps["agy"].sent) == 1 and not file.exists()
+    assert len(apps["agy"].sent) == 1 and set(kept_in(file)) <= {"answers"}
 
     # closed while it was at work: he is told once, and gets the answer when it is back
     apps["codex"].rows, b.AWAY, i.said = [("x1", "Billing", IDLE, 60, "")], 1, "ask Codex if the tests passed"
@@ -1990,9 +2006,12 @@ def chief():
     a.close()
     def lets_go(a, h):
         hours(a, h)
-        h.approve = lambda what, item="": "does not go out" in a.serve(dict(do="agent", act="drop"))        # "stop", and a yes behind it
+        def approve(what, item=""):
+            h.said = "stop waiting for my agents"
+            return "does not go out" in a.serve(dict(do="agent", act="drop"))        # he lets go of it, and a yes comes behind
+        h.approve = approve
     a, h, app, asked = late("tell Claude the tests passed", "Claude", "The tests passed", lets_go)
-    assert not app.sent and not a.kept
+    assert not app.sent and not a.kept, (app.sent, a.kept, h.asked, h.spoken)
     a.close()
     a, h, apps = desk()
     for title, app, place in (("Claude Code pricing", "claude", "Claude Code pricing in Claude"), ("Claude", "claude", "Claude"), ("the billing one in Codex", "codex", "the billing one in Codex")):
@@ -2107,7 +2126,8 @@ def on_it():
     assert len(h.spoken) == 1 and not j.spoken and a.open and b.open
     x.words("x1", "All 212 passed."); y.words("x1", "All 212 passed.")
     assert until(lambda: not a.open and not b.open, 12) and h.spoken == [first, result] and j.spoken == [result], (h.spoken, j.spoken)
-    assert until(lambda: not a.file.exists() and not b.file.exists())                                         # nothing left to wait for
+    left = lambda x: kept_in(x.file)
+    assert until(lambda: set(left(a)) | set(left(b)) <= {"answers"}), (left(a), left(b))                      # nothing left to wait for. The answer itself stays, to be read again after a restart
     a.close(); b.close()
 
     # he asks right after the start, before what was left open has been taken up: that is not waited for twice, and nothing of it is lost
@@ -2151,11 +2171,11 @@ def on_it():
     # both say so: he hears that once. He takes one of them over himself: the other one's answer is told all the same. He lets go: nothing more
     a, h, apps = desk("ask Claude and Codex what we should charge and tell me where they disagree", yes=True); a.serve(dict(ask, act="compare", to=["Claude", "Codex"], text="What should we charge?"))
     apps["claude"].words("c1", "Let me check."); apps["codex"].words("x1", "Let me check.")
-    assert until(lambda: sum(bool(d.get("more")) for d in h.pushed) == 2, 12) and len(h.spoken) == 1 and "together" in h.spoken[0], h.spoken
+    assert until(lambda: sum(bool(d.get("more")) for d in h.pushed) == 2 and h.spoken, 12) and len(h.spoken) == 1 and "together" in h.spoken[0], h.spoken
     apps["codex"].put("x1", "user", "leave it"); apps["claude"].words("c1", "Ten dollars.")
     assert until(lambda: len(h.spoken) == 2, 12) and "Ten dollars" in h.spoken[1] and "took it from there" in h.spoken[1], h.spoken; a.close()
     a, h, x = fresh(); x.words("x1", "On it."); assert until(lambda: h.spoken)
-    a.serve(dict(do="agent", act="drop")); x.words("x1", "Still running."); assert until(lambda: not a.open, 6) and len(h.spoken) == 1, h.spoken; a.close()
+    h.said = "stop waiting for Codex"; a.serve(dict(do="agent", act="drop")); x.words("x1", "Still running."); assert until(lambda: not a.open, 6) and len(h.spoken) == 1, h.spoken; a.close()
     was, agents.OWED = agents.OWED, 2
     a, h, x = fresh(); x.words("x1", "On it.")
     assert until(lambda: not a.open, 12) and len(h.spoken) == 2 and "nothing came" in h.spoken[1], h.spoken

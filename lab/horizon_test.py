@@ -3313,8 +3313,12 @@ class Turns(unittest.TestCase):
             clock = Fake(monotonic=lambda: ticks.now, sleep=advance)
             with patch.object(horizon, "time", clock):
                 got = progress.still(w, lambda: ticks.now > 610, read, True, game, marks.append)
-            self.assertEqual(got, "Finished")
-            self.assertGreater(ticks.now, 600)
+            if game:
+                self.assertEqual(got, "Finished")
+                self.assertGreater(ticks.now, 600)
+            else:
+                self.assertTrue(progress.wait_expired)
+                self.assertAlmostEqual(ticks.now, horizon.WAIT_SECONDS, delta=.1)
         self.assertEqual(len(marks), 2)
         for ready in ("Your turn", "Playing White. Your turn. Click a piece.", "It's your move!", "White won by checkmate"):
             w.mark(ready)
@@ -3924,6 +3928,8 @@ class Turns(unittest.TestCase):
                             i = 3 if change == "source" else 4
                             w.rows[i]["label"], w.rows[1]["label"] = w.rows[1]["label"], w.rows[i]["label"]
                 def dispatch(action, **kw):
+                    if action == "get_window_state":          # the driver wants a fresh picture right before each drag
+                        return dict(ok=True, data=dict(frame_scale=1))
                     sent.append((action, (kw["from_x"], kw["from_y"]), (kw["to_x"], kw["to_y"])))
                     w.rows[5]["label"] = "Move e2 e4\nYour turn" if len(sent) == 1 else mate
                     return dict(ok=True)
@@ -3933,7 +3939,7 @@ class Turns(unittest.TestCase):
                 part.host = p.host = Fake(addons={"strokes": part}, owner=lambda do: part if do == "drag" else None,
                                           terppilot=p, stop=Mock())
                 part.asked, part.unchanged = prepare, lambda window: lambda: False
-                part.rect = lambda window: Fake(left=0, top=0)
+                part.rect = lambda window: Fake(left=0, top=0, right=400, bottom=400)
                 w.hands = Fake(call=dispatch)
                 p.brain.max_calls = 3
                 with patch.object(strokes, "kind", return_value=""), patch.object(strokes, "k", Mock()), \
@@ -5665,7 +5671,9 @@ class Finished(BaseException):
 
 class Orders(queue.Queue):
     """Shorten only the wait for the next local event."""
+    looks = 0                                   # how often the worker came for work: a quiet watch looks again and again
     def get(self, block=True, timeout=None):
+        self.looks += 1
         item = super().get(block, .02 if timeout is not None else None)
         if item is None:
             raise Finished()
@@ -5685,7 +5693,7 @@ def session(w, plan):
     s.pushed, s.records, s.failures = [], [], []
     s.host = Fake(addons={}, busy=lambda: False, shown=0, noted=lambda *a: None, stop=lambda **k: None)
     s.push, s.log = lambda **m: s.pushed.append(m), lambda event, **k: s.records.append((event, k))
-    s.tell = s.speak = s.look_on = s.done_quietly = s.rests = s.refresh = lambda *a: None
+    s.tell = s.speak = s.look_on = s.done_quietly = s.rests = s.refresh = lambda *a, **k: None
     s.rung = s.beside = s.called_off = s.moded = lambda *a: False
     s.mode = ""
     def carry_out():
@@ -7578,8 +7586,9 @@ class Calls(unittest.TestCase):
         s.host.said = s.host.order = goal
         s.host.stop = lambda *a, **k: None
         agent = agents.Agents.__new__(agents.Agents)
+        agent._direct_choice, agent._direct_generation = None, 0
         agent.host = s.host
-        part = Fake(known=[], fresh=0., DO={"agent"}, look=look, serve=serve)
+        part = Fake(known=[], fresh=0., DO={"agent"}, look=look, serve=serve, session_rules=lambda: (1, 1))
         s.host.addons["agents"] = part
         s.host.owner = lambda do: part if do == "agent" else None
         s.host.quick = lambda text, window: reply("Billing") if once else None
@@ -7958,9 +7967,10 @@ class Calls(unittest.TestCase):
         import agents
         for act, prefix in (("status", None), ("waiting", None), ("status", ""), ("waiting", "Manage my sessions")):
             with self.subTest(act=act, prefix=prefix):
-                w, heard, changed = Stage(), [], threading.Event()
+                w, heard, changed, woken = Stage(), [], threading.Event(), []
                 row = dict(app="codex", id="local", state="working", title="Editor", updated=1)
                 part = agents.Agents.__new__(agents.Agents)
+                part._direct_choice, part._direct_generation = None, 0
                 part.hub = Fake(apps=["codex"], list=lambda **kw: [dict(app="codex", ok=True, rows=[dict(row)])])
                 part.private, part.veiled = lambda *args: False, lambda r: False
                 part.known, part.fresh = [], 0.
@@ -7977,6 +7987,8 @@ class Calls(unittest.TestCase):
                             part.look()
                             part.fresh -= 11
                             changed.set()
+                        else:
+                            woken.append(s.standing)
                         return "look wait\n"
                     return [dict(do="agent", act=act), dict(do="look")]
                 s = self.begin(w, plan)
@@ -7989,9 +8001,13 @@ class Calls(unittest.TestCase):
                 if head:
                     self.assertTrue(head.over(SESSIONS))
                 s.jobs.put((s.epoch, prefix if head else SESSIONS, [], head))
-                self.until(s, lambda: changed.is_set() and len(heard) >= 2 or any(m.get("status") == "fail" for m in s.pushed))
-                self.until(s, lambda: s.standing and "1 waiting" in s.standing.line)
-                time.sleep(.08)
+                self.until(s, lambda: woken or any(m.get("status") == "fail" for m in s.pushed))
+                # The first watch says "1 waiting" as soon as it sees the change, while the
+                # planner still works on that. Only the watch after it has nothing left to do.
+                self.until(s, lambda: s.standing and woken and s.standing is not woken[0])
+                self.assertIn("1 waiting", s.standing.line)
+                looks = s.jobs.looks
+                self.until(s, lambda: s.jobs.looks > looks + 3)
                 self.assertEqual(heard, ["working", "needs_you"])
                 # A speculative prompt for the prefix may have started
                 # before Head supplied the complete request. Never replay it.
@@ -8086,12 +8102,12 @@ class Calls(unittest.TestCase):
         host.addons["agents"] = part
         return Fake(part=part, rows=rows, target=target, other=other, adapter=adapter)
 
-    def test_stop_everything_retires_a_background_briefing_but_plain_stop_spares_it(self):
+    def test_a_spoken_stop_retires_a_background_briefing_and_ending_the_job_spares_it(self):
         for route, words in (("stop", "Stop"), ("stop", "Stop everything"), ("stop", "Cancel all"),
                              ("called_off", "Stop"), ("called_off", "Stop everything"),
                              ("settled", "Stop"), ("settled", "Stop everything")):
             with self.subTest(route=route, words=words):
-                all_work = words != "Stop"
+                all_work = words != "Stop" or route != "stop"          # a plain stop that he says ends all that runs, and stop() on its own only the job
                 s = self.begin(Stage(), lambda _: "look wait\n")
                 x = self.project_agents("Brief Atlas on Compiler fix")
                 s.host.addons["agents"] = x.part
@@ -8111,7 +8127,7 @@ class Calls(unittest.TestCase):
                 x.part.serve({"act": "brief", "from": "Compiler fix", "to": "Atlas"})
                 try:
                     self.assertTrue(writing.wait(4))
-                    self.assertEqual(app.words.stops_all(words), all_work)
+                    self.assertEqual(app.words.stops_all(words), words != "Stop")
                     if route == "stop":
                         s.stop(everybody=app.words.stops_all(words))
                     else:
@@ -8893,6 +8909,7 @@ class Calls(unittest.TestCase):
                     # detection by the watch and the planner's own read.
                     return results(online=len(heard) not in (1, 2))
                 part = agents.Agents.__new__(agents.Agents)
+                part._direct_choice, part._direct_generation = None, 0
                 part.hub = Fake(apps=["codex", "claude"], list=request)
                 part.private, part.veiled = lambda *args: False, lambda r: False
                 part.known, part.fresh = [], 0.
@@ -9095,11 +9112,15 @@ class Calls(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["turns"], ["others"]):
+    if len(sys.argv) == 2 and sys.argv[1] in ("turns1", "turns2", "others"):
         # Keep the normal, unfiltered discovery path for direct runs. The
-        # two CI groups partition discovery, including future test classes.
-        turns = sys.argv.pop() == "turns"
+        # three CI groups partition discovery, including future test classes.
+        # Every other turn goes to each half: together they come too close to
+        # the time that one test may take.
+        which = sys.argv.pop()
         def load_tests(loader, tests, pattern):
-            return unittest.TestSuite(test for group in tests for test in group
-                                      if isinstance(test, Turns) == turns)
+            every = [test for group in tests for test in group]
+            turns = [test for test in every if isinstance(test, Turns)]
+            return unittest.TestSuite([test for test in every if not isinstance(test, Turns)] if which == "others"
+                                      else turns[int(which[-1]) - 1::2])
     unittest.main(verbosity=2)

@@ -17,7 +17,7 @@ Choose shortcuts under **Settings → Keys**. TerpPilot checks the keyboard layo
 
 Settings keeps your saved choice and tells you which shortcut works right now. To keep a temporary shortcut, select its letter for calls or typing, or press it when changing the dictation key. During a call, changes to the call and typing keys take effect when you hang up.
 
-You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
+You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. "Hey Hermes", "Hey OMP" and "Hey T3 Code" work as well, and what you say next goes to that app. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 
 **What the short sounds mean**, for when you look at a game and not at the bar: one short blip, it took your request. Two equal knocks, it needs you. Three notes up, it is done, after more than four seconds of work. Two notes down, it did not work or it cannot tell, so have a look. You only hear the last three when nobody says it aloud anyway, and not while your mouse is on the bar or a screen reader is running. None of the four comes before the first call, dictation or alarm since TerpPilot started, and none with **Silent** on.
 
@@ -108,11 +108,11 @@ For some apps and sites it knows the pages, the searches and the shortcuts, so t
 - "Walking directions to the airport."
 - "Next unread channel." While Discord is in front.
 
-These files have not been tried in the real apps yet.
+Only the file for Obsidian has been tried in the real app yet.
 
 ## It plans the steps
 
-There’s no fixed number of turns for a job you give TerpPilot here. It keeps going as long as it sees progress. It can wait for a slow app or another player. If nothing changes after several attempts, it stops and tells you what it could check. A move alone won’t count as finishing a chess game.
+There’s no fixed number of turns for a job you give TerpPilot here. It keeps going as long as it sees progress. It can wait for a slow app or another player. While the app shows it is loading, uploading, downloading, rendering or queued, it waits without asking the model, five minutes in all for one request, and then asks whether to keep waiting. A progress bar or queue number that moves does not add time or count as progress. If nothing changes after several attempts, or a page never stands still, it asks whether to go on. A move alone won’t count as finishing a chess game.
 
 More about this: [Working in your apps](APPS.md).
 
@@ -173,8 +173,9 @@ Most of these need no AI model. Where a page is not clear, the brain looks at it
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"
 - "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks only when you ask for a page you were on, in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
-- "Press Claim the moment it appears." "Play this 2048." It watches the page and presses by itself until you say stop, for ten minutes at most.
-- "Hit the target every time it shows up." "Press the green ones, not the red ones." "Press the odd numbers." One after another, without an AI model. In a normal window it works for what has a name there.
+- "Press Claim the moment it appears." It waits up to five minutes for the button, then presses once. "Play this 2048." It watches the page and presses by itself until you say stop, for five minutes at most.
+- "Press the Generate button when it becomes active, even in 20 minutes." "Press Start within the next hour, as soon as it's no longer greyed out." It waits that long, two hours at most, and five minutes if you give no time. "Press the Generate button in 20 minutes" presses nothing before that. What needs your yes still asks at that moment. Leave the page open in front in its browser window; other windows may lie over it. The PC and its screen stay on meanwhile. "Stop", locking the PC, closing the window, going to another page or asking for something else ends the wait. "What are you waiting for?" does not, and tells you.
+- "Hit the target every time it shows up." "Press the green ones, not the red ones." "Press the odd numbers." One after another, without an AI model, for a minute, or ten minutes at most until you say stop. In a normal window it works for what has a name there.
 
 ## It draws and shows
 
@@ -209,7 +210,8 @@ More: [Agents: yours, and its own](TEAM.md).
 - "Have an agent compare these three laptops while I keep working."
 - "How are the agents doing?" "Tell the laptop one to leave out anything over two thousand."
 - "Ask Codex what broke the build." For chats in Claude, Codex, Antigravity or T3 Code.
-- "Ask the login one in OMP whether the tests pass." "Go to the login one in Tern." On Windows, [connect OMP](TEAM.md#omp) or [connect Tern](TEAM.md#tern) first. Going to a pane sends nothing.
+- “Hey Hermes, draft a test plan.” “Hey OMP, check the build.” “Hey, use T3 Code and review the tests.” [Direct voice requests on Windows](TEAM.md#voice-requests-on-windows) work with desktop access off.
+- “Go to the login one in Tern.” [Connect Tern](TEAM.md#tern) first. Going to a pane sends nothing.
 - "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
 - "How are my PRs doing?" "Tell me when PR 133 is merged." "Go to the thread for PR 133." For the pull requests of your [threads in T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
@@ -231,7 +233,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Tell me when the render is done." "Let me know when Bitcoin is above 150 thousand."
 - "As soon as it says Uploaded, open Twitch." It watches the window and acts within a second.
 - "When I say stream mode, open OBS, open Discord and turn the volume to 30."
-- "Where did you stop?" "Try again." "Skip it." When a routine stopped midway. "Let me teach you a routine called podcast setup" makes one step by step.
+- "Where did you stop?" "Try again." "Skip it." When a routine stopped midway. "Continue", or later "go on with the task", when a long request did. "Let me teach you a routine called podcast setup" makes one step by step.
 - "When Sam writes, read it to me." "What are you watching?"
 - "Every weekday at nine, open my calendar." Only while TerpPilot is running. "Every weekday at nine, open my calendar, even when you're closed" also works while it is closed: Windows starts it first, after your yes. "Back up my documents to the external drive every Sunday at 8 pm" needs no such words.
 - "Make a lesson out of that." After you showed it something: a small file for somebody else, whose TerpPilot then points at each step. What you typed is not in it.
@@ -280,6 +282,7 @@ These come with TerpPilot and are off until you switch them on, in Settings unde
 - *Keep track of when I water the plants, it should be about every ten days.* (`care`)
 - *Read me the file lighthouse.epub from my downloads.* (`bookmark`)
 - *How is the air quality in Lisbon?* (`air`, asks Open-Meteo.com)
+- *What do my notes say about sourdough?* *Add this to today's note: the plumber comes on Tuesday.* *Make a note called Garden Plan.* (`obsidian`, [your own Obsidian vault](ADDONS.md#your-obsidian-notes))
 
 [How to switch one on](ADDONS.md#try-one-now). Those that [somebody else wrote](ADDONS.md#get-one-from-somebody-else) are worth reading first.
 

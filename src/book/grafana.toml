@@ -18,3 +18,8 @@ say = ["toggle the command palette", "switch the command palette"]
 keys = "ctrl+k"
 told = "Switched the command palette"
 toggle = true
+
+[[do]]
+say = ["save the dashboard", "save this dashboard"]
+keys = "ctrl+s"
+told = "Saved the dashboard"

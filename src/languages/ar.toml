@@ -216,6 +216,8 @@ never = ["ممنوع", "(لا|لأ|لم|لن|ما|مش|مو|ولا|بلاش|بد
 spares = ["(إلغاء الحظر|الغاء الحظر|إلغاء حظر|الغاء حظر|رفع الحظر|فك الحظر|إزالة الحظر|ازالة الحظر)", "(طرق الدفع|وسائل الدفع|طريقة الدفع|وسيلة الدفع|طريقة دفع|وسيلة دفع|خيارات الدفع|تفاصيل الدفع|حالة الدفع|معلومات الدفع|تعليمات الدفع|بيانات الدفع|إعدادات الدفع)", "(تثبيت الرسالة|تثبيت المحادثة|تثبيت الدردشة|تثبيت التعليق|تثبيت المنشور|تثبيت في الأعلى|تثبيت علامة التبويب|تثبيت على شريط المهام|تثبيت بشريط المهام)", "(حظر الإعلانات|حظر النوافذ المنبثقة|حظر ملفات تعريف الارتباط)", "(مغادرة الصفحة|مغادرة ملء الشاشة|مغادرة وضع ملء الشاشة)", "(تم الإرسال|تم الحذف|تم النشر)", "(تاريخ الإرسال|تاريخ النشر|تاريخ الشراء|تاريخ الدفع|تاريخ الحذف)", "(خيارات الإرسال|خيارات الحذف|خيارات النشر|إعدادات النشر|جهة النشر|دليل الشراء|معاينة قبل الإرسال|معاينة قبل النشر)", "(إزالة عوامل التصفية|إزالة عامل التصفية|إزالة التصفية|إزالة الفلتر|إزالة التنسيق|إزالة الإبراز)", "(سجل عمليات الشراء|سجل الشراء|عمليات الشراء السابقة)"]
 
 [ar.do]
+"change {x} to {words} in this text" = ["(غير|غيّر|بدل|بدّل|استبدل|حول) {x} (إلى|الى|لـ) {words} في هذا النص"]
+"replace {x} with {words}" = ["(استبدل|بدّل|بدل|غير|غيّر) {x} (بـ|ب|إلى|مع) {words}"]
 "press enter" = ["(اضغط|اضغطي) [على ][زر |مفتاح ](إنتر|enter|الإدخال)"]
 "press tab" = ["(اضغط|اضغطي) [على ][زر |مفتاح ](تاب|tab)"]
 "press escape" = ["(اضغط|اضغطي) [على ][زر |مفتاح ](إسكيب|escape)"]
@@ -391,6 +393,27 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "leave the call" = ["(غادر|اخرج من|اترك) (المكالمة|الاجتماع)"]
 
 [ar.says]
+"Should I save it under another name?" = "هل أحفظه باسم آخر؟"
+"Which name should I use?" = "أي اسم أستخدم؟"
+"Where should I save it instead?" = "أين أحفظه بدلًا من ذلك؟"
+"The file was busy at first, so I pressed Save twice." = "كان الملف مشغولًا في البداية، فضغطت على حفظ مرتين."
+"Should I press {} once more? It could submit the same thing twice." = "هل أضغط على {} مرة أخرى؟ قد يرسل الشيء نفسه مرتين."
+"Your text is still in the window." = "نصك ما زال في النافذة."
+"Your text is still in the form." = "نصك ما زال في النموذج."
+"I cannot confirm your text is still in the form." = "لا أستطيع التأكد من أن نصك ما زال في النموذج."
+"I cannot confirm it was saved." = "لا أستطيع التأكد من أنه حُفظ."
+"I {}, and nothing shows whether it worked." = "لقد {}، ولا شيء يبين إن كان ذلك قد نجح."
+"I {}, and the window says: {}" = "لقد {}، والنافذة تقول: {}"
+"I tried it twice." = "حاولت مرتين."
+"The window changed, so I did not press {} again." = "تغيّرت النافذة، ولم أضغط على {} مرة أخرى."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "انتظرت {} ثانية والتطبيق ما زال مشغولًا. هل أستمر في الانتظار؟"
+"I couldn't watch for your typing, so I left the window alone" = "لم أستطع مراقبة كتابتك، فتركت النافذة كما هي"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "لم أستطع التمييز إن كنت أنت أم هذا الحاسوب من قال ذلك، لذلك لم يُرسل شيء. يمكنك كتابته"
+"Please confirm with a click or key, not your voice." = "يرجى التأكيد بنقرة أو مفتاح، لا بصوتك."
+"Start phrase unchanged. Ask in a local call on this PC." = "عبارة البدء كما هي. اطلبها في مكالمة محلية على هذا الحاسوب."
+"Say {} and what you want" = "قل {} وما تريد"
+"When you hang up, say {} and what you want" = "عندما تنهي المكالمة، قل {} وما تريد"
+"I heard two versions. Please say the app and request again." = "سمعت نسختين. يرجى إعادة اسم التطبيق والطلب."
 "I asked Hermes to stop. Work already done may remain." = "طلبت من Hermes التوقف. قد يبقى ما أُنجز من العمل."
 "Hermes is still working." = "لا يزال Hermes يعمل."
 "Hermes had already finished." = "كان Hermes قد انتهى بالفعل."
@@ -753,6 +776,9 @@ blank = "فراغ"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "نفد الصوت المباشر في خطتك حاليا، لذلك تستخدم هذه المكالمة صوت هذا الكمبيوتر نفسه."
 
 [ar.cards]
+"Do {} once more" = "إعادة {} مرة أخرى"
+"Do {} once more, although it was done before the job stopped" = "إعادة {} مرة أخرى، مع أنه أُنجز قبل توقف المهمة"
+"Do {} once more, although it was done before the job stopped ({})" = "إعادة {} مرة أخرى، مع أنه أُنجز قبل توقف المهمة ({})"
 "Send to Hermes in T3 Code" = "إرسال إلى Hermes في T3 Code"
 "Send to Hermes Agent" = "إرسال إلى Hermes Agent"
 "Send to T3 Code" = "إرسال إلى T3 Code"
@@ -1114,6 +1140,13 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 
 # what the bar says in the first minutes
 [ar.bar]
+"Handed off" = "سُلّم"
+"Sent" = "أُرسل"
+"Checking" = "جارٍ التحقق"
+"Could not verify" = "تعذّر التحقق"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "لم أستطع التحقق من النتيجة"
 "Switch it on there, then press Talk" = "شغله هناك، ثم اضغط تحدث"
 "That did not start. Try once more" = "لم يبدأ ذلك. حاول مرة أخرى"
 "Your plan's voice is used up. Choose another one" = "نفد صوت خطتك. اختر صوتا آخر"

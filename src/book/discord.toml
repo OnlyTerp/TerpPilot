@@ -53,3 +53,20 @@ say = ["toggle deafen", "toggle my deafen"]
 keys = "ctrl+shift+d"
 told = "Switched deafen"
 toggle = true
+
+[[do]]
+say = ["search all channels", "search across all channels", "search every channel"]
+keys = "ctrl+shift+f"
+told = "Opened the search across all channels"
+
+[[do]]
+say = ["toggle the microphone", "toggle my microphone", "switch the microphone"]
+keys = "ctrl+shift+m"
+told = "Switched the microphone"
+toggle = true
+
+[[do]]
+say = ["toggle the emoji picker", "switch the emoji picker"]
+keys = "ctrl+e"
+told = "Switched the emoji picker"
+toggle = true

@@ -10,7 +10,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.re
 os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.gettempdir()) / "pc-net-none.toml")
 for n in "HTTPS_PROXY HTTP_PROXY ALL_PROXY NO_PROXY https_proxy http_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR".split(): os.environ.pop(n, None)
 import brain, choices, line, parts
-good = bad = 0
+good = bad = 0          # what counts who asks listens on 127.0.0.3: other tests run beside this one, and knock at ports of 127.0.0.1 where their own server was a moment ago
 
 
 def check(name, ok, seen=""):
@@ -192,18 +192,18 @@ def elevenlabs():
             try: c = s.accept()[0]
             except OSError: return
             asked.append(c.recv(4096).split(b"\r\n")[0].decode()); c.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"); c.close()
-    gate, straight = (socket.create_server(("127.0.0.1", 0)) for _ in range(2)); [threading.Thread(target=serve, args=(s,), daemon=True).start() for s in (gate, straight)]
+    gate, straight = (socket.create_server(("127.0.0.3", 0)) for _ in range(2)); [threading.Thread(target=serve, args=(s,), daemon=True).start() for s in (gate, straight)]
     def opens(where):
         one = scribe.Scribe("no key", where)
         try: one.works()
         except Exception: pass
         one.close()
-    with swapped(parts, proxy=lambda host, port=443: f"http://127.0.0.1:{gate.getsockname()[1]}"):
+    with swapped(parts, proxy=lambda host, port=443: f"http://127.0.0.3:{gate.getsockname()[1]}"):
         opens("wss://ears.invalid/v1"); check("ElevenLabs is asked for through the proxy", asked == ["CONNECT ears.invalid:443 HTTP/1.1"], asked); asked.clear()
-        with swapped(parts, proxy=lambda host, port=443: f"socks4://127.0.0.1:{gate.getsockname()[1]}"): opens(f"ws://127.0.0.1:{straight.getsockname()[1]}/v1")
+        with swapped(parts, proxy=lambda host, port=443: f"socks4://127.0.0.3:{gate.getsockname()[1]}"): opens(f"ws://127.0.0.3:{straight.getsockname()[1]}/v1")
         check("  a SOCKS proxy in Windows' settings, which aiohttp cannot speak: straight, as before", len(asked) == 1 and asked[0].startswith("GET /v1?"), asked); asked.clear()
         port = gate.getsockname()[1]; gate.close()
-        with swapped(parts, proxy=lambda host, p=443: f"http://127.0.0.1:{port}"): opens(f"ws://127.0.0.1:{straight.getsockname()[1]}/v1")
+        with swapped(parts, proxy=lambda host, p=443: f"http://127.0.0.3:{port}"): opens(f"ws://127.0.0.3:{straight.getsockname()[1]}/v1")
         check("  and straight, when that proxy is gone", len(asked) == 1 and asked[0].startswith("GET /v1?"), asked)
     straight.close()
 
@@ -220,8 +220,8 @@ class Office:
                 self.send_response(200); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(says))); self.end_headers(); self.wfile.write(says)
             do_POST = do_GET
             def do_CONNECT(self): asked.append("CONNECT " + self.path); self.send_error(403)
-        self.web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy); threading.Thread(target=self.web.serve_forever, daemon=True).start()
-        self.way = f"http://127.0.0.1:{self.web.server_port}"
+        self.web = http.server.ThreadingHTTPServer(("127.0.0.3", 0), Proxy); threading.Thread(target=self.web.serve_forever, daemon=True).start()
+        self.way = f"http://127.0.0.3:{self.web.server_port}"
     def close(self): self.web.shutdown(); self.web.server_close()
 
 
@@ -277,7 +277,7 @@ def moves():
                   dict(type="content_block_start", index=0, content_block=dict(type="text", text="")), dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="hello")), dict(type="content_block_stop", index=0),
                   dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=1)), dict(type="message_stop"))
     other = "".join(f"data: {json.dumps(dict(id='c', object='chat.completion.chunk', created=1, model='x', choices=[dict(index=0, delta=d, finish_reason=f)]))}\n\n" for d, f in ((dict(role="assistant", content="hello"), None), (dict(), "stop"))).encode() + b"data: [DONE]\n\n"
-    with socket.create_server(("127.0.0.1", 0)) as s: dead = f"http://127.0.0.1:{s.getsockname()[1]}"
+    with socket.create_server(("127.0.0.3", 0)) as s: dead = f"http://127.0.0.3:{s.getsockname()[1]}"
     way, looks = [dead], []
     def scripted(host, port=443): looks.append(1); return way[0]
     os.environ["PC_NET_KEY"], os.environ["ANTHROPIC_BASE_URL"] = "none", "http://claude.example"
@@ -317,8 +317,5 @@ def offline():
 
 
 if __name__ == "__main__":
-    for part in (localhost, script, signed, certificates, given_up, elevenlabs): part()
-    for part in (localhost, script, signed, certificates, elevenlabs, others): part()
-    for part in (localhost, script, signed, certificates, elevenlabs, others, moves): part()
-    for part in (localhost, script, signed, certificates, elevenlabs, others, moves, offline): part()
+    for part in (localhost, script, signed, certificates, given_up, elevenlabs, others, moves, offline): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

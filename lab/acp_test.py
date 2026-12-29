@@ -70,6 +70,12 @@ def helper(mode):
             send(id=number, result={"session": req["params"]["sessionId"]})
             update("ours", "after terminal")
         elif method == "session/prompt":
+            if mode == "stranded":
+                # Hermes 1.1.2, Accept052 guest 5 ACP response id 3.
+                send(id=number, error=dict(code=-32603, message="Internal error", data=dict(details=(
+                    "unknown_execution: do not resend accepted input; a turn in this session was lost when the "
+                    "gateway restarted and its outcome is unknown (nothing was submitted). Send `/discard " + PRIVATE + "` here."))))
+                continue
             update("ours", "running")
             assert receive() == dict(jsonrpc="2.0", method="session/cancel", params=SESSION)
             send(id=number, result={"stopReason": "cancelled"})
@@ -126,6 +132,14 @@ class Transport(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ConnectError, "ACP v1"):
                 self.start(invalid)
         self.assertEqual(self.start().info["agentInfo"]["version"], "test")
+
+    def test_only_a_proven_unsubmitted_prompt_reports_a_stranded_chat(self):
+        wire = self.start("stranded")
+        with self.assertRaises(ConnectError) as error:
+            wire.rpc("session/prompt", SESSION)
+        self.assertIn("new chat", str(error.exception))
+        self.assertNotIn(PRIVATE, str(error.exception))
+        self.assertNotIn("discard", str(error.exception))
 
     def test_updates_and_errors(self):
         wire = self.start()

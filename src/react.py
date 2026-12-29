@@ -1,11 +1,16 @@
 """Pressing at the right moment: "press Claim the moment it appears", "click it when it turns green", "hit the target every time it shows up, for thirty seconds", "press the green ones, not the red ones", "press the odd numbers", "play this 2048".
 
 Asking a model at that moment would take a second or more. So his words become one exact condition first, and from then on this program watches the page and presses by itself.
-- It runs as an ordinary request: stop, Escape twice or anything else he asks for ends it, and so does the time he gave. Never longer than ten minutes.
+- It runs as an ordinary request: stop, Escape twice or anything else he asks for ends it, and so does the time he gave. So do locking the PC, closing the window and leaving the page.
+- "Even in 20 minutes" and "within an hour" say how long to wait, two hours at most. "In 20 minutes" says when: before that nothing is pressed. "Until I say stop" ends after ten minutes, because that presses again and again.
+- After a minute without anything it looks far less often, so a long wait costs next to nothing. Then a press comes a few hundredths of a second later.
+- One press belongs to one button on one page. If it is another address by then, or another button of that name, nothing is pressed.
 - What needs his yes anywhere else needs it here too: then he is asked at that moment, by the same card as always.
 - Before every press the name is read once more, and the page is asked whether the press arrives there. What moved, changed its words or has something lying over it is not pressed.
 - On web pages, and in normal windows whose buttons are controls. Never in a game with other people in it, and never in a program that is a game.
 """
+import contextlib
+import ctypes
 import functools
 import re
 import time
@@ -15,9 +20,11 @@ from urllib.parse import urlsplit
 import gaming
 import handover
 import held
+import lazy
 import native
 import overlay
 import page as pages
+import pc
 import reflex
 import tongue
 import words
@@ -26,14 +33,21 @@ from pilot import CAPTION, FRAME, REFUSES, RISK, His, No, Stop, risky, whole
 from page import comtypes
 from pc import Trouble
 
-ONCE, EACH, LONGEST, COVERED = 300, 60, 600, 3          # seconds: how long one press is waited for, "every time" without a time, what nothing goes beyond, and how long something may lie over it
+ONCE, EACH, REPEAT, LONGEST, COVERED = 300, 60, 600, 7200, 3        # seconds: how long one press is waited for, "every time" without a time, "until I say stop", what nothing goes beyond, and how long something may lie over it
+GRACE = 10                      # seconds: "press it in 20 minutes", and then it cannot be pressed: how long it may still take
+CALM, SHARE, PEEK = 60, 20, 5   # seconds without anything until it looks less often; then it rests so many times as long as a look took; and how often a covered browser is asked to draw
 QUIET, ANSWER = 6, .016         # seconds: "press the green ones" is over when nothing has come for so long; and how long a page needs to tell what really lies at a spot
 PAUSE = .002                    # seconds between the pointer, the button down and the button up
 PRESS = r"(?:press|click|hit|tap|push(?=.* button)|smash|whack)(?: on)?"          # "push my changes when it's live" is about something else
 NOW = r"(?:the (?:very |exact )?(?:moment|second|instant)(?: that)?|(?:right |immediately |exactly )?(?:when|once)|as soon as)"
 EVERY = r"(?:whenever|every time(?: that)?|each time(?: that)?|any time|as often as)"
-THERE = (r"(?:appears?|shows? up|pops? up|comes? (?:up|back)|(?:is|are|'s|gets|becomes|goes)(?: (?:there|here|visible|enabled|active|available|ready|live|open|clickable|unlocked|on the (?:page|screen)))|lights? up|unlocks|"
-         r"can be (?:pressed|clicked)|(?:lets|let) (?:me|you|us) (?:press|click)(?: it)?|moves|jumps(?: (?:around|somewhere else))?)")
+CAN = r"(?:enabled|active|activated|available|clickable|pressable|tappable|selectable|usable|unlocked|possible)"
+CANNOT = r"(?:disabled|inactive|deactivated|gr[ae]y(?:ed)?(?: out)?|locked|unavailable|dimmed(?: out)?|blocked)"
+COMES = r"(?:appears?|shows? up|pops? up|comes? up|lights? up|unlocks|activates)"
+OPENS = (rf"(?:(?:is|are|'s|gets|becomes|goes|turns)(?: finally)? {CAN}(?: again)?|(?:is|are|'s) no longer {CANNOT}|(?:(?:is|are|'s) not|isn't|aren't) {CANNOT} (?:any ?more|any longer)|stops being {CANNOT}|"
+         r"can be (?:pressed|clicked|tapped|used)(?: again)?)")              # said of a button and of little else
+THERE = (rf"(?:{COMES}|{OPENS}|comes? back|(?:is|are|'s|gets|becomes|goes)(?: (?:there|here|visible|ready|live|open|on the (?:page|screen)))|"
+         r"(?:lets|let) (?:me|you|us) (?:press|click)(?: it)?|moves|jumps(?: (?:around|somewhere else))?)")
 COLOURS = dict(red=((0, 8), (172, 180)), orange=((9, 21),), yellow=((22, 34),), green=((35, 88),), blue=((89, 128),), purple=((129, 160),))      # where they lie on OpenCV's wheel of 180
 TURNS = rf"(?:turns|goes|gets|becomes|changes to|is|'s|lights up) (?P<colour>{'|'.join(COLOURS)})"
 SAYS = r"(?:says|reads|shows|changes to|turns into|switches to) (?P<says>(?!up\b)[^ ]+(?: [^ ]+){0,3}?)"
@@ -42,7 +56,40 @@ SPAN = rf"(?: (?:for|during) (?:the next |about |up to )?(?P<span>{reflex.SPAN})
 RULES = [re.compile(x) for x in (
     rf"(?:{PRESS}) (?P<name>.+?) (?:(?P<once>{NOW})|(?P<each>{EVERY})) {IT}(?: |(?='s))(?:{TURNS}|{SAYS}|(?P<there>{THERE})){SPAN}",
     rf"(?:(?P<once>{NOW})|(?P<each>{EVERY})) {IT}(?: |(?='s))(?:{TURNS}|{SAYS}) (?:then )?{PRESS} (?P<name>.+?){SPAN}",
-    rf"(?:(?P<once>{NOW})|(?P<each>{EVERY})) (?P<name>.+?)(?: |(?='s))(?P<there>{THERE}) (?:then )?{PRESS} (?:it|that|them){SPAN}")]
+    rf"(?:(?P<once>{NOW})|(?P<each>{EVERY})) (?P<name>.+?)(?: |(?='s|isn't))(?P<there>{THERE}) (?:then )?{PRESS} (?:it|that|them){SPAN}",
+    rf"(?:{PRESS}) (?P<name>.+?) (?P<once>{NOW}) (?:you|i|we) can (?:press|click|tap)(?: on)?(?: it)?{SPAN}",
+    rf"(?P<once>{NOW}) {IT}(?: |(?='s))(?P<there>{COMES}|{OPENS}) (?:then )?{PRESS} (?P<name>.+? (?:button|link)){SPAN}")]           # only of a named button: "when it's ready press play" is about something else
+# ---- how long, and when ----
+ONES = "|".join(x for x in reflex.NUMBERS if x != "zero")
+AMOUNT = rf"(?:\d+(?:\.\d+)?|(?:a )?half(?: an?)?|an?|(?:{'|'.join(reflex.TENS)})(?: (?:one|two|three|four|five|six|seven|eight|nine))?|{ONES})"
+UNIT = r"(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)"
+TIME = rf"(?:(?:three |a )?quarters? of an hour|(?:a )?(?:couple(?: of)?|few) (?:hours|minutes|seconds)|{AMOUNT}(?: and a half)? {UNIT}(?: and a (?:half|quarter)|(?: and)? {AMOUNT} {UNIT})?)"
+NEAR = r"(?:(?:about|around|roughly|maybe|like|another|exactly) )?"
+FULL = r"(?:up to|at most|at the most|no more than|as long as|a maximum of|a max of|max|maximum)"
+MOST = rf"(?:{FULL} )"
+STAY = r"(?:wait(?:ing)?|(?:keep|go on|continue)(?: on)? (?:waiting|watching|checking|trying|looking))(?: for it)?"
+WITHIN = (rf"(?:any ?time )?(?:within|inside)(?: of)? (?:the next )?{NEAR}(?P<time>{TIME}|hour)", rf"(?:any ?time )?(?:in|during|over|for) the next {NEAR}(?P<time>{TIME}|hour)", rf"any ?time in {NEAR}(?P<time>{TIME})",
+          rf"in (?:less than|under|{FULL}) (?P<time>{TIME})", rf"in (?P<time>{TIME}) (?:or less|at (?:the )?most|max|maximum|tops)", rf"(?:for )?{MOST}(?P<time>{TIME})", rf"(?:for )?(?P<time>{TIME}) (?:at (?:the )?most|max|maximum|tops)")
+LASTS = (rf"(?:and |but )?(?:give up|(?:stop|quit) (?:waiting|trying|watching|looking|checking)) after {NEAR}(?P<time>{TIME})",
+         rf"(?:and |but |so )?(?:you can |you may |please )?{STAY} (?:for )?{MOST}?{NEAR}(?P<time>{TIME})(?: (?:for it|if (?:needed|necessary|you (?:have|need) to|it takes that long)))?", rf"(?:and )?give it (?:up to )?{NEAR}(?P<time>{TIME})")
+LONG = r"(?:a (?:(?:long|little|good) )?while|a (?:long|very long|really long) time|(?:very |really )?long(?:er)?|forever|ages|some time|a bit|hours|an eternity)"
+WHILE = (rf"(?:(?:even|also) (?:if|when|though)|no matter if) (?:it|that|this)(?: (?:only|might|may|will|would|could))? ?(?:takes?|is|'s|be|happens|comes|needs|lasts)(?: (?:in|after|for))? {MOST}?{NEAR}(?P<time>{TIME})(?: (?:from(?: now)?|later|or more))?",
+         rf"even if (?:you|i|we) (?:have to |need to |must )?wait (?:for )?{MOST}?{NEAR}(?P<time>{TIME})", rf"even (?:in |after |for )?{MOST}?{NEAR}(?P<time>{TIME})(?: (?:from(?: now)?|later))?",
+         rf"(?:it|that|this)(?: (?:may|might|can|could|will|would|should|usually|probably|normally))* takes? {MOST}?{NEAR}(?P<time>{TIME})")      # said loosely: a button that needs a little longer is meant too
+EVER = (rf"(?:no matter how long|however long|(?:for )?as long as|regardless of how long|it does not matter how long|it doesn't matter how long) (?:it|that|this|you) (?:takes?|lasts?|needs?|has to take|might take|may take|have to wait)(?: to)?", rf"(?:for )?as long as (?:needed|necessary)",
+        rf"(?:(?:even|also) (?:if|when|though)|no matter if) (?:it|that|this)(?: (?:might|may|will|could))? ?takes? {LONG}", rf"it (?:may|might|can|could|will) take {LONG}")
+LATER = (rf"(?:in|after) {NEAR}(?P<time>{TIME})(?: (?:from(?: now)?|or so))?", rf"(?P<time>{TIME}) from(?: now)?", rf"(?:when|once|after) (?P<time>{TIME}) (?:have|has|are|is) (?:passed|gone by|up|over)")
+KINDS = [(kind, x) for kind, some in (("ever", EVER), ("while", WHILE), ("for", (*WITHIN, *LASTS)), ("after", LATER)) for x in some]
+WAKES = rf"(?:{NOW}|{EVERY}|once)"
+TIMED = [(kind, lazy.re.compile(x)) for form in (rf"(?P<a>.+?) %s", rf"%s (?:then )?(?P<b>(?:{PRESS}|{WAKES}|wait|if) .+)", rf"(?P<a>{PRESS} .+?) %s (?P<b>{WAKES} .+)", rf"(?P<a>(?:{WAKES}|if|{STAY} (?:for|until|till)) .+?) %s (?:(?:and|then|and then) )?(?P<b>{PRESS} .+)")
+         for kind, x in KINDS for x in [form % x]]
+WAITED = lazy.re.compile(rf"wait(?: (?:for )?(?:{MOST}(?P<most>{TIME})|{NEAR}(?P<time>{TIME})))(?: (?:(?P<then>and then|and|then) )?(?P<b>(?:{PRESS}|for|until|till) .+))")          # "wait up to 20 minutes for ...", "wait 20 minutes and press ..."
+TO = rf"(?:to (?:(?:become|be|get|turn|go) (?P<can>{CAN}|ready|visible)|(?P<come>appear|show up|pop up|come up|light up|unlock|activate)|stop being (?P<cannot>{CANNOT})))"
+PATIENT = lazy.re.compile(rf"(?:please )?(?:{STAY}|watch|stay here)(?: here)? (?:(?:for|on) (?P<name>.+?) {TO}|(?:until|till) (?P<until>.+?)(?: |(?='s))(?P<there>{COMES}|{OPENS}|(?:is|'s) (?:ready|there|visible))) (?:and|then|and then) (?P<press>{PRESS}) (?P<what>.+?)(?: (?:then|right away|immediately|at once|straight away))?|"
+                     rf"(?:watch|keep an eye on|look at|keep watching) (?P<eye>.+?) (?:and|then|and then) (?P<tap>{PRESS}) (?:it|that) (?P<when>{WAKES} .+)")
+OWN = re.compile(r"(?:.* )?(?:remind me|snooze|skip|try again|again|back|pause|sleep|wait|resend|retry)$")          # "Remind me in 5 minutes" is what a button is called
+CLOCK = re.compile(rf"\b(?:{UNIT}|long|while|forever|ages|time|eternity|needed|necessary)\b")         # without one of these nothing is said about how long
+SPOKEN_TIME = re.compile(rf"\b(?:in|within|after|up to|even|from) (?:.* )?{TIME}\b|\b(?:within|even|no matter|however long)\b")
 PICK, SOME = rf"(?:(?:only|just) )?{PRESS} (?:(?:only|just) )?(?:(?:all|every|each)(?: of)? )?(?:(?:the|these|those) )?", r"(?:ones|targets?|dots?|circles?|balls?|bubbles?|balloons?|squares?|buttons?|lights?)"
 WHEN = rf"(?: (?P<each>{EVERY}|when|as soon as) (?:they|one|it) {THERE})?"
 BUT = r"(?: (?:and |but )?(?:not|never|leave|avoid|skip|ignore|(?:do not|don't|dont) (?:press|click|hit|tap|touch))(?: on)?(?: (?:the|any))? "
@@ -53,7 +100,7 @@ GROUPS = [re.compile(x) for x in (              # several of a kind, and what is
 PLAY = re.compile(rf"(?:play|solve|beat|win|finish)(?: (?P<what>this|it|2048|the game|this game|(?:this |the |a |a game of |a round of |some )2048)(?: (?:game|page))?)?(?: (?:until|till|up to|to)(?: (?:you (?:get|reach|have|hit)|i have|we have))?(?: (?:the|a))? (?P<goal>\d+)(?: tile)?)?{SPAN}")
 GAME = re.compile(r"(?<!\d)2048(?!\d)")
 PRESSED = {12, 30, 31, 37, 43, 44, 45, 46, 56, 57, 58, 62}         # what a click does something to, by the numbers Windows gives them: menu entry, link, tabs, button, box to tick, choice, list, and buttons that open one
-ASKS = re.compile(r"\b(?:moment|instant|second|as soon as|whenever|(?:every|each) time|when (?:it|the|that)|once (?:it|the|that)|2048|reaction)\b", re.I)
+ASKS = re.compile(r"\b(?:moment|instant|second|as soon as|whenever|(?:every|each) time|when (?:it|the|that)|once (?:it|the|that)|wait (?:for|until|till|up to)|2048|reaction)\b", re.I)
 POINTS = {"it", "that", "this", "there", "here", "the screen", "screen", "anywhere", "the page", "them", "one"}
 KEYS = re.compile(r"(?:me|him|her|us)\b.*|(?:the )?(?:enter|return|space(?: ?bar)?|esc(?:ape)?|tab|backspace|f\d+|(?:ctrl|control|alt|shift|windows?)\b.*|(?:(?:up|down|left|right) )?arrow)(?: key)?|(?:first|last|other|\w+ one)\b.*")      # "hit me up when it's ready", "press enter when ...": no name of a button
 VIDEO = re.compile(r"(?:^|\.)(?:youtube\.com|youtu\.be|twitch\.tv|vimeo\.com|netflix\.com)$")
@@ -71,6 +118,24 @@ SPOT_ROLES = {"MenuItem": 12, "Hyperlink": 30, "ListItem": 34, "TabItem": 37,
 
 def site(url):
     return urlsplit(url or "").netloc.casefold().removeprefix("www.")
+
+
+def spot_of(url):
+    """One page of a site. "#top" is a place on it, "#/settings" is another page."""
+    p = urlsplit(url or "")
+    return site(url), p.path or "/", p.query, p.fragment if p.fragment[:1] in ("/", "!") else ""
+
+
+@contextlib.contextmanager
+def awake(long, web):
+    """Windows does not count waiting as work, and would let the PC sleep in the middle of it. The screen stays on for a page as well: while it is dark, Chrome neither draws nor says that a button changed."""
+    if long:
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000003 if web else 0x80000001)
+    try:
+        yield
+    finally:
+        if long:
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
 
 
 def signs(text):
@@ -104,22 +169,92 @@ def several(text):
     if not ({"span", "fast", "each", "but"} & g.keys() or "until i" in text) and (g.get("name") == "dot" and many and many < 10 or "colour" in g and not re.search(rf"\b{g['colour']} (?!buttons\b)\w+s\b", text)):
         return None                             # "the three dots" and "the nine dots" are a menu, and "only click the green button", or "buttons", is about what is there
     step = dict(do="react", **({"press": g["name"], "each": "moves"} if "name" in g else {"each": True}), **{k: g[k] for k in ("colour", "but", "numbers") if k in g}, **({"times": many} if many else {}), **({"new": True} if {"each", "colour"} <= g.keys() else {}))
-    return dict(step, all=True, **({"for": LONGEST} if "until i" in text else {"for": span} if span else {"more": True}))
+    return dict(step, all=True, **({"for": REPEAT} if "until i" in text else {"for": span} if span else {"more": True}))
+
+
+def length(said):
+    """"20 minutes", "an hour and a half", "a couple of hours" in seconds, or nothing."""
+    said = "1 hour" if said == "hour" else re.sub(r"^(?:a )?couple(?: of)?", "2", re.sub(r"^(?:a )?few", "5", re.sub(r"\bhr(s?)\b", r"hour\1", said)))
+    return reflex.seconds(re.sub(rf"(?<=\w) and (?={AMOUNT} {UNIT})(?!a (?:half|quarter)\b)", " ", said))
+
+
+def patient(text):
+    """"Wait for the Generate button to become active, then press it" in the order that the rules know."""
+    if not (m := PATIENT.fullmatch(text)):
+        return text
+    if m["eye"]:
+        return f"{m['tap']} {m['eye']} {m['when']}"
+    name = m["name"] or m["until"]
+    there = m["there"] or (f"is {m['can']}" if m["can"] else f"is no longer {m['cannot']}" if m["cannot"] else {"unlock": "unlocks", "activate": "activates"}.get(m["come"]) or re.sub(r"^\w+", lambda x: x[0] + "s", m["come"]))
+    if m["what"] in ("it", "that"):
+        return "" if name in POINTS else f"{m['press']} {name} when it {there}".replace(" it 's", " it's")
+    return f"when it {there} {m['press']} {m['what']}".replace(" it 's", " it's") if name in POINTS else ""      # "wait until the upload button is there and press Send": two things
+
+
+def timed(text):
+    """The same with how long to wait, or when. "Even in 20 minutes" and "within 20 minutes" are the longest he wants to wait. "In 20 minutes" is not before that. Nothing if no time is in there, or if the rest is not understood."""
+    if not CLOCK.search(text):
+        return None
+    if (m := WAITED.fullmatch(text)) and (step := one(patient(f"wait {m['b']}") if m["b"].split()[0] in ("for", "until", "till") else patient(m["b"]))
+                                          or m["then"] and m["time"] and plainly(m["b"])):
+        if m["b"].split()[0] in ("for", "until", "till"):
+            return set_time(step, "for", m["most"] or m["time"], text)
+        return set_time(step, "for" if m["most"] else "after", m["most"] or m["time"], text)
+    for kind, rule in TIMED:
+        if not (m := rule.fullmatch(text)):
+            continue
+        g = m.groupdict()
+        rest = " ".join(filter(None, (g.get("a"), g.get("b"))))
+        if kind == "after" and OWN.fullmatch(g.get("a") or ""):
+            continue
+        step = one(patient(re.sub(r"^if (?=.* (?:becomes|gets|turns|lights up|unlocks|activates|appears|shows up|pops up|comes up) )", "when ", rest))) or kind == "after" and plainly(rest)
+        if step and (step := set_time(step, kind, g.get("time"), text)):
+            return step
+
+
+def set_time(step, kind, said, text):
+    span = length(said) if said else LONGEST
+    if not span or "for" in step and step["for"] != GRACE:
+        return None
+    if kind == "after":
+        if "each" in step or "says" in step or span > LONGEST or re.search(r"\bfew\b", said):       # "a few minutes" is no moment. More than two hours is for a schedule
+            return None
+        return dict(step, after=span)
+    return dict({k: v for k, v in step.items() if k != "more"}, **{"for": span}, **({"about": True} if kind == "while" else {}))
+
+
+def plainly(text):
+    """"Press the Generate button", for a while from now. Only what he calls a button: "press play in ten minutes" is about a player."""
+    m = re.fullmatch(rf"{PRESS} (?P<name>.+ (?:button|link))", text)
+    name = m and named(m["name"])
+    return dict(do="react", press=name, **{"for": GRACE}) if name and name not in COLOURS and fits(name) and not reflex.JOINED.search(text) else None
+
+
+def named(name):
+    name = re.sub(r"^(?:on )?(?:(?:the|a|an|my|every|each|any) )?(?!$)", "", name) if name not in POINTS else ""
+    name = re.sub(r"(?<=\w) (?:button|link)$", "", name)
+    return "" if name in POINTS or name in ("button", "link") else name
+
+
+def fits(name):
+    return not (len(name.split()) > 5 or name in ("nothing", "neither", "anything", "something", "everything", "whatever") or KEYS.fullmatch(name) or SPOKEN_TIME.search(name) and not OWN.fullmatch(re.split(r" (?:in|after) ", name)[0]))
 
 
 def meant(text):
     """"Press claim the moment it appears" as a step, or nothing. text: his words, small and without punctuation."""
-    if step := several(text):
-        return step
+    return several(text) or timed(text) or one(patient(text))
+
+
+def one(text):
+    """What is pressed at one kind of moment, without a time in front or behind other than "for thirty seconds"."""
     m = next((m for rule in RULES for m in [rule.fullmatch(text)] if m), None)
     if not m:
         return None
     g = {k: v for k, v in m.groupdict().items() if v}
-    name = re.sub(r"^(?:on )?(?:(?:the|a|an|my|every|each|any) )?(?!$)", "", g["name"]) if g["name"] not in POINTS else ""
-    name = re.sub(r"(?<=\w) (?:button|link)$", "", name)
-    if name in POINTS or name in ("button", "link") or name in COLOURS and "colour" in g:
+    name = named(g["name"])
+    if name in COLOURS and "colour" in g:
         name = ""
-    if len(name.split()) > 5 or name in ("nothing", "neither", "anything", "something", "everything", "whatever") or KEYS.fullmatch(name) or reflex.JOINED.search(m[0]) or "says" in g and g["says"].split()[-1] in reflex.UNFINISHED | {"something", "anything", "that"} or not name and "there" in g:
+    if not fits(name) or reflex.JOINED.search(m[0]) or "says" in g and g["says"].split()[-1] in reflex.UNFINISHED | {"something", "anything", "that"} or not name and "there" in g:
         return None                             # "press it when it appears": what?
     span = reflex.seconds(g["span"]) if "span" in g else None
     if "span" in g and not span:
@@ -129,7 +264,7 @@ def meant(text):
         step["each"] = "moves" if MOVING.search(name) or re.search(r"\b(?:moves|jumps)", g.get("there", "")) else True
         if not span and "until i" not in text:
             step["more"] = True                 # "... for thirty seconds" may still come
-    return dict(step, **({"for": span} if span else {}), **({"for": LONGEST} if "until i" in text else {}))
+    return dict(step, **({"for": span} if span else {}), **({"for": REPEAT if "each" in g else LONGEST} if "until i" in text else {}))
 
 
 # ---- 2048 -----------------------------------------------------------------------
@@ -275,12 +410,13 @@ native.u.ChildWindowFromPointEx.argtypes, native.u.ChildWindowFromPointEx.restyp
 class React:
     DO, PROMPT, WHOLE = {"react"}, "", True         # WHOLE: quick() gets his words as they came, because "the second it's there" loses its end otherwise
     LINE = ('To press something at a moment still to come on this web page: {"do":"react","press":"Claim"} waits until it can be pressed; "says":"Go" or "colour":"green" waits for that instead, "each":true presses every time, '
-            '"for":30 seconds. With "each" also "colour":"green","but":"red", or "numbers":"odd". {"do":"react","act":"play"} plays 2048. It waits and presses by itself: then done, no expect.')
+            '"for":30 seconds, 7200 at most: how long it may take, "even in 20 minutes" too. "after":1200 presses nothing for that long, "in 20 minutes". With "each" also "colour":"green","but":"red", or "numbers":"odd". {"do":"react","act":"play"} plays 2048. It waits and presses by itself: then done, no expect.')
 
     def __init__(self, host):
         self.host, self.outcome, self.took, self.had, self.before = host, "", [], True, None
         self.known, self.mine, self.hit = None, None, {}           # known: what stood on the page when it was last read as a whole, without what is pressed. mine: the number of that. hit: when each was pressed
         self.broad = False                      # all of a kind, and not one that he named
+        self.home, self.seek, self.waits, self.shut = None, None, None, None      # home: the one address that a single press is for. seek: what is called that now, also what cannot be pressed yet. waits: what he is told when he asks. shut: was the PC locked at the last look
         # took: ms from the look that saw it to the press. had: was what he waits to read there at the last look
 
     # ---- words -------------------------------------------------------------
@@ -310,6 +446,23 @@ class React:
 
     def told(self, step):
         return self.outcome.rstrip(".") or "Watched the page"
+
+    def waiting(self):
+        """"What are you waiting for?" while it does. In a sentence, or nothing. Asked from another thread."""
+        if not (w := self.waits):
+            return None
+        until, name = self.o_clock(w["end"]), words.shown(w["what"])[:60]
+        if w["after"] > time.perf_counter():
+            said = f"I press {name} at {self.o_clock(w['after'])}, if it can be pressed then"
+        elif w["each"]:
+            said = f"I press {name} whenever it comes up, until {until}"
+        else:
+            said = f"I am waiting to press {name} {w['when']}, until {until} at the latest"
+        return said + (". That page is not showing right now, so I cannot see it" if w["hid"] else "") + '. "Stop" ends it.'
+
+    @staticmethod
+    def o_clock(moment):
+        return pc.clock(time.time() + moment - time.perf_counter())
 
     # ---- may it be done here --------------------------------------------------
     def may(self, page):
@@ -356,18 +509,26 @@ class React:
         self.broad = bool(step.get("but") or step.get("numbers") or step.get("all"))
         self.stakes(page)
         try:
-            most, goal, _ = float(step.get("for") or 0), int(step.get("goal") or 0), int(step.get("times") or 0)
+            most, goal, _, after = float(step.get("for") or 0), int(step.get("goal") or 0), int(step.get("times") or 0), max(0, float(step.get("after") or 0))
         except (TypeError, ValueError, OverflowError):
-            raise Trouble('"for", "goal" and "times" are numbers')
+            raise Trouble('"for", "goal", "times" and "after" are numbers')
+        if after > LONGEST or after and (step.get("each") or step.get("act") == "play"):
+            raise Trouble(f"I wait {reflex.lasting(LONGEST)} at most for a press, and only for one. A schedule can do it later")
         held.let_go(page.at["window_id"])       # a key that stays down there would go on beside it
-        most = min(LONGEST, most if most > 0 else EACH if step.get("each") else ONCE)
+        given = most > 0
+        most = most if given else EACH if step.get("each") else ONCE
+        if step.get("about"):                   # "even in 20 minutes" is not over on the second
+            most += max(60, .25 * most)
+        most = min(REPEAT if step.get("act") == "play" else LONGEST, most)
         getattr(getattr(self.host, "s", None), "under_way", bool)()
-        self.host.shown = time.time() + most    # he knows what it waits for, so nobody says "one moment"
+        self.host.shown = time.time() + after + most    # he knows what it waits for, so nobody says "one moment"
         try:
-            self.outcome = self.play(page, goal, most) if step.get("act") == "play" else self.watch(step, page, most)
+            with awake(after + most > CALM, not isinstance(page, Pane)):
+                self.outcome = self.play(page, goal, most) if step.get("act") == "play" else self.watch(step, page, most, after)
         except LOST:
             raise Trouble("the page went away while I was watching it")
         finally:
+            self.waits, self.home, self.seek = None, None, None
             self.host.shown = 0.0               # after a while he may look elsewhere, so the end of it is said
             if self.took:
                 self.host.log("react", presses=len(self.took), ms=sorted(self.took)[len(self.took) // 2])
@@ -411,7 +572,7 @@ class React:
         if not holds:
             address = page.url
             page.steady()
-            if site(page.url) != site(address) or "spot" in row and page.url != address:
+            if site(page.url) != site(address) or "spot" in row and page.url != address or self.home and spot_of(page.url) != self.home:
                 raise Trouble("another page is showing now, so I stopped waiting")
             self.known = now
             self.stakes(page)
@@ -444,6 +605,7 @@ class React:
         def target(ready=True):
             rows = [r for r in named() if called(want, r["label"]) and (not room or pages.inside(r["at"], room))]
             return [r for r in self.outer([r for r in rows if words.clean(r["label"]) == words.clean(want)] or rows) if r["enabled"] or not ready]
+        self.seek = (lambda: target(False)) if named else None
         if step.get("numbers"):
             return self.counted(page, str(step["numbers"]).casefold())
         if colour:
@@ -693,15 +855,96 @@ class React:
         look.slow = 1.5                         # how long it rests after a look, against how long that took
         return look
 
-    def watch(self, step, page, most):
+    # ---- a long wait ----------------------------------------------------------
+    def ended(self, page, window=False):
+        """What ends a wait whatever the page does. window: also when that is closed, where nothing on the page is asked for a while."""
+        was, self.shut = self.shut, native.locked()
+        if self.shut and was is False:          # only when it was locked meanwhile: his phone can ask for something while it is
+            raise Trouble("the PC was locked, so I stopped waiting")
+        if window and not pages.u.IsWindow(pages.w.HWND(page.at["window_id"])):
+            raise Trouble("the window was closed, so I stopped waiting")
+
+    def warm(self, page):
+        """The rules for what needs his yes are only made when they are first used, and that takes a quarter of a second. So they are asked about any button while there is nothing to press. The answer is not used."""
+        row = next((r for r in page.rows.values() if r["role"] == "Button"), None)
+        if row:
+            with contextlib.suppress(Stop, *LOST):
+                self.host.terppilot.risk(dict(do="click", id=row["id"]), page)
+
+    def lost_tab(self, page):
+        """The page went away behind another tab. What is in front then is that other tab, even if it has the same address."""
+        self.ended(page, True)
+        if self.waits["hid"]:
+            raise Trouble("that page was closed or loaded anew behind another tab, so I stopped waiting")
+
+    def left(self, page):
+        """Did he, or the page itself, go to another address? Nothing is said about one that is just being loaded."""
+        if not self.home:
+            return
+        try:
+            now = page.doc.GetCurrentPropertyValue(pages.VALUE)
+        except LOST:
+            return
+        if now and spot_of(now) != self.home:
+            raise Trouble("another page is showing now, so I stopped waiting")
+
+    def seen(self, page):
+        """The buttons of that name as they are now: their numbers, and what they are."""
+        return {r["id"]: (r["role"], words.clean(r["label"]), self.belongs(page, r)) for r in self.seek()} if self.seek else {}
+
+    def belongs(self, page, row):
+        """Which dialog, form or named part of the page it stands in. The rest of what is around it a page builds anew all the time."""
+        try:
+            return tuple((p[2] or "", p[3] or "") for p in self.parents(page, row["el"]) if p[2] or p[3] in ("dialog", "alertdialog", "form"))
+        except (Trouble, KeyError, *LOST):
+            return None
+
+    def same(self, page, row, first):
+        """Is this the button that stood there when he asked, or the one that the page has put in its place? first: from seen(), then."""
+        if not first or "spot" in row or row["id"] in first:
+            return True
+        if any(r["id"] in first for r in self.seek()):
+            return False                        # that one is still there, so this is a second one
+        now = row["role"], words.clean(row["label"]), self.belongs(page, row)
+        return any(now[:2] == was[:2] and (None in (now[2], was[2]) or now[2] == was[2]) for was in first.values())
+
+    def delay(self, page, until):
+        """"In 20 minutes": until then nothing is looked for, only whether it still counts. False if he asked for something else."""
+        while (now := time.perf_counter()) < until:
+            self.host.terppilot.check()
+            if self.wants_else():
+                return False
+            self.ended(page, True)
+            try:
+                self.waits["hid"] = page.gone()
+                if not self.waits["hid"]:
+                    self.left(page)
+            except LOST:
+                self.lost_tab(page)
+                self.anew(page, site(page.url))
+            time.sleep(min(.25, max(.001, until - now)))
+        return True
+
+    def watch(self, step, page, most, after=0):
         pilot, hwnd, home = self.host.terppilot, page.at["window_id"], site(page.url)
         each, begun = step.get("each"), time.perf_counter()
+        web = isinstance(page, pages.Page) and not isinstance(page, Pane)
         what = str(step.get("press") or (f"the {step['numbers']} numbers" if step.get("numbers") else f"the {step['colour']} ones" if step.get("but") or step.get("all") else "it"))
         many, last = int(step.get("times") or 0), 0.0
+        self.seek, self.shut, self.home = None, native.locked(), spot_of(page.url) if web and not each else None
         look, over = self.eye(step, page), set()
-        end, checked, looked, count, heard, listened, covered, lost, hid = begun + most, begun, 0.0, 0, None, 0.0, None, 0, False
+        first = {} if each else self.seen(page)
+        after = min(after, LONGEST)
+        most = min(most, max(GRACE, LONGEST - after))
+        when = f"when it says {step['says']}" if step.get("says") else f"when it turns {step['colour']}" if step.get("colour") else "as soon as it can be pressed"
+        self.waits = dict(what=what, when=when, each=each, hid=False, after=begun + after if after else 0, end=begun + after + most)
+        self.host.push(t="step", text=(f"Waiting to press {what}"[:80] + (f" at {self.o_clock(begun + after)}" if after else f" until {self.o_clock(begun + most)}" if most > ONCE else ""))[:120], ok=True)
+        if after and not self.delay(page, begun + after):
+            return self.sums(what, each, 0, begun, "you asked for something else")
+        start = time.perf_counter() if after else begun
+        end, checked, looked, count, heard, listened, covered, lost, hid = start + most, start, 0.0, 0, None, 0.0, None, 0, False
+        ready, burst, heeded, due, peeked, met = False, 0.0, start, 0.0, start, start            # burst: until when a change after some quiet is followed closely; when it last asked whether it is over; when the next look may be; when a covered browser was last asked to draw, and the page whether others play
         stood = lambda: not count and len(getattr(look, "old", ())) > 1          # only what was there from the start. One alone can be a logo
-        self.host.push(t="step", text=f"Waiting to press {what}"[:120], ok=True)
         while (now := time.perf_counter()) < end:
             pilot.check()
             if now - listened > 20:             # nobody is listened to for longer than a minute without being asked for
@@ -710,53 +953,89 @@ class React:
             # A finite request waits for its count or the deadline, even across quiet gaps.
             if step.get("all") and many <= 0 and not step.get("for") and (count and now - last > QUIET or now - begun > QUIET and not step.get("but") and not step.get("new") and stood()):
                 break
-            asks = now - checked > .5
-            if asks and self.wants_else():
-                return self.sums(what, each, count, begun, "you asked for something else")
+            if now - heeded > .5:
+                heeded = now
+                if self.wants_else():
+                    return self.sums(what, each, count, begun, "you asked for something else")
+                self.ended(page)
+            if web and not ready and now - start > 1:
+                ready = True
+                self.warm(page)
+            calm, slow = now - max(start, last) > CALM, hasattr(look, "slow")
+            asks = now - checked > (2 if calm else .5)
+            peek = False
+            if web and now - peeked > PEEK:     # a browser that other windows cover neither draws nor tells what changes
+                peeked, peek = now, page.sleeping(hwnd)
             news = changes.count.get(hwnd, 0), changes.count.get(0, 0)
-            if not asks and news == heard and now - looked < .1 and not hasattr(look, "slow"):       # the page announces what changes on it, so in between nobody asks
-                time.sleep(.002)
+            fresh = news != heard
+            if calm and fresh and now - looked > .5:
+                burst = now + .25               # a change comes in several announcements, and the first can be too early to see it
+            rests = (now < due if slow else not fresh and (now > burst or now - looked < .05) or burst < now < due) if calm else not fresh and now - looked < .1 and not slow
+            if not (asks or peek) and rests:    # the page announces what changes on it, so in between nobody asks
+                time.sleep(.02 if calm else .002)
                 continue
             heard, looked = news, now
-            try:
-                if page.gone():         # another tab is in front: what is pressed now would arrive there
-                    hid = True
-                    time.sleep(.1)
+            with native.lit() if peek else contextlib.nullcontext():
+                if peek:
+                    time.sleep(.3)
+                    now = time.perf_counter()
+                try:
+                    if page.gone():             # another tab is in front: what is pressed now would arrive there
+                        hid = self.waits["hid"] = True
+                        time.sleep(.25 if calm else .1)
+                        continue
+                    if asks:
+                        checked = now
+                        if not calm or now - met > 20:
+                            met = now
+                            if self.together(page):
+                                raise Trouble(TOGETHER)
+                        if home != self.where(page):
+                            raise ValueError    # it has moved on to another page
+                        self.left(page)
+                    there, lost = look(), 0
+                    self.waits["hid"] = False
+                except LOST:
+                    lost += 1
+                    if lost < 4 and self.where(page) == home:       # only something on it went while it was read
+                        heard = None
+                        due = 0.0
+                        continue
+                    self.lost_tab(page)
+                    self.anew(page, home)
+                    look = self.eye(step, page)
                     continue
-                if asks:
-                    checked = now
-                    if self.together(page):
-                        raise Trouble(TOGETHER)
-                    if home != self.where(page):
-                        raise ValueError        # it has moved on to another page
-                there, lost = look(), 0
-            except LOST:
-                lost += 1
-                if lost < 4 and self.where(page) == home:       # only something on it went while it was read
+                if calm:
+                    due = time.perf_counter() + SHARE * (time.perf_counter() - now)
+                over &= set(there)              # what was away for a moment is a new one when it comes back
+                new = [r for k, r in there.items() if k not in over]
+                if not new:
+                    covered = None
+                    if not calm:
+                        time.sleep(max(.002, getattr(look, "slow", 1.5) * (time.perf_counter() - now)) if there or slow else .001)
+                    continue
+                if len(new) > 1 and not each:
+                    raise Trouble(f"there are {len(new)} called {what} now, so I pressed none of them")
+                row = new[0]
+                if not each:
+                    self.ended(page, web)
+                    self.left(page)
+                    if not self.same(page, row, first):
+                        raise Trouble(f"another button called {what} came up, not the one that was there when you asked, so I did not press it")
+                    if now - begun > CALM:      # it was long ago that anybody asked whether this may be done here
+                        self.may(page)
+                try:
+                    asked = self.press(row, page, step, now)
+                except (Stop, comtypes.COMError) as e:
+                    if isinstance(e, (His, Trouble)):
+                        raise
+                    covered = covered or now    # it may only be sliding in
+                    if now - covered > COVERED:
+                        raise Trouble(f"{what} is there, but I did not press it: {e}")
+                    due = 0.0
                     heard = None
+                    time.sleep(.03)
                     continue
-                self.anew(page, home)
-                look = self.eye(step, page)
-                continue
-            over &= set(there)                  # what was away for a moment is a new one when it comes back
-            new = [r for k, r in there.items() if k not in over]
-            if not new:
-                covered = None
-                time.sleep(max(.002, getattr(look, "slow", 1.5) * (time.perf_counter() - now)) if there or hasattr(look, "slow") else .001)
-                continue
-            if len(new) > 1 and not each:
-                raise Trouble(f"there are {len(new)} called {what} now, so I pressed none of them")
-            row = new[0]
-            try:
-                asked = self.press(row, page, step, now)
-            except (Stop, comtypes.COMError) as e:
-                if isinstance(e, (His, Trouble)):
-                    raise
-                covered = covered or now        # it may only be sliding in
-                if now - covered > COVERED:
-                    raise Trouble(f"{what} is there, but I did not press it: {e}")
-                time.sleep(.03)
-                continue
             covered, count, last = None, count + 1, time.perf_counter()
             for k in [k for k, r in there.items() if r is row]:
                 over.add(k)
@@ -770,7 +1049,14 @@ class React:
             colour = str(step["colour"]).casefold()
             other = next((c for c in COLOURS if c != colour and self.patches(page, colour, c)()), "")           # beside these they count
             return f"The {colour} ones you see were there already, so I left them alone." + (f' Say "press the {colour} ones, not the {other} ones", and I press them.' if other else "")
-        return self.sums(what, each, count, begun, "")[:-1] + (", but the page was not showing all that time." if hid else ".")
+        said = self.sums(what, each, count, begun, "")
+        try:
+            if not each and self.seek and not page.gone() and self.seek():
+                said = f"{what[:1].upper() + what[1:]} is there, but it could not be pressed in {reflex.lasting(max(1, round(time.perf_counter() - begun)))}."
+        except LOST:
+            pass
+        return said[:-1] + (", but the page was not showing all that time." if hid else ".") + (
+            f" {reflex.lasting(LONGEST).capitalize()} is the longest I wait." if not count and after + most >= LONGEST else ' Add "even in an hour" and I wait longer.' if not count and not each and not step.get("for") and not after else "")
 
     @staticmethod
     def where(page):
@@ -794,6 +1080,7 @@ class React:
             if page.doc and page.url:
                 if site(page.url) != home:
                     raise Trouble("another page is showing now, so I stopped waiting")
+                self.left(page)
                 return self.may(page)
             time.sleep(.05)
         raise Trouble("the page is gone")

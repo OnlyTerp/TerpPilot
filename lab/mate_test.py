@@ -83,7 +83,8 @@ here(s, "one higher"); check('"one higher" into the question: no yes. That quest
 p = s.pending; here(s, "how is it going"); time.sleep(.3); check("  other words leave the question open", s.pending is p and not p["done"].is_set())
 time.sleep(p["reads"] + .2); s.clicked(True); check("  yes: it builds", until(lambda: not s.pending, 3) and until(lambda: any("dirt short" in x for x in s.said), 10) and goal() == "build", (goal(), link.state.get("job"), s.said))
 s.said.clear(); how(steps=JOB); here(s, "Not there!"); check('"not there" while it builds: it stops laying and asks where', until(lambda: any("over there" in x for x in s.said), 10) and goal() == "build" and mate.real.paused, (s.said, goal(), mate.real.paused))
-here(s, "over there"); check('"over there": it goes on there', until(lambda: not mate.real.paused, 5) and goal() == "build" and link.id == at, (goal(), mate.real.paused)); here(s, "stop"); check('"stop" ends the building as everything else', until(lambda: not goal(), 5), goal())
+here(s, "over there"); check('"over there": it goes on there', until(lambda: not mate.real.paused, 5) and goal() == "build" and link.id == at, (goal(), mate.real.paused)); until(lambda: not s.in_front(), 5)          # while a request of his is still ending, a stop is for that
+here(s, "stop"); check('"stop" ends the building as everything else', until(lambda: not goal(), 5), goal())
 s.said.clear(); how(steps=[dict(do="mate", act="build", parts=[dict(box=[0, 0, 0, 5, 3, 5], of="dirt")]), dict(do="done")]); ask(s, "build a block over there"); until(lambda: s.pending, 40); time.sleep(1); s.clicked(False)
 check("no: it leaves it, and says so", until(lambda: "All right, I leave it." in s.said, 30) and not goal(), (s.said, goal())); mate.real.link.leave(3); link.command[link.command.index("--speed") + 1] = "20"
 

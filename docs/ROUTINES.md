@@ -10,17 +10,31 @@ Everything here is set up by saying it once. To see, run or remove what you have
 
 From then on, "stream mode" does all of it, one step after the other. Each step asks as it would if you had said it yourself.
 
+### Rehearse without doing it
+
+Try this: "Show me what stream mode would do", "dry run stream mode", or "rehearse stream mode with this week's update". "Show me what this routine would do" means the last routine you ran, or the only saved routine if there is just one.
+
+It checks the steps against the window that is there now and reads them out: which controls would work, which need your yes, and which it cannot find or cannot check without doing something. It does not press, type, open apps, send messages, write files, wait out delays, or call an add-on or agent. Later screens and closed menus stay closed, so it does not promise that a later step will work. Both sides of an if are shown, with the condition as it stands now. A rehearsal does not change the routine or its saved progress.
+
+Before a run of three or more steps, you hear one short sentence about the plan. Shorter runs start without that sentence or an extra wait. Say "let me do it" or "I'll take over" to stop the work, including while it waits for your yes; neither phrase approves anything.
+
 ### When one stops midway
 
 If a step does not work, a routine does the others and tells you at the end. "Try again" then does only what failed. It stops at that step if it was one that [waits, asks or decides](#steps-that-wait-ask-or-decide), if it took too long, or if you showed it by hand. It also stops when you say "stop" or close TerpPilot.
 
-It remembers how far it got. For the first ten minutes short words are enough. After that, or once you asked for something else, say its name, for up to twelve hours. Only the last run is kept.
+It remembers how far each unfinished job got. For the first ten minutes short words are enough for the selected job. After that, or once you asked for something else, say its name or number, for up to twelve hours. Ask "What is unfinished?" for the list, then say "go on with the second one" or "forget the second one". The numbers refer to that list, even when you finish another job first.
 
 - "Where did you stop?" "Try again." "Skip it." "Start over."
 - "Go on from step three." "Go on with stream mode."
 - "Pause the routine." The step it is at ends first, and one more may still run. "Stop" ends it at once.
 
-The panel shows the last run under **Routines**, step by step, with buttons to go on, skip, start over or pause. If a step may have been done halfway, have a look before you say "try again".
+The panel shows **Unfinished work** under **Routines**: each goal, why it stopped, how long ago, and its checked steps. **Go on** and **Forget** apply only to that job. If a step may have been done halfway, have a look before you say "try again".
+
+When you type or click in the window it is working in, it briefly says it will wait. After you stop, it reads the window again before planning another step. Text you changed is left alone; if the job still needs that field, it asks what to change. Say "stop" while it waits to end the job. This pause never counts as approval.
+
+Private jobs and short model requests stay in memory only. Other unfinished jobs expire after twelve hours. "Forget the last ten minutes" and "delete everything" cover the collection too.
+
+A long request that a model works on, such as filling in a big form, is remembered the same way: your words, the steps it checked, those it could not check, and what you said no to. When it stopped, or TerpPilot was closed, say "continue", and later "go on with the task". It looks whether the same window is in front and what stands in it, and starts at the first step that is not checked. What it sent, added or ordered before is not done again unless you say yes to that. A yes from before never counts: whatever needs one is asked again. "Where did you stop?" and "forget that run" work here too. A routine that waits as well stays where it was: say its name, as in "go on with stream mode".
 
 ### Change it by voice
 

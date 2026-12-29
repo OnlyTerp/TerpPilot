@@ -5,6 +5,7 @@ sources = [
   "https://raw.githubusercontent.com/geany/geany/master/src/keybindings.c",
   "https://raw.githubusercontent.com/geany/geany/2.0.0/src/keybindings.c",
   "https://raw.githubusercontent.com/geany/geany/master/geany.nsi.in",
+  "https://wiki.geany.org/howtos/sorted_keyboard_shortcuts",
 ]
 note = "Some keys differ from other editors: ctrl+k deletes the whole line, ctrl+d doubles it, ctrl+r loads the file from disk again and ctrl+g finds the next hit. F8 compiles, F9 builds and F5 runs the program. Ctrl+1 to ctrl+3 send the selected text through a command of the user's own."
 
@@ -59,3 +60,28 @@ told = "Opened find and replace"
 say = ["open the preferences", "show the preferences", "open geany preferences"]
 keys = "ctrl+alt+p"
 told = "Opened the preferences"
+
+[[do]]
+say = ["copy the current line", "copy this line"]
+keys = "ctrl+shift+c"
+told = "Copied the line"
+
+[[do]]
+say = ["find usages in this document", "find this word in this file"]
+keys = "ctrl+shift+d"
+told = "Found usages in the document"
+
+[[do]]
+say = ["go to the tag declaration", "jump to the declaration"]
+keys = "ctrl+shift+t"
+told = "Went to the declaration"
+
+[[do]]
+say = ["find the next hit", "go to the next match"]
+keys = "ctrl+g"
+told = "Went to the next match"
+
+[[do]]
+say = ["reload the file", "reload this file from disk"]
+keys = "ctrl+r"
+told = "Reloaded the file from disk"

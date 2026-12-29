@@ -11,6 +11,7 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
+OWN = {"gmail", "whatsapp", "telegram", "discord"}          # what stands there is his own: to look for something in it is no search on a web page
 LISTS = "please yes no stop go risky first link and the orders asks tells points more nothing line paragraph".split()
 WRONG = []              # what is the matter with the file, for the settings page and the test
 
@@ -276,8 +277,9 @@ class Words:
         self.many = re.compile(rf"\b(?:\d+|{either(w for w, n in self.numbers.items() if n != 1)})\b")             # without "un" and "ein": "für die Nudeln und ein Ei" is one timer
         self.does = re.compile(rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?(?: |$)")          # "mándale" as well
         self.clock = Clock(d["when"], self.numbers) if "when" in d else None
+        searched = [name for name in reflex.HOMES if name not in OWN]
         slots = dict(n=rf"(?P<n>\d+|{either(self.numbers)})", x=rf"(?P<x>\S+(?: \S+){{0,{14 if self.packed else 4}}})", words=r"(?P<words>\S.*)",
-                     site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in reflex.ENGINES)})",
+                     site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in searched)}|{either(searched)})",
                      items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
         self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{row(d.get('amid', []))}))*(?= )")
         self.trail = re.compile(rf" (?:{either(d.get('amid', []))})$")
@@ -439,6 +441,8 @@ class Words:
                         fill[slot] = None       # "às vinte e cinco" is five past eight, and the pattern with {when} knows that
                     continue
                 if slot == "site":
+                    if english.startswith("search ") and self.local_sources.search(said):
+                        return None             # "procura fatura no WhatsApp": his own things stay for the planner
                     fill[slot] = self.names.get(got, got).casefold()
                     continue
                 if slot == "x":                 # "the browser" is the browser
@@ -456,7 +460,7 @@ class Words:
                     return None                 # "a las ocho una reunión", "a las 8 10 minutos de yoga": is the second number still the time, or what it is about?
                 elif "when" in fill and (self.join.match(got) or self.clock.left.match(got)):
                     return None                 # some of the time is still in there: "y a las 9 ...", "marzo a las 9 ...", "... mañana"
-                elif self.asking.match(got) or english.startswith("search ") and self.points.fullmatch(got) or english in ("search for {words}", "search this site for {words}", "find {words} on this page") and (self.the.match(got) or self.no.match(got)):
+                elif self.asking.match(got) and not (slot == "words" and english.startswith(("replace ", "change "))) or english.startswith("search ") and self.points.fullmatch(got) or english in ("search for {words}", "search this site for {words}", "find {words} on this page") and (self.the.match(got) or self.no.match(got)):
                     return None                 # he wants an answer or a thing of his, not a page of results, or no search at all
                 elif english == "search for {words}" and self.here.match(got):
                     return None                 # "busca en este sitio": the web is not where he wants it
@@ -863,6 +867,15 @@ def put(said, question, about):
 
 def only_answer(text):
     return code != "en" and (bool(known(code).answer.fullmatch(plain(text))) or verdict(text) is True)
+
+
+def says_little(text):
+    """Only words that say nothing on their own, "vale", "bueno", "ja ...", or a yes without its accent, "si ...": an open question stays open."""
+    if code == "en":
+        return False
+    bare = lambda x: "".join(c for c in unicodedata.normalize("NFD", plain(x)) if unicodedata.category(c) != "Mn").split()
+    said = re.findall(r"\w+", " ".join(bare(text)))
+    return bool(said) and set(said) <= {w for k in ("fill", "please", "heads") for x in ALL[code].get(k, ()) for y in spread(x) for w in bare(y)} or said in [bare(y) for x in ALL[code]["yes"] for y in spread(x)]
 
 
 def spared(text):

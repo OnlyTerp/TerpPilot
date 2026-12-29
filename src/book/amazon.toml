@@ -2,7 +2,7 @@ name = "Amazon"
 says = ["amazon"]
 site = ["www.amazon.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://raw.githubusercontent.com/alexdlaird/amazon-orders/main/amazonorders/constants.py"]
+sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://raw.githubusercontent.com/alexdlaird/amazon-orders/main/amazonorders/constants.py", "https://www.amazon.com/"]
 note = "To find something bought before, search the orders: www.amazon.com/your-orders/search?search=WORDS. One year: www.amazon.com/your-orders/orders?timeFilter=year-2025."
 
 [[place]]
@@ -28,3 +28,12 @@ url = "https://www.amazon.com/s?k={}&i=stripbooks"
 [[find]]
 say = ["kindle books", "kindle store", "ebooks"]
 url = "https://www.amazon.com/s?k={}&i=digital-text"
+
+[[find]]
+say = ["products", "items"]
+url = "https://www.amazon.com/s?k={}"
+main = true
+
+[[place]]
+say = ["cart", "shopping cart"]
+url = "https://www.amazon.com/gp/cart/view.html"

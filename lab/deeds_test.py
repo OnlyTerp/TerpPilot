@@ -59,14 +59,14 @@ def shop(name="shop", broken=True, claim="Done. The discount is capped and all t
 
 
 class App(Adapter):
-    def __init__(self, name, title, folder="", talk=(), state=IDLE): self.name, self.title, self.folder, self.talk, self.state, self.sent, self.down = name, title, str(folder), list(talk), state, [], None
+    def __init__(self, name, title, folder="", talk=(), state=IDLE): self.name, self.title, self.folder, self.talk, self.state, self.sent, self.down = name, title, str(folder), list(talk), state, [], None; self.more = []
     def list(self, limit=20):
         if self.down: raise self.down
-        return [dict(app=self.name, id=self.name[0], title=self.title, state=self.state, status="", updated=time.time() - 60, extra=self.folder, steps=0)]
+        return [dict(app=self.name, id=self.name[0], title=self.title, state=self.state, status="", updated=time.time() - 60, extra=self.folder, steps=0), *self.more]
     def send(self, conv, text, sender=None, note="", wait=True, *, cancelled=None):
         if cancelled and cancelled(): raise ConnectError("Stopped before delivery.")
         self.sent.append(text); self.talk.append(dict(role="inbox", text=text, at=time.time())); return receipt_for(text)
-    def new(self, text, title=None, cwd=None, **k): self.sent.append(("new", title, cwd, text)); return dict(self.list()[0], id="n", title=title, receipt=receipt_for(text))
+    def new(self, text, title=None, cwd=None, **k): self.sent.append(("new", title, cwd, text)); self.more = [dict(self.list()[0], id="n", title=title)]; return dict(self.more[0], receipt=receipt_for(text))          # and the app shows it from then on
     def read(self, conv, last=20, full=False): return self.talk[-last:]
     def marker(self, conv): return len(self.talk)
     def busy(self, conv): return False

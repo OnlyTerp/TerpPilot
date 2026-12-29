@@ -8,6 +8,7 @@ import re
 import undo
 import words
 from pc import Trouble
+from privacy import Sure
 
 THE = r"(?:my|our|his|her|their|(?:the )?user's)"           # how a note says whose: mostly in his words, now and then in a planner's
 TOPIC = r"(?:about|on) (?P<t>.+)"
@@ -38,6 +39,9 @@ UNLEARN = {"all": re.compile(rf"{AWAY} (?:everything|all|what|whatever) (?:that 
            "ways": re.compile(rf"{AWAY} (?:all )?(?:of )?(?:the|your) (?:quick ways(?: {YOU}(?:learned|know|remember))?|(?:ways|shortcuts) {YOU}(?:learned|learnt)(?: to do things)?){STAY}")}
 
 
+_NTH = r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|other|next|previous|\d{1,3}(?:st|nd|rd|th))"
+_NOUN = r"(?:one|entry|item|sticky note|note|memory|fact|correction|quick way|shortcut|way|thing)"
+SINGLE = re.compile(rf"(?i)\b(?:{_NTH} {_NOUN}|(?:one|entry|item|note|memory|fact|correction|quick way|shortcut|way) number (?:\d{{1,3}}|{'|'.join(words.DIGITS)}))\b")
 TENS = "|".join(k for k, v in words.DIGITS.items() if len(v) == 2 and v[1] == "0" and v != "10")
 ONES = "|".join(k for k, v in words.DIGITS.items() if len(v) == 1 and v != "0")
 NUM_PAIR = re.compile(rf"(?<!\d )(?<!\d)\b({TENS})[\s-]+({ONES})\b(?! ?\d)")
@@ -206,6 +210,8 @@ def drop(m, step):
     said = m.host.order or ""                   # not what he said before: "forget it, never mind" a minute ago is no such order
     if not re.search(rf"(?i)\b{AWAY}\b|\bremove\b", said):
         raise Trouble("he did not ask for that, so it stays")
+    if not isinstance(step, Sure) and SINGLE.search(said) and (step["look"] == "learned" or len(step.get("notes") or ()) > 1):
+        raise Trouble("he named one of them, not all of them, so nothing was forgotten. Ask him which one")
     return unlearn(m, step) if step["look"] == "learned" else several(m, step)
 
 

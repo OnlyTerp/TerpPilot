@@ -21,8 +21,8 @@ from typing import List, Optional
 
 import psutil
 
-from .. import mailbox, procs
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, NotOpen, ThreadList, frame_text, parse_frame,
+from .. import leaving, mailbox, procs
+from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Needs, NotOpen, ThreadList, frame_text, parse_frame,
                     receipt_for, rest_state, strip_frame)
 
 EXE = "omp.exe"
@@ -34,6 +34,8 @@ _HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SETUP = "that session is open, but not connected yet. Close it and open it again"
 MISSING = "it is not connected yet. Run: python src/terppilot.py connect omp"
 CHANGED = "omp: that session changed before I could send the message"
+ABSENT = "I can't find OMP on this PC. Install it from omp.sh, then ask again."
+SIGN_IN = "OMP is open, but it has no model yet. Sign in to a provider in its window, then ask again."
 
 
 class _Index(dict):
@@ -58,7 +60,12 @@ def connection() -> str:
 
 
 def program() -> Optional[str]:
-    own = os.path.join(os.environ.get("LOCALAPPDATA") or "", "Tern", "omp", "bin", EXE)      # Tern brings it along
+    local = os.environ.get("LOCALAPPDATA") or ""
+    # Its installer's own folder first, as for Hermes: a namesake elsewhere on PATH cannot take its place, and
+    # the PATH entry it adds only reaches programs that are started later. Tern brings a copy along.
+    here, own = (os.path.join(local, *folder, EXE) for folder in (("omp",), ("Tern", "omp", "bin")))
+    if os.path.isabs(here) and os.path.isfile(here):
+        return here
     return shutil.which("omp") or (own if os.path.isfile(own) else None)
 
 
@@ -143,6 +150,42 @@ class OmpAdapter(Adapter):
     def connected(self) -> bool:
         return bool(self.connection())
 
+    def ensure_outbound(self, cancelled):
+        """Install only the bundled inbox extension for a direct request. Never edit MCP."""
+        import secrets
+        from pathlib import Path
+        from .. import link_files, omp_tools
+        home = agent_dir()
+        folder = os.path.join(home, "extensions")
+        path = os.path.join(folder, "terppilot.ts")
+        if cancelled():
+            raise ConnectError(mailbox.STOPPED)
+        if not program():
+            raise Needs(ABSENT)
+        if not os.path.isabs(home):
+            raise ConnectError("OMP is unavailable.")
+        if any(os.path.realpath(p) != os.path.abspath(p) for p in (folder, path)):
+            raise ConnectError("The OMP extension folder is redirected.")
+        if self.connection():
+            return
+        if os.path.lexists(path):
+            raise ConnectError("The existing OMP extension is different. I left it alone.")
+        key = secrets.token_hex(16)
+        data = omp_tools.BRIDGE.read_text("utf-8").replace(omp_tools._PLACEHOLDER, key)
+        if cancelled():
+            raise ConnectError(mailbox.STOPPED)
+        try:
+            # Publish only a complete extension. None requires the destination to stay absent.
+            link_files.commit([(Path(path), None, data.encode("utf-8"))], cancelled=cancelled)
+        except link_files.FileError as e:
+            if cancelled():
+                raise ConnectError(mailbox.STOPPED) from e
+            raise ConnectError("I couldn't install the OMP inbox safely. Check the extension and try again.") from e
+        if cancelled():
+            raise ConnectError(mailbox.STOPPED)
+        if self.connection() != key:
+            raise ConnectError("The OMP inbox was not ready.")
+
     def available(self) -> bool:
         return os.path.isdir(os.path.join(agent_dir(), "sessions")) or bool(program())
 
@@ -191,8 +234,8 @@ class OmpAdapter(Adapter):
                     pass
         return out
 
-    def _files(self) -> _Index:
-        """id -> (file, when it was last written), of the last two weeks."""
+    def _files(self, *, for_leases=False) -> _Index:
+        """Only recent history is listed. File age does not determine whether OMP still holds it."""
         out, now = _Index(), time.time()
         try:
             folders = [d.path for d in os.scandir(os.path.join(agent_dir(), "sessions")) if d.is_dir()]
@@ -204,7 +247,7 @@ class OmpAdapter(Adapter):
             try:
                 for f in os.scandir(folder):
                     m = f.name.endswith(".jsonl") and _ID.search(f.name)
-                    if m and now - (at := f.stat().st_mtime) < _SLEEPS:
+                    if m and (now - (at := f.stat().st_mtime) < _SLEEPS or for_leases):
                         if m[0] in out:
                             out.partial = True
                             out[m[0]] = ("", 0)
@@ -239,7 +282,7 @@ class OmpAdapter(Adapter):
         self._heads[path] = at, " ".join(title.split()), cwd, ident
         return self._heads[path][1:]
 
-    def _open_elsewhere(self, ids: List[str], cards: _Index) -> frozenset:
+    def _open_elsewhere(self, ids: List[str], cards: _Index, *, fresh=False) -> frozenset:
         """Those that a running omp has without telling us, because it began before it was connected."""
         rest = procs.pids(EXE) - {c["pid"] for c in cards.values()}
         if not ids or not rest:
@@ -248,33 +291,80 @@ class OmpAdapter(Adapter):
             cards.partial = True
             return frozenset()
         at, asked, held = self._held
-        if time.time() - at < 15 and asked >= set(ids):
+        if not fresh and time.time() - at < 15 and asked == set(ids):
             return held
         try:
-            p = subprocess.run([program(), "session", "lease", "--json", "--", *ids], capture_output=True, text=True, encoding="utf-8",
-                               stdin=subprocess.DEVNULL, timeout=4, creationflags=_HIDE)
-            got = json.loads(p.stdout)
-            if p.returncode or not all(isinstance(got[k], list) for k in ("held", "unknown")):
-                raise ValueError()
-            held = frozenset(got["held"]) | frozenset(got["unknown"])
-            if got["unknown"]:
-                cards.partial = True
-                return held
+            # Keep UUIDs under the Windows command line limit, sharing one timeout.
+            end = time.monotonic() + 4
+            held = frozenset()
+            for offset in range(0, len(ids), 512):
+                batch = ids[offset:offset + 512]
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise ValueError()
+                p = subprocess.run([program(), "session", "lease", "--json", "--", *batch], capture_output=True,
+                                   text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=left, creationflags=_HIDE)
+                got = json.loads(p.stdout)
+                if p.returncode or not all(isinstance(got[k], list) and set(got[k]) <= set(batch)
+                                           for k in ("held", "unknown")):
+                    raise ValueError()
+                held |= frozenset(got["held"]) | frozenset(got["unknown"])
+                if got["unknown"]:
+                    cards.partial = True
+                    return held
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             cards.partial = True
             return frozenset()
         self._held = time.time(), frozenset(ids), held
         return held
 
+    def implicit_target(self, ident=None, *, same_title=None, connected=None) -> bool:
+        """Match the complete advertised set for a default, or a unique spoken name."""
+        link = self.connection()
+        cards = self._cards(link)
+        if connected is not None and ident not in connected:
+            return False
+        expected = connected if connected is not None else {ident} if ident else set()
+
+        def unique():
+            return not cards.partial and {i for i, c in cards.items()
+                                          if not same_title or same_title(self._live(c, 0)["title"])} == expected
+
+        if not link or not unique():
+            return False
+        # A process alone may belong to another profile. Check this profile's
+        # leases, including untitled sessions omitted from the history panel.
+        if procs.pids(EXE) - {c["pid"] for c in cards.values()}:
+            files = self._files(for_leases=True)
+            if files.partial:
+                return False
+            held = self._open_elsewhere([i for i in files if i not in cards], cards, fresh=True)
+            if cards.partial or held and not same_title:
+                return False
+            for i in held:
+                # Never read older closed chat contents to resolve a voice destination.
+                head = self._head(*files[i])
+                if not head or head[2] != i or same_title(head[0] or self._folder_name(head[1])):
+                    return False
+            cards = self._cards(link)  # another chat could appear during the lease check
+        return unique() and self.connection() == link
+
+    @staticmethod
+    def _folder_name(cwd: str) -> str:
+        return ntpath.basename(cwd.rstrip("\\/")) or "(unnamed)"
+
     @staticmethod
     def _live(card: dict, at: float) -> dict:
         cwd, state = str(card.get("cwd") or ""), card.get("state")
         changed = (card.get("changed") or 0) / 1000
-        return {"app": "omp", "id": card["id"], "title": " ".join(str(card.get("title") or "").split()) or os.path.basename(cwd.rstrip("\\/")) or "(unnamed)",
+        title = " ".join(str(card.get("title") or "").split())
+        return {"app": "omp", "id": card["id"], "title": title or OmpAdapter._folder_name(cwd),
+                "_folder_title": not title, "_no_model": card.get("noModel") is True,
                 "status": state or "?", "state": {"working": WORKING, "waiting": NEEDS_YOU}.get(state) or (rest_state(changed) if at else IDLE),
                 "updated": max(at, changed), "steps": 0, "extra": cwd, "place": ntpath.basename(cwd.rstrip("\\/")),
                 "_connection": card["connection"], "_binding": [card["pid"], card["began"], card["connection"], card["target"]], "_pid": card["pid"],
-                "_file": card.get("file") or "", "_stop_source": card["changed"] if state == "working" else None}
+                "_file": card.get("file") or "", "_stop_source": card["changed"] if state == "working" else None,
+                "_stop_ref": card.get("activeRef") if state == "working" else None}
 
     def list(self, limit: int = 20) -> List[dict]:
         link = self.connection()
@@ -350,7 +440,8 @@ class OmpAdapter(Adapter):
             if not isinstance(m, dict):
                 continue
             text, at, role = _text(m.get("content")), e.get("timestamp") or "", m.get("role")
-            if role == "user" and text:
+            # Even an image-only follow-up ends the previous receipt's turn.
+            if role == "user" and (text or positions):
                 who = parse_frame(text)
                 row = {"role": "inbox" if who else "user", "text": strip_frame(text), "at": at, "sender": who}
                 if positions:
@@ -359,15 +450,19 @@ class OmpAdapter(Adapter):
                     row["client"] = ref[1] if ref else None
                 out.append(row)
             elif role == "assistant":
-                if text:
-                    out.append({"role": "agent", "text": text if full or len(text) <= 1500 else text[:1500] + " …", "at": at, "sender": None})
                 blocks = m.get("content")
                 tools = [str(b.get("name")) for b in blocks if isinstance(b, dict) and b.get("type") == "toolCall"] if isinstance(blocks, list) else []
+                reason = m.get("stopReason")
+                # Keep progress in ordinary reads. It cannot answer a receipt or replace a failed attempt.
+                if text and not (positions and (tools or reason in ("toolUse", "error", "aborted"))):
+                    out.append({"role": "agent", "text": text if full or len(text) <= 1500 else text[:1500] + " …", "at": at, "sender": None})
                 if tools:
                     out.append({"role": "tools", "text": f"({', '.join(tools)})", "at": at, "sender": None})
-                if m.get("stopReason") == "error":
+                if reason == "error":
                     # Provider diagnostics can contain headers, local paths or the original request.
                     out.append({"role": "event", "text": "It stopped with an error. Check the session for details", "at": at, "sender": None})
+                elif positions and reason == "aborted":
+                    out.append({"role": "event", "text": "It stopped before finishing the reply", "at": at, "sender": None})
         return History(out[-last:], clipped=entries.clipped or len(out) > last)
 
     def _size(self, conv: dict) -> int:
@@ -421,31 +516,96 @@ class OmpAdapter(Adapter):
         end = next((i for i in range(pos + 1, len(msgs)) if msgs[i]["role"] in ("user", "inbox")), len(msgs))
         # OMP can retry in the same turn. An error after partial text wins until a new answer replaces it.
         last = next((msgs[i] for i in range(end - 1, pos, -1) if msgs[i]["role"] in ("agent", "event")), None)
-        done = not busy or end < len(msgs) and last is not None
+        done = not busy or end < len(msgs) and end > pos + 1
         if done and last and last["role"] == "event":
             raise ConnectError(f"{app}: " + last["text"])
         return {"seen": True, "done": done, "text": last["text"] if last and last["role"] == "agent" else ""}
 
     # ------------------------------------------------------------------ write
 
-    def send(self, conv: dict, text: str, sender: Optional[str] = None, note: str = "", wait: bool = True, *, title: str = "", cancelled=None) -> dict:
+    def abort(self, conv, *, cancelled):
+        """Ask this receiver to interrupt only the turn it still attributes to our receipt."""
+        card = self._card(conv)
+        ref = conv.get("_stop_ref")
+        if (not ref or card.get("activeRef") != ref or card["state"] != "working"
+                or card["changed"] != conv.get("_stop_source")):
+            raise ConnectError(CHANGED)
+        message = {key: card[key] for key in ("id", "pid", "began", "connection", "target", "changed")}
+        mailbox.hand_over(self._folder, f"{conv['id']}.{card['pid']}", dict(message, text="", abort=ref), "omp",
+                          cancelled=lambda: cancelled() or self.connection() != card["connection"])
+
+    def send(self, conv: dict, text: str, sender: Optional[str] = None, note: str = "", wait: bool = True, *, title: str = "",
+             cancelled=None, require_ready=False) -> dict:
         if cancelled and cancelled():
             raise ConnectError(mailbox.STOPPED)
         if conv.get("status") == "not connected":
             raise ConnectError("omp: " + (SETUP if self.connected() else MISSING))
         card = self._card(conv)
+        if card.get("noModel") is True:             # it would take the words and leave them behind its sign-in screen
+            raise Needs(SIGN_IN)
         now = bool(conv.get("_targeted_stop"))
+        # Installed bytes do not identify the receiver already loaded in this session.
+        if require_ready and card.get("checksReady") is not True:
+            raise ConnectError("omp: this session needs an updated inbox for direct requests. Nothing was sent.")
+        if require_ready and card["state"] == "waiting":
+            raise ConnectError(CHANGED)
         if now and (card["state"] != "working" or card["changed"] != conv.get("_stop_source")):
             raise ConnectError(CHANGED)
         framed, refs = frame_message(text, sender, note)
         receipt = receipt_for(text, size=self._size(conv), **refs)
         message = {key: card[key] for key in ("id", "pid", "began", "connection", "target", "changed")}
         message.update(text=framed, now=now, title=title)
+        recipient = f"{conv['id']}.{card['pid']}"
+        folder = self._folder
+        if require_ready:
+            message["requireReady"] = True
+
+        # The mailbox uses the same withdrawal path for Stop and a lost binding.
+        # Distinguish them only after a confirmed withdrawal, never on uncertain pickup.
+        lost = False
 
         def revoked():
-            return (cancelled and cancelled()) or self.connection() != card["connection"]
+            nonlocal lost
+            if cancelled and cancelled():
+                return True
+            if self.connection() != card["connection"]:
+                lost = True
+                return True
+            if not require_ready:
+                return bool(cancelled and cancelled())
+            # A question can appear while sizing history or awaiting pickup.
+            # Poll only the chosen card. The bridge can name a fresh chat
+            # without changing its target, and a busy chat can queue work.
+            path = os.path.join(folder, recipient + ".json")
+            current = mailbox.load(path)
+            if current is None:
+                # On Windows the receiver's atomic rename during naming can
+                # briefly deny reads. Yield half a poll so an immediate retry
+                # does not hit the same rename. Never republish the letter.
+                if cancelled and cancelled():
+                    return True
+                time.sleep(mailbox.POLL / 2)
+                if cancelled and cancelled():
+                    return True
+                current = mailbox.load(path)
+                if cancelled and cancelled():
+                    return True
+                if self.connection() != card["connection"]:
+                    lost = True
+                    return True
+            if cancelled and cancelled():
+                return True
+            lost = (not current or current.get("checksReady") is not True
+                    or current.get("state") not in ("idle", "working")
+                    or any(current.get(k) != card[k] for k in ("id", "pid", "began", "connection", "target")))
+            return lost
 
-        mailbox.hand_over(self._folder, f"{conv['id']}.{card['pid']}", message, "omp", cancelled=revoked)
+        try:
+            mailbox.hand_over(folder, recipient, message, "omp", cancelled=leaving.carry(revoked, cancelled))
+        except ConnectError as error:
+            if lost and str(error) == mailbox.STOPPED:
+                raise ConnectError(CHANGED) from error
+            raise
         return receipt
 
     def _start(self, argv: List[str], folder: str) -> None:
@@ -453,31 +613,38 @@ class OmpAdapter(Adapter):
         subprocess.Popen(argv, cwd=folder, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), close_fds=True)
 
     def new(self, text: str, title: Optional[str] = None, model: Optional[str] = None, sender: Optional[str] = None,
-            note: str = "", cwd: Optional[str] = None, wait: bool = True, *, cancelled=None, expected_connection=None) -> dict:
+            note: str = "", cwd: Optional[str] = None, wait: bool = True, *, cancelled=None, expected_connection=None,
+            require_ready=False) -> dict:
         """The words go through the bridge, never onto a command line, where every program could read them."""
         exe = program()
         if not exe:
-            raise ConnectError("omp: OMP is not on this PC")
+            raise Needs(ABSENT)
         link = self.connection()
         if not link or expected_connection is not None and link != expected_connection:
             raise ConnectError("omp: " + MISSING)
         if not cwd or not os.path.isdir(cwd):
             raise ConnectError("omp: which folder should it work in?")
-        if cancelled and cancelled() or self.connection() != link:
-            raise ConnectError(mailbox.STOPPED)
         ident = str(uuid.uuid4())
+        connected = self.connection() == link
+        if cancelled and cancelled():
+            raise ConnectError(mailbox.STOPPED)
+        if not connected:
+            raise ConnectError(CHANGED)
         try:
             self._start([exe, "--session-id", ident, *(["--model", model] if model else [])], cwd)
         except OSError as e:
             raise ConnectError(f"omp: it did not start ({e.__class__.__name__})") from e
         end = time.monotonic() + 40
         while True:
-            if cancelled and cancelled() or self.connection() != link:
+            if cancelled and cancelled():
                 raise ConnectError(mailbox.STOPPED)
+            if self.connection() != link:
+                raise ConnectError(CHANGED)
             cards = self._cards(link)
             if cards.partial:
                 raise ConnectError("omp: I could not verify every open session")
-            if card := cards.get(ident):
+            # A model server on this PC is only found a moment after the session opens.
+            if (card := cards.get(ident)) and (card.get("noModel") is not True or time.time() * 1000 - card["changed"] > 4000):
                 break
             if time.monotonic() > end:
                 raise ConnectError("omp: it opened, but did not get ready in time. Your message was not sent")
@@ -485,5 +652,7 @@ class OmpAdapter(Adapter):
         conv = self._live(card, 0)
         if ntpath.normcase(ntpath.normpath(card["cwd"])) != ntpath.normcase(os.path.abspath(cwd)):
             raise ConnectError(CHANGED)
-        receipt = self.send(conv, text, sender, note, title=title or "", cancelled=cancelled)
-        return {**conv, "title": " ".join((title or "").split()) or conv["title"], "state": WORKING, "receipt": receipt}
+        receipt = self.send(conv, text, sender, note, title=title or "", cancelled=cancelled, require_ready=require_ready)
+        if label := " ".join((title or "").split()):
+            conv.update(title=label, _folder_title=False)
+        return {**conv, "state": WORKING, "receipt": receipt}

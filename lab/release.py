@@ -4,16 +4,23 @@
                                           and published it, looks at what is there, and only then brings main up to it
     python lab/release.py check           only the checks. They need no internet
     python lab/release.py make FOLDER     the ZIP, its checksum and the notes, from the commit that is checked out. GitHub does this, see .github/workflows/release.yml
+    python lab/release.py key [FILE]      once: the key that releases are signed with. docs/SIGNING.md says when and why
+    python lab/release.py scripts FOLDER TO, and then: signed FOLDER TO
+                                          the scripts out of that ZIP for Microsoft's signature, and back into it. GitHub does this too, if it is switched on
 
 The next one: put its number into VERSION, write its part at the top of CHANGELOG.md, commit both on main, and run the first line instead of pushing.
 Stopped halfway, or no internet? Run it again: it goes on where it was, and nothing goes out twice.
 """
-import hashlib, http.client, io, re, subprocess, sys, time, urllib.request, zipfile, zlib
+import ast, base64, getpass, hashlib, http.client, io, os, re, subprocess, sys, time, urllib.request, zipfile, zlib
 from pathlib import Path
 
 TOP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOP / "src" if (TOP / "src").is_dir() else TOP))
+import signed
+
 REPO = "https://github.com/OnlyTerp/TerpPilot"
 NUMBER = r"\d+\.\d+\.\d+"
+KEY = Path.home() / ".terppilot-release/key.pem"          # outside of every copy of the project
 HYPE = r"(?i)\b(leverag\w*|seamless\w*|blazing\w*|revolution\w*|supercharg\w*|game.chang\w*|cutting.edge|effortless\w*|unleash\w*|robust\w*|world.class)\b"
 MEASURED = r"\b\d+ of \d+\b|\b\d+(?:\.\d+)? ?(?:%|percent|ms|milliseconds?|x\b|times (?:faster|quicker))"
 WHOLE = {"VERSION", "CHANGELOG.md", "README.md", "LICENSE", "get.ps1", "install.cmd", "start.cmd", "update.cmd", "requirements.txt", "src/app.py", "src/install.ps1", "src/doctor.py", "src/start.py", "src/swap.py", "src/shell/package.json",
@@ -67,7 +74,78 @@ def packed(top, at="HEAD"):
 
 def inside(data):
     """What is in a ZIP: [(name, its SHA-256)]. The ZIP itself can differ from PC to PC, the files in it cannot."""
-    with zipfile.ZipFile(io.BytesIO(data)) as z: return sorted((i.filename, hashlib.sha256(z.read(i)).hexdigest()) for i in z.infolist())
+    with zipfile.ZipFile(io.BytesIO(data)) as z: return sorted((i.filename, hashlib.sha256(signed.bare(i.filename, z.read(i))).hexdigest()) for i in z.infolist())
+
+
+# ---- the owner's signature ----
+def keys(top, at="HEAD"):
+    """The keys in that commit, which is what the copies of that version check with. () before there were any."""
+    r = git("show", f"{at}:src/signed.py", top=top, ok=False)
+    if r.returncode: return ()
+    return next((ast.literal_eval(n.value) for n in ast.parse(r.stdout).body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "KEYS"), ())
+
+
+def new_key(path, secret=getpass.getpass):
+    """Makes the key and returns the half that goes into src/signed.py. The other half never leaves this file, and the file is of no use without the passphrase."""
+    from cryptography.hazmat.primitives import serialization as s
+    from cryptography.hazmat.primitives.asymmetric import ec
+    path = Path(path)
+    if path.exists(): raise SystemExit(f"{path} is there already. It is never written over: copies that are out there may know no other key")
+    phrase = secret("A passphrase of four words or more: ")
+    if len(phrase) < 16: raise SystemExit("That is too short. Take four words or more, 16 letters at least. Nothing was made")
+    if secret("The same once more: ") != phrase: raise SystemExit("Those were two different ones. Nothing was made")
+    key = ec.generate_private_key(ec.SECP256R1()); path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "xb") as f: f.write(key.private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.BestAvailableEncryption(phrase.encode())))
+    return public(key)
+
+
+def public(key):
+    from cryptography.hazmat.primitives import serialization as s
+    return base64.b64encode(key.public_key().public_bytes(s.Encoding.X962, s.PublicFormat.UncompressedPoint)[1:]).decode()
+
+
+def sign(top, version, path, secret, trusted):
+    """The owner's signature under the files of this commit. trusted: the keys that the copies out there know."""
+    from cryptography.hazmat.primitives import hashes, serialization as s
+    from cryptography.hazmat.primitives.asymmetric import ec, utils
+    if not Path(path).is_file(): raise SystemExit(f"Releases are signed, and the key is not at {path}. TERPPILOT_RELEASE_KEY can name another file, such as the spare. Nothing went out")
+    try: key = s.load_pem_private_key(Path(path).read_bytes(), secret("The passphrase of the key for releases: ").encode())
+    except (ValueError, TypeError): raise SystemExit("That is not its passphrase. Nothing went out") from None
+    if public(key) not in trusted: raise SystemExit(f"The copies that are out there do not know the key in {path}, so none of them would take this release. Sign with one they know. Nothing went out")
+    r, x = utils.decode_dss_signature(key.sign(signed.says(version, signed.inside(packed(top))), ec.ECDSA(hashes.SHA256())))
+    return base64.b64encode(r.to_bytes(32, "big") + x.to_bytes(32, "big")).decode()
+
+
+def signature(top, tag):
+    """What the owner put into the tag, or b""."""
+    m = re.search(r"(?m)^signed: (\S+)$", git("tag", "-l", "--format=%(contents)", tag, top=top).decode("utf-8", "replace"))
+    return m[1].encode() if m else b""
+
+
+# ---- Microsoft's signature ----
+def scripts(out, to):
+    """The scripts that run on people's PCs, out of the ZIP and into a folder of their own. Those in lab/ and .github/ are for us."""
+    path, = Path(out).glob("TerpPilot-*.zip"); some = {f: data for f, data in signed.inside(path.read_bytes()).items() if re.fullmatch(r"get\.ps1|src/[^/]+\.ps1", f)}
+    for f, data in some.items(): (Path(to) / f).parent.mkdir(parents=True, exist_ok=True); (Path(to) / f).write_bytes(data)
+    return some
+
+
+def put_back(out, to):
+    """The signed scripts into the ZIP, and its new checksum beside it. Everything else in it stays, and a script that is not the old one plus a signature ends it."""
+    path, = Path(out).glob("TerpPilot-*.zip"); made = io.BytesIO(); names = []
+    with zipfile.ZipFile(path) as z, zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED) as new:
+        new.comment = z.comment
+        for i in z.infolist():
+            data, at = z.read(i), Path(to) / i.filename.removeprefix("TerpPilot/")
+            if i.filename.endswith(".ps1") and at.is_file():
+                now = at.read_bytes(); names.append(i.filename)
+                if now == data: raise SystemExit(f"{i.filename} came back without a signature")
+                if signed.bare(i.filename, now) != data: raise SystemExit(f"{i.filename} came back changed, and not only signed")
+                data = now
+            new.writestr(i, data)
+    path.write_bytes(made.getvalue())
+    (Path(out) / "SHA256SUMS.txt").write_bytes(f"{hashlib.sha256(made.getvalue()).hexdigest()} *{path.name}\n".encode())
+    return names
 
 
 def make(top, out):
@@ -78,6 +156,10 @@ def make(top, out):
         if missing := {f"TerpPilot/{n}" for n in WHOLE} - set(z.namelist()): raise SystemExit(f"Not in the ZIP: {', '.join(sorted(missing))}")
     (out / name).write_bytes(data)
     (out / "SHA256SUMS.txt").write_bytes(f"{hashlib.sha256(data).hexdigest()} *{name}\n".encode())
+    if keys(top):                    # the tag brings the signature along. GitHub's checkout leaves out what a tag says, so it is fetched once more
+        if not signature(top, f"v{version}"): git("fetch", "--quiet", "--force", "--no-tags", "origin", f"+refs/tags/v{version}:refs/tags/v{version}", top=top)
+        if not (found := signature(top, f"v{version}")): raise SystemExit(f"Releases are signed, and the tag v{version} has no signature, so no installed copy would take it. Send it with: python lab/release.py")
+        (out / "SIGNATURE.txt").write_bytes(found + b"\n")
     notes = re.sub(r"\]\((?!https?:|#)([^)]+)\)", rf"]({REPO}/blob/v{version}/\1)", notes)          # on the release page they start somewhere else
     (out / "notes.md").write_bytes((f"**Update:** say \"update yourself\" (from 0.5.0 on), or close TerpPilot and run `update.cmd`. Your settings and history stay. **New here?** The line on the [front page]({REPO}#readme) sets it up, "
                                     f"or take `{name}` below, extract it and run `install.cmd`.\n\n{notes}\n").encode("utf-8"))
@@ -101,15 +183,24 @@ def published(version, repo, top, commit):
     if theirs != (ours := inside(packed(top, commit))):
         other = sorted({n for n, _ in set(theirs) ^ set(ours)})[:5]
         raise SystemExit(f"v{version} is out, but its ZIP is not what this commit holds: {', '.join(other)}. main was not changed. Do not install it. Look at {repo}/releases, and at who can get into the project")
+    if known := keys(top, commit):
+        if not (found := fetch(f"{at}/SIGNATURE.txt")): return False
+        if not signed.right(version, signed.inside(data), found, known): raise SystemExit(f"v{version} is out, but its signature is not the owner's, so no installed copy takes it. main was not changed. Look at {repo}/releases")
     return True
 
 
-def publish(top=TOP, repo=REPO, ask=input, wait=60, most=90):
+def publish(top=TOP, repo=REPO, ask=input, wait=60, most=90, secret=getpass.getpass, key=None):
     version, notes = ready(top); tag, mine = f"v{version}", git("rev-parse", "HEAD", top=top).decode().strip()
     if (on := git("branch", "--show-current", top=top).decode().strip()) != "main": raise SystemExit(f"This is the branch {on or 'of nothing'}. Releases are made from main")
     if git("cat-file", "-e", "HEAD:.github/workflows/release.yml", top=top, ok=False).returncode: raise SystemExit(".github/workflows/release.yml is not in this commit, so GitHub would not make the release")
     git("fetch", "--quiet", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main", top=top)
     if git("merge-base", "--is-ancestor", "origin/main", "HEAD", top=top, ok=False).returncode: raise SystemExit("main on GitHub has commits that are not in here. Bring them in first: git pull --rebase")
+    known, before = keys(top), keys(top, "origin/main")          # main is the last release, so those are the keys that the newest copies check with
+    trusted = [k for k in known if not before or k in before]          # the copies out there check with the old ones, and the new version is checked with its own
+    if before and not known: raise SystemExit("src/signed.py has no key any more, and the copies that are out there want a signature. Put the key back")
+    if known:
+        try: import cryptography          # noqa: F401
+        except ImportError: raise SystemExit(r"Releases are signed, and this Python has no cryptography. Run it with .venv\Scripts\python") from None
     there = dict(reversed(x.split("\t")) for x in git("ls-remote", "--tags", "origin", top=top).decode().splitlines())
     sent = there.get(f"refs/tags/{tag}^{{}}") or there.get(f"refs/tags/{tag}")
     if sent and sent != mine: raise SystemExit(f"{tag} went out already, from another commit. A release is never changed: put the next number into VERSION and at the top of CHANGELOG.md")
@@ -120,8 +211,11 @@ def publish(top=TOP, repo=REPO, ask=input, wait=60, most=90):
         try: said = ask(f"Publish this as {tag}, for everybody? Type yes: ")
         except EOFError: said = ""
         if said.strip().lower() != "yes": raise SystemExit("Nothing went out.")
-        if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", top=top, ok=False).returncode: git("tag", "-a", tag, "-m", f"TerpPilot {version}", top=top)
+        if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", top=top, ok=False).returncode:
+            own = f"\n\nsigned: {sign(top, version, key or os.environ.get('TERPPILOT_RELEASE_KEY') or KEY, secret, trusted)}" if known else ""
+            git("tag", "-a", tag, "-m", f"TerpPilot {version}{own}", top=top)
         if git("rev-parse", f"{tag}^{{commit}}", top=top).decode().strip() != mine: raise SystemExit(f"There is a tag {tag} in this folder, on another commit. It never went out. Take it away: git tag -d {tag}. Then run this again")
+        if known and not signed.right(version, signed.inside(packed(top)), signature(top, tag), trusted): raise SystemExit(f"The tag {tag} in this folder is not signed with the key for releases. It never went out. Take it away: git tag -d {tag}. Then run this again")
         git("push", "--quiet", "origin", f"refs/tags/{tag}", top=top)
     # main last: get.ps1 comes from there, and it must not look for a release that is not there yet
     if out := published(version, repo, top, mine): print("It is published already.")
@@ -138,6 +232,11 @@ def publish(top=TOP, repo=REPO, ask=input, wait=60, most=90):
 
 def main(words):
     if words[:1] == ["make"] and len(words) == 2: print("made", make(TOP, words[1])[1])
+    elif words[:1] == ["scripts"] and len(words) == 3: print("\n".join(scripts(*words[1:])))
+    elif words[:1] == ["signed"] and len(words) == 3: print("signed and back in the ZIP:", *put_back(*words[1:]))
+    elif words[:1] == ["key"] and len(words) < 3:
+        at = Path(words[1]) if words[1:] else KEY; half = new_key(at)
+        print(f"\nThe key is in {at}. Copy that file to a USB stick as well: if it is lost and there is no spare, installed copies can no longer update themselves.\nThis half is public. It goes between the brackets of KEYS in src/signed.py, with the quotes and the comma:\n\n    \"{half}\",\n")
     elif words == ["check"]:
         at = TOP / "release/public/CHANGELOG.md"            # before the export
         bad = problems((TOP / "VERSION").read_text("utf-8").strip(), (at if at.is_file() else TOP / "CHANGELOG.md").read_text("utf-8"))

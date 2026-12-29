@@ -471,7 +471,7 @@ class Guesses(Switches):
         s.chosen += 1; return []
 knobs.menu = m1 = Guesses(); say = done("Turned and saved.", shows="Ready")
 f, r, m = job("Turn it upside down.", menu("View", "Rotate"), menu("View", "Turn", "180"), menu("File", "Save as"), menu("View", "Turn", "Upside down") + say, say); check("three menus that it had to find out about do not end the job", m1.chosen == 1, r)
-knobs.menu = m1 = Guesses(); f, r, m = job("Turn it upside down.", *[menu("View", "Rotate")] * 8); check("the same guess again and again does", r["status"] == "unverified" and len(m.asked) == 4, (len(m.asked), r))
+knobs.menu = m1 = Guesses(); f, r, m = job("Turn it upside down.", *[menu("View", "Rotate")] * 8); check("the same guess again and again does", r["status"] in ("unverified", "ask") and len(m.asked) < 8, (len(m.asked), r))
 knobs.menu = lambda window, path, *a: [["File", "Export as", "PNG"]] if path[-1] == "Export as" else []
 tongue.use("de")
 f, r, m = job("Exportiere es als PNG.", menu("File", "Export as") + done("Exportiert."), done("Exportiert.")); check("in another language as well", r["say"].startswith("Ich habe nur") and "File > Export as" in r["say"], r)

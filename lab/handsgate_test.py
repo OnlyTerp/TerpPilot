@@ -95,7 +95,6 @@ REVIEWED = {
     "react.React.pushed": "harmless: arrow keys, after find_board saw a board of four by four that answers to them",
     "rest.Filler.swiftly": "asks on the card with all rows (Filler.fill). A box that risk() would ask about is left to Bulk.put, which refuses it",
     "rest.Filler.tap": "asks on that card, where enter stands as one of the presses, or in Bulk.gate",
-    "saves.Save.fetch": "asked before: puts back into the boxes what pilot.act had put there. It loads the page again only where nothing of his can be lost, and says no with escape if the browser asks",
     "sight.Sight.press": ASKED.replace("by pilot.knob, ", ""),
     "strokes.Excalidraw.label": "harmless: a label in a drawing that this part draws, on the drawing board only",
     "strokes.Strokes.drag": "asks in Strokes.asked before the hand moves, for what is picked up and what it is dropped on",

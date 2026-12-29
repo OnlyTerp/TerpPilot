@@ -2,9 +2,9 @@ name = "Airbnb"
 says = ["airbnb", "air bnb"]
 site = ["www.airbnb.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://www.airbnb.com/"]
 
 [[find]]
 say = ["stays", "homes", "places"]
-url = "https://www.airbnb.com/s/{}"
+url = "https://www.airbnb.com/s/{}/homes"
 main = true

@@ -4,12 +4,14 @@
 Each list is a plain text file in data/lists, one thing per line. He can open and change it in any editor: lines that are not touched here stay byte for byte as they are.
 quick() only takes what is certain. "Add Sam to the list on this page" is about the page, and "the ingredients of this recipe" have to be read first: those go to the brain.
 """
+import collections
 import re
 import threading
 import time
 
 import privacy
 import reflex
+import tongue
 import undo
 import words
 from pc import Busy, Declined, Trouble, bytes_of, keep, older
@@ -274,6 +276,7 @@ class Lists:
     def __init__(self, host):
         self.host, self.lock, self.home = host, threading.RLock(), host.data / "lists"
         self.near, self.at, self.read_to = None, 0.0, 0         # the list he spoke of last, when, and how far it was read out
+        self.asked = []                         # for each clearing that waits for his yes: which list, and how many of each line it may still take
         self.new = {}                           # for "forget the last ten minutes": each entry written since the start, with when that was and what stood there before, for every change of it
 
     # ---- files ---------------------------------------------------------------
@@ -322,8 +325,34 @@ class Lists:
     def items(self, name):
         return [x for x in map(self.item, self.load(name)[2]) if x]
 
-    def save(self, name, change, back=True):
-        """change(lines, end) gives the new lines. Read, changed and written in one go, so two at once lose nothing. "Undo that" puts the very same bytes back."""
+    def goes(self, line):
+        """What a clearing takes with this line: the thing on it, or all of one he ticked off himself. "" for a heading and an empty one."""
+        return self.item(line) or ("" if line.lstrip().startswith("# ") else line.strip())
+
+    def went(self, name, lines):
+        """The list looks like this now. What is off it needs a new yes when it comes back while a question stands, also if it is called the same."""
+        now = collections.Counter(map(self.goes, lines))
+        for on, may in self.asked:
+            if on == name:
+                may &= now
+
+    @staticmethod
+    def rejoined(was, stayed, now, end):
+        """What a clearing took, back where it stood among the lines that are there by now."""
+        out, at, left = list(now), 0, collections.deque(stayed)
+        for x in was:
+            if not left or left[0] != x:
+                out.insert(at, x)
+                at += 1
+                continue
+            left.popleft()
+            if x in out[at:]:
+                at = out.index(x, at) + 1
+        return [x if x[-1] in "\r\n" else x + end for x in out[:-1]] + out[-1:]
+
+    def save(self, name, change, back=True, rejoin=False):
+        """change(lines, end) gives the new lines. Read, changed and written in one go, so two at once lose nothing. "Undo that" puts the very same bytes back.
+        rejoin: if the list changed since, undo puts back what went and keeps what came."""
         with self.lock:
             path, was, lines, code = self.load(name)
             new = change(list(lines), next((m[0] for x in lines if (m := re.search(r"[\r\n]+$", x))), "\r\n"))
@@ -336,6 +365,7 @@ class Lists:
             keep(path, raw)
             if bytes_of(path) != raw:
                 raise Trouble(f"{path.name} did not take that")
+            self.went(name, new)
             olds, news = list(map(self.item, lines)), list(map(self.item, new))
             if name == self.near:               # what was read out and is gone by now does not count, or "the rest" would leave out as many that he has not heard
                 self.read_to = sum(x in news for x in [x for x in olds if x][:self.read_to])
@@ -348,11 +378,14 @@ class Lists:
         def put_back():
             with self.lock:
                 if bytes_of(path) != raw:
+                    if rejoin:
+                        return self.save(name, lambda now, end: self.rejoined(lines, new, now, end), back=False)
                     raise undo.Left(f"{cap(self.his(name))} changed since, so I left that alone.")
                 try:
                     path.unlink() if was is None else keep(path, was)
                 except OSError:                 # it is open in another program. A PermissionError would be taken for his no
                     raise Busy(f"{path.name} cannot be deleted right now")
+                self.went(name, lines)
             self.show()
         if back:
             past = undo.past(self.host)         # a click in the panel is one thing by itself, whatever he asked for last or is still being done
@@ -426,6 +459,8 @@ class Lists:
             return None                         # "bring a coat and remind me at ten" may need a reminder as well
         if m["to"] and ":" not in m["gap"] and not DOER.match(what):
             return None                         # "write a note to Ada": that is for her
+        if ":" not in m["gap"] and re.match(r"(?i)(?:called|named|titled)\b", what) and "obsidian" in (getattr(self.host, "addons", None) or {}):
+            return None                         # "make a note called Garden Plan": a note of its own in his vault
         if (m["verb"] or "").casefold() == "make" and re.match(r"(?i)(?:my|our|i|i'm|i've|we)\b", what):
             return None                         # a fact about him: memory.py keeps those
         return dict(act="add", list=NOTES, items=[cap(POLITE.sub("", what))], more=True)        # what he dictates has no clear end
@@ -639,18 +674,39 @@ class Lists:
         return f"{cap(to)} now, it was {hit[0]}."
 
     def clear(self, step, name, items, sure):
-        """Always asks, with everything that would go in front of him. What is written on it meanwhile stays."""
+        """Always asks, with everything that would go in front of him. The yes is for those very lines: what is written on it meanwhile stays.
+        Also when the step is Sure. That is how his words were read, not who said them: a routine, his phone and old words out of History come the same way."""
         self.host.private()                     # the question holds all of it, and that stays out of the call log as well
-        done = lambda x: not self.item(x) and bool(x.strip()) and not x.lstrip().startswith("# ")      # ticked off by him: it goes too, so it is shown
-        ticked = [x.strip() for x in self.load(name)[2] if done(x)]
-        had = self.items(name) + ticked
-        if not had:
-            return f"There is nothing on {self.his(name)}."
-        if not self.host.approve(f"Clear {self.his(name)}, {things(len(had))}", many=had):
-            return f"Okay, I left {self.his(name)} alone."
-        self.save(name, lambda lines, end: [x for x in lines if (self.item(x) or done(x) and x.strip()) and (self.item(x) or x.strip()) not in had or x.lstrip().startswith("# ")])
+        with self.lock:
+            lines = self.load(name)[2]
+            had = [x for x in map(self.item, lines) if x] + [self.goes(x) for x in lines if self.goes(x) and not self.item(x)]        # ticked off by him: it goes too, so it is shown
+            may, taken = collections.Counter(had), []
+            self.asked.append((name, may))
+        try:
+            if not had:
+                return f"There is nothing on {self.his(name)}."
+            if not self.host.approve(f"Clear {self.his(name)}, {things(len(had))}", many=had):
+                return f"Okay, I left {self.his(name)} alone."
+
+            def rest(lines, end):
+                self.host.terppilot.check()     # he can say stop right behind his yes
+                stay = []
+                for x in lines:
+                    what = self.goes(x)
+                    if may[what]:
+                        may[what] -= 1
+                        taken.append(what)
+                    elif what or x.strip():     # his headings stay, empty lines do not
+                        stay.append(x)
+                return stay if taken else lines
+            self.save(name, rest, rejoin=True)
+        finally:
+            with self.lock:
+                self.asked = [x for x in self.asked if x[1] is not may]
+        if not taken:
+            return f"What you said yes to is not on {self.his(name)} any more."
         left = self.items(name)
-        return f"Cleared {self.his(name)}." + (f" This came on it just now, so it stays: {listed(left)}." if left else "")
+        return f"Cleared {self.his(name)}{f', {things(len(taken))}' if tongue.code == 'en' else ''}." + (f" This came on it just now, so it stays: {listed(left)}." if left else "")        # the other languages have this line without the number
 
     def tell(self, step, name, items, sure):
         self.host.private()                     # what is on it stays out of the call log

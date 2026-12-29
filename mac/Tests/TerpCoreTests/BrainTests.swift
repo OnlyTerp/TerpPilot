@@ -113,12 +113,12 @@ import Testing
         #expect(!WebBrain.why(URLError(.timedOut), "model.example.ts.net", "m").contains("Tailscale"))
         #expect(WebBrain.read(#"data: {"choices":[{"delta":{"content":"insufficient_quota"}}]}"#, .openai) == .text("insufficient_quota"))
     }
-    @Test func magicDNSResolutionFailureKeepsTheHTTPSName() {
+    @Test func magicDNSResolutionFailureKeepsTheConfiguredAddress() {
         for code in [URLError.Code.cannotFindHost, .dnsLookupFailed] {
             for host in ["model.example.ts.net", "Model.Example.TS.NET."] {
                 let tip = WebBrain.why(URLError(code), host, "m")
                 #expect(tip.contains("Tailscale") && tip.contains("MagicDNS"))
-                #expect(tip.contains(host) && tip.contains("HTTPS") && !tip.contains("IP address"))
+                #expect(tip.contains(host) && tip.contains("configured address") && !tip.contains("IP address"))
             }
             let unrelated = WebBrain.why(URLError(code), "model.ts.net.example.org", "m")
             #expect(!unrelated.contains("Tailscale"))

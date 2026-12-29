@@ -2,7 +2,7 @@ name = "Allrecipes"
 says = ["allrecipes"]
 site = ["allrecipes.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/remaudcorentin-dev/python-allrecipes/master/allrecipes/__init__.py"]
+sources = ["https://raw.githubusercontent.com/remaudcorentin-dev/python-allrecipes/master/allrecipes/__init__.py", "https://www.allrecipes.com/"]
 
 [[find]]
 say = ["recipes"]

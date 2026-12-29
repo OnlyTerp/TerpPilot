@@ -23,7 +23,7 @@ import privacy
 import tongue
 import words
 from agent_connect.adapters.hermes import HermesAdapter
-from agent_connect.core import IDLE, ThreadList, frame_text
+from agent_connect.core import ConnectError, IDLE, ThreadList, frame_text
 from agent_connect.hub import Hub
 
 
@@ -718,6 +718,101 @@ class NativeAgents(unittest.TestCase):
         self.assertFalse(self.hermes.busy(row))
         self.assertEqual(len(self.prompts), 1)
         self.assertFalse(self.t3.sent)
+
+    def watched_hermes(self, mode="slow"):
+        """Hold the first poll until Stop or its failed notification has returned."""
+        self.mode = mode
+        done = threading.Event()
+        poll = threading.Event()
+        stay = self.service.stay
+        def observed(*args):
+            try:
+                if poll.wait(4):
+                    return stay(*args)
+            finally:
+                done.set()
+        self.enterContext(patch.object(pc, "held", return_value=False))
+        self.enterContext(patch.object(agents.native, "locked", return_value=False))
+        self.enterContext(patch.object(self.service, "stay", side_effect=observed))
+        self.addCleanup(poll.set)
+        step = self.service.direct_request("Hey Hermes, check the build")
+        result = self.service.direct_run(step, cancelled=lambda: False)
+        self.assertEqual(result["status"], "done", result)
+        self.assertTrue(self.wires[-1].started.wait(1))
+        return self.hermes.list()[0], poll, done
+
+    def test_stop_without_late_failure(self):
+        row, poll, done = self.watched_hermes("quiet")
+        result = self.service.direct_run(self.service.direct_request("Stop Hermes"), cancelled=lambda: False)
+        self.assertEqual(result["status"], "done")
+        self.assertEqual(self.wires[0].notifications, [("session/cancel", {"sessionId": row["id"]})])
+        poll.set()
+        self.assertTrue(done.wait(3))
+        self.assertFalse(self.host.asked)
+        self.assertFalse(self.host.spoken)
+        self.assertFalse([e for e in self.host.pushed if e.get("do") == "answer" or e.get("ok") is False])
+        self.assertEqual([e["id"] for e in self.host.pushed if e.get("do") == "dropped"], [row["id"]])
+        self.assertEqual(result["say"], "I asked Hermes to stop.")
+        self.assertFalse(self.service.answers)
+        self.assertTrue(any(m["role"] == "agent" and m["text"].endswith("1") for m in self.hermes.read(row)))
+        page = agentlog.BOOK.view(self.service.key(row))
+        self.assertEqual(page["turns"][0]["answer"], REPLY + "1")
+
+    def test_stop_preserves_delayed_terminal_reply_for_the_agents_page_only(self):
+        row, poll, done = self.watched_hermes("quiet")
+        wire = self.wires[0]
+        with patch.object(wire, "notify") as notify:
+            result = self.service.direct_run(self.service.direct_request("Hey Hermes, stop"), cancelled=lambda: False)
+            notify.assert_called_once_with("session/cancel", {"sessionId": row["id"]})
+        self.assertEqual(result["say"], "I asked Hermes to stop.")
+        self.assertTrue(wire.alive())
+        wire.release.set()
+        poll.set()
+        self.assertTrue(done.wait(3))
+        self.assertFalse(wire.alive())
+        self.assertFalse(self.host.spoken or self.service.answers)
+        self.assertEqual(agentlog.BOOK.view(self.service.key(row))["turns"][0]["answer"], REPLY + "1")
+
+    def test_failed_stop_still_reports_a_failure(self):
+        row, poll, done = self.watched_hermes()
+        with patch.object(self.wires[0], "notify", side_effect=ConnectError("lost")):
+            result = self.service.direct_run(self.service.direct_request("Stop Hermes"), cancelled=lambda: False)
+        self.assertEqual(result["status"], "fail")
+        self.assertFalse(self.wires[0].notifications)
+        poll.set()
+        self.assertTrue(done.wait(3))
+        self.assertTrue(self.host.spoken)
+        self.assertEqual([e["id"] for e in self.host.pushed if e.get("ok") is False], [row["id"]])
+
+    def test_matching_error_words_alone_are_not_a_stop(self):
+        row, poll, done = self.watched_hermes()
+        self.wires[0].release.set()
+        failure = ConnectError("I stopped waiting for this Hermes turn. Check what it did before trying again.")
+        with patch.object(self.hermes, "answer", side_effect=failure):
+            poll.set()
+            self.assertTrue(done.wait(3))
+        self.assertTrue(self.host.spoken)
+        self.assertEqual([e["id"] for e in self.host.pushed if e.get("ok") is False], [row["id"]])
+
+    def test_old_stop_cannot_drop_next_reply(self):
+        row, poll, done = self.watched_hermes()
+        self.service.cancel_hermes(row)
+        self.mode = "ok"
+        result = self.service.direct_run(self.service.direct_request("Hey Hermes, review the changes"), cancelled=lambda: False)
+        self.assertEqual(result["status"], "done", result)
+        self.assertEqual(self.wires[1].session, row["id"])
+        heard = threading.Event()
+        say = self.host.say
+        def speak(text, of=None):
+            say(text, of)
+            if REPLY + "2" in text:
+                heard.set()
+        self.host.say = speak
+        poll.set()
+        self.assertTrue(done.wait(3))
+        self.assertTrue(heard.wait(4), self.host.spoken)
+        self.assertEqual(len(self.host.spoken), 1, self.host.spoken)
+        self.assertFalse([e for e in self.host.pushed if e.get("do") == "dropped" or e.get("ok") is False])
 
     def test_stop_ignores_idle_chats_but_never_guesses_between_two_running(self):
         self.seed("Earlier")

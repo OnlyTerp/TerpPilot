@@ -99,7 +99,7 @@ def pretend():
     r, w, b = run("Fill in the name and save", ['set 1 "Ada"\nclick 2\ndone shows "Saved" "Saved."'], fails=(2,))
     check("a step that did not go is named, and what went before it", r["status"] == "unverified" and "I could not press Save" in r["say"] and "step before it went through" in r["say"], r["say"])
     r, w, b = run("Press the blue one", ['click 77\ndone shows "Blue" "Pressed."'])
-    check("nothing was done, and he hears that", r["status"] == "unverified" and not w.pressed and not r["steps"], r)
+    check("nothing was done, and he hears that", r["status"] in ("unverified", "ask") and not w.pressed and not r["steps"], r)
     r, w, b = run("Archive it", ['click 6\ndone shows "Archived" "Archived."'], lambda w, id: w.labels.append("Archived: 1") if id == 6 else None)
     check("what goes well is told as before", r["status"] == "done" and r["say"] == "Archived.", r)
 
@@ -109,7 +109,7 @@ def pretend():
     check("what held for the first half of his sentence is not the end of all of it", r["status"] != "done" and w.pressed == [2], r)
     went = lambda: Fake(job=None, look={}, ran='click "Export"', came=[], say="Your turn: sign in.", filled={}, typed=None, steps=[dict(do="click", id=6)], rounds=1, homes=set())
     r, w, b = run("Go on", ['click 77\ndone shows "Blue" "Pressed."'] , went=went())
-    check("after his part he is not told that nothing was changed", r["status"] == "unverified" and "changed nothing" not in r["say"], r["say"])
+    check("after his part he is not told that nothing was changed", r["status"] in ("unverified", "ask") and "changed nothing" not in r["say"], r["say"])
 
     # he says no
     for steps, said, k in ((['click 2\ndone shows "x" "y"'], "Nothing was sent or changed.", {}), (['click 2\ndone shows "x" "y"'], "What I had done before that stays.", dict(went=went())), (['set 1 "Ada"\nclick 2\ndone shows "x" "y"'], 'Nothing was sent, but it still has what I filled in: Name: "Ada".', {})):
