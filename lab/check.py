@@ -30,6 +30,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
+TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
 TESTS.append("scrub_test.py")

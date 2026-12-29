@@ -99,6 +99,7 @@ import sheet
 import spare
 import speech
 from speakers import Speakers
+from listening import Listening
 from whose import Whose
 import terppilot
 import system
@@ -523,6 +524,9 @@ class Session:
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
         self.wake, self.standin = wake.Wake(self), fallback.Spare(self)
+        self.listening = Listening(self)
+        if not os.environ.get("TERPPILOT_LAB"):
+            self.listening.start()
         self.limited.begin() if self.limited else self.warm_search()
         threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.watch_idle, daemon=True).start()
@@ -1576,10 +1580,14 @@ class Session:
             if self.state == "live":
                 self.ears.feed(bytes(12 * 1024))        # quiet, so half a sentence from before does not wait there and become a request afterwards
 
+    listening = None
+
     def sound(self, data):
         """The microphone, while a call or a dictation is on."""
         if silent.on:
             return
+        if self.listening:
+            self.listening.feed(data)
         data = self.speakers.clean(data)
         if self.dictation.on:
             self.dictation.feed(data)
@@ -5044,6 +5052,8 @@ class Session:
     def close(self):
         self.gone = True
         self.end()
+        if self.listening:
+            self.listening.close()
         if short := self.limited:
             short.close()
         self.spare.close()
