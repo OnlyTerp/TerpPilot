@@ -17,7 +17,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..acp import ACP
+from ..acp import ACP, HermesUnsubmitted
 from ..core import (IDLE, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
                     frame_text, parse_frame, receipt_for, rest_state, strip_frame)
 
@@ -95,6 +95,21 @@ def _no_model(wire, result):
             and isinstance(models, dict) and str(models.get("currentModelId")).startswith("auto:"))
 
 
+def _settings(result):
+    """Compare model and approval mode before moving a rejected request."""
+    options = result.get("configOptions")
+    if not isinstance(options, list):
+        return None
+    found = {}
+    for option in options:
+        if isinstance(option, dict) and (key := option.get("id")) in ("model", "edit_approval_policy"):
+            value = option.get("currentValue")
+            if key in found or not isinstance(value, str) or not value.strip():
+                return None
+            found[key] = value
+    return found if len(found) == 2 else None
+
+
 @dataclass
 class _Turn:
     session: str
@@ -102,10 +117,12 @@ class _Turn:
     wire: ACP
     answer: str = ""
     error: str = ""
+    unsubmitted: bool = False
     seen: bool = False
     worked: bool = False
     cancelled: bool = False
     stop_requested: bool = False
+    recovery: tuple | None = None
     finished: threading.Event = field(default_factory=threading.Event)
 
 
@@ -122,6 +139,7 @@ class _Chat:
     turn: _Turn | None = None
     loading: bool = False
     clipped: bool = False
+    superseded: bool = False
 
     def row(self):
         latest = self.recent[-1] if self.recent else None
@@ -133,7 +151,7 @@ class _Chat:
                     updated=self.updated, steps=len(self.history), extra=self.cwd, place=Path(self.cwd).name,
                     _binding=self.binding, _live_turn=self.turn.receipt["id"] if self.turn else "",
                     _activity_unknown=not self.turn and (not latest or latest.stop_requested),
-                    _status_revision=self.revision)
+                    _status_revision=self.revision, _superseded=self.superseded)
         if self.turn and self.turn.cancelled:
             if self.turn.stop_requested:
                 row["_stopping"] = "pending"
@@ -208,7 +226,8 @@ class HermesAdapter(Adapter):
                 updated = float(r["updated"])
                 if not math.isfinite(updated):
                     raise ValueError
-                self._chats[r["id"]] = _Chat(r["id"], r["title"], r["cwd"], r["binding"], updated, clipped=True)
+                self._chats[r["id"]] = _Chat(r["id"], r["title"], r["cwd"], r["binding"], updated, clipped=True,
+                                             superseded=r.get("superseded") is True)
         except (KeyError, TypeError, ValueError, OverflowError, RecursionError, link_files.FileError):
             self._chats.clear()
             self._broken = True
@@ -224,7 +243,8 @@ class HermesAdapter(Adapter):
         self._dirty = changed or self._dirty
         after = self._saved
         if self._dirty:
-            chats = [dict(id=c.id, title=c.title, cwd=c.cwd, binding=c.binding, updated=c.updated)
+            chats = [dict(id=c.id, title=c.title, cwd=c.cwd, binding=c.binding, updated=c.updated,
+                          **({"superseded": True} if c.superseded else {}))
                      for c in self._chats.values()]
             after = json.dumps(dict(profile=str(self._bound), chats=chats)).encode() if chats else None
         try:
@@ -356,7 +376,8 @@ class HermesAdapter(Adapter):
         # Start away from the user's project. Only the ACP session works there.
         return self._factory(argv, str(Path(__file__).resolve().parent), env=env)
 
-    def new(self, text, title=None, model=None, sender=None, note="", cwd=None, wait=True, *, cancelled=None, expected_profile=None):
+    def new(self, text, title=None, model=None, sender=None, note="", cwd=None, wait=True, *, cancelled=None, expected_profile=None,
+            expected_settings=None):
         if model:
             raise ConnectError("Choose the model in Hermes before starting a chat.")
         if not cwd or not Path(cwd).is_absolute() or not text.strip():
@@ -373,6 +394,8 @@ class HermesAdapter(Adapter):
             self._check_workspace(cwd)
             self._check(cancelled)
             result = wire.rpc("session/new", dict(cwd=cwd, mcpServers=[]), timeout=45)
+            if expected_settings is not None and (not isinstance(result, dict) or _settings(result) != expected_settings):
+                raise ConnectError("I couldn't verify the same Hermes model and approval settings. Nothing was sent.")
             if isinstance(result, dict) and _no_model(wire, result):
                 raise Needs(_NO_MODEL)
             ident = result.get("sessionId") if isinstance(result, dict) else None
@@ -442,6 +465,7 @@ class HermesAdapter(Adapter):
                 if message["role"] == "user" and (sender := parse_frame(message["text"])):
                     message.update(role="inbox", sender=sender, text=strip_frame(message["text"]))
                 c.add(message)
+            return _settings(result)
 
     def restore(self, conv, *, cancelled=None):
         """A read-only session/load on request. It never sends a session/prompt."""
@@ -474,13 +498,16 @@ class HermesAdapter(Adapter):
                 raise ConnectError("Wait for Hermes to finish before sending another message.")
             c.loading = True
         try:
-            wire = self._connect(c.cwd, self._bound or self.home())
+            profile = self.profile_key()
+            wire = self._connect(c.cwd, self._bound or self.home(), profile)
             try:
-                self._load(wire, conv, c, cancelled)
+                settings = self._load(wire, conv, c, cancelled)
                 with self._lock:
                     if self._chat(conv) is not c:
                         raise ConnectError(_CHANGED)
                     turn = self._begin(c, wire, text, sender, note, cancelled)
+                    if settings:
+                        turn.recovery = profile, settings
             except Exception:
                 wire.close()
                 raise
@@ -490,6 +517,50 @@ class HermesAdapter(Adapter):
         if wait:
             turn.finished.wait()
         return turn.receipt
+
+    def after_turn(self, conv, cancelled):
+        """A spoken queue approval belongs only to this one outstanding turn."""
+        with self._lock:
+            chat = self._chat(conv)
+            latest = chat.recent[-1] if chat.recent else None
+            if not latest or latest.receipt["id"] != conv.get("_live_turn"):
+                raise ConnectError(_CHANGED)
+        while not latest.finished.wait(.25):
+            self._check(cancelled)
+        with self._lock:
+            self._check(cancelled)
+            if self._chat(conv) is not chat or chat.recent[-1] is not latest or latest.cancelled:
+                raise ConnectError(_CHANGED)
+            return chat.row()
+
+    def recover(self, conv, receipt, *, sender, note, cancelled):
+        """Claim only the just-refused input, never the lost gateway turn."""
+        with self._lock:
+            self._check(cancelled)
+            chat = self._chat(conv)
+            turn = chat.recent[-1] if chat.recent else None
+            if (not turn or turn.receipt is not receipt or not turn.recovery or chat.turn or chat.loading
+                    or turn.seen or turn.worked or turn.cancelled or not turn.unsubmitted):
+                raise ConnectError(_CHANGED)
+            profile, settings = turn.recovery
+            turn.recovery = None
+            chat.loading = True
+            cancelled = self._until_forget(cancelled)
+        try:
+            replacement = self.new(receipt["text"], sender=sender, note=note, cwd=chat.cwd, wait=False,
+                                   cancelled=cancelled, expected_profile=profile, expected_settings=settings)
+            with self._lock:
+                # Keep the old transcript readable, but it isn't a competing
+                # implicit destination. Never lose the new receipt on disk error.
+                chat.superseded = True
+                try:
+                    self._save()
+                except ConnectError:
+                    self._dirty = True
+            return replacement
+        finally:
+            with self._lock:
+                chat.loading = False
 
     def _begin(self, c, wire, text, sender, note, cancelled):
         self._check(cancelled)
@@ -531,6 +602,9 @@ class HermesAdapter(Adapter):
             if result.get("stopReason") != "end_turn":
                 raise ConnectError("Hermes stopped before finishing. Check the chat before trying again.")
             turn.seen = True
+        except HermesUnsubmitted as e:
+            turn.error = str(e)
+            turn.unsubmitted = bool(turn.recovery and not turn.seen and not turn.worked)
         except ConnectError as e:
             turn.error = next((why for refused, why in _REFUSED if not turn.worked and refused.match(turn.answer)), str(e))
         except Exception:
@@ -575,6 +649,8 @@ class HermesAdapter(Adapter):
         if turn.error:
             if turn.stop_requested:
                 raise HermesStopRequested(turn.error, latest=turn is c.recent[-1])
+            if turn.unsubmitted:
+                raise HermesUnsubmitted()
             raise ConnectError(turn.error)
         return turn
 

@@ -44,9 +44,13 @@ class FakeACP:
                 t.app.forget(0)
             if self.mode == "forget-load":
                 t.app.forget(20)
+            config = [dict(id="model", currentValue="custom:scripted"),
+                      dict(id="edit_approval_policy", currentValue="ask")]
             if method == "session/new":
                 self.session = f"session-{len(t.wires)}"
-                return {"sessionId": self.session}
+                if self.mode == "different-model":
+                    config[0]["currentValue"] = "other:model"
+                return {"sessionId": self.session, "configOptions": config}
             self.session = params["sessionId"]
             if self.mode == "missing":
                 return {}
@@ -72,7 +76,7 @@ class FakeACP:
                     update(self.chunk(PROMPT, "user_message_chunk"))
                     update(self.chunk("Which file should I change?"))
             acp_id = FOREIGN if self.mode == "wrong-origin" else self.session
-            return {"_meta": {"hermes": {"sessionProvenance": {"acpSessionId": acp_id}}}}
+            return {"_meta": {"hermes": {"sessionProvenance": {"acpSessionId": acp_id}}}, "configOptions": config}
         t.assertEqual(method, "session/prompt")
         t.assertEqual(params["sessionId"], self.session)
         t.prompts.append(params["prompt"])
@@ -80,6 +84,9 @@ class FakeACP:
         self.deliver = update
         if self.mode == "lost":
             raise ConnectError("connection lost")
+        if self.mode == "stranded":
+            from agent_connect.acp import HermesUnsubmitted
+            raise HermesUnsubmitted()
         if self.mode == "recorded401":
             # Accept052, real Hermes 1.1.2, guest3 2026-12-29 08:33:
             # provider HTTP 401 -> ACP error -> this public transport error.
@@ -296,6 +303,20 @@ class Sessions(unittest.TestCase):
                 receipt = self.app.send(row, "new independent request")
                 self.assertEqual(len(self.prompts), before + 1)
                 self.assertTrue(self.app.answer(row, receipt)["done"])
+
+    def test_automatic_recovery_rejects_changed_model_stop_and_prior_receipt(self):
+        for reason in ("different-model", "cancelled", "changed"):
+            with self.subTest(reason=reason):
+                self.mode = "ok"
+                row = self.app.new("old input", cwd=self.work)
+                self.mode = "stranded"
+                receipt = self.app.send(row, "only new input")
+                self.mode = reason
+                before = len(self.prompts)
+                with self.assertRaises(ConnectError):
+                    self.app.recover(row, row["receipt"] if reason == "changed" else receipt,
+                                     sender="TerpPilot", note="", cancelled=lambda: reason == "cancelled")
+                self.assertEqual(len(self.prompts), before)
 
     def test_finished_question_does_not_block_an_explicit_new_request(self):
         from agents import Agents
