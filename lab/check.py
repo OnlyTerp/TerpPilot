@@ -313,6 +313,7 @@ TESTS.append("pc_dpi_test.py")
 TESTS.append("ways_test.py")
 TESTS.append("spelling_test.py")
 TESTS.append("homemodel_test.py")
+TESTS.append("spokentimes_test.py")          # many numbers in one sentence, in every language
 TESTS.append("localkey_test.py"); STRICT.add("localkey")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
