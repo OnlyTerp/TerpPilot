@@ -1422,7 +1422,57 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if len(points) > 2 or step.get("hold"):
                 raise Trouble("this window only takes that from a real mouse; say use my mouse")
             r, same = self.rect(window), self.unchanged(window)
+            hwnd = window.at["window_id"]
+            leaf = knobs.under(hwnd, *points[0]) if hwnd else 0
+            child = leaf if leaf and leaf != hwnd else None
+            child_was = knobs.rect(child) if child and u.IsWindow(w.HWND(child)) else None
+            target_leaf = knobs.under(hwnd, *points[-1]) if hwnd else 0
+            target_hint = knobs.rect(target_leaf) if target_leaf and target_leaf != hwnd and u.IsWindow(w.HWND(target_leaf)) else None
+            source = row if row and self._box(row) else None
+            if source is not None and hasattr(window, "rows"):
+                hits = self._alike(window.rows.values(), source)
+                source = hits[0] if len(hits) == 1 else source
+            if source is None and hasattr(window, "rows"):
+                source = next((r for r in self.under(window, points[0]) if self._box(r)), None)
             (ax, ay), (bx, by) = points
+            if not guard and leaf:
+                moved = []
+                def half_way():
+                    if moved:
+                        return
+                    if child and child_was:
+                        try:
+                            box = knobs.rect(child)
+                            if math.dist(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), ((child_was[0] + child_was[2]) / 2, (child_was[1] + child_was[3]) / 2)) >= 2:
+                                moved.append(True)
+                                return
+                        except Exception:
+                            pass
+                    base = getattr(same, "look", None)
+                    if base is not None:
+                        try:
+                            now = picture(hwnd)[0]
+                            if now.shape == base.shape:
+                                other = cv2.absdiff(now, base).max(2) > 24
+                                if np.count_nonzero(other) > 12 and np.ptp(np.nonzero(other)[1]) > 4:
+                                    moved.append(True)
+                        except Exception:
+                            pass
+                self.child_stroke(leaf, points, step.get("button") or "left", half_way)
+                ended = same()
+                if not ended:
+                    self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint)
+                    return None
+                if moved:                       # it came along and went back: not a window that ignored the messages; do not move it twice
+                    try:
+                        here = self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint)
+                    except Trouble as e:
+                        if "it is at " in str(e):
+                            raise Trouble("I dragged it, but the app put it back: it did not land there") from e
+                        raise
+                    if here:
+                        return None
+                    raise Trouble("I dragged it, but the app put it back: it did not land there")
             if guard:
                 origin = r.left, r.top, r.right, r.bottom
                 before_down()
@@ -1442,6 +1492,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 raise Trouble("this window did not take the drag" + (f": {why}" if why else "") + ("; it may need a real mouse" if real else ""))
             if same():                          # sent is not taken: many programs only listen to a real mouse
                 raise Trouble("I dragged it, but nothing in the window changed. It may only listen to a real mouse; if he says use my mouse, add real")
+            if not guard:
+                self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint)
             return None
         hold = tuple(str(h).casefold() for h in ([step["hold"]] if isinstance(step.get("hold"), str) else step.get("hold") or []))
         if set(hold) - set(HOLD) - {"space"}:
@@ -1691,12 +1743,13 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     return False
                 itself = all_
             return "itself" if itself else True
+        same.look = look[0]
         return same
 
     def under(self, window, at):
         """What lies at this point, the smallest first."""
         out = []
-        for r in getattr(window, "body", None) or window.rows.values():
+        for r in getattr(window, "body", None) or getattr(window, "rows", {}).values():
             f = r.get("frame")
             x0, y0, x1, y1 = r.get("at") or ((f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]) if f else (0, 0, 0, 0))
             if x0 <= at[0] < x1 and y0 <= at[1] < y1:
@@ -1847,6 +1900,140 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if c.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, c.byref(r), c.sizeof(r)) or r.right <= r.left:
             u.GetWindowRect(hwnd, c.byref(r))
         return r
+
+    @staticmethod
+    def _box(row):
+        at = (row or {}).get("at")
+        if at and len(at) == 4:
+            return tuple(at)
+        f = (row or {}).get("frame")
+        if f and f.get("w") and f.get("h"):
+            return f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]
+        return None
+
+    @staticmethod
+    def _alike(rows, was):
+        out = []
+        for r in rows:
+            if (r.get("role"), r.get("label")) != (was.get("role"), was.get("label")):
+                continue
+            if any(was.get(k) and r.get(k) != was.get(k) for k in ("runtime_id", "automation_id")):
+                continue
+            out.append(r)
+        return out
+
+    def child_stroke(self, leaf, points, button="left", probe=None):
+        """Drag inside a normal window by sending its messages to the part under the start point, not by the driver.
+        Each move asks ScreenToClient again because a control can move under the pointer. Windows may add a move with the real
+        cursor place after a captured control moves, so the last move is sent once more directly before the release."""
+        down, up, flag = BUTTONS.get(button, BUTTONS["left"])
+        hwnd = w.HWND(leaf)
+        out = c.c_size_t()
+        last = points[0]
+        start_box = None
+        try:
+            box = knobs.rect(leaf)
+            if box[2] > box[0] and box[3] > box[1]:
+                start_box = box
+        except Exception:
+            pass
+
+        def at(x, y):
+            p = w.POINT(round(x), round(y))
+            u.ScreenToClient(hwnd, c.byref(p))
+            return (p.y & 0xFFFF) << 16 | (p.x & 0xFFFF)
+
+        def send(msg, x, y, wp):
+            self.going()
+            if not u.SendMessageTimeoutW(hwnd, msg, wp, at(x, y), 2, 300, c.byref(out)):
+                raise Trouble("this window did not take the drag (it did not answer), so it may need a real mouse")
+        pressed = False
+        try:
+            send(0x200, *last, 0)
+            pressed = True
+            send(down, *last, flag)
+            for i in range(1, 21):
+                last = (points[0][0] + (points[1][0] - points[0][0]) * i / 20, points[0][1] + (points[1][1] - points[0][1]) * i / 20)
+                send(0x200, *last, flag)
+                if i == 10 and probe:
+                    probe()
+                time.sleep(.012)
+            last = points[1]
+            send(0x200, *last, flag)            # once more, directly before the release: no pause for the real cursor to arrive
+            if start_box:
+                c0 = ((start_box[0] + start_box[2]) / 2, (start_box[1] + start_box[3]) / 2)
+                wish = points[1][0] + c0[0] - points[0][0], points[1][1] + c0[1] - points[0][1]
+                for _ in range(5):
+                    try:
+                        box = knobs.rect(leaf)
+                    except Exception:
+                        break
+                    if box[2] <= box[0] or box[3] <= box[1]:
+                        break
+                    center = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                    if math.dist(center, c0) < 2 or math.dist(center, wish) <= 8:
+                        break
+                    send(0x200, *last, flag)    # a move with the real cursor slipped in: send the end again
+        finally:
+            if pressed:
+                try:
+                    if not u.SendMessageTimeoutW(hwnd, up, 0, at(*last), 2, 300, c.byref(out)):
+                        u.PostMessageW(hwnd, up, 0, at(*last))
+                except Exception:
+                    pass
+
+    def landed_native(self, window, source, a, b, target=None, child=None, child_was=None, target_hint=None):
+        """Read where a thing dragged in a normal window ended up. A control with a row is found again by its role and name;
+        a bare panel or label with no row is followed by its child window. Nothing when it is painted inside one control."""
+        was = self._box(source)
+        if child_was is None and child and u.IsWindow(w.HWND(child)):
+            child_was = knobs.rect(child)
+        base = was or child_was
+        if not base:
+            return False
+        if base[0] <= b[0] < base[2] and base[1] <= b[1] < base[3]:
+            return False                        # painted or line inside one control, not a moved control
+        c0 = (base[0] + base[2]) / 2, (base[1] + base[3]) / 2
+        expect = b[0] + c0[0] - a[0], b[1] + c0[1] - a[1]
+        last = None
+        if was and hasattr(window, "read") and hasattr(window, "rows"):
+            for attempt in range(3):
+                time.sleep(.06 if not attempt else .12 if attempt == 1 else .2)
+                try:
+                    window.read()
+                except Stop:
+                    return False
+                hits = self._alike(getattr(window, "rows", {}).values(), source)
+                box = self._box(hits[0]) if len(hits) == 1 else None
+                if box:
+                    center = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                    last = center, box
+                    if attempt or math.dist(center, c0) >= 2:
+                        break
+        if not last and child and u.IsWindow(w.HWND(child)):
+            child_box = knobs.rect(child)
+            last = ((child_box[0] + child_box[2]) / 2, (child_box[1] + child_box[3]) / 2), child_box
+        if not last:
+            place = target or next((r for r in self.under(window, b) if self._box(r)), None)
+            if re.search(r"(?i)\b(?:delete|remove|trash|bin|recycle)\b", (place or {}).get("label") or ""):
+                return True
+            raise Trouble("I dragged it, but it did not land there: I can no longer see what I dragged")
+        (cx, cy), box = last
+        target_box = self._box(target) if target else target_hint
+        if target_box is None:
+            hit = next((r for r in self.under(window, b) if self._box(r)), None)
+            target_box = self._box(hit) if hit else None
+        if target_box is None and window.at.get("window_id"):
+            target_leaf = knobs.under(window.at["window_id"], *b)
+            if target_leaf and target_leaf != window.at["window_id"] and u.IsWindow(w.HWND(target_leaf)):
+                target_box = knobs.rect(target_leaf)
+        sw, sh = box[2] - box[0], box[3] - box[1]
+        tw, th = (target_box[2] - target_box[0], target_box[3] - target_box[1]) if target_box else (0, 0)
+        tol = max(24.0, min(60.0, min(sw, sh)), min(60.0, min(tw, th)) if target_box else 0.0)
+        in_target = bool(target_box) and target_box[0] - tol <= cx < target_box[2] + tol and target_box[1] - tol <= cy < target_box[3] + tol
+        if math.dist((cx, cy), expect) > tol and not in_target:
+            raise Trouble(f"I dragged it, but it did not land there: it is at ({round(cx)}, {round(cy)}) instead of ({round(expect[0])}, {round(expect[1])})")
+        return True
 
     def framed(self, window):
         """Give the driver a fresh picture frame immediately before a drag or a line: any read without a picture throws it away. The picture is dropped at once: it goes to no log, prompt or file."""
