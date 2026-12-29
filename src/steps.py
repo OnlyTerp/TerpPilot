@@ -462,11 +462,15 @@ class Steps:
     def poured(self, last=False):
         """Pass on what is new of a long text. Says whether that was the end of it."""
         key = "text" if self.flow["do"] == "type" else "value"
-        if self.pure and ('"' in self.text[self.scanned:] or "\\" in self.text[self.scanned:] or "\n" in self.text[self.scanned:]):
+        tail = self.text[self.scanned:]
+        if self.pure and ('"' in tail or "\\" in tail or "\n" in tail):
             self.pure = False                   # a ", \ or line break turns on the full read; what came before held none, so nothing was missed
         self.scanned = len(self.text)
         flow = self.flow[key]
-        text, end = (self.text, None) if self.pure else inside(self.text, last)      # pure: no quote ends it, no escape changes it, no line break cuts it
+        if self.pure:                           # no quote ends it, no escape changes it, no line break cuts it; hold back half an emoji as inside() does
+            text, end = (self.text[:-1] if "\ud800" <= self.text[-1:] <= "\udbff" else self.text), None
+        else:
+            text, end = inside(self.text, last)
         flow.more(text)
         if end is None and not last:
             return False

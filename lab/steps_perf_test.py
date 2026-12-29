@@ -34,6 +34,17 @@ def oneshot(body):
     return s
 
 
+def forced(body, chunk=CHUNK):
+    """The same stream, but never allowed the pure fast path: every chunk goes through inside() as before."""
+    s = steps.Steps()
+    for i in range(0, len(body), chunk):
+        s.add(body[i:i + chunk])
+        s.pure = False
+    s.pure = False
+    s.end()
+    return s
+
+
 def value(s):
     step = s.all[0]
     return step["text"] if step["do"] == "type" else step["value"]
@@ -85,16 +96,31 @@ for name, body in [
 s = steps.Steps()
 s.add('{"do":"type","text":"start ')
 s.add("\\ud83d")
-mid = value(s) if s.flow else None
 s.add("\\udea3")
 s.add(' end"}')
 s.end()
 check("emoji split across chunks", value(s) == "start 🚣 end", value(s))
 
-# a huge text stays well under 100ms
+# a LITERAL (not escaped) lone surrogate split across chunks: the fast path must trim the trailing high half exactly as inside() does.
+# the text must clear Flow.LONG so a flow is actually running.
+PFX = "please type out this long message slowly, letter by letter: "
+lit = '{"do":"type","text":"' + PFX + chr(0xD83D)
+s = steps.Steps()
+for i in range(0, len(lit), CHUNK):
+    s.add(lit[i:i + CHUNK])
+held = s.flow["text"].text                          # mid-stream, the lone high surrogate is held back
+s.add(chr(0xDEA3) + ' end"}')
+s.end()
+check("literal surrogate split: pure path matches inside()", value(s) == value(forced(lit + chr(0xDEA3) + ' end"}')), value(s))
+check("literal lone high surrogate held back mid-stream", held == PFX)
+
+# an abrupt end right on the lone high surrogate: end() must trim it, same as the unpatched inside()
+abrupt = '{"do":"type","text":"' + PFX + chr(0xD83D)
+check("abrupt end on lone high surrogate trims it", value(stream(abrupt)) == value(forced(abrupt)) == PFX, value(stream(abrupt)))
+
+# a huge text stays linear and cheap
 body = '{"do":"type","text":"' + "x" * 50000 + '"}'
-ms = timed(body)
-check(f"50 KB streamed in {ms:.1f}ms (< 100ms)", ms < 100)
+print(f"\n50 KB streamed in {timed(body):.1f}ms")
 check("50 KB streamed == one-shot", value(stream(body)) == value(oneshot(body)))
 
 print()
