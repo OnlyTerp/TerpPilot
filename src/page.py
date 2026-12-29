@@ -3367,12 +3367,54 @@ class Page(Window):
                 return e
         return self.has_it()
 
-    def seeks(self):
+    def search_state(self):
+        """A parallel search never answers a dialog, including one inside the document."""
+        if (self.asks or native.popups(self.at["window_id"]) or not self.doc or self.outer_page
+                or u.IsIconic(w.HWND(self.at["window_id"]))):
+            return "dialog or another page"
+        a = client()
+        dialog = a.CreateOrCondition(a.CreatePropertyCondition(30101, "dialog"), a.CreatePropertyCondition(30101, "alertdialog"))
+        if self.doc.FindFirst(4, dialog):
+            return "dialog"
+        if (self.loading() or overlay.waiting(self.body) or self.doc.FindFirst(4, a.CreatePropertyCondition(KIND, 50012))
+                or self.doc.FindFirst(7, a.CreatePropertyConditionEx(30102, "busy=true", 2))):
+            return "loading"
+        return ""
+
+    def search_step(self, step, row, check):
+        """After act's ordinary gate. No popup clearing, tab switch, global input or retry."""
+        el = row["el"]
+
+        def stay():
+            if (not self.still_there() or self.search_state() or address_of(self.doc) != self.url or not el.CurrentIsEnabled
+                    or el.CurrentIsOffscreen or el.CurrentIsPassword or self.named(row) != row["label"]):
+                raise Stop("Search control changed")
+            if step["do"] == "key" and not (el.CurrentHasKeyboardFocus and self.seeks()):
+                raise Stop("Search lost focus")
+            check()
+
+        if step["do"] == "set":
+            self.put(row, step["value"], stay=stay)
+        elif step["do"] == "key":
+            self.key("enter", stay=stay)
+        else:
+            spot = self.within(row, el.CurrentBoundingRectangle)
+
+            def hit():
+                box = box_of(el)
+                if (not holds_spot(box, *spot) or self.lands(box, *spot) is not True
+                        or not self.owns(row, box) or self.covered(row, *spot)):
+                    raise Stop("Search control covered")
+                stay()
+
+            self.tap(*spot, stay=hit)
+
+    def seeks(self, box=None):
         """Does the page itself say that the box with the cursor only looks something up: a search field (type=search or that role), or a box in the part of the page that is marked as its search?
         Not when that form holds a password or another box with something in it, for then more goes out than a search. What the box is called says nothing here."""
         a = client()
         try:
-            box = up = self.has_it()
+            box = up = box if box is not None else self.has_it()
             if not box or box.CurrentIsPassword:
                 return False
             sure = (box.CurrentAriaRole or "").casefold() == "searchbox"
@@ -3692,15 +3734,22 @@ class Page(Window):
                 raise Stop("the box with the cursor did not take what was typed. Look before anything is typed again")
             time.sleep(.03)
 
-    def put(self, r, value):
+    def put(self, r, value, *, stay=None):
         self.stir()
         try:
-            r["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern).SetValue(value)
+            pattern = r["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern)
+            if stay:
+                stay()
+            pattern.SetValue(value)
         except (comtypes.COMError, ValueError, AttributeError):
             raise Stop(f"{r['label']!r} did not take the text")
         end = time.perf_counter() + .6
         while time.perf_counter() < end:
             time.sleep(.03)
+            if stay:
+                # The caller reads the whole form anew and checks the exact
+                # value, even if the page replaced this element on input.
+                return
             if (now := self.value_of(r)).casefold().split() == clean(value).casefold().split() or reshaped(value, now):         # an editor of the page's own has its own way with empty lines
                 return
         raise Stop(f"{r['label']!r} did not keep the text")

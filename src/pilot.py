@@ -2665,7 +2665,7 @@ class TerpPilot:
             raise small.Which("You edited this field. I kept your text. Tell me what you want changed before I write here.")
 
     def act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
-            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None):
+            before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None, search=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         def check(final=False):
             self.check()
@@ -2823,6 +2823,13 @@ class TerpPilot:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
+        if search is not None:
+            # A background search has no approval or foreground fallback. Leave
+            # anything else for an ordinary step with a fresh view and its own card.
+            if what or keeps or flow or painted or not page or window.blind:
+                raise Stop("Needs an ordinary step")
+            check(final=True)
+            return search(step, row)
         if menu_offer and setting == "activate":
             action = f'Activate "{step["path"][0]}" once in "{row["label"]}"? It is already selected. This may run its command without clearing the selection.'
             what = f"{what} {action}" if what else action
@@ -5145,6 +5152,11 @@ class TerpPilot:
                         trouble = barred
                     elif guard and calls > 1 and step.get("do") == "look" and not glance and len(self.steps) == had:
                         glance = step           # it has just been given the window, so there is nothing new to see yet. What it writes after that is meant for this one
+                    elif reading and step.get("do") == "search":
+                        import manysearch
+                        self.told.append(manysearch.together(reading, step))
+                        together = ""
+                        ending = dict(do="look")
                     elif reading and step.get("do") == "look" and "offset" in step:
                         self.told.append(reading.following(step))
                         ending = dict(do="look")

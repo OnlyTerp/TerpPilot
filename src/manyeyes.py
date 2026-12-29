@@ -113,7 +113,7 @@ class Reading:
             self.current = next(iter(choices))
             self.p.window = desktop.at(choices[self.current])
         self.limit = min(LIMIT, max(600, 24000 // len(choices)))
-        self.texts = {}
+        self.texts, self.boxes = {}, {}
         self.started = time.perf_counter()
         self.stop = threading.Event()
         self.look = crewlook.Look(self.p.host.push, private=desktop.shy) if hasattr(self.p.host, 'push') else None
@@ -206,6 +206,7 @@ class Reading:
         return all(x.get(key) == y.get(key) for key in ('window_id', 'pid', 'title', 'app_name'))
 
     def finish(self, view, met):
+        import manysearch
         self.jobs[self.current] = self.pool.submit(self.extend, self.p.window, view)
         try:
             pending = set(self.jobs.values())
@@ -214,6 +215,10 @@ class Reading:
             if self.stopped():
                 return '', ''
             current = {x['window_id']: x for x in self.d.windows(age=0)}
+            # Reading all open windows does not name any one of them for writing.
+            order = tongue.plain(LITERAL.sub(' ', self.goal))
+            counts = Counter(name for y in current.values() for name in names(y['title']))
+            places = {}
             other = [ADVICE] + [f'\nWindow {n}: could not read it.' for n in self.missing]
             for n,x in self.choices.items():
                 try:
@@ -229,11 +234,17 @@ class Reading:
                         w, text = result
                         met(w, here=False)
                     self.texts[n] = text
+                    if len(self.choices) > 1 and hasattr(w, 'search_step'):
+                        positions = [order.index(name) for name in names(x['title']) if counts[name] == 1 and mentions(order, name)]
+                        if positions and (box := manysearch.offer(self.p, w)):
+                            places[n] = min(positions)
+                            self.boxes[n] = box
                     if n != self.current:
                         other.append(self.chunk(n))
                 except (pilot.Stop, OSError, RuntimeError, ValueError, AttributeError, KeyError):
                     other.append(f'\nWindow {n}: could not read it.')
             first = self.chunk(self.current) if self.current in self.texts else 'The current window changed.'
-            return first, '\n'.join(other)
+            self.boxes = {n: self.boxes[n] for n in sorted(places, key=places.get)}
+            return first, '\n'.join(other) + manysearch.hint(self.boxes)
         finally:
             self.close()
