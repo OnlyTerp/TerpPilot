@@ -132,6 +132,8 @@ never = ["(nie|ne|nikdy|nechcem|nemám|nemal|nemala|nemáš|nemusíš|nesmieš|n
 spares = ["odblokovať", "odblokovanie", "odoslané", "odoslaná pošta", "odoslané správy", "odoslané položky", "spôsob platby", "spôsoby platby", "história objednávok", "história platieb", "odstránené položky", "vymazané položky", "naposledy odstránené", "naposledy vymazané", "blokovať reklamy", "blokovanie reklám", "opustiť stránku", "zanechať komentár", "opustiť celú obrazovku", "opustiť režim celej obrazovky", "nákupný zoznam", "pripnuté", "ako zaplatiť", "ako objednať", "ako nakupovať", "ako odoslať", "zobraziť kôš", "otvoriť kôš", "kôš je prázdny", "vymazať formátovanie", "nič neodoslať", "kde nakúpiť", "zrušiť označenie"]
 
 [sk.do]
+"change {x} to {words} in this text" = ["(zmeň|zmeniť|vymeň|vymeniť|nahraď|nahradiť) {x} (na|za) {words} v tomto texte"]
+"replace {x} with {words}" = ["(nahraď|nahradiť|vymeň|vymeniť|zmeň|zmeniť) {x} (za|na) {words}"]
 "press enter" = ["(stlač|stlačte) [kláves ]enter"]
 "press tab" = ["(stlač|stlačte) (tabulátor|kláves tab)"]
 "press escape" = ["(stlač|stlačte) [kláves ]escape"]

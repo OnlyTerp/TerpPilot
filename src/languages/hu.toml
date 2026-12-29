@@ -126,6 +126,8 @@ words = ["nulla", "egy", "kettő", "három", "négy", "öt", "hat", "hét", "nyo
 more = { "ot" = 5, "het" = 7, "tiz" = 10, "két" = 2, "ket" = 2, "tizenkét" = 12, "huszonegy" = 21, "huszonkettő" = 22, "huszonkét" = 22, "huszonhárom" = 23, "huszonnégy" = 24, "huszonöt" = 25, "harminc" = 30, "harmincöt" = 35, "negyven" = 40, "negyvenöt" = 45, "ötven" = 50, "ötvenöt" = 55, "hatvan" = 60, "hatvanöt" = 65, "hetven" = 70, "hetvenöt" = 75, "nyolcvan" = 80, "nyolcvanöt" = 85, "kilencven" = 90, "kilencvenöt" = 95, "száz" = 100 }
 
 [hu.do]
+"change {x} to {words} in this text" = ["(változtasd|változtasd meg|alakítsd|módosítsd) {x} (erre|erre:|így|ide) {words} ebben a szövegben"]
+"replace {x} with {words}" = ["(cseréld|cseréld le|változtasd|alakítsd) {x} (erre|erre:|így|ide) {words}"]
 "press enter" = ["nyomd meg az entert", "nyomj [egy ]entert"]
 "press tab" = ["nyomd meg a (tabot|tabulátort)", "nyomj [egy ]tabulátort"]
 "press escape" = ["nyomd meg az (escapet|escape billentyűt)", "nyomj [egy ]escapet"]

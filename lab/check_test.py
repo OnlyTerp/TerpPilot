@@ -4,6 +4,7 @@
 """
 import _thread, ast, base64, contextlib, io, json, subprocess, sys, tempfile, textwrap, threading, time
 from pathlib import Path
+from types import SimpleNamespace as Fake
 sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.stdout.reconfigure(encoding="utf-8")
 import check as c
 TOP, JS = Path(tempfile.mkdtemp(prefix="check Zoë-")), Path(tempfile.mkdtemp(prefix="check-")); good = bad = 0
@@ -172,6 +173,10 @@ if WORKS.is_file():
                                  ("nothing at all", NO, dict(new=[])), ("a folder that only sounds like it", NO, dict(new=["androids/a.kt", "Android/a.kt"])), ("the notes of a release", NO, dict(new=["android/a.kt", "CHANGELOG.md"])), ("a script that only Windows can read", NO, dict(new=["android/a.PS1"])),
                                  *((f"a name that Windows cannot have: {x}", NO, dict(new=[x])) for x in ("android/aux.kt", "android/a:b.kt", "android/con/a.kt", "android/a.", "android/a /b.kt", "android/" + "a" * 200)), ("a name over two lines", NO, dict(new=["android/a\nelsewhere=yes"])), ("a commit that is no merge", ("", 1), dict(new=["android/a.kt"], merge=False))):
             got = asked(**how); check(f"what GitHub leaves out: {what}", got == wants, got)
+asks = lambda file, line: set(c.re.findall(r'"(\w+)"', c.re.search(line, (c.LAB / file).read_text("utf-8"), c.re.M)[1])); listed = lambda file: [t.split(" ", 1)[1] for t in c.TESTS if t.startswith(file)]
+check("every group of the voice rules is run once", sorted(listed("voice/rules.py")) == sorted(asks("voice/rules.py", r"^assert HALF in (.*), HALF") - {"talk"}), listed("voice/rules.py"))
+check("and every group of the long tasks", sorted(listed("horizon_test.py")) == sorted(asks("horizon_test.py", r"sys.argv\[1\] in (.*):")), listed("horizon_test.py"))
+soaked = " ".join(listed("soak_test.py")).split(); check("each part of the long day is on the list once", len(soaked) == len(set(soaked)) == 14, soaked)
 # main() with everything that takes time put aside: what would it read, and what would it run?
 kept = {x: getattr(c, x) for x in ("tests", "files", "read", "whole", "loaded", "compiled", "TOP", "CHROME", "CI", "subprocess")}; ran, looked = [], []
 c.tests = lambda picked, tmp, once=False, beside=(), cost=None: ran.append(picked) or [f() for f in beside] and []; c.files = lambda: looked.append(1) or []; c.read = lambda *a: []; c.whole = lambda: []; c.compiled = lambda: None; c.loaded = lambda src: []; c.TOP = JS; c.subprocess = type("Idle", (), dict(run=lambda *a, **k: None))
@@ -215,18 +220,21 @@ try:
 finally:
     c.run = original_run
     c.ThreadPoolExecutor = original_pool
-def side_by_side(needs, count=8):
+def side_by_side(needs, idle=99, name="", count=8):
     """The most of these that ran at the same moment, when each is so much work."""
     going, most, lock = [0], [0], threading.Lock()
     def slow(test, tmp):
         with lock: going[0] += 1; most[0] = max(most[0], going[0])
         time.sleep(1); going[0] -= 1; return 0, 1, ""
-    names = [f"s{n}_test.py" for n in range(count)]; kept = c.run, c.BUSY, c.LOADING; c.run, c.BUSY, c.LOADING = slow, dict.fromkeys(names, needs), .01
+    names = [name or f"s{n}_test.py" for n in range(count)]; kept = c.run, c.BUSY, c.LOADING, c.Processors; c.run, c.BUSY, c.LOADING, c.Processors = slow, dict.fromkeys(names, needs), .01, lambda: Fake(idle=lambda last: idle)
     try:
         with contextlib.redirect_stdout(io.StringIO()): c.tests(names, TOP)
-    finally: c.run, c.BUSY, c.LOADING = kept
+    finally: c.run, c.BUSY, c.LOADING, c.Processors = kept
     return most[0]
 got = side_by_side(1), side_by_side(.1), side_by_side(3); check("as many at once as there are processors, more of those that only wait, and one that needs several still runs", got[0] == got[2] == c.AT_ONCE < got[1], got)
+got = side_by_side(1, name="pauses_test.py"); check("fewer beside a conversation by a real clock", got == max(1, c.AT_ONCE - 1), got)
+got = side_by_side(.1, idle=.2, count=3), side_by_side(.1, name="devaddons_test.py", count=3); check("on a PC that is full, and of those that look at the clock, there is only one at a time", got == (1, 1), got)
+load = c.Processors(); time.sleep(1.1); got = load.idle(); check("how many processors are idle is a real number", 0 <= got <= (c.os.cpu_count() or 1), got)
 put("good_test.py", "print('1/1')\n"); put("wrong_test.py", "print('FAIL it adds up')\nraise SystemExit(1)\n"); put("busy_test.py", once + "print('' if n else 'FAIL in time')\nsys.exit(not n)\n"); put("rules.py", once + "print('FAIL a yes')\nsys.exit(1)\n")
 put("own_test.py", "import os, tempfile\nassert os.environ['TEMP'] in tempfile.mkdtemp() and 'none.toml' in os.environ['TERPPILOT_SETUP'] and os.environ['TERPPILOT_LAB']\n")
 with contextlib.redirect_stdout(io.StringIO()) as told: out = c.tests(["good_test.py", "wrong_test.py", "busy_test.py", "rules.py", "own_test.py"], TOP)
