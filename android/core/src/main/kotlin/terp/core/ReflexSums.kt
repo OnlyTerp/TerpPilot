@@ -2,6 +2,7 @@ package terp.core
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.sqrt
 
 private val small = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ")
 private val tens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ")
@@ -29,6 +30,7 @@ internal fun spokenInt(words: String): Int? {
 private val decimal = Regex("""(?:\d{1,15}(?:\.\d{1,10})?|\.\d{1,10})""")
 private val question = Regex("^(?:(?:tell me )?(?:what's|what is|how much is|what does) |calculate |compute |work out )")
 private val operator = Regex(""" (?:plus|minus|times|multiplied by|divided by|over|percent of|per cent of|x) | ?(?:[+*/×÷−]|-(?![a-z])|% of) ?""")
+private val squareRoot = Regex("""(?:(?:the )?square root of |√ ?)([0-9]{1,15}|[a-z -]+)""")
 private val subtract = Regex("subtract (.+) from (.+)")
 private val multiply = Regex("multiply (.+) by (.+)")
 private val divide = Regex("divide (.+) by (.+)")
@@ -84,6 +86,12 @@ internal fun sumAnswer(s: String): String? {
     val words = s.replaceFirst(question, "")
     if (words.isEmpty()) return null
     val asked = words != s
+    squareRoot.matchEntire(words)?.let { match ->
+        val raw = match.groupValues[1]
+        val n = raw.toLongOrNull() ?: spokenInt(raw)?.toLong() ?: return null
+        val root = sqrt(n.toDouble()).toLong()
+        return if (root * root == n) root.toString() else null
+    }
     if ('/' in words) fractionSum.matchEntire(words)?.let { return calculateFractions(it) }
     val (first, sign, second) = when {
         words.startsWith("add ") -> {
