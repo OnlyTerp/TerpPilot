@@ -1792,7 +1792,8 @@ class Session:
             return False
         bare = not words.is_stop(text) and (words.is_goodbye(text) or yes is False and not p)      # "bye" and "no": it writes those for a scrap of its first word
         if not self.under.covers(began, ended):
-            if not (bare and self.under.too_new(began)):
+            aloud = yes and self.under.echo.there is not False and times.between(began, began, .15)       # a yes while the loudspeaker talks: of its own voice there is one in ten hours. Right behind the question it counts
+            if not (aloud or bare and self.under.too_new(began)):
                 return None
         elif not yes and self.on_usual(text, began, ended):         # never for a yes: once in ten hours both tracks made one of its own voice
             return None

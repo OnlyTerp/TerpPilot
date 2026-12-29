@@ -81,11 +81,11 @@ class Times:
         if self.played and self.played[-1][0] == n and self.played[-1][3] is None:
             self.played[-1][3] = time.perf_counter()
 
-    def between(self, began, ended):
+    def between(self, began, ended, late=.65):
         """What it said then. An echo comes up to 0.4 s late."""
         out = []
         for n, at, start, until in list(self.played):
-            out += [w for w, a, b in self.made.get(n, ()) if w and b > start and at + a - start < (until or 9e18) and at + a - start - .25 < ended and at + b - start + .65 > began]
+            out += [w for w, a, b in self.made.get(n, ()) if w and b > start and at + a - start < (until or 9e18) and at + a - start - .25 < ended and at + b - start + late > began]
         return " ".join(out)
 
 

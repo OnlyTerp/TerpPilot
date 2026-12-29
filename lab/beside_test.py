@@ -180,12 +180,13 @@ check("  and any yes for a yes of its own", words.same_words("Yeah, yeah.", "say
 check("  but no other stop", not words.same_words("Stop.", "the top one") and not words.same_words("Yes.", "one more message"))
 
 
-def gate(text, own="", raw=True, usual="", **how):
+def gate(text, own="", raw=True, usual="", during="", dry=None, **how):
     """What becomes of these words over its voice: what the gate says, and what was done."""
     done = []
-    s = session(voice=types.SimpleNamespace(times=types.SimpleNamespace(between=lambda a, b: own), hush=lambda: done.append("quiet")), speak=lambda t: done.append(t), no_head=lambda: None, piece=("", 0.0),
+    s = session(voice=types.SimpleNamespace(times=types.SimpleNamespace(between=lambda a, b, late=.65: own if late > .5 else during), hush=lambda: done.append("quiet")), speak=lambda t: done.append(t), no_head=lambda: None, piece=("", 0.0),
                 choosing=lambda: False, timers=None, address_doubt=None, verdict=lambda p, t: words.verdict(t), doubt_stop=lambda *a: done.append("held") or s.job, job=False, **how)
     s.under.covers = lambda a, b=None: raw
+    s.under.echo = types.SimpleNamespace(there=False if dry else True)
     s.under.too_new = lambda t: False
     s.usual, s.ears = [(1.1, bytes(1024))], types.SimpleNamespace(look_again=lambda x: usual if len(x) == 512 else "?")
     return s.over_its_voice(text, 1.0, 1.4), done, s
@@ -200,6 +201,8 @@ for yes in ("Yes.", "Yeah.", "Yes, send it.", "Do it!", "Sure."):
 check("the usual track says the same: then a stop and a no count at once", gate("Stop.", usual="Stop!")[:2] == (None, []) and gate("No.", usual="No.", pending=card)[:2] == (None, []))
 check("  not if it says something else", gate("Stop.", usual="Yes.", pending=card)[0] is True)
 check("  and never a yes", gate("Yes.", usual="Yes.", pending=card)[0] is True)
+check("  on the usual track not either while the loudspeaker talks", gate("Yes.", raw=False, during="to alex", pending=card)[1] == ["quiet", ASK])
+check("  but right behind the question, with headphones, and any stop, as ever", all(gate(*x, raw=False, pending=card, **k)[:2] == (None, []) for x, k in ((("Yes.",), {}), (("Yes.",), dict(during="to alex", dry=True)), (("Stop.",), dict(during="to alex")))))
 check("nobody asked for a yes: its voice goes on", gate("Yes.")[:2] == (False, []))
 check("a question that is still being read is read to its end", gate("Yes.", pending={"put": None})[:2] == (False, []))
 got, done, s = gate("Stop.")
