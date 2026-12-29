@@ -422,7 +422,7 @@ def pending_dialog(target):
         return 'pending'
 
 
-def activity(step, row, part, saving=False):
+def activity(step, part, saving=False):
     """No generated text, typed private values or page labels on the pointer."""
     if saving:
         return tongue.bar('Saving')
@@ -454,7 +454,7 @@ class Searches:
 
     def __init__(self, items):
         self.items, self.found = items, {}
-        self.name = self.form = self.pending = None
+        self.name = self.query = self.form = self.pending = None
         self.submitted = self.disabled = False
 
     @staticmethod
@@ -489,9 +489,14 @@ class Searches:
         field, button, form = controls
         if self.form and form != self.form:
             self.disabled = True
-        elif (step['do'] == 'set' and step.get('id') == field and not step.get('add')
-              and step.get('value') in self.items and step['value'] not in self.found and not self.name):
-            self.name, self.form = step['value'], form
+        elif step['do'] == 'set' and step.get('id') == field and not step.get('add') and not self.name:
+            query = step.get('value')
+            candidates = [item for item in self.items if isinstance(query, str) and query
+                          and (item == query or item.startswith(query + ' '))]
+            if len(candidates) != 1 or candidates[0] in self.found:
+                self.disabled = True
+                return
+            self.name, self.query, self.form = candidates[0], query, form
         elif step['do'] == 'click' and step.get('id') == button and self.name and not self.submitted:
             self.submitted = True
         else:
@@ -510,7 +515,7 @@ class Searches:
         labels = getattr(window, 'labels', ())
         prices = re.findall(r'(?<![\w-])' + re.escape(self.name) + r'\s+([$€£¥]\s*\d+(?:[.,]\d+)?)(?!\w|[.,]\d)',
                             '\n'.join(labels))
-        if (window.rows[field].get('value') != self.name or len(prices) != 1
+        if (window.rows[field].get('value') != self.query or len(prices) != 1
                 or not any(re.search(r'\b1 (?:product|item|result) found\b', x, re.I) for x in labels)):
             self.disabled = True
             return
@@ -530,8 +535,9 @@ class Searches:
         field, button, _ = controls
         if not self.name:
             return step == dict(do='set', id=field, value=self.pending)
+        # The snapshot predates set. Query the live control, not yesterday's value.
         return (not self.submitted and step == dict(do='click', id=button)
-                and window.rows[field].get('value') == self.pending)
+                and window.value_of(window.rows[field]) == self.pending)
 
 
 class Core(pilot.TerpPilot):
@@ -1285,7 +1291,7 @@ class Crew:
                     else:
                         if not row.of:
                             row.n += 1
-                        row.says = activity(fields['step'], pressing, mate.part, fields.get('saving'))
+                        row.says = activity(fields['step'], mate.part, fields.get('saving'))
                     if fields['ok'] and pressing is not None:
                         self.job.completed += 1
                         mate.mark('done')
@@ -1574,6 +1580,11 @@ class Crew:
                         evidence['items'] = list(part.assigned)
                     elif part.gives == 'count' and 'index' in inputs:
                         evidence['items'] = inputs['index']['claim']['items'][part.first - 1:part.last]
+                    # A final sentence can omit units or include delivery estimates.
+                    # Prefer the complete observed map, still rechecked by report and judge.
+                    series = mate.searches
+                    if series and len(series.found) == len(series.items):
+                        say = dict(result=series.found)
                     claim = crewmind.report(part, say, evidence)
                     core.check()
                     verdict = crewmind.judge(part, claim, evidence, brain=Advice(mate))

@@ -347,7 +347,8 @@ class Flow(unittest.TestCase):
             with self.subTest(surprise=surprise):
                 series = crew.Searches.for_order(part, goal)
                 self.assertEqual(series.items, ['Grey mouse', 'XS lamp', 'Red mat'])
-                page = Box(tap=bool, url='https://shop.test', labels=['1 product found', 'Grey mouse $20'],
+                page = Box(tap=bool, value_of=lambda r: r.get('live', r['value']),
+                           url='https://shop.test', labels=['1 product found', 'Grey mouse $20'],
                            rows={1: dict(role='Edit', label='Search products', value='Grey mouse'),
                                  2: dict(role='Button', label='Search')})
                 series.step(page, dict(do='set', id=1, value='Grey mouse'), surprise != 'failed')
@@ -374,7 +375,7 @@ class Flow(unittest.TestCase):
                 self.assertTrue(series.allows(page, edit))
                 series.step(page, edit, True)
                 self.assertFalse(series.allows(page, click))
-                page.rows[1]['value'] = 'XS lamp'
+                page.rows[1]['live'] = 'XS lamp'
                 if surprise == 'changed':
                     page.rows[2]['label'] = 'Submit order'
                 self.assertEqual(series.allows(page, click), not surprise)
