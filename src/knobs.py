@@ -47,8 +47,10 @@ def press(hwnd, code):
 
 
 def text_of(hwnd):
-    b = c.create_unicode_buffer(400)
-    send(hwnd, 0xD, 400, c.addressof(b))
+    """All that stands in it. With only the first 400 letters a longer text looked like another one, and nothing was ever filled in there again."""
+    room = min(max(400, send(hwnd, 0xE) + 1), 4_000_000)
+    b = c.create_unicode_buffer(room)
+    send(hwnd, 0xD, room, c.addressof(b))
     return b.value
 
 
