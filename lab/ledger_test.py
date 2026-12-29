@@ -5,9 +5,11 @@
 No model, no window, no sound. A restart is a new planner and a new Habits on the same folder, with no talk from before.
 """
 from here import LAB, ROOT, SCRATCH
+import atexit
 import json
 import shutil
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -19,9 +21,8 @@ import course, horizon_test, injection_test as rig, ledger, pilot, privacy, sent
 from habits import Habits
 from horizon_script import Script
 
-HOME = Path(SCRATCH + "/ledger")
-shutil.rmtree(HOME, ignore_errors=True)
-HOME.mkdir(parents=True)
+HOME = Path(tempfile.mkdtemp(prefix="ledger", dir=SCRATCH))         # its own: a second run at the same time holds its files
+atexit.register(shutil.rmtree, HOME, ignore_errors=True)
 GOAL = "Order the cloud server: set Name to web one, Region to Frankfurt, Image to Ubuntu, Size to small, Disk to forty, then submit it"
 FIELDS = dict(Name="web one", Region="Frankfurt", Image="Ubuntu", Size="small", Disk="forty")
 
