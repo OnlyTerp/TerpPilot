@@ -247,6 +247,16 @@ class ReflexQuickTest {
             "10 km/h to m/s tomorrow", "10 degrees mph to kph")) assertNull(s, ReflexMeasures.read(s))
     }
 
+    @Test fun speedsAsPeopleSayThem() {
+        for ((s, answer) in listOf(
+            "What is 60 miles an hour in kilometres an hour?" to "About 96.56 km/h", "a mile an hour in km/h" to "About 1.61 km/h",
+            "ten metres a second to kph" to "36 km/h", "Convert 100 Km/h to mph" to "About 62.14 mph",
+            "100 KM/H to mph" to "About 62.14 mph", "36 kmh to m/s" to "10 m/s", "36 km per hour in m/s" to "10 m/s"
+        )) assertEquals(s, answer, (Reflexes.read(s, null, emptyList()) as? Move.Tell)?.words)
+        for (s in listOf("60 miles an hour in km", "half an hour in seconds", "100 Km/h in M/s", "minus 5 miles an hour in km/h",
+            "60 miles an hour in kilometres an hour and open maps")) assertNull(s, ReflexMeasures.read(s))
+    }
+
     @Test fun conversionsInto() {
         for (phrase in listOf("convert three miles into kilometres", "Can you convert three miles into kilometres?")) {
             val move = Reflexes.read(phrase, null, emptyList()) as Move.Tell
