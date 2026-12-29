@@ -5,6 +5,7 @@ sources = [
   "https://raw.githubusercontent.com/usebruno/bruno/main/packages/bruno-app/src/providers/Hotkeys/keyMappings.js",
   "https://raw.githubusercontent.com/usebruno/bruno/main/packages/bruno-app/src/providers/Hotkeys/index.js",
   "https://raw.githubusercontent.com/usebruno/bruno-docs/main/get-started/configure/keybindings.mdx",
+  "https://docs.usebruno.com/get-started/configure/keybindings",
 ]
 note = "Requests are files on this PC, and ctrl+s writes a change to its file. ctrl+enter sends the open request. In the sidebar ctrl+r renames and ctrl+d clones the selected item. ctrl+f searches the text while the cursor is in an editor, otherwise it toggles the sidebar search."
 
@@ -38,3 +39,23 @@ toggle = true
 say = ["reopen the last tab", "bring back the last tab"]
 keys = "ctrl+shift+t"
 told = "Brought back the last tab"
+
+[[do]]
+say = ["save the request", "save this request", "save the file"]
+keys = "ctrl+s"
+told = "Saved the request"
+
+[[do]]
+say = ["save all the tabs", "save all tabs", "save all the requests"]
+keys = "ctrl+shift+s"
+told = "Saved all the tabs"
+
+[[do]]
+say = ["open in the terminal", "open in terminal", "open this request in the terminal"]
+keys = "ctrl+t"
+told = "Opened the request in the terminal"
+
+[[do]]
+say = ["open variable autocomplete", "show the variable autocomplete", "variable autocomplete"]
+keys = "ctrl+space"
+told = "Opened the variable autocomplete"
