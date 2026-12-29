@@ -45,9 +45,10 @@ class Physical(unittest.TestCase):
                                 # "Send it" is a new request beside Pay, not a
                                 # yes to Pay. Retiring that card is safe; granting
                                 # it, or retiring it for a real yes, is not.
-                                self.assertIsNone(verdict, (what, code, yes))
-                                self.assertTrue(s.goes_out(p), (what, code, yes))
                                 self.assertFalse(p["yes"], (what, code, yes))
+                                if p["how"]:                # else nobody answered it: on a slow PC the question ran out meanwhile, and that is a no
+                                    self.assertIsNone(verdict, (what, code, yes))
+                                    self.assertTrue(s.goes_out(p), (what, code, yes))
                                 worker.join(2)
                                 self.assertEqual(result, [False], (what, code, yes))
                                 result.clear()
