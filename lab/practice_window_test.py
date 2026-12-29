@@ -15,7 +15,7 @@ OPTS = dict(x.split("=") for x in sys.argv[1:] if "=" in x); PARTS = [x for x in
 SHOTS = Path(next((x for x in sys.argv[1:] if "=" not in x and x not in PARTS), SCRATCH + "/practice")); SHOTS.mkdir(parents=True, exist_ok=True)
 OUT = Path(SCRATCH + "/practice-app"); shutil.rmtree(OUT, ignore_errors=True); (OUT / "clips").mkdir(parents=True); MODEL, PAGE = port(), port(); SCALE = float(OPTS.get("scale", 1))
 (OUT / "setup.toml").write_text(f'[brain]\nuse = "local"\naddress = "http://127.0.0.1:{MODEL}/v1"\nmodel = "nobody"\n[voice]\nuse = "local"\n[ears]\ndevice = "cpu"\n[addons]\nleave_out = ["agents", "workers"]\n', "utf-8"); os.environ["TERPPILOT_SETUP"] = str(OUT / "setup.toml")
-import app, dictate_say, practice
+import app, dictate_say, rehearsal
 u, bad, count, asked = ctypes.windll.user32, [], 0, []
 SAID = dict(write="Write hello there.", fix="No, make that hello Sam.", send="Send it.", yes="Yes.", scroll="Keep scrolling up.", stop="Stop.", other="Open YouTube.", timer="Set a timer for ten minutes.", own="Write good morning.")
 
@@ -79,7 +79,7 @@ def steps(server):
     seen = lambda: page("[S.step,$('lead').textContent,$('say').textContent,$('note').textContent,$('field').textContent]")
     mark = [0]; fresh = lambda: mark.__setitem__(0, server.seen.qsize()); news = lambda: [m for _, m in list(server.seen.queue)[mark[0]:]]
     step = lambda name, wait=15: until(lambda: s.room and s.room.words()["step"] == name, wait) and until(lambda: seen()[0] == name and shown(name), 8)
-    shown = lambda name: page("shown") in (practice.TEXT["steps"][name]["say"], practice.TEXT["steps"][name].get("press"))
+    shown = lambda name: page("shown") in (rehearsal.TEXT["steps"][name]["say"], rehearsal.TEXT["steps"][name].get("press"))
     def key(window, *some):
         for k in some: ask(window=window, keys=[dict(type="keyDown", keyCode=k, modifiers=m) if (m := (["alt"] if k in "YN" and window == "capsule" and len(k) == 1 else [])) or len(k) > 1 else dict(type="char", keyCode=k)] + [dict(type="char", keyCode="\r")] * (k == "Return" and window == "practice") + [dict(type="keyUp", keyCode=k)] * (len(k) > 1 or bool(m)))
     def picture(name):
@@ -123,7 +123,7 @@ def steps(server):
             play(name); check(f"\u201c{SAID[name]}\u201d", step(then), (seen(), s.room.heard)); picture(shot); check("  the bar covers nothing", seated(), seated.seen); check("  all of it fits", all(fits()), (then, fits()))
             if name == "write": check("  it shows his words, and not what only sounds like them", s.room.heard.startswith("Write hello there"), s.room.heard)
             if name == "send": check("  the real card asks, with both answers", bar("[holding,$('line').textContent,$('item').textContent,$('yes').textContent.slice(0,4)]")[:3] == [True, "Send to Sam?", "Hello Sam"], bar("[holding,$('line').textContent,$('item').textContent]"))
-            if name == "yes": check("  the message stands in the chat", until(lambda: page("[...document.querySelectorAll('#talk p')].map(e=>e.textContent).join('|')").endswith("Hello Sam|" + practice.TEXT["reply"])), page("$('talk').textContent.slice(-60)"))
+            if name == "yes": check("  the message stands in the chat", until(lambda: page("[...document.querySelectorAll('#talk p')].map(e=>e.textContent).join('|')").endswith("Hello Sam|" + rehearsal.TEXT["reply"])), page("$('talk').textContent.slice(-60)"))
             if name == "scroll": a = page("$('talk').scrollTop"); time.sleep(.6); check("  it moves by itself", page("$('talk').scrollTop") < a - 10, a)
             time.sleep((1.8 if name != "scroll" else .8) * film)
         play("stop"); until(lambda: not s.room.lesson.rolling); check("\u201cStop.\u201d: it stands still at once, and the bar says so", until(lambda: page("roll") == 0, .5) and until(lambda: bar("text[0]") == "Stopped", 1), (page("roll"), bar("text"))); check("that was all of it", step("over"), seen()); check("three things to try", until(lambda: page("document.querySelectorAll('.try').length") == 3), page("$('tries').textContent")); picture("8-over"); check("  all of it fits", all(fits()), fits())
@@ -140,7 +140,7 @@ def steps(server):
         check("the first of the three has a key press", page("$('say').focus();1") and (key("practice", "Tab") or True) and page("document.activeElement.className") == "try", page("document.activeElement.className")); check("his window is as it was", pad.text == before, pad.text); key("practice", "Escape"); check("Escape closes it", until(lambda: "practice" not in server.others.values())); time.sleep(.5)
 
     def silent():
-        speaks(0); begin(); resize(); talk(); check("not one sound from the microphone: it notices", until(lambda: page("$('type').classList.contains('go')"), 14), seen()); check("  and says so", practice.TEXT["mute"] in seen()[3], seen()); picture("11-silent"); page("$('type').focus();1"); key("practice", "Return"); check("  one press, and he types", until(lambda: bar("typing")), bar("typing")); hang(); shut(); speaks()
+        speaks(0); begin(); resize(); talk(); check("not one sound from the microphone: it notices", until(lambda: page("$('type').classList.contains('go')"), 14), seen()); check("  and says so", rehearsal.TEXT["mute"] in seen()[3], seen()); picture("11-silent"); page("$('type').focus();1"); key("practice", "Return"); check("  one press, and he types", until(lambda: bar("typing")), bar("typing")); hang(); shut(); speaks()
 
     def looks():
         begin(); resize(); ask(window="practice", media=[dict(name="prefers-reduced-motion", value="reduce")]); talk(); step("write"); server.push(t="shell", do="reader", on=True); names = until(lambda: (x := reads()) and any("hello there" in n for _, n in x) and x, 8) or reads(); print("   a screen reader finds:", names[:12], flush=True)

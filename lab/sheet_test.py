@@ -37,14 +37,14 @@ class Host:
 
 
 def lesson():
-    """Its board is trimmed when it has been told to the end, and left alone when it was stopped or cleared on the way."""
+    """Its board gives back the room at the bottom that nothing stands on when it is told, and is left alone when it was stopped or cleared on the way."""
     host = Host(1920, 1080, 1.0); D = draw.Draw(host)
     for how in ("told", "stopped", "cleared"):
-        L = draw.Lesson(D, "tides", None, host.at, title="Why tides happen"); L.plate(); x, y, wd, hd = L.board; L.beats, L.ended = [], True
-        D.put([dict(id="m", k="text", parts=L.ink.text(x + 200, y + 300, ["The moon pulls"], 40, at="start", t=60))], host.at, batch=L.batch)
+        L = draw.Lesson(D, "tides", None, host.at, title="Why tides happen"); L.plate(); x, y, wd, hd = L.board; L.beats, L.ended = [dict(say="", done=True, shapes=[dict(k="text", id="m", x=200, y=100, text="The moon pulls")])] * (how == "told"), True
+        how == "told" or D.put([dict(id="m", k="text", parts=L.ink.text(x + 200, y + 300, ["The moon pulls"], 40, at="start", t=60))], host.at, batch=L.batch)
         dict(told=int, stopped=L.stop, cleared=D.clear)[how](); L.play(); b = [m["parts"][0] for m in D.made if m["k"] == "board"]
         ink = sheet.scene.box_of_all([p for m in D.made if m["k"] != "board" for p in m["parts"]]) if b else ()
-        check(f"a lesson {how}: its board", dict(told=len(b) == 1 and b[0]["w"] * b[0]["h"] < .8 * wd * hd and b[0]["x"] < ink[0] and b[0]["y"] < ink[1] and ink[2] < b[0]["x"] + b[0]["w"] and ink[3] < b[0]["y"] + b[0]["h"] if b else 0, stopped=len(b) == 1 and abs(b[0]["h"] - hd) < 1, cleared=not b)[how], (L.board, b)); D.clear()
+        check(f"a lesson {how}: its board", dict(told=len(b) == 1 and b[0]["w"] == round(wd) and b[0]["h"] < .8 * hd and b[0]["x"] < ink[0] and b[0]["y"] < ink[1] and ink[2] < b[0]["x"] + b[0]["w"] and ink[3] < b[0]["y"] + b[0]["h"] if b else 0, stopped=len(b) == 1 and abs(b[0]["h"] - hd) < 1, cleared=not b)[how], (L.board, b)); D.clear()
 
 
 def main(names):

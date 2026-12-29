@@ -10,6 +10,7 @@ this program's own copy of it those answer with the place that is meant, for the
 """
 import ctypes as c
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -538,6 +539,39 @@ def wrapped(paths):
 
 
 shell.ILCreateFromPathW.restype, shell.ILCreateFromPathW.argtypes, shell.ILFree.argtypes = c.c_void_p, [w.LPCWSTR], [c.c_void_p]
+
+
+def is_paper(window_id):
+    """Does a text field that is nearly all of this window have the cursor, one of Windows' own with many lines, where Enter begins a new one? That is an editor such as Notepad.
+    The box of a chat is a small one below what was said, and a dialog's gives Enter to its button."""
+    i = Input(c.sizeof(Input))
+    if not isinstance(window_id, int) or not u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) or not i.focus or not re.match(r"(?i)edit$|richedit", kind(i.focus)):
+        return False
+    u.GetWindowLongW.argtypes, u.GetClientRect.argtypes, u.GetWindowRect.argtypes = [w.HWND, c.c_int], [w.HWND, c.POINTER(w.RECT)], [w.HWND, c.POINTER(w.RECT)]
+    box, all_, style = w.RECT(), w.RECT(), u.GetWindowLongW(i.focus, -16)
+    u.GetWindowRect(i.focus, c.byref(box)), u.GetClientRect(window_id, c.byref(all_))
+    return bool(style & 0x4 and not style & 0x800 and kind(window_id) != "#32770" and (box.right - box.left) * (box.bottom - box.top) > .8 * all_.right * all_.bottom > 0)      # many lines, not only for reading; no dialog
+
+
+def renaming(window_id):
+    """The name that a file or a folder has now, while File Explorer shows the box to give it another one and that box has the cursor, and what stands in the box. None: no such box, or several are renamed
+    at once. It goes by where the box is, inside the list of the files or the tree of the folders. The address and the search field are elsewhere, whatever they are called."""
+    i = Input(c.sizeof(Input))
+    if not u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) or not i.focus or kind(i.focus) != "Edit":
+        return None
+    u.GetParent.restype, u.GetParent.argtypes = w.HWND, [w.HWND]
+    up = i.focus
+    while (up := u.GetParent(up)) and up != window_id and kind(up) not in ("SHELLDLL_DefView", "SysTreeView32"):
+        pass
+    if not up or up == window_id:
+        return None
+    a = pages.client()
+    try:
+        there = a.ElementFromHandle(up).FindAll(4, a.CreatePropertyCondition(30079, True))          # what is selected
+        there = [e for e in map(there.GetElement, range(there.Length)) if e.CurrentControlType in (50007, 50024, 50029)]        # an item of a list, a tree or a table
+        return (there[0].CurrentName or "", a.ElementFromHandle(i.focus).GetCurrentPropertyValue(pages.VALUE) or "") if len(there) == 1 else None
+    except comtypes.COMError:                   # it closed just now
+        return None
 
 
 def folders(quick=False):

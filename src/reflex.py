@@ -1457,8 +1457,14 @@ def search_name(text, choosing):
     return bool(choosing and m and m[4] and not m[5] and m[4] != HELD)
 
 
+# "Find out what it costs there. Write it into my list": the list is where the answer goes, not where it is looked for. "It is in my documents" still belongs to the search.
+_NEXT_DEED = re.compile(r"\W*(?:(?:and|then|now|please|after that|afterwards) )*(?:put|write|enter|type|paste|copy|add|save|note|list|make|create|sort|compare|send|reply|answer|tell|give|show|open|sum|fill)\b", re.I)
+
+
 def local_search(text):
     """A local source stays local when the planner takes over from the shortcut."""
+    some = sentences(text)
+    text = " ".join(some[:next((n for n, x in enumerate(some) if n and _NEXT_DEED.match(x)), len(some))]) or text
     if tongue.code != "en" and tongue.known(tongue.code).local_search(text):
         return True
     masked, exact = held(text)

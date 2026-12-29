@@ -120,12 +120,16 @@ class Mouse:
 
     def click(self, button="left"):
         """Pressed for real, where it stands: for a menu that is open, and for the right button in a normal window, whose menu comes up at the mouse. Only after everything was weighed."""
-        from strokes import Layer
-        Layer.button(button, True)
+        self.button(button, True)
         try:
             time.sleep(.03)
         finally:
-            Layer.button(button, False)
+            self.button(button, False)
+
+    def button(self, name, down):
+        if self.u.GetSystemMetrics(23):         # with a mouse for the left hand Windows takes the other one
+            name = dict(left="right", right="left").get(name, name)
+        self.u.mouse_event(dict(left=(4, 2), right=(16, 8), middle=(64, 32))[name][down], 0, 0, 0, 0)
 
 
 class Glide:

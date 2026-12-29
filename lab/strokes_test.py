@@ -114,7 +114,7 @@ def desktop():
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", lc.PORT + 1000), Serve).serve_forever, daemon=True).start()
     h = Hands("strokes"); h.call("set_agent_cursor_enabled", enabled=False)
     S, real = strokes.Strokes(Host()), []
-    for name in ("move", "button"): setattr(strokes.Layer, name, staticmethod(lambda *a: real.append(a)))      # the only two ways to his mouse; Windows does not say on this desktop where it is
+    for name in ("move", "button"): setattr(strokes.physical.Session, name, staticmethod(lambda *a: real.append(a)))      # the only two ways to his mouse; Windows does not say on this desktop where it is
     try:
         g, tab = lab(f"http://127.0.0.1:{lc.PORT + 1000}/", h)
         js = lambda x: json.loads(tab.js(f"JSON.stringify({x})"))

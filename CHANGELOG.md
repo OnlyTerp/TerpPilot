@@ -2,22 +2,51 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
-## Unreleased
+## 0.5.3
 
 ### New
 
-- Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
-- **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Plan my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
+- **Practise first.** Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
+- **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Draw a plan of my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
+- **Choose where you hear TerpPilot on Windows.** Other apps keep their own speakers. If you unplug your headphones, TerpPilot's voice and rings stay quiet until you reconnect them or choose another output. Try this: "In Settings under Sound, choose your headphones in Audio output and press Test sound."
+- **Stop to think in the middle of a sentence.** It thinks along, but presses, types and sends nothing before you have been quiet for a good second, longer when your words promise more. Go on, and all of it is one request. Short commands, stop, yes and no are as quick as before. Take a breath of a second in the middle of it. Try this: "Send the invoice to Karen."
+- **It hears you better without a graphics card.** Parakeet, another speech model for this PC, gets about half as many words wrong as the usual one, also from across the room or with an accent, and is ready sooner. Off until you choose it under **Settings**, **Ears**: it downloads 670 MB. Then go to the other side of the room. Try this: "Add milk and eggs to my shopping list." [The numbers](docs/LOCAL.md#fewer-mistakes-on-any-pc).
 
 ### Fixed
 
 - What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. This does not run while another program is playing sound.
+- When you say in which order a list is to stand, its rows go in in that order, also when the model mixed them up. Try this: "Put the prices of these lamps into Notepad, cheapest first."
+- Typing several lines into Notepad no longer asks whether a new line can send them. Try this: "Type a shopping list into Notepad."
+- Some models, such as DeepSeek when it thinks first, sent their steps in a form that TerpPilot did not read, and the job ended with "gave no answer". Try this with such a model: "Find the price of the lamp and put it into my list."
+- After a job over several windows, a small or quick model now gets the list of what was really done before it may say that it is finished. So it no longer counts a draft that it never wrote. Large models are no longer asked to compare first, and finish sooner.
+- A new name for a file or a folder in File Explorer is no longer asked about as if it were sent to somebody. It still asks when the file would become a program, or when the new name was read somewhere and you did not say it. Try this with a file selected: "Rename this to Summer plan."
+- On a web page with only a line or two on it, such as "Thank you" or a sign-in, the first step no longer waits three seconds. An empty page and one that is still loading are waited for as before. Try this on a short page: "What does this page say?"
+- Try this on a page of results: "Which is cheapest?" A monitor marked "4K USD 299" costs 299 dollars. In "45K USD 99 reviews", the reviews still don't count as the price.
+- Jobs over several windows come out right more often with a model on your own PC. It keeps what it read in one window when it goes on in the next, no longer walks the same windows in a circle, and leaves requests that stopped earlier alone. Try this with two shops and Notepad open: "Compare the prices of these two lamps and write the cheaper one into Notepad."
+- "Write it into Notepad" no longer ends with "Which note should I use?" when two Notepad windows are open. That question is still asked before it reads notes and cannot tell which ones you mean.
 - Pressing Enter in a page's own search field no longer asks for your yes, whatever that field is called. In a chat, a comment, an order, or a box that does not say what it is for, it still does. Try this on a shop's page: "Look up part KX 45."
+- If a page has a Find or Go button beside a box, it presses that instead of Enter, so looking something up there needs no yes. Try this: "Look up account KX 45."
 - A television or people talking in the room no longer end the call so easily: a "bye" made out of a scrap of somebody else's sentence is dropped. If a very soft "bye" of yours is not taken, say "hang up".
 - Behind the start phrase, a request whose last words are spoken softly is no longer cut off in the middle, and its end is no longer heard a second time as a request of its own. It waits up to a second longer when your voice drops. A stop, a yes and a no are as fast as before.
 - Try this: "Open the notes. Goodbye." What you ask for right before your goodbye is now still done, and then the call ends. Before, the goodbye took it back. Work that has been running for longer still ends with the call.
 - Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
 - A backup that runs at the same moment as another backup to the same folder no longer says a file could not be copied or mixes up which file goes where, and keeps the version before.
+- Several times of day or numbers said in one sentence no longer make it stand still for seconds or longer in Arabic, Thai and Vietnamese. While it did, it could not even hear "stop". The first command in Arabic or Vietnamese can also come some seconds sooner.
+- With several programs connected (MCP servers), one that hangs no longer holds up every search in the others for 45 seconds. It goes on after three and says which one is missing.
+- A window with hundreds of lines and several buttons of the same name, such as a long log or chat, is read without the pause of up to a second before each step.
+- This PC's own voice takes far less of the processor while it reads out a long answer that is still being written.
+- With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
+- When a list moved, or a line turned into another one, right before a press, the press could go to the wrong line. Now it looks once more at the button and the words beside it, and leaves it alone if they are not the ones you meant. Try this: "open the second invoice" in a list that keeps getting new lines.
+- Before it deletes, sends or buys something, the whole window is read again: the same line, the same selection and the same words have to be there. If the page moves while the button is going down, it lets go somewhere else, and nothing is pressed.
+
+### Known gaps
+
+- Practice is in English only.
+- A job over several windows asks your model once more before it says that it is done, so it can end a few seconds later.
+
+### Thanks
+
+- [joeynyc](https://github.com/joeynyc) for the four corrections above to spoken numbers, connected programs, long windows and long spoken answers.
 
 ## 0.5.2
 
@@ -27,12 +56,10 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 
 - **Talk straight to your agents.** Name Hermes, OMP or T3 Code and say the whole request, with no key and no click. Try this: "Hey Hermes, draft a test plan."
 - **Change who gets it.** Correct yourself before it has gone out, by voice or by typing, and Alex no longer gets it. Try this: "Send this to Alex. Actually, make that Sam."
-- **Stop to think in the middle of a sentence.** It thinks along, but presses, types and sends nothing before you have been quiet for a good second, longer when your words promise more. Go on, and all of it is one request. Short commands, stop, yes and no are as quick as before. Take a breath of a second in the middle of it. Try this: "Send the invoice to Karen."
 - **Stop now, go on later.** It remembers long jobs and the steps it had checked for up to twelve hours, also after a restart. Try this: "What is unfinished?"
 - **Ask while it works.** The answer leaves the running job and any open question alone. Ask how far it is, the time or a small sum. Try this: "What time is it?"
 - **It waits for a slow button.** It waits up to two hours and then presses, where ten minutes was the most before. Try this: "Press the Generate button when it becomes active, even in 20 minutes."
 - **It draws while it talks.** The first shape appears before its sentence is finished, and marks stay on the controls they belong to. Try this: "Explain how a candlestick chart works, draw it."
-- **It hears you better without a graphics card.** Parakeet, another speech model for this PC, gets about half as many words wrong as the usual one, also from across the room or with an accent, and is ready sooner. Off until you choose it under **Settings**, **Ears**: it downloads 670 MB. Try this from the other side of the room: "Add milk and eggs to my shopping list." [The numbers](docs/LOCAL.md#fewer-mistakes-on-any-pc).
 - **Your Obsidian notes.** An add-on, off until you switch it on, answers from the vault you choose, adds to today's note and makes new ones. Try this: "What do my notes say about sourdough?" [How it works](docs/ADDONS.md#your-obsidian-notes).
 
 ### Fixed
@@ -46,7 +73,6 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - If you begin while TerpPilot itself is talking, the first words can be lost. After a request to an agent it then asks "Say that again?" and sends nothing.
 - With the voice on your PC, a second voice in the room could make TerpPilot deaf for the rest of a call. That is over.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
-- With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
 - When TerpPilot can't make out what you say right after a request to an agent, it says "Say that again?" and holds the request for a few seconds if it has not gone out. Before, those words were dropped without a sound. An unclear "Cancel that" or "No, wait" still stops a request that has not gone out. That is for the voice on your PC.
 - Without a graphics card, a few calls in a row by name could make it deaf to the next one for up to half a minute. That is over.
 - Right after a request to an agent you can still speak to your PC. Try this: "Hey Hermes, draft a test plan." Take a breath, then: "Pause the music." or "Set a timer for ten minutes." If your request was about music or time itself, the words go to the agent.

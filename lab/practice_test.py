@@ -8,8 +8,8 @@ from types import SimpleNamespace as Fake
 os.environ.setdefault("TERPPILOT_DATA", tempfile.mkdtemp(prefix="practice-"))
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import app, hello, outside, practice
-from practice import Lesson, TEXT
+import app, hello, outside, rehearsal
+from rehearsal import Lesson, TEXT
 from pilot_fixture import recording
 now, bad, count = time.perf_counter, [], 0
 hello.online, hello.slow, hello.agents = lambda: True, lambda: False, lambda: True
@@ -48,7 +48,7 @@ def lesson():
         one, acts = told(said); check(f"his own words count: {said}", acts == ["wrote"] and one.draft == want, one.draft)
     for said, want in (("change it to good evening", "Good evening"), ("no, hi Sam", "Hi Sam"), ("no, make that, High Sam.", "Hi Sam"), ("actually make it see you soon", "See you soon"), ("I meant hi Sam", "Hi Sam"), ("write hi Sam", "Hi Sam")):
         one, acts = told("write hello there", said); check(f"a correction: {said}", acts[-1] == "changed" and one.draft == want and one.step == "send", (acts, one.draft))
-    check("what sounds the same is shown as he said it", [practice.meant(x) for x in ("Right hello there.", "right, hello there", "No, make that high Sam.", "Make the hello Sam.", "Right.", "Turn right here")] == ["Write hello there.", "write, hello there", "No, make that hi Sam.", "Make that hello Sam.", "Right.", "Turn right here"], practice.meant("Right hello there."))
+    check("what sounds the same is shown as he said it", [rehearsal.meant(x) for x in ("Right hello there.", "right, hello there", "No, make that high Sam.", "Make the hello Sam.", "Right.", "Turn right here")] == ["Write hello there.", "write, hello there", "No, make that hi Sam.", "Make that hello Sam.", "Right.", "Turn right here"], rehearsal.meant("Right hello there."))
     one, acts = told("write hello there", "write hello there"); check("the same words once more correct nothing", one.step == "fix", vars(one))
     one, acts = told("write hello there", "make it shorter"); check("what needs a model is not written down as if it were the message", one.draft == "Hello there" and one.note, vars(one))
     for said in ("", "um", "sure?", "send what?", "hmm, wait... yes?", "he said yes", "open YouTube", "I do not know"):
@@ -64,7 +64,7 @@ def lesson():
         one, _ = told(*WAY[:n]); one.hear("start over"); check(f"start over after {n}", one.step == "write" and not (one.draft or one.sent or one.did or one.card or one.rolling), vars(one))
         one, acts = told(*WAY[:n], "close practice"); check(f"close after {n}", acts[-1] == "close", acts)
     for text, want in (("Let me practise.", 1), ("let me practice", 1), ("can I practice", 1), ("open practice please", 1), ("practice makes perfect", 0), ("let me practise my French", 0), ("let me practise and send mail", 0), ("write let me practise", 0)):
-        check(f"{'opens it' if want else 'does not'}: {text}", bool(practice.command(text)) == bool(want))
+        check(f"{'opens it' if want else 'does not'}: {text}", bool(rehearsal.command(text)) == bool(want))
     page = (HERE.parent / "src/ui/practice.html").read_text("utf-8")
     texts = [x.strip() for x in re.findall(r">([^<>{}]+)<", page.split("<body>")[1].split("<script>")[0]) if x.strip()]
     check("no words of its own in the page: all of them are in TEXT", texts == [], texts)
@@ -166,7 +166,7 @@ def door():
     # the window
     s = opened(); s.room.there(False); check("the window is gone: practice is over", until(lambda: not s.practising, 4) and s.mode == "", s.mode)
     s = opened(); s.room.there(False); time.sleep(.3); s.room.there(True); time.sleep(2.2); check("a page that comes back goes on where it was", s.practising); s.room.close()
-    was, practice.Room.COMES = practice.Room.COMES, .3; s = session(); s.host.addons["hello"].practise(); check("a window that never comes gives his words back, and says so", until(lambda: not s.practising, 3) and any(m.get("text") == TEXT["failed"] for m in s.pushed), s.pushed[-2:]); practice.Room.COMES = was
+    was, rehearsal.Room.COMES = rehearsal.Room.COMES, .3; s = session(); s.host.addons["hello"].practise(); check("a window that never comes gives his words back, and says so", until(lambda: not s.practising, 3) and any(m.get("text") == TEXT["failed"] for m in s.pushed), s.pushed[-2:]); rehearsal.Room.COMES = was
     s = opened(); s.room.lesson.hear = lambda *a, **k: 1 / 0; says(s, "Delete my files."); check("a mistake in the lesson lets nothing through", not reached(s) and s.practising, reached(s)); s.room.close()
 
     # what comes after it

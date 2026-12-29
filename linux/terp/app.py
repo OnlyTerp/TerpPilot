@@ -1,6 +1,6 @@
 """TerpPilot, from the moment you press the key until the job is done. The window, the socket and the command line only show and pass on what is in here.
 
-Everything in it happens on one thread of its own, "the loop": every public method only puts something in its line, so all of them may be called from anywhere and return at once.
+Everything in it happens on one thread of its own, "the loop". Commands queue work there and return at once, except guarded socket commands that wait for the result.
 The parts (voice, windows, brains, keys) come from wiring.py, some of them later than others. Any of them may be missing: without a voice, typing still works."""
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import re
 import threading
 import time
 from collections import deque
+from concurrent.futures import Future, TimeoutError as FutureTimeout
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
@@ -27,6 +28,7 @@ STALE = 180                 # an old question is not answered by accident, and a
 CLICK = .6                  # an answer that was on its way when the question came up is not one to it
 BY_HAND = "Click Yes or run terppilot yes in your terminal."
 LONG = 4000                 # milliseconds: who waited so long may have looked away
+GUARD_WAIT = 10             # seconds a socket command waits for the app loop
 LOCKED = "The screen is locked, so I do nothing"
 MANY = 12                   # watches at once, and requests that wait
 
@@ -177,6 +179,78 @@ class Assistant:
 
     def _do(self, what: Callable, *more: Any, **named: Any) -> None:
         self._line.put((what, more, named))
+
+    def _expectation(self, expect: dict) -> str | None:
+        """Why the current state does not match the expectation, or None."""
+        for key, value in expect.items():
+            if key == "asked":
+                now = self.asked_at if self.phase == "holding" else None
+                if value is None:
+                    if now is not None:
+                        return "The question changed."
+                elif type(value) not in (int, float) or now != value:
+                    return "The state changed."
+            elif key in ("open", "muted"):
+                if type(value) is not bool or getattr(self, key) is not value:
+                    return "The state changed."
+            elif key == "phase":
+                if not isinstance(value, str) or self.phase != value:
+                    return "The state changed."
+            else:
+                return "Unknown expectation."
+        return None
+
+    def guarded(self, command: str, want: bool | None = None, expect: dict | None = None) -> tuple[bool, str | None]:
+        """Check the expectation and act on the same loop turn, so a change cannot land between them."""
+        if not self._thread.is_alive() or self.over.is_set():
+            return False, "TerpPilot is not running."
+        during_setup = bool(self._shows and self.needs_setup)
+        result: Future[str | None] = Future()
+
+        def apply() -> str | None:
+            if self.closing or self.over.is_set():
+                return "TerpPilot is closing."
+            if expect is not None and (problem := self._expectation(expect)):
+                return problem
+            if command == "talk":
+                target = not self.open if want is None else want
+                if self.open != target:
+                    if target:
+                        self._open(during_setup)
+                    else:
+                        self._end()
+                if self.open != target:
+                    return "The call could not be changed."
+            elif command == "mute":
+                self._mute(want)
+                if want is not None and self.muted != want:
+                    return "The microphone could not be changed."
+            elif command == "stop":
+                self._stop()
+            else:
+                return "That is no command I know."
+            return None
+
+        def go() -> None:
+            if not result.set_running_or_notify_cancel():
+                return
+            try:
+                result.set_result(apply())
+            except Exception as e:
+                log.error("guarded: %s", trace(e))
+                result.set_result("Something went wrong inside TerpPilot.")
+
+        if threading.current_thread() is self._thread:
+            go()
+        else:
+            self._do(go)
+        try:
+            error = result.result(GUARD_WAIT)
+        except FutureTimeout:
+            if result.cancel():
+                return False, "TerpPilot did not answer."
+            error = result.result()  # already claimed: do not report a refusal while acting
+        return error is None, error
 
     def _loop(self) -> None:
         tick = 0.0

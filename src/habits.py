@@ -733,9 +733,17 @@ After these, end with done and no expect.'''
                 out.append("Scheduled: " + "; ".join(f"{short(x['request'], 60)}, {self.when(x)}" for x in s["schedules"][:15]))
             if CLOSED.search(self.host.said or ""):
                 out.append("The schedule step also works while you are closed, if he says so as he did now: it sees to that itself. Leave those words out of the request")
+            same, older = lambda text: " ".join(str(text or "").casefold().split()), {}
             for run in self.all_runs():
                 if course.open(run) and not run.get("private") and not (self.leading and run.get("led")):
-                    out.append(course.led(course.look(run), False) if run.get("led") else course.tell(run, run is s["course"] and self.on_way()))
+                    if run.get("led"):
+                        older.setdefault(same(run.get("goal")), run)        # asked for five times, it is still one request, and the newest comes first
+                    else:
+                        out.append(course.tell(run, run is s["course"] and self.on_way()))
+            older.pop(same(self.host.said), None)       # asked for anew: what was done then is not done now
+            if older:
+                out.append("Other requests of his that stopped earlier. They are no part of this goal, leave them alone unless he asks for them: " +
+                           " ".join(course.led(course.look(run), False) for run in list(older.values())[:3]))
             if self.lesson.open():
                 out.append("He is teaching you a routine step by step. Do each request as usual; it is noted by itself, so save nothing")
             missed = [t for at, t in s["missed"] if time.time() - at < 12 * 3600]

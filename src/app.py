@@ -96,7 +96,7 @@ import outside
 import parts
 import spare_voice
 import pc
-import practice
+import rehearsal
 import plain
 import privacy
 import recall
@@ -442,6 +442,7 @@ class Session:
     wake_generation = 0
     leaving = None                              # the call that he said goodbye to
     spoke = broke_off = 0.0     # when its own voice last began to talk; when the window made it quiet because he does
+    meant = ""              # its last sentence, whole
     under = beside.Beside()        # finds him under its own voice
     lost = 0.0              # when he had last said something that could not be read, if that may have been for an app
     unclear = -99.0         # when he was last told that a request may have come out of this PC
@@ -476,7 +477,7 @@ class Session:
     instead = None                  # what this PC's own voice stands in for during this call, see spare_voice.py
     begun = None                    # what of the request he is saying right now is done already, see sooner()
     phones = None                   # the phones he paired, if that is switched on: see phones.py
-    room = None                     # the practice window, once he has opened it: see practice.py
+    room = None                     # the practice window, once he has opened it: see rehearsal.py
     Errand = Errand                 # for phonedesk.py: this file runs as __main__, and imported there it would be here twice
 
     def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=()):
@@ -759,7 +760,7 @@ class Session:
 
     def own_words(self):
         """Names he wants heard right: "Your words" in the settings, those in data/words.txt, and those in what he asked to be remembered."""
-        return [right for _, right in dictate.both_lists(self.taught_words(), dictate.words_file(Path(self.data, "words.txt")))] + self.notes.all() + practice.HEARD * self.practising
+        return [right for _, right in dictate.both_lists(self.taught_words(), dictate.words_file(Path(self.data, "words.txt")))] + self.notes.all() + rehearsal.HEARD * self.practising
 
     def taught_words(self):
         """"Your words" as the settings have them now."""
@@ -1557,8 +1558,9 @@ class Session:
         "Let me practise" opens it here and now: in line behind other work, his next words would come first, and would be real."""
         if self.room and self.room.takes(text, began, ended, typed):
             return True
-        hello = (getattr(self.host, "addons", None) or {}).get("hello")
-        return bool(hello and not self.pending and self.mode in ("", "hush") and hello.practises(text))
+        if self.pending or self.mode not in ("", "hush") or not rehearsal.command(text):        # asked here, so that a stop never waits for a part
+            return False
+        return bool(door.ask(self.host, "hello", "practise", broke=False))
 
     practising = property(lambda self: bool(self.room and self.room.on))
 
@@ -1712,7 +1714,7 @@ class Session:
         elif self.pending:
             self.push(t="note", text="Yes or no first")
         elif self.practising:                   # it would go into the app behind the practice window
-            self.push(t="note", text=practice.TEXT["busy"])
+            self.push(t="note", text=rehearsal.TEXT["busy"])
         elif self.no_ears():
             self.push(t="note", text=self.no_ears())
         else:
@@ -1760,6 +1762,10 @@ class Session:
         if not self.alone or self.pending and words.verdict(text):
             return False
         return self.under.nobody(began) or self.under.too_new(began) and (words.verdict(text) is True or words.within(text, self.saying))
+
+    def repeats(self, text, began):
+        """Is that its own sentence after all, out of the track that beside.py cleaned, or right behind it? By the whole sentence: of one that he broke off, `saying` has only the part he is thought to have heard."""
+        return (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.meant)
 
     def heard_beside(self, since):
         """Somebody talks over its voice. That is quiet at once, and goes on if there were no words."""
@@ -1871,6 +1877,7 @@ class Session:
             if not self.speaking and data["text"]:
                 self.spoke = time.perf_counter()
             self.speaking, self.saying = not data["final"], data["text"]
+            self.meant = data["text"] if self.speaking else self.meant
             if data["final"]:
                 self.stilled = time.perf_counter()
             self.host.heard(data["text"])
@@ -2729,6 +2736,9 @@ class Session:
             if not self.rung(text, began):
                 self.counts(text, began)
             return True
+        if self.repeats(text, began):
+            self.log("beside", own=True)
+            return
         over = False
         if self.speaking or began < self.stilled + .3:  # the voice itself, picked up by the microphone, and perhaps he as well
             close = self.ears.peak > .7 * self.near > 0
@@ -3209,7 +3219,7 @@ class Session:
             if self.steer(text, self.onset, confirmed=True):
                 return head and head.over(None)
             on = self.going
-            separate = on and words.SHUT_IT.fullmatch(text) and not self.quoting(self.onset)
+            separate = on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
             if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
@@ -3466,7 +3476,7 @@ class Session:
 
     def pause_doubt(self, text, began, ended=None):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
-        doubtful, action = words.stop_doubt(text), ""
+        doubtful, action = words.stop_doubt(text) and not words.instead(text), ""       # "no, the other one" says what he wants: that is a correction, and no question
         if doubtful and self.active:
             task = getattr(self.terppilot, "live_task", None)
             if task and task.epoch == self.epoch and not task.switched:
@@ -3474,8 +3484,8 @@ class Session:
                 active = " ".join(words.clean(self.active))
                 if task.directions(line.removeprefix(active + " ")):
                     doubtful = False           # a complete live constraint belongs to steering, not a stop question
-        if not getattr(self, "_stop_doubt", None) and (not doubtful or self.pending and words.says_no(text)):
-            return False                      # a certain refusal belongs to the existing approval
+        if not getattr(self, "_stop_doubt", None) and (not doubtful or self.pending and (words.says_no(text) or self.verdict(self.pending, text) is False)):
+            return False                      # while a question is open, "No, leave it" and "not that one" are the answer to it
         if (self.mode in ("dictate", "hold") or self.far() or self.quoting(began)
                 or tongue.QUOTATION.search(text) or addressed.mentions(text)):
             return False

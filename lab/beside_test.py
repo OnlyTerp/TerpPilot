@@ -152,6 +152,11 @@ s = session()
 s.under.nobody = lambda t: True
 check("what was left of its own voice is nobody's words", s.its_own("Okay.", 1.0))
 
+s = session(meant="OMP in the main window says: Here is what I found. There is more.")
+s.under.covers = lambda t: t < 5
+check("its own sentence is not his, also when he broke it off", s.repeats("MP and the main window says", 1.0) and s.repeats("Here is what I", 6.0))
+check("  his own words are, and a stop always is", not s.repeats("Will it rain in Chicago tomorrow?", 1.0) and not s.repeats("Stop.", 1.0) and not s.repeats("MP and the main window says", 9.0))
+
 import ears  # noqa: E402
 e = ears.Ears.__new__(ears.Ears)
 e.model, e.sound = True, queue.Queue()

@@ -1329,6 +1329,7 @@ class OpenBrain(Web):
             return
         o, sent, used, why = self.lib, sum(self.size(m, 0) for m in self.talk), None, None
         hidden = Hidden(lambda text: None if self.cancelled() else t.add(text))
+        calls = {}                              # steps that it hands over as calls of a tool, by their number
         wrote, looked, mused = "", 0, False     # everything it writes, its thoughts as well
         before = self.went
         def dispatched():
@@ -1336,9 +1337,10 @@ class OpenBrain(Web):
         reply = None
         try:
             create = self.client.chat.completions.create
+            more = {**self.more, "reasoning_effort": "none"} if self.tries.once and "reasoning_effort" in self.more else self.more        # it thought and then said nothing: now without the thinking, where the server knows that word
             request = dict(model=self.name, messages=copy.deepcopy(self.talk), stream=True,
                            **(dict(stream_options=dict(include_usage=True)) if self.counts else {}),
-                           **self.more, **(dict(response_format=self.form) if self.form else {}))
+                           **more, **(dict(response_format=self.form) if self.form else {}))
             reply = interruptible(self.readers, lambda: create(**request), self.cancelled, dispatched)
             for kind, chunk in reply:
                 if kind == "opened":
@@ -1352,6 +1354,9 @@ class OpenBrain(Web):
                     if getattr(c.delta, "refusal", None):
                         raise Refused(c.delta.refusal[:600], self.name)
                     hidden.add(c.delta.content or "")
+                    for call in getattr(c.delta, "tool_calls", None) or ():
+                        what, into = getattr(call, "function", None), calls.setdefault(getattr(call, "index", None) or 0, ["", ""])
+                        into[0], into[1] = into[0] + (getattr(what, "name", None) or ""), into[1] + (getattr(what, "arguments", None) or "")
                     if self.cancelled():
                         break
                     thought = getattr(c.delta, "reasoning_content", None) or getattr(c.delta, "reasoning", None)
@@ -1397,8 +1402,10 @@ class OpenBrain(Web):
             raise RuntimeError("connection closed in the middle of the answer")
         if used:
             self.spent(read, old, getattr(used, "completion_tokens", None) or 0)
+        if called := [x for _, x in sorted(calls.items()) if x[0]]:
+            hidden.add("\n" + "\n".join(map(as_step, *zip(*called))) + "\n")
         hidden.end()
-        quiet = self.more.get("reasoning_effort") == "none"
+        quiet = more.get("reasoning_effort") == "none"
         if not self.form and quiet and mused:       # noticed at warm-up, in time for the first request
             self.slipped()
         elif self.form and (not small.KEPT.match("".join(t.out)) or self.muses and not mused and not quiet):
@@ -1414,8 +1421,9 @@ class OpenBrain(Web):
         if why == "length":                     # half an answer is none, even when it was written down completely
             raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
-            if self.slow and why == "stop" and not wrote and not self.dropped and not self.tries.once:
-                self.tries.once = True          # a local model ended cleanly without a single token. Nothing has run, so ask once more
+            if why in ("stop", "tool_calls") and not self.dropped and not self.tries.once:
+                self.tries.once = True          # the model ended cleanly and said nothing, or only thought. Nothing has run, so ask once more
+                print(f"{self.name} gave an empty answer ({'after thinking' if mused else 'calls of tools that say nothing' if calls else 'not a word'}), asked once more", flush=True)
                 return True
             raise Down(f"{self.name} gave no answer. Ask me once more.")
 
@@ -1447,6 +1455,19 @@ class OpenBrain(Web):
             if begun and line.BROKEN.search(str(e)):        # a line further on broke: asked again by whoever waits for it
                 raise e
         raise broke(e, self.called, self.name, self.kept, self.near, begun=begun) from e
+
+
+def as_step(name, given):
+    """No tool is ever offered, and some models call one all the same: "click" with an id, where they were asked for a line with the step. It was taken for no answer at all.
+    It becomes that line and is read, checked and asked about like any other."""
+    try:
+        given = json.loads(given or "{}")
+    except ValueError:
+        return ""                               # cut off, and half a step is none
+    step = {"do": name, **(given if isinstance(given, dict) else {})}
+    if step["do"] in ("do", "json", "step", "steps", "function"):
+        return ""                               # it named the form instead of a step
+    return json.dumps({k: int(v) if k in ("id", "window", "tab") and isinstance(v, str) and re.fullmatch(r"\d{1,6}", v) else v for k, v in step.items()}, ensure_ascii=False)
 
 
 class Hidden:

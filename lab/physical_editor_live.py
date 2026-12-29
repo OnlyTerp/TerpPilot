@@ -24,7 +24,6 @@ def main():
     parser.add_argument('--lengths',type=int,nargs='+',default=[20,300,5000])
     args=parser.parse_args()
     import page
-    import borrow
     home=args.output.parent
     target=home/('terppilot-input-'+uuid.uuid4().hex[:8]+'.txt')
     target.write_text('',encoding='utf-8')

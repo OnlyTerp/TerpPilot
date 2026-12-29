@@ -61,7 +61,7 @@ TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
 TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py"]; STRICT |= {"driver", "bin", "letters"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
 ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Driver", "ears": "the speech model and clips from lab/voice/say.ps1", "flow": "Chrome and Cua Driver", "heldkeys": "Chrome and a hidden desktop", "follow": "Chrome and a hidden desktop", "guide": "Claude Code, Chrome and Cua Driver", "guide_words": "Chrome, and a PC that is not busy",
              "media": "ffmpeg", "strokes": "excalidraw.com in a Chrome", "app": "a hidden desktop", "bar": "a hidden desktop", "panel_look": "a hidden desktop", "film": "a hidden desktop", "asks_real": "Chrome and a hidden desktop", "envelope_real": "Chrome and a hidden desktop", "yes": "Chrome and a hidden desktop", "tidy": "a hidden desktop",
-             "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "enter": "Chrome and a hidden desktop", "seeks": "Chrome and a hidden desktop", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
+             "across": "Chrome and a hidden desktop", "alarm_bar": "a hidden desktop", "latecare_bar": "a hidden desktop", "gdocs": "Chrome and a hidden desktop", "bulk": "Chrome and a hidden desktop", "carry": "Chrome and a hidden desktop", "enter": "Chrome and a hidden desktop", "seeks": "Chrome and a hidden desktop", "firstlook": "Chrome and a hidden desktop", "controls": "a hidden desktop", "electron": "Electron", "fresh": "Chrome and a hidden desktop", "round": "Chrome and a hidden desktop",
              "long": "Chrome and a hidden desktop", "pickers": "Chrome and a hidden desktop", "proof": "Chrome and a hidden desktop", "reader": "Chrome and a hidden desktop", "right": "Chrome and a hidden desktop", "sight": "Chrome and a hidden desktop", "surf": "Chrome and a hidden desktop",
              "teach": "Chrome and a hidden desktop", "type": "a hidden desktop", "mouth": "a hidden desktop, the speech model and clips from lab/voice/say.ps1", "call": "a hidden desktop, the speech model and clips from lab/voice/say.ps1", "office": "a hidden desktop", "names": "the speech model", "turns": "two minutes of its own",
              "undo": "Chrome and a hidden desktop", "day": "Chrome and a hidden desktop",
@@ -133,11 +133,15 @@ TESTS[8:8] = ["renew_test.py words download look news stage signature leaving sw
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
+TESTS.append("servers_late_test.py"); STRICT.add("servers_late")          # what a server that is still starting may not hide
 TESTS.append("geometry_test.py")
 TESTS.append("results_test.py")
 TESTS.append("gather_test.py")
 TESTS.append("users_timers_test.py")
 TESTS.append("afresh_test.py")
+TESTS.append("stepfresh_test.py")
+TESTS.append("stepfresh_picture_test.py")
+TESTS.append("stepfresh_order_test.py")
 TESTS.append("ease_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("filling_test.py")
@@ -256,6 +260,7 @@ TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker
 
 TESTS.insert(20, "form_test.py")
 TESTS.append("pdfdeep_test.py")
+TESTS.append("pdfonce_test.py")          # a page with many blanks: how often its letters are split
 TESTS.insert(20, "heed_test.py")
 TESTS.append("helper_test.py")
 TESTS.insert(20, "pdfform_test.py"); STRICT.add("pdfform")
@@ -267,6 +272,8 @@ TESTS.append("settingsdeep_test.py"); STRICT.add("settingsdeep")
 TESTS.append("cookies_test.py"); STRICT.add("cookies")
 TESTS.append("leftover_test.py"); STRICT.add("leftover")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
+ELSEWHERE["paper"] = "a hidden desktop"
+ELSEWHERE["rename"] = "a File Explorer window"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("workers_test.py apart")
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
@@ -312,6 +319,7 @@ TESTS.append("pc_dpi_test.py")
 TESTS.append("ways_test.py")
 TESTS.append("spelling_test.py")
 TESTS.append("homemodel_test.py")
+TESTS.append("spokentimes_test.py")          # many numbers in one sentence, in every language
 TESTS.append("localkey_test.py"); STRICT.add("localkey")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
@@ -414,6 +422,7 @@ TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said
 TESTS.append("glyphs_test.py")
 TESTS.append("odd_windows_test.py")
 TESTS.append("given_back_test.py")
+TESTS.append("photodates_test.py")          # iPhone photos: how much of a file is read for its day
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
@@ -423,6 +432,7 @@ TESTS.append("ramble_test.py")          # no rule may take long, whatever he say
 TESTS.append("appbook_test.py")
 ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 TESTS.append("stepsdeep_test.py")
+TESTS.append("speechflow_test.py")
 TESTS.append("order_test.py")
 TESTS.append("dwell_test.py")
 TESTS.append("parts_early_test.py"); STRICT.add("parts_early")          # what begins while he is still talking
@@ -754,6 +764,7 @@ STRICT.add("codex_planner")
 TESTS.append("pc_kbd_test.py")
 TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
+TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]

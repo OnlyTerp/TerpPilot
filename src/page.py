@@ -1334,6 +1334,10 @@ def bubbles(hwnd):
 
 
 
+class Slid(Stop):
+    """The page moved a control away from the spot where the press was to go."""
+
+
 class Moved(Stop):
     """He went to another tab or box while something was typed. It ends there: tried once more, or in another way, it would land where he is now."""
 
@@ -1364,6 +1368,7 @@ class Page(Window):
     """Same as a Window for the brain: rows with ids. Only what is visible on the page is listed."""
     settle_for = 2.5
     in_bar = False                              # an address is being typed, so it is right that the address field has the cursor
+    firm = False                                # does what is pressed now have consequences? Then its place is looked at once more at the very last moment
     kept, keeps = "title doc outer_page tabs body url rows options labels text snapshot blind canvas asks".split(), Known
     outer_page = None                          # the browser's document when the reading below chose a different one
     url, title, body, tabs, doc = "", "", (), (), None              # until it has been read
@@ -1392,13 +1397,18 @@ class Page(Window):
         with known.busy:
             was = known.last
             self.steady()
-            end = time.perf_counter() + 3
+            end, seen, since = time.perf_counter() + 3, None, 0
             while self.tabs and not self.asks and (not self.doc or len(self.body) < THIN and not self.canvas) and known.thin != (self.title, self.url) and browser(self.at["window_id"]):
-                if time.perf_counter() > end or not u.IsWindow(w.HWND(self.at["window_id"])) or self.doc and self.body and self.fox and not state(self.doc, {}) & 0x800 or \
-                        self.body and not self.fox and known.full == self.open_tab() and changes.quiet(self.at["window_id"]) > .6 and not self.loading() and not overlay.waiting(self.body):       # Firefox says when it is done
+                if time.perf_counter() > end or not u.IsWindow(w.HWND(self.at["window_id"])) or self.doc and self.body and self.fox and not state(self.doc, {}) & 0x800:       # Firefox says when it is done
                     known.thin = (self.title, self.url)
                     break
-                time.sleep(.07)
+                now = [(r["role"], r["label"], r["value"]) for r in self.body]
+                if now != seen:
+                    seen, since = now, time.perf_counter()
+                elif (rests := time.perf_counter() - since) > .11 and self.is_all(rests):
+                    known.thin = (self.title, self.url)
+                    break
+                time.sleep(.06)
                 self.steady()
             while self.fox and self.unplaced and time.perf_counter() < known.since + 1.5 and u.IsWindow(w.HWND(self.at["window_id"])):          # a page that has only just come up
                 time.sleep(.04)
@@ -1413,6 +1423,21 @@ class Page(Window):
                 known.lively = time.perf_counter()      # nothing was done here, so that was the page itself: a chat, a ticker
             self.keep(self.begun)
         return self
+
+    def is_all(self, rests):
+        """rests: for how many seconds it has been the same. Is the little on this page all that it has? There are words on it, the browser has loaded it, and nothing says that more is coming. An empty page never is: a tab that was just switched to
+        says that it is empty until the browser has described it, and many pages are there before what they show. A heading or a picture alone may be the frame of such a page, so it gets a second longer."""
+        if self.fox or not self.doc or not any(r.get("web") and r["label"].strip() for r in self.body) or self.loading() or overlay.waiting(self.body):
+            return False
+        try:
+            a = client()
+            some = self.doc.FindAll(7, a.CreateTrueCondition())
+            some = [some.GetElement(n) for n in range(min(some.Length, 200))]
+            if any("busy=true" in (e.GetCurrentPropertyValue(30102) or "") or e.CurrentControlType == 50012 for e in some):       # what a part says of itself; a progress bar
+                return False
+            return rests > 1.2 or any(e.CurrentControlType not in (50006, 50026, 50030) and (e.CurrentAriaRole or "").casefold() != "heading" and (e.CurrentName or "").strip() for e in some)       # 500..: a picture, a group, the page itself
+        except comtypes.COMError:               # it changed just now
+            return False
 
     def open_tab(self):
         """The number of the tab that is open."""
@@ -2205,8 +2230,9 @@ class Page(Window):
             time.sleep(.03)                     # pressed at once, it still hits what was there
 
     @native.single
-    def tap(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None):
-        """top: it is a part of the browser itself and not of the page, such as a line of the list under the address field."""
+    def tap(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
+        """top: it is a part of the browser itself and not of the page, such as a line of the list under the address field.
+        still: asked while the button is down. A page only counts a press when it goes down and up on the same thing, so if this says no, it goes up somewhere else and nothing was pressed."""
         self.stir()
         if stay:
             stay()              # waiting for the keyboard or waking the page can outlast the selected tab
@@ -2256,6 +2282,11 @@ class Page(Window):
         for message, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):
             if keys and stay:   # recheck just before button down, never suppress its matching release
                 stay()
+            if message == 0x202 and still and not still():
+                corner = w.POINT(*box_of(self.doc)[:2])
+                u.ScreenToClient(hwnd, c.byref(corner))
+                u.PostMessageW(hwnd, message, 0, (corner.y + 1 & 0xFFFF) << 16 | corner.x + 1 & 0xFFFF)
+                raise Slid("the page moved while I was pressing, so nothing was pressed; look again")
             u.PostMessageW(hwnd, message, keys, spot)
             native.FED.pop(self.at["window_id"], None)
             time.sleep(pause)
@@ -2433,8 +2464,48 @@ class Page(Window):
                 self.stir()
                 p.QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
                 return
-        if not self.video(r) and not self.press(r):
-            self.tap(*self.reach(r), r.get("win"), **{} if r["web"] else dict(top=True))
+        if self.video(r) or self.press(r):
+            return
+        if not r["web"]:
+            return self.tap(*self.reach(r), r.get("win"), top=True)
+        for again in (True, True, False):
+            x, y = self.reach(r)
+            try:
+                if not self.firm:
+                    return self.tap(x, y, r.get("win"))
+                self.lies_at(r, x, y)
+                if not r.get("win") and self.takes_it(r, x, y):
+                    return self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
+                if again and not r.get("win"):  # the page is moving, or a part of this control is drawn by something else: that is the same the next time
+                    time.sleep(.04)
+                    continue
+                return self.tap(x, y, r.get("win"), stay=lambda: self.lies_at(r, x, y))
+            except Slid:                        # only the pointer has gone there so far, and nothing was pressed
+                if not again:
+                    raise
+
+    def takes_it(self, r, x, y):
+        """Does the page itself say that this control lies at this spot now?"""
+        try:
+            self.felt = None
+            if self.lands(box_of(r["el"]), x, y) is not True:
+                return False
+            # In a list the next line can stand by now where this one stood when it was asked. Both places from the same moment tell them apart.
+            place = lambda hit: (lambda left, up, wide, high: (left, up, left + wide, up + high))(*hit.accLocation(0))
+            return not self.hits or inside(at := place(self.hits[-1]), box_of(r["el"])) and place(self.hits[-1]) == at
+        except (comtypes.COMError, OSError, ValueError, AttributeError, TypeError):
+            return False
+
+    def lies_at(self, r, x, y):
+        """Is this still the spot of this control? An advert that opens above a list moves the next line under a press."""
+        nudge(self.doc)
+        time.sleep(.006)
+        try:
+            if holds_spot(box_of(r["el"]), x, y):
+                return
+        except (comtypes.COMError, AttributeError):
+            pass
+        raise Slid(f"{r['label'][:60]!r} moved away while it was being pressed, so nothing was pressed; look again")
 
     def video(self, r):
         """A video on YouTube is opened by its link, and by its address when that link leads somewhere else by now. Never by the place where it lies: an advert that slides in there would get the press. Gives whether it was one."""

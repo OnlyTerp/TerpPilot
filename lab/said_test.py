@@ -2,6 +2,7 @@
 
     python lab/said_test.py             each sentence, plain and the way people say it: is it understood, by which part, and does it ask where it has to? No model, no window
     python lab/said_test.py claude      asks the real planner once for each sentence that said.json does not know yet, and writes down what it would do. Nothing of it is done
+    python lab/said_test.py chatgpt     the same with a ChatGPT plan; what it writes has to pass the same checks
     python lab/said_test.py claude all  the same for every sentence that goes to the planner
 
 A real session with all its parts runs here. Only the hands, the desktop, the PC's sound and clipboard and the model are stand-ins, and what a part would do is written down instead of done.
@@ -11,8 +12,9 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]
-import accounts
+import accounts, chatgpt
 PROGRAM = accounts.program              # the real one, before the stand-in below takes its place
+REAL_CODEX = dict(servers=chatgpt.servers, planner_overrides=chatgpt.planner_overrides)        # what switches the tools of Codex off
 import soak_test as soak
 from soak_test import app, check, failed, parts, pc
 import agents, agents_test, brain, course, tongue, silent, dictate, digits, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
@@ -31,6 +33,7 @@ QUOTES = {
     "what the app shows, or its name": "That was too much at once for ...|has no model loaded|no model is asked at that address|is busy|Ollama does not answer|Ready for the plane|Online|No connection to Claude|TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|Your plan's voice is used up|The voice did not start|My brain stopped working on that|Your key is missing|Windows blocked the microphone|Your microphone is silent|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Your screen is shared in ...|You are live|Say Hey Terp|failed|40 of these went in earlier|Claude Code cannot run here|The microphone did not open|Another program holds the microphone|No sound from your microphone|No program for models runs on this PC|has no model|wants a key|does not accept the key in ...|gives ... only ... tokens",
     "answered only while he is new, hello_test.py has it": "what now?|how does this work?",
     "only an example of a name on the screen": "click Subscriptions",
+    "said into the practice window, rehearsal_test.py has it": "write hello there|no, make that hello Sam|send it|write see you at nine|close practice",
     "a heading": "Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow|Dictation fits the program",
     "local speech only, not typed: addressed_test.py test_local_start_phrase_control exercises the real voice path": "Turn on start phrase listening.|Turn off start phrase listening.",
     "an address prefix, not a whole request": "Hey|Hey Hermes|Hey OMP|Hey T3 Code",
@@ -75,7 +78,10 @@ WHOLE = {"the last hour": "Forget the last hour", "today": "Forget today", "this
 
 # A question back is right here, and the document does not say otherwise.
 BACK = {k: why for why, all_ in {"it cannot know which repository": "Make an issue of this error in GitHub.", "the practice page names nobody": "who wrote it?", "the order page has no box for a town; pdfform_test.py has the PDF it is about": "Fill in this form, my name is Ada Lovelace and I live in Oslo.",
-                                 "nothing here says what, or where Sam is to be found": "Send this to Sam.", "no console window here; terminal_test.py has one": "Run git status in this window and tell me what it says.",
+                                 "nothing here says what, or where Sam is to be found": "Send this to Sam.", "nothing here says which one, or for whom: no window, no list and no talk before it": "Send the invoice to Karen.|Send this to Alex. Actually, make that Sam.|Put this there.|Do this for everybody in that sheet.|No, the other one.|Delete these three.",
+                                 "no long request stopped here; ledger_test.py has one": "go on with the task",
+                                 "no timer runs here, and with one no model is asked; timers_test.py has it": "Take two minutes off.",
+                                 "no console window here; terminal_test.py has one": "Run git status in this window and tell me what it says.",
                                  "that add-on is off until he switches it on; mate_test.py has it on": "Have my teammate in the practice world get ten iron.|Get ten iron|have my teammate get ten iron|Start the practice world with my Minecraft teammate and have it get ten iron."}.items() for k in keys(all_)}
 
 
@@ -463,6 +469,8 @@ def before(s, page="social", what=None):
     s.direct_step = None
     s.address_open = s.address_sent = s.address_doubt = None       # what he gives to an app a moment ago takes what he says right behind it
     vars(s).pop("recalls", None)
+    if s.room:              # "Let me practise" opened it, and then all he says is for practice
+        s.room.over = lambda: None; s.room.close(); s.room = None
     for name in ("hermes", "omp", "t3"):
         adapter = s.host.agents.hub[name]
         adapter.chats = ([adapter.row("t30", "Login page"), adapter.row("t31", "Price list")] if name == "t3" else [])
@@ -549,14 +557,14 @@ class SimpleKeys:
     def GetAsyncKeyState(s, key): return s.down.pop() if key == 0x1B and s.down else 0
 
 
-def learn(s, thought, every, known, everything):
-    """What the real planner writes for each of these, once. Only its first answer, and nothing of it is done."""
+def learn(s, thought, every, known, everything, who):
+    """What the real planner, on his Claude or ChatGPT plan, writes for each of these, once. Only its first answer, and nothing of it is done."""
     todo = [k for k in thought if everything or k not in known]
-    accounts.program = PROGRAM; system_, mind = pilot.SYSTEM + pilot.DESK + s.host.prompt() + parts.about(), None
+    accounts.program = PROGRAM; vars(chatgpt).update(REAL_CODEX); system_, mind = pilot.SYSTEM + pilot.DESK + s.host.prompt() + parts.about(), None
     for n, k in enumerate(todo):
         if n % 12 == 0:                 # a clean memory now and then, as in the app
             if mind: mind.close()
-            mind = MAKE("brain", system_, setup=parts.read("none")).warm('Warm up. Reply with {"do":"look"} only.')
+            mind = MAKE("brain", system_, setup=parts.read(said=dict(brain=dict(use=who)))).warm('Warm up. Reply with {"do":"look"} only.')
         t, read = time.time(), steps.Steps(); read.add(mind.ask(thought[k])["final"] + "\n"); read.end()
         known[k] = "+".join(dict.fromkeys(str(x.get("do")) for x in read.all)) or "nothing"
         print(f"{every[k][0]:16}{every[k][1]}\n      {time.time() - t:.1f} s  " + " | ".join(steps.brief(x) for x in read.all)[:600], flush=True)
@@ -621,7 +629,8 @@ def main():
     came, thought = tries(s, every)
     web = sum(route == "web search" for route in came.values())
     print(f"      {len(every)} sentences in {time.time() - start:.1f} s: {len(came) - len(thought)} without the planner (including {web} direct to a web model), {len(thought)} for the planner")
-    if "claude" in sys.argv: return learn(s, thought, every, known, "all" in sys.argv)
+    for who in ("claude", "chatgpt"):
+        if who in sys.argv: return learn(s, thought, every, known, "all" in sys.argv, who)
     offered = set(re.findall(r'"do": ?"(\w+)"', pilot.SYSTEM + pilot.DESK + s.host.prompt() + parts.about()))
     new = [k for k in thought if k not in known]
     for k in new: print(f"new   {every[k][1]}   {every[k][0]}: no model has tried it yet")

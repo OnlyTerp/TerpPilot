@@ -49,12 +49,22 @@ def money():
         found = R.cards(grid, ())
         check(f"compare actual cards with {raw!r}", found and found[0].price == want and R.pick(found, "price")[0].price == min(22, want) and grid[1]["label"] == raw, found)
     label = dict(role="Hyperlink", label="Gift card $1\u202f299.99", value="https://example.invalid/gift", at=(0, 0, 100, 20))
+    for label_price, want in (("Monitor 4K USD 299", (299, "$")), ("TV 4K EUR 299", (299, "€")),
+                              ("Cable 2m € 9.99", (9.99, "€")), ("Monitor 2K $\u00a0199", (199, "$")),
+                              ("Monitor 4K $299", (299, "$")), ("45K USD", (45000, "$")),
+                              ("45K USD\n99 reviews", (45000, "$")), ("199 € 4 stars", (199, "€"))):
+        got = one(label_price)
+        check(f"price after a measurement: {label_price!r}", len(got) == 1 and got[0][:2] == want, got)
     item = R.read_card([label, dict(role="Text", label="$2 shipping", value="", at=(0, 40, 100, 60))], label)[0]
     check("the amount in its name is not the selling price", item.price is None, item.price)
-    for text in ("45K USD 99 reviews", "45K USD 4 bedrooms"):
+    for text in ("45K USD 99 reviews", "45K USD 4 bedrooms", "45K USD 8 pieces", "45K USD 4.5 stars", "45K USD 1,200 votes"):
         got = one(text)
         check(f"counts after a suffix currency are not prices: {text!r}",
               len(got) == 1 and got[0][:2] == (45000, "$"), got)
+    monitor = dict(label, label="Monitor 4K USD 299")
+    item, clear = R.read_card([monitor], monitor)
+    check("a resolution stays in the name when the link wraps the price",
+          clear and (item.name, item.price, item.money) == ("Monitor 4K", 299, "$"), item)
     for text, want in {"$1,299.99": (1299.99, "$"), "1.299,99 €": (1299.99, "€"), "£20.50": (20.5, "£"), "1 299 €": (1299, "€"), "€ 1.299": (1299, "€"), "199,- €": (199, "€"), "US $12.00": (12, "$"), "CHF 1’250.50": (1250.5, "CHF"), "249 kr": (249, "kr"), "₹1,499": (1499, "₹"), "$60K": (60000, "$"), "C$15": (15, "C$"),
                        "AU $30": (30, "A$"), "49 zł": (49, "zł"), "$0.99": (.99, "$"), "EUR 12,50": (12.5, "€")}.items():
         got = one(text); check(f"a price: {text}", len(got) == 1 and got[0][:2] == want, got)

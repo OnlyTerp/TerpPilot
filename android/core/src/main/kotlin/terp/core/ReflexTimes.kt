@@ -77,6 +77,14 @@ internal object ReflexTimes {
         else -> DayOfWeek.entries.filter { it.name.lowercase() in words }.toSet()
     }
 
+    // "For three times" is a count. "Named three times" explicitly supplies a label.
+    private fun countFor(text: String, label: String): Boolean {
+        if (label.isEmpty() || listOf("for", "for the", "for my").none { text.endsWith(" $it $label") }) return false
+        if (frequency.matches(label)) return true
+        val count = repetitions.matchEntire(label)?.groupValues?.get(1) ?: return false
+        return spokenInt(count) != null || count in setOf("a", "few", "several", "multiple")
+    }
+
     fun read(said: String): Step? {
         val alarmed = "alarm" in said || said.startsWith("wake me ")
         val repeat = if (alarmed) weekly.findAll(said).singleOrNull() else null
@@ -88,15 +96,18 @@ internal object ReflexTimes {
             val label = m.groupValues[2]
             if (unclear.containsMatchIn(label) || schedule.containsMatchIn(label)) return null
             val time = clock(m.groupValues[1]) ?: return null
+            if (countFor(text, label)) return null
             if (repeat == null) return Step("do" to "alarm", "time" to time, "for" to label)
+            // Removing "daily" must not join two halves of a time or turn "daily standup" into "standup".
+            val at = repeat.range.first
+            val clockRange = m.groups[1]!!.range
+            if (at > clockRange.first && at <= clockRange.last) return null
+            if (label.isNotEmpty() && at > clockRange.last + 1 && at < text.length) return null
             // "For" may qualify the schedule on either side of the days. "Named" explicitly introduces a label.
             if (label.isNotEmpty() && listOf("for", "for the", "for my").any { text.endsWith(" $it $label") }) {
                 if (repeat.value.endsWith("s") && !repeat.value.startsWith(" on ") && said.take(repeat.range.first).endsWith(label)) return null
-                if (frequency.matches(label)) return null
-                repetitions.matchEntire(label)?.let {
-                    val count = it.groupValues[1]
-                    if (spokenInt(count) != null || count in setOf("a", "few", "several", "multiple")) return null
-                }
+                val count = label.removePrefix("just ").removePrefix("only ")
+                if (spokenInt(count) != null || count in setOf("few", "several", "multiple")) return null
             }
             return Step("do" to "alarm", "time" to time, "for" to label, "days" to days(repeat.groupValues.drop(1).first(String::isNotEmpty)).map { it.name.take(3).lowercase() })
         }
@@ -113,6 +124,7 @@ internal object ReflexTimes {
                 else m.groupValues[1] to m.groupValues[2]
             val value = seconds(duration) ?: continue
             if (unclear.containsMatchIn(label) || schedule.containsMatchIn(label)) return null
+            if (pattern != named && countFor(text, label)) return null
             return Step("do" to "timer", "seconds" to value, "for" to label)
         }
         return null
@@ -135,7 +147,7 @@ internal object ReflexTimes {
             }
             if (duration.getOrNull(it.range.last + 1)?.isDigit() == true) "$word " else word
         }.flat.replace(dash, " ").replace("half an hour", "half hour")
-            .replace("half a minute", "half minute").replace("a half hour", "half hour")
+            .replace("half a minute", "half minute")
             .replace("a quarter of an hour", "quarter hour")
             .replace("three quarters of an hour", "45 minutes")
         when (rest) {
@@ -165,7 +177,7 @@ internal object ReflexTimes {
                 else -> null
             }
             val count = when {
-                (whole == "a" || whole == "an") && mixed == null -> BigDecimal.ONE
+                (whole == "a" || whole == "an") && whole == value -> BigDecimal.ONE
                 (whole == "half" || whole == "a half") && extra == null -> "0.5".toBigDecimal()
                 (whole == "quarter" || whole == "a quarter") && extra == null -> "0.25".toBigDecimal()
                 decimal.matches(whole) -> whole.toBigDecimal()

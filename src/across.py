@@ -57,6 +57,11 @@ OMIT_NOTE = re.compile(r"\b(?:not|never|don['’]?t|without|ignore|skip|avoid|ex
                        rf"(?:{_NOTE_PREP} )?(?:(?:all|any|either) (?:of )?)?"
                        r"(?:(?:the|my|our|that|this|these|those) (?:(?!(?:and|or|but|then|use|read) )\w+ ){0,2}?)?"
                        rf"(?={NOTE_APP.pattern}|{NOTES.pattern})")
+# "Put them all in the table in Notepad": there the text goes, it does not come from there. No word of reading may stand between the two.
+NOTE_GOAL = re.compile(rf"(?<!look )\b(?:into|onto) (?:(?:the|my|a|our|that|this) )?(?:{NOTE_APP.pattern})|"
+                       r"\b(?:put|write|enter|type|paste|save|insert|append|list|note|collect|store|keep|copy|move|transfer|add(?! up)|send)\b"
+                       r"(?:(?!\b(?:from|use|using|read|check|compare|match|with|against|what|which|whose|how|where|find|look)\b|[.;!?]).)*?"
+                       rf"\b(?:to (?:(?:the|my|a|our|that|this) )?(?:{NOTE_APP.pattern})|in (?:(?:the|my|a|our) )?(?:{NOTE_APP.pattern})(?!(?:['’]s)? (?:\w+ )?notes?\b))")
 NOTE_BREAK = re.compile(r"[.;!?]|\b(?:but|instead|then)\b|(?:,|\band) (?:use|read|check|consult|compare)\b")
 TOGETHER = re.compile(r" (?=(?:and|with|against|versus|vs|into|to (?:my|the|our)|from (?:my|the|our)) )")
 NOTE_QUESTION = "Which note should I use? Please bring it to the front in the app you named."
@@ -196,6 +201,7 @@ def note_apps(goal):
         return ()
     if not SPANS.search(goal) and not re.search(r"\b(?:read|summari[sz]e)\b", text):
         return ()
+    text = NOTE_GOAL.sub(" ", text)
     names = [m[0] for m in NOTE_APP.finditer(text) if NOTE_AT.search(text[max(0, m.start() - 32):m.start()]) or
              re.match(r"(?:['’]s)? (?:\w+ ){0,2}notes?\b", text[m.end():m.end() + 80])]
     if not names or not (NOTES.search(text) or set(names).intersection(NAMED.findall(text))):
@@ -559,12 +565,13 @@ class Across:
         return report
 
     # ---- what his words are about ---------------------------------------------
-    def note_windows(self, apps, windows, here):
-        """Resolve all the sources before reading any. Neither a title nor recency can choose a vault."""
+    def note_windows(self, apps, windows, here, before=()):
+        """Resolve all the sources before reading any. Neither a title nor recency can choose a vault.
+        before: what was read for this goal already. It stays the source, whatever came to the front since."""
         found = []
         for app in apps:
             choices = [x for x in windows if x["app_name"].casefold() == app]
-            active = [x for x in choices if x["window_id"] == here]
+            active = [x for x in choices if self.note_ids([x])[0] in before] or [x for x in choices if x["window_id"] == here]
             if len(active or choices) != 1:
                 return None
             x = (active or choices)[0]
@@ -598,7 +605,7 @@ class Across:
         apps = note_apps(goal)
         windows, picked = self.host.desktop.windows(age=0) if apps else self.host.desktop.windows(), []
         if apps:
-            chosen = self.note_windows(apps, windows, here)
+            chosen = self.note_windows(apps, windows, here, (source or {}).get("read", ()))
             if chosen is None or source is not None and self.note_ids(chosen) != source.get("windows"):
                 return None                          # different from an app already in front
             picked = [dict(window=x, tab=None, note=True) for x in chosen if x["window_id"] != here]
@@ -648,9 +655,10 @@ class Across:
         if source is not None and "windows" in source:
             # Desktop.windows normally caches the driver list for two seconds.
             # If the source was closed or replaced during the read, discard it.
-            now = self.note_windows(note_apps(goal), self.host.desktop.windows(age=0), window.at["window_id"])
+            now = self.note_windows(note_apps(goal), self.host.desktop.windows(age=0), window.at["window_id"], source.get("read", ()))
             if now is None or self.note_ids(now) != source["windows"]:
                 return "", {}
+            source["read"] = source["windows"]
         if source is not None:
             source["question"] = ""
         return result
@@ -669,7 +677,8 @@ class Across:
             return "", {}
         said = HERE.sub(" ", goal.casefold())
         omitted = omitted_notes(goal)
-        if not apps and (omitted or NOTE_APP.search(goal.casefold()) and NOTES.search(goal.casefold())):
+        topic = NOTE_GOAL.sub(" ", goal.casefold())
+        if not apps and (omitted or NOTE_APP.search(topic) and NOTES.search(topic)):
             return "", {}                                       # an app mentioned as a topic does not authorize a generic notes read
         if not apps and not OTHER.search(goal) and not any(word.search(said) for word, _ in KINDS) and set(NAMED.findall(said)) <= PLAIN:
             return "", {}                                       # no word for another place, so nothing is even looked up

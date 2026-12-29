@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import accounts
 import parts
-import practice
+import rehearsal
 import reflex
 import silent
 import tongue
@@ -167,7 +167,7 @@ class Hello:
         self.shown, self.counts, self.given = "", False, []
         self.missed = 0                             # how many failed before anything worked
         self.did = False                            # has something worked in this call
-        self.room = None                            # the practice window, see practice.py
+        self.room = None                            # the practice window, see rehearsal.py
         self.talked = 0.0                           # when a question of his was last answered
         self.quiet, self.scrolls, self.typed, self.greeted, self.asked = 0.0, [], 0, 0.0, 0.0
         try:
@@ -337,7 +337,7 @@ class Hello:
     def quick(self, text, window):
         said = getattr(self.host, "asked", text)       # as he said it: "what now" without its "now" is nothing, and other languages need their accents
         does = lambda act, **more: dict(do="hello", act=act, **more)
-        if practice.command(text):
+        if rehearsal.command(text):
             return does("practice")
         if AROUND.fullmatch(text) and not self.theirs(text, window) or asks("around", said):
             return does("around")
@@ -515,18 +515,13 @@ class Hello:
         return ""
 
     # ---- practice ---------------------------------------------------------
-    def practises(self, text):
-        """app.py asks this before anything else: his next words are for practice, and may not wait in line behind this request."""
-        if not practice.command(text):
-            return False
-        self.practise()
-        return True
-
     def practise(self):
-        self.room = self.room or practice.Room(self.host, self.for_real, self.practised)
+        """app.py asks for this before anything else: his next words are for practice, and may not wait in line behind this request."""
+        self.room = self.room or rehearsal.Room(self.host, self.for_real, self.practised)
         if "practice" not in (self.told_ or []):
             self.keep("practice")
         self.room.open()
+        return True
 
     def practised(self):
         """It is over: the bar goes back to the thing to try that fits the window in front."""
