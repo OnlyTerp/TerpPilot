@@ -1404,7 +1404,13 @@ class Pilot(
             }
             "message" -> { need("to"); need("text") }
             "event" -> { need("title"); need("start") }
-            "navigate" -> need("to")
+            "navigate" -> {
+                // The directions service takes one destination and one optional mode.
+                // Never drop a waypoint, origin or route restriction on the way there.
+                if (raw.keys.any { it !in setOf("do", "to", "how", "say") }) invalid()
+                need("to")
+                if ("how" in raw && need("how") !in setOf("drive", "walk", "bike", "transit")) invalid()
+            }
             "dial" -> need("number")
             "settings" -> need("page", true)
             "private" -> if (!bool("list")) need("name") else if (bool("off")) invalid()
