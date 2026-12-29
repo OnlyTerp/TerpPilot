@@ -297,7 +297,7 @@ function paint(){
  B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',A.shut&&mic&&(awaits||state==='on')&&'shut',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
  steps(tools);
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=stuck?LAIN:!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
- const m=$('main');m.hidden=!main;put(m,T(busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?{key:'Set key',anyway:'Try anyway',again:'Try again'}[fix]||'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk'));m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&(!ready||mood==='calling'&&!typing)||stopping();m.title=live()||busy||typing||yours||own||fix||cure||byHand()?'':keyName;stopGoes(main&&m.textContent===T('Stop'));
+ const m=$('main'),canType=typing&&(ready||mood==='warming');m.hidden=!main;put(m,T(busy||earlyType?'Stop':canType?'Send':yours?'Stop':own?'Done':fix?{key:'Set key',anyway:'Try anyway',again:'Try again'}[fix]||'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk'));m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&!canType&&(!ready||mood==='calling')||stopping();m.title=live()||busy||typing||yours||own||fix||cure||byHand()?'':keyName;stopGoes(main&&m.textContent===T('Stop'));
  put($('time'),typing||holding?'':time);put($('sub'),under+(detail&&over&&mood==='broken'?'\n'+detail:''));if(holding)weigh();else if(mood==='broken')folders();
  if(ill())B.classList.add('why');if(page()){m.textContent=T('Settings');m.disabled=false}
  const beside=16+26+12+(main?m.offsetWidth+20:20)+Math.max($('time').textContent?$('time').offsetWidth+12:0,busy&&!holding?wide('88 s',13)+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(under,13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
@@ -368,7 +368,7 @@ function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!bo
  box.replaceChildren(...rows.map(([as,t,tag,bad])=>{const li=document.createElement('li'),a=document.createElement('span');li.className=as;a.textContent=t;li.append(a);if(tag){const e=document.createElement('em');e.textContent=tag;if(bad)e.className='bad';li.append(e)}return li}))}
 /* While he types: the work that is going on, or else the last answer, until it is old */
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
-  [a,b]=!typing||holding?[]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
+  [a,b]=!typing||holding?[]:earlyType?[T(text[0]),typeHint()]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
 /* A long path goes on in the next line after a slash. What he copies stays the same */
 function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\s])/);if(all.length>1)s.replaceChildren(...all.flatMap((t,i)=>i?[document.createElement('wbr'),t]:[t]))}
@@ -420,7 +420,7 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){phrase='';unwait(true);ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+ ws.onclose=()=>{if(!n){withdrawType();phrase='';unwait(true);ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){withdrawType();mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 let latestReply=0,coveredReply=0;
 function on(m){counted(m);
  if(m.t==='job')coveredReply=latestReply;
@@ -436,15 +436,15 @@ function on(m){counted(m);
   if(A.mode==='text'&&m.text&&(m.t==='said'?m.final:!holding&&(!live()||way||m.quiet)))tellReader(m.text);
   return}
  switch(m.t){
- case'warming':mood='warming';fix=cure='';retry=false;say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
- case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';rest();arm();break;
+ case'warming':ready=false;mood='warming';fix=cure='';retry=false;say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
+ case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';finishType(m.shut);rest();arm();break;
  case'silent':silence(m);break;
  case'limited':lacks=m.on;fix=m.fix||'';if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
  case'key':keyName=m.name||'';writeKey=m.write||'';if(afar!==(m.far||'')){afar=m.far||'';knew=false}paint();$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tongue':speaks(m);break;
  case'tip':trying=m.text;if(kind==='tip')rest();break;
  case'learned':done=learned===LESSONS-1&&m.n===LESSONS;learned=m.n;tipped=-1;if(kind==='tip')rest();break;        // what was just done is shown first; whoever skips the tips gets no more of them
- case'broken':ready=false;mood='broken';heals=!!m.waiting&&!m.head;retry=!!m.again;detail=m.more||'';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';{const s=[m.head||(m.waiting?'Waiting for the internet':'Could not start'),cut(m.why,300)];s.join()===(poked||text).join()?paint():say(...s)}break;       // it comes again every few seconds; a screen reader reads it out once
+ case'broken':withdrawType();ready=false;mood='broken';heals=!!m.waiting&&!m.head;retry=!!m.again;detail=m.more||'';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';{const s=[m.head||(m.waiting?'Waiting for the internet':'Could not start'),cut(m.why,300)];s.join()===(poked||text).join()?paint():say(...s)}break;       // it comes again every few seconds; a screen reader reads it out once
  case'drawn':if(m.on)ink(true);else{clearTimeout(wiping);wiping=setTimeout(ink,150,false)}break;      // one mark that takes the place of another is no reason to go and come back
  case'hears':listens(m.text);break;
  case'line':lined(m.rows);break;
@@ -484,11 +484,12 @@ function on(m){counted(m);
  case'habit':if(['run','ran','fired','missed','lost'].includes(m.do)&&m.text&&!holding){if(!m.do.startsWith('r'))late={text:m.text,at:now()};say(m.text,m.do==='run'&&m.of?`Step ${m.step} of ${m.of}`:'')}break;
  case'teach':eyes=m.do==='off'?null:[m.text,m.do==='step'?`Step ${m.n}. ${quiet?'Type':'Say'} ${till} at the end`:`Do it once, then ${quiet?'type':'say'} ${till=m.end||'done'}`];if(eyes)watch();else if(busy==='watching'){busy='';rest()}break;
  case'turn':yours=m.text;if(!busy&&!holding)rest();break;
- case'stopping':clearGlance();flash='stopped';say('Stopping');break;
+ case'stopping':withdrawType();clearGlance();flash='stopped';say('Stopping');break;
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();comes();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
  case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page)withAid(m.text,m.page);say(m.text,'','quiet')}break;
  case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
+  withdrawType();
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
   if(!holding||!m.again&&!m.quick)comes();holding=false;hand=m.press||false;if(!m.again&&!m.quick)next=null;asking=now();close();host.front();facts=[m.quick&&'That was quick. Read it first',m.by,made?(m.sub||[]).map(x=>/[\u0590-\u08ff]/.test(x)?'\u2068'+x+'\u2069':x).join(' \u00b7 '):[m.cost?m.does+', '+m.cost:m.does,m.to&&'To '+m.to,m.place].filter(Boolean).join(' \u00b7 ')].filter(Boolean).join('\n');         // by: who is behind it, first and on a line of its own
   whom=m.who?m.who+': ':'';parts=[['b',m.quick&&'That was quick. Read it first'],['by',m.by],...made?(m.sub||[]).map(x=>[x===m.place?'place':'b',x]):[['b',m.does],['sum',m.cost],['b',m.to&&'To '+m.to],['place',m.place]]];
@@ -640,7 +641,7 @@ for(const button of [$('yes'),$('no')]){
  },true)
 }
 /* A click too many, or one that comes just as the button turns into another: the second one on Stop is not for the Talk that stands there by then. */
-let clicked='';$('main').onclick=e=>{const is=$('main').textContent;if(e.detail>1&&is!==clicked)return;clicked=is;page()?helps()==='windows'?assist():host.settings(page()):busy?send({t:'stop'}):typing&&(ready||!fix&&!cure&&!retry)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call()};$('end').onclick=()=>end();
+let clicked='';$('main').onclick=e=>{const is=$('main').textContent;if(e.detail>1&&is!==clicked)return;clicked=is;if(earlyType)return cancelType();page()?helps()==='windows'?assist():host.settings(page()):busy?send({t:'stop'}):typing&&(ready||!fix&&!cure&&!retry)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call()};$('end').onclick=()=>end();
 /* The work can end while he is on his way to Stop, and then Talk or Send stands there. In its first 0.7 seconds a click of the mouse was still meant for Stop, and there is nothing left to stop. */
 let stopWas=false,stopGone=-1e9;function stopGoes(is){if(stopWas&&!is)stopGone=now();stopWas=is}
 $('main').addEventListener('click',e=>{if(e.detail&&!stopWas&&now()-stopGone<700)e.stopImmediatePropagation()},true);
@@ -666,9 +667,26 @@ function muteLooks(){$('mute').setAttribute('aria-pressed',String(muted));$('mut
 function hush(on){if(!mic)return;muted=on;ended='';hear();muteLooks();host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
-function write(on){if(typing&&!on&&deaf&&$('told').lastElementChild.textContent===T(unheard()))knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
-$('type').onsubmit=e=>{e.preventDefault();const v=$('box').value.trim();if(!v)return;if(!ready)return mood==='broken'?need():say(text[0],'Not ready yet. Press Enter again in a moment.','quiet');
- keepIt(v);wrote=v;$('box').value=draft='';write(false);send({t:'type',text:v})};
+function write(on){if(!on)withdrawType();if(typing&&!on&&deaf&&$('told').lastElementChild.textContent===T(unheard()))knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
+/* An edit makes these words a draft again. Ready must never send a half-written replacement. */
+let earlyType=null;
+function typeHint(){return T('I start as soon as I am ready')+' · Esc: '+T('Stop')}
+function withdrawType(){if(earlyType)clearTimeout(earlyType.timer);earlyType=null}
+function cancelType(){withdrawType();paint();$('box').focus()}
+function finishType(locked){
+ const pending=earlyType;if(!pending)return;withdrawType();
+ if(!locked&&typing&&!holding&&now()<pending.end&&$('box').value.trim()===pending.text)submitType(pending.text)}
+function submitType(v){
+ if(ws?.readyState!==1)return;
+ send({t:'type',text:v});keepIt(v);wrote=v;$('box').value=draft='';write(false)}
+$('type').onsubmit=e=>{
+ e.preventDefault();const v=$('box').value.trim();if(!v||holding)return;
+ if(ready)return submitType(v);
+ if(mood==='broken')return need();
+ if(/^stop[.!?]?$/i.test(v)||v.toLowerCase()===T('Stop').toLowerCase())return cancelType();
+ if(earlyType)return;
+ earlyType={text:v,end:now()+30000,timer:setTimeout(()=>{withdrawType();say(text[0],'Not ready yet. Press Enter again in a moment.','quiet')},30000)};
+ paint();tellReader(typeHint())};
 /* ---- without a mouse ------------------------------------------------------------------------------------------------
    One key from anywhere puts the cursor here, or takes it away again. Enter only ever sends what is in the box. A yes is Alt + Y, or Tab to the button:
    a question can come up in the middle of a word, so no key that is used for writing may answer it, and nothing counts in its first 0.7 seconds. */
@@ -686,8 +704,8 @@ const HOW={key:()=>'Press '+A.press+' when your answer is marked',rest:()=>'Rest
 function answerHint(){return HOW[A.answer]?.()||(manual?HOW.buttons():'')}
 function aim(on,why){keys=on;text[1]=[facts,why||answerHint()||(hand==='practice'?'This one is real. Click your answer'+(on||!writeKey?'':', or press '+writeKey+', then Alt + Y or Alt + N'):hand&&!A.mode?(hand==='live'?'You are live':'Somebody else can be heard')+', so press "'+$('yes').firstChild.nodeValue+'"'+(on||!writeKey?'':' or '+writeKey+', then Alt + Y'):on||live()&&!hand&&facts?'':live()&&!hand?'Say yes or no':writeKey?writeKey+', then Alt + Y or Alt + N':'')].filter(Boolean).join('\n');paint();if(on){$('ask').focus();grab($('ask'))}}
 function earlier(e,by){const b=$('box'),same=b.value===past[at];if(b.clientHeight>40&&!same&&b.selectionEnd)return;if(by<0?!at:at===past.length)return;
- e.preventDefault();at+=by;b.value=at===past.length?draft:past[at];b.setSelectionRange(b.value.length,b.value.length)}
-$('box').oninput=()=>{draft=$('box').value;at=past.length;ill()?paint():grow()};
+ e.preventDefault();at+=by;b.value=at===past.length?draft:past[at];b.setSelectionRange(b.value.length,b.value.length);if(earlyType)cancelType()}
+$('box').oninput=()=>{draft=$('box').value;at=past.length;if(earlyType)return cancelType();ill()?paint():grow()};
 addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();return back()}
  if(e.repeat&&e.key==='Enter'&&e.target.tagName==='BUTTON')return e.preventDefault();       // held a little too long it would press Stop, and then the Talk that follows
  if(e.key==='Tab'){if(!over){over='tab';paint();crews()}       // round and round: past the last button Windows would take the keyboard away
@@ -696,7 +714,7 @@ addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();r
  if(holding){const k=e.key.toLowerCase(),is=(l,code)=>e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&(k===l||k>'\x7f'&&e.code===code);
   if(is('y','KeyY')){e.preventDefault();if(!tooSoon())send({t:'answer',yes:true,of:of_})}else if(is('n','KeyN')||e.key==='Escape'){e.preventDefault();send({t:'answer',yes:false,of:of_})}return}
  if(ringer&&e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat){const k=e.key.toLowerCase(),b={o:'okay',s:'later',KeyO:'okay',KeyS:'later'}[k>'\x7f'?e.code:k];if(b){e.preventDefault();return $(b).click()}}
- if(e.key==='Escape')return cur?close():typing?write(false):ringer?send({t:'rung'}):busy||play||yours?send({t:'stop'}):0;
+ if(e.key==='Escape')return earlyType?cancelType():cur?close():typing?write(false):ringer?send({t:'rung'}):busy||play||yours?send({t:'stop'}):0;
  if(e.target!==$('box')||e.isComposing)return;
  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!e.repeat)$('type').requestSubmit()}
  else if(e.key==='ArrowUp')earlier(e,-1);else if(e.key==='ArrowDown')earlier(e,1);
