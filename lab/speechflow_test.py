@@ -34,7 +34,7 @@ def voice():
     v = object.__new__(speech.LocalVoice)
     v.lock, v.live, v.saying, v.halt, v.out = threading.RLock(), True, [], None, []
     v.on_event = v.push = lambda *_, **__: None
-    v.put = lambda text, whole=False: v.out.append((text, whole))
+    v.put = lambda text, whole=False, *, sequence=None: v.out.append((text, whole))
     return v
 
 
