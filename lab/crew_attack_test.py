@@ -1,8 +1,13 @@
 """Crew integration races, with invented windows, clocks and driver receipts only."""
 import json
+import os
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as Box
 from unittest.mock import patch
 
@@ -445,6 +450,31 @@ class Joined(unittest.TestCase):
         self.assertTrue(job.done.wait(2))
         self.assertEqual(p.effects, [1])
 
+    def test_process_loss_either_side_of_submit(self):
+        from crew_ledger_test import profile, send_script, resume
+        for cut in (1, 2):
+            with self.subTest(cut=cut), tempfile.TemporaryDirectory() as tmp:
+                script = Path(__file__).resolve().with_name('crew_ledger_test.py')
+                child = subprocess.run([sys.executable, str(script), 'crash', tmp, str(cut)],
+                                       cwd=tmp, shell=False, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW,
+                                       env=dict(os.environ, TERPPILOT_DATA=tmp))
+                self.assertEqual(child.returncode, 17)
+                with profile(Path(tmp)) as p:
+                    send_script(p)
+                    saved, = p.h.unfinished()
+                    prior, = saved['trail']['1']
+                    self.assertNotIn('hwnd', prior)
+                    self.assertEqual(prior['id'], saved['id'] + ':1:1')
+                    decisions = []
+                    p.s.approve = lambda what, *a, **kw: decisions.append(what) is None
+                    job = resume(p)
+                    self.assertTrue(job.done.wait(3), p.logs)
+                    self.assertEqual(job.record.trail['1'], [prior])
+                    self.assertEqual(len(decisions), 1 if cut == 1 else 0)
+                    ids = [prior['id']] + [e['id'] for k, e in p.logs if k == 'dispatch']
+                    self.assertEqual(len(ids), len(set(ids)))
+                    self.assertEqual((Path(tmp) / 'receipts').read_text().splitlines(), list('12345678'))
+
     def test_lost_receipt_replacement_reads_only(self):
         p = self.practice(2, 'lost receipt')
         job = p.c.start(p.goal, p.plan)
@@ -587,7 +617,6 @@ def timing():
 
 
 if __name__ == '__main__':
-    import sys
     if sys.argv[1:] == ['timing']:
         timing()
     else:
