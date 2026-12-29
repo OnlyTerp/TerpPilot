@@ -1140,6 +1140,32 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 
 # what the bar says in the first minutes
 [ar.bar]
+"Searching {}" = "أبحث عن {}"
+"Reading {} of {}" = "أقرأ {} من {}"
+"Writing" = "أكتب"
+"Writing the table" = "أكتب الجدول"
+"Saving" = "أحفظ"
+"Reading" = "أقرأ"
+"Clicking" = "أنقر"
+"{} at work" = "يعمل الآن {}"
+"asks you" = "يسألك"
+"waits" = "ينتظر"
+"checks" = "يتحقق"
+"done" = "تم"
+"did not work" = "لم ينجح"
+"stopped" = "أوقف"
+"{} of {} done" = "تم {} من {}"
+"Not done: {}" = "لم ينجح: {}"
+"Your mouse was yours" = "بقيت الفأرة لك وحدك"
+"1 more question waits" = "ينتظر سؤال 1 آخر"
+"{} more questions wait" = "تنتظر أسئلة أخرى: {}"
+"The others go on" = "الآخرون يتابعون"
+"Show me" = "أرني"
+"Show each one" = "اعرض كل واحد"
+"Show the table" = "اعرض الجدول"
+"Nobody is at work" = "لا أحد يعمل الآن"
+"{} at once: {}." = "{} معا: {}."
+"step {} of {}" = "الخطوة {} من {}"
 "Handed off" = "سُلّم"
 "Sent" = "أُرسل"
 "Checking" = "جارٍ التحقق"
@@ -1319,3 +1345,20 @@ easy = "شيء سهل للبداية: “{}”."
 "which of these is best?" = "أي منها هو الأفضل؟"
 "explain the formula in this cell" = "اشرح المعادلة في هذه الخلية"
 "write hi, but don't send it" = "اكتب مرحبا، لكن لا ترسلها"
+
+[ar.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["أزرق", "الأزرق"]
+coral = ["مرجاني", "المرجاني"]
+green = ["أخضر", "الأخضر"]
+violet = ["بنفسجي", "البنفسجي"]
+amber = ["كهرماني", "الكهرماني"]
+teal = ["فيروزي", "الفيروزي"]
+one = ["الذي", "صاحب", "الخاص ب", "المؤشر", "مع"]
+use = ["استخدم {n} [معا|في وقت واحد|مؤشرات]"]
+alone = ["(افعلها|اعملها|قم بها) (وحدك|بنفسك)", "بدون مساعدة"]
+who = ["من يعمل [الآن]", "ماذا يفعل الجميع"]
+what = ["ماذا يفعل {x}", "أين وصل {x}"]
+stop = ["(أوقف|ألغ) {x}"]
+show = ["(أرني|اعرض) {x}", "أين {x}"]
+pause = ["(أوقف الجميع مؤقتا|استراحة للجميع)"]
+go = ["(ليكمل الجميع|أكملوا جميعا|استمروا جميعا)"]

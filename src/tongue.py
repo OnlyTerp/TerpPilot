@@ -1333,6 +1333,10 @@ def named(table, text):
     return listed(code, table).get(said) or listed(code, table).get(known(code).bare(said))
 
 
+def colour(name):
+    return ALL[code]["crew"][name][0] if code != "en" and name in ALL[code].get("crew", {}) else name.capitalize()
+
+
 # ---- what it says ----------------------------------------------------------
 def say(text):
     """One of the program's own lines, in his language. Anything else is the brain's, and that answers in his language by itself."""

@@ -1026,6 +1026,32 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Searching {}" = "Cercant {}"
+"Reading {} of {}" = "Llegint {} de {}"
+"Writing" = "Escrivint"
+"Writing the table" = "Escrivint la taula"
+"Saving" = "Desant"
+"Reading" = "Llegint"
+"Clicking" = "Prement"
+"{} at work" = "{} treballant"
+"asks you" = "et pregunta"
+"waits" = "espera"
+"checks" = "comprova"
+"done" = "fet"
+"did not work" = "no ha sortit"
+"stopped" = "aturat"
+"{} of {} done" = "{} de {} fets"
+"Not done: {}" = "Sense fer: {}"
+"Your mouse was yours" = "El ratolí ha estat només teu"
+"1 more question waits" = "Espera 1 pregunta més"
+"{} more questions wait" = "Esperen {} preguntes més"
+"The others go on" = "Els altres continuen"
+"Show me" = "Mostra'm"
+"Show each one" = "Mostra cadascun"
+"Show the table" = "Mostra la taula"
+"Nobody is at work" = "Ningú no treballa ara"
+"{} at once: {}." = "{} alhora: {}."
+"step {} of {}" = "pas {} de {}"
 "Handed off" = "Lliurat"
 "Sent" = "Enviat"
 "Checking" = "Comprovant"
@@ -1205,3 +1231,20 @@ easy = "Una cosa fàcil per començar: «{}»."
 "which of these is best?" = "quin d'aquests és el millor?"
 "explain the formula in this cell" = "explica la fórmula d'aquesta cel·la"
 "write hi, but don't send it" = "escriu hola, però no ho enviïs"
+
+[ca.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blau", "El blau"]
+coral = ["Corall"]
+green = ["Verd"]
+violet = ["Violeta"]
+amber = ["Ambre"]
+teal = ["Turquesa"]
+one = ["el", "la", "els", "les", "el de", "la de", "el del", "que fa", "punter", "amb", "per"]
+use = ["(fes servir|usa|utilitza) {n} [alhora|a la vegada|mans|punters]"]
+alone = ["fes-ho (sol|sola|tu sol)", "sense ajuda"]
+who = ["qui (treballa|està treballant|fa què)", "què fan [tots]"]
+what = ["què (fa|està fent) {x}", "com va {x}"]
+stop = ["(atura|cancel·la|acaba) {x}"]
+show = ["(mostra'm|ensenya'm|mostra) {x}", "on és {x}"]
+pause = ["(pausa per a tothom|tothom en pausa|posa'ls tots en pausa)"]
+go = ["(continueu tots|tothom endavant|que continuïn tots)"]

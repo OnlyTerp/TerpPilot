@@ -1041,6 +1041,32 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 
 # what the bar says in the first minutes
 [fi.bar]
+"Searching {}" = "Haen {}"
+"Reading {} of {}" = "Luen {}/{}"
+"Writing" = "Kirjoitan"
+"Writing the table" = "Täytän taulukkoa"
+"Saving" = "Tallennan"
+"Reading" = "Luen"
+"Clicking" = "Napsautan"
+"{} at work" = "{} työssä"
+"asks you" = "kysyy sinulta"
+"waits" = "odottaa"
+"checks" = "tarkistaa"
+"done" = "valmis"
+"did not work" = "ei onnistunut"
+"stopped" = "pysäytetty"
+"{} of {} done" = "{}/{} valmiina"
+"Not done: {}" = "Ei onnistunut: {}"
+"Your mouse was yours" = "Hiiri oli koko ajan sinun"
+"1 more question waits" = "1 kysymys odottaa vielä"
+"{} more questions wait" = "{} kysymystä odottaa vielä"
+"The others go on" = "Muut jatkavat"
+"Show me" = "Näytä"
+"Show each one" = "Näytä jokainen"
+"Show the table" = "Näytä taulukko"
+"Nobody is at work" = "Kukaan ei ole nyt työssä"
+"{} at once: {}." = "{} yhtä aikaa: {}."
+"step {} of {}" = "vaihe {}/{}"
 "Handed off" = "Luovutettu"
 "Sent" = "Lähetetty"
 "Checking" = "Tarkistan"
@@ -1220,3 +1246,20 @@ easy = "Jotain helppoa aluksi: “{}”."
 "which of these is best?" = "mikä näistä on paras?"
 "explain the formula in this cell" = "selitä tämän solun kaava"
 "write hi, but don't send it" = "kirjoita moi, mutta älä lähetä sitä"
+
+[fi.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Sininen", "Sinisen", "Sinistä"]
+coral = ["Koralli", "Korallin"]
+green = ["Vihreä", "Vihreän", "Vihreää"]
+violet = ["Violetti", "Violetin"]
+amber = ["Meripihka", "Meripihkan"]
+teal = ["Turkoosi", "Turkoosin"]
+one = ["se", "sen", "sitä", "joka tekee", "osoitin"]
+use = ["käytä {n} [yhtä aikaa|kerralla|kättä|osoitinta]"]
+alone = ["tee se (yksin|itse)", "ilman apua"]
+who = ["(kuka|ketkä) (työskentelee|tekee mitä|ovat töissä)", "mitä kaikki tekevät"]
+what = ["mitä {x} tekee", "miten {x} etenee", "missä vaiheessa {x} on"]
+stop = ["(pysäytä|lopeta|keskeytä) {x}"]
+show = ["näytä [minulle ]{x}", "missä {x} on"]
+pause = ["keskeytä kaikki hetkeksi", "kaikki tauolle", "tauko kaikille"]
+go = ["kaikki (jatkakaa|jatkavat)", "jatkakaa kaikki"]

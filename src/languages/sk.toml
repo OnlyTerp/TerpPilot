@@ -1051,6 +1051,32 @@ over = ["(ukonči|skonči) (test|kvíz)", "už žiadne otázky", "dosť otázok"
 
 # what the bar says in the first minutes
 [sk.bar]
+"Searching {}" = "Hľadám {}"
+"Reading {} of {}" = "Čítam {} z {}"
+"Writing" = "Píšem"
+"Writing the table" = "Vypĺňam tabuľku"
+"Saving" = "Ukladám"
+"Reading" = "Čítam"
+"Clicking" = "Klikám"
+"{} at work" = "Pracuje: {}"
+"asks you" = "pýta sa ťa"
+"waits" = "čaká"
+"checks" = "kontroluje"
+"done" = "hotovo"
+"did not work" = "nepodarilo sa"
+"stopped" = "zastavený"
+"{} of {} done" = "{} z {} hotovo"
+"Not done: {}" = "Nepodarilo sa: {}"
+"Your mouse was yours" = "Myš bola len tvoja"
+"1 more question waits" = "Čaká ešte 1 otázka"
+"{} more questions wait" = "Čakajú ďalšie otázky: {}"
+"The others go on" = "Ostatní pokračujú"
+"Show me" = "Ukáž mi"
+"Show each one" = "Ukázať každého"
+"Show the table" = "Ukázať tabuľku"
+"Nobody is at work" = "Nikto teraz nepracuje"
+"{} at once: {}." = "{} naraz: {}."
+"step {} of {}" = "krok {} z {}"
 "Handed off" = "Odovzdané"
 "Sent" = "Odoslané"
 "Checking" = "Kontrolujem"
@@ -1230,3 +1256,20 @@ easy = "Niečo ľahké na začiatok: „{}“."
 "which of these is best?" = "ktorý z nich je najlepší?"
 "explain the formula in this cell" = "vysvetli vzorec v tejto bunke"
 "write hi, but don't send it" = "napíš ahoj, ale neposielaj to"
+
+[sk.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Modrý", "Modrého", "Modrá"]
+coral = ["Koralový", "Koralového"]
+green = ["Zelený", "Zeleného", "Zelená"]
+violet = ["Fialový", "Fialového"]
+amber = ["Jantárový", "Jantárového"]
+teal = ["Tyrkysový", "Tyrkysového"]
+one = ["ten", "toho", "tá", "tú", "od", "s", "na", "kurzor"]
+use = ["(použi|vezmi) {n} [naraz|súčasne|kurzorov|rúk]"]
+alone = ["urob to (sám|sama)", "bez pomoci"]
+who = ["kto (pracuje|čo robí) [teraz]", "čo všetci robia"]
+what = ["čo robí {x}", "ako je na tom {x}", "ako ďaleko je {x}"]
+stop = ["(zastav|ukonči|zruš) {x}"]
+show = ["ukáž [mi ]{x}", "kde je {x}"]
+pause = ["pozastav všetkých", "všetci pauza", "pauza pre všetkých"]
+go = ["všetci (pokračujte|ďalej)", "pokračujte všetci"]

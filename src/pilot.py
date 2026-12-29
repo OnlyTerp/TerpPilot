@@ -4416,6 +4416,8 @@ class TerpPilot:
 
         def beside():
             """The other window he speaks of, read along with this one, so that one answer can work in both."""
+            if reading and reading.goal == goal:
+                return together
             # Reconfirm the same window and process at the read. A timeout or
             # stale source must not send an ordinary prompt without the notes.
             check = dict(source, question=across.NOTE_QUESTION) if source else None
@@ -4464,14 +4466,27 @@ class TerpPilot:
         def places():
             if reminder or mode == "sessions" or horizon.observing(mode, goal) or not desktop or getattr(self.brain, "given", False):
                 return ""
+            if reading and reading.goal == goal:
+                return ""
             return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
         said = "\nRecent talk: " + json.dumps(list(talk), ensure_ascii=False) if talk and not (self.session_scope or scope.omitted) else ""
+        reading, together = None, ""
+        if (local and desktop and self.window and not (head or source or scope.omitted or mode or reminder or returning or went or led or self.steps)
+                and hasattr(desktop, "numbers") and hasattr(desktop, "at") and hasattr(desktop, "shy")):
+            import manyeyes
+            choices = manyeyes.select(goal, desktop)
+            if choices == {}:
+                return clarify("I couldn't read the windows you named. Please bring one I can use to the front.", 0)
+            if choices:
+                reading = manyeyes.Reading(self, desktop, choices)
         try:
             view = look(True)
         except Stop as e:
             if not desktop:
                 raise
             view = f"The window in front cannot be read ({e})."
+        if reading:
+            view, together = reading.finish(view, met)
         progress = horizon.Progress(self.window, goal) if turns is LOCAL_TURNS else None
         observer = progress
         if turns is LOCAL_TURNS:
@@ -5130,6 +5145,9 @@ class TerpPilot:
                         trouble = barred
                     elif guard and calls > 1 and step.get("do") == "look" and not glance and len(self.steps) == had:
                         glance = step           # it has just been given the window, so there is nothing new to see yet. What it writes after that is meant for this one
+                    elif reading and step.get("do") == "look" and "offset" in step:
+                        self.told.append(reading.following(step))
+                        ending = dict(do="look")
                     elif step.get("do") in ACTIONS:
                         if self.window is None:
                             raise Stop("there is no window in front; open an app first")

@@ -1057,6 +1057,32 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 
 # what the bar says in the first minutes
 [ko.bar]
+"Searching {}" = "검색 중: {}"
+"Reading {} of {}" = "읽는 중: {}/{}"
+"Writing" = "입력 중"
+"Writing the table" = "표 작성 중"
+"Saving" = "저장 중"
+"Reading" = "읽는 중"
+"Clicking" = "클릭 중"
+"{} at work" = "{}명 작업 중"
+"asks you" = "물어보는 중"
+"waits" = "기다리는 중"
+"checks" = "확인 중"
+"done" = "완료"
+"did not work" = "안 됐어요"
+"stopped" = "멈춤"
+"{} of {} done" = "{}/{} 완료"
+"Not done: {}" = "안 된 것: {}"
+"Your mouse was yours" = "마우스는 계속 당신 것이었어요"
+"1 more question waits" = "질문 1개가 더 기다려요"
+"{} more questions wait" = "질문 {}개가 더 기다려요"
+"The others go on" = "나머지는 계속해요"
+"Show me" = "보여줘"
+"Show each one" = "하나씩 보기"
+"Show the table" = "표 보기"
+"Nobody is at work" = "지금은 아무도 일하지 않아요"
+"{} at once: {}." = "동시에 {}개: {}."
+"step {} of {}" = "{}/{} 단계"
 "Handed off" = "전달됨"
 "Sent" = "전송됨"
 "Checking" = "확인 중"
@@ -1236,3 +1262,20 @@ easy = "쉬운 것부터 해 볼까요: “{}”."
 "which of these is best?" = "이 중에 제일 좋은 게 뭐야?"
 "explain the formula in this cell" = "이 셀의 수식 설명해줘"
 "write hi, but don't send it" = "안녕이라고 쓰고 보내지는 마"
+
+[ko.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["파랑", "파란색", "블루"]
+coral = ["코랄", "산호색"]
+green = ["초록", "초록색", "그린"]
+violet = ["보라", "보라색", "바이올렛"]
+amber = ["호박색", "앰버"]
+teal = ["청록", "청록색", "틸"]
+one = ["을", "를", "은", "는", "담당", "포인터", "쪽"]
+use = ["{n}(개|명) (써|써줘|사용해)", "{n}개로 해"]
+alone = ["혼자 해[줘]", "혼자서 해[줘]", "도움 없이 해"]
+who = ["누가 (일하고|작업하고) 있어", "(다들|모두) 뭐 하고 있어"]
+what = ["{x} 뭐 (해|하고 있어)", "{x} 어디까지 했어"]
+stop = ["{x} (멈춰|중지해|중지|그만)"]
+show = ["{x} 보여줘", "{x} 어디 있어"]
+pause = ["(모두|다들|전부) (일시정지|잠깐 멈춰)"]
+go = ["(모두|다들|전부) (계속해|다시 시작해)"]

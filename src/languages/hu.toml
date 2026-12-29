@@ -1090,6 +1090,32 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Searching {}" = "Keresés: {}"
+"Reading {} of {}" = "Olvasás: {}/{}"
+"Writing" = "Írás"
+"Writing the table" = "Táblázat kitöltése"
+"Saving" = "Mentés"
+"Reading" = "Olvasás"
+"Clicking" = "Kattintás"
+"{} at work" = "{} dolgozik"
+"asks you" = "kérdez tőled"
+"waits" = "vár"
+"checks" = "ellenőriz"
+"done" = "kész"
+"did not work" = "nem sikerült"
+"stopped" = "leállítva"
+"{} of {} done" = "{}/{} kész"
+"Not done: {}" = "Nem sikerült: {}"
+"Your mouse was yours" = "Az egered végig a tiéd volt"
+"1 more question waits" = "Még 1 kérdés vár"
+"{} more questions wait" = "Még {} kérdés vár"
+"The others go on" = "A többiek folytatják"
+"Show me" = "Mutasd"
+"Show each one" = "Mutasd mindet külön"
+"Show the table" = "Táblázat megnyitása"
+"Nobody is at work" = "Most senki sem dolgozik"
+"{} at once: {}." = "{} egyszerre: {}."
+"step {} of {}" = "{}. lépés, összesen {}"
 "Handed off" = "Átadva"
 "Sent" = "Elküldve"
 "Checking" = "Ellenőrzés"
@@ -1269,3 +1295,20 @@ easy = "Valami könnyű kezdésnek: „{}”."
 "which of these is best?" = "melyik ezek közül a legjobb?"
 "explain the formula in this cell" = "magyarázd el a képletet ebben a cellában"
 "write hi, but don't send it" = "írd be, hogy szia, de ne küldd el"
+
+[hu.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Kék", "Kéket"]
+coral = ["Korall", "Korallt"]
+green = ["Zöld", "Zöldet"]
+violet = ["Lila", "Lilát"]
+amber = ["Borostyán", "Borostyánt"]
+teal = ["Türkiz", "Türkizt"]
+one = ["a", "az", "azt", "aki", "mutató"]
+use = ["használj {n} [mutatót|kezet|egyszerre]", "{n} egyszerre"]
+alone = ["csináld (egyedül|magad)", "segítség nélkül"]
+who = ["ki (dolgozik|mit csinál) [most]", "mit csinálnak [mindannyian]"]
+what = ["mit csinál [a ]{x}", "hol tart [a ]{x}"]
+stop = ["(állítsd le|hagyd abba) [a ]{x}", "{x} állj"]
+show = ["mutasd [meg ][a ]{x}", "hol van [a ]{x}"]
+pause = ["mindenki (szünet|álljon meg egy kicsit)", "szünet mindenkinek"]
+go = ["mindenki (folytassa|mehet tovább)", "folytassátok mind"]

@@ -1035,6 +1035,32 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Searching {}" = "Mencari {}"
+"Reading {} of {}" = "Membaca {} dari {}"
+"Writing" = "Menulis"
+"Writing the table" = "Mengisi tabel"
+"Saving" = "Menyimpan"
+"Reading" = "Membaca"
+"Clicking" = "Mengeklik"
+"{} at work" = "{} sedang bekerja"
+"asks you" = "bertanya padamu"
+"waits" = "menunggu"
+"checks" = "memeriksa"
+"done" = "selesai"
+"did not work" = "tidak berhasil"
+"stopped" = "dihentikan"
+"{} of {} done" = "{} dari {} selesai"
+"Not done: {}" = "Tidak berhasil: {}"
+"Your mouse was yours" = "Mouse tetap milikmu"
+"1 more question waits" = "1 pertanyaan lagi menunggu"
+"{} more questions wait" = "{} pertanyaan lagi menunggu"
+"The others go on" = "Yang lain lanjut"
+"Show me" = "Tunjukkan"
+"Show each one" = "Tampilkan satu per satu"
+"Show the table" = "Tampilkan tabel"
+"Nobody is at work" = "Tidak ada yang bekerja"
+"{} at once: {}." = "{} sekaligus: {}."
+"step {} of {}" = "langkah {} dari {}"
 "Handed off" = "Diserahkan"
 "Sent" = "Terkirim"
 "Checking" = "Memeriksa"
@@ -1214,3 +1240,20 @@ easy = "Yang mudah untuk mulai: “{}”."
 "which of these is best?" = "mana dari ini yang terbaik?"
 "explain the formula in this cell" = "jelaskan rumus di sel ini"
 "write hi, but don't send it" = "tulis hai, tapi jangan dikirim"
+
+[id.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Biru"]
+coral = ["Koral"]
+green = ["Hijau"]
+violet = ["Ungu"]
+amber = ["Kuning"]
+teal = ["Toska"]
+one = ["yang", "si", "untuk", "dengan", "kursor"]
+use = ["(pakai|gunakan) {n} [sekaligus|bersamaan|tangan|kursor]"]
+alone = ["(kerjakan|lakukan) sendiri", "tanpa bantuan"]
+who = ["siapa [yang ][sedang ](bekerja|kerja)", "(mereka|semua) sedang apa"]
+what = ["{x} sedang apa", "apa yang dilakukan {x}", "sampai mana {x}"]
+stop = ["(hentikan|stop|batalkan) {x}"]
+show = ["(tunjukkan|perlihatkan) {x}", "di mana {x}"]
+pause = ["(jeda semua|semua jeda dulu|semua istirahat dulu)"]
+go = ["(semua lanjut|lanjutkan semua|semua teruskan)"]

@@ -1102,6 +1102,32 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 
 # what the bar says in the first minutes
 [hi.bar]
+"Searching {}" = "खोज: {}"
+"Reading {} of {}" = "पठन {}/{}"
+"Writing" = "लिख रहा हूँ"
+"Writing the table" = "तालिका भर रहा हूँ"
+"Saving" = "सहेज रहा हूँ"
+"Reading" = "पढ़ रहा हूँ"
+"Clicking" = "क्लिक कर रहा हूँ"
+"{} at work" = "{} काम पर"
+"asks you" = "आपसे पूछ रहा है"
+"waits" = "रुका है"
+"checks" = "जाँच रहा है"
+"done" = "हो गया"
+"did not work" = "नहीं हो पाया"
+"stopped" = "रोका गया"
+"{} of {} done" = "{}/{} हो गए"
+"Not done: {}" = "नहीं हो पाए: {}"
+"Your mouse was yours" = "माउस पूरे समय आपका रहा"
+"1 more question waits" = "1 और सवाल बाकी है"
+"{} more questions wait" = "{} और सवाल बाकी हैं"
+"The others go on" = "बाकी काम जारी है"
+"Show me" = "दिखाओ"
+"Show each one" = "हर एक को दिखाओ"
+"Show the table" = "तालिका दिखाओ"
+"Nobody is at work" = "अभी कोई काम नहीं कर रहा"
+"{} at once: {}." = "एक साथ {}: {}."
+"step {} of {}" = "चरण {}/{}"
 "Handed off" = "सौंपा गया"
 "Sent" = "भेजा गया"
 "Checking" = "जाँच हो रही है"
@@ -1281,3 +1307,20 @@ easy = "शुरुआत के लिए कुछ आसान: “{}”।"
 "which of these is best?" = "इनमें से सबसे अच्छा कौन सा है?"
 "explain the formula in this cell" = "इस सेल का फ़ॉर्मूला समझाओ"
 "write hi, but don't send it" = "नमस्ते लिखो, पर भेजो मत"
+
+[hi.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["नीला", "नीले"]
+coral = ["मूंगा", "मूंगे"]
+green = ["हरा", "हरे"]
+violet = ["बैंगनी"]
+amber = ["अंबर"]
+teal = ["फ़िरोज़ी"]
+one = ["वाला", "वाले", "को", "का", "पॉइंटर"]
+use = ["{n} (इस्तेमाल करो|एक साथ लगाओ|लगाओ)", "एक साथ {n} इस्तेमाल करो"]
+alone = ["(अकेले|खुद) करो", "बिना मदद के करो"]
+who = ["कौन [कौन ]काम कर रहा है", "(सब|वे) क्या कर रहे हैं"]
+what = ["{x} क्या कर रहा है", "{x} कहाँ तक पहुँचा"]
+stop = ["{x} रोको", "{x} (बंद करो|को रोक दो)", "रोको {x}"]
+show = ["{x} दिखाओ", "मुझे {x} दिखाओ", "{x} कहाँ है"]
+pause = ["(सबको रोककर रखो|सब थोड़ा रुको|सबको विराम दो)"]
+go = ["(सब जारी रखो|सब आगे बढ़ो)"]

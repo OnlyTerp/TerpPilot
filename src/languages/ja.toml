@@ -1053,6 +1053,32 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 
 # what the bar says in the first minutes
 [ja.bar]
+"Searching {}" = "検索中：{}"
+"Reading {} of {}" = "読み取り中：{}/{}"
+"Writing" = "入力中"
+"Writing the table" = "表に入力中"
+"Saving" = "保存中"
+"Reading" = "読み取り中"
+"Clicking" = "クリック中"
+"{} at work" = "{}人が作業中"
+"asks you" = "確認待ち"
+"waits" = "待機中"
+"checks" = "確認中"
+"done" = "完了"
+"did not work" = "できませんでした"
+"stopped" = "停止"
+"{} of {} done" = "{}/{} 完了"
+"Not done: {}" = "できなかった: {}"
+"Your mouse was yours" = "マウスはずっとあなたのもの"
+"1 more question waits" = "あと1件の質問が待っています"
+"{} more questions wait" = "あと{}件の質問が待っています"
+"The others go on" = "ほかは続けています"
+"Show me" = "見せて"
+"Show each one" = "一人ずつ表示"
+"Show the table" = "表を見る"
+"Nobody is at work" = "今は誰も作業していません"
+"{} at once: {}." = "同時に{}つ: {}。"
+"step {} of {}" = "ステップ {}/{}"
 "Handed off" = "引き渡し済み"
 "Sent" = "送信済み"
 "Checking" = "確認中"
@@ -1232,3 +1258,20 @@ easy = "最初は簡単なものから: “{}”。"
 "which of these is best?" = "この中で一番いいのはどれ?"
 "explain the formula in this cell" = "このセルの数式を説明して"
 "write hi, but don't send it" = "こんにちはと書いて、でも送らないで"
+
+[ja.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["ブルー", "青"]
+coral = ["コーラル"]
+green = ["グリーン", "緑"]
+violet = ["バイオレット", "紫"]
+amber = ["アンバー", "琥珀"]
+teal = ["ティール"]
+one = ["の人", "の方", "担当", "のやつ", "ポインター"]
+use = ["{n}(人で|個で|つで)(やって|進めて)", "{n}つ使って", "{n}個使って"]
+alone = ["一人でやって", "ひとりでやって", "一つでやって"]
+who = ["誰が作業中", "誰が(作業|仕事)して(る|いる)", "みんな何して(る|いる)"]
+what = ["{x}は何して(る|いる)", "{x}はどこまで(進んだ|いった)"]
+stop = ["{x}を(止めて|停止して|中止して)", "{x}(止めて|停止)"]
+show = ["{x}を(見せて|表示して)", "{x}はどこ"]
+pause = ["みんな一時停止[して]", "全員一時停止[して]"]
+go = ["みんな(続けて|再開して)", "全員(続けて|再開して)"]

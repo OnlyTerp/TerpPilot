@@ -1101,6 +1101,32 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 
 # what the bar says in the first minutes
 [th.bar]
+"Searching {}" = "กำลังค้นหา {}"
+"Reading {} of {}" = "กำลังอ่าน {} จาก {}"
+"Writing" = "กำลังเขียน"
+"Writing the table" = "กำลังกรอกตาราง"
+"Saving" = "กำลังบันทึก"
+"Reading" = "กำลังอ่าน"
+"Clicking" = "กำลังคลิก"
+"{} at work" = "กำลังทำงาน {}"
+"asks you" = "ถามคุณ"
+"waits" = "รออยู่"
+"checks" = "กำลังตรวจ"
+"done" = "เสร็จแล้ว"
+"did not work" = "ทำไม่สำเร็จ"
+"stopped" = "หยุดแล้ว"
+"{} of {} done" = "เสร็จ {} จาก {}"
+"Not done: {}" = "ไม่สำเร็จ: {}"
+"Your mouse was yours" = "เมาส์เป็นของคุณตลอด"
+"1 more question waits" = "มีอีก 1 คำถามรออยู่"
+"{} more questions wait" = "มีอีก {} คำถามรออยู่"
+"The others go on" = "ตัวอื่นทำต่อ"
+"Show me" = "ให้ฉันดู"
+"Show each one" = "แสดงทีละตัว"
+"Show the table" = "แสดงตาราง"
+"Nobody is at work" = "ตอนนี้ไม่มีใครทำงาน"
+"{} at once: {}." = "พร้อมกัน {}: {}"
+"step {} of {}" = "ขั้นที่ {} จาก {}"
 "Handed off" = "ส่งต่อแล้ว"
 "Sent" = "ส่งแล้ว"
 "Checking" = "กำลังตรวจสอบ"
@@ -1280,3 +1306,20 @@ easy = "เริ่มจากเรื่องง่ายๆ “{}”"
 "which of these is best?" = "อันไหนดีที่สุดในนี้"
 "explain the formula in this cell" = "อธิบายสูตรในช่องนี้"
 "write hi, but don't send it" = "เขียนว่าสวัสดี แต่อย่าส่ง"
+
+[th.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["สีฟ้า", "ฟ้า"]
+coral = ["ปะการัง"]
+green = ["สีเขียว", "เขียว"]
+violet = ["สีม่วง", "ม่วง"]
+amber = ["อำพัน"]
+teal = ["เทอร์ควอยซ์"]
+one = ["ตัว", "ที่ทำ", "อัน", "เคอร์เซอร์"]
+use = ["ใช้ {n} (ตัว|อัน|ตัวพร้อมกัน)", "ใช้ {n}"]
+alone = ["ทำคนเดียว", "ทำเอง"]
+who = ["ใครกำลังทำงาน[อยู่]", "ทุกคนทำอะไรอยู่"]
+what = ["{x} ทำอะไรอยู่", "{x} ถึงไหนแล้ว"]
+stop = ["หยุด {x}", "ยกเลิก {x}"]
+show = ["ขอดู {x}", "แสดง {x}", "{x} อยู่ไหน"]
+pause = ["พักทุกคน", "ทุกคนพักก่อน", "หยุดทุกคนชั่วคราว"]
+go = ["ทุกคนทำต่อ", "ทำต่อทุกคน"]
