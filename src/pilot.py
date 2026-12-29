@@ -4494,7 +4494,7 @@ class TerpPilot:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
             if not (quick or self.guest or armed) and self.host and door.ask(self.host, "playit", "whole", goal):
-                return self.reflex(goal, start, desktop)         # "find me a good song by Yeat and play it"
+                return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it"
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
                 return None                     # "wake me at seven and play music": the music is for seven, too. "Ein Timer auf 1 Stunde und 30 Minuten" is one timer
