@@ -52,6 +52,8 @@ words = ["null", "en", "to", "tre", "fire", "fem", "seks", "sju", "åtte", "ni",
 more = { "ett" = 1, "et" = 1, "ei" = 1, "syv" = 7, "tyve" = 20, "tjuefem" = 25, "tretti" = 30, "tredve" = 30, "trettifem" = 35, "førti" = 40, "førtifem" = 45, "femti" = 50, "seksti" = 60, "sytti" = 70, "åtti" = 80, "nitti" = 90, "hundre" = 100 }
 
 [no.do]
+"change {x} to {words} in this text" = ["(endre|endrer|bytt|bytte|erstatt|erstatte) {x} (til|med|mot) {words} i denne teksten"]
+"replace {x} with {words}" = ["(erstatt|erstatte|bytt|bytte|endre) {x} (med|til|mot) {words}"]
 "press enter" = ["trykk [på ](enter|entertasten|linjeskift)"]
 "press tab" = ["trykk [på ](tabtasten|tabulatortasten)"]
 "press escape" = ["trykk [på ](escape|escapetasten)"]

@@ -115,6 +115,8 @@ writes = ["(napiš|napište|napsat|piš|řekni|řekněte|vyhledej|vyhledejte|vyh
 never = ["nesmíš", "nesmíte", "(neblokuj|neblokujte|neruš|nerušte|neodhlašuj|neopouštěj|neopouštějte|neodcházej|neodebírej|neodstraňuj|ne|nikdy|nechci|nic|bez|jak|proč|co|kdo|kdy|jestli|zda|pokud|kdyby|není|nikdo|nikoho|aby ne)", "(nesmí|nesmí se|nesmíme|nesmějí|zakázáno|zákaz|zakazuji|vyhni se|vyhněte se|netřeba|nemá se)", "mám", "nemusíš", "opovaž se"]
 
 [cs.do]
+"change {x} to {words} in this text" = ["(změň|změnit|vyměň|vyměnit|nahraď|nahradit) {x} (na|za) {words} v tomto textu"]
+"replace {x} with {words}" = ["(nahraď|nahradit|vyměň|vyměnit|změň|změnit) {x} (za|na) {words}"]
 "press enter" = ["(stiskni|zmáčkni) [klávesu ]enter"]
 "press tab" = ["(stiskni|zmáčkni) (tabulátor|klávesu tab)"]
 "press escape" = ["(stiskni|zmáčkni) [klávesu ]escape"]
