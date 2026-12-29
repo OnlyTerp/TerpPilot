@@ -5,20 +5,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import terp.core.*
+import java.net.HttpURLConnection
 import java.net.URI
 import java.util.UUID
 
 private const val slot = "chatgpt-plan"
-private const val tokenPath = "/api/accounts/oauth/token"
-private const val revokePath = "/api/accounts/oauth/revoke"
+internal const val tokenPath = "/api/accounts/oauth/token"
+internal const val revokePath = "/api/accounts/oauth/revoke"
 private const val keysPath = "/.well-known/jwks.json"
 
-private class Reauthorize : Exception()
+internal class Reauthorize : Exception()
 
 /** The only network destinations for a browser grant. Never pass a provider address here. */
 private fun accountRequest(path: String, fields: Map<String, String>): JsonObject {
     require(path == tokenPath || path == revokePath || path == keysPath)
-    val conn = URI(issuer + path).open(hasKey = true)
+    return accountReply(URI(issuer + path).open(hasKey = true), path, fields)
+}
+
+internal fun accountReply(conn: HttpURLConnection, path: String, fields: Map<String, String>): JsonObject {
     try {
         conn.connectTimeout = 10000
         conn.readTimeout = 15000
