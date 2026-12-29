@@ -727,6 +727,59 @@ class Flow(unittest.TestCase):
 
 
 class Parallel(unittest.TestCase):
+    def test_approved_recovery_cannot_dispatch_an_effect_twice(self):
+        with Practice(2, 'plain', 0).use() as p:
+            rng = random.Random(3051)
+            for seed in range(500):
+                job = crew.Job(p.c, p.goal, p.plan)
+                p.c.job = job
+                first, follow = p.plan.parts
+                worker = crew.Mate('Blue', 'blue', first, None)
+                lead = crew.Mate('Lead', 'coral', follow, None)
+                worker.core = Box(check=lambda: None, owed={})
+                lead.core = crew.LeadCore(None, None, None)
+                lead.core.check = lambda: None
+                lead.core.job, lead.core.mate = job, lead
+                follow.mode = 'write'
+                job.result = dict(results={}, failed=[follow.title])
+                kind = rng.choice(('send', 'buy', 'press', 'post'))
+                cut = rng.choice(('before', 'dispatching', 'unproven', 'done'))
+                window = p.at(p.rows[0])
+                window.rows = {1: dict(role='Edit', label='To', value='a@example.test'),
+                               2: dict(role='Edit', label='Body', value='Return at noon')}
+                def fire(mate):
+                    job.journal(mate, window, dict(do='click', id=4), dict(label='Submit'),
+                                kind, True, None, None)
+                if cut != 'before':
+                    fire(worker)
+                    job.actions[first.id][-1]['status'] = cut
+                    # A new composer, control ids and even a fresh approval
+                    # must not let the lead submit the same message twice.
+                    window.at = dict(window_id=2, pid=102)
+                    window.rows = {n+10: r for n, r in window.rows.items()}
+                    with self.assertRaises(crew.pilot.Stop, msg=(seed, 'before another card')):
+                        lead.core.risk(dict(do='key', keys='enter'), window)
+                    with self.assertRaises(crew.pilot.Stop, msg=(seed, cut, kind)):
+                        fire(lead)
+                else:
+                    fire(lead)
+                self.assertEqual(sum(map(len, job.actions.values())), 1)
+                window.rows[next(iter(window.rows))]['value'] = 'b@example.test'
+                fire(lead)
+                self.assertEqual(sum(map(len, job.actions.values())), 2)
+
+    def test_sibling_holding_the_same_window_is_not_a_failed_part(self):
+        with Practice(2, 'hold', 0).use() as p:
+            p.plan.parts[1].where = p.plan.parts[0].where
+            job = p.c.start(p.goal, p.plan)
+            try:
+                self.assertTrue(p.entered.wait(1))
+                self.assertEqual(job.rows['2'].state, 'waiting')
+            finally:
+                p.go.set()
+            self.assertTrue(job.done.wait(2), p.logs)
+            self.assertEqual([i for i, *_ in p.calls], [1, 2], p.logs)
+
     def test_lead_recovery_respects_declines_stop_and_dispatch_history(self):
         with Practice(2, 'lies', 0).use() as p:
             job = crew.Job(p.c, p.goal, p.plan)
@@ -739,8 +792,10 @@ class Parallel(unittest.TestCase):
             transfer = job.handoff()
             self.assertIn('Reference 67', transfer)
             self.assertIn('Send', transfer)
-            self.assertTrue(job.repeat_risk('send', 2))
-            self.assertFalse(job.repeat_risk('save', 2, local=True))
+            lead = Box(core=crew.LeadCore(None, None, None))
+            with self.assertRaises(crew.pilot.Stop):
+                job.guard(lead, p.at(p.rows[1]), 'send')
+            self.assertFalse(job.guard(lead, p.at(p.rows[1]), 'save'))
             job.decline('2')
             self.assertIsNone(job.recovery_key())
             job.declined.clear()
@@ -810,6 +865,8 @@ class Parallel(unittest.TestCase):
             job.result = dict(failed=['Practice 1'], results={'2': 'Orchid 2'})
             job.plan.parts[0].mode = 'write'
             job.targets['1'] = (1, 101)
+            self.assertNotIn(job.plan.parts[1].order, job.remaining())
+            self.assertIn(job.plan.parts[0].order, job.remaining())
             self.assertFalse(job.output_proved({}, []))
             self.assertFalse(job.output_proved({2: 'Orchid 1'}, []))
             self.assertTrue(job.output_proved({1: 'Orchid 1'}, []))
