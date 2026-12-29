@@ -278,7 +278,7 @@ class ClaudeBrain(Numbered):
         if exe is None:
             raise Down("Claude Code is not installed on this PC, and the setup says to use it.")
         self.name = model
-        self.start = lambda: subprocess.Popen(
+        self.start = lambda: chatgpt.launch(
             [str(exe), "-p", "--model", model, "--effort", effort, "--input-format", "stream-json",
              "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools", tools, *(["--allowedTools", tools] if tools else []),
              "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
@@ -318,8 +318,6 @@ class ClaudeBrain(Numbered):
             head, why, _ = accounts.words("claude", how)
             raise Down(f"{head}. {why}.")
         self.p, self.err, self.stops, self.stopped = self.start(), [], 0, 0         # how often it was told to stop, and how often it said that it heard
-        if attach := getattr(threading.current_thread(), "crew_process", None):
-            attach(self.p)
         threading.Thread(target=lambda p=self.p, err=self.err: err.extend(p.stderr), daemon=True).start()
 
     def cut_off(self, n):
@@ -494,8 +492,6 @@ class CodexBrain(Numbered):
         self.name, self.effort = model, effort
         self.fine = self.FINE | ({"webSearch"} if web else set())
         self.p, self.disabled = chatgpt.app_server("-c", f'web_search="{"live" if web else "disabled"}"', planner=True)
-        if attach := getattr(threading.current_thread(), "crew_process", None):
-            attach(self.p)
         self.up()
         try:
             self.rpc("initialize", dict(clientInfo=dict(name="terppilot", title="TerpPilot", version=parts.version())))
