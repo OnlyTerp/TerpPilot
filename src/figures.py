@@ -10,6 +10,8 @@ written() in dictate.py asks for it, before and after it puts right what was cor
 
 The words around a number stay as they were said: "to" becomes no dash and "kilometers" no "km". A number that is still growing only ever changes itself: 20, 25, $25, $25.50.
 """
+from calendar import monthrange
+
 from lazy import re
 
 from words import DIGITS
@@ -288,13 +290,22 @@ OF = rule(rf"{B}(?P<nth>{ORD}) (?:of )?(?P<month>{MONTHS})\b(?:,? (?P<year>{YEAR
 SLASH = rule(rf"{B}(?P<a>{TWO}) slash (?P<b>{TWO})\b(?: slash (?:(?P<year>{YEAR})|(?P<c>{TWO})\b))?{E}")
 
 
+def real_day(month, day, y=None):
+    """Is this a day that month has? Without a year February 29 is possible, and no other month has 30 or 31 where it does not."""
+    mo = MONTHS.split("|").index(month.casefold()) + 1
+    try:
+        return 1 <= day <= monthrange(int(y), mo)[1] if y else 1 <= day <= (29 if mo == 2 else monthrange(2024, mo)[1])
+    except (TypeError, ValueError):
+        return False
+
+
 def date(m):
     month, said, day, to, until, before, after = m["month"], m["nth"], m["day"], m["to"], m["nth2"], m.string[max(0, m.start() - 20):m.start()], m.string[m.end():]
     if re.match(r" be with\b", after, re.I):
         return None                                 # "May the fourth be with you"
     verb = month.casefold() in ("may", "march", "august") and (month[0].islower() or starts(m) and month.casefold() != "august")
-    cue, n = DATE_CUE.search(before), nth(said) if said else value(day) if day else int(m["was"])
-    if not 0 < n < 32 or until and not n < nth(until) < 32:
+    cue, n, y = DATE_CUE.search(before), nth(said) if said else value(day) if day else int(m["was"]), year(m["year"]) if m["year"] else None
+    if not 0 < n < 32 or not real_day(month, n, y) or until and not (n < nth(until) < 32 and real_day(month, nth(until), y)):
         return None
     if verb and re.search(r"\b(?:i|we|you|they|he|she|it|this|that|who|which|there|to) $", before, re.I) or verb and not cue and not m["year"] and (not said or n < 3 or re.match(r" (?:part|world|wheel|person)", after, re.I)):
         return None                                 # "it may second that", "we march five miles", "may third parties"
@@ -303,14 +314,14 @@ def date(m):
     if said and re.match(r"-|[ -](?:time|place|half|quarter|class|hand|grade|floor|week|weekend|thing)\b", after, re.I) or name(m, "month") and (said or day or "x")[0].isupper() and re.match(r" [A-Z]", after):
         return None
     out = month.capitalize() + " " + str(n) + (re.sub(r" the $", " ", to, flags=re.I) + str(nth(until)) if until else "")
-    return out + (", " + year(m["year"]) if m["year"] else "")
+    return out + (", " + y if y else "")
 
 
 def of(m):
-    n, before = nth(m["nth"]), m.string[max(0, m.start() - 12):m.start()]
-    if n > 31 or re.search(rf"\b{ORD} (?:and|or|to) $", m.string[max(0, m.start() - 24):m.start()], re.I) or re.search(r"\ba $", before, re.I) or re.match(r"(?:\w+ )*?may$", m[0], re.I) and " of " not in m[0].casefold() or " of " not in m[0].casefold() and not re.search(r"\b(?:the|on|by|until) $", before, re.I):
+    n, before, y = nth(m["nth"]), m.string[max(0, m.start() - 12):m.start()], year(m["year"]) if m["year"] else None
+    if n > 31 or not real_day(m["month"], n, y) or re.search(rf"\b{ORD} (?:and|or|to) $", m.string[max(0, m.start() - 24):m.start()], re.I) or re.search(r"\ba $", before, re.I) or re.match(r"(?:\w+ )*?may$", m[0], re.I) and " of " not in m[0].casefold() or " of " not in m[0].casefold() and not re.search(r"\b(?:the|on|by|until) $", before, re.I):
         return None                                 # "a fifth of March", "the first may be"
-    return th(n) + (" of " if " of " in m[0].casefold() else " ") + m["month"].capitalize() + (" " + year(m["year"]) if m["year"] else "")
+    return th(n) + (" of " if " of " in m[0].casefold() else " ") + m["month"].capitalize() + (" " + y if y else "")
 
 
 HOUR = rf"(?:ten|eleven|twelve|{ONE})"
@@ -558,6 +569,9 @@ def ordinal(m):
     n, before, after = nth(m[0]), m.string[:m.start()], m.string[m.end():]
     if n < 13 or starts(m) or name(m) or re.search(r"\b(?:a|one) $", before, re.I) and re.match(r" of\b", after):
         return None
+    month = re.search(rf"\b({MONTHS}) (?:the )?$", before, re.I) or re.match(rf" (?:of )?({MONTHS})\b", after, re.I)
+    if month and not real_day(month[1], n):
+        return None                                 # "February thirty first" is no date and makes no "31st" either
     if " " in m[0] and re.match(r" (?:graders|[a-z]+ers|cousins|editions|prizes|graves|copies|houses|homes|dates|drafts|kisses|loves|impressions|names)\b", after) and not re.search(r"\bthe $", before, re.I):
         return None                                 # twenty of the first graders
     if re.search(r"[ -]second$", m[0], re.I):       # "the twenty second of June", and "a twenty second video"
