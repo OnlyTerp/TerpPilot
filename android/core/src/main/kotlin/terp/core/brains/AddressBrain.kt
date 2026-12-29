@@ -37,13 +37,31 @@ class AddressBrain(
                 if (response?.containsKey("error") == true) throw problem(0, text, models = true)
                 val data = response?.get("data") as? JsonArray
                     ?: throw Down(Line(Line.Key.BRAIN_CHECK_MODEL_ADDRESS))
-                val names = data.mapNotNull { item ->
-                    val id = (item as? JsonObject)?.get("id") as? JsonPrimitive
-                    id?.content?.takeIf { id.isString && it.isNotBlank() }
-                }
+                val names = data.mapNotNull { (it as? JsonObject)?.let(::chatId) }
                 if (names.isEmpty()) throw Down(Line(Line.Key.BRAIN_LOAD_MODEL))
                 names.distinct()
             }
+
+        // Most compatible servers publish only an id. Keep unfamiliar models available.
+        private val nonChat = setOf("embed", "embedding", "embeddings", "rerank", "reranker",
+            "image", "image-generation", "image-generations", "video", "audio", "speech",
+            "tts", "text-to-speech", "transcription", "speech-to-text", "moderation")
+        private val serviceId = Regex("""(?:text-embedding-.+|nomic-embed-text|bge-m3|all-minilm|bge-reranker-.+|whisper-1|tts-1(?:-hd)?|dall-e-[23]|gpt-image-1|gpt-4o(?:-mini)?-(?:transcribe|tts)|omni-moderation-latest)""")
+
+        private fun chatId(item: JsonObject): String? {
+            val raw = (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+            val id = raw.trim()
+            if (id.isEmpty() || raw.any { it.isISOControl() } || id.equals("koboldcpp/inactive", true)) return null
+            val type = (item["type"] as? JsonPrimitive)?.content?.substringAfterLast('/')?.lowercase()
+            if (type in nonChat) return null
+            val architecture = item["architecture"] as? JsonObject
+            val outputs = (architecture?.get("output_modalities") ?: item["output_modalities"]) as? JsonArray
+            if (!outputs.isNullOrEmpty() && outputs.all { (it as? JsonPrimitive)?.content?.lowercase() in nonChat }) return null
+            val modality = (architecture?.get("modality") as? JsonPrimitive)?.content
+            if (modality?.substringAfter("->", "")?.lowercase() in nonChat) return null
+            if (type == null && serviceId.matches(id.substringAfterLast('/').substringBefore(':').lowercase())) return null
+            return id
+        }
 
         /** Why this address cannot be used, as a translatable [Line], or nothing. Does not look up names. */
         fun wrongLine(address: String): Line? = try {
