@@ -1045,6 +1045,10 @@ def order(part, reports):
             data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when')} if isinstance(source, dict) else source
     if part.gives == 'index':
         prompt += f' Read only. Return JSON {{"items":["distinct stable name", "..."]}}. Exactly {part.last} items.' if part.last else ' Read only. Return JSON {"items":["distinct stable name", "..."]}.'
+    elif (part.mode == 'read' and part.fields == ['result']
+          and re.search(r'\b(?:compare|check|look up|find) prices\b', part.order, re.I)):
+        prompt += (' Return {"result":{"full product name":"$12.34"}} with every requested product as a key. '
+                   'Copy the exact name and amount with currency from each listing. No shop prefix or commentary.')
     elif part.fields:
         prompt += (' Return one JSON object with fields ' + json.dumps(part.fields, ensure_ascii=False)
                    + ' and seen (exact observed text). Copy full names including prefixes, prices including units. '
@@ -1243,6 +1247,21 @@ def _prices(result, evidence):
     return dict(result=found, seen=quotes, where=site, when=row['when'])
 
 
+def _listings(payload, target):
+    """Strip redundant shop labels, never use them as evidence or source IDs."""
+    if isinstance(payload, dict) and set(payload) == {'store', 'items'} and payload['store'] == target:
+        return payload['items']
+    if not isinstance(payload, str) or not payload.startswith(target + ':') or len(payload) > 8192:
+        return payload
+    items = []
+    for entry in payload[len(target)+1:].split(';'):
+        match = re.fullmatch(r'([^;:$€£¥\r\n]{1,160}?)\s+([$€£¥]\s*\d+(?:[.,]\d+)?)', entry.strip())
+        if not match:
+            return
+        items.append(dict(name=match[1], price=match[2]))
+    return items
+
+
 def report(part, say, evidence):
     """Normalize a mate's answer; only core's log supplies missing provenance."""
     if not isinstance(evidence, dict):
@@ -1255,8 +1274,10 @@ def report(part, say, evidence):
             raw = _json(say[say.index('{'):say.rfind('}')+1])
         if isinstance(raw, dict) and not {'where', 'when'} & raw.keys():
             payload = raw.get('result', raw)
-            if part.fields == ['result'] and isinstance(payload, (dict, list)):
-                return _prices(payload, evidence)
+            if part.fields == ['result']:
+                listings = _listings(payload, part.where)
+                if isinstance(listings, (dict, list)):
+                    return _prices(listings, evidence)
             if set(part.fields) == {'name', 'price'} and set(raw) == {'name', 'price'}:
                 if match := _prices(raw, evidence):
                     raw = dict(raw, seen=match['seen'][0])

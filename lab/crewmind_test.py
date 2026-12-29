@@ -623,11 +623,16 @@ class OpenPlans(unittest.TestCase):
         proof = dict(readings=[a, b])
         for answer in ('Selected: {"name":"Brown boots","price":"$70.15"}.',
                        '{"result":{"Brown boots":"$70.15","Red coat":"$140.95"}}',
+                       '{"result":"Store: Brown boots $70.15; Red coat $140.95","seen":"Red coat $140.95"}',
+                       '{"result":{"store":"Store","items":{"Brown boots":"$70.15","Red coat":"$140.95"}}}',
                        '{"result":{"items":[{"name":"Brown boots","price":"$70.15"},{"name":"Red coat","price":"$140.95"}],"seen":"both"}}'):
             claim = mind.report(part, answer, proof)
             self.assertEqual(judge(part, claim, proof), 'ok')
             self.assertNotEqual(judge(part, claim, dict(readings=[b])), 'ok')
             self.assertNotIn('Other shoes', str(claim['result']))
+        for bad in ('Other: Brown boots $70.15; Red coat $140.95', 'Store: Brown boots $70.15; Red coat $84',
+                    'Store: Brown boots $70.15; Brown boots $70.15', 'Store: Brown boots $70.15; Red coat'):
+            self.assertIsNone(mind.report(part, {'result': bad}, proof))
         for bad in ('$70', '$84', '$140.95'):
             self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': bad}, proof))
         self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': '$70.15', 'where': 'Other'}, proof))
