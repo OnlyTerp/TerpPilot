@@ -6,6 +6,7 @@ from here import LAB, ROOT
 import os, sys, threading, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import digits, glide, host as hosting, pilot, pointer, reflex
+from pilot_fixture import recording
 from pc import Trouble
 bad, Fake = [], types.SimpleNamespace
 ONE = [dict(id=0, x=0, y=0, w=1920, h=1080, scale=1.0, main=True)]
@@ -142,8 +143,8 @@ def the_presses():
     page_ = Shop([row(1, "Button", "Save", (100, 100, 200, 130)), row(2, "Button", "Delete account", (100, 200, 200, 230)), row(3, "Text", "Pay now", (100, 300, 200, 330)), row(4, "Text", "Nice weather today", (100, 400, 300, 430)), row(5, "Edit", "Search", (100, 500, 400, 530)), row(6, "Button", "Old", (100, 600, 200, 630), enabled=False)])
     other, asked, did, notes, yes = Shop([row(1, "Button", "Send", (1100, 100, 1200, 130))], 8), [], [], [], [True]
     m = Hand((150, 115), ONE, [(7, None, (0, 0, 1000, 1000)), (8, None, (1000, 0, 1900, 1000))])
-    L = pilot.TerpPilot.__new__(pilot.TerpPilot); L.__dict__.update(guest=None, typed=None, spoken="", order="", goal="", halted=False, window=page_, warned=set(), agreed=set(), filled={}, memory=None, looked={}, steps=[], card={}, host=None)
-    L.check = lambda: None; L.past = Fake(add=lambda *a, **k: None); L.beyond = lambda *a: None
+    L = recording(window=page_, agreed=set(), filled={}, looked={})
+    L.past = Fake(add=lambda *a, **k: None); L.beyond = lambda *a: None
 
     def act(step, window, *a):                  # what TerpPilot.act does with a click: weigh, ask, press
         what = L.risk(step, window) or step.get("careful")
@@ -235,7 +236,11 @@ def the_presses():
     r = go("move the mouse left", at=(0, 500)); check("the edge is said", "edge" in str(r), r); r = go("move the mouse right 50 and click", at=(100, 115)); check("a move and a click", did == [(7, "Save")], (r, did, m.at))
     m.stuck = True; r = go("move the mouse left", at=(500, 500)); check("done is only said when it moved", isinstance(r, Trouble), r); m.stuck = False
     go("mouse right", at=(500, 500)); go("faster"); check("faster", glide.now.pace > glide.PACE); check("right there is no way to the right", P.quick("Right there.", page_) == dict(do="pointer", act="stop")); go("other way"); check("the other way", glide.now.way == (-1, 0)); r = go("click", at=None); check("a click ends the glide first", not glide.on())
-    L.halted = True; go("mouse right", at=(500, 500)); check("stop just as it began", not glide.on()); L.halted = False
+    L.halted = True; go("mouse right", at=(500, 500)); check("a new glide after an earlier stop", glide.on() and L.halted); go("stop")
+    where = m.where
+    m.where = lambda: (setattr(L, "halted", True), where())[1]
+    go("mouse right", at=(500, 500)); until(lambda: not glide.on()); check("stop just as it began", not glide.on())
+    m.where = where; L.halted = False
     go("mouse right", at=(500, 500)); P.close(); check("the end", not glide.on()); P.spoken -= 99; check("much later a bare click is not ours again", go("click") == "nothing")
     pointer.frame, digits.frame, digits.native.inside = kept
 
