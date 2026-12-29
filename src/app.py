@@ -3079,6 +3079,11 @@ class Session:
         if named := words.named_stop(text):
             if self.off[0] > began:
                 return named[1]                # the second listener must not stop the next job
+            doing = self.active or self.his_part() or (self.going.text if self.going else "")
+            if (not named[1] and (not self.pending or self.verdict(self.pending, text) is not False)
+                    and (not doing or words.stop_matches(named[0], doing) is not True)
+                    and self.host.quick(reflex.gist(text), None, wait=.01)):
+                return None                    # a setting or an add-on's own work belongs to that owner
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
                 clock = door.ask(self.host, "habits", "quick", text)
                 if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
@@ -3135,7 +3140,7 @@ class Session:
             door.ask(self.host, "handover", "stop")
             stopped = True
         elif "agent" in keys:
-            stopped = bool(door.ask(self.host, "agents", "cancellable") or door.ask(self.host, "agents", "busy"))
+            stopped = bool(door.ask(self.host, "agents", "cancellable"))
             notice = door.ask(self.host, "agents", "stop_notice") or ""
             door.ask(self.host, "agents", "stop")
         if not stopped:
