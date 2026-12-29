@@ -12,6 +12,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
+- A backup that runs at the same moment as another backup to the same folder no longer says a file could not be copied or mixes up which file goes where, and keeps the version before.
 
 ## 0.5.2
 
