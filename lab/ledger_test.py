@@ -207,11 +207,17 @@ class GoalLoss(Lab):
         told = [x for x in p.brain.prompts if "Compare first" in x]
         self.assertTrue(len(told) == 1 and "This is all that was done" in told[0] and 'begin like this: ["$12.50"]' in told[0], told)
 
+    def test_rows_go_in_in_the_order_he_asked_for(self):
+        w = Form(fields={"Prices": ""}, button="Save")
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Tea\t$5\nOil\t$2\nRye\t$4"), dict(do="look")] if not w.sets else [dict(do="done", say="Done.", expect=[dict(id=1, value="Tea\t$5\nOil\t$2\nRye\t$4")])])
+        r = self.say(p, "Fill Prices with what the wares cost, cheapest first", w)
+        self.assertEqual((w.sets, r["status"]), ([("Prices", "Oil\t$2\nRye\t$4\nTea\t$5")], "done"), r)
+
     def test_only_small_and_quick_brains_compare(self):
         import small
         from types import SimpleNamespace as Fake
         big = dict(talk=[], where="https://big.invalid", name="big", near=False, rules="full", more={})
-        self.assertEqual([small.quick(Fake(**{**big, **x})) for x in ({}, dict(near=True), dict(more=dict(reasoning_effort="none")), dict(more=dict(reasoning_effort="high")), dict(rules=small.RULES))], [False, True, True, False, True])
+        self.assertEqual([small.quick(Fake(**{**big, **x})) for x in ({}, dict(near=True), dict(more=dict(reasoning_effort="none")), dict(more=dict(reasoning_effort="high")), dict(rules=small.RULES), dict(name="deepseek-v4.1-flash", more=dict(reasoning_effort="low")))], [False, True, True, False, True, True])
 
     def test_a_comparison_gets_all_of_a_long_text(self):
         """A window is told with 300 characters of each box. It could not read the end of its own table, and called it missing until the time was up."""

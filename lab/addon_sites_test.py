@@ -10,7 +10,7 @@ sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
 TOP = Path(__file__).resolve().parent.parent
 sys.path.append(str(TOP / "kit")); import nowindows             # on a Mac or Linux it stands in for Windows
 import page                                                     # noqa: F401  before anything else loads comtypes, see app.py
-import extras, sites
+import extras, reach, sites
 HOME = Path(tempfile.mkdtemp(prefix="sites-", dir=SCRATCH)); extras.PLACES = (HOME,); good = bad = 0
 KEY = "k3y-that-nobody-may-see"
 os.environ.update(SHOP_TOKEN=KEY, LAB_HOME_TOKEN=KEY, http_proxy="http://127.0.0.1:9", https_proxy="http://127.0.0.1:9")          # a proxy would be a way around the look at the address
@@ -73,7 +73,7 @@ class Wire(socket.socket):
 class Safe:
     def wrap_socket(self, s, server_hostname, do_handshake_on_connect): wrapped.append(server_hostname); s.do_handshake = lambda: None; return s
 sites.socket = Fake(**{k: getattr(socket, k) for k in dir(socket) if not k.startswith("__")}); sites.socket.getaddrinfo = look
-sites.socket.socket = Wire; sites.ssl = Fake(create_default_context=Safe, SSLError=sites.ssl.SSLError, SSLCertVerificationError=sites.ssl.SSLCertVerificationError)
+sites.socket.socket = Wire; reach.socket = sites.socket; sites.ssl = Fake(create_default_context=Safe, SSLError=sites.ssl.SSLError, SSLCertVerificationError=sites.ssl.SSLCertVerificationError)
 
 LIST = {"api.plain.example": {}, "api.shop.example": dict(key="SHOP_TOKEN"), "api.head.example": {"key": "SHOP_TOKEN", "header": "X-Token"}, "api.unset.example": dict(key="LAB_MISSING_KEY"), "home": dict(address="LAB_HOME_URL", key="LAB_HOME_TOKEN")}
 asked, logged, answer = [], [], [False]

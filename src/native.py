@@ -21,6 +21,7 @@ PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 u.EnumChildWindows.argtypes = [w.HWND, PROC, w.LPARAM]
 u.GetForegroundWindow.restype = u.GetLastActivePopup.restype = w.HWND
+u.ChildWindowFromPointEx.argtypes, u.ChildWindowFromPointEx.restype = [w.HWND, w.POINT, w.UINT], w.HWND
 u.GetLastActivePopup.argtypes = u.IsWindowEnabled.argtypes = [w.HWND]
 for f in (u.SetForegroundWindow, u.IsWindow, u.GetWindowThreadProcessId):
     f.argtypes = [w.HWND] + ([c.POINTER(w.DWORD)] if f is u.GetWindowThreadProcessId else [])
@@ -471,6 +472,17 @@ def at(x, y):
     """The window that can be seen at this spot of the screen."""
     u.WindowFromPoint.restype, u.GetAncestor.restype = w.HWND, w.HWND
     return u.GetAncestor(w.HWND(u.WindowFromPoint(w.POINT(x, y)) or 0), 2)
+
+
+def inmost(hwnd, x, y):
+    """The smallest part of this window that lies at this spot of the screen, also when other windows cover it."""
+    while True:
+        p = w.POINT(x, y)
+        u.ScreenToClient(w.HWND(hwnd), c.byref(p))
+        part = u.ChildWindowFromPointEx(w.HWND(hwnd), p, 1)         # 1: not the hidden ones
+        if not part or part == hwnd:
+            return hwnd
+        hwnd = part
 
 
 def under_mouse(window_id):

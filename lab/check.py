@@ -140,6 +140,9 @@ TESTS.append("results_test.py")
 TESTS.append("gather_test.py")
 TESTS.append("users_timers_test.py")
 TESTS.append("afresh_test.py")
+TESTS.append("stepfresh_test.py")
+TESTS.append("stepfresh_picture_test.py")
+TESTS.append("stepfresh_order_test.py")
 TESTS.append("ease_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("filling_test.py")
@@ -242,6 +245,7 @@ TESTS.append("refused_test.py")          # the file is busy, read-only or taken,
 TESTS.append("save_retry_freshness_test.py")
 TESTS.append("handsfree_clash_test.py")
 TESTS.append("barsize_test.py")
+TESTS.append("tern_parents_test.py")          # which Claude runs in which pane of Tern, from one list of all programs
 ELSEWHERE["retouch"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
 TESTS.append("scrolls_test.py")
 TESTS.append("brisk_test.py")
@@ -270,6 +274,7 @@ TESTS.append("settingsdeep_test.py"); STRICT.add("settingsdeep")
 TESTS.append("cookies_test.py"); STRICT.add("cookies")
 TESTS.append("leftover_test.py"); STRICT.add("leftover")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
+ELSEWHERE["paper"] = "a hidden desktop"
 ELSEWHERE["rename"] = "a File Explorer window"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("workers_test.py apart")
@@ -279,6 +284,7 @@ TESTS.append("scheduledeep_test.py")
 TESTS.append("asked_test.py")
 TESTS.append("webgate_test.py"); STRICT.add("webgate")
 TESTS.append("users_notes_test.py")
+TESTS.append("t3_gone_test.py")          # T3 Code ended the hard way and left its file
 TESTS.append("rowbook_test.py")          # rows that went into a form before a crash
 TESTS.append("roll_test.py")
 TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet
@@ -298,6 +304,7 @@ TESTS.append("whynot_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.append("everypc_test.py")
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome
+TESTS.append("ears_behind_test.py")          # a PC that reads more slowly than he talks
 TESTS.append("setup_questions_test.py")
 TESTS += ["barmic_test.py", "barmic_test.py nl pl sv da no fi cs sk hu", "barmic_test.py ro tr ru uk el bg hr id vi", "barmic_test.py ca he ar hi ja zh ko th"]          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
 
@@ -432,6 +439,7 @@ TESTS.append("stepsdeep_test.py")
 TESTS.append("speechflow_test.py")
 TESTS.append("order_test.py")
 TESTS.append("dwell_test.py")
+TESTS.append("reach_test.py"); STRICT.add("reach")          # a server of whose addresses some lead nowhere
 TESTS.append("parts_early_test.py"); STRICT.add("parts_early")          # what begins while he is still talking
 
 
@@ -490,6 +498,7 @@ POWERSHELL = r"""foreach ($f in $input) { $bad = $null; [void][Management.Automa
 foreach ($b in $bad) { "$f|$($b.Extent.StartLineNumber)|$($b.Message -replace '\s+', ' ')" } }"""
 
 TESTS.append("pc_gpu_test.py")
+TESTS.append("behind_test.py")          # dictation on a PC that reads more slowly than he speaks
 
 
 def read(paths, tmp, top=TOP, public=SRC != TOP):
