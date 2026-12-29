@@ -3029,7 +3029,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if self.was is None or self.file and not self.save(adding=draft):
                 raise pc.Trouble("I could not save this message. I did not queue it.")
             self.kept.append(draft)
-            leaving.waits(stopped)
+            leaving.waits(stopped, lambda: self._withdraw_hermes(draft))
+            if leaving.kept(stopped):
+                raise ChangedThread()
             if mine:
                 line = mine["line"]
                 line.append((draft, step, stopped))
@@ -3038,8 +3040,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 self.wait_for(row, "Hermes free", self._send_hermes_line, line=line)
             self._last_contact(row, direct=step)
             step.receipt_state = "queued"
-            number = len(line)
+            number = sum(not leaving.kept(source) for _, _, source in line)
         return dict(status="done", say="Hermes gets it next." if number == 1 else f"{number} requests are waiting for Hermes.")
+
+    def _withdraw_hermes(self, draft):
+        with self.lock:
+            if draft in self.kept:
+                self.kept.remove(draft)
+                if self.file and not self.save():
+                    self._mark_removed([draft])
 
     def _drop_hermes_line(self, mine):
         with self.lock:
@@ -4769,6 +4778,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         with self.lock:
             names = [name for k in self.kept if (not app or k.get("app") == app) and (k.get("app"), k.get("id")) != omit
                      and time.time() - k["at"] < KEEP and (name := self.meant_for(k, ""))]
+        if len(names) > 1 and len(set(names)) == 1:
+            return f"{len(names)} messages are waiting for {names[0]}."
         return f"I still have a message for {' and '.join(names[:2])}." if names else ""
 
     # ---- an answer, piece by piece ------------------------------------------
