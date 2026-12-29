@@ -383,6 +383,32 @@ class Flow(unittest.TestCase):
                     page.rows[7]['focused'] = False
                     self.assertFalse(series.allows(page, click))
 
+    def test_web_form_remount_binds_new_runtime_numbers_only_after_a_new_answer(self):
+        for change in ('', 'id', 'moved', 'duplicate', 'old'):
+            with self.subTest(change=change):
+                def controls(i):
+                    return {i: dict(web=True, role='Edit', hint='topic', label='Was?', value='Kugel', at=(8, 8, 42, 22)),
+                            i+1: dict(web=True, role='Button', hint='go', label='Los', at=(44, 8, 82, 22))}
+                page = Box(url='https://example.org/', labels=['Kugel 12 €'], rows=controls(3))
+                first = dict(do='set', id=3, value='Kugel')
+                series = crew.Searches.learn(page, first, ['Kugel', 'Tinte'], 'Kugel, Tinte')
+                series.step(page, first, True)
+                self.assertIsNone(series.next(page))
+                series.step(page, dict(do='click', id=4), True)
+                page.rows = controls(42)
+                page.labels = ['Tabelle', 'Kugel 12 €' if change == 'old' else 'Für Kugel: Kugel 12 € - 1 Tag']
+                if change == 'id':
+                    page.rows[43]['hint'] = 'commit'
+                if change == 'moved':
+                    page.rows[43]['at'] = (40, 8, 78, 22)
+                if change == 'duplicate':
+                    page.labels.append('Kugel 16 €')
+                result = series.next(page)
+                if change:
+                    self.assertIsNone(result)
+                else:
+                    self.assertEqual(result[:2], (dict(do='set', id=42, value='Tinte'), dict(do='click', id=43)))
+
     def test_repeat_keeps_non_numeric_observations_for_the_model(self):
         self.assertEqual(crew.crewmind.listing('紫', ['青: なし', '紫: 在庫あり']), '在庫あり')
         self.assertFalse(crew.crewmind.listing('紫', ['紫: 在庫あり', '紫: 12 €']))

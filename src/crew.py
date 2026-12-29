@@ -419,6 +419,7 @@ class Searches:
     def __init__(self, window, field, signature, items):
         self.field, self.signature, self.items = field, signature, items
         self.url, self.before = window.url, tuple(window.labels)
+        self.controls = self.form(window)
         self.submit = self.button = self.name = self.pending = None
         self.found = {}
         self.submitted = self.disabled = False
@@ -434,6 +435,49 @@ class Searches:
         if (row and row.get('role') == role and row.get('enabled', True) and not row.get('is_password')
                 and row.get('at') and not row.get('seen')):
             return i, role, tuple(row['at']), row.get('hint'), row.get('label')
+
+    @staticmethod
+    def form(window):
+        # Edge allocates new UIA runtime numbers to *every* web node on a
+        # document replacement. The DOM automation id and form order survive.
+        return tuple((i, row.get('role'), row.get('hint'), row.get('label'), tuple(row.get('at') or ()))
+                     for i, row in window.rows.items() if row.get('web') and row.get('role') != 'Tab')
+
+    def remount(self, window):
+        if not self.controls or window.url != self.url or self.dialog(window):
+            return False
+        end = self.button[0] if self.button else self.field
+        old = self.controls
+        new = self.form(window)
+        if not new or not set(c[0] for c in old).isdisjoint(c[0] for c in new):
+            return False
+        indices = {c[0]: n for n, c in enumerate(old)}
+        if self.field not in indices or end not in indices:
+            return False
+        length = max(indices[self.field], indices[end]) + 1
+        if len(new) < length or any(a[1:4] != b[1:4] for a, b in zip(old[:length], new)):
+            return False
+        field, submit = new[indices[self.field]], new[indices[end]]
+        # A new status line can move the entire form on the first answer.
+        # Keep relative placement, then require the same absolute positions.
+        origin, target = self.signature[2], field[-1]
+        if len(target) != 4 or len(origin) != 4:
+            return False
+        dx, dy = target[0] - origin[0], target[1] - origin[1]
+        if self.found and (dx or dy):
+            return False
+        for node, signature in ((field, self.signature), (submit, self.button or self.signature)):
+            at = node[-1]
+            if (len(at) != 4 or tuple(b - a for a, b in zip(signature[2], at)) != (dx, dy, dx, dy)
+                    or not self.control(window, node[0], node[1])
+                    or sum(c[1:] == node[1:] for c in new) != 1):
+                return False
+        self.field, self.controls = field[0], new
+        self.signature = self.control(window, self.field, 'Edit')
+        if self.button:
+            self.button = self.control(window, submit[0], 'Button')
+            self.submit['id'] = submit[0]
+        return True
 
     def same(self, window):
         return (window.url == self.url and not self.dialog(window)
@@ -463,12 +507,15 @@ class Searches:
 
     def next(self, window):
         self.pending = None
-        if self.disabled or not self.name:
+        if self.disabled or not self.name or not self.submitted:
             return
         labels = tuple(window.labels)
         value = crewmind.listing(self.name, labels)
-        if (not self.submitted or not self.same(window) or labels == self.before or not value
-                or crewmind.listing(self.name, self.before) is not None
+        remounted = not self.same(window) and self.remount(window)
+        prior = crewmind.listing(self.name, self.before)
+        if (not self.same(window) or labels == self.before or not value
+                or prior is not None and (not remounted or not prior or
+                    tuple(s for s in labels if self.name in s) == tuple(s for s in self.before if self.name in s))
                 or self.found and bool(crewmind.money(value)) != bool(crewmind.money(next(iter(self.found.values()))))
                 or window.rows[self.field].get('value') != self.name):
             self.disabled = True
@@ -558,7 +605,8 @@ class Core(pilot.TerpPilot):
                 prompt += ('\nRead only. For repeated independent lookups on this form include an extra "items" '
                            'array on your FIRST set step, containing every full literal lookup name from the request '
                            'in order. Set value to the first EXACT name, submit the lookup and look, all as separate '
-                           'JSON steps in this response. Never include items for non-lookup actions. No purchases, '
+                           'JSON steps in this response. For lookups return only the name-to-value JSON map, '
+                           'without repeating the list as expectations or quotes. Never include items for non-lookup actions. No purchases, '
                            'reservations, holds, account actions or sign-in. Report results rather than select an offer.')
             if series and not series.disabled:
                 batch = series.next(self.window)

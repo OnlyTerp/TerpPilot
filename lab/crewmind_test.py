@@ -693,6 +693,8 @@ class OpenPlans(unittest.TestCase):
                        '{"result":{"Brown boots":"$70.15","Red coat":"$140.95"}}',
                        '{"result":"Store: Brown boots $70.15; Red coat $140.95","seen":"Red coat $140.95"}',
                        '{"result":{"store":"Store","items":{"Brown boots":"$70.15","Red coat":"$140.95"}}}',
+                       '{"result":{"where":"Store","items":[{"name":"Brown boots","price":"$70.15"}]}}',
+                       '{"result":{"Store":{"Brown boots":"$70.15","Red coat":"$140.95"}}}',
                        '{"result":{"items":[{"name":"Brown boots","price":"$70.15"},{"name":"Red coat","price":"$140.95"}],"seen":"both"}}'):
             claim = mind.report(part, answer, proof)
             self.assertEqual(judge(part, claim, proof), 'ok')

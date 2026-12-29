@@ -1303,21 +1303,20 @@ def money(value):
 
 def listing(name, labels):
     """Match a whole result, not a query reflected in an input or part of a longer name."""
-    pattern = re.compile(re.escape(name) + r'(?:\s*[:|–—]\s*(.+)|\s+(.+))?')
-    lines = '\n'.join(labels).splitlines()
-    found = None
-    for i, line in enumerate(lines):
-        if not (m := pattern.fullmatch(line.strip())):
-            continue
-        value = m[1] or m[2] or (lines[i + 1] if i + 1 < len(lines) else '')
-        if not (m[1] or m[2]) and not money(value.strip()):
-            return ''  # A standalone query and an unrelated caption are not a result.
-        if m[2] and not money(value):
-            continue  # Could be a longer name rather than a separate field.
-        if found is not None:
-            return ''
-        found = value.strip()
-    return found
+    text = '\n'.join(labels)
+    # Static text nodes may contain several captions or the amount can be
+    # a separate node. Require adjacency; do not scan past other words.
+    boundary = r'(?<![\w-])' + re.escape(name)
+    pair = re.compile(boundary + r'(?:\s*[:|–—]\s*|\s+)'
+                      r'((?:[A-Z]{3}|[^\w\s])[ \u00a0\u202f]*\d+(?:[.,]\d+)?|'
+                      r'\d+(?:[.,]\d+)?[ \u00a0\u202f]*(?:[A-Z]{3}|[^\w\s]))(?!\w|[.,]\d)')
+    values = [m[1] for m in pair.finditer(text) if money(m[1])]
+    for m in re.finditer(r'^' + re.escape(name) + r'\s*[:|–—][ \t]*(.+)$', text, re.M):
+        if not pair.match(m[0]):
+            values.append(m[1].strip())
+    if not values:
+        return
+    return values[0] if len(values) == 1 else ''
 
 
 def _prices(result, evidence):
@@ -1360,9 +1359,31 @@ def _prices(result, evidence):
 
 
 def _listings(payload, target):
-    """Strip redundant shop labels, never use them as evidence or source IDs."""
-    if isinstance(payload, dict) and set(payload) == {'store', 'items'} and payload['store'] == target:
-        return payload['items']
+    """Extract pairs from model containers. Neither wrapper keys nor a model
+    supplied source label become evidence; the reader binds each observation.
+    """
+    if isinstance(payload, (dict, list)):
+        pairs = []
+        def collect(node, depth):
+            if depth > 8:
+                return False
+            if isinstance(node, list):
+                return bool(node) and all(collect(x, depth + 1) for x in node)
+            if not isinstance(node, dict) or not node:
+                return False
+            if set(node) == {'name', 'price'}:
+                pairs.append(node)
+                return True
+            nested = [v for v in node.values() if isinstance(v, (list, dict))]
+            if nested:
+                if any(money(v) for v in node.values()):
+                    return False
+                return all(collect(v, depth + 1) for v in nested)
+            pairs.extend(dict(name=k, price=v) for k, v in node.items())
+            return True
+        if collect(payload, 0):
+            return pairs
+        return
     if not isinstance(payload, str) or not payload.startswith(target + ':') or len(payload) > 8192:
         return payload
     items = []
