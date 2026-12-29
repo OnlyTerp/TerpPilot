@@ -121,7 +121,7 @@ object Reflexes {
         "(?:(?:(?:tell me |give me |show me |read me |do you have |have you got |what(?:'s| is) )?the )?(?:current |local )?time|" +
             "(?:tell me )?what time is it|(?:tell me|do you know) what time it is|what time do you have)(?: now| right now| here| locally| at the moment)?"
     )
-    private val level = Regex("(?:(?:set|turn|put|change) )?($VOLUME|$LIGHT) (?:(?:(?:up|down|back) )?(?:to|at) )?([a-z0-9 -]+?)(?: ?%| per ?cent)?")
+    private val level = Regex("(?:(?:set|turn|put|change) )?($VOLUME|$LIGHT) (?:(?:(?:up|down|back) )?(?:to|at) )?([a-z0-9 -]+?)( ?%| per ?cent)?")
     private val settings = Regex("$SHOW (?:the |my )?(.+?)(?: settings| in settings)")
     private val directPage = Regex("$SHOW (?:the |my )?(battery saver|power saving(?: mode)?|sounds? (?:and|&) vibration|default apps|about (?:(?:this |my )?phone|(?:this |my )?device))")
     private val where = Regex("where (?:do|can) i change (?:the |my )?(.+?)\\? (?:take me there|show me)")
@@ -244,7 +244,8 @@ object Reflexes {
             val name = if (it.groupValues[1].endsWith("brightness")) "brightness" else "volume"
             val n = when (val value = it.groupValues[2]) {
                 "max", "maximum", "full" -> 100
-                "half", "halfway", "half way" -> 50
+                // "Half percent" means 0.5%, which the whole-number control cannot represent.
+                "half", "halfway", "half way" -> if (it.groups[3] == null) 50 else null
                 else -> spokenInt(value)?.takeIf { it in 0..100 }
             }
             if (n != null && name == "volume" && Gate.volumeChoice(screen, it.groupValues[1].removePrefix("the ").removePrefix("my ")))
