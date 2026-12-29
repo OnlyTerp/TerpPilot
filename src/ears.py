@@ -636,7 +636,7 @@ class Ears:
                         if self.tell:
                             tell(self.tell, f"{missing}. This PC listens by itself meanwhile" if missing else "ElevenLabs listens again", missing and "ElevenLabs")
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
-                    if text and self.address and not self.best and not self.approving():
+                    if (text or loud >= SURE and fits) and self.address and not self.best and not self.approving():
                         try:
                             was, (text, perhaps) = text, self.address(model, np.concatenate(phrase), text)
                             if perhaps:

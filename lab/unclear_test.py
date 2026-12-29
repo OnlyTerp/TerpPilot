@@ -15,7 +15,7 @@ import addressed, ears, wake
 from parts import now
 
 check = R.check
-SAID = "Say that again, please."
+SAID = "Say that again?"
 
 
 class Model:

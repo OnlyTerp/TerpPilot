@@ -249,10 +249,11 @@ class Called:
         return bool(HEYISH.match(wrote)) or any(one.near(x)[0] <= ALIKE_WRITTEN for one in self.names for x in some)
 
     def __call__(self, model, sound, text):
-        """The words, with the address in its usual spelling if there is one for certain. And if there may be one, what they would be then."""
+        """The words, with the address in its usual spelling if there is one for certain. And if there may be one, what they would be then.
+        No words: what the model wrote was too uncertain to count. With an address it does, and otherwise it stays nothing."""
         kept = getattr(model, "kept", None)
         taken, wrote = getattr(kept, "sound", None), getattr(kept, "wrote", None)
-        if taken is None or not wrote or addressed.wake_target(text) or addressed.mine(self.s, text) or turns.settled(text) or not self.like(wrote):
+        if taken is None or not wrote or addressed.wake_target(text) or addressed.mine(self.s, text or wrote) or turns.settled(text or wrote) or not self.like(wrote):
             return text, ""
         own = getattr(self.s.wake, "own_phrase", "") or Wake.own_phrase
         if not self.judge or self.judge.model is not model or self.judge.phrase != own:
@@ -260,17 +261,19 @@ class Called:
         app, certain = self.judge.called(taken, wrote)
         if app and (written := addressed.wake_target(addressed.loosely(wrote))) and written != app:         # the name itself was understood
             app, certain = written, False
-        if not app or not certain and not re.match(r"(?i)\W*he\b", wrote) and not HEYISH.match(wrote) and addressed.mentions(text):         # "Hermes was a Greek god": that he said it is known
+        if not app or not certain and not re.match(r"(?i)\W*he\b", wrote) and not HEYISH.match(wrote) and addressed.mentions(text or wrote):         # "Hermes was a Greek god": that he said it is known
             return text, ""
         head = self.judge.head = addressed.HEADS[app][0]
         body = addressed.parts(self.judge.request(sound, sound[:5 * RATE // 2]))[1]
         if len(sound) / RATE < SHORTEST + ears.READ * FRAME / RATE:
-            if words.clean(body) == words.clean(wrote) or not set(words.clean(body)[-1:]) & set(words.clean(wrote)):
+            if words.clean(body) == words.clean(wrote):
                 body = ""                       # only the name
+            elif body and words.clean(body)[-1] not in words.clean(wrote):
+                certain = False                 # a word behind the name, or it made one up
         elif not body:                          # his words behind it do not read well: he is asked, and they are not lost
             body, certain = behind(wrote, head), False
         full = addressed.plain(f"{head}, {body}" if body else head)
-        return (full, "") if certain else (text, full)
+        return (full, "") if certain else (text or full, full)
 
 
 class Wake:
