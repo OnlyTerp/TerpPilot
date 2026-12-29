@@ -2,6 +2,12 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## Unreleased
+
+### Fixed
+
+- Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
+
 ## 0.5.2
 
 ### New
@@ -10,7 +16,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
-- Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
 - Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.

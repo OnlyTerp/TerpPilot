@@ -37,9 +37,26 @@ def main():
         raise SystemExit("Only on a disposable Windows guest")
     parser=argparse.ArgumentParser()
     parser.add_argument('--runs',type=int,default=30)
+    parser.add_argument('--lengths',type=int,nargs='+',default=[20,300,5000])
+    parser.add_argument('--profile',action='store_true')
+    parser.add_argument('--method',choices=('auto','keys','paste'),default='auto')
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
+    profile={}
+    if args.profile:
+        def measured(name, fn):
+            def call(*a, **kw):
+                began=time.perf_counter()
+                try:return fn(*a, **kw)
+                finally:
+                    count, seconds=profile.get(name,(0,0))
+                    profile[name]=(count+1,seconds+time.perf_counter()-began)
+            return call
+        for name in ('text_state','send','arm','disarm','layout'):
+            setattr(physical.Windows,name,measured(name,getattr(physical.Windows,name)))
     from playwright.sync_api import sync_playwright
+    import page as accessibility   # same initialized UIA service as the running app
+    import borrow
     u=c.WinDLL('user32')
     enum=c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
     u.EnumWindows.argtypes=[enum,w.LPARAM]
@@ -66,21 +83,27 @@ def main():
             u.SetForegroundWindow(hwnd)
             page.locator('#edit').focus()
             time.sleep(.2)
-            for length in (20,300,5000):
+            for length in args.lengths:
                 seed='word\t\U0001f642\u03a9\n  next\n'
                 text=(seed*(length//len(seed)+1))[:length]
                 for n in range(args.runs):
                     page.locator('#edit').fill('')
                     page.locator('#edit').focus()
+                    probe=borrow.Clip()
+                    probe.fill([(borrow.TEXT,("original clipboard \u03a9\0").encode("utf-16-le")),
+                                (borrow.u.RegisterClipboardFormatW("TerpPilot acceptance binary"),bytes(range(256)))]+borrow.QUIET)
+                    original=probe.read()
                     began=time.perf_counter()
                     try:
                         with physical.Session(hwnd) as hand:
                             initial=asdict(hand.backend.text_state())
-                            result=hand.text(text)
+                            result=hand.text(text,method=args.method)
                         got=page.locator('#edit').input_value()
                         row=dict(app='Chromium autocomplete textarea',length=length,run=n,right=got==text,
                                  wrong=sum(a!=b for a,b in zip(text,got)),lost=max(0,len(text)-len(got)),
-                                 seconds=time.perf_counter()-began,delivered=result.delivered,verified=result.verified)
+                                 seconds=time.perf_counter()-began,delivered=result.delivered,verified=result.verified,
+                                 method=result.method,clipboard_restored=dict(probe.read())==dict(original))
+                        row['right']=row['right'] and row['clipboard_restored']
                     except Exception as exc:
                         got=page.locator('#edit').input_value()
                         row=dict(app='Chromium autocomplete textarea',length=length,run=n,right=False,error=str(exc),
@@ -90,11 +113,12 @@ def main():
                     print(json.dumps(row),flush=True)
                     args.output.write_text(json.dumps(rows,indent=2),encoding='utf-8')
                     if not row['right']:break
-            for length in (20,300,5000):
+            for length in args.lengths:
                 samples=[r for r in rows if r['length']==length]
                 times=sorted(r['seconds'] for r in samples)
                 print(json.dumps(dict(length=length,runs=len(samples),right=sum(r['right'] for r in samples),median=statistics.median(times),p95=times[math.ceil(.95*len(times))-1])),flush=True)
         finally:browser.close()
+    if args.profile:print(json.dumps(dict(profile=profile)),flush=True)
     return int(any(not r['right'] for r in rows))
 
 

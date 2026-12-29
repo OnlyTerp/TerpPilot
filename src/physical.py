@@ -4,6 +4,7 @@ A hook receipt proves Windows observed an event, not that an application acted o
 Text readback is separate; cursor-only progress is never called exact text.
 """
 import ctypes as c
+from contextlib import contextmanager
 from ctypes import wintypes as w
 from dataclasses import dataclass
 import json
@@ -35,9 +36,11 @@ class Progress:
     delivered: int = 0
     verified: int = 0
     exact: bool = False
+    method: str = "keys"
 
     def describe(self):
-        return f"{self.verified}/{self.requested} characters read back; {self.delivered} delivered to Windows"
+        delivery = "submitted by paste" if self.method == "paste" else "delivered to Windows"
+        return f"{self.verified}/{self.requested} characters read back; {self.delivered} {delivery}"
 
 
 def absolute(pixel, origin, size):
@@ -248,28 +251,63 @@ class Session:
             self.send((1, 0, unit, 0, 4), token, (1, 0, unit, 0, 6))
             self.let_go(token)
 
-    def text(self, text):
+    def characters(self, text):
+        with self.lock:
+            self.guard()
+            permit = lambda: not (self.cancelled or self.backend.interrupted) and self.backend.foreground() == self.hwnd
+            return self.backend.characters(text, permit, lambda: self.backend.foreground() == self.hwnd)
+
+    def text(self, text, method="auto"):
         text = tidy(text)
         text.encode("utf-16-le")         # reject isolated surrogates before any input
         state = self.backend.text_state()
         progress = self.progress = Progress(len(text), exact=state.text is not None)
+        if not text:
+            return progress
         if state.text is None and not state.caret:
             raise DeliveryError("this box exposes neither text nor a cursor; nothing was typed")
         prefix = state.text[:state.start] if state.text is not None else None
         suffix = state.text[state.end:] if state.text is not None else None
         try:
-            for index, char in enumerate(text):
+            if method not in ("auto", "keys", "paste"):
+                raise ValueError("unknown text delivery method")
+            if method != "keys" and getattr(self.backend, "pasteable", False):
+                return self.paste(text, state, prefix, suffix, progress)
+            if method == "paste":
+                raise DeliveryError("this box has not established a safe paste route; nothing was typed")
+            index, width = 0, 32
+            while index < len(text):
                 self.guard()
                 before = self.backend.text_state()
                 if before.identity != state.identity:
                     raise DeliveryError("the text box changed")
-                if char == "\n":
-                    self.chord([13])
+                finish = index + 1
+                char = text[index]
+                if hasattr(self.backend, "characters") and char not in "\t\n()[]{}\"'`":
+                    while finish < min(len(text), index + width) and text[finish] not in "\t\n()[]{}\"'`":
+                        finish += 1
+                    try:
+                        arrived, complete = self.characters(text[index:finish])
+                    except DeliveryError as exc:
+                        progress.delivered = index + getattr(exc, "delivered", 0)
+                        raise
+                    progress.delivered = index + arrived
+                    if not complete:
+                        raise DeliveryError("the input run was interrupted; no retry")
+                elif char == "\n":
+                    self.key(13)
+                    try:
+                        self.pause(.008)
+                    finally:
+                        self.key(13, False)
+                    progress.delivered = finish
                 else:
                     self.character(char)
-                progress.delivered = index + 1
-                end = time.monotonic() + .75
-                expected = prefix + text[:index + 1] if prefix is not None else None
+                    progress.delivered = finish
+                char = text[finish - 1]
+                began = time.monotonic()
+                end = began + .75
+                expected = prefix + text[:finish] if prefix is not None else None
                 while True:
                     self.guard()
                     now = self.backend.text_state()
@@ -277,7 +315,7 @@ class Session:
                         raise DeliveryError("the text box changed")
                     if expected is not None:
                         if now.text == expected + suffix and now.start == now.end == len(expected):
-                            progress.verified = index + 1
+                            progress.verified = finish
                             break
                         # A selected autocomplete suffix is new text produced by
                         # this input, not a selection that belonged to the user.
@@ -308,6 +346,9 @@ class Session:
                     if time.monotonic() >= end:
                         raise DeliveryError("the box did not confirm the next character (possibly autocomplete or auto-indent); no retry")
                     self.pause(.004)
+                elapsed = time.monotonic() - began
+                width = max(1, width // 2) if elapsed > .04 else min(128, width * 2)
+                index = finish
             return progress
         except BaseException as exc:
             # Preserve cancellation's type for the planner while adding an exact
@@ -316,6 +357,40 @@ class Session:
                 raise DeliveryError(f"{exc}; {progress.describe()}") from exc
             exc.args = (f"{exc}; {progress.describe()}",)
             raise
+
+
+    def paste(self, text, state, prefix, suffix, progress):
+        """Only for an established editable text control; never probe Ctrl+V elsewhere."""
+        progress.method = "paste"
+        expected = prefix + text + suffix if prefix is not None else None
+        with self.backend.clipboard(text):
+            self.guard()
+            self.chord([17, 86])
+            progress.delivered = len(text)
+            end = time.monotonic() + 2
+            while True:
+                self.guard()
+                now = self.backend.text_state()
+                if now.identity != state.identity:
+                    raise DeliveryError("the text box changed")
+                if expected is None:
+                    if now.caret and now.caret != state.caret:
+                        return progress       # cursor evidence, never exact-text proof
+                elif now.text == expected and now.start == now.end == len(prefix) + len(text):
+                    progress.verified = len(text)
+                    return progress
+                # Report only a read-back insertion with BOTH original sides
+                # preserved. No fallback after a paste may duplicate partial text.
+                if expected is not None and now.text is not None and now.text.startswith(prefix) and now.text.endswith(suffix):
+                    actual = now.text[len(prefix):len(now.text)-len(suffix) if suffix else len(now.text)]
+                    matched = 0
+                    for a, b in zip(actual, text):
+                        if a != b: break
+                        matched += 1
+                    progress.verified = matched
+                if time.monotonic() >= end:
+                    raise DeliveryError("the box did not confirm the paste; no retry")
+                self.pause(.008)
 
 
 # All Win32 definitions live here so the policy above can be tested without input.
@@ -352,6 +427,33 @@ def packet(event, mark):
     return Input(kind, Payload(mouse=Mouse(x, y, data & 0xFFFFFFFF, flags, 0, mark))) if kind == 0 else Input(1, Payload(key=Key(x, y, flags, 0, mark)))
 
 
+@dataclass
+class Batch:
+    events: list
+    finishes: dict
+    permit: object
+    seen: object
+    target: object = None
+    index: int = 0
+    delivered: int = 0
+    blocked: bool = False
+
+    def observe(self, up):
+        if not up:
+            # Finish an already-started surrogate pair on Stop, but never send
+            # its low surrogate to a different foreground window.
+            continuation = self.index > 0 and self.index - 1 not in self.finishes
+            allowed = self.target() if continuation and self.target else self.permit()
+            if not allowed:
+                self.blocked = True
+        if not self.blocked:
+            self.delivered = self.finishes.get(self.index, self.delivered)
+        self.index += 1
+        if self.index == len(self.events):
+            self.seen.set()
+        return up or not self.blocked
+
+
 class Windows:
     def __init__(self, hwnd):
         self.hwnd, self.interrupted = hwnd, ""
@@ -382,9 +484,10 @@ class Windows:
         # desktops, although the public structure uses ULONG_PTR.
         self.pending, self.serial = {}, secrets.randbits(16) << 16
         self.helper = self.thread = None
+        self.helper_armed, self.helper_uncertain = set(), False
         self.thread_id = None
         self.answers = queue.Queue()
-        self.error, self.reader = "", None
+        self.error, self.reader, self.pasteable, self.projected = "", None, False, False
 
     def layout(self):
         old = self.u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
@@ -448,9 +551,12 @@ class Windows:
         self.helper = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--release-watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.DEVNULL, creationflags=0x08000000, bufsize=0)
         def answers():
-            for line in self.helper.stdout:
-                self.answers.put(line.strip())
-            self.answers.put(b"closed")
+            try:
+                for line in self.helper.stdout:
+                    self.answers.put(line.strip())
+                self.answers.put(b"closed")
+            finally:
+                self.helper.stdout.close()
         threading.Thread(target=answers, daemon=True).start()
         self.acknowledge(b"ready")
 
@@ -469,7 +575,8 @@ class Windows:
                 item = c.cast(address, c.POINTER(KeyboardHook if kind else MouseHook)).contents
                 pending = self.pending.get(item.extra)
                 if pending is not None:
-                    event, seen = pending
+                    batch = pending if isinstance(pending, Batch) else None
+                    event, seen = (batch.events[batch.index], batch.seen) if batch else pending
                     # A matching mark alone is not sufficient: up/down and device
                     # must also match. Marked mouse movement may be coalesced by apps.
                     flags = event[4]
@@ -478,7 +585,13 @@ class Windows:
                     if kind and matches:
                         matches = bool(item.flags & 0x80) == bool(flags & 2) and item.scan == event[2]
                     if matches:
-                        seen.set()
+                        if batch:
+                            # Every down is checked in the hook, not just when the
+                            # batch was queued. Ups must pass even after Stop.
+                            if not batch.observe(bool(flags & 2)):
+                                return 1
+                        else:
+                            seen.set()
                 else:
                     self.interrupted = "you used the mouse or keyboard"
             return self.u.CallNextHookEx(None, code, message, address)
@@ -517,11 +630,55 @@ class Windows:
         finally:
             self.pending.pop(mark, None)
 
+    def characters(self, text, permit, target):
+        events, finishes, releases = [], {}, {}
+        for count, char in enumerate(text, 1):
+            for unit in units(char):
+                down, up = (1, 0, unit, 0, 4), (1, 0, unit, 0, 6)
+                events.extend((down, up))
+                releases[unit] = up
+            finishes[len(events)-1] = count
+        armed = [(("unicode", unit), event) for unit, event in releases.items()]
+        self.command("arm_many", armed)
+        self.serial = (self.serial + 1) & 0xFFFFFFFF or 1
+        mark = self.serial
+        receipt = Batch(events, finishes, permit, threading.Event(), target=target)
+        self.pending[mark] = receipt
+        try:
+            data = (Input * len(events))(*(packet(event, mark) for event in events))
+            if self.u.SendInput(len(events), data, c.sizeof(Input)) != len(events):
+                raise DeliveryError("Windows refused part of the input run; no retry")
+            if not receipt.seen.wait(.5):
+                raise DeliveryError("the input hook did not confirm the whole run; no retry")
+            self.command("disarm_many", [token for token, _ in armed])
+            return receipt.delivered, not receipt.blocked
+        except BaseException as exc:
+            if isinstance(exc, DeliveryError):
+                exc.delivered = receipt.delivered
+            self.emergency()
+            raise
+        finally:
+            self.pending.pop(mark, None)
+
     def command(self, action, token=None, event=None):
         if not self.helper or self.helper.poll() is not None:
             raise DeliveryError("the independent release helper stopped")
+        uncertain = self.helper_uncertain
+        self.helper_uncertain = True
         self.helper.stdin.write((json.dumps([action, token, event]) + "\n").encode("ascii"))
         self.acknowledge(b"ok")
+        if action == "arm":
+            self.helper_armed.add(tuple(token))
+        elif action == "disarm":
+            self.helper_armed.discard(tuple(token))
+        elif action == "arm_many":
+            self.helper_armed.update(tuple(key) for key, _ in token)
+        elif action == "disarm_many":
+            self.helper_armed.difference_update(tuple(key) for key in token)
+        elif action == "release":
+            self.helper_armed.clear()
+        # Emergency releases have SendInput results, not our hook receipts.
+        self.helper_uncertain = uncertain or action == "release"
 
     def arm(self, token, event):
         self.command("arm", token, event)
@@ -536,19 +693,31 @@ class Windows:
         try:
             if self.helper:
                 self.helper.stdin.close()       # EOF releases anything still armed
-                try:
-                    code = self.helper.wait(2)
-                    if code:
-                        raise DeliveryError("the release helper could not release every event")
-                except subprocess.TimeoutExpired as exc:
-                    raise DeliveryError("the release helper did not finish; key state is unverified") from exc
-                finally:
-                    self.helper.stdout.close()
+                if not self.helper_armed and not self.helper_uncertain:
+                    # All ups already have hook receipts and disarm acknowledgments.
+                    # Python process teardown is not input delivery; reap it off the
+                    # Stop path rather than spending another scheduler tick here.
+                    threading.Thread(target=self.reap, args=(self.helper,), daemon=True).start()
+                else:
+                    try:
+                        code = self.helper.wait(2)
+                        if code:
+                            raise DeliveryError("the release helper could not release every event")
+                    except subprocess.TimeoutExpired as exc:
+                        raise DeliveryError("the release helper did not finish; key state is unverified") from exc
         finally:
             if self.thread_id:
                 self.u.PostThreadMessageW(self.thread_id, 0x12, 0, 0)
             if self.thread:
                 self.thread.join(1)
+
+    @staticmethod
+    def reap(helper):
+        try:
+            helper.wait(2)
+        except subprocess.TimeoutExpired:
+            helper.terminate()              # no armed or uncertain input remains
+            helper.wait(2)
 
     def gui(self):
         thread = self.u.GetWindowThreadProcessId(self.hwnd, None)
@@ -566,8 +735,24 @@ class Windows:
             self.reader = self.text_reader(info.focus)
         if self.reader:
             extra, text, start, end = self.reader()
+            if self.projected:
+                # EditContext is a screen-reader/IME buffer, not the document.
+                # An empty editor can expose a synthetic newline. Its selection
+                # is useful cursor evidence, but its value cannot prove text.
+                return TextState(identity + extra, (start, end), None, start, end)
             return TextState(identity + extra, caret, text, start, end)
         return TextState(identity, caret)
+
+    @contextmanager
+    def clipboard(self, text):
+        import borrow
+        with borrow.Clip() as clip:
+            clip.put(text.replace("\n", "\r\n"))
+            # Fail before Ctrl+V if Windows did not keep every privacy marker.
+            with clip.open():
+                if any((clip.raw(number) or b"")[:len(value)] != value for number, value in borrow.QUIET):
+                    raise DeliveryError("the clipboard privacy markers were not retained; nothing was pasted")
+            yield
 
     def text_reader(self, focus):
         # UIA is imported only in the foreground typing path, on its caller's COM
@@ -577,8 +762,10 @@ class Windows:
         self.u.GetWindowLongW.argtypes = [w.HWND, c.c_int]
         self.u.GetClassNameW(focus, name, len(name))
         if "EDIT" in name.value.upper():
-            if self.u.GetWindowLongW(focus, -16) & 0x20:
+            style = self.u.GetWindowLongW(focus, -16)
+            if style & 0x20:
                 raise DeliveryError("not into a password box")
+            self.pasteable = not bool(style & 0x800)
             def native_read():
                 def ask(message, a=0, b=0):
                     out = c.c_size_t()
@@ -605,6 +792,12 @@ class Windows:
                 raise DeliveryError("not into a password box")
             runtime = tuple(el.GetRuntimeId())
             pattern = el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+            try:
+                value_pattern = el.GetCurrentPattern(10002).QueryInterface(page.U.IUIAutomationValuePattern)
+                self.pasteable = el.CurrentControlType == 50004 and not value_pattern.CurrentIsReadOnly
+                self.projected = el.CurrentClassName == "native-edit-context"
+            except (page.comtypes.COMError, AttributeError, ValueError):
+                value_pattern = None
         except DeliveryError:
             raise
         except (page.comtypes.COMError, AttributeError, ValueError):
@@ -619,8 +812,9 @@ class Windows:
             spot = selection.GetElement(0)
             left = doc.Clone()
             left.MoveEndpointByRange(1, spot, 0)
-            head, selected, full = (tidy(x.GetText(-1) or "") for x in (left, spot, doc))
-            if full == "\ufffc" or full.endswith("\n"):
+            head, selected = (tidy(x.GetText(-1) or "") for x in (left, spot))
+            full = tidy(value_pattern.CurrentValue or "") if value_pattern is not None else tidy(doc.GetText(-1) or "")
+            if value_pattern is None and (full == "\ufffc" or full.endswith("\n")):
                 # TextPattern can include an empty embedded object or a final
                 # paragraph terminator absent from the actual editable value.
                 # ValuePattern must prove the difference; never strip real text.
@@ -652,8 +846,13 @@ def release_watch():
             action, token, event = json.loads(line)
             if action == "arm":
                 held[tuple(token)] = event
+            elif action == "arm_many":
+                held.update((tuple(key), up) for key, up in token)
             elif action == "disarm":
                 held.pop(tuple(token), None)
+            elif action == "disarm_many":
+                for key in token:
+                    held.pop(tuple(key), None)
             elif action == "release":
                 release()
             print("ok", flush=True)

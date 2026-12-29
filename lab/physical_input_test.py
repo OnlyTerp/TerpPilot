@@ -1,12 +1,13 @@
 """Pure tests: no windows, hooks or synthetic input on the test host."""
 import ast
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import ctypes as c
 from ctypes import wintypes as w
 from pathlib import Path
 import random
 import re
 import sys
+import threading
 import types
 import unittest
 from unittest.mock import patch
@@ -71,6 +72,157 @@ class Fake:
 
 
 class InputTests(unittest.TestCase):
+    def test_confirmed_releases_do_not_wait_for_python_teardown(self):
+        backend = physical.Windows.__new__(physical.Windows)
+        backend.helper_armed, backend.helper_uncertain = set(), False
+        backend.thread_id = backend.thread = None
+        called = threading.Event()
+        main = threading.get_ident()
+        threads = []
+        def wait(timeout):
+            threads.append(threading.get_ident())
+            called.set()
+            return 0
+        backend.helper = types.SimpleNamespace(stdin=types.SimpleNamespace(close=lambda:None),wait=wait)
+        backend.close()
+        self.assertTrue(called.wait(1))
+        self.assertNotEqual(threads,[main])
+
+    def test_unconfirmed_releases_still_wait_for_helper(self):
+        backend = physical.Windows.__new__(physical.Windows)
+        backend.helper_armed, backend.helper_uncertain = {("key",17)}, True
+        backend.thread_id = backend.thread = None
+        threads = []
+        def wait(timeout):
+            threads.append(threading.get_ident())
+            return 0
+        backend.helper = types.SimpleNamespace(stdin=types.SimpleNamespace(close=lambda:None),wait=wait)
+        backend.close()
+        self.assertEqual(threads,[threading.get_ident()])
+    def test_edit_context_value_is_cursor_evidence_not_document_text(self):
+        backend = physical.Windows.__new__(physical.Windows)
+        backend.hwnd, backend.projected = 7, True
+        backend.u = types.SimpleNamespace(GetWindowThreadProcessId=lambda *args: 2)
+        backend.gui = lambda: types.SimpleNamespace(focus=3, caret=None)
+        backend.reader = lambda: ((9,), "\n", 0, 0)
+        state = backend.text_state()
+        self.assertIsNone(state.text)
+        self.assertEqual(state.caret, (0, 0))
+
+    def test_paste_cursor_only_does_not_claim_exact_readback(self):
+        class Projected(Fake):
+            pasteable = True
+            def __init__(self):
+                super().__init__()
+                self.readable = False
+            @contextmanager
+            def clipboard(self, text):
+                self.pasted = text
+                yield
+            def send(self, event):
+                super().send(event)
+                if event == (1,0,86,0,8):
+                    self.words = self.pasted
+                    self.pos = len(self.pasted)
+        backend = Projected()
+        with physical.Session(7, backend=backend) as session:
+            session.pause = lambda seconds: session.guard()
+            result = session.text("a\nb")
+        self.assertEqual(backend.words, "a\nb")
+        self.assertFalse(result.exact)
+        self.assertEqual((result.delivered,result.verified),(3,0))
+    def test_stop_finishes_emoji_but_focus_change_does_not(self):
+        for same_target, count in ((True,1),(False,0)):
+            allowed = True
+            receipt = physical.Batch([None]*6,{3:1,5:2},lambda:allowed,threading.Event(),target=lambda:same_target)
+            self.assertTrue(receipt.observe(False))
+            self.assertTrue(receipt.observe(True))
+            allowed = False
+            self.assertEqual(receipt.observe(False),same_target)
+            self.assertTrue(receipt.observe(True))
+            self.assertFalse(receipt.observe(False))
+            self.assertTrue(receipt.observe(True))
+            self.assertEqual(receipt.delivered,count)
+
+    def test_batch_stops_each_down_but_passes_releases(self):
+        allowed = True
+        receipt = physical.Batch([None]*6, {1:1,3:2,5:3}, lambda: allowed, threading.Event())
+        self.assertTrue(receipt.observe(False))
+        self.assertTrue(receipt.observe(True))
+        allowed = False
+        self.assertFalse(receipt.observe(False))
+        self.assertTrue(receipt.observe(True))
+        self.assertFalse(receipt.observe(False))
+        self.assertTrue(receipt.observe(True))
+        self.assertEqual(receipt.delivered, 1)
+        self.assertTrue(receipt.seen.is_set())
+
+    def test_long_text_uses_bounded_receipted_runs(self):
+        class Runs(Fake):
+            def __init__(self):
+                super().__init__()
+                self.sizes = []
+            def characters(self, text, permit, target):
+                self.sizes.append(len(text))
+                for char in text:
+                    self.assert_permit = permit()
+                    if not self.assert_permit: return 0, False
+                    for unit in physical.units(char):
+                        self.send((1,0,unit,0,4))
+                        self.send((1,0,unit,0,6))
+                return len(text), True
+        backend = Runs()
+        text = "abcdef\U0001f642" * 714 + "xy"
+        with physical.Session(7, backend=backend) as session:
+            result = session.text(text, method="keys")
+        self.assertEqual(backend.words,text)
+        self.assertEqual(result.verified,5000)
+        self.assertLess(len(backend.sizes),50)
+        self.assertLessEqual(max(backend.sizes),128)
+    def test_paste_verified_once_and_clipboard_restored(self):
+        class Paste(Fake):
+            pasteable = True
+            clipboard_value = "his original"
+            @contextmanager
+            def clipboard(self, text):
+                old, self.clipboard_value = self.clipboard_value, text
+                try: yield
+                finally: self.clipboard_value = old
+            def send(self, event):
+                super().send(event)
+                if event == (1, 0, 86, 0, 8):
+                    self.words = self.words[:self.pos] + self.clipboard_value + self.words[self.pos:]
+                    self.pos += len(self.clipboard_value)
+        backend = Paste()
+        text = ("word\t\U0001f642\n" * 625)[:5000]
+        with physical.Session(7, backend=backend) as session:
+            session.pause = lambda seconds: session.guard()
+            result = session.text(text)
+        self.assertEqual(backend.words, text)
+        self.assertEqual((result.verified, result.method), (len(text), "paste"))
+        self.assertEqual(backend.clipboard_value, "his original")
+        self.assertEqual(sum(e == (1, 0, 86, 0, 8) for e in backend.events), 1)
+
+    def test_unknown_paste_route_sends_nothing(self):
+        backend = Fake()
+        with physical.Session(7, backend=backend) as session:
+            with self.assertRaisesRegex(physical.DeliveryError, "safe paste route"):
+                session.text("hello", method="paste")
+        self.assertFalse(backend.events)
+
+    def test_paste_failure_never_falls_back_to_keys(self):
+        class NoPaste(Fake):
+            pasteable = True
+            @contextmanager
+            def clipboard(self, text):
+                yield
+        backend = NoPaste()
+        with physical.Session(7, backend=backend) as session:
+            session.pause = lambda seconds: session.guard()
+            with patch.object(physical.time, "monotonic", side_effect=range(100)):
+                with self.assertRaisesRegex(physical.DeliveryError, "no retry"):
+                    session.text("hello")
+        self.assertFalse(any(e[4] == 4 for e in backend.events))
     def test_uia_empty_object_is_not_literal_text(self):
         class Range:
             def __init__(self, text): self.text = text
