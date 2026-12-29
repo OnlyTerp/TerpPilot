@@ -22,6 +22,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 
 - **Talk straight to your agents.** Name Hermes, OMP or T3 Code and say the whole request, with no key and no click. Try this: "Hey Hermes, draft a test plan."
 - **Change who gets it.** Correct yourself before it has gone out, by voice or by typing, and Alex no longer gets it. Try this: "Send this to Alex. Actually, make that Sam."
+- **Stop to think in the middle of a sentence.** It thinks along, but presses, types and sends nothing before you have been quiet for a good second, longer when your words promise more. Go on, and all of it is one request. Short commands, stop, yes and no are as quick as before. Take a breath of a second in the middle of it. Try this: "Send the invoice to Karen."
 - **Stop now, go on later.** It remembers long jobs and the steps it had checked for up to twelve hours, also after a restart. Try this: "What is unfinished?"
 - **Ask while it works.** The answer leaves the running job and any open question alone. Ask how far it is, the time or a small sum. Try this: "What time is it?"
 - **It waits for a slow button.** It waits up to two hours and then presses, where ten minutes was the most before. Try this: "Press the Generate button when it becomes active, even in 20 minutes."
@@ -37,6 +38,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - To switch it on later, search Settings for "wake", "hey Hermes" or "hands-free". After your first call that worked, the bar tells you about it once, with a button to the switch.
 - You can take a breath after "Hey", after the name or in the middle of the request, and far more voices wake it. Say only the name, and it asks what the app should do.
 - A request with several parts stays together. Try this: "Hey Hermes, run the tests and tell me what failed." "Hey, use T3 Code and review the tests."
+- With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
 - With the voice on your PC, soft last words and a last word after a short breath are heard more often, while stop, yes and no are as quick as before. Try this: "Send the invoice to Karen", and let the end drop.
 - Let go of the call key right on your last word, and that word is no longer lost. With the voice on your PC, what you say while the speech model loads waits for it.
 - If it is unclear which agent or chat you mean, answer the spoken question with its name or number. Desktop access can stay off.

@@ -122,7 +122,7 @@ for last in ("", "Stop", "Cancel"):
 
 for first, literal in (("Go to Apple Music", False), ("Message Sam that", True)):
     s, now, last = listener(), time.perf_counter(), "And shut it down."
-    s.going = Fake(begun=False, text=first, added="", ended=now - 2)
+    s.going = Fake(begun=False, text=first, added="", began=0.0, ended=now - 2)
     s.turn_here(last, now - 1, now)
     s.ears.talking = False
     s.turn_over(*s.piece, s.epoch)
@@ -131,16 +131,16 @@ for first, literal in (("Go to Apple Music", False), ("Message Sam that", True))
     else:
         check("the close waits for the open to finish", not s.going.added and s.jobs.qsize() == 1 and s.jobs.get_nowait()[1] == last, s.going)
     s = listener()
-    s.alone, s.going = False, Fake(text=first, added="", ended=now - 2)
+    s.alone, s.going = False, Fake(text=first, added="", began=0.0, ended=now - 2)
     check("voice service continuation after " + first, s.adds(last, now - 1, now) == literal and s.going.added == (last if literal else ""), s.going)
     for fragment in ("I want you", "And shut it."):
         s = listener()
-        s.alone, s.going = False, Fake(text=first, added="", ended=now - 2)
+        s.alone, s.going = False, Fake(text=first, added="", began=0.0, ended=now - 2)
         attached = s.adds(fragment, now - 1, now)
         check(fragment + " belongs only to a message, not " + first if not literal else first + " keeps " + fragment,
               attached == literal and s.going.added == (fragment if literal else ""), s.going)
         s = listener()
-        s.going = Fake(begun=False, text=first, added="", ended=now - 2)
+        s.going = Fake(begun=False, text=first, added="", began=0.0, ended=now - 2)
         s.turn_here(fragment, now - 1, now)
         s.ears.talking = False
         s.turn_over(*s.piece, s.epoch)
@@ -239,7 +239,7 @@ def service_stop():
     check("stopping an active service job discards the older lead too", not s.piece[0] and s.terppilot.halted, s.piece)
 
     s, now = call(), time.perf_counter()
-    s.going = Fake(text="Message Sam that", added="", ended=now - 1)
+    s.going = Fake(text="Message Sam that", added="", began=0.0, ended=now - 1)
     s.here("And shut it.", now - .6, now)
     check("the service keeps a literal fragment in the message",
           s.going.added == "And shut it." and not s.piece[0] and s.jobs.empty(), s.going)
@@ -253,7 +253,7 @@ for first, lead, last in (("Message Sam that", "I want you", "to shut it down"),
     s, now, stopped = listener(), time.perf_counter(), []
     s.stop = lambda **kw: stopped.append(True)
     s.active = None if lead.endswith(".") else first   # also before work on the message begins
-    s.going = Fake(begun=bool(s.active), text=first, added="", ended=now - 4.4)
+    s.going = Fake(begun=bool(s.active), text=first, added="", began=0.0, ended=now - 4.4)
     s.turn_here(lead, now - 2.1, now - 1)
     s.turn_here(last, now - .8, now)      # only the first phrase began near enough to the message
     s.ears.talking = False

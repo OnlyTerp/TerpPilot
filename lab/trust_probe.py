@@ -39,11 +39,11 @@ class Trust(Joined):
         s = self.cloud()
         original = s.went_on
 
-        def inject(head):
+        def inject(head, step=None):
             s.since, s.turn, s.taken, s.raw, s.claim = [], app.words.clean(heard), 0, heard, None
             s.ear = time.perf_counter() + .3
             s.on_voice("handoff", dict(text=handed, talk=[]))
-            return original(head)
+            return original(head, step)
         s.went_on = inject
         self.turn(RAW)
         return self.sink

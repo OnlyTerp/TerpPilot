@@ -5,7 +5,7 @@
 The real session, its rules for when he is done and the real planner loop. This PC's ears have the words 256 ms after the last one, which is the quiet they
 wait for, and the brain needs 50 ms for its first step. So what is over those two is waiting on purpose, or time lost. The limits are nearly half
 a second above what a PC needs, and each of them gets three tries, because a busy PC runs everything late: they are there for somebody who by accident
-makes him wait half a second longer, not for a few milliseconds. A - is for what does not come: a short command asks no brain, and after a pause the job runs already.
+makes him wait half a second longer, not for a few milliseconds. The first act of an order is a click here, and that waits on purpose until he has been quiet for 1.25 s. A - is for what does not come: a short command asks no brain, and after a pause the job runs already.
 """
 import statistics, sys, time
 from pathlib import Path
@@ -48,8 +48,8 @@ def pace_of(kind, *said):
 JOBS = [       # name, whose voice, what he says, and at most how many milliseconds until the job starts, the brain is asked and something is done
     ("a short command, live voice", "chatgpt", ["Next tab."], 700, None, 700),
     ("a short command, local voice", "local", ["Next tab."], 780, None, 780),
-    ("an order", "local", ["Send the invoice to Karen."], 700, 700, 840),
-    ("an order with a pause in it", "local", ["Send the invoice.", "To Karen."], None, 700, 840)]
+    ("an order", "local", ["Send the invoice to Karen."], 700, 700, 1700),
+    ("an order with a pause in it", "local", ["Send the invoice.", "To Karen."], None, 700, 1700)]
 if __name__ == "__main__":
     print(f"{'milliseconds after his last word':34}{'job starts':>12}{'brain asked':>13}{'first act':>12}"); bad = []
     for name, kind, said, *most in JOBS:

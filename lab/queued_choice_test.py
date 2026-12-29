@@ -12,6 +12,7 @@ class Check(Origin):
         self.s.jobs=app.outside.Jobs()
         self.s.line=app.late.Line(self.s)
         self.s.in_line=app.Session.in_line.__get__(self.s)
+        self.s.missing=lambda head,step: 0.0          # he has been quiet for long. The wait before a message has its own test, pauses_test.py
         self.server=object.__new__(app.Server)
         self.server.session=self.s
         self.delayed=[]
