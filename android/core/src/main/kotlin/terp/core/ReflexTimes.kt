@@ -10,6 +10,7 @@ internal object ReflexTimes {
     private val timer = Regex(BEGIN + "timer (?:for |of |to )?(.+?)" + LABEL)
     private val lasting = Regex(BEGIN + "(.+?) timer" + LABEL)
     private val named = Regex("(?:set|start|create) (?:an? (?!minute |hour |second )|the |my )?([a-z]+(?: [a-z]+)?) timer for (.+)")
+    private val another = Regex("^(set|start|make|create|give me|put on) (?:me )?(?:another|an extra|one more) ")
     private val cancel = Regex("(?:cancel|stop) (?:the |my )?([a-z]+(?: [a-z]+)?) timer")
     private val alarm = Regex("(?:${BEGIN}alarm(?: clock)? (?:for |at )?|wake me (?:up )?(?:at |by )?)(.+?)$LABEL")
     private val unclear = Regex("""\b(?:an?|the|my|all|timers?|alarms?|seconds?|minutes?|hours?|secs?|mins?|hrs?|at|in|for|to|from|on|then|or|and|but|not|don't|never|if|when|after|before|every|tomorrow|today|tonight|later|instead|please|now)\b""")
@@ -118,8 +119,10 @@ internal object ReflexTimes {
             return Step("do" to "timer", "cancel" to label)
         }
         // "A ten minute timer for pasta" and "a pasta timer for ten minutes" overlap.
+        // "Another" asks for a new timer. Only keep a name supplied after the determiner.
+        val request = another.replaceFirst(text, "$1 ")
         for (pattern in listOf(timer, lasting, named)) {
-            val m = pattern.matchEntire(text) ?: continue
+            val m = pattern.matchEntire(request) ?: continue
             val (duration, label) = if (pattern == named) m.groupValues[2] to m.groupValues[1]
                 else m.groupValues[1] to m.groupValues[2]
             val value = seconds(duration) ?: continue
