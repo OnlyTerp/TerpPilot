@@ -36,11 +36,11 @@ The picture takes the form that fits the question:
 | "How does a vaccine work?" "Explain the water cycle." | Steps in a row, or in a circle when it starts again |
 | "What is a DNS lookup?" | Who asks whom, from top to bottom |
 | "How does a mortgage pay down?" "Explain supply and demand." | Bars, curves or shares, with the point that matters marked |
-| "Plan my living room, 5 by 4 metres." | The room from above, to scale, with a door that opens |
-| "Plan a train trip through Italy." | A map with the way drawn in |
-| "Explain the offside rule." "What is a fork in chess?" | A pitch, or a board with the moves |
-| "Why does a lamp light up?" "How does a neural network learn?" | A circuit, or a network |
-| "Make a timeline of the space race." "Tea or coffee?" | A timeline, or two sides point by point |
+| "Draw a plan of my living room, 5 by 4 metres." | The room from above, to scale, with a door that opens |
+| "Draw me a train trip through Italy." | A map with the way drawn in |
+| "Explain the offside rule." "Show me what a fork in chess is." | A pitch, or a board with the moves |
+| "Draw why a lamp lights up." "How does a neural network learn?" | A circuit, or a network |
+| "Make a timeline of the space race." "Draw me tea or coffee, side by side." | A timeline, or two sides point by point |
 
 White is what is there. Lime is what to follow: what moves, or the answer. Red and blue stand for a real difference, such as hot and cold. The one line in handwriting at the bottom is the one to remember.
 
