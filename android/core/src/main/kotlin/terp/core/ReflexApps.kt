@@ -41,6 +41,7 @@ object ReflexApps {
     private const val ADDRESS = """[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,24}"""
     private const val BODY = "(?:body|text|message|saying)"
     private val anotherBody = pattern("""(?:^| )$BODY \S""")
+    private val extraRecipient = pattern("""(?:^|\s)(?:bcc|cc|to)(?:\s+|:\s*)$ADDRESS\b""")
     private val email = pattern(
         "(?:(?:draft|compose|write) (?:an? )?)?e-?mail (?:to )?($ADDRESS),? (?:with )?(?:the )?subject ($QUOTE|.+?)(,? (?:and )?)$BODY ($QUOTE|.+)"
     )
@@ -137,6 +138,9 @@ object ReflexApps {
         email.matchEntire(text)?.let {
             val (address, subject, separator, body) = it.destructured
             if (".@" in address) return null
+            // The local draft has only one recipient. Keep any others out of the message.
+            if (!quoted.matches(subject) && extraRecipient.containsMatchIn(subject)) return null
+            if (!quoted.matches(body) && extraRecipient.containsMatchIn(body)) return null
             // "Report body language body Hello" has two possible splits. A comma, "and" or quotes fixes the boundary.
             if (separator == " " && !quoted.matches(subject) && !quoted.matches(body) && anotherBody.containsMatchIn(body)) return null
             return app("email", "to" to address, "subject" to (words(subject) ?: return null), "text" to (words(body) ?: return null))
