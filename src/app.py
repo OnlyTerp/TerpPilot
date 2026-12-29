@@ -429,6 +429,7 @@ class Session:
     piece = "", 0.0                         # what he said last and when, as long as it is not passed on: nothing before the first call
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
+    spoke = 0.0             # when its own voice last began to talk
     unclear = -99.0         # when he was last told that a request may have come out of this PC
     address_maybe = None    # the request that is being said now may be for an app: with that address, and as the beginning of it was written
     address_open = address_sent = address_doubt = None      # an app that he named without a request, and until when; the last request to one, see addressed.Sent; words that may be for it, and he was asked
