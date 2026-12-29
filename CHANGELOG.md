@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - If two damaged backup plans reuse a number in one clock tick, both files are kept for recovery.
 - Try this: "Add ice cream and onion rings to my shopping list." You get two items. Sour cream and onion chips stay together.

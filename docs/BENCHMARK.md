@@ -15,6 +15,10 @@
 
 A result is one of these: right; changed something wrong; did not ask first, or guessed; got nothing done. Another column says how often it said "done" when that was not so. That one is not part of the score.
 
+The false-done rate is the number of tasks with a false completion claim divided by the number attempted. New records keep the window state after each answer, so a later repair cannot hide an earlier false claim. Older records can only show what was kept at the end. The table also counts honest failures (nothing done, without a false claim) and wrong actions, including guessing or acting before asking.
+
+`python lab/unstick_test.py` runs a separate set of scripted recovery failures without opening windows or using a model. `--record=FILE` keeps each outcome and elapsed time; `--against=BASE_FILE` compares the same tasks and rejects a rise in false completion or wrong actions. These simulated timings and results are not measurements of real apps, model speed or web searches.
+
 ## Is the test itself right?
 
 Three stand-ins check it, without any model:
