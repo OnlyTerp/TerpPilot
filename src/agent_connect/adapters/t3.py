@@ -46,6 +46,7 @@ _VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[\w.]+)?")
 _SHIM = re.compile(r'@echo off\r?\n"([^"\r\n]+)" %\*\s*')      # exactly as t3.codes/install.ps1 writes it
 _HERMES = {"hermes", "hermesagent", "hermes-agent", "hermes_agent"}
 _UNCERTAIN = "t3: I could not verify what T3 Code received. Check the thread before sending again"
+_NO_MODEL = "T3 Code has no model for that project yet. Open T3 Code, sign in to a provider and pick a model there, then ask again."
 _ABSENT = "I can't find T3 Code on this PC. Install it from t3.codes, then ask again."
 
 
@@ -949,7 +950,7 @@ class T3Adapter(Adapter):
         flags = self._model(project, model, shell, providers, default)
         pick = dict(instanceId=flags[1], model=flags[3]) if flags else default
         if not pick:
-            raise ConnectError("t3: Choose a model for this project in T3 Code first")
+            raise Needs(_NO_MODEL)
         self._visible(settings, pick)
         selected = dict(projectId=project, modelSelection=pick)
         by = self._by(selected, providers)

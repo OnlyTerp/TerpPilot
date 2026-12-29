@@ -2909,6 +2909,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             projects = deepcopy(ad.projects(fresh=True))
             if not projects and not project and getattr(ad, "first_setup", lambda: False)():
                 return dict(status="ask", say="T3 Code has no projects. Say Hey T3 Code, add project folder, then the full drive and path using backslashes.")
+            if not projects and not project:
+                raise Needs("T3 Code has no project yet. Add a folder there, then ask again.")
             if len({p["id"] for p in projects}) != len(projects):
                 raise ChangedThread()
             visible = [p for p in projects if not self.private(app, p["title"]) and not self.private_folder(app, p["folder"])]
@@ -3988,6 +3990,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 try:
                     options["expected_provider"] = ad.launch_key(where["id"], model)
                 except ConnectError as e:
+                    if direct is not None and isinstance(e, Needs):
+                        raise
                     raise pc.Trouble(plain(e)) from None
             uses_hermes = "hermes" in words(model) or options.get("expected_provider", ("",))[0] == "hermes"
             if uses_hermes and self.private("hermes"):
