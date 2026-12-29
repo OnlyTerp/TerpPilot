@@ -10,6 +10,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Try this with wake listening on: "Hey Hermes", take a breath, "draft a test plan for the login page." The whole request now reaches the app you named, with a pause behind the name or in the middle of it, and far more voices wake it. The same goes for "Hey OMP" and "Hey T3 Code". Say only the name and it asks what the app should do. If it is unsure what you said behind the name, it asks too, and sends nothing.
 - Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.

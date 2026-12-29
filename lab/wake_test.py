@@ -46,7 +46,7 @@ def rules():
         check(f"behind {phrase!r} in {text!r}", wake.behind(text, phrase), want)
     import likely
     def begins(phrase, text):                       # only the words decide here: what comes after them, how well the phrase fits the sound, says yes to everything
-        said = phrase.split(); p = wake.Phrase.__new__(wake.Phrase); p.phrase, p.names, p.starts = phrase, likely.Sounds([phrase]), likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))]); p.slow, p.wide, p.start, p.weigh = False, 1, [0], lambda taken, text: 0
+        said = phrase.split(); p = wake.Phrase.__new__(wake.Phrase); p.phrase, p.names, p.starts = phrase, likely.Sounds([phrase]), likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))]); p.slow, p.wide, p.start, p.weigh, p.named = False, 1, [0], lambda taken, text, *a: 0, lambda *a: ""
         p.model = Fake(encode=lambda x: x, feature_extractor=lambda x: np.zeros((80, 9)), model=Fake(generate=lambda *a, **k: [Fake(sequences_ids=[text])])); p.tokens = Fake(decode=lambda x: x); return p.hears(noise(.1))
     for phrase, text, want in (("Pilot, wake up", "Pilot, wakeup.", True), ("Pilot, wake up", "Pilot,", None), ("Pilot, wake up", "Pilot, wake", None), ("Pilot, wake up", "The weather is nice.", False), ("Hey Terp Pilot", "Hey TerpPilot.", True), ("Hey Terp Pilot", "Hey Terp", None), ("Hey Terp", "Hey.", None), ("Hey Terp", "Hey Kirk.", False)):
         check(f"{text!r} while it waits for {phrase!r}", begins(phrase, text), want)
@@ -64,7 +64,7 @@ def rules():
     hear(quiet(), noise(1), quiet()); check("off: the sound goes nowhere", (looked, fed, w.told), ([], [], None)); w.look(); check("and the bar opens no microphone", came("wait")[-1]["phrase"], "")
     w.use(True, "Hey Terp"); check("on: the bar is told the phrase", came("wait")[-1]["phrase"], "Hey Terp")
     hear(quiet(3)); check("a quiet room is never looked at", looked, []); hear(noise(12), quiet()); check("somebody talks for 12 seconds: one look, at the first moment", (len(looked), looked[0] < 2.2 * RATE), (1, True))
-    hear(noise(.1), quiet()); check("a click is not looked at", len(looked), 1); hear(noise(2, .02), noise(1, .3), quiet()); check("somebody close by talks over a television: looked at again", len(looked), 3)
+    hear(noise(.1), quiet()); check("a click is not looked at", len(looked), 1); hear(noise(2, .02), noise(1, .3), quiet()); check("somebody close by talks over a television: looked at again, and what follows the click also by itself", len(looked), 4)
     looked.clear(); w.looked = time.monotonic(); w.spare = -.5; hear(noise(1, .3), quiet()); a = len(looked); hear(noise(1, .6), quiet()); w.spare = 1.0; check("no more processor for the television, but for somebody louder", (a, len(looked)), (0, 1))
     check("nothing of that was asked for, fed on or logged", (asks, fed, came("woke"), list((S.OUT / "data").rglob("*.jsonl"))), ([], [], [], []))
     S.LOCKED[0] = True; w.look(); looked.clear(); hear(noise(1), quiet()); check("behind the lock screen it does not listen", (came("wait")[-1]["phrase"], looked), ("", [])); S.LOCKED[0] = False; w.look()
