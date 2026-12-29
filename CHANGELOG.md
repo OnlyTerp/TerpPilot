@@ -58,7 +58,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Thanks
 
 - [joeynyc](https://github.com/joeynyc) for thirteen contributions: spoken numbers, connected programs, long windows, long spoken answers, updates with a slow model, drawn explanations, iPhone photos, long PDF forms, agents in Tern, dead addresses, a crashed T3 Code, and dictation and long talk on slow PCs.
-- [giBiLatoR](https://github.com/giBiLatoR) for the choice of speakers, the 4K price, and twelve contributions to the Android core and its first launcher screen.
+- [giBiLatoR](https://github.com/giBiLatoR) for the choice of speakers, the 4K price, and fifteen contributions to the Android core and its first launcher screen.
 - [robby-seventeen](https://github.com/robby-seventeen) for safer remote commands on Linux.
 
 ## 0.5.2
