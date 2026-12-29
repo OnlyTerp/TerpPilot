@@ -540,6 +540,27 @@ def wrapped(paths):
 shell.ILCreateFromPathW.restype, shell.ILCreateFromPathW.argtypes, shell.ILFree.argtypes = c.c_void_p, [w.LPCWSTR], [c.c_void_p]
 
 
+def renaming(window_id):
+    """The name that a file or a folder has now, while File Explorer shows the box to give it another one and that box has the cursor, and what stands in the box. None: no such box, or several are renamed
+    at once. It goes by where the box is, inside the list of the files or the tree of the folders. The address and the search field are elsewhere, whatever they are called."""
+    i = Input(c.sizeof(Input))
+    if not u.GetGUIThreadInfo(u.GetWindowThreadProcessId(window_id, None), c.byref(i)) or not i.focus or kind(i.focus) != "Edit":
+        return None
+    u.GetParent.restype, u.GetParent.argtypes = w.HWND, [w.HWND]
+    up = i.focus
+    while (up := u.GetParent(up)) and up != window_id and kind(up) not in ("SHELLDLL_DefView", "SysTreeView32"):
+        pass
+    if not up or up == window_id:
+        return None
+    a = pages.client()
+    try:
+        there = a.ElementFromHandle(up).FindAll(4, a.CreatePropertyCondition(30079, True))          # what is selected
+        there = [e for e in map(there.GetElement, range(there.Length)) if e.CurrentControlType in (50007, 50024, 50029)]        # an item of a list, a tree or a table
+        return (there[0].CurrentName or "", a.ElementFromHandle(i.focus).GetCurrentPropertyValue(pages.VALUE) or "") if len(there) == 1 else None
+    except comtypes.COMError:                   # it closed just now
+        return None
+
+
 def folders(quick=False):
     """The folder windows that are open, every tab: the window, the folder it shows, and the things picked out in it, by path.
     quick: without what is picked out, which takes a second for 1,500 things, and without a look at the folder, which can lie on a server that does not answer."""

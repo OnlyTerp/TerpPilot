@@ -13,6 +13,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A new name for a file or a folder in File Explorer is no longer asked about as if it were sent to somebody. It still asks when the file would become a program, or when the new name was read somewhere and you did not say it. Try this with a file selected: "Rename this to Summer plan."
 - On a web page with only a line or two on it, such as "Thank you" or a sign-in, the first step no longer waits three seconds. An empty page and one that is still loading are waited for as before. Try this on a short page: "What does this page say?"
 - Try this on a page of results: "Which is cheapest?" A monitor marked "4K USD 299" costs 299 dollars. In "45K USD 99 reviews", the reviews still don't count as the price.
 - Pressing Enter in a page's own search field no longer asks for your yes, whatever that field is called. In a chat, a comment, an order, or a box that does not say what it is for, it still does. Try this on a shop's page: "Look up part KX 45."

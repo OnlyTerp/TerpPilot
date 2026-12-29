@@ -175,6 +175,8 @@ RISK = re.compile(r"\b(delete|remove|erase|discard|clear all|empty|format|reset|
 THIS = re.compile(r"\b(this|that|these|those|here|there|it|marked|selected|highlighted|mouse|cursor|pointing|hovering)\b", re.I)
 MENUISH = {"MenuItem", "MenuBar", "Menu"}
 RISKY_KEYS = re.compile(r"(^|\+)(delete|del|enter|return|f4|backspace)$|^(shift\+)?alt\+(shift\+)?\w$", re.I)       # alt and a letter presses the button with that letter
+RUNS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".lnk", ".reg", ".scr", ".com", ".hta", ".jar", ".py", ".pyw", ".url", ".msp", ".cpl", ".pif", ".wsf", ".wsh", ".jse", ".vbe", ".sct", ".msc", ".chm",
+        ".application", ".appref-ms", ".msix", ".appx", ".psm1", ".library-ms", ".search-ms", ".settingcontent-ms"}       # endings of what a double click starts
 # Whatever is typed into a terminal can run as a command, so each piece of typing there needs a yes, not only Enter.
 # Told by the kind of window, not by its program: a normal window opened by a PowerShell script is not a terminal.
 SHELL_WINDOW = re.compile(r"^(ConsoleWindowClass|PseudoConsoleWindow|CASCADIA_HOSTING_WINDOW_CLASS|mintty|PuTTY|RegEdit_RegEdit|org\.wezfurlong\.wezterm)$", re.I)
@@ -2073,6 +2075,10 @@ class TerpPilot:
             if not RISKY_KEYS.search(keys) and (keys != "ctrl+d" or (page or means) and window.app.casefold() != "explorer.exe"):        # it deletes in many mail and file programs
                 return f"Press {keys}: Save" if saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save")) else None
             box, text = self.typed or ("", "")
+            if not page and keys == "enter" and window.app.casefold() == "explorer.exe":
+                import carry                    # it needs page, which needs this
+                if names := carry.renaming(window.at["window_id"]):
+                    return self.renames(*names, window)
             if page and keys == "enter":        # what counts is where the cursor really is
                 r = window.read().cursor()
                 if r is None or r["role"] not in ("Edit", "ComboBox"):
@@ -2094,6 +2100,17 @@ class TerpPilot:
             if self.typed and keys == "enter":
                 return f'Send "{whole(text)}" in {box or window.app or "this window"}'
             return f"Press {keys}" + (f': {whole(" > ".join(means))}' if means else "")
+        return None
+
+    def renames(self, old, new, window):
+        """Enter in the box where File Explorer takes a new name. That sends nothing, and it can be undone. Asked is only when the file becomes one that runs, or when the name was read somewhere and he did not say it."""
+        name = new.strip().rstrip(". ")
+        end, was = (Path(x.strip().rstrip(". ")).suffix.casefold() for x in (name, old))
+        said = f"{self.spoken} {old}"
+        read = "\n".join([window.text.replace(new, " "), *(t for at, _, t in self.lately if at != window.at["window_id"]), *(t for _, t in self.brought)])
+        there = set(re.findall(r"\w+", read.casefold())) - set(re.findall(r"\w+", said.casefold())) - words.SMALL
+        if (end in RUNS or ".{" in name) and end != was or there & set(re.findall(r"\w+", name.casefold().removesuffix(end))) or self.lifted(name, said, read) or self.hidden(name, read):
+            return f'Rename "{old}" to "{whole(new)}"'
         return None
 
     def his(self, text):

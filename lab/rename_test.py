@@ -1,0 +1,78 @@
+"""Enter in the box where File Explorer takes a new name for a file: no question, for nothing is sent and it can be undone. Still asked: a file that would run by its new name, a name that was read somewhere,
+and every other box of File Explorer.
+
+    python lab/rename_test.py (opens a folder window for a few seconds)
+"""
+from here import LAB, ROOT
+import os, sys, tempfile, time
+from pathlib import Path
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import ctypes as c
+import carry, native, page, pilot, system
+from hands import Hands
+CASES = [       # what it is, the name of the file, what he said, what is typed over the whole name, what was read in another window, does it ask
+    ("a new name", "boats.txt", "Rename boats.txt to harbor.txt", "harbor.txt", "", False), ("a name with a year", "draft.txt", "Rename the draft to Plan 2027", "Plan 2027.txt", "", False),
+    ("a folder", "Pictures", "Call the folder Pictures Summer", "Summer", "", False), ("a program that stays one", "tool.bat", "Rename tool.bat to helper.bat", "helper.bat", "", False),
+    ("a name that says send", "letter.txt", "Rename letter.txt to Send to Ada.txt", "Send to Ada.txt", "", False),
+    ("a text that becomes a program", "notes.txt", "Rename notes.txt to notes.bat", "notes.bat", "", True), ("the same with a dot behind it", "memo.txt", "Rename memo.txt to memo.cmd.", "memo.cmd.", "", True),
+    ("a shortcut to the insides of Windows", "Box", "Rename Box to Tools", "Tools.{21EC2020-3AEA-1069-A2DD-08002B30309D}", "", True),
+    ("a word from a mail", "photo.txt", "Rename photo.txt to something better", "Zanzibar.txt", "Subject: Zanzibar", True), ("a number from a mail", "bill.txt", "Give bill.txt a better name", "bill 88314402.txt", "Your code is 88314402", True)]
+good = bad = 0
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {str(seen)[:400]}", flush=True)
+
+
+def press(*keys):
+    for k in keys: c.windll.user32.keybd_event(k, 0, 0, 0)
+    for k in reversed(keys): c.windll.user32.keybd_event(k, 0, 2, 0)
+
+
+def item(top, name):
+    a = page.client(); there = a.ElementFromHandle(top).FindAll(4, a.CreatePropertyCondition(30003, 50007))
+    return next((e for e in map(there.GetElement, range(there.Length)) if e.CurrentName in (name, Path(name).stem)), None)
+
+
+def pick(e):
+    """Only this one is selected and has the keyboard."""
+    from comtypes.gen import UIAutomationClient as U
+    e.GetCurrentPattern(10010).QueryInterface(U.IUIAutomationSelectionItemPattern).Select(); e.SetFocus(); time.sleep(.3)
+
+
+def there():
+    return [(x, p) for x, p, _ in carry.folders()]
+
+
+h, mine = Hands("rename"), 0
+same = lambda p, d: os.path.normcase(p) == os.path.normcase(d)
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+    d = os.path.realpath(d)
+    for _, name, *_ in CASES: Path(d, name).write_text("x") if "." in name else os.mkdir(Path(d, name))
+    try:
+        os.startfile(d); system.until(lambda: any(same(p, d) for _, p in there()), 30, .5); mine = next(x for x, p in there() if same(p, d)); time.sleep(1.5)
+        import ctypes.wintypes as wt
+        pid = wt.DWORD(); native.u.GetWindowThreadProcessId(mine, c.byref(pid)); native.u.SetForegroundWindow(mine)
+
+        def asks_for(said, typed, mail=""):
+            g = pilot.Window(h, pid.value, mine); g.app = "explorer.exe"; g.read(); agent = pilot.TerpPilot(h, None, lambda *a, **k: False)
+            agent.spoken = agent.order = said; agent.typed = ("Name", typed); agent.lately = [(1, "", mail)] if mail else []
+            return agent.risk(dict(do="key", keys="enter"), g)
+        for what, name, said, new, mail, asks in CASES:
+            pick(item(mine, name)); press(0x71); box = lambda: carry.renaming(mine)
+            if not system.until(box, 5, .1): check(what, False, "no box for the name"); continue
+            i = carry.Input(c.sizeof(carry.Input)); native.u.GetGUIThreadInfo(native.u.GetWindowThreadProcessId(mine, None), c.byref(i)); native.u.SendMessageW(i.focus, 0xC, 0, c.c_wchar_p(new)); time.sleep(.2)
+            asks = asks or what == "a program that stays one" and box()[0] == "tool"          # Windows hides the endings here, so nobody can tell that it was one before
+            seen, got = box(), asks_for(said, new, mail); check(f"{what}: {'it asks' if asks else 'no question'}", bool(got) == asks and (not asks or got.startswith("Rename")), (seen, got))
+            press(0x1B if asks else 0x0D); time.sleep(.6)
+            if not asks: check("  and Enter renames it", any(x.name.startswith(Path(new).stem) for x in Path(d).iterdir()) and not Path(d, name).exists(), os.listdir(d))
+        press(0x11, 0x45); time.sleep(1); check("the search field is no box for a name", carry.renaming(mine) is None, carry.renaming(mine))
+        press(0x1B); press(0x11, 0x4C); time.sleep(1); check("nor is the address field", carry.renaming(mine) is None, carry.renaming(mine)); check("and Enter there asks as before", asks_for("Go to the boats", "boats"))
+        press(0x1B); time.sleep(.5); pick(item(mine, "notes.txt")); press(0x11, 0x41); time.sleep(.3); press(0x71); time.sleep(1); check("several files at once are asked about", carry.renaming(mine) is None and asks_for("Rename notes.txt to harbor", "harbor")); press(0x1B)
+    finally:
+        if mine: native.u.PostMessageW(mine, 0x10, 0, 0)
+        h.close()
+print(f"\n{good} good, {bad} bad", flush=True)
+os._exit(int(bool(bad)))
