@@ -52,6 +52,7 @@ import native
 import effects
 import envelope
 import extras
+import fresh
 import overlay
 import pc
 import spots
@@ -447,6 +448,8 @@ class Window(Fresh):
         begun, self.cut = self.now(), (0, 0, False)
         self.pending_choices.clear()
         self.pending_press = None
+        if self._fast_read(begun):
+            return self
         if self.eyes and native.table(self.at["window_id"]) > TABLE:
             name = native.c.create_unicode_buffer(300)
             native.u.GetWindowTextW(native.w.HWND(self.at["window_id"]), name, 300)
@@ -493,6 +496,146 @@ class Window(Fresh):
             self.rows.update(self.painted)
         self.keep(begun)
         return self
+
+    @staticmethod
+    def _control_text(ch):
+        buf = native.c.create_unicode_buffer(8192)
+        out = native.c.c_size_t()
+        if not native.u.SendMessageTimeoutW(native.w.HWND(ch), 0x000D, 8192, native.c.addressof(buf), 2, 120, native.c.byref(out)):
+            return None
+        return None if len(buf.value) >= 8191 else buf.value
+
+    def _fast_read(self, begun):
+        """A reading made from the announcements since the last one, without asking the driver for the whole window again.
+        Only plain value/name/location updates on controls already known can be applied exactly; anything else reads the window."""
+        if self.eyes or self.term or not begun[1] or len(begun[1]) < 3:
+            return False
+        hwnd = self.at["window_id"]
+        known = self.keeps.of(hwnd)
+        last = known.last or (known.before if known.stirred else None)
+        if not last:
+            return False
+        old_begun, old_mark, old_place, _, was = last
+        if was.get("blind") or was.get("canvas") or not was.get("snapshot") or old_place != begun[2] or not old_mark or len(old_mark) < 3:
+            return False
+        events = fresh.changes.since(hwnd, old_mark)
+        if not events:
+            return False
+        for serial, ev_hwnd, event, thing, child, targets, when in events:
+            if not any(t == hwnd for t, n in targets):
+                continue
+            if event in (0x8000, 0x8001, 0x8002, 0x8003, 0x8004):
+                return False
+            if event == 0x800E and ev_hwnd != hwnd and "LISTBOX" in native.kind(ev_hwnd).upper():
+                return False
+        rows = {i: dict(r) for i, r in was["rows"].items()}
+        boxes = {}
+        for ch in knobs.children(hwnd):
+            try:
+                boxes[int(ch)] = knobs.rect(ch)
+            except Exception:
+                pass
+        by_box = {}
+        for i, r in rows.items():
+            box = knobs.frame(r)
+            if box:
+                by_box.setdefault(tuple(box), []).append(i)
+        kids = {}
+        for j, r in rows.items():
+            if r.get("parent_index") is not None:
+                kids.setdefault(r.get("parent_index"), []).append(j)
+        def has_children(i):
+            todo, seen = list(kids.get(i, ())), set()
+            while todo:
+                j = todo.pop()
+                if j in seen:
+                    continue
+                seen.add(j)
+                todo.extend(kids.get(j, ()))
+            return bool(seen)
+        def overlaps(box):
+            if not box:
+                return False
+            for r in rows.values():
+                f = knobs.frame(r)
+                if f and f[0] < box[2] and box[0] < f[2] and f[1] < box[3] and box[1] < f[3]:
+                    return True
+            return False
+        changed = False
+        for serial, ev_hwnd, event, thing, child, targets, when in events:
+            if not any(t == hwnd for t, n in targets):
+                continue
+            if event in (0x8000, 0x8001, 0x8002, 0x8003, 0x8004):
+                return False
+            box = boxes.get(ev_hwnd) if ev_hwnd != hwnd else None
+            hits = by_box.get(tuple(box), []) if box else []
+            if event == 0x800E:                  # value changed
+                if len(hits) == 1:
+                    i, r = hits[0], rows[hits[0]]
+                    cls = native.kind(ev_hwnd).upper() if ev_hwnd != hwnd else ""
+                    if r.get("is_password") or "EDIT" not in cls:
+                        return False
+                    if r.get("role") in ("Edit", "Document"):
+                        text = self._control_text(ev_hwnd)
+                        if text is None:
+                            return False
+                        if r.get("value") != text:
+                            r["value"], changed = text, True
+                        continue
+                    if r.get("role") in ("List", "Table", "DataGrid", "Tree"):
+                        if has_children(i):
+                            return False
+                        continue
+                    return False
+                if (ev_hwnd == hwnd) or overlaps(box):
+                    return False
+                continue
+            if event == 0x800B:                  # moved
+                if len(hits) == 1:
+                    i, r = hits[0], rows[hits[0]]
+                    if has_children(i):
+                        return False
+                    f = dict(r.get("frame") or {})
+                    f.update(x=box[0], y=box[1], w=box[2] - box[0], h=box[3] - box[1])
+                    if r.get("frame") != f:
+                        r["frame"], changed = f, True
+                    continue
+                if (ev_hwnd == hwnd) or overlaps(box):
+                    return False
+                continue
+            if event == 0x800C:                  # name
+                if len(hits) == 1:
+                    text = self._control_text(ev_hwnd)
+                    if text is not None and str(rows[hits[0]].get("label") or "") == text:
+                        continue
+                    return False
+                if (ev_hwnd == hwnd) or overlaps(box):
+                    return False
+                continue
+            if event == 0x800A:                  # state
+                if len(hits) == 1 and rows[hits[0]].get("role") in ("CheckBox", "RadioButton", "MenuItem", "TreeItem", "ComboBox", "Slider"):
+                    return False
+                if ev_hwnd == hwnd:
+                    return False
+                continue
+            if event in (0x0008, 0x0009, 0x8005, 0x8006, 0x8007, 0x8008, 0x8009):  # focus/selection only
+                continue
+            return False
+        self.__dict__.update(was, rows=rows)
+        if changed:
+            self.text = "\n".join([str(e.get("label") or "") + "\n" + str(e.get("value") or "") for e in rows.values()] + list(self.labels))
+        self.old, self.cut = False, was.get("cut", (0, 0, False))
+        self.pending_choices.clear()
+        self.pending_press = None
+        self.keep(begun)
+        self.keeps.of(hwnd).fast = True
+        return True
+
+    def still(self, old):
+        """A whole reading of an ordinary window is read again next time; a quick one made from announcements may stand for a moment."""
+        if not self.keeps.of(self.at["window_id"]).fast and native.kind(self.at["window_id"]) not in self.TELL:
+            return False
+        return super().still(old)
 
     def patiently(self, ask, usual):
         """A reading that ran out of time is a part of the window, or nothing, and it does not look like it. On a slow PC, or in a big window, it gets longer once, and it is kept whether that helped."""
@@ -5917,7 +6060,10 @@ class TerpPilot:
             self.clock.append({})
             done = done if stale else time.perf_counter()        # for an answer that was thrown away nothing was done
             if not hasattr(self.window, "gist") or kind in GOING:       # a page says itself when it stands still
-                time.sleep(.06)
+                if self.window is not None and not hasattr(self.window, "tap") and hasattr(self.window, "settle_events"):
+                    self.window.settle_events()
+                else:
+                    time.sleep(.06)
             def close():
                 if closed := self.onward(desktop):
                     self.told.append(f"{closed[0].upper()}{closed[1:]}")

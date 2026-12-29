@@ -745,6 +745,15 @@ def rules():
             strokes.knobs.rect = rect_was
         msgs = [m for m in sent if m[0] == "msg"]
         check("a moving control that slipped under the real pointer is sent to the end again before release", [m[2] for m in msgs] == [0x200, 0x201] + [0x200] * 22 + [0x202] and msgs[-2][4:] == (400, 200), [m[2] for m in msgs])
+        sent.clear(); sleeps = []
+        orig_kind, orig_time = strokes.native.kind, strokes.time
+        strokes.native.kind = lambda h: "SysListView32"
+        strokes.time = N(sleep=lambda t: sleeps.append(t), perf_counter=orig_time.perf_counter)
+        try:
+            s.child_stroke(777, [(140, 130), (400, 200)], "left")
+        finally:
+            strokes.native.kind, strokes.time = orig_kind, orig_time
+        check("a list or shell control keeps the old 12 ms pace between moves", len(sleeps) == 20 and all(x == .012 for x in sleeps), sleeps)
     finally:
         fail_at = None
         strokes.u.ScreenToClient, strokes.u.SendMessageTimeoutW, strokes.u.PostMessageW, strokes.knobs.under = was
@@ -783,6 +792,56 @@ def rules():
     check("a window that moved it and put it back is told, and it is not dragged a second time", "put it back" in str(got) and "did not land there" in str(got) and calls == {"drive": 0, "probe": 1, "drag": 0}, (got, calls))
     got, calls = twice(False)
     check("a window that did nothing at all still gets the driver fallback", "nothing in the window changed" in str(got) and calls["drive"] == 1 and calls["drag"] == 1, (got, calls))
+    import pilot, fresh, knobs
+    def fastread(event=0x800E):
+        hwnd, kid, place = 424242, 555, (0, 0, 100, 100)
+        orig = (fresh.changes.mark, fresh.changes.since, fresh.frame_of, knobs.children, knobs.rect, knobs.frame, pilot.Window.__dict__["_control_text"], pilot.native.kind)
+        calls = []
+        hands = N(call=lambda *a, **k: (_ for _ in ()).throw(AssertionError("driver read")))
+        was = dict(title="T", rows={0: {"role": "Edit", "label": "Word", "value": "old", "frame": {"x": 10, "y": 20, "w": 100, "h": 30}}},
+                   tree="", options={}, labels=[], text="Word\nold", snapshot="s1", blind=False, canvas=None, app="x.exe", term=None, cut=(0, 0, False), read_out=True)
+        ev = [(6, kid, event, -4, 0, ((hwnd, 1),), 3.0)]
+        fresh.changes.mark = lambda h: (99, 1, 0, 0, 10)
+        fresh.changes.since = lambda h, m: ev
+        fresh.frame_of = lambda h: place
+        knobs.children = lambda h: [kid]
+        knobs.rect = lambda h: (10, 20, 110, 50)
+        knobs.frame = lambda r: (10, 20, 110, 50)
+        pilot.Window._control_text = staticmethod(lambda ch: "hello")
+        pilot.native.kind = lambda h: "WindowsForms10.EDIT.app.0"
+        fresh.Kept.of(hwnd).last = (1.0, (99, 1, 0, 0, 5), place, 2.0, was)
+        w = pilot.Window(hands, 1, hwnd); w.eyes = None
+        try:
+            begun = w.now()
+            if event == 0x800E:
+                got = w.read()
+                return got is w and w.rows[0]["value"] == "hello" and "hello" in w.text and w.snapshot == "s1" and calls == []
+            return w._fast_read(begun)
+        finally:
+            fresh.changes.mark, fresh.changes.since, fresh.frame_of, knobs.children, knobs.rect, knobs.frame, pilot.Window._control_text, pilot.native.kind = orig
+            fresh.Kept.windows.pop(hwnd, None)
+    check("a value announcement reads one control's exact text without asking the driver again", fastread() is True, fastread())
+    check("a structural announcement still reads the whole window", fastread(0x8002) is False, fastread(0x8002))
+    def native_same(kind):
+        orig_pic, orig_mark, orig_wait = strokes.picture, fresh.changes.mark, fresh.changes.wait
+        arr, reads = np.zeros((60, 80, 3), np.uint8), []
+        window = N(at=dict(window_id=777), text="a", rows={}, read=lambda: (reads.append(1), setattr(window, "text", "b"), window)[2])
+        fresh.changes.mark = lambda h: (1, 2, 0, 0, 6)
+        fresh.changes.wait = lambda h, m, t: kind == "event"
+        try:
+            strokes.picture = lambda h: (arr, (0, 0))
+            same = strokes.Strokes.unchanged(None, window)
+            check("native unchanged does not read the window up front", reads == [], reads)
+            if kind == "picture":
+                img = arr.copy(); img[10, 10:30] = 255
+                strokes.picture = lambda h: (img, (0, 0))
+            return same(), reads
+        finally:
+            strokes.picture, fresh.changes.mark, fresh.changes.wait = orig_pic, orig_mark, orig_wait
+    got, reads = native_same("picture")
+    check("native unchanged notices a changed picture without a text read", got is False and reads == [], (got, reads))
+    got, reads = native_same("event")
+    check("native unchanged on an announcement reads exact text only to compare", got is False and reads == [1], (got, reads))
     S, W = strokes.Strokes(Host()), type("P", (), dict(url="https://excalidraw.com/", tap=1, rows={}, body=[], at=dict(window_id=0)))()
     for said, ok in (("use my mouse to drag it", 1), ("take my mouse and draw a circle", 1), ("my mouse is broken", 0), ("click the mouse settings", 0)): check(f"may it take his mouse: {said}", bool(strokes.MINE.search(said)) == bool(ok))
     for said, want in (("move to a blank area", "pan"), ("go to an empty spot on the board", "pan"), ("find a blank space", "pan"), ("zoom out a bit", "zoom"), ("zoom in", "zoom"), ("undo that", "undo"), ("redo", "redo"), ("undo the follow", None), ("zoom in on the problem with me", None), ("draw a box", None), ("move to the next tab", None)):

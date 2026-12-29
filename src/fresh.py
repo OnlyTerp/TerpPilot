@@ -3,6 +3,7 @@ nobody announced a change on need not be read a second time. That matters: a ver
 
 What is not announced: a part that only slides to another place. Fresh.recent allows for that.
 """
+import collections
 import ctypes as c
 import queue
 import threading
@@ -36,17 +37,26 @@ class Changes:
     def __init__(self):
         self.count, self.last, self.hooks = {}, {}, {}      # by window; by window; by program: its hook, since when, last asked for
         self.asks, self.start, self.id = queue.SimpleQueue(), threading.Lock(), None
+        self.serial, self.log = 0, collections.deque(maxlen=4096)
+        self.vault = threading.Lock()
+        self.woken = threading.Condition(self.vault)
 
     def heard(self, hook, event, hwnd, thing, child, thread, ms):
         if thing == -9:
             return                                  # only the mouse pointer
         top = hwnd and u.GetAncestor(hwnd, 2) or 0  # 0: a part that is gone already, so it can have been in any window
-        for _ in range(6):                          # and the windows it belongs to: a dialog or a browser's question is read together with the one behind it
-            self.count[top] = self.count.get(top, 0) + 1
-            self.last[top] = time.perf_counter()
-            top = top and u.GetWindow(top, 4)
-            if not top:
-                break
+        now, targets = time.perf_counter(), []
+        with self.vault:
+            for _ in range(6):                      # and the windows it belongs to: a dialog or a browser's question is read together with the one behind it
+                self.count[top] = self.count.get(top, 0) + 1
+                self.last[top] = now
+                targets.append((top, self.count[top]))
+                top = top and u.GetWindow(top, 4)
+                if not top:
+                    break
+            self.serial += 1
+            self.log.append((self.serial, int(hwnd or 0), int(event), int(thing or 0), int(child or 0), tuple(targets), now))
+            self.woken.notify_all()
 
     def listen(self, up):
         call, m = HEARD(self.heard), w.MSG()
@@ -84,7 +94,52 @@ class Changes:
         self.asks.put((pid, answer))
         u.PostThreadMessageW(self.id, 0x8000, 0, 0)
         hook = answer.wait(.5) and self.hooks.get(pid)
-        return (hook[0], hook[1], self.count.get(hwnd, 0), self.count.get(0, 0)) if hook and hook[0] else None
+        if not hook or not hook[0]:
+            return None
+        with self.vault:
+            return hook[0], hook[1], self.count.get(hwnd, 0), self.count.get(0, 0)
+
+    def since(self, hwnd, mark):
+        """The announcements for this window after that mark, oldest first. None when that cannot be told."""
+        if not mark or len(mark) < 3:
+            return None
+        want = mark[2]
+        with self.vault:
+            found = [e for e in self.log if any(t == hwnd and n > want for t, n in e[5])]
+            first = min((n for e in self.log for t, n in e[5] if t == hwnd and n > want), default=None)
+            if self.count.get(hwnd, 0) > want and (first != want + 1):
+                return None                     # some announcements were dropped: read the whole window
+            return found
+
+    def wait(self, hwnd, mark, timeout):
+        """Wait up to timeout for a new announcement for this window. True as soon as one came."""
+        if not mark or len(mark) < 3 or timeout <= 0:
+            return False
+        want, gone, end = mark[2], mark[3] if len(mark) > 3 else None, time.perf_counter() + timeout
+        with self.woken:
+            while True:
+                if self.count.get(hwnd, 0) > want or (gone is not None and self.count.get(0, 0) > gone):
+                    return True
+                left = end - time.perf_counter()
+                if left <= 0:
+                    return False
+                self.woken.wait(left)
+
+    def settled(self, hwnd, since, timeout=.06, quiet=.002):
+        """Wait until the announcements after since have been quiet for quiet seconds, or timeout."""
+        end = time.perf_counter() + timeout
+        with self.woken:
+            while True:
+                last, now = max(self.last.get(hwnd, 0), self.last.get(0, 0)), time.perf_counter()
+                if last >= since:
+                    if now - last >= quiet:
+                        return True
+                    left = min(quiet - (now - last), end - now)
+                else:
+                    left = end - now
+                if left <= 0:
+                    return last >= since
+                self.woken.wait(left)
 
     def quiet(self, hwnd):
         """For how many seconds it has announced nothing, as far as that is known."""
@@ -106,7 +161,7 @@ class Kept:
     windows = {}
 
     def __init__(self):
-        self.last, self.stirred, self.busy = None, 0.0, threading.RLock()       # the reading; when something was last done to the window; one reader at a time
+        self.last, self.before, self.stirred, self.fast, self.busy = None, None, 0.0, False, threading.RLock()       # the reading, what was read before the action now under way; when something was last done; one reader at a time
 
     @classmethod
     def of(cls, window_id):
@@ -132,11 +187,12 @@ class Fresh:
         if self.sleeping(self.at["window_id"]):
             with native.lit():                  # covered Chrome can report the old button even on a new reading, until it draws again
                 time.sleep(.2)
-        return time.perf_counter(), changes.mark(self.at["window_id"]) if hasattr(self, "tap") or native.kind(self.at["window_id"]) in self.TELL else None, frame_of(self.at["window_id"])
+        return time.perf_counter(), changes.mark(self.at["window_id"]), frame_of(self.at["window_id"])
 
     def keep(self, begun):
         """This reading, begun at that moment, is the one to go by. One made from the picture is not kept, nor one that something was done to meanwhile."""
         known = self.keeps.of(self.at["window_id"])
+        known.fast = False
         known.last = None if self.blind or self.canvas or known.stirred > begun[0] else (*begun, time.perf_counter(), {k: getattr(self, k) for k in self.kept} | dict(rows=dict(self.rows)))
 
     def recent(self, old=4):
@@ -171,7 +227,7 @@ class Fresh:
         known = self.keeps.of(hwnd)
         last = known.last
         return bool(last and last[4]["labels"] is getattr(self, "labels", None) and last[0] > known.stirred and time.perf_counter() - last[3] < JUST and not getattr(self, "old", False) and self.read_out
-                    and last[2] == frame_of(hwnd) and (last[1] is None or self.up()) and not self.sleeping(hwnd) and self.holds_still(last[4]))
+                    and last[2] == frame_of(hwnd) and (not hasattr(self, "tap") or last[1] is None or self.up()) and not self.sleeping(hwnd) and self.holds_still(last[4]))
 
     def up(self):
         """Is it certain that what changes here changes by itself?"""
@@ -183,4 +239,10 @@ class Fresh:
     def stir(self):
         """Something is being done to this window, so what was read before does not count any more."""
         known = self.keeps.of(self.at["window_id"])
-        known.last, known.stirred = None, time.perf_counter()
+        if known.last is not None:
+            known.before = known.last
+        known.fast, known.last, known.stirred = False, None, time.perf_counter()
+
+    def settle_events(self, wait=.06, quiet=.002):
+        """Wait for the window's announcements after the last action to quiet down, up to wait."""
+        return changes.settled(self.at["window_id"], time.perf_counter() - max(0, wait), wait, quiet)
