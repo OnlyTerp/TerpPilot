@@ -15,6 +15,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - When an agent answers two pending questions together, overlapping reply checks no longer read the same answer twice. Try this: "Ask Codex whether the tests pass."
 - A temporary model connection failure while managing sessions no longer interrupts recovery with an unrelated error.
 - The hands-free delivery labels now follow the Spanish, German, French, Portuguese and Italian interface language.
+- Install Hermes, OMP or T3 Code while TerpPilot runs, then try this: "Hey Hermes, draft a test plan." It finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
+- Try this in a call: "Hey, use T3 Code and review the tests." It goes straight to T3 Code, also with a breath after "Hey".
 
 - Try this: "Write that down and save it." If the program says that the file is busy, it is saved once more, but only by itself where that cannot save anything twice. Otherwise you are asked first. If the file is read-only, the disk is full or you may not write there, you hear that it was not saved and why, and what you wrote stays in the window.
 - If your document changes while a Retry question waits, it is not saved again using the earlier answer. Try this: "Save it", then edit the document before answering Retry.
