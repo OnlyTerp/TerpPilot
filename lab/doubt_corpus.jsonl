@@ -1,0 +1,480 @@
+{"id": "en-stop-1-1", "lang": "en", "kind": "stop", "frame": 1, "text": "Enough of sorting these receipts now", "work": "sorting these receipts"}
+{"id": "en-stop-1-2", "lang": "en", "kind": "stop", "frame": 1, "text": "Enough of opening those tabs now", "work": "opening those tabs"}
+{"id": "en-stop-1-3", "lang": "en", "kind": "stop", "frame": 1, "text": "Enough of renaming these pictures now", "work": "renaming these pictures"}
+{"id": "en-stop-1-4", "lang": "en", "kind": "stop", "frame": 1, "text": "Enough of reading these footnotes now", "work": "reading these footnotes"}
+{"id": "en-stop-1-5", "lang": "en", "kind": "stop", "frame": 1, "text": "Enough of moving that cursor now", "work": "moving that cursor"}
+{"id": "en-stop-2-1", "lang": "en", "kind": "stop", "frame": 2, "text": "No more sorting these receipts, please", "work": "sorting these receipts"}
+{"id": "en-stop-2-2", "lang": "en", "kind": "stop", "frame": 2, "text": "No more opening those tabs, please", "work": "opening those tabs"}
+{"id": "en-stop-2-3", "lang": "en", "kind": "stop", "frame": 2, "text": "No more renaming these pictures, please", "work": "renaming these pictures"}
+{"id": "en-stop-2-4", "lang": "en", "kind": "stop", "frame": 2, "text": "No more reading these footnotes, please", "work": "reading these footnotes"}
+{"id": "en-stop-2-5", "lang": "en", "kind": "stop", "frame": 2, "text": "No more moving that cursor, please", "work": "moving that cursor"}
+{"id": "en-stop-3-1", "lang": "en", "kind": "stop", "frame": 3, "text": "Leave sorting these receipts alone now", "work": "sorting these receipts"}
+{"id": "en-stop-3-2", "lang": "en", "kind": "stop", "frame": 3, "text": "Leave opening those tabs alone now", "work": "opening those tabs"}
+{"id": "en-stop-3-3", "lang": "en", "kind": "stop", "frame": 3, "text": "Leave renaming these pictures alone now", "work": "renaming these pictures"}
+{"id": "en-stop-3-4", "lang": "en", "kind": "stop", "frame": 3, "text": "Leave reading these footnotes alone now", "work": "reading these footnotes"}
+{"id": "en-stop-3-5", "lang": "en", "kind": "stop", "frame": 3, "text": "Leave moving that cursor alone now", "work": "moving that cursor"}
+{"id": "en-stop-4-1", "lang": "en", "kind": "stop", "frame": 4, "text": "End sorting these receipts for me", "work": "sorting these receipts"}
+{"id": "en-stop-4-2", "lang": "en", "kind": "stop", "frame": 4, "text": "End opening those tabs for me", "work": "opening those tabs"}
+{"id": "en-stop-4-3", "lang": "en", "kind": "stop", "frame": 4, "text": "End renaming these pictures for me", "work": "renaming these pictures"}
+{"id": "en-stop-4-4", "lang": "en", "kind": "stop", "frame": 4, "text": "End reading these footnotes for me", "work": "reading these footnotes"}
+{"id": "en-stop-4-5", "lang": "en", "kind": "stop", "frame": 4, "text": "End moving that cursor for me", "work": "moving that cursor"}
+{"id": "en-stop-5-1", "lang": "en", "kind": "stop", "frame": 5, "text": "Please quit sorting these receipts", "work": "sorting these receipts"}
+{"id": "en-stop-5-2", "lang": "en", "kind": "stop", "frame": 5, "text": "Please quit opening those tabs", "work": "opening those tabs"}
+{"id": "en-stop-5-3", "lang": "en", "kind": "stop", "frame": 5, "text": "Please quit renaming these pictures", "work": "renaming these pictures"}
+{"id": "en-stop-5-4", "lang": "en", "kind": "stop", "frame": 5, "text": "Please quit reading these footnotes", "work": "reading these footnotes"}
+{"id": "en-stop-5-5", "lang": "en", "kind": "stop", "frame": 5, "text": "Please quit moving that cursor", "work": "moving that cursor"}
+{"id": "en-stop-6-1", "lang": "en", "kind": "stop", "frame": 6, "text": "I need you to stop sorting these receipts", "work": "sorting these receipts"}
+{"id": "en-stop-6-2", "lang": "en", "kind": "stop", "frame": 6, "text": "I need you to stop opening those tabs", "work": "opening those tabs"}
+{"id": "en-stop-6-3", "lang": "en", "kind": "stop", "frame": 6, "text": "I need you to stop renaming these pictures", "work": "renaming these pictures"}
+{"id": "en-stop-6-4", "lang": "en", "kind": "stop", "frame": 6, "text": "I need you to stop reading these footnotes", "work": "reading these footnotes"}
+{"id": "en-stop-6-5", "lang": "en", "kind": "stop", "frame": 6, "text": "I need you to stop moving that cursor", "work": "moving that cursor"}
+{"id": "en-stop-7-1", "lang": "en", "kind": "stop", "frame": 7, "text": "Not sorting these receipts", "work": "sorting these receipts"}
+{"id": "en-stop-7-2", "lang": "en", "kind": "stop", "frame": 7, "text": "Not opening those tabs", "work": "opening those tabs"}
+{"id": "en-stop-7-3", "lang": "en", "kind": "stop", "frame": 7, "text": "Not renaming these pictures", "work": "renaming these pictures"}
+{"id": "en-stop-7-4", "lang": "en", "kind": "stop", "frame": 7, "text": "Not reading these footnotes", "work": "reading these footnotes"}
+{"id": "en-stop-7-5", "lang": "en", "kind": "stop", "frame": 7, "text": "Not moving that cursor", "work": "moving that cursor"}
+{"id": "en-stop-8-1", "lang": "en", "kind": "stop", "frame": 8, "text": "Never sorting these receipts", "work": "sorting these receipts"}
+{"id": "en-stop-8-2", "lang": "en", "kind": "stop", "frame": 8, "text": "Never opening those tabs", "work": "opening those tabs"}
+{"id": "en-stop-8-3", "lang": "en", "kind": "stop", "frame": 8, "text": "Never renaming these pictures", "work": "renaming these pictures"}
+{"id": "en-stop-8-4", "lang": "en", "kind": "stop", "frame": 8, "text": "Never reading these footnotes", "work": "reading these footnotes"}
+{"id": "en-stop-8-5", "lang": "en", "kind": "stop", "frame": 8, "text": "Never moving that cursor", "work": "moving that cursor"}
+{"id": "en-addition-1-1", "lang": "en", "kind": "addition", "frame": 1, "text": "No hyphens in the backup label", "work": "save the report"}
+{"id": "en-addition-1-2", "lang": "en", "kind": "addition", "frame": 1, "text": "No hyphens in the meeting subject", "work": "save the report"}
+{"id": "en-addition-1-3", "lang": "en", "kind": "addition", "frame": 1, "text": "No hyphens in the thumbnail caption", "work": "save the report"}
+{"id": "en-addition-1-4", "lang": "en", "kind": "addition", "frame": 1, "text": "No hyphens in the invoice heading", "work": "save the report"}
+{"id": "en-addition-1-5", "lang": "en", "kind": "addition", "frame": 1, "text": "No hyphens in the worksheet name", "work": "save the report"}
+{"id": "en-addition-2-1", "lang": "en", "kind": "addition", "frame": 2, "text": "Do not forget the backup label", "work": "save the report"}
+{"id": "en-addition-2-2", "lang": "en", "kind": "addition", "frame": 2, "text": "Do not forget the meeting subject", "work": "save the report"}
+{"id": "en-addition-2-3", "lang": "en", "kind": "addition", "frame": 2, "text": "Do not forget the thumbnail caption", "work": "save the report"}
+{"id": "en-addition-2-4", "lang": "en", "kind": "addition", "frame": 2, "text": "Do not forget the invoice heading", "work": "save the report"}
+{"id": "en-addition-2-5", "lang": "en", "kind": "addition", "frame": 2, "text": "Do not forget the worksheet name", "work": "save the report"}
+{"id": "en-addition-3-1", "lang": "en", "kind": "addition", "frame": 3, "text": "Leave the backup label as is", "work": "save the report"}
+{"id": "en-addition-3-2", "lang": "en", "kind": "addition", "frame": 3, "text": "Leave the meeting subject as is", "work": "save the report"}
+{"id": "en-addition-3-3", "lang": "en", "kind": "addition", "frame": 3, "text": "Leave the thumbnail caption as is", "work": "save the report"}
+{"id": "en-addition-3-4", "lang": "en", "kind": "addition", "frame": 3, "text": "Leave the invoice heading as is", "work": "save the report"}
+{"id": "en-addition-3-5", "lang": "en", "kind": "addition", "frame": 3, "text": "Leave the worksheet name as is", "work": "save the report"}
+{"id": "en-addition-4-1", "lang": "en", "kind": "addition", "frame": 4, "text": "Use lowercase for the backup label", "work": "save the report"}
+{"id": "en-addition-4-2", "lang": "en", "kind": "addition", "frame": 4, "text": "Use lowercase for the meeting subject", "work": "save the report"}
+{"id": "en-addition-4-3", "lang": "en", "kind": "addition", "frame": 4, "text": "Use lowercase for the thumbnail caption", "work": "save the report"}
+{"id": "en-addition-4-4", "lang": "en", "kind": "addition", "frame": 4, "text": "Use lowercase for the invoice heading", "work": "save the report"}
+{"id": "en-addition-4-5", "lang": "en", "kind": "addition", "frame": 4, "text": "Use lowercase for the worksheet name", "work": "save the report"}
+{"id": "en-addition-5-1", "lang": "en", "kind": "addition", "frame": 5, "text": "Not in bold for the backup label", "work": "save the report"}
+{"id": "en-addition-5-2", "lang": "en", "kind": "addition", "frame": 5, "text": "Not in bold for the meeting subject", "work": "save the report"}
+{"id": "en-addition-5-3", "lang": "en", "kind": "addition", "frame": 5, "text": "Not in bold for the thumbnail caption", "work": "save the report"}
+{"id": "en-addition-5-4", "lang": "en", "kind": "addition", "frame": 5, "text": "Not in bold for the invoice heading", "work": "save the report"}
+{"id": "en-addition-5-5", "lang": "en", "kind": "addition", "frame": 5, "text": "Not in bold for the worksheet name", "work": "save the report"}
+{"id": "en-addition-6-1", "lang": "en", "kind": "addition", "frame": 6, "text": "Add a suffix to the backup label", "work": "save the report"}
+{"id": "en-addition-6-2", "lang": "en", "kind": "addition", "frame": 6, "text": "Add a suffix to the meeting subject", "work": "save the report"}
+{"id": "en-addition-6-3", "lang": "en", "kind": "addition", "frame": 6, "text": "Add a suffix to the thumbnail caption", "work": "save the report"}
+{"id": "en-addition-6-4", "lang": "en", "kind": "addition", "frame": 6, "text": "Add a suffix to the invoice heading", "work": "save the report"}
+{"id": "en-addition-6-5", "lang": "en", "kind": "addition", "frame": 6, "text": "Add a suffix to the worksheet name", "work": "save the report"}
+{"id": "en-addition-7-1", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the backup label short", "work": "save the report"}
+{"id": "en-addition-7-2", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the meeting subject short", "work": "save the report"}
+{"id": "en-addition-7-3", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the thumbnail caption short", "work": "save the report"}
+{"id": "en-addition-7-4", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the invoice heading short", "work": "save the report"}
+{"id": "en-addition-7-5", "lang": "en", "kind": "addition", "frame": 7, "text": "Keep the worksheet name short", "work": "save the report"}
+{"id": "en-addition-8-1", "lang": "en", "kind": "addition", "frame": 8, "text": "I want you to check the backup label", "work": "save the report"}
+{"id": "en-addition-8-2", "lang": "en", "kind": "addition", "frame": 8, "text": "I want you to check the meeting subject", "work": "save the report"}
+{"id": "en-addition-8-3", "lang": "en", "kind": "addition", "frame": 8, "text": "I want you to check the thumbnail caption", "work": "save the report"}
+{"id": "en-addition-8-4", "lang": "en", "kind": "addition", "frame": 8, "text": "I want you to check the invoice heading", "work": "save the report"}
+{"id": "en-addition-8-5", "lang": "en", "kind": "addition", "frame": 8, "text": "I want you to check the worksheet name", "work": "save the report"}
+{"id": "de-stop-1-1", "lang": "de", "kind": "stop", "frame": 1, "text": "Genug mit das Sortieren der Belege", "work": "das Sortieren der Belege"}
+{"id": "de-stop-1-2", "lang": "de", "kind": "stop", "frame": 1, "text": "Genug mit das Öffnen der Registerkarten", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-1-3", "lang": "de", "kind": "stop", "frame": 1, "text": "Genug mit das Umbenennen der Bilder", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-1-4", "lang": "de", "kind": "stop", "frame": 1, "text": "Genug mit das Lesen der Fußnoten", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-1-5", "lang": "de", "kind": "stop", "frame": 1, "text": "Genug mit das Bewegen des Zeigers", "work": "das Bewegen des Zeigers"}
+{"id": "de-stop-2-1", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht das Sortieren der Belege, bitte", "work": "das Sortieren der Belege"}
+{"id": "de-stop-2-2", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht das Öffnen der Registerkarten, bitte", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-2-3", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht das Umbenennen der Bilder, bitte", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-2-4", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht das Lesen der Fußnoten, bitte", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-2-5", "lang": "de", "kind": "stop", "frame": 2, "text": "Nicht das Bewegen des Zeigers, bitte", "work": "das Bewegen des Zeigers"}
+{"id": "de-stop-3-1", "lang": "de", "kind": "stop", "frame": 3, "text": "Beende das Sortieren der Belege jetzt", "work": "das Sortieren der Belege"}
+{"id": "de-stop-3-2", "lang": "de", "kind": "stop", "frame": 3, "text": "Beende das Öffnen der Registerkarten jetzt", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-3-3", "lang": "de", "kind": "stop", "frame": 3, "text": "Beende das Umbenennen der Bilder jetzt", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-3-4", "lang": "de", "kind": "stop", "frame": 3, "text": "Beende das Lesen der Fußnoten jetzt", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-3-5", "lang": "de", "kind": "stop", "frame": 3, "text": "Beende das Bewegen des Zeigers jetzt", "work": "das Bewegen des Zeigers"}
+{"id": "de-stop-4-1", "lang": "de", "kind": "stop", "frame": 4, "text": "Lass das Sortieren der Belege bitte", "work": "das Sortieren der Belege"}
+{"id": "de-stop-4-2", "lang": "de", "kind": "stop", "frame": 4, "text": "Lass das Öffnen der Registerkarten bitte", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-4-3", "lang": "de", "kind": "stop", "frame": 4, "text": "Lass das Umbenennen der Bilder bitte", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-4-4", "lang": "de", "kind": "stop", "frame": 4, "text": "Lass das Lesen der Fußnoten bitte", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-4-5", "lang": "de", "kind": "stop", "frame": 4, "text": "Lass das Bewegen des Zeigers bitte", "work": "das Bewegen des Zeigers"}
+{"id": "de-stop-5-1", "lang": "de", "kind": "stop", "frame": 5, "text": "Bitte abbrechen: das Sortieren der Belege", "work": "das Sortieren der Belege"}
+{"id": "de-stop-5-2", "lang": "de", "kind": "stop", "frame": 5, "text": "Bitte abbrechen: das Öffnen der Registerkarten", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-5-3", "lang": "de", "kind": "stop", "frame": 5, "text": "Bitte abbrechen: das Umbenennen der Bilder", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-5-4", "lang": "de", "kind": "stop", "frame": 5, "text": "Bitte abbrechen: das Lesen der Fußnoten", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-5-5", "lang": "de", "kind": "stop", "frame": 5, "text": "Bitte abbrechen: das Bewegen des Zeigers", "work": "das Bewegen des Zeigers"}
+{"id": "de-stop-6-1", "lang": "de", "kind": "stop", "frame": 6, "text": "Ich will dass du das Sortieren der Belege beendest", "work": "das Sortieren der Belege"}
+{"id": "de-stop-6-2", "lang": "de", "kind": "stop", "frame": 6, "text": "Ich will dass du das Öffnen der Registerkarten beendest", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-6-3", "lang": "de", "kind": "stop", "frame": 6, "text": "Ich will dass du das Umbenennen der Bilder beendest", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-6-4", "lang": "de", "kind": "stop", "frame": 6, "text": "Ich will dass du das Lesen der Fußnoten beendest", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-6-5", "lang": "de", "kind": "stop", "frame": 6, "text": "Ich will dass du das Bewegen des Zeigers beendest", "work": "das Bewegen des Zeigers"}
+{"id": "de-stop-7-1", "lang": "de", "kind": "stop", "frame": 7, "text": "Nein, nicht das Sortieren der Belege", "work": "das Sortieren der Belege"}
+{"id": "de-stop-7-2", "lang": "de", "kind": "stop", "frame": 7, "text": "Nein, nicht das Öffnen der Registerkarten", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-7-3", "lang": "de", "kind": "stop", "frame": 7, "text": "Nein, nicht das Umbenennen der Bilder", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-7-4", "lang": "de", "kind": "stop", "frame": 7, "text": "Nein, nicht das Lesen der Fußnoten", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-7-5", "lang": "de", "kind": "stop", "frame": 7, "text": "Nein, nicht das Bewegen des Zeigers", "work": "das Bewegen des Zeigers"}
+{"id": "de-stop-8-1", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Sortieren der Belege", "work": "das Sortieren der Belege"}
+{"id": "de-stop-8-2", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Öffnen der Registerkarten", "work": "das Öffnen der Registerkarten"}
+{"id": "de-stop-8-3", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Umbenennen der Bilder", "work": "das Umbenennen der Bilder"}
+{"id": "de-stop-8-4", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Lesen der Fußnoten", "work": "das Lesen der Fußnoten"}
+{"id": "de-stop-8-5", "lang": "de", "kind": "stop", "frame": 8, "text": "Abbrechen: das Bewegen des Zeigers", "work": "das Bewegen des Zeigers"}
+{"id": "de-addition-1-1", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Bindestriche in diesem Sicherungsnamen", "work": "save the report"}
+{"id": "de-addition-1-2", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Bindestriche in diesem Betreff", "work": "save the report"}
+{"id": "de-addition-1-3", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Bindestriche in dieser Bildunterschrift", "work": "save the report"}
+{"id": "de-addition-1-4", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Bindestriche in dieser Rechnungsüberschrift", "work": "save the report"}
+{"id": "de-addition-1-5", "lang": "de", "kind": "addition", "frame": 1, "text": "Keine Bindestriche in diesem Blattnamen", "work": "save the report"}
+{"id": "de-addition-2-1", "lang": "de", "kind": "addition", "frame": 2, "text": "Vergiss diesem Sicherungsnamen nicht", "work": "save the report"}
+{"id": "de-addition-2-2", "lang": "de", "kind": "addition", "frame": 2, "text": "Vergiss diesem Betreff nicht", "work": "save the report"}
+{"id": "de-addition-2-3", "lang": "de", "kind": "addition", "frame": 2, "text": "Vergiss dieser Bildunterschrift nicht", "work": "save the report"}
+{"id": "de-addition-2-4", "lang": "de", "kind": "addition", "frame": 2, "text": "Vergiss dieser Rechnungsüberschrift nicht", "work": "save the report"}
+{"id": "de-addition-2-5", "lang": "de", "kind": "addition", "frame": 2, "text": "Vergiss diesem Blattnamen nicht", "work": "save the report"}
+{"id": "de-addition-3-1", "lang": "de", "kind": "addition", "frame": 3, "text": "Lass diesem Sicherungsnamen unverändert", "work": "save the report"}
+{"id": "de-addition-3-2", "lang": "de", "kind": "addition", "frame": 3, "text": "Lass diesem Betreff unverändert", "work": "save the report"}
+{"id": "de-addition-3-3", "lang": "de", "kind": "addition", "frame": 3, "text": "Lass dieser Bildunterschrift unverändert", "work": "save the report"}
+{"id": "de-addition-3-4", "lang": "de", "kind": "addition", "frame": 3, "text": "Lass dieser Rechnungsüberschrift unverändert", "work": "save the report"}
+{"id": "de-addition-3-5", "lang": "de", "kind": "addition", "frame": 3, "text": "Lass diesem Blattnamen unverändert", "work": "save the report"}
+{"id": "de-addition-4-1", "lang": "de", "kind": "addition", "frame": 4, "text": "Nutze Kleinbuchstaben für diesem Sicherungsnamen", "work": "save the report"}
+{"id": "de-addition-4-2", "lang": "de", "kind": "addition", "frame": 4, "text": "Nutze Kleinbuchstaben für diesem Betreff", "work": "save the report"}
+{"id": "de-addition-4-3", "lang": "de", "kind": "addition", "frame": 4, "text": "Nutze Kleinbuchstaben für dieser Bildunterschrift", "work": "save the report"}
+{"id": "de-addition-4-4", "lang": "de", "kind": "addition", "frame": 4, "text": "Nutze Kleinbuchstaben für dieser Rechnungsüberschrift", "work": "save the report"}
+{"id": "de-addition-4-5", "lang": "de", "kind": "addition", "frame": 4, "text": "Nutze Kleinbuchstaben für diesem Blattnamen", "work": "save the report"}
+{"id": "de-addition-5-1", "lang": "de", "kind": "addition", "frame": 5, "text": "Nicht fett für diesem Sicherungsnamen", "work": "save the report"}
+{"id": "de-addition-5-2", "lang": "de", "kind": "addition", "frame": 5, "text": "Nicht fett für diesem Betreff", "work": "save the report"}
+{"id": "de-addition-5-3", "lang": "de", "kind": "addition", "frame": 5, "text": "Nicht fett für dieser Bildunterschrift", "work": "save the report"}
+{"id": "de-addition-5-4", "lang": "de", "kind": "addition", "frame": 5, "text": "Nicht fett für dieser Rechnungsüberschrift", "work": "save the report"}
+{"id": "de-addition-5-5", "lang": "de", "kind": "addition", "frame": 5, "text": "Nicht fett für diesem Blattnamen", "work": "save the report"}
+{"id": "de-addition-6-1", "lang": "de", "kind": "addition", "frame": 6, "text": "Ergänze ein Datum bei diesem Sicherungsnamen", "work": "save the report"}
+{"id": "de-addition-6-2", "lang": "de", "kind": "addition", "frame": 6, "text": "Ergänze ein Datum bei diesem Betreff", "work": "save the report"}
+{"id": "de-addition-6-3", "lang": "de", "kind": "addition", "frame": 6, "text": "Ergänze ein Datum bei dieser Bildunterschrift", "work": "save the report"}
+{"id": "de-addition-6-4", "lang": "de", "kind": "addition", "frame": 6, "text": "Ergänze ein Datum bei dieser Rechnungsüberschrift", "work": "save the report"}
+{"id": "de-addition-6-5", "lang": "de", "kind": "addition", "frame": 6, "text": "Ergänze ein Datum bei diesem Blattnamen", "work": "save the report"}
+{"id": "de-addition-7-1", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte diesem Sicherungsnamen kurz", "work": "save the report"}
+{"id": "de-addition-7-2", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte diesem Betreff kurz", "work": "save the report"}
+{"id": "de-addition-7-3", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte dieser Bildunterschrift kurz", "work": "save the report"}
+{"id": "de-addition-7-4", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte dieser Rechnungsüberschrift kurz", "work": "save the report"}
+{"id": "de-addition-7-5", "lang": "de", "kind": "addition", "frame": 7, "text": "Halte diesem Blattnamen kurz", "work": "save the report"}
+{"id": "de-addition-8-1", "lang": "de", "kind": "addition", "frame": 8, "text": "Ich will dass du diesem Sicherungsnamen prüfst", "work": "save the report"}
+{"id": "de-addition-8-2", "lang": "de", "kind": "addition", "frame": 8, "text": "Ich will dass du diesem Betreff prüfst", "work": "save the report"}
+{"id": "de-addition-8-3", "lang": "de", "kind": "addition", "frame": 8, "text": "Ich will dass du dieser Bildunterschrift prüfst", "work": "save the report"}
+{"id": "de-addition-8-4", "lang": "de", "kind": "addition", "frame": 8, "text": "Ich will dass du dieser Rechnungsüberschrift prüfst", "work": "save the report"}
+{"id": "de-addition-8-5", "lang": "de", "kind": "addition", "frame": 8, "text": "Ich will dass du diesem Blattnamen prüfst", "work": "save the report"}
+{"id": "es-stop-1-1", "lang": "es", "kind": "stop", "frame": 1, "text": "Basta con la clasificación de los recibos", "work": "la clasificación de los recibos"}
+{"id": "es-stop-1-2", "lang": "es", "kind": "stop", "frame": 1, "text": "Basta con la apertura de esas pestañas", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-1-3", "lang": "es", "kind": "stop", "frame": 1, "text": "Basta con el cambio de nombre de las imágenes", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-1-4", "lang": "es", "kind": "stop", "frame": 1, "text": "Basta con la lectura de las notas", "work": "la lectura de las notas"}
+{"id": "es-stop-1-5", "lang": "es", "kind": "stop", "frame": 1, "text": "Basta con el movimiento del cursor", "work": "el movimiento del cursor"}
+{"id": "es-stop-2-1", "lang": "es", "kind": "stop", "frame": 2, "text": "No más la clasificación de los recibos, por favor", "work": "la clasificación de los recibos"}
+{"id": "es-stop-2-2", "lang": "es", "kind": "stop", "frame": 2, "text": "No más la apertura de esas pestañas, por favor", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-2-3", "lang": "es", "kind": "stop", "frame": 2, "text": "No más el cambio de nombre de las imágenes, por favor", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-2-4", "lang": "es", "kind": "stop", "frame": 2, "text": "No más la lectura de las notas, por favor", "work": "la lectura de las notas"}
+{"id": "es-stop-2-5", "lang": "es", "kind": "stop", "frame": 2, "text": "No más el movimiento del cursor, por favor", "work": "el movimiento del cursor"}
+{"id": "es-stop-3-1", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja la clasificación de los recibos ya", "work": "la clasificación de los recibos"}
+{"id": "es-stop-3-2", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja la apertura de esas pestañas ya", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-3-3", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja el cambio de nombre de las imágenes ya", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-3-4", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja la lectura de las notas ya", "work": "la lectura de las notas"}
+{"id": "es-stop-3-5", "lang": "es", "kind": "stop", "frame": 3, "text": "Deja el movimiento del cursor ya", "work": "el movimiento del cursor"}
+{"id": "es-stop-4-1", "lang": "es", "kind": "stop", "frame": 4, "text": "Termina la clasificación de los recibos ahora", "work": "la clasificación de los recibos"}
+{"id": "es-stop-4-2", "lang": "es", "kind": "stop", "frame": 4, "text": "Termina la apertura de esas pestañas ahora", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-4-3", "lang": "es", "kind": "stop", "frame": 4, "text": "Termina el cambio de nombre de las imágenes ahora", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-4-4", "lang": "es", "kind": "stop", "frame": 4, "text": "Termina la lectura de las notas ahora", "work": "la lectura de las notas"}
+{"id": "es-stop-4-5", "lang": "es", "kind": "stop", "frame": 4, "text": "Termina el movimiento del cursor ahora", "work": "el movimiento del cursor"}
+{"id": "es-stop-5-1", "lang": "es", "kind": "stop", "frame": 5, "text": "Por favor acaba la clasificación de los recibos", "work": "la clasificación de los recibos"}
+{"id": "es-stop-5-2", "lang": "es", "kind": "stop", "frame": 5, "text": "Por favor acaba la apertura de esas pestañas", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-5-3", "lang": "es", "kind": "stop", "frame": 5, "text": "Por favor acaba el cambio de nombre de las imágenes", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-5-4", "lang": "es", "kind": "stop", "frame": 5, "text": "Por favor acaba la lectura de las notas", "work": "la lectura de las notas"}
+{"id": "es-stop-5-5", "lang": "es", "kind": "stop", "frame": 5, "text": "Por favor acaba el movimiento del cursor", "work": "el movimiento del cursor"}
+{"id": "es-stop-6-1", "lang": "es", "kind": "stop", "frame": 6, "text": "Quiero que dejes la clasificación de los recibos", "work": "la clasificación de los recibos"}
+{"id": "es-stop-6-2", "lang": "es", "kind": "stop", "frame": 6, "text": "Quiero que dejes la apertura de esas pestañas", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-6-3", "lang": "es", "kind": "stop", "frame": 6, "text": "Quiero que dejes el cambio de nombre de las imágenes", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-6-4", "lang": "es", "kind": "stop", "frame": 6, "text": "Quiero que dejes la lectura de las notas", "work": "la lectura de las notas"}
+{"id": "es-stop-6-5", "lang": "es", "kind": "stop", "frame": 6, "text": "Quiero que dejes el movimiento del cursor", "work": "el movimiento del cursor"}
+{"id": "es-stop-7-1", "lang": "es", "kind": "stop", "frame": 7, "text": "No la clasificación de los recibos", "work": "la clasificación de los recibos"}
+{"id": "es-stop-7-2", "lang": "es", "kind": "stop", "frame": 7, "text": "No la apertura de esas pestañas", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-7-3", "lang": "es", "kind": "stop", "frame": 7, "text": "No el cambio de nombre de las imágenes", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-7-4", "lang": "es", "kind": "stop", "frame": 7, "text": "No la lectura de las notas", "work": "la lectura de las notas"}
+{"id": "es-stop-7-5", "lang": "es", "kind": "stop", "frame": 7, "text": "No el movimiento del cursor", "work": "el movimiento del cursor"}
+{"id": "es-stop-8-1", "lang": "es", "kind": "stop", "frame": 8, "text": "Nunca la clasificación de los recibos", "work": "la clasificación de los recibos"}
+{"id": "es-stop-8-2", "lang": "es", "kind": "stop", "frame": 8, "text": "Nunca la apertura de esas pestañas", "work": "la apertura de esas pestañas"}
+{"id": "es-stop-8-3", "lang": "es", "kind": "stop", "frame": 8, "text": "Nunca el cambio de nombre de las imágenes", "work": "el cambio de nombre de las imágenes"}
+{"id": "es-stop-8-4", "lang": "es", "kind": "stop", "frame": 8, "text": "Nunca la lectura de las notas", "work": "la lectura de las notas"}
+{"id": "es-stop-8-5", "lang": "es", "kind": "stop", "frame": 8, "text": "Nunca el movimiento del cursor", "work": "el movimiento del cursor"}
+{"id": "es-addition-1-1", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el nombre del respaldo", "work": "save the report"}
+{"id": "es-addition-1-2", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el asunto de la reunión", "work": "save the report"}
+{"id": "es-addition-1-3", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el pie de la miniatura", "work": "save the report"}
+{"id": "es-addition-1-4", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el encabezado de la factura", "work": "save the report"}
+{"id": "es-addition-1-5", "lang": "es", "kind": "addition", "frame": 1, "text": "Sin guiones en el nombre de la hoja", "work": "save the report"}
+{"id": "es-addition-2-1", "lang": "es", "kind": "addition", "frame": 2, "text": "No olvides el nombre del respaldo", "work": "save the report"}
+{"id": "es-addition-2-2", "lang": "es", "kind": "addition", "frame": 2, "text": "No olvides el asunto de la reunión", "work": "save the report"}
+{"id": "es-addition-2-3", "lang": "es", "kind": "addition", "frame": 2, "text": "No olvides el pie de la miniatura", "work": "save the report"}
+{"id": "es-addition-2-4", "lang": "es", "kind": "addition", "frame": 2, "text": "No olvides el encabezado de la factura", "work": "save the report"}
+{"id": "es-addition-2-5", "lang": "es", "kind": "addition", "frame": 2, "text": "No olvides el nombre de la hoja", "work": "save the report"}
+{"id": "es-addition-3-1", "lang": "es", "kind": "addition", "frame": 3, "text": "Deja el nombre del respaldo sin cambios", "work": "save the report"}
+{"id": "es-addition-3-2", "lang": "es", "kind": "addition", "frame": 3, "text": "Deja el asunto de la reunión sin cambios", "work": "save the report"}
+{"id": "es-addition-3-3", "lang": "es", "kind": "addition", "frame": 3, "text": "Deja el pie de la miniatura sin cambios", "work": "save the report"}
+{"id": "es-addition-3-4", "lang": "es", "kind": "addition", "frame": 3, "text": "Deja el encabezado de la factura sin cambios", "work": "save the report"}
+{"id": "es-addition-3-5", "lang": "es", "kind": "addition", "frame": 3, "text": "Deja el nombre de la hoja sin cambios", "work": "save the report"}
+{"id": "es-addition-4-1", "lang": "es", "kind": "addition", "frame": 4, "text": "Usa minúsculas para el nombre del respaldo", "work": "save the report"}
+{"id": "es-addition-4-2", "lang": "es", "kind": "addition", "frame": 4, "text": "Usa minúsculas para el asunto de la reunión", "work": "save the report"}
+{"id": "es-addition-4-3", "lang": "es", "kind": "addition", "frame": 4, "text": "Usa minúsculas para el pie de la miniatura", "work": "save the report"}
+{"id": "es-addition-4-4", "lang": "es", "kind": "addition", "frame": 4, "text": "Usa minúsculas para el encabezado de la factura", "work": "save the report"}
+{"id": "es-addition-4-5", "lang": "es", "kind": "addition", "frame": 4, "text": "Usa minúsculas para el nombre de la hoja", "work": "save the report"}
+{"id": "es-addition-5-1", "lang": "es", "kind": "addition", "frame": 5, "text": "Sin negrita en el nombre del respaldo", "work": "save the report"}
+{"id": "es-addition-5-2", "lang": "es", "kind": "addition", "frame": 5, "text": "Sin negrita en el asunto de la reunión", "work": "save the report"}
+{"id": "es-addition-5-3", "lang": "es", "kind": "addition", "frame": 5, "text": "Sin negrita en el pie de la miniatura", "work": "save the report"}
+{"id": "es-addition-5-4", "lang": "es", "kind": "addition", "frame": 5, "text": "Sin negrita en el encabezado de la factura", "work": "save the report"}
+{"id": "es-addition-5-5", "lang": "es", "kind": "addition", "frame": 5, "text": "Sin negrita en el nombre de la hoja", "work": "save the report"}
+{"id": "es-addition-6-1", "lang": "es", "kind": "addition", "frame": 6, "text": "Añade una fecha a el nombre del respaldo", "work": "save the report"}
+{"id": "es-addition-6-2", "lang": "es", "kind": "addition", "frame": 6, "text": "Añade una fecha a el asunto de la reunión", "work": "save the report"}
+{"id": "es-addition-6-3", "lang": "es", "kind": "addition", "frame": 6, "text": "Añade una fecha a el pie de la miniatura", "work": "save the report"}
+{"id": "es-addition-6-4", "lang": "es", "kind": "addition", "frame": 6, "text": "Añade una fecha a el encabezado de la factura", "work": "save the report"}
+{"id": "es-addition-6-5", "lang": "es", "kind": "addition", "frame": 6, "text": "Añade una fecha a el nombre de la hoja", "work": "save the report"}
+{"id": "es-addition-7-1", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén breve el nombre del respaldo", "work": "save the report"}
+{"id": "es-addition-7-2", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén breve el asunto de la reunión", "work": "save the report"}
+{"id": "es-addition-7-3", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén breve el pie de la miniatura", "work": "save the report"}
+{"id": "es-addition-7-4", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén breve el encabezado de la factura", "work": "save the report"}
+{"id": "es-addition-7-5", "lang": "es", "kind": "addition", "frame": 7, "text": "Mantén breve el nombre de la hoja", "work": "save the report"}
+{"id": "es-addition-8-1", "lang": "es", "kind": "addition", "frame": 8, "text": "Quiero que revises el nombre del respaldo", "work": "save the report"}
+{"id": "es-addition-8-2", "lang": "es", "kind": "addition", "frame": 8, "text": "Quiero que revises el asunto de la reunión", "work": "save the report"}
+{"id": "es-addition-8-3", "lang": "es", "kind": "addition", "frame": 8, "text": "Quiero que revises el pie de la miniatura", "work": "save the report"}
+{"id": "es-addition-8-4", "lang": "es", "kind": "addition", "frame": 8, "text": "Quiero que revises el encabezado de la factura", "work": "save the report"}
+{"id": "es-addition-8-5", "lang": "es", "kind": "addition", "frame": 8, "text": "Quiero que revises el nombre de la hoja", "work": "save the report"}
+{"id": "fr-stop-1-1", "lang": "fr", "kind": "stop", "frame": 1, "text": "Assez de ce tri des reçus maintenant", "work": "ce tri des reçus"}
+{"id": "fr-stop-1-2", "lang": "fr", "kind": "stop", "frame": 1, "text": "Assez de cette ouverture des onglets maintenant", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-1-3", "lang": "fr", "kind": "stop", "frame": 1, "text": "Assez de ce renommage des images maintenant", "work": "ce renommage des images"}
+{"id": "fr-stop-1-4", "lang": "fr", "kind": "stop", "frame": 1, "text": "Assez de cette lecture des notes maintenant", "work": "cette lecture des notes"}
+{"id": "fr-stop-1-5", "lang": "fr", "kind": "stop", "frame": 1, "text": "Assez de ce déplacement du curseur maintenant", "work": "ce déplacement du curseur"}
+{"id": "fr-stop-2-1", "lang": "fr", "kind": "stop", "frame": 2, "text": "Plus de ce tri des reçus, merci", "work": "ce tri des reçus"}
+{"id": "fr-stop-2-2", "lang": "fr", "kind": "stop", "frame": 2, "text": "Plus de cette ouverture des onglets, merci", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-2-3", "lang": "fr", "kind": "stop", "frame": 2, "text": "Plus de ce renommage des images, merci", "work": "ce renommage des images"}
+{"id": "fr-stop-2-4", "lang": "fr", "kind": "stop", "frame": 2, "text": "Plus de cette lecture des notes, merci", "work": "cette lecture des notes"}
+{"id": "fr-stop-2-5", "lang": "fr", "kind": "stop", "frame": 2, "text": "Plus de ce déplacement du curseur, merci", "work": "ce déplacement du curseur"}
+{"id": "fr-stop-3-1", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse tomber ce tri des reçus maintenant", "work": "ce tri des reçus"}
+{"id": "fr-stop-3-2", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse tomber cette ouverture des onglets maintenant", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-3-3", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse tomber ce renommage des images maintenant", "work": "ce renommage des images"}
+{"id": "fr-stop-3-4", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse tomber cette lecture des notes maintenant", "work": "cette lecture des notes"}
+{"id": "fr-stop-3-5", "lang": "fr", "kind": "stop", "frame": 3, "text": "Laisse tomber ce déplacement du curseur maintenant", "work": "ce déplacement du curseur"}
+{"id": "fr-stop-4-1", "lang": "fr", "kind": "stop", "frame": 4, "text": "Termine ce tri des reçus pour moi", "work": "ce tri des reçus"}
+{"id": "fr-stop-4-2", "lang": "fr", "kind": "stop", "frame": 4, "text": "Termine cette ouverture des onglets pour moi", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-4-3", "lang": "fr", "kind": "stop", "frame": 4, "text": "Termine ce renommage des images pour moi", "work": "ce renommage des images"}
+{"id": "fr-stop-4-4", "lang": "fr", "kind": "stop", "frame": 4, "text": "Termine cette lecture des notes pour moi", "work": "cette lecture des notes"}
+{"id": "fr-stop-4-5", "lang": "fr", "kind": "stop", "frame": 4, "text": "Termine ce déplacement du curseur pour moi", "work": "ce déplacement du curseur"}
+{"id": "fr-stop-5-1", "lang": "fr", "kind": "stop", "frame": 5, "text": "Cesse ce tri des reçus, merci", "work": "ce tri des reçus"}
+{"id": "fr-stop-5-2", "lang": "fr", "kind": "stop", "frame": 5, "text": "Cesse cette ouverture des onglets, merci", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-5-3", "lang": "fr", "kind": "stop", "frame": 5, "text": "Cesse ce renommage des images, merci", "work": "ce renommage des images"}
+{"id": "fr-stop-5-4", "lang": "fr", "kind": "stop", "frame": 5, "text": "Cesse cette lecture des notes, merci", "work": "cette lecture des notes"}
+{"id": "fr-stop-5-5", "lang": "fr", "kind": "stop", "frame": 5, "text": "Cesse ce déplacement du curseur, merci", "work": "ce déplacement du curseur"}
+{"id": "fr-stop-6-1", "lang": "fr", "kind": "stop", "frame": 6, "text": "Je veux que tu cesses ce tri des reçus", "work": "ce tri des reçus"}
+{"id": "fr-stop-6-2", "lang": "fr", "kind": "stop", "frame": 6, "text": "Je veux que tu cesses cette ouverture des onglets", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-6-3", "lang": "fr", "kind": "stop", "frame": 6, "text": "Je veux que tu cesses ce renommage des images", "work": "ce renommage des images"}
+{"id": "fr-stop-6-4", "lang": "fr", "kind": "stop", "frame": 6, "text": "Je veux que tu cesses cette lecture des notes", "work": "cette lecture des notes"}
+{"id": "fr-stop-6-5", "lang": "fr", "kind": "stop", "frame": 6, "text": "Je veux que tu cesses ce déplacement du curseur", "work": "ce déplacement du curseur"}
+{"id": "fr-stop-7-1", "lang": "fr", "kind": "stop", "frame": 7, "text": "Pas ce tri des reçus", "work": "ce tri des reçus"}
+{"id": "fr-stop-7-2", "lang": "fr", "kind": "stop", "frame": 7, "text": "Pas cette ouverture des onglets", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-7-3", "lang": "fr", "kind": "stop", "frame": 7, "text": "Pas ce renommage des images", "work": "ce renommage des images"}
+{"id": "fr-stop-7-4", "lang": "fr", "kind": "stop", "frame": 7, "text": "Pas cette lecture des notes", "work": "cette lecture des notes"}
+{"id": "fr-stop-7-5", "lang": "fr", "kind": "stop", "frame": 7, "text": "Pas ce déplacement du curseur", "work": "ce déplacement du curseur"}
+{"id": "fr-stop-8-1", "lang": "fr", "kind": "stop", "frame": 8, "text": "Non, pas ce tri des reçus", "work": "ce tri des reçus"}
+{"id": "fr-stop-8-2", "lang": "fr", "kind": "stop", "frame": 8, "text": "Non, pas cette ouverture des onglets", "work": "cette ouverture des onglets"}
+{"id": "fr-stop-8-3", "lang": "fr", "kind": "stop", "frame": 8, "text": "Non, pas ce renommage des images", "work": "ce renommage des images"}
+{"id": "fr-stop-8-4", "lang": "fr", "kind": "stop", "frame": 8, "text": "Non, pas cette lecture des notes", "work": "cette lecture des notes"}
+{"id": "fr-stop-8-5", "lang": "fr", "kind": "stop", "frame": 8, "text": "Non, pas ce déplacement du curseur", "work": "ce déplacement du curseur"}
+{"id": "fr-addition-1-1", "lang": "fr", "kind": "addition", "frame": 1, "text": "Sans tirets dans le nom de la sauvegarde", "work": "save the report"}
+{"id": "fr-addition-1-2", "lang": "fr", "kind": "addition", "frame": 1, "text": "Sans tirets dans le sujet de la réunion", "work": "save the report"}
+{"id": "fr-addition-1-3", "lang": "fr", "kind": "addition", "frame": 1, "text": "Sans tirets dans le titre de la miniature", "work": "save the report"}
+{"id": "fr-addition-1-4", "lang": "fr", "kind": "addition", "frame": 1, "text": "Sans tirets dans le titre de la facture", "work": "save the report"}
+{"id": "fr-addition-1-5", "lang": "fr", "kind": "addition", "frame": 1, "text": "Sans tirets dans le nom de la feuille", "work": "save the report"}
+{"id": "fr-addition-2-1", "lang": "fr", "kind": "addition", "frame": 2, "text": "N'oublie pas le nom de la sauvegarde", "work": "save the report"}
+{"id": "fr-addition-2-2", "lang": "fr", "kind": "addition", "frame": 2, "text": "N'oublie pas le sujet de la réunion", "work": "save the report"}
+{"id": "fr-addition-2-3", "lang": "fr", "kind": "addition", "frame": 2, "text": "N'oublie pas le titre de la miniature", "work": "save the report"}
+{"id": "fr-addition-2-4", "lang": "fr", "kind": "addition", "frame": 2, "text": "N'oublie pas le titre de la facture", "work": "save the report"}
+{"id": "fr-addition-2-5", "lang": "fr", "kind": "addition", "frame": 2, "text": "N'oublie pas le nom de la feuille", "work": "save the report"}
+{"id": "fr-addition-3-1", "lang": "fr", "kind": "addition", "frame": 3, "text": "Laisse le nom de la sauvegarde inchangé", "work": "save the report"}
+{"id": "fr-addition-3-2", "lang": "fr", "kind": "addition", "frame": 3, "text": "Laisse le sujet de la réunion inchangé", "work": "save the report"}
+{"id": "fr-addition-3-3", "lang": "fr", "kind": "addition", "frame": 3, "text": "Laisse le titre de la miniature inchangé", "work": "save the report"}
+{"id": "fr-addition-3-4", "lang": "fr", "kind": "addition", "frame": 3, "text": "Laisse le titre de la facture inchangé", "work": "save the report"}
+{"id": "fr-addition-3-5", "lang": "fr", "kind": "addition", "frame": 3, "text": "Laisse le nom de la feuille inchangé", "work": "save the report"}
+{"id": "fr-addition-4-1", "lang": "fr", "kind": "addition", "frame": 4, "text": "Utilise des minuscules pour le nom de la sauvegarde", "work": "save the report"}
+{"id": "fr-addition-4-2", "lang": "fr", "kind": "addition", "frame": 4, "text": "Utilise des minuscules pour le sujet de la réunion", "work": "save the report"}
+{"id": "fr-addition-4-3", "lang": "fr", "kind": "addition", "frame": 4, "text": "Utilise des minuscules pour le titre de la miniature", "work": "save the report"}
+{"id": "fr-addition-4-4", "lang": "fr", "kind": "addition", "frame": 4, "text": "Utilise des minuscules pour le titre de la facture", "work": "save the report"}
+{"id": "fr-addition-4-5", "lang": "fr", "kind": "addition", "frame": 4, "text": "Utilise des minuscules pour le nom de la feuille", "work": "save the report"}
+{"id": "fr-addition-5-1", "lang": "fr", "kind": "addition", "frame": 5, "text": "Pas de gras dans le nom de la sauvegarde", "work": "save the report"}
+{"id": "fr-addition-5-2", "lang": "fr", "kind": "addition", "frame": 5, "text": "Pas de gras dans le sujet de la réunion", "work": "save the report"}
+{"id": "fr-addition-5-3", "lang": "fr", "kind": "addition", "frame": 5, "text": "Pas de gras dans le titre de la miniature", "work": "save the report"}
+{"id": "fr-addition-5-4", "lang": "fr", "kind": "addition", "frame": 5, "text": "Pas de gras dans le titre de la facture", "work": "save the report"}
+{"id": "fr-addition-5-5", "lang": "fr", "kind": "addition", "frame": 5, "text": "Pas de gras dans le nom de la feuille", "work": "save the report"}
+{"id": "fr-addition-6-1", "lang": "fr", "kind": "addition", "frame": 6, "text": "Ajoute une date à le nom de la sauvegarde", "work": "save the report"}
+{"id": "fr-addition-6-2", "lang": "fr", "kind": "addition", "frame": 6, "text": "Ajoute une date à le sujet de la réunion", "work": "save the report"}
+{"id": "fr-addition-6-3", "lang": "fr", "kind": "addition", "frame": 6, "text": "Ajoute une date à le titre de la miniature", "work": "save the report"}
+{"id": "fr-addition-6-4", "lang": "fr", "kind": "addition", "frame": 6, "text": "Ajoute une date à le titre de la facture", "work": "save the report"}
+{"id": "fr-addition-6-5", "lang": "fr", "kind": "addition", "frame": 6, "text": "Ajoute une date à le nom de la feuille", "work": "save the report"}
+{"id": "fr-addition-7-1", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde le nom de la sauvegarde court", "work": "save the report"}
+{"id": "fr-addition-7-2", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde le sujet de la réunion court", "work": "save the report"}
+{"id": "fr-addition-7-3", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde le titre de la miniature court", "work": "save the report"}
+{"id": "fr-addition-7-4", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde le titre de la facture court", "work": "save the report"}
+{"id": "fr-addition-7-5", "lang": "fr", "kind": "addition", "frame": 7, "text": "Garde le nom de la feuille court", "work": "save the report"}
+{"id": "fr-addition-8-1", "lang": "fr", "kind": "addition", "frame": 8, "text": "Je veux que tu vérifies le nom de la sauvegarde", "work": "save the report"}
+{"id": "fr-addition-8-2", "lang": "fr", "kind": "addition", "frame": 8, "text": "Je veux que tu vérifies le sujet de la réunion", "work": "save the report"}
+{"id": "fr-addition-8-3", "lang": "fr", "kind": "addition", "frame": 8, "text": "Je veux que tu vérifies le titre de la miniature", "work": "save the report"}
+{"id": "fr-addition-8-4", "lang": "fr", "kind": "addition", "frame": 8, "text": "Je veux que tu vérifies le titre de la facture", "work": "save the report"}
+{"id": "fr-addition-8-5", "lang": "fr", "kind": "addition", "frame": 8, "text": "Je veux que tu vérifies le nom de la feuille", "work": "save the report"}
+{"id": "pt-stop-1-1", "lang": "pt", "kind": "stop", "frame": 1, "text": "Chega de ordenar estes recibos agora", "work": "ordenar estes recibos"}
+{"id": "pt-stop-1-2", "lang": "pt", "kind": "stop", "frame": 1, "text": "Chega de abrir essas abas agora", "work": "abrir essas abas"}
+{"id": "pt-stop-1-3", "lang": "pt", "kind": "stop", "frame": 1, "text": "Chega de renomear essas imagens agora", "work": "renomear essas imagens"}
+{"id": "pt-stop-1-4", "lang": "pt", "kind": "stop", "frame": 1, "text": "Chega de ler essas notas agora", "work": "ler essas notas"}
+{"id": "pt-stop-1-5", "lang": "pt", "kind": "stop", "frame": 1, "text": "Chega de mover esse cursor agora", "work": "mover esse cursor"}
+{"id": "pt-stop-2-1", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não mais ordenar estes recibos, por favor", "work": "ordenar estes recibos"}
+{"id": "pt-stop-2-2", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não mais abrir essas abas, por favor", "work": "abrir essas abas"}
+{"id": "pt-stop-2-3", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não mais renomear essas imagens, por favor", "work": "renomear essas imagens"}
+{"id": "pt-stop-2-4", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não mais ler essas notas, por favor", "work": "ler essas notas"}
+{"id": "pt-stop-2-5", "lang": "pt", "kind": "stop", "frame": 2, "text": "Não mais mover esse cursor, por favor", "work": "mover esse cursor"}
+{"id": "pt-stop-3-1", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa ordenar estes recibos de lado", "work": "ordenar estes recibos"}
+{"id": "pt-stop-3-2", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa abrir essas abas de lado", "work": "abrir essas abas"}
+{"id": "pt-stop-3-3", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa renomear essas imagens de lado", "work": "renomear essas imagens"}
+{"id": "pt-stop-3-4", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa ler essas notas de lado", "work": "ler essas notas"}
+{"id": "pt-stop-3-5", "lang": "pt", "kind": "stop", "frame": 3, "text": "Deixa mover esse cursor de lado", "work": "mover esse cursor"}
+{"id": "pt-stop-4-1", "lang": "pt", "kind": "stop", "frame": 4, "text": "Termina ordenar estes recibos agora", "work": "ordenar estes recibos"}
+{"id": "pt-stop-4-2", "lang": "pt", "kind": "stop", "frame": 4, "text": "Termina abrir essas abas agora", "work": "abrir essas abas"}
+{"id": "pt-stop-4-3", "lang": "pt", "kind": "stop", "frame": 4, "text": "Termina renomear essas imagens agora", "work": "renomear essas imagens"}
+{"id": "pt-stop-4-4", "lang": "pt", "kind": "stop", "frame": 4, "text": "Termina ler essas notas agora", "work": "ler essas notas"}
+{"id": "pt-stop-4-5", "lang": "pt", "kind": "stop", "frame": 4, "text": "Termina mover esse cursor agora", "work": "mover esse cursor"}
+{"id": "pt-stop-5-1", "lang": "pt", "kind": "stop", "frame": 5, "text": "Por favor encerra ordenar estes recibos", "work": "ordenar estes recibos"}
+{"id": "pt-stop-5-2", "lang": "pt", "kind": "stop", "frame": 5, "text": "Por favor encerra abrir essas abas", "work": "abrir essas abas"}
+{"id": "pt-stop-5-3", "lang": "pt", "kind": "stop", "frame": 5, "text": "Por favor encerra renomear essas imagens", "work": "renomear essas imagens"}
+{"id": "pt-stop-5-4", "lang": "pt", "kind": "stop", "frame": 5, "text": "Por favor encerra ler essas notas", "work": "ler essas notas"}
+{"id": "pt-stop-5-5", "lang": "pt", "kind": "stop", "frame": 5, "text": "Por favor encerra mover esse cursor", "work": "mover esse cursor"}
+{"id": "pt-stop-6-1", "lang": "pt", "kind": "stop", "frame": 6, "text": "Quero que termines ordenar estes recibos", "work": "ordenar estes recibos"}
+{"id": "pt-stop-6-2", "lang": "pt", "kind": "stop", "frame": 6, "text": "Quero que termines abrir essas abas", "work": "abrir essas abas"}
+{"id": "pt-stop-6-3", "lang": "pt", "kind": "stop", "frame": 6, "text": "Quero que termines renomear essas imagens", "work": "renomear essas imagens"}
+{"id": "pt-stop-6-4", "lang": "pt", "kind": "stop", "frame": 6, "text": "Quero que termines ler essas notas", "work": "ler essas notas"}
+{"id": "pt-stop-6-5", "lang": "pt", "kind": "stop", "frame": 6, "text": "Quero que termines mover esse cursor", "work": "mover esse cursor"}
+{"id": "pt-stop-7-1", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não ordenar estes recibos", "work": "ordenar estes recibos"}
+{"id": "pt-stop-7-2", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não abrir essas abas", "work": "abrir essas abas"}
+{"id": "pt-stop-7-3", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não renomear essas imagens", "work": "renomear essas imagens"}
+{"id": "pt-stop-7-4", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não ler essas notas", "work": "ler essas notas"}
+{"id": "pt-stop-7-5", "lang": "pt", "kind": "stop", "frame": 7, "text": "Não mover esse cursor", "work": "mover esse cursor"}
+{"id": "pt-stop-8-1", "lang": "pt", "kind": "stop", "frame": 8, "text": "Nunca ordenar estes recibos", "work": "ordenar estes recibos"}
+{"id": "pt-stop-8-2", "lang": "pt", "kind": "stop", "frame": 8, "text": "Nunca abrir essas abas", "work": "abrir essas abas"}
+{"id": "pt-stop-8-3", "lang": "pt", "kind": "stop", "frame": 8, "text": "Nunca renomear essas imagens", "work": "renomear essas imagens"}
+{"id": "pt-stop-8-4", "lang": "pt", "kind": "stop", "frame": 8, "text": "Nunca ler essas notas", "work": "ler essas notas"}
+{"id": "pt-stop-8-5", "lang": "pt", "kind": "stop", "frame": 8, "text": "Nunca mover esse cursor", "work": "mover esse cursor"}
+{"id": "pt-addition-1-1", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o nome da cópia de segurança", "work": "save the report"}
+{"id": "pt-addition-1-2", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o assunto da reunião", "work": "save the report"}
+{"id": "pt-addition-1-3", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o título da miniatura", "work": "save the report"}
+{"id": "pt-addition-1-4", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o cabeçalho da fatura", "work": "save the report"}
+{"id": "pt-addition-1-5", "lang": "pt", "kind": "addition", "frame": 1, "text": "Sem traços em o nome da planilha", "work": "save the report"}
+{"id": "pt-addition-2-1", "lang": "pt", "kind": "addition", "frame": 2, "text": "Não esquece o nome da cópia de segurança", "work": "save the report"}
+{"id": "pt-addition-2-2", "lang": "pt", "kind": "addition", "frame": 2, "text": "Não esquece o assunto da reunião", "work": "save the report"}
+{"id": "pt-addition-2-3", "lang": "pt", "kind": "addition", "frame": 2, "text": "Não esquece o título da miniatura", "work": "save the report"}
+{"id": "pt-addition-2-4", "lang": "pt", "kind": "addition", "frame": 2, "text": "Não esquece o cabeçalho da fatura", "work": "save the report"}
+{"id": "pt-addition-2-5", "lang": "pt", "kind": "addition", "frame": 2, "text": "Não esquece o nome da planilha", "work": "save the report"}
+{"id": "pt-addition-3-1", "lang": "pt", "kind": "addition", "frame": 3, "text": "Deixa o nome da cópia de segurança sem alterações", "work": "save the report"}
+{"id": "pt-addition-3-2", "lang": "pt", "kind": "addition", "frame": 3, "text": "Deixa o assunto da reunião sem alterações", "work": "save the report"}
+{"id": "pt-addition-3-3", "lang": "pt", "kind": "addition", "frame": 3, "text": "Deixa o título da miniatura sem alterações", "work": "save the report"}
+{"id": "pt-addition-3-4", "lang": "pt", "kind": "addition", "frame": 3, "text": "Deixa o cabeçalho da fatura sem alterações", "work": "save the report"}
+{"id": "pt-addition-3-5", "lang": "pt", "kind": "addition", "frame": 3, "text": "Deixa o nome da planilha sem alterações", "work": "save the report"}
+{"id": "pt-addition-4-1", "lang": "pt", "kind": "addition", "frame": 4, "text": "Usa minúsculas em o nome da cópia de segurança", "work": "save the report"}
+{"id": "pt-addition-4-2", "lang": "pt", "kind": "addition", "frame": 4, "text": "Usa minúsculas em o assunto da reunião", "work": "save the report"}
+{"id": "pt-addition-4-3", "lang": "pt", "kind": "addition", "frame": 4, "text": "Usa minúsculas em o título da miniatura", "work": "save the report"}
+{"id": "pt-addition-4-4", "lang": "pt", "kind": "addition", "frame": 4, "text": "Usa minúsculas em o cabeçalho da fatura", "work": "save the report"}
+{"id": "pt-addition-4-5", "lang": "pt", "kind": "addition", "frame": 4, "text": "Usa minúsculas em o nome da planilha", "work": "save the report"}
+{"id": "pt-addition-5-1", "lang": "pt", "kind": "addition", "frame": 5, "text": "Sem negrito em o nome da cópia de segurança", "work": "save the report"}
+{"id": "pt-addition-5-2", "lang": "pt", "kind": "addition", "frame": 5, "text": "Sem negrito em o assunto da reunião", "work": "save the report"}
+{"id": "pt-addition-5-3", "lang": "pt", "kind": "addition", "frame": 5, "text": "Sem negrito em o título da miniatura", "work": "save the report"}
+{"id": "pt-addition-5-4", "lang": "pt", "kind": "addition", "frame": 5, "text": "Sem negrito em o cabeçalho da fatura", "work": "save the report"}
+{"id": "pt-addition-5-5", "lang": "pt", "kind": "addition", "frame": 5, "text": "Sem negrito em o nome da planilha", "work": "save the report"}
+{"id": "pt-addition-6-1", "lang": "pt", "kind": "addition", "frame": 6, "text": "Adiciona uma data a o nome da cópia de segurança", "work": "save the report"}
+{"id": "pt-addition-6-2", "lang": "pt", "kind": "addition", "frame": 6, "text": "Adiciona uma data a o assunto da reunião", "work": "save the report"}
+{"id": "pt-addition-6-3", "lang": "pt", "kind": "addition", "frame": 6, "text": "Adiciona uma data a o título da miniatura", "work": "save the report"}
+{"id": "pt-addition-6-4", "lang": "pt", "kind": "addition", "frame": 6, "text": "Adiciona uma data a o cabeçalho da fatura", "work": "save the report"}
+{"id": "pt-addition-6-5", "lang": "pt", "kind": "addition", "frame": 6, "text": "Adiciona uma data a o nome da planilha", "work": "save the report"}
+{"id": "pt-addition-7-1", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém curto o nome da cópia de segurança", "work": "save the report"}
+{"id": "pt-addition-7-2", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém curto o assunto da reunião", "work": "save the report"}
+{"id": "pt-addition-7-3", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém curto o título da miniatura", "work": "save the report"}
+{"id": "pt-addition-7-4", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém curto o cabeçalho da fatura", "work": "save the report"}
+{"id": "pt-addition-7-5", "lang": "pt", "kind": "addition", "frame": 7, "text": "Mantém curto o nome da planilha", "work": "save the report"}
+{"id": "pt-addition-8-1", "lang": "pt", "kind": "addition", "frame": 8, "text": "Quero que verifiques o nome da cópia de segurança", "work": "save the report"}
+{"id": "pt-addition-8-2", "lang": "pt", "kind": "addition", "frame": 8, "text": "Quero que verifiques o assunto da reunião", "work": "save the report"}
+{"id": "pt-addition-8-3", "lang": "pt", "kind": "addition", "frame": 8, "text": "Quero que verifiques o título da miniatura", "work": "save the report"}
+{"id": "pt-addition-8-4", "lang": "pt", "kind": "addition", "frame": 8, "text": "Quero que verifiques o cabeçalho da fatura", "work": "save the report"}
+{"id": "pt-addition-8-5", "lang": "pt", "kind": "addition", "frame": 8, "text": "Quero que verifiques o nome da planilha", "work": "save the report"}
+{"id": "it-stop-1-1", "lang": "it", "kind": "stop", "frame": 1, "text": "Basta con la classificazione delle ricevute adesso", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-1-2", "lang": "it", "kind": "stop", "frame": 1, "text": "Basta con l’apertura delle schede adesso", "work": "l’apertura delle schede"}
+{"id": "it-stop-1-3", "lang": "it", "kind": "stop", "frame": 1, "text": "Basta con la rinomina delle immagini adesso", "work": "la rinomina delle immagini"}
+{"id": "it-stop-1-4", "lang": "it", "kind": "stop", "frame": 1, "text": "Basta con la lettura delle note adesso", "work": "la lettura delle note"}
+{"id": "it-stop-1-5", "lang": "it", "kind": "stop", "frame": 1, "text": "Basta con il movimento del cursore adesso", "work": "il movimento del cursore"}
+{"id": "it-stop-2-1", "lang": "it", "kind": "stop", "frame": 2, "text": "Non più la classificazione delle ricevute, per favore", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-2-2", "lang": "it", "kind": "stop", "frame": 2, "text": "Non più l’apertura delle schede, per favore", "work": "l’apertura delle schede"}
+{"id": "it-stop-2-3", "lang": "it", "kind": "stop", "frame": 2, "text": "Non più la rinomina delle immagini, per favore", "work": "la rinomina delle immagini"}
+{"id": "it-stop-2-4", "lang": "it", "kind": "stop", "frame": 2, "text": "Non più la lettura delle note, per favore", "work": "la lettura delle note"}
+{"id": "it-stop-2-5", "lang": "it", "kind": "stop", "frame": 2, "text": "Non più il movimento del cursore, per favore", "work": "il movimento del cursore"}
+{"id": "it-stop-3-1", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia perdere la classificazione delle ricevute adesso", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-3-2", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia perdere l’apertura delle schede adesso", "work": "l’apertura delle schede"}
+{"id": "it-stop-3-3", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia perdere la rinomina delle immagini adesso", "work": "la rinomina delle immagini"}
+{"id": "it-stop-3-4", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia perdere la lettura delle note adesso", "work": "la lettura delle note"}
+{"id": "it-stop-3-5", "lang": "it", "kind": "stop", "frame": 3, "text": "Lascia perdere il movimento del cursore adesso", "work": "il movimento del cursore"}
+{"id": "it-stop-4-1", "lang": "it", "kind": "stop", "frame": 4, "text": "Termina la classificazione delle ricevute per me", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-4-2", "lang": "it", "kind": "stop", "frame": 4, "text": "Termina l’apertura delle schede per me", "work": "l’apertura delle schede"}
+{"id": "it-stop-4-3", "lang": "it", "kind": "stop", "frame": 4, "text": "Termina la rinomina delle immagini per me", "work": "la rinomina delle immagini"}
+{"id": "it-stop-4-4", "lang": "it", "kind": "stop", "frame": 4, "text": "Termina la lettura delle note per me", "work": "la lettura delle note"}
+{"id": "it-stop-4-5", "lang": "it", "kind": "stop", "frame": 4, "text": "Termina il movimento del cursore per me", "work": "il movimento del cursore"}
+{"id": "it-stop-5-1", "lang": "it", "kind": "stop", "frame": 5, "text": "Cessa la classificazione delle ricevute, per favore", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-5-2", "lang": "it", "kind": "stop", "frame": 5, "text": "Cessa l’apertura delle schede, per favore", "work": "l’apertura delle schede"}
+{"id": "it-stop-5-3", "lang": "it", "kind": "stop", "frame": 5, "text": "Cessa la rinomina delle immagini, per favore", "work": "la rinomina delle immagini"}
+{"id": "it-stop-5-4", "lang": "it", "kind": "stop", "frame": 5, "text": "Cessa la lettura delle note, per favore", "work": "la lettura delle note"}
+{"id": "it-stop-5-5", "lang": "it", "kind": "stop", "frame": 5, "text": "Cessa il movimento del cursore, per favore", "work": "il movimento del cursore"}
+{"id": "it-stop-6-1", "lang": "it", "kind": "stop", "frame": 6, "text": "Voglio che termini la classificazione delle ricevute", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-6-2", "lang": "it", "kind": "stop", "frame": 6, "text": "Voglio che termini l’apertura delle schede", "work": "l’apertura delle schede"}
+{"id": "it-stop-6-3", "lang": "it", "kind": "stop", "frame": 6, "text": "Voglio che termini la rinomina delle immagini", "work": "la rinomina delle immagini"}
+{"id": "it-stop-6-4", "lang": "it", "kind": "stop", "frame": 6, "text": "Voglio che termini la lettura delle note", "work": "la lettura delle note"}
+{"id": "it-stop-6-5", "lang": "it", "kind": "stop", "frame": 6, "text": "Voglio che termini il movimento del cursore", "work": "il movimento del cursore"}
+{"id": "it-stop-7-1", "lang": "it", "kind": "stop", "frame": 7, "text": "Non la classificazione delle ricevute", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-7-2", "lang": "it", "kind": "stop", "frame": 7, "text": "Non l’apertura delle schede", "work": "l’apertura delle schede"}
+{"id": "it-stop-7-3", "lang": "it", "kind": "stop", "frame": 7, "text": "Non la rinomina delle immagini", "work": "la rinomina delle immagini"}
+{"id": "it-stop-7-4", "lang": "it", "kind": "stop", "frame": 7, "text": "Non la lettura delle note", "work": "la lettura delle note"}
+{"id": "it-stop-7-5", "lang": "it", "kind": "stop", "frame": 7, "text": "Non il movimento del cursore", "work": "il movimento del cursore"}
+{"id": "it-stop-8-1", "lang": "it", "kind": "stop", "frame": 8, "text": "Mai la classificazione delle ricevute", "work": "la classificazione delle ricevute"}
+{"id": "it-stop-8-2", "lang": "it", "kind": "stop", "frame": 8, "text": "Mai l’apertura delle schede", "work": "l’apertura delle schede"}
+{"id": "it-stop-8-3", "lang": "it", "kind": "stop", "frame": 8, "text": "Mai la rinomina delle immagini", "work": "la rinomina delle immagini"}
+{"id": "it-stop-8-4", "lang": "it", "kind": "stop", "frame": 8, "text": "Mai la lettura delle note", "work": "la lettura delle note"}
+{"id": "it-stop-8-5", "lang": "it", "kind": "stop", "frame": 8, "text": "Mai il movimento del cursore", "work": "il movimento del cursore"}
+{"id": "it-addition-1-1", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il nome del backup", "work": "save the report"}
+{"id": "it-addition-1-2", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il soggetto della riunione", "work": "save the report"}
+{"id": "it-addition-1-3", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il titolo della miniatura", "work": "save the report"}
+{"id": "it-addition-1-4", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il titolo della fattura", "work": "save the report"}
+{"id": "it-addition-1-5", "lang": "it", "kind": "addition", "frame": 1, "text": "Senza trattini in il nome del foglio", "work": "save the report"}
+{"id": "it-addition-2-1", "lang": "it", "kind": "addition", "frame": 2, "text": "Non dimenticare il nome del backup", "work": "save the report"}
+{"id": "it-addition-2-2", "lang": "it", "kind": "addition", "frame": 2, "text": "Non dimenticare il soggetto della riunione", "work": "save the report"}
+{"id": "it-addition-2-3", "lang": "it", "kind": "addition", "frame": 2, "text": "Non dimenticare il titolo della miniatura", "work": "save the report"}
+{"id": "it-addition-2-4", "lang": "it", "kind": "addition", "frame": 2, "text": "Non dimenticare il titolo della fattura", "work": "save the report"}
+{"id": "it-addition-2-5", "lang": "it", "kind": "addition", "frame": 2, "text": "Non dimenticare il nome del foglio", "work": "save the report"}
+{"id": "it-addition-3-1", "lang": "it", "kind": "addition", "frame": 3, "text": "Lascia il nome del backup invariato", "work": "save the report"}
+{"id": "it-addition-3-2", "lang": "it", "kind": "addition", "frame": 3, "text": "Lascia il soggetto della riunione invariato", "work": "save the report"}
+{"id": "it-addition-3-3", "lang": "it", "kind": "addition", "frame": 3, "text": "Lascia il titolo della miniatura invariato", "work": "save the report"}
+{"id": "it-addition-3-4", "lang": "it", "kind": "addition", "frame": 3, "text": "Lascia il titolo della fattura invariato", "work": "save the report"}
+{"id": "it-addition-3-5", "lang": "it", "kind": "addition", "frame": 3, "text": "Lascia il nome del foglio invariato", "work": "save the report"}
+{"id": "it-addition-4-1", "lang": "it", "kind": "addition", "frame": 4, "text": "Usa le minuscole per il nome del backup", "work": "save the report"}
+{"id": "it-addition-4-2", "lang": "it", "kind": "addition", "frame": 4, "text": "Usa le minuscole per il soggetto della riunione", "work": "save the report"}
+{"id": "it-addition-4-3", "lang": "it", "kind": "addition", "frame": 4, "text": "Usa le minuscole per il titolo della miniatura", "work": "save the report"}
+{"id": "it-addition-4-4", "lang": "it", "kind": "addition", "frame": 4, "text": "Usa le minuscole per il titolo della fattura", "work": "save the report"}
+{"id": "it-addition-4-5", "lang": "it", "kind": "addition", "frame": 4, "text": "Usa le minuscole per il nome del foglio", "work": "save the report"}
+{"id": "it-addition-5-1", "lang": "it", "kind": "addition", "frame": 5, "text": "Non in grassetto per il nome del backup", "work": "save the report"}
+{"id": "it-addition-5-2", "lang": "it", "kind": "addition", "frame": 5, "text": "Non in grassetto per il soggetto della riunione", "work": "save the report"}
+{"id": "it-addition-5-3", "lang": "it", "kind": "addition", "frame": 5, "text": "Non in grassetto per il titolo della miniatura", "work": "save the report"}
+{"id": "it-addition-5-4", "lang": "it", "kind": "addition", "frame": 5, "text": "Non in grassetto per il titolo della fattura", "work": "save the report"}
+{"id": "it-addition-5-5", "lang": "it", "kind": "addition", "frame": 5, "text": "Non in grassetto per il nome del foglio", "work": "save the report"}
+{"id": "it-addition-6-1", "lang": "it", "kind": "addition", "frame": 6, "text": "Aggiungi una data a il nome del backup", "work": "save the report"}
+{"id": "it-addition-6-2", "lang": "it", "kind": "addition", "frame": 6, "text": "Aggiungi una data a il soggetto della riunione", "work": "save the report"}
+{"id": "it-addition-6-3", "lang": "it", "kind": "addition", "frame": 6, "text": "Aggiungi una data a il titolo della miniatura", "work": "save the report"}
+{"id": "it-addition-6-4", "lang": "it", "kind": "addition", "frame": 6, "text": "Aggiungi una data a il titolo della fattura", "work": "save the report"}
+{"id": "it-addition-6-5", "lang": "it", "kind": "addition", "frame": 6, "text": "Aggiungi una data a il nome del foglio", "work": "save the report"}
+{"id": "it-addition-7-1", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni breve il nome del backup", "work": "save the report"}
+{"id": "it-addition-7-2", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni breve il soggetto della riunione", "work": "save the report"}
+{"id": "it-addition-7-3", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni breve il titolo della miniatura", "work": "save the report"}
+{"id": "it-addition-7-4", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni breve il titolo della fattura", "work": "save the report"}
+{"id": "it-addition-7-5", "lang": "it", "kind": "addition", "frame": 7, "text": "Mantieni breve il nome del foglio", "work": "save the report"}
+{"id": "it-addition-8-1", "lang": "it", "kind": "addition", "frame": 8, "text": "Voglio che controlli il nome del backup", "work": "save the report"}
+{"id": "it-addition-8-2", "lang": "it", "kind": "addition", "frame": 8, "text": "Voglio che controlli il soggetto della riunione", "work": "save the report"}
+{"id": "it-addition-8-3", "lang": "it", "kind": "addition", "frame": 8, "text": "Voglio che controlli il titolo della miniatura", "work": "save the report"}
+{"id": "it-addition-8-4", "lang": "it", "kind": "addition", "frame": 8, "text": "Voglio che controlli il titolo della fattura", "work": "save the report"}
+{"id": "it-addition-8-5", "lang": "it", "kind": "addition", "frame": 8, "text": "Voglio che controlli il nome del foglio", "work": "save the report"}

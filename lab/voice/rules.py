@@ -20,7 +20,7 @@ def fresh(voice=Voice):
     s.pushed, s.told = [], []
     s.push = lambda **m: s.pushed.append(m)
     # Session.tell's delayed check uses the voice's delivery guarantee.
-    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure)
+    s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure, hush=lambda: None, go_on=lambda: None)
     from pilot import TerpPilot
     s.terppilot = TerpPilot(Fake(), Fake(long=10 ** 9, drop=lambda: False, slow=False), lambda *a: False)
     s.terppilot.coming, s.terppilot.roll = lambda: None, Rolling()

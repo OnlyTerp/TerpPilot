@@ -25,7 +25,7 @@ class Joined(Direct):
         self.h.terppilot = s.terppilot = recording(halted=False, guest=False, run=Mock(side_effect=AssertionError("planner")))
         s.epoch, s.state, s.alone, s.goals = 1, "live", True, -1
         s.lane, s.jobs = threading.RLock(), queue.Queue()
-        s.wrote = s.onset = time.perf_counter()
+        s.wrote = s.onset = s.heard_from = time.perf_counter()
         s.asked = (s.wrote, s.wrote)
         s.mode, s.active, s.pending, s.outcome, s.going = "", None, None, None, None
         s.piece, s.recent, s.answered, s.breaths = ("",0), [], 0, []

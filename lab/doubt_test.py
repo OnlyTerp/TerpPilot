@@ -114,6 +114,22 @@ class Doubt(unittest.TestCase):
                 self.assertTrue(words.stop_doubt(withdrawal))
                 self.assertFalse(words.stop_doubt(addition))
 
+    def test_positive_correction_and_attention_additions(self):
+        for text in ("No, rename the folder.", "Never mind the chatter and add a note.", "Never mind, keep going."):
+            with self.subTest(text=text):
+                self.assertFalse(words.stop_doubt(text))
+
+    def test_negated_parameter_with_a_partitive_article(self):
+        tongue.use("fr")
+        for text in ("pas de virgules dans le titre", "pas d'espaces dans le nom", "sans du gras dans le texte"):
+            with self.subTest(text=text):
+                s = session("write the document")
+                self.say(s, text)
+                self.assertTrue(s.terppilot.clear.is_set())
+                self.assertNotIn("Stop it?", s.told)
+                self.assertFalse(s.terppilot.halted)
+        self.assertTrue(words.stop_doubt("pas de publication"))
+
     def test_additions_do_not_ask(self):
         samples = dict(en=("no spaces in the file name", "don't forget the attachment"),
                        de=("keine Leerzeichen im Dateinamen", "vergiss den Anhang nicht"),

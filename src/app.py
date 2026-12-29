@@ -3108,10 +3108,12 @@ class Session:
 
     def pause_doubt(self, text, began, ended=None):
         """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
+        doubtful, action = words.stop_doubt(text), ""
+        if not doubtful and not getattr(self, "_stop_doubt", None):
+            return False
         if (self.mode in ("dictate", "hold") or self.far() or self.quoting(began)
                 or tongue.QUOTATION.search(text) or addressed.mentions(text)):
             return False
-        doubtful, action = words.stop_doubt(text), ""
         with self.showing:
             state = getattr(self, "_stop_doubt", None)
             if state and (state["epoch"] != self.epoch or state["cut"] != self.speech_cut):

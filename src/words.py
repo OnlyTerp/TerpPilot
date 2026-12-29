@@ -2089,7 +2089,7 @@ def taken_back(text, doing="", asked=False, amiss=False):
 # a negated operation or rejected object may withdraw the running request.
 _DOUBT = {
     "en": (r"no(?: more)?|not|don't|dont|do not|never", r"enough|end|finish|leave|abandon|cease|quit|halt",
-           r"forget|omit|miss", r"stop|cancel|pause|quit|halt",
+           r"forget|omit|miss|mind", r"stop|cancel|pause|quit|halt",
            r"spaces?|underscores?|hyphens?|capitals?|punctuation|bold|italics?|commas?|attachment|format|filename|extensions?"),
     "de": (r"nein|nicht|kein(?:e|en|er)?", r"genug|beende|ende|lass|lassen|aufhoren|abbrechen",
            r"vergiss|vergessen|auslassen", r"stoppen|aufhoren|abbrechen|anhalten",
@@ -2152,7 +2152,12 @@ def stop_doubt(text):
     if not negative:
         return False
     rest = said[negative.end():]
-    if re.match(rf"^(?:{parameter})\b", rest):
+    # A comma separates a discourse correction from its positive imperative.
+    # The existing order grammar excludes negated commands and rejected objects.
+    if lang == "en" and re.match(r"(?i)^\s*no\s*,", text) and has_order(rest):
+        return False
+    partitive = r"(?:(?:de|du|des)\s+|d')?" if lang == "fr" else ""
+    if re.match(rf"^{partitive}(?:{parameter})\b", rest):
         return False
     # Describing a parameter is different from withdrawing an operation:
     # "not in capitals" / "no spaces in ..." never needs a stop question.
