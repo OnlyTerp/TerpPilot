@@ -1078,8 +1078,8 @@ def rules():
     for m_ in (dict(do="use", what="brain", id="at " + a, model=pasted), dict(do="try", what="thinker", id="key OPENROUTER_API_KEY", model=f'"{pasted}"'), dict(do="use", what="ears", id="at " + a, model=pasted), dict(do="try", what="voice", id="at " + a, speaker=pasted),
                *(dict(do="address", what=x, id=y) for x in ("brain", "ears", "voice") for y in (pasted, "http://" + pasted, "https://api.openai.com/v1/" + pasted, "https://me:" + pasted + "@far/v1", "OPENAI_API_KEY=" + pasted))):
         page.asked(m_); check(f"a key in the box for {'an address' if m_['do'] == 'address' else 'a model or voice'}, {m_['what']}: refused, and the page clears that box", "looks like an API key" in w.last["last"]["wrong"] and w.last["slip"] == dict(what=m_["what"], id="" if m_["do"] == "address" else m_["id"]) and not w.last["doing"], w.last["last"])
-    choices.line.reaches = reaches_; came_ = [(x.__name__, path, (body or {}).get("model")) for x, had in zip((A, B, C, D), n) for path, _, body in x.got[had:]]
-    check("  it went nowhere: no server was asked anything", not came_, came_)
+    choices.line.reaches = reaches_; came_ = [(x.__name__, path, body) for x, had in zip((A, B, C, D), n) for path, heads, body in x.got[had:] if body or "Zq8Zq8" in path + str(heads)]          # another program on this PC may look what is at our ports meanwhile, as a second TerpPilot does: that brings no question and no key
+    check("  it went nowhere: no server was asked a question or saw the key", not came_, came_)
     check("  and no other PC was looked for", not names_, names_)
     check("  it is not in his setup, which is as it was", parts.FILE.read_text("utf-8") == before)
     check("  it did not go back to the page, and nothing remembers it", not (kept_ := [k for k, v in dict(page=json.dumps(w.out[at_:]), **{k: repr(v) for k, v in vars(page).items()}).items() if "Zq8Zq8" in v]), kept_)
