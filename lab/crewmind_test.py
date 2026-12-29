@@ -185,6 +185,21 @@ class OpenPlans(unittest.TestCase):
                                          task('Email the assigned lead', 'mail', mode='write', needs=[1])])
         self.assertIsNone(plan('Import leads and email the top ten', brain=Planner(ambiguous)))
 
+    def test_tab_delimiter_not_window(self):
+        goal = ('Compare the desk lamp prices from the three shops on these pages. Put the shop name and price in EUR '
+                'in the open Lisbon Table.tsv, cheapest first. Use one tab between the two fields, one line per shop, '
+                'no header. Save it.')
+        parts = [task('Read the shop name and price', f'page {n}') for n in range(1, 4)]
+        parts.append(task('Write TSV, cheapest first', 'Lisbon Table.tsv', mode='table', needs=[1, 2, 3]))
+        planner = Planner(dict(parts=parts, join='table'))
+        graph = plan(goal, brain=planner, limits={'open_pages': 3})
+        self.assertIsNotNone(graph)
+        self.assertEqual(len(planner.prompts), 1)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertFalse(candidate('Compare the three shops in one tab'))
+        self.assertFalse(candidate('Read the fares in a single browser tab'))
+        self.assertFalse(candidate('Compare the three shops in one tab between meetings'))
+
     def test_targets_and_pages(self):
         parts = [task('Archive old newsletters', 'Mail', mode='write'), task('Save draft for Joe', 'Mail', mode='write')]
         self.assertTrue(plan('Archive newsletters and draft Joe a note', brain=Planner(dict(parts=parts, join='results'))))
