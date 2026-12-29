@@ -3334,6 +3334,8 @@ class Session:
             return
         asked, put = p.get("at"), p.get("put")
         yes = self.verdict(p, text)
+        if yes and (p.get("card") or {}).get("physical"):
+            return
         # A pause is enough to stop or decline. It is never a final yes,
         # even when this PC heard "yes" in the same microphone capture.
         if preview and yes is not False:
@@ -3704,6 +3706,9 @@ class Session:
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or what, of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
+        if effects.physical(what, card):
+            p["card"].update(physical=True, press=True)
+            p["question"] = question = question + " " + tongue.say("Please confirm with a click or key, not your voice.")
         action = of[0]
         if isinstance(action, system.terminal.Typed) and action.text != words.shown(action.text) and not item:
             # The speaker can summarize the lines, but the card must keep their exact order and spacing.
@@ -3726,7 +3731,7 @@ class Session:
         with self.showing:
             if access.wants["answer"] != "usual":
                 p["card"]["manual"] = True
-            if access.wants["answer"] == "rest":
+            if access.wants["answer"] == "rest" and not p["card"].get("physical"):
                 p["card"]["dwell"] = secrets.token_hex(8)
             self.pending, tongue.asked = p, True
             if p["job"] and self.terppilot.halted:     # it was stopped just before it could ask
@@ -3735,7 +3740,7 @@ class Session:
             self.push(**p["card"])
         if not defer:
             self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
-        if others:
+        if p["card"].get("press"):
             self.push(t="press", how=p["card"]["press"])
         if access.wants["answer"] == "key":
             access.Press(p["done"], self.push, p["card"]["of"])
@@ -3790,6 +3795,8 @@ class Session:
         if not p:
             return
         dwell = bool(yes and of and of == p["card"].get("dwell"))
+        if yes and p["card"].get("physical") and (dwell or of != p["card"]["of"]):
+            return
         if (of is not None and of != p["card"]["of"] and not dwell) or (yes and not of and access.manual(p.get("card"))):
             return
         if yes and not p["done"].is_set() and self.hurried(p, now):
@@ -3844,6 +3851,8 @@ class Session:
     def answer(self, yes, how, p=None):
         p = p or self.pending
         if p and not p["done"].is_set():
+            if yes and (p.get("card") or {}).get("physical") and how != "click":
+                return
             p["yes"], p["how"], self.answered = bool(yes), how, time.perf_counter()
             if yes and how == "click" and p.get("job"):
                 self.whose.clicked(self.active or "")

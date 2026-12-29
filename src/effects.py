@@ -602,6 +602,20 @@ BACK = {DOES[k] for k in ("out", "unsubscribe", "block")}
 MENDS = re.compile(r"(?:Remember|(?:Set an?|Drop the) (?:timer|alarm)|Put back|Put .* (?:back to what it was|in the Recycle Bin)|Rename|Tidy|Copy|Move|Take this off|Keep the screen|Clear your|Delete the routine|(?:Replace|Forget) the window layout)\b")
 
 
+PHYSICAL = {DOES[k] for k in ("buy", "pay", "out", "security")}
+POWER = re.compile(r"\b(?:shut(?:ting)?(?: the (?:pc|computer|system))? down|shutdown|restart|reboot|power off|turn off the (?:pc|computer|system))\b", re.I)
+
+
+def physical(what, card):
+    """Power, money and access always need a hand, independently of voice language or settings.
+    Read the action and its classified consequence, never quoted message contents."""
+    action = re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0]
+    return (card.get("does") in PHYSICAL
+            or effect(action) in ("buy", "out", "security")
+            or deed(re.sub(r"^Press ", "", action).strip('"')) == "pay"
+            or bool(POWER.search(action) or SWITCH.search(action)))
+
+
 def final(what, card, who=""):
     """Can this not be taken back? What nobody here knows counts as that, and so does everything that somebody else wants: those words are not this program's."""
     if "does" in card:
