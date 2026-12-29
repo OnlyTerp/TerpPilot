@@ -195,6 +195,20 @@ class Stops(unittest.TestCase):
         self.assertTrue(remote["running"])
         self.assertIn("OMP itself is still working", s.told[-1])
 
+    def test_real_agent_notice_names_external_work(self):
+        from agents import Agents
+        for app, name, control in (("omp", "OMP", "Escape"), ("t3", "T3 Code", "Stop"), ("hermes", "Hermes", "Stop")):
+            with self.subTest(app=app):
+                a = Agents.__new__(Agents)
+                a.lock = threading.RLock()
+                a.open = {"turn": dict(conv=dict(app=app), gone=threading.Event())}
+                notice = a.stop_notice()
+                self.assertIn(name, notice)
+                self.assertIn("may still be working", notice)
+                self.assertIn(control, notice)
+                a.open["turn"]["gone"].set()
+                self.assertEqual(a.stop_notice(), "")
+
     def test_words_available_latency(self):
         times = []
         for _ in range(100):

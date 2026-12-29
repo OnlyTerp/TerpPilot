@@ -3066,6 +3066,10 @@ class Session:
         if named := words.named_stop(text):
             if self.off[0] > began:
                 return named[1]                # the second listener must not stop the next job
+            if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
+                clock = door.ask(self.host, "habits", "quick", text)
+                if isinstance(clock, dict) and clock.get("act") == "timers" and clock.get("cancel"):
+                    return None                # its owner binds the exact timer and asks before removing a repeating schedule
             return self.stop_named(text, *named)
         rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending))
         done = self.off[0] > began              # the voice service's words were faster
@@ -3122,7 +3126,8 @@ class Session:
             notice = door.ask(self.host, "agents", "stop_notice") or ""
             door.ask(self.host, "agents", "stop")
         if not stopped:
-            if doing and words.stop_matches(target, doing) is not False:
+            hands_wait = not self.active and keys & {"type", "click", "mouse"} and self.his_part()
+            if doing and not hands_wait and words.stop_matches(target, doing) is not False:
                 self.stop(keep_card=p if p and not p["done"].is_set() else None)
                 self.terppilot.clear.set()
                 stopped = True

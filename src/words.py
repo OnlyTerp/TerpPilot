@@ -1742,7 +1742,7 @@ _STOP_ALIAS.update(dict.fromkeys(("form", "formulario", "formular", "formulaire"
 _STOP_SMALL = set("the a an my your this that it them those these all only current last whole task job request operation run file files document folder page step steps thing things stuff process "
                   "der die das den dem des ein eine meinen meine le la les l un une du de des el los las lo il gli i o os as um uma "
                   "please now right away immediately at once yet for me from by on of to ab stoppen tarea tache atividade attivita".split()) - {"steps"}
-_STOP_VAGUE = set("it that this them those these everything all thing things stuff task job request operation process".split())
+_STOP_VAGUE = set("it that this them those these everything all thing things stuff task job request operation process todo todos tudo tutto tutti alles alle es eso isso quello".split())
 _STOP_VERBS = dict(en=r"stop|cancel|abort|kill|halt|quit|put a stop to",
                    de=r"stopp|stoppe|stoppen|beende|brich|abbrechen",
                    es=r"para|pare|deten|cancela|cancele|aborta",
@@ -1792,8 +1792,9 @@ def stop_question(text):
         return False
     # An imperative followed by a courtesy tag is still an imperative.
     text = re.sub(r"(?i),\s*(?:okay|ok|all right|will you|please)\?$", "", text)
-    # "What happened? Stop!" has an independent imperative after the question.
-    if re.search(r"[?]\s+\S", text) and not tongue.QUESTION.search(text.rsplit("?", 1)[-1]):
+    # An independent imperative after a question or exclamation still stops.
+    clauses = re.split(r"[?!,]\s+", text)
+    if len(clauses) > 1 and any(is_stop(part) for part in clauses[1:]):
         return False
     said = stop_text(text).lstrip("¿")
     return bool(re.match(r"^(?:(?:please|hey|terp ?pilot|terp|wait|oh|so) )*(?:should|did|does|is|are|was|were|why|how|when|where|what|who|which|can|could|would|will|wie|warum|wann|wer|wo|was|hat|soll|kann|peux|pourquoi|comment|quand|est ce|posso|devo|puoi|puedes|deberia|cuando|cuanto|como|por que|que|quando|ja|o que|come|cosa|perche|si e|se detuvo)\b", said))
@@ -1813,12 +1814,12 @@ def stop_matches(target, doing):
     want, have = stop_keys(target), stop_keys(doing)
     if not want or not have:
         return None
-    # A form-filling task can be using either hand channel. An agent message
-    # cannot: do not treat all uses of the desktop as interchangeable.
-    if want & {"type", "click", "mouse"} and have & {"put", "fill", "press", "enter", "quantity", "form", "field"}:
+    a, b = want & _STOP_KIN.keys(), have & _STOP_KIN.keys()
+    # A generic form-filling task can be using either hand channel. A named
+    # send or a payment is not generic, even when its label starts with Press.
+    if not b and a & {"type", "click", "mouse"} and have & {"put", "fill", "enter", "quantity", "form", "field"}:
         return True
     # Paying is a step of buying, and a submit is a send, not just a shared noun.
-    a, b = want & _STOP_KIN.keys(), have & _STOP_KIN.keys()
     if a and b:
         return bool(a & b or a <= {"pay", "buy"} and b <= {"pay", "buy"} or a <= {"send", "submit", "post"} and b <= {"send", "submit", "post"})
     return bool(want & have)
