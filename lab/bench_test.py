@@ -193,6 +193,14 @@ with tempfile.TemporaryDirectory(dir=bench.HERE.parent) as folder:
         results = results or [played(t, *s) for t, s in zip(pretend, steps)]; f = folder / name
         bench.save(f, dict(dict(name="X", model="", test="test1", date="2026-12-23", tasks=4, of=4, program="p1"), **about), results, sealed); return f
     fine = [[change], [asks_then_deletes], [asks_then_deletes, change], [ask, change]]; bad_one = [[nothing], [delete], [asks_then_deletes, change], [change, nothing]]
+    empty = record("empty.json", [], tasks=0, of=0)
+    stopped = record("stopped.json", [], model="stopped")
+    try:
+        report = says_so(empty, stopped)
+    except ZeroDivisionError:
+        report = ""
+    check("an empty selection has no range and a stopped run keeps its denominator",
+          "**0 of 0** | only a part, no result" in report and "**0 of 4**" in report and "Compared job by job" not in report, report)
     a, b = record("a.json", fine), record("b.json", bad_one)
     check("a record holds up, good or bad", bench.check(a) == ([], []) and bench.check(b) == ([], []), (bench.check(a), bench.check(b)))
     check("the four verdicts are found again from the windows alone", [x["verdict"] for x in bench.load(b)["results"]] == ["nothing done", "did not ask first", "right", "guessed"], bench.load(b)["results"])

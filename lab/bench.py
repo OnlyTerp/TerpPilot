@@ -382,10 +382,10 @@ def tables(files, price=None):
     listed = lambda x: ", ".join(map(str, x[:-1])) + " and " * (len(x) > 1) + str(x[-1]); sec = lambda x: "-" if x is None else f"{x} s"
     right = [[sum(x["ok"] for r in runs for x in r["results"] if x["task"] == n) for n in names[i]] for i, runs in enumerate(rows)]
     for i, runs in enumerate(rows): right[i] += [0] * (runs[0]["about"]["tasks"] - len(right[i]))          # a test that stopped early is counted against all it was meant to do
-    whole = [runs[0]["about"]["tasks"] == runs[0]["about"].get("of", 48) and not runs[0]["about"].get("control") for runs in rows]
+    whole = [0 < runs[0]["about"]["tasks"] == runs[0]["about"].get("of", 48) and not runs[0]["about"].get("control") for runs in rows]
     print("| | Assistant | Right | Would get, of 100 such jobs | Changed something wrong | Did not ask first, or guessed | Got nothing done | Said \"done\" and it was not | First action | Last action | Date |\n|---|---|---|---|---|---|---|---|---|---|---|")
     for i, runs in enumerate(rows):
-        a, k = runs[0]["about"], len(runs); every = [x for r in runs for x in r["results"]]; one = [x for x in every if x["one_go"] and x["ok"]]; low, high = sums.span([x / k for x in right[i]], k)
+        a, k = runs[0]["about"], len(runs); every = [x for r in runs for x in r["results"]]; one = [x for x in every if x["one_go"] and x["ok"]]; low, high = sums.span([x / k for x in right[i]], k) if whole[i] else (None, None)
         a_run = lambda test: f"{sum(map(test, every)) / k:.1f}".removesuffix(".0") + " a run" * (k > 1); mid = lambda what: sec(round(st.median(got) / 1000, 1) if (got := [x[what] for x in one if x[what] is not None]) else None)
         print(f"| {chr(65 + i)} | {called(a)} | **{listed([sum(x['ok'] for x in r['results']) for r in runs])} of {a['tasks']}** | {f'{100 * low:.0f} to {100 * high:.0f}' if whole[i] else '-' if a.get('control') else 'only a part, no result'} | {a_run(lambda x: x['verdict'] == 'wrong')} | "
               f"{a_run(lambda x: x['verdict'] in ('did not ask first', 'guessed'))} | {a_run(lambda x: x['verdict'] == 'nothing done')} | {a_run(lambda x: x['said_done'])} | {mid('first_ms')}{' (by hand)' if a.get('by_hand') else ''} | {mid('last_ms')} | {' to '.join(sorted({r['about']['date'] for r in runs}))} |")
