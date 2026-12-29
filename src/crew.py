@@ -597,7 +597,9 @@ class Crew:
             row = mate.room.browser()
             leases.HERE.claim(row['window_id'], why=mate.name)
         hwnd, pid = row['window_id'], row['pid']
-        if job.targets.setdefault(key, (hwnd, pid)) != (hwnd, pid) or privacy.names.shut(hwnd) or outside.Outside.secret(hwnd, row['app_name'], row['title']):
+        with self.lock:
+            previous = job.targets.setdefault(key, (hwnd, pid))
+        if previous != (hwnd, pid) or privacy.names.shut(hwnd) or outside.Outside.secret(hwnd, row['app_name'], row['title']):
             raise pilot.Stop('That window changed or is private.')
         return row
 
@@ -697,7 +699,9 @@ class Crew:
                         path = saves.of_title(window.title, target['pid'])
                         if path and save and save.file == path:
                             evidence['file'] = str(path)
-                if part.gives == 'count' and 'index' in inputs:
+                if part.gives == 'count' and part.assigned:
+                    evidence['items'] = list(part.assigned)
+                elif part.gives == 'count' and 'index' in inputs:
                     evidence['items'] = inputs['index']['claim']['items'][part.first - 1:part.last]
                 claim = crewmind.report(part, say, evidence)
                 review = Advice(mate)
@@ -721,7 +725,12 @@ class Crew:
                     target = self.target(job, mate)
                     hwnd = target['window_id']
                     names = (target['title'], target['app_name'].casefold().removesuffix('.exe'))
-                    if any(x and re.search(r'(?<!\w)' + re.escape(x) + r'(?!\w)', job.goal, re.I) for x in names):
+                    # An open document may be named without its application's title suffix.
+                    where = str(mate.part.where).strip()
+                    named = (len(where) >= 3 and not where.isdecimal()
+                             and re.search(r'\bopen\s+["“]?' + re.escape(where) + r'(?!\w)', job.goal, re.I)
+                             and re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', target['title'], re.I))
+                    if named or any(x and re.search(r'(?<!\w)' + re.escape(x) + r'(?!\w)', job.goal, re.I) for x in names):
                         leases.HERE.allow(mate.owner, hwnd)
                     self.change(mate, 'working', 'Waiting for window')
                     with leases.HERE.take(mate.owner, leases.window(hwnd), wait=20, why=mate.name, stay=True):

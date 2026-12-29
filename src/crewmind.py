@@ -27,6 +27,7 @@ class Part:
     fields: list[str] = field(default_factory=list)
     mode: str = 'read'
     assigned: tuple[str, ...] = ()
+    per_item: bool = False
 
 
 @dataclass
@@ -105,10 +106,15 @@ READ_TASK = re.compile(r'(?:research|review|audit|analy[sz]e|investigate|compare
 
 # Short requests can be huge. Reject only clear single-context operations,
 # not every occurrence of "then" (gather in parallel, then write) or "send".
+# A tab between columns is a character, not a shared browser context.
+TAB_SEPARATOR = re.compile(
+    r'\b(?:one|single) tab(?= (?:character|delimiter|separator|as (?:the |a )?(?:delimiter|separator)|'
+    r'between (?:the )?(?:two )?(?:fields|columns|values|cells)))\b')
 SINGLE = re.compile(
     r'\b(?:alone|solo|by myself|don.t split|do not split|one at a time|one by one|sequential\w*|'
     r'one after another|in sequence|the last one|consecutive|previous\w*|depend\w*|of them|'
     r'anterior\w*|precedent\w*|vorherig\w*|'
+    r'primero\b.*\bluego|(?:envoie|transfere|traduis)-(?:le|la|les)|(?:schick\w*|sende) (?:ihn|sie|es) an|'
     r'log[ -]?in(?:to)?|sign in(?:to)?|password|checkout|cart|2fa|'
     r'iniciar? sesion|connecte-toi|(?:log|melde) dich|accedi|entr[ae] (?:na|en la) conta|daraus|'
     r'(?:luego|despues|puis|ensuite|poi|depois|dann) (?:compra|reserva|reserve|achete|prenota|acquista|buche|kaufe)|'
@@ -130,10 +136,32 @@ SMALL = re.compile(
     r'(?:fill|complete|enter|tick|put)\b(?!.*(?:\b(?:each|per|forms|rows|records|entries|list|spreadsheet)\b|, and |;)).*\bform\b|'
     r'(?:share (?:this|the) (?:folder|file|document) with all|add the tag [^,;]+ to all)\b(?!.*\b(?:and|also|while)\b)|'
     r'wie spat|sperr den|mach (?:den tab|den ton|einen screenshot)|dreh die lautstarke|'
+    r'quelle heure|che (?:tempo|ore)|qual a hora|que horas|que hora|lee en voz alta|lies den titel|leia este |'
     r'schalte (?:die musik|das licht)|(?:sube|baja|aumente|abbassa|alza|baisse|monte) (?:el|le|il|o) volum\w*|'
     r'warte\b|erinnere\b|aspetta\b|esper[ea]\b|attends?\b|aguarde\b|recuerd\w*|rappelle\w*|ricordami|lembre\w*|'
     r'(?:open|close|start|launch|switch to|scroll|pause|play|mute|show|read|click|press|'
     r'ouvre|abre|offne|apri|abra|ferme|cierra|schliesse|mostre)\b(?!.*\b(?:and|then|while|und|et|y|e)\b))')
+
+
+PORTAL = re.compile(r'\b(?:portal|portail|portale|admin panel|dashboard login|signed.in account|payroll account)\b', re.I)
+SITE = re.compile(r'^(?:https?://)?(?:www\.)?((?:[\w-]+\.)+[\w-]+)(?=[:/?#]|$)', re.I)
+
+
+def _site(address):
+    match = SITE.match(address.strip())
+    if match and not match[1].lower().endswith(('.txt', '.tsv', '.csv', '.xlsx', '.pdf', '.docx')):
+        return match[1].casefold()
+
+
+def _same_site(addresses):
+    seen = set()
+    for address in addresses:
+        site = _site(address)
+        if site:
+            if site in seen:
+                return True
+            seen.add(site)
+    return False
 
 
 def candidate(goal):
@@ -141,7 +169,7 @@ def candidate(goal):
     if not isinstance(goal, str) or not 6 <= len(goal) <= 4096:
         return False
     text = _plain(goal).strip()
-    if SMALL.match(text) or SINGLE.search(text):
+    if SMALL.match(text) or SINGLE.search(TAB_SEPARATOR.sub('separator', text)) or PORTAL.search(text):
         return False
     if re.search(r'\b(?:compare|add|subtract) \d+ (?:and|[+-]) \d+\b', text):
         return False
@@ -153,6 +181,9 @@ def candidate(goal):
             and not SIZE.search(text) and not re.search(r'[,;]|\b(?:also|while)\b', text)):
         return False
     if re.search(r'\b(?:after|despues de|apres|nachdem|dopo|depois de)\b', text) and (SORT.search(text) or FORM.search(text)):
+        return False
+    if (re.search(r'\b(?:this|one|single|the) (?:\w+ )?form\b', text)
+            and not re.search(r'\b(?:each|every|per|rows|forms|entries|records|list)\b|, and (?!tell\b)', text)):
         return False
     if FORM.search(text) and re.search(r'\b(?:two|[12]) rows\b', text):
         return False
@@ -371,13 +402,64 @@ def _compact(raw, goal):
     return dict(parts=parts, join='results')
 
 
-def _decode(raw, goal, width, pages, small):
+# An explicit destination in an imperative owner clause survives even when
+# the model lists only the page readers. "Show a table" has no such effect.
+OPEN_TABLE = re.compile(
+    r'(?:^|[.!?;]\s+|,\s+and\s+)\s*(?:please\s+)?'
+    r'(?P<order>(?:put|enter|save|record|write|export)\b[^;.!?\n]{0,256}?\b(?:in|into|to)\s+'
+    r'(?:the |my )?(?:already )?open ["“]?(?P<name>[\w .()-]{1,120}?\.(?:tsv|csv|xlsx?|ods)|table|spreadsheet)\b.*)$',
+    re.I)
+
+
+# Numbering is topological, but an omitted edge can still orphan a referent.
+# An assigned client in a second system is per client, not a single finalizer.
+ITEM_REF = re.compile(
+    r'\b(?:this|that|each|assigned|same|current|este|ese|ce|dies\w*|questo|esse) '
+    r'(?:client\w*|customer|contact\w*|kunde\w*|person\w*|employee|record|row|item|entry|invoice|recipient|vendor|file)\b', re.I)
+RESULT_REF = re.compile(
+    r'\b(?:(?:this|that)(?! (?:week|month|year|pc|computer|morning|afternoon)\b)|these|those|them|it|its|their|'
+    r'the (?:result\w*|output|above|previous\w*))\b', re.I)
+CLAUSES = re.compile(r'\s*(?:[;\n]|,?\s+(?:and|then|while|und|dann|et|puis|y|luego|e|poi|depois)\s+)\s*', re.I)
+FILLER = frozenset('the a an and also my this for of in on with to from at into then please each all every'.split())
+
+
+def _content(text):
+    return {w for w in re.findall(r'\w+', _plain(text)) if w not in FILLER and w not in ('then', 'while', 'und', 'dann', 'et', 'puis', 'y', 'luego', 'e', 'poi', 'depois')}
+
+
+def _terms(text):
+    return {w[:5] for w in re.findall(r'\w+', _plain(text)) if len(w) >= 3 and w not in FILLER}
+
+
+def _coverage(goal, parts, raw):
+    """Exact owner spans for paraphrases. Without them require direct evidence
+    of each independent action/object in the proposed work, not just N parts.
+    """
+    covers = raw.get('covers')
+    if covers is not None:
+        if (not isinstance(covers, list) or len(covers) != len(parts)
+                or any(not _string(s, 1024) or s not in goal for s in covers)):
+            return False
+        return _content(goal) <= _content(' '.join(covers))
+    clauses = [s for s in CLAUSES.split(goal) if len(_terms(s)) >= 2]
+    if len(clauses) < 2:
+        return True
+    common = _terms(f'{raw["join"]} {raw.get("list", "")}')
+    work = [common | _terms(f'{p.order} {p.where} {p.mode} {p.check} {" ".join(p.fields)}') for p in parts]
+    for clause in clauses:
+        words = _terms(clause)
+        if not any(len(words & row) >= min(2, len(words)) for row in work):
+            return False
+    return True
+
+
+def _decode(raw, goal, width, pages, small, destination):
     if small and isinstance(raw, dict) and 'join' not in raw:
         raw = _compact(raw, goal)
-    if not isinstance(raw, dict) or set(raw) not in ({'parts', 'join'}, {'parts', 'join', 'list', 'count'}):
+    if not isinstance(raw, dict) or set(raw) - {'covers'} not in ({'parts', 'join'}, {'parts', 'join', 'list', 'count'}):
         return
     rows, how = raw['parts'], raw['join']
-    if how not in ('table', 'results', 'document', 'count') or not isinstance(rows, list) or len(rows) > 40:
+    if how not in ('table', 'results', 'document', 'count') or not isinstance(rows, list) or len(rows) > max(40, pages+1):
         return
     if not rows:
         return False if set(raw) == {'parts', 'join'} else None
@@ -389,13 +471,39 @@ def _decode(raw, goal, width, pages, small):
         p = _part(entry, number, goal)
         if not p or any(_plain(p.order) == _plain(prev.order) and _plain(p.where) == _plain(prev.where) for prev in parts):
             return
+        if parts:
+            if 'list' in raw and ITEM_REF.search(p.order) and p.needs in ([], ['1']):
+                p.per_item = True
+                p.needs = ['1']
+            elif (not p.needs and (ref := RESULT_REF.search(p.order))
+                  and not re.search(r'\b(?:and|then)\b', p.order[:ref.start()], re.I)):
+                if number != 2:
+                    return
+                p.needs = ['1']
         parts.append(p)
+    if _same_site(p.where for p in parts) or not pages and not _coverage(goal, parts, raw):
+        return
+    if any(PORTAL.search(p.where) for p in parts):
+        return
+    if small and len(parts) > 1 and not parts[1].needs and re.match(r'^(?:open|launch|start)\b', parts[0].order, re.I):
+        return
     columns = tuple(parts[0].fields) if how == 'table' else ()
     if pages:
         bindings = {p.id: p.where for p in parts if p.where.startswith('page ')}
         if (len(bindings) != pages or set(bindings.values()) != {f'page {n}' for n in range(1, pages+1)}
                 or 'list' in raw or any(p.mode in ('file', 'table') and bindings.keys() - set(p.needs) for p in parts)):
             return
+        if destination:
+            if (any(p.mode != 'read' or p.needs for p in parts[:pages])
+                    or [p.id for p in parts[:pages]] != list(bindings)
+                    or len(parts) > pages+1 or len(parts) > pages and parts[-1].mode not in ('write', 'table', 'file')):
+                return
+            # Keep the exact owner's format, not a paraphrase or a guessed
+            # target. One writer, not one per source, regardless of model size.
+            how, columns = 'table', tuple(parts[0].fields)
+            parts[pages:] = [Part(str(pages+1), 'Save table', destination['order'], destination['name'],
+                                  list(bindings), 'table', 'Read all rows back after saving',
+                                  words=destination['order'], fields=list(columns), mode='table')]
     if 'list' in raw:
         source, n = raw['list'], raw['count']
         if type(n) is not int or not 0 <= n <= 1000 or n == 1:
@@ -417,7 +525,7 @@ def _decode(raw, goal, width, pages, small):
             first, last = parts
             parts = [replace(last, id='1', needs=[], order=f'{first.order}. Then {last.order}',
                              check=f'{first.check}. {last.check}')]
-        elif any(re.search(r'\bassigned\b', p.order, re.I) for p in parts[1:]):
+        elif any(re.search(r'\bassigned\b', p.order, re.I) and not p.per_item for p in parts[1:]):
             return
         # Preserve the owner's cardinality even when the model returned 0.
         sizes = {_number(m[1]) for m in SIZE.finditer(_plain(goal))
@@ -428,7 +536,7 @@ def _decode(raw, goal, width, pages, small):
                 return
             n = size
         graph = Plan([], how, min(width, n or width), columns, each=parts[0])
-        if len(parts) == 2 and parts[1].needs == ['1']:
+        if len(parts) == 2 and parts[1].needs == ['1'] and not parts[1].per_item:
             graph.finish = parts[1]
         else:
             graph.rest = tuple(parts[1:])
@@ -437,7 +545,8 @@ def _decode(raw, goal, width, pages, small):
                     or not all(_string(item, 256) and _visible(item.casefold(), goal.casefold()) for item in source)
                     or len({s.strip().casefold() for s in source}) != len(source)):
                 return
-            return _expand(graph, source)
+            expanded = _expand(graph, source)
+            return expanded if expanded.width >= 2 else None
         if not _string(source, 512):
             return
         graph.parts = [Part('index', 'Item list', source, parts[0].where, gives='index',
@@ -491,13 +600,22 @@ def plan(goal, windows=(), brain=None, limits=None):
             graph.width = min(width, sum(p.gives != 'index' and not set(p.needs) - {'index'} for p in graph.parts))
         return graph
     prompt = PLANNER + ('\nPrefer brief orders with one or two fields. Use the list format for repeated work.' if small else '')
+    if not pages and len([s for s in CLAUSES.split(goal) if len(_terms(s)) >= 2]) >= 2:
+        prompt += ('\nAdd top-level "covers": one exact quoted span of owner words per part, in part order. '
+                   'Together they must cover every action and object. Reuse a span if needed. '
+                   'Reference to a prior result requires its number in needs. Repeat per-item follow-ups for the same assigned item.')
     if pages:
         prompt += (f'\nThere are {pages} eligible open pages. Use one separate part per page with exact where '
                    f'selectors "page 1" to "page {pages}", each once. No list. A requested final writer needs all page parts.')
+    destination = OPEN_TABLE.search(goal) if pages else None
+    if destination:
+        name = json.dumps(destination['name'], ensure_ascii=False)
+        prompt += (f'\nExactly {pages+1} parts. First {pages} are independent read parts. Last part must save the '
+                   f'table: where={name}, mode="table", needs={list(range(1, pages+1))}. Use join="table".')
     prompt += '\nOwner request: ' + json.dumps(goal, ensure_ascii=False)
     for attempt in range(2 if limits.get('repair') is True else 1):
         reply = brain.ask(prompt)
-        graph = _decode(_json(reply.get('text')), goal, width, pages, small)
+        graph = _decode(_json(reply.get('text')), goal, width, pages, small, destination)
         if graph is not None:
             return graph or None
         if not attempt:
@@ -515,31 +633,47 @@ def materialize(plan, reports):
     claim = answer.get('claim')
     if judge(scout, claim, answer.get('evidence')) != 'ok':
         return plan
-    return _expand(plan, claim['items'])
+    # A source that turned out to be one authenticated portal is not a
+    # parallel queue. Hand the complete frozen list to one mate in order.
+    shared = any(PORTAL.search(str(r['where'])) or PORTAL.search(r['text']) for r in _readings(answer['evidence']))
+    return _expand(plan, claim['items'], shared)
 
 
-def _expand(plan, items):
+def _expand(plan, items, shared=False):
     total = len(items)
     # For writes/counts, amortize setup across even, disjoint ranges. Lookup
     # results stay one per item so a bad source affects only its own row.
     pieces = total
     if plan.each.mode in ('count', 'write') and total >= 2 * plan.width:
         pieces = min(total, plan.width * max(1, math.ceil(total / (plan.width * 25))))
+    if shared or _same_site(items) or _site(plan.each.where) and plan.each.mode != 'read':
+        pieces = 1
     parts = plan.parts.copy()
     source = [p.id for p in parts]
     for i, (first, last) in enumerate(_slices(total, pieces), 1):
         span = str(first) if first == last else f'{first}-{last}'
         title = ' '.join(plan.each.title.split()[:2]) + ' ' + span
-        parts.append(replace(plan.each, id=str(i), title=title, first=first, last=last, needs=source.copy(),
-                             assigned=tuple(items[first-1:last])))
+        instruction = plan.each.order
+        if last > first:
+            instruction += ' Repeat for every assigned item in order, one at a time.'
+        parts.append(replace(plan.each, id=str(i), title=title, order=instruction, first=first, last=last,
+                             needs=source.copy(), assigned=tuple(items[first-1:last])))
     # Replace references to the template with ALL slices. Preserve other
     # independent chores and downstream edges exactly once, in request order.
     ids = {'1': [str(i) for i in range(1, pieces+1)]}
     for follow in (plan.finish,) if plan.finish else plan.rest:
         needs = [new for old in follow.needs for new in ids[old]]
-        key = str(pieces + int(follow.id) - 1)
-        parts.append(replace(follow, id=key, needs=needs))
-        ids[follow.id] = [key]
+        ids[follow.id] = []
+        for i in range(pieces if follow.per_item else 1):
+            key = str(len(parts) - len(source) + 1)
+            if follow.per_item:
+                shard = parts[len(source)+i]
+                part = replace(follow, id=key, needs=[shard.id], first=shard.first, last=shard.last,
+                               assigned=shard.assigned, order=follow.order + ' Apply to each assigned item in order.')
+            else:
+                part = replace(follow, id=key, needs=needs)
+            parts.append(part)
+            ids[follow.id].append(key)
     return Plan(parts, plan.join, min(plan.width, pieces + sum(not p.needs for p in plan.rest)), plan.columns)
 
 

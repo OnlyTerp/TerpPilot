@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -534,6 +535,27 @@ class Parallel(unittest.TestCase):
             self.assertTrue(job.done.wait(3))
             self.assertEqual(len(job.claims), 2)
 
+    def test_local_capacity_and_explicit_window(self):
+        with Practice(3, 'normal', 5).use() as p:
+            setup = app.parts.read(said=dict(brain=dict(use='local', model='tiny:3b')))
+            with patch.object(app.parts, 'now', lambda: setup), patch.object(crewmind, 'plan', return_value=None) as plan:
+                self.assertIsNone(p.s.start_crew(p.goal, p.s.epoch))
+                self.assertIsNone(p.s.start_crew(p.goal, p.s.epoch))
+                plan.assert_not_called()
+                self.assertEqual(sum(m['t'] == 'note' for m in p.s.pushed), 1)
+            setup['brain']['model'] = 'full:27b'
+            with patch.object(app.parts, 'now', lambda: setup), patch.object(crewmind, 'plan', return_value=None) as plan:
+                p.s.start_crew(p.goal, p.s.epoch)
+                limits = plan.call_args.args[-1]
+                self.assertFalse(limits['small'])
+                self.assertGreaterEqual(limits['slots'], 4)
+            p.rows[0]['title'] = 'Lisbon Table.tsv - Notepad'
+            p.plan.parts[0].where = 'Lisbon Table.tsv'
+            job = p.c.start('Put results in the open Lisbon Table.tsv', p.plan)
+            self.assertTrue(job.done.wait(3))
+            self.assertIn([1], p.table.named.values())
+            self.assertNotIn([2], p.table.named.values())
+
     def test_ask_mode_decline_is_not_fallback_to_solo(self):
         with Practice(2, 'normal', 1).use() as p, patch.object(app.parts, 'now', lambda: {'brain': {'use': 'local'}}):
             p.s.crew_mode = 'ask'
@@ -695,9 +717,11 @@ def lisbon(shops=False):
             if shops:
                 goal = ('Compare the desk lamp prices from the three shops on these pages. '
                         'Put the shop name and price in EUR in the open Lisbon Table.tsv, cheapest first. '
-                        'Use tab-separated fields, one line per shop, no header. Save it.')
-                setup = app.parts.read(said=dict(brain=dict(use='local', address='http://127.0.0.1:8080/v1',
-                                                       model='qwen2.5-3b-instruct', context=8192, extra=dict(temperature=0))))
+                        'Use one tab between the two fields, one line per shop, no header. Save it.')
+                port = int(os.environ.get('CREW_LAB_OLLAMA_PORT', '11434'))
+                setup = app.parts.read(said=dict(brain=dict(use='local', address=f'http://127.0.0.1:{port}/v1',
+                                                           model='qwen3.8:27b-q4_K_M', effort='none', context=8192,
+                                                           extra=dict(temperature=0))))
                 model.enter_context(patch.object(app.parts, 'now', lambda: setup))
             else:
                 model.enter_context(patch.object(crew.brain, 'make', return_value=planner))

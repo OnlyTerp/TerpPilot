@@ -185,6 +185,81 @@ class OpenPlans(unittest.TestCase):
                                          task('Email the assigned lead', 'mail', mode='write', needs=[1])])
         self.assertIsNone(plan('Import leads and email the top ten', brain=Planner(ambiguous)))
 
+    def test_each_followup_gets_its_own_clients(self):
+        goal = 'For each of 15 clients update the address in Accounts and email them a receipt.'
+        response = dict(parts=[task('Update the address for the assigned client', 'Accounts', mode='write'),
+                               task('Email this client a receipt', 'mail', mode='write')],
+                        join='results', list='Read the 15 client names', count=15)
+        graph = plan(goal, brain=Planner(response))
+        self.assertIsNotNone(graph)
+        names = [f'Client {n}' for n in range(15)]
+        report = dict(claim={'items': names}, evidence=dict(readings=[dict(text='\n'.join(names), where='Clients', when=2)]))
+        work = mind.materialize(graph, {'index': report})
+        first = [p for p in work.parts if p.where == 'Accounts' and p.id != 'index']
+        emails = [p for p in work.parts if p.where == 'mail']
+        self.assertEqual([item for p in emails for item in p.assigned], names)
+        self.assertEqual([p.needs for p in emails], [[p.id] for p in first])
+        self.assertEqual([p.assigned for p in emails], [p.assigned for p in first])
+
+    def test_owner_coverage_and_references(self):
+        a = task('Archive invoices', 'files', mode='write')
+        b = task('Research flights')
+        c = task('Send the result', 'mail', mode='write')
+        goal = 'Archive invoices; research flights; cancel the dental appointment'
+        self.assertIsNone(plan(goal, brain=Planner(dict(parts=[a, b], join='results'))))
+        self.assertIsNone(plan('Research flights and send the result', brain=Planner(dict(parts=[b, c], join='results'))))
+        goal = 'Archive invoices; research flights'
+        spans = dict(parts=[a, b], covers=['Archive invoices', 'research flights'], join='results')
+        self.assertTrue(plan(goal, brain=Planner(spans)))
+        self.assertIsNone(plan(goal, brain=Planner(dict(spans, covers=['Archive invoices', 'sell tickets']))))
+        self.assertIsNone(plan(goal, brain=Planner(dict(spans, covers=['Archive invoices'] * 2))))
+        self.assertFalse(candidate('Trouve la facture et envoie-la au comptable.'))
+
+    def test_signed_in_scope_before_and_after_discovery(self):
+        response = dict(parts=[task('Read mail', 'mail'), task('Update catalog', 'store', mode='write')], join='results')
+        self.assertIsNone(plan('Read mail and update the catalog in the shop portal', brain=Planner(response)))
+        response = dict(parts=[task('Update catalog', 'https://shop.example/products', mode='write'),
+                               task('Archive orders', 'https://www.shop.example/orders', mode='write')], join='results')
+        self.assertIsNone(plan('Update catalog and archive orders', brain=Planner(response)))
+        response = dict(parts=[task('Change stock at assigned store', mode='write')], join='results',
+                        list='Read the list of store links', count=0)
+        graph = plan('Change stock at every store in the list', brain=Planner(response))
+        for where, stores, lanes in [('List', ['https://store.example/1', 'https://store.example/2'], 1),
+                                      ('Admin portal', ['Paris', 'London'], 1),
+                                      ('List', ['https://x.example/', 'https://y.example/'], 2)]:
+            report = dict(claim={'items': stores}, evidence=dict(readings=[dict(text=' '.join(stores), where=where, when=1)]))
+            work = mind.materialize(graph, {'index': report})
+            self.assertEqual(work.width, lanes)
+            self.assertEqual([item for p in work.parts for item in p.assigned], stores)
+            self.assertEqual(len(work.parts), lanes+1)
+
+    def test_tab_delimiter_not_window(self):
+        goal = ('Compare the desk lamp prices from the three shops on these pages. Put the shop name and price in EUR '
+                'in the open Lisbon Table.tsv, cheapest first. Use one tab between the two fields, one line per shop, '
+                'no header. Save it.')
+        parts = [task('Read the shop name and price', f'page {n}') for n in range(1, 4)]
+        parts.append(task('Write TSV, cheapest first', 'Lisbon Table.tsv', mode='table', needs=[1, 2, 3]))
+        planner = Planner(dict(parts=parts, join='table'))
+        graph = plan(goal, brain=planner, limits={'open_pages': 3})
+        self.assertIsNotNone(graph)
+        self.assertEqual(len(planner.prompts), 1)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertIn('Lisbon Table.tsv', planner.prompts[0].split('Owner request:')[0])
+        reads = dict(parts=parts[:-1], join='table')
+        missing = plan(goal, brain=Planner(reads), limits={'open_pages': 3, 'small': True})
+        self.assertEqual(len(missing.parts), 4)
+        writer = missing.parts[-1]
+        self.assertEqual((writer.where, writer.mode, writer.needs), ('Lisbon Table.tsv', 'table', ['1', '2', '3']))
+        self.assertIn('cheapest first', writer.order)
+        self.assertIn('Save it.', writer.order)
+        self.assertNotIn('Compare', writer.order)
+        for no_save in ('Compare these pages and show a table.', 'Compare these pages. Do not save in the open Lisbon Table.tsv.'):
+            graph = plan(no_save, brain=Planner(reads), limits={'open_pages': 3})
+            self.assertEqual(len(graph.parts), 3)
+        self.assertFalse(candidate('Compare the three shops in one tab'))
+        self.assertFalse(candidate('Read the fares in a single browser tab'))
+        self.assertFalse(candidate('Compare the three shops in one tab between meetings'))
+
     def test_targets_and_pages(self):
         parts = [task('Archive old newsletters', 'Mail', mode='write'), task('Save draft for Joe', 'Mail', mode='write')]
         self.assertTrue(plan('Archive newsletters and draft Joe a note', brain=Planner(dict(parts=parts, join='results'))))

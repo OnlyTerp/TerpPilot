@@ -590,8 +590,8 @@ def follow(target):
         return target
 
     def go(*given, **more):
-        u.SetThreadDesktop(here)
-        target(*given, **more)
+        if u.SetThreadDesktop(here):            # not when the room is closed by now: then it would do all that to his windows
+            target(*given, **more)
     return go
 
 
