@@ -9,6 +9,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Your Obsidian notes.** An add-on, off until you switch **obsidian** on. It answers from the vault you choose, adds your words to today's note without changing anything else in it, and makes new notes. Try this: "What do my notes say about sourdough?" "Add this to today's note: call the plumber." [How it works](docs/ADDONS.md#your-obsidian-notes).
 
 ### Fixed
+- Try this while dictating in German, Spanish, French, Portuguese or Italian: "Ersetze Dienstag durch Donnerstag." "Cambia martes por jueves." "Remplace mardi par jeudi." "Troca terça por quinta." "Sostituisci martedì con giovedì." It replaces that word in the current text.
+- Try this while dictating: "Spell necessary for me." or "Type rhythm letter by letter." writes the word; "Write twelve dollars fifty in digits." writes $12.50 and "Type noon as numbers." writes 12:00; "Delete the last clause.", "Take off the last list item.", "Delete the last heading." and "Delete the last number." change the text.
+- Try this while dictating: "Split the last paragraph." or "Translate that into French." If it cannot do the edit you asked for, it says so and types nothing; ordinary sentences like "Change is hard." are still written down.
+- Try this: "Go through all 40 rows in budget.xlsx and update the status column." Before a long row-by-row job or a whole form it says the plan; "let me do it" stops it.
 - Try this: "Take this down: book the flight." Or "Write this exactly where the cursor is: Thank you." Dictation starts from more of the ways people ask for it, in English, German, Spanish, French, Portuguese and Italian, and the first words behind them are typed as said.
 - Try this while dictating: "Add a period after thanks." or "Change the client to the team in this text." Commands that name a word like thanks, or say "in this text" or "from what I typed", change that text instead of being typed into it.
 

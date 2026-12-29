@@ -83,6 +83,23 @@ def rules():
     for said, before, want in (("Add a period after thanks.", "Many thanks", "Many thanks.|"), ("Add a comma after thanks", "Many thanks", "Many thanks,|"),
                                ("Change the client to the team in this text.", "Meet the client", "Meet the team|"), ("Remove the last sentence from what I typed.", "One. Two.", "One.|"),
                                ("Take off the last word.", "one two", "one|")): check(f"said by itself, done: {said}", after(said, before, dictating=True), want)
+    for said, before, want in (("Delete the last clause.", "We met, but it rained.", "We met|"), ("Delete the last heading.", "# Title\n## Plan\nBody", "# Title\nBody|"),
+                               ("Take off the last list item.", "- milk\n- eggs\nDone", "- milk\nDone|"), ("Delete the last number.", "We need 5 chairs and 2 tables.", "We need 5 chairs and tables.|")):
+        check(f"said by itself, done: {said}", after(said, before, dictating=True), want)
+    for said in ("Split the last paragraph.", "Translate that into French", "Erase that."):
+        check(f"clearly an edit it cannot do: {said}", retouch.unhandled(said, True), True)
+    for said in ("Change is hard", "Delete the old account before Friday", "Replace the filter every month", "Delete it before Friday", "Move it to Friday", "Drop the share it part, keep the create the note.", "Select the first two items."):
+        check(f"could be ordinary text: {said}", retouch.unhandled(said, True), False)
+    check("nothing written, nothing refused", retouch.unhandled("Split the last paragraph.", False), False)
+    import tongue
+    for lang, said, before, want in (("de", "Ersetze Dienstag durch Donnerstag.", "Am Dienstag ist es so weit.", "Am Donnerstag ist es so weit.|"),
+                                     ("es", "Cambia martes por jueves.", "El martes es el día.", "El jueves es el día.|"),
+                                     ("fr", "Remplace mardi par jeudi.", "Le mardi, on se voit.", "Le jeudi, on se voit.|"),
+                                     ("pt", "Troca terça por quinta.", "Na terça tem reunião.", "Na quinta tem reunião.|"),
+                                     ("it", "Sostituisci martedì con giovedì.", "Martedì è il giorno.", "Giovedì è il giorno.|"),
+                                     ("de", "Ändere Budget in Prognose in diesem Text.", "Das Budget ist okay.", "Das Prognose ist okay.|")):
+        tongue.use(lang); check(f"in another language: {said}", after(tongue.en(said), before, dictating=True), want)
+    tongue.use("en")
     for said in TYPED: check(f"dictated, and typed: {said}", after(said, T, dictating=True) if after(said, T, dictating=True) is None or after(said, T, dictating=True)[:3] != "no:" else None, None)
     for said in ORDERS: check(f"dictated, and done: {said}", bool(retouch.first(readings(said, True), state(T))[0]))
     check("what was marked stays marked in a call", after("all caps that", "it is [urgent] now", keep=True), "it is [URGENT] now")
