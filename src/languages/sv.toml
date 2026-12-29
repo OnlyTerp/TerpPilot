@@ -1013,6 +1013,25 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 
 # what the bar says in the first minutes
 [sv.bar]
+"{} at work" = "{} i arbete"
+"asks you" = "frågar dig"
+"waits" = "väntar"
+"checks" = "kontrollerar"
+"done" = "klar"
+"did not work" = "gick inte"
+"stopped" = "stoppad"
+"{} of {} done" = "{} av {} klara"
+"Not done: {}" = "Gick inte: {}"
+"Your mouse was yours" = "Musen var din hela tiden"
+"1 more question waits" = "1 fråga till väntar"
+"{} more questions wait" = "{} frågor till väntar"
+"The others go on" = "De andra fortsätter"
+"Show me" = "Visa mig"
+"Show each one" = "Visa var och en"
+"Show the table" = "Visa tabellen"
+"Nobody is at work" = "Ingen arbetar nu"
+"{} at once: {}." = "{} på en gång: {}."
+"step {} of {}" = "steg {} av {}"
 "Handed off" = "Överlämnad"
 "Sent" = "Skickad"
 "Checking" = "Kontrollerar"
@@ -1191,3 +1210,20 @@ easy = "Något lätt att börja med: “{}”."
 "which of these is best?" = "vilken av de här är bäst?"
 "explain the formula in this cell" = "förklara formeln i den här cellen"
 "write hi, but don't send it" = "skriv hej, men skicka det inte"
+
+[sv.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blå", "Blåa"]
+coral = ["Korall"]
+green = ["Grön", "Gröna"]
+violet = ["Violett", "Lila"]
+amber = ["Bärnsten"]
+teal = ["Turkos", "Turkosa"]
+one = ["den", "det", "de", "med", "för", "till", "pekare"]
+use = ["(använd|ta) {n} [på en gång|samtidigt|händer|pekare]"]
+alone = ["gör det (själv|ensam)", "utan hjälp"]
+who = ["vem (jobbar|arbetar|gör vad) [nu]", "vad gör (de|alla) [tillsammans]"]
+what = ["vad gör {x}", "hur långt har {x} kommit"]
+stop = ["(stoppa|avbryt) {x}"]
+show = ["visa [mig ]{x}", "var är {x}"]
+pause = ["pausa alla", "alla paus", "paus för alla"]
+go = ["alla (fortsätt|vidare)", "fortsätt alla"]

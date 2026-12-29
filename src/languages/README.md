@@ -26,6 +26,7 @@ One file here is one language: `nl.toml` is Dutch, called by the letters Whisper
 | `the = ["il ", "l'", "ال-"]` | with `'` or `-` at its end an article is joined to the word behind it |
 | `"{x}'i aç"`, `"{x}를 열어"` | an ending right behind a hole belongs to the pattern. Write each form it can have |
 | `"{x}を開いて"` | Japanese, Chinese and Thai are compared letter by letter, so spaces do not matter there. A single letter in `and`, `more` or `no` counts wherever it stands: take longer ones |
+| `[xx.crew]` | several that work at once: how each colour is called (every form, the name on its pointer first) and what is said to them, `{x}` is which one and `{n}` how many. `python lab/crew_words_test.py` checks it |
 | `[xx.names]` | `"Ютуб" = "YouTube"`: how sites and programs are written in this script |
 | `that`, `beside` in `[xx.wants]` | "that" in "remember that ...", and small words after the verb: "remember *for me please*". Plain words |
 | `never` in `[xx.wants]` | "don't forget": what looks like `drop` and is the opposite |

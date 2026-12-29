@@ -1022,6 +1022,25 @@ over = ["(avslutt|stopp) (prøven|testen|quizen)", "ingen flere spørsmål"]
 
 # what the bar says in the first minutes
 [no.bar]
+"{} at work" = "{} i arbeid"
+"asks you" = "spør deg"
+"waits" = "venter"
+"checks" = "sjekker"
+"done" = "ferdig"
+"did not work" = "gikk ikke"
+"stopped" = "stoppet"
+"{} of {} done" = "{} av {} ferdige"
+"Not done: {}" = "Gikk ikke: {}"
+"Your mouse was yours" = "Musen var din hele tiden"
+"1 more question waits" = "1 spørsmål til venter"
+"{} more questions wait" = "{} spørsmål til venter"
+"The others go on" = "De andre fortsetter"
+"Show me" = "Vis meg"
+"Show each one" = "Vis hver enkelt"
+"Show the table" = "Vis tabellen"
+"Nobody is at work" = "Ingen jobber nå"
+"{} at once: {}." = "{} på en gang: {}."
+"step {} of {}" = "trinn {} av {}"
 "Handed off" = "Overlevert"
 "Sent" = "Sendt"
 "Checking" = "Sjekker"
@@ -1200,3 +1219,20 @@ easy = "Noe lett å begynne med: “{}”."
 "which of these is best?" = "hvilken av dem er best?"
 "explain the formula in this cell" = "forklar formelen i denne cellen"
 "write hi, but don't send it" = "skriv hei, men ikke send det"
+
+[no.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blå"]
+coral = ["Korall"]
+green = ["Grønn", "Grønne"]
+violet = ["Fiolett", "Lilla"]
+amber = ["Rav"]
+teal = ["Turkis"]
+one = ["den", "det", "de", "med", "til", "for", "peker"]
+use = ["bruk {n} [på en gang|samtidig|hender|pekere]"]
+alone = ["gjør det (alene|selv)", "uten hjelp"]
+who = ["hvem (jobber|arbeider|gjør hva) [nå]", "hva gjør (de|alle) [sammen]"]
+what = ["hva gjør {x}", "hvor langt er {x}"]
+stop = ["(stopp|avbryt) {x}"]
+show = ["vis [meg ]{x}", "hvor er {x}"]
+pause = ["sett alle på pause", "alle på pause", "pause for alle"]
+go = ["alle (fortsett|videre)", "fortsett alle sammen"]

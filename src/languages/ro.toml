@@ -1149,6 +1149,25 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"{} at work" = "{} la lucru"
+"asks you" = "te întreabă"
+"waits" = "așteaptă"
+"checks" = "verifică"
+"done" = "gata"
+"did not work" = "nu a reușit"
+"stopped" = "oprit"
+"{} of {} done" = "{} din {} gata"
+"Not done: {}" = "Nereușite: {}"
+"Your mouse was yours" = "Mouse-ul a fost doar al tău"
+"1 more question waits" = "Mai așteaptă 1 întrebare"
+"{} more questions wait" = "Mai așteaptă întrebări: {}"
+"The others go on" = "Ceilalți continuă"
+"Show me" = "Arată-mi"
+"Show each one" = "Arată fiecare"
+"Show the table" = "Arată tabelul"
+"Nobody is at work" = "Nimeni nu lucrează acum"
+"{} at once: {}." = "{} deodată: {}."
+"step {} of {}" = "pasul {} din {}"
 "Handed off" = "Predat"
 "Sent" = "Trimis"
 "Checking" = "Se verifică"
@@ -1327,3 +1346,20 @@ easy = "Ceva ușor pentru început: „{}”."
 "which of these is best?" = "care dintre ele e cel mai bun?"
 "explain the formula in this cell" = "explică formula din celula asta"
 "write hi, but don't send it" = "scrie salut, dar nu trimite"
+
+[ro.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Albastru", "Albastrul"]
+coral = ["Coral", "Coralul"]
+green = ["Verde", "Verdele"]
+violet = ["Violet", "Violetul"]
+amber = ["Chihlimbar", "Chihlimbarul"]
+teal = ["Turcoaz", "Turcoazul"]
+one = ["cel", "cea", "pe", "cel cu", "cea cu", "cu", "pentru", "cursorul"]
+use = ["(folosește|ia) {n} [deodată|simultan|mâini|cursoare]"]
+alone = ["fă-o (singur|singură)", "fă asta singur", "fără ajutor"]
+who = ["cine (lucrează|ce face) [acum]", "ce fac toți"]
+what = ["ce face {x}", "cum merge {x}", "unde a ajuns {x}"]
+stop = ["(oprește|anulează|termină) [pe ]{x}"]
+show = ["(arată-mi|arată) {x}", "unde este {x}"]
+pause = ["(pune pe toți pe pauză|toată lumea pauză|pauză pentru toți)"]
+go = ["(continuați toți|toată lumea continuă|toți mai departe)"]

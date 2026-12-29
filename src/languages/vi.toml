@@ -1022,6 +1022,25 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"{} at work" = "{} đang làm"
+"asks you" = "hỏi bạn"
+"waits" = "đang chờ"
+"checks" = "kiểm tra"
+"done" = "xong"
+"did not work" = "không được"
+"stopped" = "đã dừng"
+"{} of {} done" = "{}/{} xong"
+"Not done: {}" = "Không được: {}"
+"Your mouse was yours" = "Chuột luôn là của bạn"
+"1 more question waits" = "Còn 1 câu hỏi đang chờ"
+"{} more questions wait" = "Còn {} câu hỏi đang chờ"
+"The others go on" = "Những cái khác vẫn làm"
+"Show me" = "Cho xem"
+"Show each one" = "Hiện từng cái"
+"Show the table" = "Xem bảng"
+"Nobody is at work" = "Không ai đang làm"
+"{} at once: {}." = "{} cùng lúc: {}."
+"step {} of {}" = "bước {}/{}"
 "Handed off" = "Đã chuyển"
 "Sent" = "Đã gửi"
 "Checking" = "Đang kiểm tra"
@@ -1200,3 +1219,20 @@ easy = "Một việc dễ để bắt đầu: “{}”."
 "which of these is best?" = "cái nào trong số này tốt nhất?"
 "explain the formula in this cell" = "giải thích công thức trong ô này"
 "write hi, but don't send it" = "viết xin chào, nhưng đừng gửi"
+
+[vi.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Xanh dương"]
+coral = ["San hô"]
+green = ["Xanh lá"]
+violet = ["Tím"]
+amber = ["Hổ phách"]
+teal = ["Ngọc lam"]
+one = ["cái", "con trỏ", "người", "làm", "của", "màu"]
+use = ["dùng {n} [cùng lúc|con trỏ|tay]"]
+alone = ["(tự làm|làm một mình) [đi]", "không cần giúp"]
+who = ["ai đang làm [việc|gì]", "(mọi người|tất cả) đang làm gì"]
+what = ["{x} đang làm gì", "{x} đến đâu rồi"]
+stop = ["(dừng|ngừng|hủy) {x}"]
+show = ["(cho xem|cho tôi xem|hiện) {x}", "{x} ở đâu"]
+pause = ["(tất cả tạm dừng|tạm dừng tất cả|mọi người tạm dừng)"]
+go = ["(tất cả tiếp tục|mọi người tiếp tục|tiếp tục tất cả)"]

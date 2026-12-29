@@ -1017,6 +1017,25 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 
 # what the bar says in the first minutes
 [nl.bar]
+"{} at work" = "{} aan het werk"
+"asks you" = "vraagt je iets"
+"waits" = "wacht"
+"checks" = "controleert"
+"done" = "klaar"
+"did not work" = "is niet gelukt"
+"stopped" = "gestopt"
+"{} of {} done" = "{} van {} klaar"
+"Not done: {}" = "Niet gelukt: {}"
+"Your mouse was yours" = "Je muis bleef van jou"
+"1 more question waits" = "Nog 1 vraag wacht"
+"{} more questions wait" = "Nog {} vragen wachten"
+"The others go on" = "De anderen gaan door"
+"Show me" = "Laat zien"
+"Show each one" = "Toon elk apart"
+"Show the table" = "Toon de tabel"
+"Nobody is at work" = "Niemand is aan het werk"
+"{} at once: {}." = "{} tegelijk: {}."
+"step {} of {}" = "stap {} van {}"
 "Handed off" = "Overgedragen"
 "Sent" = "Verzonden"
 "Checking" = "Controleren"
@@ -1195,3 +1214,20 @@ easy = "Iets makkelijks om te beginnen: “{}”."
 "which of these is best?" = "welke hiervan is de beste?"
 "explain the formula in this cell" = "leg de formule in deze cel uit"
 "write hi, but don't send it" = "schrijf hoi, maar verstuur het niet"
+
+[nl.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blauw", "Blauwe"]
+coral = ["Koraal"]
+green = ["Groen", "Groene"]
+violet = ["Violet", "Paars", "Paarse"]
+amber = ["Amber"]
+teal = ["Turquoise"]
+one = ["de", "het", "die", "die van", "die van het", "met", "voor", "aanwijzer"]
+use = ["(gebruik|neem) {n} [tegelijk|handen|aanwijzers]", "doe het met {n}"]
+alone = ["doe het (alleen|zelf|in je eentje)", "zonder hulp"]
+who = ["wie (werkt|is bezig|doet wat) [er]", "wat (doen|zijn) ze [allemaal] [aan het doen]"]
+what = ["wat doet {x}", "wat is {x} aan het doen", "hoe ver is {x}"]
+stop = ["stop [met ]{x}", "{x} stoppen"]
+show = ["(laat|toon) [mij |me ]{x} [zien]", "waar is {x}"]
+pause = ["(pauzeer|pauze voor) (iedereen|allemaal)", "iedereen (pauze|pauzeren)"]
+go = ["(ga|gaan) allemaal (verder|door)", "iedereen (verder|door)"]
