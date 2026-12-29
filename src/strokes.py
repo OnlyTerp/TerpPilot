@@ -26,6 +26,7 @@ import borrow
 import carry
 import diagram
 import effects
+import fresh
 import gaming
 import gecko
 import held
@@ -1447,6 +1448,10 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                                 return
                         except Exception:
                             pass
+                    base_mark = getattr(same, "mark", None)
+                    if base_mark and fresh.changes.mark(hwnd) != base_mark:
+                        moved.append(True)
+                        return
                     base = getattr(same, "look", None)
                     if base is not None:
                         try:
@@ -1714,6 +1719,39 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         """Looks at the window now. Asked later, it says whether it still looks the same after most of a second. focus: the cursor in another control counts too.
         own: the control that is pressed. If only that one looks different, or the one that had the keyboard, it says "itself"."""
         page = hasattr(window, "tap")
+        if not page and not focus and own is None:
+            hwnd = window.at["window_id"]
+            mark = fresh.changes.mark(hwnd)
+            look = picture(hwnd)
+            before = getattr(window, "text", ""), [(r.get("role"), r.get("label"), r.get("value"), r.get("selected")) for r in getattr(window, "rows", {}).values()]
+            moved = lambda d: np.count_nonzero(d) > 12 and np.ptp(np.nonzero(d)[1]) > 4
+            def seen():
+                now, _ = picture(hwnd)
+                if now.shape != look[0].shape:
+                    return True
+                return moved(cv2.absdiff(now, look[0]).max(2) > 24)
+            def same():
+                end, wait_on = time.perf_counter() + .8, mark
+                if seen():
+                    return False
+                while time.perf_counter() < end:
+                    if not wait_on:
+                        time.sleep(min(.04, max(0, end - time.perf_counter())))
+                        if seen():
+                            return False
+                        continue
+                    if not fresh.changes.wait(hwnd, wait_on, max(0, min(.1, end - time.perf_counter()))):
+                        continue
+                    if seen():
+                        return False
+                    if hasattr(window, "read"):
+                        window.read()
+                        if (getattr(window, "text", ""), [(r.get("role"), r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()]) != before:
+                            return False
+                    wait_on = fresh.changes.mark(hwnd)
+                return not seen()
+            same.look, same.mark = look[0], mark
+            return same
         marks = lambda: [(r["id"], r["at"], r["label"], r["value"], r["selected"], focus and r["focused"]) for r in window.steady().body] if page else (window.read().text, [(r["role"], r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()])
         before, look, boxes = marks(), picture(window.at["window_id"]), []
         # Every fourth point of a page is enough for all but a thin line. Many normal windows do not tell what a line of text says, so there one other digit has to be seen. A blinking cursor is narrow
@@ -1946,17 +1984,24 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             self.going()
             if not u.SendMessageTimeoutW(hwnd, msg, wp, at(x, y), 2, 300, c.byref(out)):
                 raise Trouble("this window did not take the drag (it did not answer), so it may need a real mouse")
+        slow = any(tag in native.kind(leaf).upper() for tag in ("SYSLISTVIEW", "SYSTREEVIEW", "SHELL", "CABINET", "EXPLORE", "DIRECTUI", "DUIVIEW", "SYSHEADER", "LISTBOX"))
         pressed = False
         try:
             send(0x200, *last, 0)
             pressed = True
             send(down, *last, flag)
+            over = 0
             for i in range(1, 21):
                 last = (points[0][0] + (points[1][0] - points[0][0]) * i / 20, points[0][1] + (points[1][1] - points[0][1]) * i / 20)
+                began = time.perf_counter()
                 send(0x200, *last, flag)
+                over = over + 1 if time.perf_counter() - began > .012 else 0
+                if over >= 2:
+                    slow = True                    # this program needs the old, slower pace between moves
                 if i == 10 and probe:
                     probe()
-                time.sleep(.012)
+                if slow:
+                    time.sleep(.012)
             last = points[1]
             send(0x200, *last, flag)            # once more, directly before the release: no pause for the real cursor to arrive
             if start_box:
