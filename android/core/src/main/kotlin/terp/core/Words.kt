@@ -144,6 +144,12 @@ object Words {
         if (byPack.isNotEmpty() || packageName.matches(pack) && !siteName(pack, apps)) return byPack
         // What stands on the phone counts first.
         return named(name, apps) { it.name }.ifEmpty { named(name, apps.filter { it.other.isNotEmpty() }) { it.other } }
+            .ifEmpty {
+                // A name change can leave either label on an installed phone. Never override a local label.
+                if (name.trim().lowercase() in setOf("x", "twitter", "x/twitter", "twitter/x"))
+                    resolve(apps.filter { it.pack == "com.twitter.android" })
+                else emptyList()
+            }
     }
 
     private fun named(name: String, apps: List<AppInfo>, label: (AppInfo) -> String): List<AppInfo> {
