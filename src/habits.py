@@ -433,9 +433,7 @@ After these, end with done and no expect.'''
         self.unread = False                     # another program held the file at the start
         self.begun()
         self.load()
-        if self.state["course"] and not course.fresh(self.state["course"]):
-            self.state["course"] = {}           # nobody goes on with that any more, and it has his words in it
-            self.jot()
+        self.expired(True)
         if self.timers:
             self.timers.changed = self.show
         self.left = {x["id"]: x.pop("seen", None) for x in self.state["watchers"] if x["kind"] == "writes"}      # the lines of the chat when the app was closed
@@ -459,6 +457,9 @@ After these, end with done and no expect.'''
             kept = json.loads(raw.decode("utf-8"))
             if isinstance(kept, dict) and not isinstance(kept.get("course", {}), dict):
                 kept["course"] = {}             # only how far the last run got, and no reason to lose the rest
+            if isinstance(kept, dict):
+                runs = course.loaded(kept.get("course", {}))
+                kept["course"], self.waiting = (runs[0], runs[1:]) if runs else ({}, [])
             if isinstance(kept, dict) and isinstance(all_ := kept.get("routines"), dict) and (bad := [n for n, r in all_.items() if not self.sound(r)]):
                 self.path.with_name("habits.unreadable.json").write_bytes(raw)         # as it was, for him to repair
                 self.host.log("habit", trouble=f"routines that cannot be read: {', '.join(bad)}"[:200])
@@ -502,7 +503,7 @@ After these, end with done and no expect.'''
                 x["wall"] = dt.datetime.fromtimestamp(x["next"]).isoformat()       # nine o'clock stays nine o'clock in another time zone, see moved
         if self.unread:
             raise Trouble("the habits file could not be read when I started, so I keep nothing new until I am started again")
-        keep(self.path, json.dumps(dict(self.state, course={} if self.state["course"].get("private") or self.state["course"].get("brief") or self.state["course"].get("how") and not course.fresh(self.state["course"]) else self.state["course"], watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
+        keep(self.path, json.dumps(dict(self.state, course=course.saved(*self.all_runs()), watchers=[x for x in self.state["watchers"] if not x.get("private")]), ensure_ascii=False, indent=1))       # what he waits for in a private window stands in no file
         self.names = {key(n): n for n in self.state["routines"]}
 
     def jot(self):
@@ -629,7 +630,16 @@ After these, end with done and no expect.'''
         """A button in the panel. That is him, so it needs no further yes."""
         if d.get("do") in ("run", "course"):
             try:
-                self.begin(self.find(d.get("name"))) if d["do"] == "run" else self.pick_up(d.get("act"))
+                if d["do"] == "run":
+                    self.begin(self.find(d.get("name")))
+                else:
+                    if d.get("job"):
+                        self.select(self.chosen_job(d))
+                        self.selected_job = d["job"]
+                    if self.state["course"].get("led") and d.get("act") == "resume":
+                        self.host.do("go on with job " + course.identity(self.state["course"]))
+                    else:
+                        self.pick_up(d.get("act"))
             except Trouble as e:
                 self.host.push(t="habit", do="ran", name=d.get("name"), ok=False, text=cap(e) + ".")
         elif d.get("do") == "remove":
@@ -663,6 +673,8 @@ After these, end with done and no expect.'''
             return dict(do="habit", act="unwatch", id=hit[0]["id"], aloud=True) if len(hit) == 1 else None
         if self.timers and self.timers.all and (m := ALARMS.fullmatch(said) or OFF.fullmatch(said)):
             asks, alarm = m.re is ALARMS, m.re is ALARMS or m["kind"] == "alarm"
+            if not asks and m["a"] and m["b"] and m["a"] != m["b"]:
+                return None
             name = m["a"] or not asks and m["b"] or ""
             if not asks and m["kind"] == "timer" and name and not re.search(r"\btimers? at ", said):
                 # A bare numeric label is not an hour, even if another timer rings then.
@@ -679,6 +691,8 @@ After these, end with done and no expect.'''
         if self.timers and (step := self.changes(said)):
             return step
         if self.timers and self.timers.all and (m := LEFT.fullmatch(said) or DROP.fullmatch(said)):       # with none of ours running he means one on the screen
+            if m["a"] and m["b"] and m["a"] != m["b"]:
+                return None
             name = m["a"] or m["b"] or ""
             mine = [t for t in self.timers.all if when.matches_name(t, name)]
             if m.re is DROP:                    # "cancel the timer", and only the alarm is set: that one stays
@@ -719,8 +733,9 @@ After these, end with done and no expect.'''
                 out.append("Scheduled: " + "; ".join(f"{short(x['request'], 60)}, {self.when(x)}" for x in s["schedules"][:15]))
             if CLOSED.search(self.host.said or ""):
                 out.append("The schedule step also works while you are closed, if he says so as he did now: it sees to that itself. Leave those words out of the request")
-            if course.open(s["course"]) and not s["course"].get("private") and not self.leading:
-                out.append(course.tell(s["course"], self.on_way()))
+            for run in self.all_runs():
+                if course.open(run) and not run.get("private") and not (self.leading and run.get("led")):
+                    out.append(course.led(course.look(run), False) if run.get("led") else course.tell(run, run is s["course"] and self.on_way()))
             if self.lesson.open():
                 out.append("He is teaching you a routine step by step. Do each request as usual; it is noted by itself, so save nothing")
             missed = [t for at, t in s["missed"] if time.time() - at < 12 * 3600]

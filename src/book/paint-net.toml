@@ -52,3 +52,13 @@ say = ["toggle the colors window", "switch the colors window"]
 keys = "f8"
 told = "Toggled the colors window"
 toggle = true
+
+[[do]]
+say = ["crop to the selection", "crop the picture to the selection"]
+keys = "ctrl+shift+x"
+told = "Cropped to the selection"
+
+[[do]]
+say = ["invert the colors", "invert the colours"]
+keys = "ctrl+shift+i"
+told = "Inverted the colors"

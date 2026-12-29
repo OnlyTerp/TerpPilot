@@ -44,3 +44,7 @@ url = "https://portal.azure.com/#view/Microsoft_Azure_Resources/ResourceExplorer
 [[place]]
 say = ["help and support", "support"]
 url = "https://portal.azure.com/#view/Microsoft_Azure_Support/HelpAndSupportBlade/~/overview"
+
+[[place]]
+say = ["all resources", "resources list"]
+url = "https://portal.azure.com/?flight=1#blade/HubsExtension/Resources/resourceType/Microsoft.Resources%2Fresources"

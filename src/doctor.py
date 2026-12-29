@@ -550,10 +550,12 @@ def window():
     row("Window", here, "" if here else "it will open in Edge, without drawing on the screen" if edge else "it is missing, and so is Microsoft Edge, which could stand in for it", AGAIN, needed=not edge)
 
 
-def allow_it(build):
-    """The switches have other names in Windows 10, and the page is somewhere else."""
-    return ("Windows Settings, Privacy and security, Microphone: switch on 'Microphone access' and 'Let desktop apps access your microphone'" if build >= 22000 else
-            "Windows Settings, Privacy, Microphone: click Change and switch it on, then switch on 'Allow apps to access your microphone' and 'Allow desktop apps to access your microphone'")
+def allow_it(build, off=(0, 1, 2)):
+    """The switches that are off, by the names that this Windows gives them and in its order: one that is off greys out those below it. off: which of the three, for the PC, for apps and for desktop apps."""
+    where, names = (("Privacy and security, Microphone", ("Microphone access", "Let apps access your microphone", "Let desktop apps access your microphone")) if build >= 22000 else
+                    ("Privacy, Microphone", ("Microphone access for this device, behind Change", "Allow apps to access your microphone", "Allow desktop apps to access your microphone")))
+    names = [f"'{names[i]}'" for i in sorted(set(off))]
+    return f"Windows Settings, {where}: switch on " + (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] + ", from top to bottom")
 
 
 def far():
@@ -568,13 +570,13 @@ def microphone(s):
         return
     import winreg
     place, off = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", []
-    for root, sub in (winreg.HKEY_LOCAL_MACHINE, ""), (winreg.HKEY_CURRENT_USER, ""), (winreg.HKEY_CURRENT_USER, r"\NonPackaged"):
+    for i, (root, sub) in enumerate(((winreg.HKEY_LOCAL_MACHINE, ""), (winreg.HKEY_CURRENT_USER, ""), (winreg.HKEY_CURRENT_USER, r"\NonPackaged"))):
         try:
             with winreg.OpenKey(root, place + sub) as key:
-                off += [1] if winreg.QueryValueEx(key, "Value")[0] == "Deny" else []
+                off += [i] if winreg.QueryValueEx(key, "Value")[0] == "Deny" else []
         except OSError:
             pass
-    if row("Programs may use the microphone", not off, "", allow_it(sys.getwindowsversion().build)):
+    if row("Programs may use the microphone", not off, "", allow_it(sys.getwindowsversion().build, off or (0, 1, 2))):
         row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", far() or "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
 
 

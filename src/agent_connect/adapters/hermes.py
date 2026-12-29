@@ -18,14 +18,27 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..acp import ACP
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, ThreadList,
+from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
                     frame_text, parse_frame, receipt_for, rest_state, strip_frame)
 
 _ID = re.compile(r"[\w:.-]{1,200}")
-_MISSING = "I can't find Hermes Agent. Install Hermes with ACP support and try again."
+_MISSING = "I can't find Hermes on this PC. Install it from hermesagent.com, then ask again."
+_NO_MODEL = "Hermes has no AI model yet. Run hermes model in a terminal once, then ask again."
+# What Hermes writes into the chat when it refused a turn without starting it. Any other failure keeps its general sentence.
+_REFUSED = ((re.compile(r"\W*Hermes is not connected to any AI provider yet\b"), "It didn't run your request. " + _NO_MODEL),
+            (re.compile(r"\W*provider 'auto' has no endpoint configured\b"), "That Hermes chat was opened before Hermes had a model, so it "
+             "didn't run your request. Say start a new Hermes chat to, then your task."))
 _UNKNOWN = "I lost contact with Hermes. Check that chat before trying again. I won't repeat the message."
 _CHANGED = "That Hermes chat or its working folder changed. Choose the chat again."
 _MAX_TEXT = 128_000
+
+
+class HermesStopRequested(ConnectError):
+    """Stop was queued locally for this receipt. No remote outcome is implied."""
+
+    def __init__(self, message, latest):
+        super().__init__(message)
+        self.latest = latest
 
 
 def default_home() -> Path:
@@ -60,8 +73,9 @@ def launcher():
     """An absolute executable. Never resolve 'hermes' in a project or run a .cmd file."""
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
     roots = [local / "hermes", Path.home() / ".hermes"]
-    installed = [root / "hermes-agent" / env / "Scripts"
-                 for root in roots for env in ("venv", ".venv")]
+    # The current installer publishes its commands in bin. Its PATH entry only reaches programs started later.
+    installed = [root / "bin" for root in roots] + [root / "hermes-agent" / env / "Scripts"
+                                                    for root in roots for env in ("venv", ".venv")]
     # Hermes ships two ACP entry points. Only use the general hermes.exe
     # inside its own installation, never a namesake on PATH.
     candidates = [(folder / name, args) for name, args in (("hermes-acp.exe", []), ("hermes.exe", ["acp"]))
@@ -74,6 +88,13 @@ def launcher():
                  if p.is_absolute() and not p.drive.startswith("\\\\") and p.is_file()), None)
 
 
+def _no_model(wire, result):
+    """Nothing chosen and no key found: the chat is on "auto", and the only way in that Hermes offers is its own setup."""
+    methods, models = getattr(wire, "info", {}).get("authMethods"), result.get("models")
+    return (isinstance(methods, list) and all(isinstance(m, dict) and m.get("id") == "hermes-setup" for m in methods) and bool(methods)
+            and isinstance(models, dict) and str(models.get("currentModelId")).startswith("auto:"))
+
+
 @dataclass
 class _Turn:
     session: str
@@ -82,7 +103,9 @@ class _Turn:
     answer: str = ""
     error: str = ""
     seen: bool = False
+    worked: bool = False
     cancelled: bool = False
+    stop_requested: bool = False
     finished: threading.Event = field(default_factory=threading.Event)
 
 
@@ -102,10 +125,19 @@ class _Chat:
 
     def row(self):
         latest = self.recent[-1] if self.recent else None
-        status = WORKING if self.turn else NEEDS_YOU if latest and latest.error else rest_state(self.updated) if latest else IDLE
-        return dict(app="hermes", id=self.id, title=self.title, status="open", state=status,
+        status = (WORKING if self.turn else IDLE if not latest or latest.stop_requested else
+                  NEEDS_YOU if latest.error else rest_state(self.updated))
+        row = dict(app="hermes", id=self.id, title=self.title, status="open", state=status,
                     updated=self.updated, steps=len(self.history), extra=self.cwd, place=Path(self.cwd).name,
-                    _binding=self.binding, _live_turn=self.turn.receipt["id"] if self.turn else "")
+                    _binding=self.binding, _live_turn=self.turn.receipt["id"] if self.turn else "",
+                    _activity_unknown=not self.turn and (not latest or latest.stop_requested),
+                    _status_revision=self.revision)
+        if self.turn and self.turn.cancelled:
+            if self.turn.stop_requested:
+                row["_stopping"] = "pending"
+            else:
+                row.update(_stopping="unconfirmed", state=NEEDS_YOU)
+        return row
 
     def add(self, message):
         self.clipped |= len(self.history) == self.history.maxlen
@@ -134,6 +166,11 @@ class HermesAdapter(Adapter):
 
     def available(self):
         return bool(self._argv or launcher())
+
+    def ensure_outbound(self, cancelled):
+        """Its helper starts with each turn, so there is only the installation to look for."""
+        if not self.available():
+            raise Needs(_MISSING)
 
     def doctor(self):
         with self._lock:
@@ -214,6 +251,69 @@ class HermesAdapter(Adapter):
             self._check()
             return ThreadList([c.row() for c in sorted(self._chats.values(), key=lambda c: -c.updated)], limit)
 
+    def local_status(self, hidden, cancelled):
+        """Explicit local question only. Never index outside chats or make them writable."""
+        import contextlib
+        import sqlite3
+        home = self.home()
+        path = home / "state.db"
+        if cancelled() or not path.is_file() or path.resolve() != path.absolute():
+            return ""
+        key = home.name if home.parent.name == "profiles" else "default"
+        try:
+            with contextlib.closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=.2)) as db:
+                db.execute("PRAGMA query_only=ON")
+                db.execute("PRAGMA trusted_schema=OFF")
+                db.set_progress_handler(lambda: int(cancelled()), 20000)
+                # Only role and time, never message text, tools, gateway or child sessions.
+                # Require the known privacy columns. Newer schemas may add
+                # separate visibility flags or group/thread routing metadata.
+                columns = {c[1].lower() for c in db.execute("PRAGMA table_info(sessions)")}
+                optional = {"is_hidden": "s.is_hidden=0", "is_archived": "s.is_archived=0",
+                            "group_id": "s.group_id IS NULL", "thread_id": "s.thread_id IS NULL",
+                            "chat_type": "s.chat_type IS NULL"}
+                extra = "".join(" AND " + rule for key, rule in optional.items() if key in columns)
+                if "model_config" in columns:
+                    # Hermes v30 marks delegated children even with a CLI source.
+                    extra += """ AND CASE WHEN s.model_config IS NULL THEN 1
+                                        WHEN json_valid(s.model_config) THEN
+                                            json_type(s.model_config)='object'
+                                            AND json_extract(s.model_config,'$._delegate_from') IS NULL
+                                        ELSE 0 END"""
+                fields = {c[1].lower() for c in db.execute("PRAGMA table_info(messages)")}
+                flags = {"active": "m.active=1", "compacted": "m.compacted=0",
+                         "_compressed_summary": "m._compressed_summary=0",
+                         "tool_calls": "coalesce(m.tool_calls,'') IN ('','[]','null')",
+                         "finish_reason": "coalesce(m.finish_reason,'') NOT IN ('tool_calls','tool_use')"}
+                extra += "".join(" AND " + rule for field, rule in flags.items() if field in fields)
+                row = db.execute(f"""
+                    SELECT s.title, s.cwd, s.ended_at, m.role, m.timestamp
+                    FROM sessions s JOIN messages m ON s.id=m.session_id
+                    WHERE s.source='cli' AND s.hidden=0 AND s.archived=0
+                      AND s.parent_session_id IS NULL AND s.chat_id IS NULL
+                      AND coalesce(nullif(s.profile_name,''),'default')=?
+                      AND m.role IN ('user','assistant')
+                      AND typeof(m.timestamp) IN ('integer','real') AND m.timestamp BETWEEN 0 AND ?
+                      {extra}
+                    ORDER BY m.timestamp DESC, m.id DESC LIMIT 1
+                """, (key, time.time())).fetchone()
+        except (OSError, sqlite3.Error):
+            return ""
+        if not row or cancelled() or self.home() != home:
+            return ""
+        title, folder, ended, role, at = row
+        if any(value is not None and not isinstance(value, str) for value in (title, folder)):
+            return ""
+        if ended is not None and (not isinstance(ended, (float, int)) or not at <= ended <= time.time()):
+            return ""
+        if hidden(title or "", folder or "") or cancelled() or self.home() != home or at <= 0:
+            return ""
+        minutes = int((time.time() - at) / 60)
+        ago = "less than a minute ago" if not minutes else "one minute ago" if minutes == 1 else f"{minutes} minutes ago"
+        event = "Hermes replied" if role == "assistant" else "The last request came in"
+        return f"{event} {ago} in the local Hermes terminal. " + (
+            "That session ended." if ended is not None else "I can't verify whether it's still running.")
+
     def _chat(self, conv):
         self._check()
         c = self._chats.get(conv["id"])
@@ -228,7 +328,7 @@ class HermesAdapter(Adapter):
             home = self.home()
             argv = self._argv or launcher()
             if not argv:
-                raise ConnectError(_MISSING)
+                raise Needs(_MISSING)
             return home, tuple(argv)
 
     @staticmethod
@@ -244,7 +344,7 @@ class HermesAdapter(Adapter):
     def _connect(self, cwd, home, expected=None):
         argv = self._argv or launcher()
         if not argv:
-            raise ConnectError(_MISSING)
+            raise Needs(_MISSING)
         if expected and (home, tuple(argv)) != expected:
             raise ConnectError("The active Hermes profile or installation changed. Choose the chat again.")
         if home != self.home():
@@ -271,6 +371,8 @@ class HermesAdapter(Adapter):
             self._check_workspace(cwd)
             self._check(cancelled)
             result = wire.rpc("session/new", dict(cwd=cwd, mcpServers=[]), timeout=45)
+            if isinstance(result, dict) and _no_model(wire, result):
+                raise Needs(_NO_MODEL)
             ident = result.get("sessionId") if isinstance(result, dict) else None
             self._check_workspace(cwd)
             with self._lock:
@@ -332,6 +434,8 @@ class HermesAdapter(Adapter):
                 provenance = None
             if provenance != c.id:
                 raise ConnectError(_CHANGED)
+            if _no_model(wire, result):
+                raise Needs(_NO_MODEL)
             for message in replay:
                 if message["role"] == "user" and (sender := parse_frame(message["text"])):
                     message.update(role="inbox", sender=sender, text=strip_frame(message["text"]))
@@ -407,10 +511,12 @@ class HermesAdapter(Adapter):
             with self._lock:
                 if c.turn is not turn or turn.cancelled:
                     return
-                turn.seen = True
                 chunk = u.get("content")
                 if u.get("sessionUpdate") == "agent_message_chunk" and isinstance(chunk, dict) and chunk.get("type") == "text":
                     turn.answer = (turn.answer + str(chunk.get("text") or ""))[-_MAX_TEXT:]
+                else:
+                    turn.worked = True
+                turn.seen = turn.seen or turn.worked or not any(refused.match(turn.answer) for refused, _ in _REFUSED)
                 c.revision += 1
         try:
             self._check_workspace(c.cwd)
@@ -424,7 +530,7 @@ class HermesAdapter(Adapter):
                 raise ConnectError("Hermes stopped before finishing. Check the chat before trying again.")
             turn.seen = True
         except ConnectError as e:
-            turn.error = str(e)
+            turn.error = next((why for refused, why in _REFUSED if not turn.worked and refused.match(turn.answer)), str(e))
         except Exception:
             turn.error = _UNKNOWN
         finally:
@@ -465,6 +571,8 @@ class HermesAdapter(Adapter):
         if not turn:
             raise ConnectError(_UNKNOWN)
         if turn.error:
+            if turn.stop_requested:
+                raise HermesStopRequested(turn.error, latest=turn is c.recent[-1])
             raise ConnectError(turn.error)
         return turn
 
@@ -480,16 +588,19 @@ class HermesAdapter(Adapter):
             turn = self._receipt(conv, receipt)
             return dict(seen=turn.seen, done=turn.finished.is_set(), text=turn.answer if turn.finished.is_set() else "")
 
-    @staticmethod
-    def _cancel(turn):
-        if not turn or turn.finished.is_set():
-            return False
-        turn.cancelled = True
-        try:
-            turn.wire.notify("session/cancel", dict(sessionId=turn.session))
-        except ConnectError:
-            turn.wire.close()
-            return None
+    def _cancel(self, turn):
+        # Publish the outcome of queueing Stop before a poll can read the
+        # terminal error. Never hold this lock waiting for the reply thread.
+        with self._lock:
+            if not turn or turn.finished.is_set() or turn.error or turn.cancelled:
+                return False
+            turn.cancelled = True
+            try:
+                turn.wire.notify("session/cancel", dict(sessionId=turn.session))
+            except ConnectError:
+                turn.wire.close()
+                return None
+            turn.stop_requested = True
         if not turn.finished.wait(1):
             turn.wire.close()
         return True
@@ -499,6 +610,8 @@ class HermesAdapter(Adapter):
             turn = self._chat(conv).turn
             if turn and conv.get("_live_turn") != turn.receipt["id"]:
                 raise ConnectError("Hermes moved to another turn. Choose the chat again.")
+            if turn and turn.cancelled:
+                raise ConnectError("I can't confirm that Hermes has stopped yet.")
         sent = self._cancel(turn)
         if sent is None:
             raise ConnectError("I lost contact with Hermes. Check the chat to see whether it stopped.")

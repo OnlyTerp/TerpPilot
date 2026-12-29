@@ -40,3 +40,29 @@ say = ["toggle the browser", "toggle the live browser"]
 keys = "ctrl+alt+b"
 told = "Toggled the browser"
 toggle = true
+
+[[do]]
+say = ["save the live set", "save my live set"]
+keys = "ctrl+s"
+told = "Saved the Live Set"
+
+[[do]]
+say = ["export audio or video", "export the audio and video"]
+keys = "ctrl+shift+r"
+told = "Opened the audio and video export"
+
+[[do]]
+say = ["split the clip at the selection", "split the clip here"]
+keys = "ctrl+e"
+told = "Split the clip at the selection"
+
+[[do]]
+say = ["toggle the loop brace", "switch the loop brace"]
+keys = "ctrl+l"
+told = "Toggled the loop brace"
+toggle = true
+
+[[do]]
+say = ["search the browser", "use the browser search"]
+keys = "ctrl+f"
+told = "Opened the browser search"

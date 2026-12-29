@@ -2,9 +2,8 @@ name = "Craigslist"
 says = ["craigslist", "craigs list"]
 site = ["craigslist.org"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
-
-[[find]]
-say = ["for sale", "listings"]
-url = "https://www.craigslist.org/search/sss?query={}"
-main = true
+sources = [
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://www.craigslist.org/search/area/sfbay?cat=sss&query=bike",
+]
+note = "Searching needs an area in the address: www.craigslist.org/search/area/AREA?cat=sss&query=WORDS, as in /search/area/sfbay?cat=sss&query=bike. The home page picks the area near the visitor; the old /search/sss address is gone."

@@ -47,6 +47,7 @@ PAIRS = [[x.split("|") for x in p.split(" > ")] for p in (
 ACTS = {"click", "key", "set", "type", "menu", "point", "pick"}
 ELSEWHERE = re.compile(r"\b(?:log|sign)[ _-]?in\b|\b(?:signin|login|captcha|40[134]|not found|error|expired)\b", re.I)       # an address or a page like that is never where he wanted to go
 NOT = "not", "not yet", "nicht", "noch nicht", "non", "niet", "não"        # a line that starts so and says one thing more says the opposite of that
+NEGATED = re.compile(rf"(?:^|[,;:(]|\s-\s)\s*(?:{'|'.join(NOT)})\s+$")        # before the wanted words, and the line goes on after them
 TURNS = re.compile(r"(?:^|[\W\d_])(?:un|dis|in|de)$")
 OPENS = ("Hyperlink", "ListItem", "TabItem", "TreeItem", "DataItem")        # these open something to read
 # Word makes ’ out of ', and Windows puts signs nobody sees into its dates. To a check that is the same text.
@@ -80,7 +81,7 @@ def stands_in(text, there):
     first, last, at = re.match(r"\d{1,4}(?!\d)", want), re.search(r"(?<!\d)\d{1,4}$", want), seen.find(want)       # in a longer number a country code or the like may stand before it
     while at >= 0:
         end = at + len(want)
-        if not (first and re.search(r"\d*$", seen[max(0, at - 20):at])[0].strip("0") or last and seen[end:end + 1].isdigit() or want[0].isalpha() and TURNS.search(seen[max(0, at - 6):at])):
+        if not (first and re.search(r"\d*$", seen[max(0, at - 20):at])[0].strip("0") or last and seen[end:end + 1].isdigit() or want[0].isalpha() and (TURNS.search(seen[max(0, at - 6):at]) or NEGATED.search(seen[:at]))):
             return True
         at = seen.find(want, at + 1)
     return False

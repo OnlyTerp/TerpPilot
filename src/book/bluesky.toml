@@ -7,6 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/bluesky-social/social-app/main/src/lib/routes/types.ts",
   "https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Search/Shell.tsx",
   "https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Search/searchParams.ts",
+  "https://bsky.app/",
 ]
 note = "bsky.app/profile/HANDLE/search?q=WORDS searches the posts of one person, bsky.app/hashtag/TAG is a hashtag. In a search &tab=latest gives the newest first."
 
@@ -33,6 +34,10 @@ url = "https://bsky.app/settings"
 [[place]]
 say = ["notification settings"]
 url = "https://bsky.app/settings/notifications"
+
+[[place]]
+say = ["notifications", "notifications list"]
+url = "https://bsky.app/notifications"
 
 [[place]]
 say = ["moderation", "moderation settings"]

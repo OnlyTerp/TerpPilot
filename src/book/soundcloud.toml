@@ -48,4 +48,4 @@ url = "https://soundcloud.com/search/sets?q={}"
 
 [[find]]
 say = ["albums"]
-url = "https://soundcloud.com/search/albums?q={}"
+url = "https://soundcloud.com/search/sets?q={}"

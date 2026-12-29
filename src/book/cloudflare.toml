@@ -13,8 +13,10 @@ sources = [
   "https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/src/content/partials/fundamentals/view-audit-log.mdx",
   "https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/src/content/partials/fundamentals/edit-member-permissions.mdx",
   "https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/src/content/partials/fundamentals/ubb-recommendation.mdx",
+  "https://developers.cloudflare.com/changelog/post/2026-05-04-keyboard-shortcuts",
+  "https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/",
 ]
-note = "In addresses /?to=/:account/... stands for the account and :zone for a domain, as in dash.cloudflare.com/?to=/:account/:zone/dns/records. ctrl+k opens the dashboard's search."
+note = "In addresses /?to=/:account/... stands for the account and :zone for a domain, as in dash.cloudflare.com/?to=/:account/:zone/dns/records. ctrl+k or / opens the dashboard's search; ? lists all its shortcuts."
 
 [[place]]
 say = ["dashboard", "account home"]
@@ -33,11 +35,11 @@ say = ["workers", "workers and pages"]
 url = "https://dash.cloudflare.com/?to=/:account/workers-and-pages"
 
 [[place]]
-say = ["r2", "r2 buckets", "buckets"]
+say = ["r2", "r2 buckets", "buckets", "r2 object storage"]
 url = "https://dash.cloudflare.com/?to=/:account/r2/overview"
 
 [[place]]
-say = ["registered domains", "domain registrations"]
+say = ["registered domains", "domain registrations", "manage domains"]
 url = "https://dash.cloudflare.com/?to=/:account/registrar/domains"
 
 [[place]]

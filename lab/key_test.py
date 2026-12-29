@@ -83,6 +83,7 @@ def shapes():
     for k in ("OPENROUTER_API_KEY", "my_key", "hf_api_token_for_terp", "GROQ_API_KEY_2024_WORK", "https://api.aimlapi.com/v1", "claude-sonnet-5-6", "meta-llama/llama-5-405b-instruct", "openrouter/auto", "gpt-6.2-sol", "7", ""):
         check(f"no key: {k}", not configure.keyish(k))
     for before in ("OPENROUTER_API_KEY=", "Bearer ", '$env:OPENROUTER_API_KEY = "', "set K="): check(f"  also with {before.strip()} in front of it, as many copy it", configure.keyish(before + "sk-" + "or-v1-" + n + '"' * before.endswith('"')))
+    for k in ("sk-" + "or-v1-" + n + " extra", "my key is sk-" + "or-v1-" + n + " thanks", "see https://api.example.com/v1 sk-" + "or-v1-" + n): check(f"  a key anywhere in what he pasted is still a key", configure.keyish(k))
     for k in ("openai/gpt-6.2-sol fast", "WORK_KEY = OTHER_KEY", "http://pc:8080/v1?a=1", "="): check(f"no key: {k}", not configure.keyish(k))
     HIS["A1B2C3D4E5F6A7B8C9D0E1F2"] = "x"; check("a name that is set in Windows is a name, however odd", not configure.keyish("A1B2C3D4E5F6A7B8C9D0E1F2")); HIS.clear()
 

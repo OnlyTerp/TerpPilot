@@ -3,8 +3,4 @@ says = ["coinmarketcap", "coin market cap"]
 site = ["coinmarketcap.com"]
 tried = false
 sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
-
-[[find]]
-say = ["coins", "tokens", "cryptocurrencies"]
-url = "https://coinmarketcap.com/search/?q={}"
-main = true
+note = "The search box at the top lists coins as you type. coinmarketcap.com/search does not exist, so there is no search address. A coin is at coinmarketcap.com/currencies/NAME/."

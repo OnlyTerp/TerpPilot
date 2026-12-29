@@ -118,7 +118,11 @@ warned = guide.Lesson.careful(None, Fake(act="click", warn=None, say="Press it."
 
 # ---- 4. a list of what is quickly put right again once, but not thirty times ----------------------------------------------------------------
 for x in ("Report", "Unfollow", "Decline", "Cancel", "Archive", "Follow", "Leave a comment", "Melden", "Nicht mehr folgen", "Ablehnen", "Archivieren", "Signaler", "Ne plus suivre", "Refuser", "Denunciar", "Dejar de seguir", "Rechazar", "Segnala", "Non seguire più", "Rifiuta", "Deixar de seguir", "Recusar", "Odrzuć", "Afwijzen", "Reddet", "フォロー解除", "取消关注"):
-    check(f"a list of {x} does not ask", listed(x)); check(f"a single {x} asks", not (what := risk(Page(x))), what)
+    check(f"a list of {x} does not ask", listed(x))
+    if effects.public(x):
+        check(f"an unsolicited public {x} waits", risk(Page(x)))
+    else:
+        check(f"a single {x} asks", not (what := risk(Page(x))), what)
 
 # ---- 5. named in so many words, or not ------------------------------------------------------------------------------------------------------
 NAMED = [("block Tom", "Block"), ("block Tom", "Block Tom"), ("can you block him please?", "Block @tom_92"), ("Block this guy.", "Report and block"), ("don't reply, just block him", "Block"), ("unsubscribe from the shop mails", "Unsubscribe"), ("open the mail and unsubscribe", "Unsubscribe"), ("leave the book club", "Leave group"), ("leave the book club", "Leave Book Club"),
@@ -143,7 +147,10 @@ for x in ("Block quote", "Code block", "Add block", "Block time", "Blocked accou
     for way in ("one press on a page", "one press in a program", "a menu"): check(f"{way}: {x} asks", not (what := WAYS[way](x)), what)
 check("a file called Block Tom", not risk(App("Block Tom.docx", "ListItem"))); check("a tab called Block", not risk(Page("Block", "TabItem"))); check("a box to tick", not risk(Page("Block unknown callers", "CheckBox", selected=False)))
 check("a link to an article", not (what := risk(Page("How a city block is planned today", "Hyperlink", value="https://practice.test/a"))), what)
-for x in ("Like", "Gefällt mir", "J'aime", "Me gusta", "Mi piace", "Curtir", "♥", "Star", "Mark as read", "Als gelesen markieren", "いいね", "Lubię to"): check(f"a long list of {x} asks", not effects.unknown(x) and not listed(x))
+for x in ("Like", "Gefällt mir", "Me gusta", "Star", "♥"):
+    check(f"a public list of {x} waits", listed(x))
+for x in ("J'aime", "Mi piace", "Curtir", "Mark as read", "Als gelesen markieren", "いいね", "Lubię to"):
+    check(f"unchanged list policy for {x}", not effects.unknown(x) and not listed(x))
 
 # ---- 7. the card and the question ------------------------------------------------------------------------------------------------------------------
 for x, does in (("Block Tom", "cannot reach"), ("Gruppe verlassen", "You leave"), ("Sair do grupo", "You leave"), ("Press OK: Block Tom?", "cannot reach"), ("Darse de baja", "stop getting"), ("Delete", "deleted"), ("Block and delete", "deleted")): check(f"the card for {x}", does in effects.card(x, {}, [])["does"], effects.card(x, {}, []))

@@ -3,6 +3,7 @@ says = ["google keep"]
 site = ["keep.google.com"]
 tried = false
 sources = [
+  "https://support.google.com/keep/answer/12862970?co=GENIE.Platform%3DDesktop&hl=en",
   "https://raw.githubusercontent.com/jamalmazrui/AppHelpGuides/HEAD/GoogleKeep.htm",
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
   "https://raw.githubusercontent.com/trovu/trovu/8efcfde22610e934a3ac9c9c9fba5dddccad938e/data/shortcuts/o.yml",

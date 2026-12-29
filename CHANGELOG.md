@@ -2,7 +2,7 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
-## 0.5.1
+## 0.5.2
 
 ### New
 
@@ -11,12 +11,63 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
+- Try this: "What is unfinished?" Several stopped jobs stay in one list under **Routines**, with their goals, checked steps, reasons and ages. Say "go on with the second one" or "forget the second one". While you type or click in its window, it waits, looks again and leaves your text alone.
+- Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
-- Try this: "Write that down and save it." If the program says that the file is busy, it is saved once more, but only by itself where that cannot save anything twice. Otherwise you are asked first. If the file is read-only, the disk is full or you may not write there, you hear that it was not saved and why, and what you wrote stays in the window.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
 - Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
 - Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true`; hard requests stay with your usual brain and a failed helper never silently switches services.
+- Try this: "Press the Generate button when it becomes active, even in 20 minutes." It waits up to two hours, where ten minutes was the most before. "Press the Generate button in 20 minutes" waits first and presses then.
+- While it waits for a button, ask "What are you waiting for?" You hear which button and until when, and it goes on waiting.
+- If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
+- Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
+- Try this: "Arrange this window." If it cannot find the way, it looks through the app's notes, menus and help before it gives up. A public web lookup needs your yes, and words from your window stay out of it. If a message may have gone out already, it is not sent again in another way.
+- **Talk directly to your coding agents.** Name Hermes, OMP or T3 Code and say what to send. If a destination is unclear, answer the spoken question with its name or number. Desktop access can stay off. Try this: "Hey Hermes, draft a test plan."
+- Finished agent replies survive restarting TerpPilot, and spoken results skip Markdown headings. If the last chat disappears, naming Hermes, OMP, T3 Code, Codex or Claude alone no longer sends a follow-up to another chat. Try this: "Tell Codex to also add tests", then "What did Codex say?"
+- Direct agent replies are read back only for the current request. Stop, locking Windows or turning listening off cancels pending voice work. Work an agent already accepted may continue. Try this: "Hey OMP, what's your status?"
+- More ordinary multi-part requests stay together, and more requests meant for another recipient ask for clarification. You can name the agent again when answering a destination question. Try this: "Hey Hermes, run the tests and tell me what failed."
+- When an agent answers two pending questions together, overlapping reply checks no longer read the same answer twice. Try this: "Ask Codex whether the tests pass."
+- A temporary model connection failure while managing sessions no longer interrupts recovery with an unrelated error.
+- The hands-free delivery labels now follow the Spanish, German, French, Portuguese and Italian interface language.
+- Install Hermes, OMP or T3 Code while TerpPilot runs, then try this: "Hey Hermes, draft a test plan." It finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
+- Try this in a call: "Hey, use T3 Code and review the tests." It goes straight to T3 Code, also with a breath after "Hey".
+- Try this: ask to shut down or pay, then say yes. It waits for a click or key; restarting, signing out and security changes do too.
+- Try this while a job runs: "What time is it?" or "How far are you?" The answer leaves the job and any waiting confirmation alone.
+- Try this: speak while music plays. Media gets quieter and returns afterwards; a disconnected or digitally silent microphone gets a spoken warning.
+- Press Ctrl+Alt+L on a PC without a microphone: it says that there is none, and does not just open the box to type in.
+- If Windows keeps the microphone from TerpPilot, setup and the health check name the switches that are off, in their order. Setup offers to open that page.
+- Search Settings for "wake", "hey Hermes" or "hands-free": you find **Start with a phrase**. It names every phrase that works, and so does the bar when you switch it on. It is off until you do.
+- After the first call in which something worked, the bar tells you once that you can start the next one without a key, with a button to that switch.
+- Try this: switch on **Start with Windows** in Settings, under Keys. TerpPilot then opens when you sign in, for you alone and without an administrator. It is off until you choose it, and `remove.cmd` takes it away.
+- Setup asks one new question: whether it may listen for "Hey Terp", "Hey Hermes", "Hey OMP" and "Hey T3 Code" between calls, and start when you sign in to Windows. It says first that the microphone then stays open on this PC, and what leaves it. Enter is no.
+- The Agents page says which of Hermes Agent, T3 Code and OMP are not on this PC, with a button to get them, and shows the words that call the others.
+- Setup's first page has a card for a model of your own. It says which model server is running, and with one model there is nothing more to answer.
+- Try this in an ordinary program: "Show me the late orders." When no short command fits, your model starts about 0.1 seconds sooner, because the window is read once and not twice.
+- Try this on a page that keeps changing, such as a live chat: "Check the invoice." It no longer waits 0.4 seconds for the page to stand still before your model starts.
+- With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
+- Try this: "Forget the second note and open the door." If a model proposes forgetting several notes, corrections or quick ways when you named just one, it asks which one instead of offering a card for all of them. Taking a sticky note off also needs your words to name what the note is on.
+- Try this after dictating a list: "Scratch that." Taking back the last item no longer leaves an empty dash behind.
+- Try this: "Clear my shopping list." It still asks first, then tells you how many things went. If you take milk off and put it on again while it asks, the new milk stays. Stop right after your yes leaves the list alone.
+- Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
 
+### Known gaps
+
+- Most words on the bar and in Settings are still in English.
+
+## 0.5.1
+
+### Fixed
+
+- Try this: "Write that down and save it." If the program says that the file is busy, it is saved once more, but only by itself where that cannot save anything twice. Otherwise you are asked first. If the file is read-only, the disk is full or you may not write there, you hear that it was not saved and why, and what you wrote stays in the window.
+- If your document changes while a Retry question waits, it is not saved again using the earlier answer. Try this: "Save it", then edit the document before answering Retry.
+- Setup with a model on your PC no longer gives up after five minutes while the model is still reading its first question. The two test answers together may now take up to twelve minutes.
+- Try this: `.\install.cmd -Brain local`. Your own model server may want a key now, such as Basalt, or llama.cpp and vLLM with `--api-key`. Setup finds it and asks for the name of the Windows variable that holds the key. TerpPilot never keeps the key itself, and your model still counts as your own.
+- Setup with your own model says in one sentence what to do when no server runs, when it has no model, when it wants a key or another one, and when it gives the model too little room.
+- If Ollama has no model yet, setup shows up to three measured models that fit your card, with their sizes. It downloads one only after you choose it.
+- A model that you set up as your own but that lies on the internet is no longer called "another PC of yours" where TerpPilot says what leaves your PC.
+- An update that was cut off by a file in use can no longer leave files of two versions behind unnoticed. `update.cmd` and `install.cmd` find them and put them right.
+- Setup installs Python without asking for an administrator, works from the 32-bit PowerShell window, and no longer blames the internet when Microsoft's Visual C++ runtime is missing.
+- Removing TerpPilot also takes Cua Driver's folder off your path.
 - In Excel, Undo restores the previous column widths after AutoFit. If a width has changed again, Undo leaves it alone.
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.
 - Ask for a line chart with just one reading. Its marker and label appear without a broken line.
@@ -28,9 +79,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Search for work and play." The whole phrase is searched for and the player stays as it was.
 - Try this: "Add another fourteen eggs to my shopping list." The full quantity stays together.
 - Say "Pause all timers for pasta." The rice timer keeps running.
+- Try this: "Set a soup timer for ten minutes for pasta." The quick command no longer chooses one name and ignores the other.
 - On Wednesday, ask "What is on this Wednesday?" You get today, just as you do for "this Wednesday".
 - Select "2023-02-29" and say "Read this aloud." The reader no longer announces a leap day in a year without one.
 - On Sunday ask "Am I free on Monday of the coming week?" The calendar shortcut no longer treats it as a request for the entire week.
+- Try this: "Add vitamin D and a lemon to my shopping list." You get two entries.
 - Select "Extend it by 1/2 day" and say "Read this aloud." You hear one half day.
 - Select "Compare 2.1/2 and 1/2." and say "Read this aloud." Only the second fraction is read as one half.
 - Select "Width: <5 mm. Height: >5 mm." and say "Read this aloud." You hear less than and more than.
@@ -43,11 +96,14 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Which is cheapest?" A price written as $1 299.99 with a narrow space is no longer read as one dollar.
 - Try this: "Sort by price, lowest first." The check uses the price of the pack even beside a price per tablet or per 50 grams.
 - Select "Buy a $5 t-shirt." and say "Read this aloud." The price is five dollars.
+- Try this: "Am I free after one day?" TerpPilot no longer answers for today after one in the afternoon.
 - Select a subtraction that starts with a negative percentage and say "Read this aloud." You hear the minus before each negative number and the subtraction between them.
 - Try this: "Read this article." Closing quotes and brackets stay with the sentence they finish.
 - When asked "Napkins, I heard one four or six. Which number is it?", say "the first one" for fourteen or "the second one" for six.
+- With only a ten-minute pasta timer running, say "Cancel the 10 minute timer for rice." The shortcut leaves pasta running.
 - Try this: "Show me four stars and up." An exact four-star filter no longer counts as four and up.
 - If a tick box stops reporting its state after a change, TerpPilot says it could not confirm the change.
+- With "10,500 reviews" and no star rating on a result, ask "Which is rated highest?" The number of reviews no longer makes that item a ten out of ten.
 - Try this: "Clear all filters." A colour and a brand both called Blue can now be cleared together.
 - Try this: "Choose option zero." In a numbered list starting at one, the last option is no longer chosen.
 - With "4.5 out of 5" above the price on a results card, ask "Which is rated highest?" The rating is still counted.
@@ -55,13 +111,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Select the first paragraph in Word and say "Add a paragraph here." The new paragraph follows the one you selected.
 - Try this: "Go to section 1.2." A heading numbered 1.1.2 no longer wins just because it appears first.
 - Try this: "What is under the mouse?" A tick box with no readable state is described by name without guessing whether it is ticked.
+- Try this: "Am I free in half weeks?" TerpPilot no longer looks up the day fifty weeks from now.
 - Try this on a range with different styles: "Make these cells bold." If it cannot save the old formatting for Undo, it leaves the cells alone.
-- Try this: "Press the Generate button when it becomes active, even in 20 minutes." It waits up to two hours, where ten minutes was the most before. "Press the Generate button in 20 minutes" waits first and presses then.
-- While it waits for a button, ask "What are you waiting for?" You hear which button and until when, and it goes on waiting.
-- If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
 - Try this: "Sort by date." A row called Totals, or Total with spaces around it, stays at the bottom.
 - Try this: "Count the Price column." If the table ends at the heading, it tells you there are no rows to count.
-- Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
 - Setup with a model on your PC no longer gives up after five minutes while the model is still reading its first question. The two test answers together may now take up to twelve minutes.
 - Try this: `.\install.cmd -Brain local`. Your own model server may want a key now, such as Basalt, or llama.cpp and vLLM with `--api-key`. Setup finds it and asks for the name of the Windows variable that holds the key. TerpPilot never keeps the key itself, and your model still counts as your own.
 - Setup with your own model says in one sentence what to do when no server runs, when it has no model, when it wants a key or another one, and when it gives the model too little room.

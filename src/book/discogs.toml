@@ -2,7 +2,10 @@ name = "Discogs"
 says = ["discogs"]
 site = ["discogs.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+sources = [
+  "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://support.discogs.com/hc/en-us/articles/360003622014-How-To-Browse-Search-In-The-Database",
+]
 
 [[find]]
 say = ["records", "releases", "artists"]

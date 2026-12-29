@@ -112,6 +112,18 @@ def unseen():
     check("half a speech model is said in words, anything else as it is", all("only a part" in d.unheard(x) for x in ("RuntimeError(\"RuntimeError: Unable to open file 'model.bin' in model 'x'\")", "To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.")) and d.unheard("CUDA out of memory") == "CUDA out of memory")
     check("muted, or turned down to nothing", [d.silent(*x) for x in ((.8, 1), (0, 0), (.004, 0), (.02, 0))] == ["it is muted"] + ["its volume is at zero"] * 2 + [""])
     check("the microphone's switches as each Windows calls them", "Let desktop apps" in d.allow_it(26100) and "Allow desktop apps" in d.allow_it(19045) and "Privacy, Microphone" in d.allow_it(19045))
+    import winreg
+    class Key(str):
+        __enter__ = lambda s: s; __exit__ = lambda *a: None
+    for build in 26100, 19045:
+        whole = ("Microphone access", "Let apps access", "Let desktop apps") if build > 22000 else ("for this device", "Allow apps to", "Allow desktop apps")
+        for off in (0,), (1,), (2,), (1, 2), (0, 1, 2), ():
+            denied = {k for i, k in enumerate(("LM", "CU", "CU+")) if i in off}
+            with Swap(winreg, OpenKey=lambda root, at: Key(("LM" if root == winreg.HKEY_LOCAL_MACHINE else "CU") + "+" * at.endswith("NonPackaged")), QueryValueEx=lambda key, n, denied=denied: ("Deny" if key in denied else "Allow", 1)), \
+                    Swap(d.sys, getwindowsversion=lambda build=build: types.SimpleNamespace(build=build)):
+                r = rows(d.microphone, dict(voice=dict(use="local")))[0]
+            named = [i for i, name in enumerate(whole) if name in r["fix"]] if not r["ok"] else []
+            check(f"  Windows {build}: with {off or 'none'} off, those are the ones it names, in their order", named == list(off) and sorted(r["fix"].find(whole[i]) for i in off) == [r["fix"].find(whole[i]) for i in off], r)
     with socket.create_server(("127.0.0.1", 0)) as other:
         port = other.getsockname()[1]
         check("a port that another program has, and one that is free again", not d.is_free(port) and not d.ours(port))

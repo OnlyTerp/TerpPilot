@@ -116,8 +116,10 @@ def read(path: Path) -> bytes | None:
         raise FileError("I couldn't safely read this local settings file.") from None
 
 
-def _write(path, before, after, permissions):
+def _write(path, before, after, permissions, cancelled=None):
     if after is None:
+        if cancelled and cancelled():
+            raise InterruptedError
         _snapshot(path, remove=before)
         return _State()
     # The original DACL applies from creation, before the first byte is written.
@@ -137,6 +139,8 @@ def _write(path, before, after, permissions):
         files.FlushFileBuffers(h)
         result = _State(after, _info(h), actual)
         _expect(_snapshot(path), before)
+        if cancelled and cancelled():
+            raise InterruptedError
         files.SetFileInformationByHandle(h, files.FileRenameInfo, dict(
             ReplaceIfExists=before.data is not None, RootDirectory=None, FileName=str(path)))
         renamed = True
@@ -149,7 +153,7 @@ def _write(path, before, after, permissions):
             h.Close()
 
 
-def commit(changes: list[tuple[Path, bytes | None, bytes | None]]):
+def commit(changes: list[tuple[Path, bytes | None, bytes | None]], *, cancelled=None):
     """None is absence. Check even unchanged entries. Undo only our own exact results."""
     with _LOCK, ExitStack() as stack:
         planned, done = {}, []
@@ -166,7 +170,7 @@ def commit(changes: list[tuple[Path, bytes | None, bytes | None]]):
                     continue
                 if before.data is None:
                     _parents(path, stack, create=True)
-                result = _write(path, before, after, before.permissions)
+                result = _write(path, before, after, before.permissions, cancelled)
                 done.append((path, before, result))
                 _expect(_snapshot(path), result)
             for path, (before, after) in planned.items():

@@ -69,16 +69,40 @@ def microphone():
 
 def away():
     import native
-    real = native.c.WinDLL
-    def pc(state, flags, size=200):
-        kept = ctypes.create_string_buffer(struct.pack("<iiiii", 1, 0, 2, state, flags), 256)
+    from unittest.mock import patch
+
+    # Use fixed SDK offsets, independently of the production ctypes declaration.
+    calls_ok = []
+    def pc(state=0, flags=1, *, level=1, size=232, sid=2, current=2, process=True, query=True, null=False):
+        kept = ctypes.create_string_buffer(struct.pack("<iiiii", level, 0, sid, state, flags), 232)
+        sessions, freed = [], []
+        def identify(pid, out):
+            out._obj.value = current
+            return process
         def ask(server, session, what, p, n):
-            p._obj.value, n._obj.value = ctypes.addressof(kept), size; return 1
-        native.c.WinDLL = lambda name, **k: Fake(WTSQuerySessionInformationW=ask, WTSFreeMemory=lambda p: None)
-        try: return native.locked()
-        finally: native.c.WinDLL = real
-    check("somebody else is using the PC, or Remote Desktop was closed: he is away, as behind the lock screen", pc(4, 1) and pc(4, -1))
-    check("  the lock screen still counts, and working at the PC or over Remote Desktop does not", pc(0, 0) and not pc(0, 1) and not pc(0, -1))
+            sessions.append((server, session, what))
+            if query and not null:
+                p._obj.value, n._obj.value = ctypes.addressof(kept), size
+            return query
+        def free(p):
+            freed.append(p.value)
+        api = Fake(WTSQuerySessionInformationW=ask, WTSFreeMemory=free)
+        with patch.object(native, "k", Fake(ProcessIdToSessionId=identify)), patch.object(native.c, "WinDLL", return_value=api):
+            result = native.locked()
+        asked = process and current not in (0, 0xFFFFFFFF)
+        calls_ok.append(sessions == ([(None, current, 25)] if asked else [])
+                        and freed == ([ctypes.addressof(kept)] if asked and query and not null else []))
+        return result
+
+    check("only an active unlocked session permits listening", pc() is False and pc(0, 0) is True)
+    check("switching users or disconnecting stays blocked even with unknown flags", pc(4, 1) is True and pc(4, -1) is True)
+    for state in range(1, 10):
+        check(f"inactive session state {state} blocks listening", pc(state) is True)
+    for case in (dict(flags=-1), dict(flags=2), dict(level=0), dict(level=2), dict(state=-1), dict(state=10),
+                 dict(size=0), dict(size=8), dict(size=20), dict(size=200), dict(size=231), dict(sid=3),
+                 dict(current=0), dict(current=0xFFFFFFFF), dict(process=False), dict(query=False), dict(null=True)):
+        check(f"unknown session stays unknown for {case}", pc(**case) is None)
+    check("query only this process's session and free each returned buffer once", all(calls_ok))
 
 
 def black():

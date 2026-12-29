@@ -8,6 +8,7 @@ sources = [
   "https://raw.githubusercontent.com/Ardour/ardour/master/gtk2_ardour/ardour.keys.in",
   "https://raw.githubusercontent.com/Ardour/ardour/master/tools/fmt-bindings",
   "https://raw.githubusercontent.com/Ardour/ardour/master/tools/x-win/package.sh",
+  "https://manual.ardour.org/appendix/default-keyboard-shortcuts/",
 ]
 note = "ctrl+space stops and throws away what was just recorded: stop with space alone. shift+space and shift+r are for recording. f1 to f12 bring back saved views, and ctrl with them overwrites one. Single letters are commands: type only in a field that has the focus."
 
@@ -68,3 +69,28 @@ say = ["toggle maximise mixer space", "toggle the large mixer"]
 keys = "ctrl+shift+f"
 told = "Switched the large mixer"
 toggle = true
+
+[[do]]
+say = ["save the session", "save this session", "save my session"]
+keys = "ctrl+s"
+told = "Saved the session"
+
+[[do]]
+say = ["open a session", "open an existing session"]
+keys = "ctrl+o"
+told = "Opened the session"
+
+[[do]]
+say = ["new session", "start a new session"]
+keys = "ctrl+n"
+told = "Opened the box for a new session"
+
+[[do]]
+say = ["undo the last change", "undo the last edit"]
+keys = "ctrl+z"
+told = "Undid the last change"
+
+[[do]]
+say = ["redo the last change", "redo that"]
+keys = "ctrl+r"
+told = "Redid the last change"

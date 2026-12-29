@@ -5,7 +5,6 @@ python lab/elsewhere.py lab/fasttask_bench.py local [before|after]
 Local uses an already running Ollama with qwen3:0.6b. No windows or actions.
 """
 import json
-import os
 from pathlib import Path
 import statistics
 import sys

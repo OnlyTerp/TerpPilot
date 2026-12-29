@@ -64,3 +64,15 @@ url = "https://console.aws.amazon.com/cloudformation/"
 [[place]]
 say = ["cloudtrail", "cloudtrail console"]
 url = "https://console.aws.amazon.com/cloudtrail/home/"
+
+[[place]]
+say = ["api gateway", "api gateway console"]
+url = "https://console.aws.amazon.com/apigateway"
+
+[[place]]
+say = ["eventbridge", "eventbridge console"]
+url = "https://console.aws.amazon.com/events/"
+
+[[place]]
+say = ["eventbridge rules", "eventbridge rules page"]
+url = "https://console.aws.amazon.com/events/home#/rules"

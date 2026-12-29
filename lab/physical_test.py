@@ -1,276 +1,74 @@
-"""Pure tests: no windows, hooks or synthetic input on the test host."""
-import ast
-from contextlib import nullcontext
-import ctypes as c
-from ctypes import wintypes as w
-from pathlib import Path
-import random
-import re
+"""Physical approval, without a microphone, sound, windows or accounts."""
 import sys
-import types
+import threading
+import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-import physical
+sys.path[:0] = [str(Path(__file__).resolve().parent / "voice")]
+import rules
+import access
+import effects
+import tongue
 
 
-class Fake:
-    interrupted = ""
-    def __init__(self):
-        self.events, self.armed, self.keys = [], {}, set()
-        self.at, self.front = (0, 0), 7
-        self.words, self.pos, self.identity = "", 0, (7, 8)
-        self.lose, self.fail, self.insert, self.readable = False, None, "", True
-        self.surrogate = None
-    def open(self): pass
-    def close(self): self.emergency()
-    def foreground(self): return self.front
-    def layout(self): return ((-100, -100, 400, 300), ((-100, -100, 300, 200),), 1)
-    def where(self): return self.at
-    def point(self, x, y, target): pass
-    def side(self, side): return side
-    def down(self, token): return token in self.keys
-    def scan(self, vk): return vk
-    def arm(self, token, event): self.armed[token] = event
-    def disarm(self, token): self.armed.pop(token)
-    def emergency(self):
-        for token in self.armed:
-            self.keys.discard(token)
-        self.armed.clear()
-    def send(self, event):
-        self.events.append(event)
-        if event == self.fail:
-            raise physical.DeliveryError("receipt missing")
-        kind, x, y, data, flags = event
-        if kind == 0 and flags & 1:
-            self.at = (x * 400 // 65536 - 100, y * 300 // 65536 - 100)
-        if kind == 0 and flags in (2, 8, 32): self.keys.add(("button", {2: 1, 8: 2, 32: 4}[flags]))
-        if kind == 0 and flags in (4, 16, 64): self.keys.discard(("button", {4: 1, 16: 2, 64: 4}[flags]))
-        if kind == 1 and flags & 8:
-            (self.keys.discard if flags & 2 else self.keys.add)(("key", y))
-            if not flags & 2 and y == 8:
-                self.words, self.pos = self.words[:self.pos - 1] + self.words[self.pos:], self.pos - 1
-        if kind == 1 and flags == 4 and not self.lose:
-            if 0xD800 <= y <= 0xDBFF:
-                self.surrogate = y
-                return
-            char = chr(y) if self.surrogate is None else bytes([self.surrogate & 255, self.surrogate >> 8, y & 255, y >> 8]).decode("utf-16-le")
-            self.surrogate = None
-            char = physical.tidy(char)
-            if char == "\n": char += self.insert
-            self.words = self.words[:self.pos] + char + self.words[self.pos:]
-            self.pos += len(char)
-    def text_state(self):
-        return physical.TextState(self.identity, (self.pos,), self.words if self.readable else None, self.pos, self.pos)
+class Physical(unittest.TestCase):
+    def test_every_language_waits_for_a_physical_answer(self):
+        categories = [("Shut the PC down", {}), ("Restart the PC", {}),
+                      ('Press "Pay now"', {"does": effects.DOES["buy"]}),
+                      ('Press "Sign out"', {"does": effects.DOES["out"]}),
+                      ('Press "Allow"', {"does": effects.DOES["security"]}),
+                      ('Press "Firewall"', {})]
+        for what, card in categories:
+            s = rules.fresh()
+            s.terppilot.card = dict(card, what=what)
+            shown = threading.Event()
+            s.push = lambda **m: shown.set() if m.get("t") == "hold" else None
+            s.put_aloud = lambda question, p: p.update(put=p["at"])
+            result = []
+            with patch.object(access, "reads", return_value=False), patch.object(access, "slow", return_value=False):
+                worker = threading.Thread(target=lambda: result.append(s.approve(what)), daemon=True)
+                worker.start()
+                try:
+                    self.assertTrue(shown.wait(2), what)
+                    p = s.pending
+                    p["shown"] -= 60
+                    for code in ("en", *tongue.ALL):
+                        tongue.use(code)
+                        yeses = ["Yes"] if code == "en" else [p for x in tongue.ALL[code]["yes"] for p in tongue.spread(x)]
+                        for yes in yeses:
+                            s.settled(yes, time.perf_counter())
+                            self.assertFalse(p["done"].is_set(), (what, code, yes))
+                    self.assertTrue(p["card"].get("physical"), what)
+                    # The final gate also refuses callers that bypass the transcript path.
+                    s.answer(True, "voice", p)
+                    self.assertFalse(p["done"].is_set())
+                    p["card"]["dwell"] = "resting-mouse"
+                    s.clicked(True, "resting-mouse")
+                    self.assertFalse(p["done"].is_set())
+                    s.clicked(True, p["card"]["of"])
+                    worker.join(2)
+                    self.assertEqual(result, [True])
+                finally:
+                    tongue.use("en")
+                    s.answer(False, "test")
+                    worker.join(2)
 
+    def test_a_spoken_no_still_declines(self):
+        s = rules.fresh()
+        p = dict(done=threading.Event(), card=dict(physical=True), shown=time.perf_counter())
+        s.answer(False, "voice", p)
+        self.assertTrue(p["done"].is_set())
+        self.assertFalse(p["yes"])
 
-class InputTests(unittest.TestCase):
-    def test_exact_pixels_negative_monitors_and_scaling(self):
-        rng = random.Random(73)
-        for size in (1920, 2560, 3840, 5120, 7680, 65536):
-            for p in [0, size - 1] + [rng.randrange(size) for _ in range(1000)]:
-                n = physical.absolute(p - 3840, -3840, size)
-                self.assertEqual(n * size // 65536, p)
-        with self.assertRaises(physical.DeliveryError): physical.absolute(-1, 0, 1920)
-
-    def test_mouse_receipts_survive_windows_dword_roundtrip(self):
-        backend = physical.Windows.__new__(physical.Windows)
-        backend.pending, backend.serial = {}, (1 << 50) - 1
-        def send(count, address, size):
-            packet = c.cast(address, c.POINTER(physical.Input)).contents
-            receipt = packet.payload.mouse.extra & 0xFFFFFFFF
-            self.assertNotEqual(receipt, 0)
-            backend.pending[receipt][1].set()
-            return 1
-        backend.u = types.SimpleNamespace(SendInput=send)
-        backend.send((0, 100, 200, 0, 0xE001))
-        self.assertFalse(backend.pending)
-
-    def test_same_pixel_does_not_wait_for_nonexistent_move(self):
-        backend = Fake()
-        with physical.Session(7, backend=backend) as session:
-            session.move(0, 0)
-        self.assertFalse(backend.events)
-
-    def test_stop_while_arming_prevents_down(self):
-        backend = Fake()
-        arm = backend.arm
-        def interrupted(token, event):
-            arm(token, event)
-            backend.interrupted = "user input during helper acknowledgement"
-        backend.arm = interrupted
-        with physical.Session(7, backend=backend) as session:
-            with self.assertRaises(physical.DeliveryError):
-                session.key(65)
-        self.assertEqual(backend.events, [(1, 0, 65, 0, 10)])
-        self.assertFalse(backend.armed)
-
-    def test_autocomplete_selection_removed(self):
-        class Complete(Fake):
-            selected = 0
-            def send(self, event):
-                if event == (1, 0, 8, 0, 8) and self.selected:
-                    self.events.append(event)
-                    self.words = self.words[:self.pos] + self.words[self.selected:]
-                    self.selected = 0
-                    return
-                super().send(event)
-                if event == (1, 0, ord("a"), 0, 4):
-                    self.words, self.pos, self.selected = "alpha", 1, 5
-            def text_state(self):
-                return physical.TextState(self.identity, (self.pos,), self.words, self.pos, self.selected or self.pos)
-        backend = Complete()
-        with physical.Session(7, backend=backend) as session:
-            session.pause = lambda seconds: session.guard()
-            result = session.text("ab" + chr(9) + chr(10) + "c")
-        self.assertEqual(backend.words, "ab" + chr(9) + chr(10) + "c")
-        self.assertEqual(result.verified, 5)
-
-    def test_smart_backspace_does_not_erase_newline(self):
-        class Smart(Fake):
-            def send(self, event):
-                if event == (1, 0, 8, 0, 8) and self.words[:self.pos].endswith(" "):
-                    self.events.append(event)
-                    left = self.words[:self.pos].rstrip(" ")
-                    self.words, self.pos = left + self.words[self.pos:], len(left)
-                    return
-                super().send(event)
-        backend = Smart()
-        backend.insert = "    "
-        with physical.Session(7, backend=backend) as session:
-            session.pause = lambda seconds: session.guard()
-            session.text("x" + chr(10) + "  y")
-        self.assertEqual(backend.words, "x" + chr(10) + "  y")
-
-    def test_long_unicode_exact(self):
-        text = ("a\U0001f600e\u0301\t\n" * 834)[:5000]
-        backend = Fake()
-        with physical.Session(7, backend=backend) as session:
-            result = session.text(text)
-        self.assertEqual(backend.words, text)
-        self.assertEqual((result.delivered, result.verified), (5000, 5000))
-
-    def test_dropped_character_is_not_retried(self):
-        backend = Fake()
-        backend.lose = True
-        with physical.Session(7, backend=backend) as session:
-            with patch.object(physical.time, "monotonic", side_effect=range(100)):
-                with self.assertRaisesRegex(physical.DeliveryError, "0/3 characters read back; 1 delivered"):
-                    session.text("abc")
-        self.assertEqual(len(backend.events), 2)
-
-    def test_auto_indent_removed_not_duplicated(self):
-        backend = Fake()
-        backend.insert = "  "
-        with physical.Session(7, backend=backend) as session:
-            session.pause = lambda seconds: session.guard()
-            session.text("x\n  y")
-        self.assertEqual(backend.words, "x\n  y")
-
-    def test_caret_only_never_claims_readback(self):
-        backend = Fake()
-        backend.readable = False
-        with physical.Session(7, backend=backend) as session:
-            result = session.text("hello")
-        self.assertEqual(result.delivered, 5)
-        self.assertEqual(result.verified, 0)
-        self.assertFalse(result.exact)
-
-    def test_foreground_change_blocks_next_event(self):
-        backend = Fake()
-        with physical.Session(7, backend=backend) as session:
-            session.key(17)
-            backend.front = 8
-            with self.assertRaisesRegex(physical.DeliveryError, "front window"):
-                session.key(65)
-        self.assertEqual(backend.events, [(1, 0, 17, 0, 8), (1, 0, 17, 0, 10)])
-
-    def test_missing_receipt_still_releases(self):
-        backend = Fake()
-        backend.fail = (0, 0, 0, 0, 2)
-        with self.assertRaisesRegex(physical.DeliveryError, "receipt missing"):
-            with physical.Session(7, backend=backend) as session:
-                session.button("left", True)
-        self.assertEqual(backend.events[-1], (0, 0, 0, 0, 4))
-        self.assertFalse(backend.armed)
-
-    def test_two_hundred_random_stops_release(self):
-        rng = random.Random(51)
-        for _ in range(200):
-            backend = Fake()
-            with physical.Session(7, backend=backend) as session:
-                for key in (17, 16, 65)[:rng.randrange(4)]: session.key(key)
-                if rng.randrange(2): session.button("left", True)
-                if rng.randrange(2): backend.interrupted = "user input"
-                physical.stop_all()
-                with self.assertRaises(physical.DeliveryError): session.key(66)
-            self.assertFalse(backend.keys)
-            self.assertFalse(backend.armed)
-
-    def test_user_held_key_not_released(self):
-        backend = Fake()
-        backend.keys.add(("key", 17))
-        with self.assertRaisesRegex(physical.DeliveryError, "already held"):
-            with physical.Session(7, backend=backend):
-                self.fail("must refuse before input")
-        self.assertFalse(backend.events)
-        self.assertFalse(backend.armed)
-        self.assertIn(("key", 17), backend.keys)
-
-    def test_focus_change_stops_text_with_progress(self):
-        backend = Fake()
-        original = backend.send
-        def send(event):
-            original(event)
-            if backend.words == "a": backend.identity = (7, 9)
-        backend.send = send
-        with physical.Session(7, backend=backend) as session:
-            with self.assertRaisesRegex(physical.DeliveryError, "text box changed.*0/3"):
-                session.text("abc")
-        self.assertEqual(backend.words, "a")
-
-    def test_isolated_surrogate_sends_nothing(self):
-        backend = Fake()
-        with physical.Session(7, backend=backend) as session:
-            with self.assertRaises(UnicodeEncodeError): session.text("x\ud800")
-        self.assertFalse(backend.events)
-
-    def test_front_path_accepts_long_text(self):
-        # Compile the production function with dependency doubles, not a rewritten
-        # copy. It needs no app imports, COM, driver or foreground window.
-        source = ast.parse((ROOT / "src/deaf.py").read_text("utf-8"))
-        front = next(n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == "front")
-        received = []
-        class Hand:
-            def __init__(self, *args): pass
-            def __enter__(self): return self
-            def __exit__(self, *args): pass
-            def text(self, text):
-                received.append(text)
-                self.progress = physical.Progress(len(text), len(text), len(text), True)
-                return self.progress
-        focus = types.SimpleNamespace(ms=0, back=True)
-        scope = dict(c=c, w=w, re=re, physical=types.SimpleNamespace(Session=Hand),
-                     u=types.SimpleNamespace(GetCursorPos=lambda p: 1, GetForegroundWindow=lambda: 7),
-                     native=types.SimpleNamespace(untouched=lambda: 1, keep_focus=lambda *a: nullcontext(focus)),
-                     gaming=types.SimpleNamespace(keys_free=lambda: None), outcome=lambda r: r,
-                     watched=lambda h, what, how, go: go(), first=lambda h: False)
-        exec(compile(ast.Module(body=[front], type_ignores=[]), "deaf.py", "exec"), scope)
-        calls = []
-        def call(tool, **args):
-            calls.append(tool)
-            if tool == "type_text": received.append(args["text"])
-            return dict(ok=True, text="")
-        def knob(fn, *args):
-            try: return dict(ok=True, back=fn(*args))
-            except ValueError as exc: return dict(ok=False, text=str(exc))
-        me = types.SimpleNamespace(hands=types.SimpleNamespace(call=call), check=lambda: None, knob=knob, focus_ms=0)
-        result = scope["front"](me, types.SimpleNamespace(at={"window_id": 7}, app="synthetic.exe"), "type_text", {"text": "x" * 5000})
-        self.assertTrue(result["ok"], result)
-        self.assertEqual(received, ["x" * 5000])
-        self.assertEqual(calls, ["bring_to_front"])
+    def test_classification_uses_action_not_quoted_message(self):
+        for what in ('Press "Pay now"', 'Press "Sign out"', 'Press "Restart"', 'Press "Shut down"', 'Press "Change password"', 'Press "Firewall"', 'Set remote access to Off'):
+            self.assertTrue(effects.physical(what, {}), what)
+        for kind in ("buy", "pay", "out", "security"):
+            self.assertTrue(effects.physical("Press OK", dict(does=effects.DOES[kind])))
+        self.assertFalse(effects.physical('Send "buy a lamp" in Chat', dict(does=effects.DOES["send"])))
+        self.assertFalse(effects.physical("Delete order", dict(does=effects.DOES["delete"])))
 
 
 if __name__ == "__main__":

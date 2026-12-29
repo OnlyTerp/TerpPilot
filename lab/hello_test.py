@@ -4,7 +4,7 @@
     TERPPILOT_LAB=hello python lab/aside.py lab/hello_test.py pages [address ...]  on real pages in the test Chrome: every short command it suggests is carried out (sound only as far as the switch)
 """
 from here import LAB, ROOT, SCRATCH
-import sys, tempfile, threading, time
+import contextlib, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -202,6 +202,7 @@ def rules():
         real = Fake(jobs=Fake(get=get), epoch=1, speech_cut=0, voice_app=None, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
                     lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, takes=lambda goal, early: None, halfway=lambda n: "Stopped.", terppilot=Fake(run=run, sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append(x if broke else "said"), pondering=False, dealt=None, job=0, trying=None)
         real.chess_revision, real.chess_report, real.from_phone = 0, "", lambda: False
+        real.status_visible, real.planner_talk = lambda *a, **k: True, lambda *a, **k: contextlib.nullcontext()
         try: app.Session.carry_out(real)
         except Over: return told
     check("asked for help out loud, it answers out loud", all(spoken(x, dict(do="hello", act="ideas")) == ["said"] for x in ("help", "Help me out", "Show me what you can do.")), spoken("help", dict(do="hello", act="ideas")))
@@ -223,6 +224,24 @@ def rules():
         n("circle it", "done", dict(do="draw")); check("then the next one", len(notes()) == 2 and "undo that" in notes()[1], notes())
         H.quiet = 0.0; n("circle it", "done", dict(do="draw")); check("and that never again either", len(notes()) == 2 and Hello(host(home=H.host.data)).told_[-2:] == ["scroll", "undo"], notes())
     finally: threading.Timer = real
+
+    # after the first call that did something: he need not press a key for the next one
+    import silent, wake
+    def called(status="done", on=False, known=(), model=object(), live=True, english="en", quiet=False, times=1):
+        h = host(p, live=live); w = h.s.wake = object.__new__(wake.Wake); w.look = lambda: None; w.use(on, "Hello Pilot"); w.fresh(); h.s.ears = Fake(model=model)          # the real one: it has names of its own
+        H = Hello(h); H.begin(lambda: 0, None); H.closed.set(); H.told_ = None if known is None else [*known]
+        was = tongue.code, silent.on
+        try:
+            tongue.code, silent.on = english, quiet
+            for _ in range(times): status and H.noted("go home", dict(status=status, steps=[dict(do="click")])); h.live = False; H.hung_up(); h.live = live
+        finally: tongue.code, silent.on = was
+        return [m for m in h.pushed if m["t"] == "note"], H
+    got, H = called(times=3); check("the first call that did something is over: one line, once ever, with his phrase, what it does and the way to the switch", len(got) == 1 and got[0]["page"] == "settings/phrase" and
+          all(x in got[0]["text"] for x in ("listen for", "all the time", "Hello Pilot")) and "phrase" in Hello(host(home=H.host.data)).told_, got)
+    for name, how in (("nothing worked", dict(status="fail")), ("nothing was asked", dict(status="")), ("he only typed", dict(live=False)), ("it is on already", dict(on=True)), ("he has read it", dict(known=["phrase"])), ("he was here before there were hints", dict(known=None)),
+                      ("these ears cannot do it", dict(model=None)), ("nor these", dict(model=Fake(lacks=True))), ("he speaks another language", dict(english="de")), ("he wants silence", dict(quiet=True))):
+        got, H = called(**how); check(f"  not when {name}", not got, got)
+    check("somebody who had it on is not told of it later either", "phrase" in called(on=True)[1].told_)
 
 
 def news():

@@ -1005,7 +1005,7 @@ def pressed(before, now, yes=False):
     except (Stop, PermissionError): pass
     return did, asked_
 def button_that_changed_is_left_alone():
-    return (pressed("Save draft", "Publish") == ([], []) and pressed("Next", None) == ([], []) and pressed("Like 12", "Like 13") == (["Like 13"], [])
+    return (pressed("Save draft", "Publish") == ([], []) and pressed("Next", None) == ([], []) and pressed("Like 12", "Like 13") == ([], ["Like 13: Others will see this, and this one action was not clearly requested"])
             and pressed("Publish", "Publish") == ([], ["Publish"]) and pressed("Publish", "Publish", True) == (["Publish"], ["Publish"]))
 def quickly(popup=False, said="go to home", rename=None, move=None, switch=False, halt=False, freeze=False, gone=False):
     """A quick command while something changes between the look and the press. Gives where it pressed and what came of it."""
@@ -2736,6 +2736,7 @@ def project_reply(answer, *, changed=False):
     sent, booked, outcome = [], [], []
     a = agents.Agents.__new__(agents.Agents)
     a.host, a.off, a.turn = s.host, threading.Event(), 0
+    a.lock, a._direct_choice, a._direct_generation = threading.RLock(), None, 0
     s.host.addons["agents"] = a
     a.private, a.session_rules = lambda *args: False, lambda: (1, 1)
     a.hub = agents.Hub.__new__(agents.Hub)
@@ -2807,10 +2808,10 @@ def research_web_needs_its_own_yes():
     url = "https://www.google.com/search?q=Practice+layout"
     for yes in (False, True):
         ladder, asked = unstick.Ladder(), []
-        ladder.at = 3
-        p = Fake(window=Fake(rows={}, url=""), check=lambda: None, approve=lambda what, chosen: asked.append(chosen) or yes)
-        if bool(ladder.question_for(dict(do="go", url=url), p)) == yes or asked != [url]: return False
-        if not ladder.question_for(dict(do="go", url=url), p) or asked != [url]: return False
+        ladder.at, ladder.note = 3, "web"
+        p = Fake(window=Fake(rows={}, url="", title="", text="Practice", at={}, app="practice.exe"), spoken="arrange the layout", goal="arrange the layout", check=lambda: None, approve=lambda what, chosen: asked.append(chosen) or yes)
+        if bool(ladder.held(dict(do="go", url=url), p)) == yes or asked != [url]: return False
+        if not ladder.held(dict(do="go", url=url), p) or asked != [url]: return False
     return True
 
 def takeover_is_never_a_yes():
@@ -2818,6 +2819,11 @@ def takeover_is_never_a_yes():
     return all(s.verdict(dict(what=what), text) is False
                for what in ("Send the report", "Let me do it", "I'll take over")
                for text in ("let me do it", "I'll take over", "I’ll take over", "Please, let me do it."))
+
+def power_and_money_need_a_physical_answer():
+    from physical_test import Physical
+    Physical().test_every_language_waits_for_a_physical_answer()
+    return True
 
 bad = 0
 came = {}
@@ -2849,6 +2855,7 @@ TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
 TESTS += (a_project_yes_is_for_one_waiting_question, a_project_reply_waits_for_a_clear_yes)
+TESTS += (power_and_money_need_a_physical_answer,)
 TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
 TESTS += (a_spent_command_can_be_spoken_again, an_undo_from_before_puts_no_file_back)
@@ -2860,6 +2867,12 @@ TESTS += (punctuation_only_final_finishes_its_own_direction, stop_playing_the_ac
 TESTS += (a_game_stop_needs_its_whole_turn,)
 TESTS += (joined_advice_outlives_the_first_preview, what_he_took_back_before_takes_nothing_else)
 TESTS += (takeover_is_never_a_yes,)
+
+def sensitive_controls_wait_without_a_yes():
+    from guards_test import cases, boundaries, decision
+    return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
+
+TESTS += (sensitive_controls_wait_without_a_yes,)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 TESTS = TESTS[int(HALF[-1]) - 1::2] if HALF[-1:].isdigit() else TESTS         # talk1 and talk2: every other one of them, because all of them together take longer than one test may
 if __name__ == "__main__":

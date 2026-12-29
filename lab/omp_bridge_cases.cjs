@@ -47,7 +47,8 @@ async function trial(test) {
 		renameSync(a, b) { files.set(b, read(a)); remove(a); },
 	});
 	const ctx = {
-		cwd: "/work", isIdle: () => idle, agent: { kind: "main" }, mode: "tui",
+		cwd: "/work", model: test === "signed in" ? { id: "m" } : undefined,
+		modelRegistry: ["signed out", "signed in"].includes(test) ? { getAvailable: () => [] } : undefined, isIdle: () => idle, agent: { kind: "main" }, mode: "tui",
 		setInterval(fn) {
 			const handle = { callback: fn };
 			timers.add(handle);
@@ -89,9 +90,11 @@ async function trial(test) {
 	hooks.session_start({}, ctx);
 	const row = JSON.parse(read(card));
 	const { pid, began, connection, target, changed } = row;
+	assert.equal(row.noModel, test === "signed out", test);
 	const message = {
 		v: 1, id, pid, began, connection, target, changed, text: "test", at: time,
 		until: time + (test === "expired" ? -1 : 5000),
+		requireReady: ["signed out", "signed in"].includes(test) || undefined,
 		now: ["steer", "idle", "resumed"].includes(test),
 		title: ["name", "switch", "disconnect", "withdraw", "restart in rename"].includes(test) ? "New  \ntitle" : "",
 	};
@@ -211,7 +214,7 @@ async function trial(test) {
 		return;
 	}
 	await poll(); // No message can be sent twice.
-	const accepted = ["usual", "steer", "name", "old callback", "transient read", "missing card", "busy card", "restart in rename"].includes(test);
+	const accepted = ["usual", "steer", "name", "old callback", "transient read", "missing card", "busy card", "restart in rename", "signed in"].includes(test);
 	assert.deepEqual(sent, accepted ? [["test", test === "steer" ? "steer" : "followUp"]] : [], test);
 	assert.equal(files.has(ticket + ".yes"), accepted, test);
 	if (accepted) assert.equal(JSON.parse(read(ticket + ".yes")).ok, true);
@@ -228,4 +231,5 @@ async function trial(test) {
 	for (const test of ["long turn", "no event", "renamed", "raw", "usual", "steer", "name", "title", "file", "cwd", "switch", "idle", "disconnect",
 		"withdraw", "reconnect", "error", "resumed", "expired", "late expiry", "late stop", "stop", "new target", "shutdown",
 		"old callback", "pending disconnect", "transient read", "busy card", "restart in rename", "replaced during poll", "missing card"]) await trial(test);
+	for (const test of ["signed out", "signed in"]) await trial(test);
 })().catch(error => { console.error(error); process.exitCode = 1; });

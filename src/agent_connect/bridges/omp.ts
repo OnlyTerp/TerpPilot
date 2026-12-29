@@ -81,6 +81,14 @@ export default function terppilot(pi: any): void {
 		cwd: ctx.cwd,
 		file: ctx.sessionManager.getSessionFile() ?? "",
 	});
+	// Signed out and no model on this PC. An OMP that cannot say so counts as ready, as before.
+	const noModel = (ctx: { model?: unknown; modelRegistry: { getAvailable(): unknown[] } }) => {
+		try {
+			return !ctx.model && ctx.modelRegistry.getAvailable().length === 0;
+		} catch {
+			return false;
+		}
+	};
 	const fresh = (m: any) => Number.isSafeInteger(m.at) && Number.isSafeInteger(m.until) &&
 		Math.abs(Date.now() - m.at) < FRESH && Date.now() <= m.until;
 	const publish = (ctx: any) => {
@@ -109,9 +117,11 @@ export default function terppilot(pi: any): void {
 			v: 1,
 			...details,
 			connection: CONNECTION,
+			checksReady: true,
 			target,
 			pid: process.pid,
 			began,
+			noModel: noModel(ctx),
 			state: waiting.size ? "waiting" : working ? "working" : "idle",
 			changed,
 		};
@@ -166,6 +176,7 @@ export default function terppilot(pi: any): void {
 					throw new Error("it was meant for another session");
 				if (typeof m.text !== "string" || !m.text.trim()) throw new Error("it was empty");
 				if (!fresh(m) || existsSync(stop)) throw new Error("it was withdrawn");
+				if (m.requireReady && (waiting.size || noModel(ctx))) throw new Error("waiting for input");
 				const expected = destination(ctx);
 				if (typeof m.title === "string" && m.title.trim()) {
 					expected.title = m.title.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/ +/g, " ").trim();
@@ -175,7 +186,8 @@ export default function terppilot(pi: any): void {
 				// Stop can take back the letter even while the new chat is being named.
 				if (stopPolling !== owner || cardState() !== "ours") return;
 				if (m.target !== target || !installed() || JSON.stringify(destination(ctx)) !== JSON.stringify(expected) ||
-					!fresh(m) || existsSync(stop) || (m.now && (!working || ctx.isIdle() || waiting.size || m.changed !== changed)))
+					!fresh(m) || existsSync(stop) || (m.requireReady && waiting.size) ||
+					(m.now && (!working || ctx.isIdle() || waiting.size || m.changed !== changed)))
 					throw new Error("the session changed");
 				if (m.title) {
 					// This one title change belongs to the approved new chat.
