@@ -11,6 +11,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Try this on a page of results: "Which is cheapest?" A monitor marked "4K USD 299" costs 299 dollars. In "45K USD 99 reviews", the reviews still don't count as the price.
 - Pressing Enter in a page's own search field no longer asks for your yes, whatever that field is called. In a chat, a comment, an order, or a box that does not say what it is for, it still does. Try this on a shop's page: "Look up part KX 45."
 - A television or people talking in the room no longer end the call so easily: a "bye" made out of a scrap of somebody else's sentence is dropped. If a very soft "bye" of yours is not taken, say "hang up".
 - Behind the start phrase, a request whose last words are spoken softly is no longer cut off in the middle, and its end is no longer heard a second time as a request of its own. It waits up to a second longer when your voice drops. A stop, a yes and a no are as fast as before.
@@ -177,7 +178,6 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - Try this: "Read the Tax column." A short heading like Tax can now be found even when the columns move.
 - Ask for a line chart with just one reading. Its marker and label appear without a broken line.
 - With Windows set to "ddd, M/d/yyyy", select "1/2/2026" and ask to read it aloud. It is January 2.
-- For a result labelled "4K USD 299", the price is 299 dollars.
 - If two damaged backup plans reuse a number in one clock tick, both files are kept for recovery.
 - Try this: "Not the blue one." A form no longer picks Blue just because its name appeared in your reply.
 - Try this: "Add ice cream and onion rings to my shopping list." You get two items. Sour cream and onion chips stay together.
