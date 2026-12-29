@@ -2940,6 +2940,8 @@ class Session:
         until = self.broke_off if self.broke_off > self.spoke else None if self.speaking else self.stilled         # None: it still talks
         over = self.spoke <= began and (until is None or began < until + .25)
         rest = lost and began - lost < MORE_COMES           # lost: when he had said what could not be read
+        if self.piece[0] and addressed.wake_target(self.piece[0]) and 0 <= began - self.piece[1] + .2 < addressed.OPENING_WAIT:
+            return False                        # "Hey T3 Code!", a breath, and the task: the beginning was heard
         return bool((over or rest) and self.alone and last and began - last.ended < addressed.TALKS_TO and not (self.mode or self.pending or self.far() or self.choosing() or self.address_doubt or self.address_open and not self.speaking)
                     and not (addressed.wake_target(text) or addressed.mine(self, text) or turns.settled(text) or words.is_um(text) or words.is_nod(text, True) or words.mode(text) or not rest and reflex.shaped(reflex.gist(text))))
 

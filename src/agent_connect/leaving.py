@@ -14,7 +14,7 @@ def carry(check, source):
 def listen(cancelled):
     """If he is saying something at this moment, his words come first. Never call this while holding a lock."""
     if flight := getattr(cancelled, "flight", None):
-        flight.listen()
+        flight.listen(cancelled)
 
 
 def last_look(cancelled):

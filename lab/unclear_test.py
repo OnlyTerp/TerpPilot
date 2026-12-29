@@ -3,7 +3,7 @@ the speech model, the three programs and the sound.
 
     python lab/unclear_test.py        no sound, no model, no window. Seconds
 """
-import sys, threading, time
+import time
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
@@ -11,7 +11,7 @@ import numpy as np
 
 import rightperson_test as R
 from recall_test import Talk
-import addressed, ears, wake
+import ears, wake
 from parts import now
 
 check = R.check
