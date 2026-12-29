@@ -841,6 +841,15 @@ class Sight:
             return (self.place == (self.corner, self.k, self.size)
                     and self.given is self.read and np.array_equal(now, self.read))
 
+    def same_target(self, window, row):
+        """A last small-region comparison after preparation, without OCR or a settling delay."""
+        with self.lock:
+            now = self.shot(window)
+            if self.read is None or now.shape != self.read.shape or self.place != (self.corner, self.k, self.size):
+                return False
+            regions = [row["box"], *self.about(row)]
+            return all(not differ(self.part(self.read, box), self.part(now, box)).any() for box in regions)
+
     def ready(self, window, row=None):
         """Right before a step: is the thing still there, and what moves by itself? Gives the thing, and (picture, mask of what moves)."""
         now = self.shot(window)
@@ -848,8 +857,11 @@ class Sight:
         other = 1.0 if new is None else self.part(new, row["box"]).mean()
         if row and (other > .005 or any(self.part(new, b).any() for b in self.about(row))):
             was = self.part(self.read, row["box"])
+            identity = row["role"], row["label"]
             window.look()
             row = window.painted.get(row["id"])
+            if row and (row["role"], row["label"]) != identity:
+                raise ValueError("what was there has changed since; look again")
             if row and not row["label"]:        # words are read again; a thing without any has to look the same, also where it is now
                 here = self.part(self.read, row["box"])
                 other = differ(was, here).mean() if was.shape == here.shape else other

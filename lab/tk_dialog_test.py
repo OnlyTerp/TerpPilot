@@ -15,7 +15,7 @@ class TkDialog(unittest.TestCase):
     def choose(self, *, blocked=True, boxes=(2,), owner=1, pid=21, thread=31, previous=(1,),
                kind="#32770", saw=None, stop=False, yes=True):
         row = dict(id=4, role="Button", seen=True, label="File", box=(5, 6, 65, 26))
-        sight = Fake(ready=lambda w, r: (r, "before"), scene=lambda *a: "File", after=lambda *a: saw)
+        sight = Fake(ready=lambda w, r: (r, "before"), same_target=lambda w, r: True, scene=lambda *a: "File", after=lambda *a: saw)
         window = Fake(at=dict(window_id=1, pid=21), rows={4: row}, sight=sight, look=lambda: window)
         offer = tkmenu.Offer((4, "File", 1, 21, 31), (("Save As", True, 9, 0, ()),), time.monotonic() + 45)
         step = offer.bind(dict(do="menu", path=["File", "Save As"]), window)
