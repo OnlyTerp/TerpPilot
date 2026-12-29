@@ -2,7 +2,7 @@ name = "BBC"
 says = ["bbc", "bbc news"]
 site = ["bbc.co.uk", "bbc.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://www.bbc.co.uk/"]
 
 [[find]]
 say = ["news", "articles", "stories"]
@@ -16,3 +16,19 @@ url = "https://www.bbc.co.uk/iplayer/search?q={}"
 [[find]]
 say = ["weather"]
 url = "https://www.bbc.co.uk/weather/search?s={}"
+
+[[place]]
+say = ["headlines", "top stories"]
+url = "https://www.bbc.co.uk/news"
+
+[[place]]
+say = ["sport", "sport home"]
+url = "https://www.bbc.co.uk/sport"
+
+[[place]]
+say = ["iplayer", "watch iplayer"]
+url = "https://www.bbc.co.uk/iplayer"
+
+[[place]]
+say = ["weather forecast", "forecast"]
+url = "https://www.bbc.co.uk/weather"

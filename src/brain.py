@@ -943,6 +943,8 @@ class AnthropicBrain(Web):
                     self.spent((u.input_tokens or 0) + new + old, old, u.output_tokens or 0)
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
+                if m.stop_reason == "max_tokens":
+                    raise Down(f"{self.name} ran out of room before it finished answering. Ask me for a smaller part of it.")
                 if search:                     # a pause_turn can split a tool call, its result and the answer
                     search.anthropic(m.content)
                 kept = [b for b in m.content if b.type != "text" or b.text.strip()]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it, or with one that ends in a thought
@@ -1409,11 +1411,13 @@ class OpenBrain(Web):
             raise Refused("content filter", self.name)
         if read and read + old < sent / 9:      # some servers silently drop the beginning, and with it every rule it has. old: a few leave out what they still knew, and one that lost the beginning knows nothing any more
             raise Down(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
+        if why == "length":                     # half an answer is none, even when it was written down completely
+            raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
             if self.slow and why == "stop" and not wrote and not self.dropped and not self.tries.once:
                 self.tries.once = True          # a local model ended cleanly without a single token. Nothing has run, so ask once more
                 return True
-            raise Down(f"{self.name} gave no answer" + (" before it ran out of room. Give it a longer context, 32,000 tokens or more." if why == "length" and self.near else ". Ask me once more."))
+            raise Down(f"{self.name} gave no answer. Ask me once more.")
 
     def trouble(self, e, t, wrote):
         """It did not work, and the same again would not help. Raises why, for him, or says like read() that it can be asked in another way."""

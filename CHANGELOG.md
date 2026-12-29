@@ -47,6 +47,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this in an ordinary program: "Show me the late orders." When no short command fits, your model starts about 0.1 seconds sooner, because the window is read once and not twice.
 - Try this on a page that keeps changing, such as a live chat: "Check the invoice." It no longer waits 0.4 seconds for the page to stand still before your model starts.
 - With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
+- Try this: "Forget the second note and open the door." If a model proposes forgetting several notes, corrections or quick ways when you named just one, it asks which one instead of offering a card for all of them. Taking a sticky note off also needs your words to name what the note is on.
+- Try this after dictating a list: "Scratch that." Taking back the last item no longer leaves an empty dash behind.
+- Try this: "Clear my shopping list." It still asks first, then tells you how many things went. If you take milk off and put it on again while it asks, the new milk stays. Stop right after your yes leaves the list alone.
+- Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
 
 ### Known gaps
 

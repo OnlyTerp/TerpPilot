@@ -30,8 +30,8 @@ For these, TerpPilot has a small file with their pages, their searches and their
 | [Azure portal](../src/book/azure.toml) | "Open Azure portal subscriptions." "Go to cost management on Azure portal." "Open Azure portal billing." |  | Not yet |
 | [Bambu Studio](../src/book/bambu-studio.toml) |  | "Slice the plate." "Import a model." | Not yet |
 | [Bandcamp](../src/book/bandcamp.toml) | "Open Bandcamp discover." "Go to daily on Bandcamp." "Search Bandcamp for jazz." |  | Not yet |
-| [BBC](../src/book/bbc.toml) | "Search BBC for lighthouse." "Search BBC iplayer for lighthouse." "Search BBC weather for lighthouse." |  | Not yet |
-| [Best Buy](../src/book/best-buy.toml) | "Open my Best Buy orders." "Go to my order status on Best Buy." "Open my Best Buy saved items." |  | Not yet |
+| [BBC](../src/book/bbc.toml) | "Open BBC headlines." "Go to sport on BBC." "Search BBC for lighthouse." |  | Not yet |
+| [Best Buy](../src/book/best-buy.toml) | "Open my Best Buy orders." "Go to my order status on Best Buy." "Search Best Buy for blue mugs." |  | Not yet |
 | [Bing](../src/book/bing.toml) | "Search Bing for lighthouse." "Search Bing images for lighthouse." "Search Bing videos for lighthouse." |  | Not yet |
 | [Bitbucket](../src/book/bitbucket.toml) | "Search Bitbucket for lighthouse." |  | Not yet |
 | [Blender](../src/book/blender.toml) |  | "Search for a command." "Adjust the last operation." | Not yet |
