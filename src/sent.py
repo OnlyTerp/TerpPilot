@@ -150,6 +150,7 @@ class Book:
                 last = self.list.pop()
                 new.calls, new.marks = last.calls, last.marks       # marks: the first part of it was done already, see begun.py
                 new.left, new.extra = last.left, last.extra
+                new.costs = getattr(last, "costs", [])
             elif last and not (last.over or last.calls or last.marks):      # a short command that was tried here and turned out to be none
                 self.list.pop()
             elif last:
@@ -303,6 +304,7 @@ class Book:
         with self.lock:
             for r in self.list:
                 r.calls = [c for c in r.calls if c.wall < since]
+                r.costs = [e for e in getattr(r, "costs", ()) if e["wall"] < since]
                 r.marks = [] if r.wall >= since else r.marks
                 if not r.calls:
                     r.left, r.extra = 0, [0, 0]
