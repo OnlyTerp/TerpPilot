@@ -14,6 +14,7 @@ import effects
 import native
 import proof
 import tongue
+import truth
 import words
 
 ROUTES = ("book", "menus", "help", "web")
@@ -57,6 +58,12 @@ class Ladder:
         self.note, self.reason, self.kind, self.looked, self.reword, self.worded = "", "", "ask", "", False, False      # looked: the site of the one lookup he said yes to
         self.asked = self.unsure = None                 # the last press that he had to agree to, and whether nobody knows what came of it
         self.home, self.boxes, self.had, self.began, self.since = 0, (), set(), 0, 0
+
+    def begun(self, pilot):
+        """Was something done for this request already? Then a brain that gives up is not sent off again: it could write its whole answer once more, and three rows are added twice.
+        What it presses while it looks for a way counts only if it adds, sends or deletes."""
+        return bool(self.asked) or (self.at < 0 and any(s.get("do") in ("click", "set", "type", "key", "menu", "point") for s in pilot.steps) or
+                                    any(d and (truth.ONCE.search(d) or effects.effect(d.partition(" ")[2])) for d in pilot.deeds))
 
     @property
     def active(self):

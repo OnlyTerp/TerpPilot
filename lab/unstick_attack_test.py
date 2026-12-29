@@ -394,6 +394,16 @@ class Held(unittest.TestCase):
         r = play("Send this to Sam", w, lambda p, w, n: [dict(do="click", id=1), dict(do="look")] if n == 1 else [dict(do="fail", say="It still says Sending.")], yes=True)
         self.assertEqual((r.calls, r.say), (2, "It still says Sending."), r)
 
+    def test_giving_up_half_way_does_not_begin_again(self):
+        """A brain that is asked once more may write its whole answer once more."""
+        for goal, label, code in ("Add three rows", "Add", "en"), ("Füge drei Zeilen hinzu", "Hinzufügen", "de"):
+            for fills in False, True:
+                w = App(dict(label="Name", role="Edit"), label)
+                row = [dict(do="set", id=1, value="Ada")] * fills + [dict(do="click", id=2)]
+                r = play(goal, w, lambda p, w, n: row + [dict(do="fail", say=STUCK.format(n))], code=code)
+                with self.subTest(goal, fills=fills):
+                    self.assertEqual((r.calls, r.say, w.times(label)), (1, STUCK.format(1), 1), r)
+
     def test_private_words_stay_out_of_the_lookup(self):
         for query in "Kowalski+divorce+settlement+page+numbers", "page+numbers+48213":
             w = App("Pages", title="Kowalski divorce settlement.docx - Writer", text="Kowalski owes 48213 euros")
