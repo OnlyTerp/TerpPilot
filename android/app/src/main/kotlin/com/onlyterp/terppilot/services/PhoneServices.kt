@@ -25,7 +25,7 @@ class PhoneServices(
     private val notes: Notes,
     private val routines: Routines,
     private val closed: Closed,
-) : Services {
+) : Services, TurnByTurn {
     private val controls = Controls(context, closed)
     private val requests = Mutex()
     private val date = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm z", Locale.ENGLISH)
@@ -46,7 +46,11 @@ class PhoneServices(
 
     override suspend fun serve(step: Step, screen: Screen?) = reply(step, screen).english
 
-    override suspend fun reply(step: Step, screen: Screen?): Services.Reply = requests.withLock {
+    override suspend fun reply(step: Step, screen: Screen?) = respond(step, screen, false)
+
+    override suspend fun startNavigation(step: Step, screen: Screen?) = respond(step, screen, true)
+
+    private suspend fun respond(step: Step, screen: Screen?, guidance: Boolean): Services.Reply = requests.withLock {
         currentCoroutineContext().ensureActive()
         if (Hands.live?.locked != false) throw Trouble(Line(PhoneText.UNLOCK_ACCESS))
         try {
@@ -63,7 +67,7 @@ class PhoneServices(
                     Line(PhoneText.ROUTINE_SAVED)
                 }
                 "private" -> privacy(step, screen)
-                else -> context.openForm(step, closed)
+                else -> context.openForm(step, closed, guidance)
             }
             Services.Reply(answer)
         } catch (e: CancellationException) {

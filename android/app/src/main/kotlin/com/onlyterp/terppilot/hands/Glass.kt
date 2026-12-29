@@ -1,6 +1,7 @@
 package com.onlyterp.terppilot.hands
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -74,7 +75,30 @@ internal class Glass(
     override fun read() = load(false)
     override fun readAll() = load(true)
 
-    private fun load(deep: Boolean) {
+    private var route = false
+    override fun readRoute() {
+        route = pack == "com.google.android.apps.maps" && !isBrowser
+        readAll()
+    }
+
+    // Maps may have hundreds of decorative views. For a route use Android's normal accessibility
+    // hierarchy, including the final reread before a press. The flag belongs to the service, so
+    // serialize reads and restore it even on interruption or when the window changes.
+    private fun load(deep: Boolean) = synchronized(hands.treeLock) {
+        val info = if (route && deep) hands.serviceInfo else null
+        if (info == null || info.flags and FLAG_INCLUDE_NOT_IMPORTANT_VIEWS == 0) return@synchronized readTree(deep)
+        val original = info.flags
+        try {
+            info.flags = original and FLAG_INCLUDE_NOT_IMPORTANT_VIEWS.inv()
+            hands.serviceInfo = info
+            readTree(deep)
+        } finally {
+            info.flags = original
+            hands.serviceInfo = info
+        }
+    }
+
+    private fun readTree(deep: Boolean) {
         clear()
         if (own) return
         if (deep && Build.VERSION.SDK_INT >= 33) hands.clearCache()

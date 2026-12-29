@@ -39,6 +39,7 @@ import terp.core.*
 import java.net.URI
 
 class Hands : AccessibilityService() {
+    internal val treeLock = Any()
     private var bubble: Bubble? = null
     private val wayBack by lazy { WayBack(this) }
     /** How many want the bubble out of the way. It stays with the service, also when the bubble is a new one. */

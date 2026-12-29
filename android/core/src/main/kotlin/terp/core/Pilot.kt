@@ -116,12 +116,14 @@ class Pilot(
         if (Vaults.credentials(s.url)) throw Blocked(Line(Line.Key.NO_SIGN_IN_PAGE))
     }
 
+    private val readingRoute = ThreadLocal<Boolean>()
+
     private suspend fun look(metadataOnly: Boolean = false): Window = runInterruptible {
         if (phone.locked) throw Trouble(Line(Line.Key.UNLOCK_FIRST))
         val s = phone.current() ?: return@runInterruptible Window(null, null)
         checkPrivacy(s)
         if (metadataOnly) return@runInterruptible Window(s, null)
-        s.readAll()
+        if (readingRoute.get() == true && s.pack == Guidance.maps && !s.isBrowser) s.readRoute() else s.readAll()
         checkPrivacy(s)
         Window(s, Seen.read(s, phone.width, phone.height).let { if (closed == null) it else Shade.veiled(it, closed, phone::apps) })
     }
@@ -354,6 +356,58 @@ class Pilot(
             return finish(Status.UNPROVEN, request.uncertain())
         }
 
+        private suspend fun guide(route: Guidance): Outcome {
+            val step = route.step
+            if (step != null) {
+                if (look(metadataOnly = true).screen?.pack == Guidance.maps && look().seen?.let(route::active) == true)
+                    return finish(Status.UNPROVEN, "Navigation is already running. Check the current route before switching.")
+                act(step, route = route)
+            }
+            var pressed = false
+            var checked = false
+            val beganLooking = now()
+            var routeWindow: Int? = null
+            // Usually Maps starts immediately. It may instead calculate a route and expose a Start button.
+            // Wait only for that transition, without another model turn or any repeated action.
+            repeat(18) { attempt ->
+                if (attempt > 0) {
+                    if (now() - beganLooking >= 2_200) return@repeat
+                    delay(120)
+                }
+                currentCoroutineContext().ensureActive()
+                heed()
+                val window = look()
+                val page = window.seen ?: return@repeat
+                if (page.pack != Guidance.maps || window.screen?.isBrowser != false)
+                    return finish(Status.UNPROVEN, "Open the route in Maps first, then say “Start navigation”.")
+                if (route.prompt(page)) return finish(Status.UNPROVEN, "Maps needs your attention. Check the prompt before starting.")
+                if (!route.usable(page)) return@repeat
+                checked = true
+                if (route.active(page)) return finish(Status.DONE, "Navigation is running in Maps.")
+                if (route.needsOrigin(page) && (attempt >= 4 || now() - beganLooking >= 500))
+                    return finish(Status.UNPROVEN, "Choose a starting point in Maps, then say “Start navigation”.")
+                if (routeWindow == null) routeWindow = page.key
+                if (routeWindow != page.key || pressed) return@repeat
+                val row = route.target(page)
+                if (row == null) return@repeat
+                // act rereads the target and the final highlighted control. No extra preflight loop.
+                shown = page
+                pressed = true
+                try {
+                    act(Step("do" to "click", "id" to row.id), route = route)
+                    if (shown?.let(route::active) == true) return finish(Status.DONE, "Navigation is running in Maps.")
+                    if (shown?.let(route::prompt) == true) return finish(Status.UNPROVEN, "Maps needs your attention. Check the prompt before starting.")
+                } catch (e: Trouble) {
+                    if (e.line != changedLine) throw e
+                    if (look().seen?.let(route::active) == true) return finish(Status.DONE, "Navigation is running in Maps.")
+                    return finish(Status.UNPROVEN, "The route changed. Check it in Maps before starting.")
+                }
+            }
+            if (!checked) return finish(Status.UNPROVEN, "Maps is still loading. Say “Start navigation” when the route appears.")
+            return finish(Status.UNPROVEN, if (pressed) "I pressed Start. Check Maps before trying again."
+                else "I can’t see a Start button for this route. Check the destination and location access in Maps.")
+        }
+
         suspend fun local(): Outcome? {
             val asking = unanswered
             unanswered = null
@@ -381,6 +435,9 @@ class Pilot(
                     move.line?.let { addResult(it) }
                     return localResult()
                 }
+            }
+            if (allowed == null && services is TurnByTurn) Guidance.read(goal)?.let { request ->
+                return withContext(readingRoute.asContextElement(true)) { guide(request) }
             }
             Flowchart.draft(goal, replyTo)?.let { draft ->
                 englishSay = if (draft.localOnly) "" else draft.english
@@ -878,7 +935,7 @@ class Pilot(
             approved = true
         }
 
-        suspend fun act(step: Step, restoring: Boolean = false, latePress: ((Seen) -> Boolean)? = null) {
+        suspend fun act(step: Step, restoring: Boolean = false, route: Guidance? = null, latePress: ((Seen) -> Boolean)? = null) {
             currentCoroutineContext().ensureActive()
             if (usedModel || step.act != "app") validate(step)
             if (!restoring) {
@@ -966,7 +1023,7 @@ class Pilot(
                 row = page?.row(if (atCursor) page.focus else row?.id)
                 box = row?.box
             }
-            if (!restoring && heed()) return act(step, false, latePress)
+            if (!restoring && heed()) return act(step, false, route, latePress)
             if (box != null && step.act != "mark") {
                 val since = now()
                 emit(Event.Touch(box))
@@ -1007,6 +1064,8 @@ class Pilot(
             }
             val s = w.screen
             val target = row?.let { s?.row(it.id) ?: throw Trouble(changedLine) }
+            if (route != null && step.act == "click" &&
+                (s?.isBrowser != false || w.seen?.let(route::target) != target || target == null)) throw Blocked(changedLine)
             val stepLine = when (step.act) {
                 "app" -> Line(Line.Key.STEP_ASKED_APP_OPEN)
                 // A choice is bound to its package. Nobody should have to read that.
@@ -1019,7 +1078,7 @@ class Pilot(
             val started = now()
             // The highlight and its final screen read can receive new words too.
             // Replan or resume through authorization before committing this step.
-            if (!restoring && heed()) return act(step, false, latePress)
+            if (!restoring && heed()) return act(step, false, route, latePress)
             currentCoroutineContext().ensureActive()
             val write = row != null && (row.kind.holdsText && step.act in setOf("type", "set") ||
                 row.kind == Kind.CHECKBOX && row.selected != null && step.act in setOf("click", "set"))
@@ -1061,7 +1120,8 @@ class Pilot(
                         val source = if (captured == null || s == null) s else object : Screen by s {
                             override suspend fun picture(keep: Boolean) = captured
                         }
-                        val result = services.reply(step, source)
+                        val result = if (route != null && step.act == "navigate" && services is TurnByTurn) services.startNavigation(step, source)
+                            else services.reply(step, source)
                         if (step.act == "navigate" && result.english.isNotBlank()) routeOpened = true
                         if (privateList) privateText = result
                         else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }

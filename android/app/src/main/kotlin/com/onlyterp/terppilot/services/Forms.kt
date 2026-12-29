@@ -136,7 +136,7 @@ internal fun settingsActions(page: String?): List<String> = when (page) {
     else -> throw Trouble(Line(PhoneText.UNKNOWN_PAGE))
 }
 
-internal suspend fun Context.openForm(step: Step, closed: Closed): Line = when (step.act) {
+internal suspend fun Context.openForm(step: Step, closed: Closed, guidance: Boolean = false): Line = when (step.act) {
     "timer", "alarm" -> clock(step, closed)
     "settings" -> {
         val actions = settingsActions(step.string("page"))
@@ -145,7 +145,7 @@ internal suspend fun Context.openForm(step: Step, closed: Closed): Line = when (
         else Line(PhoneText.SETTINGS_PAGE_OPEN, openPage(Intent(action), closed))
     }
     "navigate" -> {
-        open(directions(step), "Maps", closed)
+        open(directions(step, guidance), "Maps", closed)
         Line(PhoneText.MAPS_OPEN)
     }
     "dial" -> {
@@ -277,7 +277,7 @@ private fun phoneNumber(input: String): String? {
     return input.filter { it in "+0123456789" }.takeIf { it.count(Char::isDigit) in 1..15 }
 }
 
-internal fun directions(step: Step): Intent {
+internal fun directions(step: Step, guidance: Boolean = false): Intent {
     val mode = when (step.string("how") ?: "drive") {
         "drive" -> "driving"
         "walk" -> "walking"
@@ -286,7 +286,8 @@ internal fun directions(step: Step): Intent {
         else -> throw Trouble(Line(PhoneText.DIRECTIONS))
     }
     val uri = Uri.parse("https://www.google.com/maps/dir/").buildUpon().appendQueryParameter("api", "1")
-        .appendQueryParameter("destination", step.field("to")).appendQueryParameter("travelmode", mode).build()
+        .appendQueryParameter("destination", step.field("to")).appendQueryParameter("travelmode", mode)
+        .apply { if (guidance) appendQueryParameter("dir_action", "navigate") }.build()
     return Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.maps")
 }
 

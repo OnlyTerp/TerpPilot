@@ -112,6 +112,8 @@ interface Screen {
     fun read()
     /** The same with more patience: for what a yes depends on. */
     fun readAll() = read()
+    /** A dedicated Maps route preview. Other screens and platforms keep their usual full read. */
+    fun readRoute() = readAll()
     fun press(row: Row)
     /** A long press. */
     fun hold(row: Row)
@@ -151,6 +153,11 @@ interface Phone {
     /** The size of the display in pixels. */
     val width: Int
     val height: Int
+}
+
+/** An explicit capability of the phone. A directions-only service never inherits a Start action. */
+interface TurnByTurn {
+    suspend fun startNavigation(step: Step, screen: Screen?): Services.Reply
 }
 
 /**

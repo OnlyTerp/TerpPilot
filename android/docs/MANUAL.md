@@ -244,6 +244,12 @@ Open **Settings → Brain**. Choose **Primary** for quick everyday tasks, then *
 
 The local model still plans every action. It can ask the second model for a harder answer. A read-only question about the screen can also pass to the second model if the local server is busy or unreachable before replying. A refusal or a partially executed action does not trigger that retry. The second model receives no pictures and cannot press anything. Choosing ChatGPT can send the request, recent conversation, saved notes, routine names, phone context, previous steps and relevant screen text to OpenAI. This is off by default.
 
+## Directions and turn-by-turn guidance
+
+Say “Show me directions to Central Station” to see a route. To start guidance, say “Navigate to Central Station”. If a route is already on the screen in Google Maps, try “Start navigation”.
+
+Maps may ask you for a starting point, permission or a choice of places. Handle that in Maps. TerpPilot only tries Start on a matching route, once. It looks for the navigation controls before saying that guidance is running. The Start shortcut recognizes English controls.
+
 ## Spotify Connect
 
 While Spotify is playing, say “Play this on the Den speaker”. With a readable device picker, TerpPilot looks for one matching device. It can use a note such as “My patio speaker is called Den”. A group like **Den +1** needs approval because it can play in other rooms. Say the displayed device name if asked. A speaker listed as available does not prove that audio moved.
