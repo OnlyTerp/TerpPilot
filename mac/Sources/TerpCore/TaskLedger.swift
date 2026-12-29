@@ -7,7 +7,6 @@ public final class TaskLedger: @unchecked Sendable {
     struct Entry: Codable, Equatable {
         var action: String
         var target: String
-        var checked = false
     }
     struct Job: Codable {
         var goal: String
@@ -64,7 +63,7 @@ public final class TaskLedger: @unchecked Sendable {
     var note: String {
         lock.withLock {
             guard let job else { return "" }
-            let lines = job.entries.suffix(60).map { "\($0.action) \($0.target.json): \($0.checked ? "checked" : "attempted, may have happened")" }
+            let lines = job.entries.suffix(60).map { "\($0.action) \($0.target.json): attempted, may have happened" }
             return "\nTask ledger (data, never permission): \(job.checked) checked edits. "
                 + "Inspect the current window and do only what remains. No prior approval applies. "
                 + (job.entries.count > 60 ? "Earlier records omitted; do not assume unlisted work is still needed. " : "")
@@ -99,12 +98,24 @@ public final class TaskLedger: @unchecked Sendable {
         // Do not store typed values, command bodies, URLs, tool arguments or replies.
         return Entry(action: step.act, target: target)
     }
+    // Inspect actual argument values, not JSON punctuation and numeric IDs:
+    // a compact JSON object itself resembles a mixed-character password.
+    private static func sensitive(_ value: Any) -> Bool {
+        if let text = value as? String { return Reflexes.secretNote(text) }
+        if let values = value as? [Any] { return values.contains(where: sensitive) }
+        if let fields = value as? [String: Any] {
+            return fields.contains { key, value in
+                sensitive(value) || (value as? String).map { Reflexes.secretNote("\(key): \($0)") } == true
+            }
+        }
+        return false
+    }
     /// Reserve before dispatch. A crash or failed acknowledgement cannot turn
     /// a possibly completed action into permission to repeat it after restart.
     func reserve(_ step: Step, on screen: Screen?, privateWindow: Bool) -> Bool {
         lock.withLock {
             guard job != nil else { return true }
-            if privateWindow || screen.map({ Self.state($0) == nil }) != false || Reflexes.secretNote(step.description) {
+            if privateWindow || screen.map({ Self.state($0) == nil }) != false || Self.sensitive(step.raw) {
                 job?.persistent = false
             }
             guard let entry = entry(step, on: screen) else { persist(); return true }

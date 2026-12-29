@@ -29,20 +29,20 @@ import Testing
 
     @Test func anotherWindowCannotSpendTheStoredTask() async {
         let store = temporary(); defer { try? FileManager.default.removeItem(at: store.folder) }
-        let s = form(), (p, _) = pilot(Desk(form()), [])
+        let s = form()
         let ledger = TaskLedger(store: store)
         ledger.begin(goal, on: s, privateWindow: false)
         for _ in 0..<3 { ledger.observe(on: s, checked: 1, worked: true, privateWindow: false) }
-        p.taskLedger = TaskLedger(store: store)
         let other = form(); other.title = "Another draft"
         let (next, brain) = pilot(Desk(other), [fill(1)])
-        next.taskLedger = p.taskLedger
+        next.taskLedger = TaskLedger(store: store)
         let result = await next.run("continue", direct: true)
         #expect(result?.status == .ask && brain.asked.isEmpty && other.did.isEmpty)
     }
 
     @Test func noProgressDoesNotBuyMoreTurns() async {
-        let s = form(), (p, brain) = pilot(Desk(form()), Array(repeating: look, count: 100))
+        let s = form()
+        let (p, brain) = pilot(Desk(s), Array(repeating: look, count: 100))
         let store = temporary(); defer { try? FileManager.default.removeItem(at: store.folder) }
         p.taskLedger = TaskLedger(store: store)
         _ = await p.run(goal, direct: true)
@@ -72,6 +72,16 @@ import Testing
         ledger.begin(goal, on: s, privateWindow: false)
         for _ in 0..<3 { ledger.observe(on: s, checked: 1, worked: true, privateWindow: false) }
         #expect(ledger.expire(now: Date().addingTimeInterval(13 * 3600)))
+        #expect(!TaskLedger(store: store).pending)
+    }
+
+    @Test func sensitiveNestedArgumentsRemoveRecoveryBeforeDispatch() {
+        let store = temporary(); defer { try? FileManager.default.removeItem(at: store.folder) }
+        let s = form(), ledger = TaskLedger(store: store)
+        ledger.begin(goal, on: s, privateWindow: false)
+        for _ in 0..<3 { ledger.observe(on: s, checked: 1, worked: true, privateWindow: false) }
+        #expect(TaskLedger(store: store).pending)
+        #expect(ledger.reserve(Step(["do": "mcp", "args": ["password": "synthetic-example"]]), on: s, privateWindow: false))
         #expect(!TaskLedger(store: store).pending)
     }
 
