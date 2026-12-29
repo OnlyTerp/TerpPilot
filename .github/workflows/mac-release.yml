@@ -1,0 +1,129 @@
+name: mac release
+# A tag such as mac-v0.3.0 becomes a release for the Mac: tested, signed with the owner's Developer ID, looked at by Apple, and published. docs/SIGNING.md
+# Off until the variable SIGN_MAC is yes. Without it a mac-v tag starts nothing here, and the owner makes the release by hand as before.
+on:
+  push:
+    tags: ['mac-v*']
+permissions:
+  contents: read
+jobs:
+  build:          # runs the project's own code, so it gets no secret
+    if: vars.SIGN_MAC == 'yes'
+    runs-on: macos-26
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: The tag says the same as Info.plist
+        run: test "mac-v$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)" = "$GITHUB_REF_NAME"
+      - run: swift build --build-tests
+      - run: swift test --no-parallel
+      - run: ./build.sh
+      - name: One file, because an artifact forgets which files may run
+        run: ditto -c -k --keepParent build/TerpPilot.app build/TerpPilot.app.zip
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: app
+          path: mac/build/TerpPilot.app.zip
+          if-no-files-found: error
+          retention-days: 7
+  sign:           # compiles nothing. The environment lets only a mac-v* tag in, and only after the owner's click
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 120
+    environment: signing-mac
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - name: Everything that it needs is there
+        working-directory: .
+        env:
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          missing=""
+          for name in MAC_CERTIFICATE MAC_CERTIFICATE_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::The environment signing-mac has no$missing. See docs/SIGNING.md"; exit 1; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: app
+          path: mac/build
+      - run: ditto -x -k build/TerpPilot.app.zip build
+      - name: The certificate, into a keychain that goes away with this machine
+        env:
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/signing.keychain-db"; lock="$(uuidgen)"
+          security create-keychain -p "$lock" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$lock" "$keychain"
+          (umask 077; printf %s "$MAC_CERTIFICATE" | base64 -D > "$RUNNER_TEMP/certificate.p12")
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MAC_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$lock" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          id="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / { print $2; exit }')"
+          if [ -z "$id" ]; then echo "::error::There is no valid Developer ID Application certificate in MAC_CERTIFICATE"; exit 1; fi
+          echo "SIGN_ID=$id" >> "$GITHUB_ENV"
+      - name: Sign, let Apple look at it, and make the disk image
+        env:
+          KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          export NOTARY_KEY="$RUNNER_TEMP/notary.p8"
+          (umask 077; printf '%s\n' "$KEY" > "$NOTARY_KEY")
+          ./build.sh --ready --notarize
+      - name: No key stays behind
+        if: always()
+        working-directory: .
+        run: |
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - name: What somebody's Mac will say to it
+        run: |
+          set -euo pipefail
+          mount="$(mktemp -d "$RUNNER_TEMP/pilot.XXXXXX")"
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" build/TerpPilot.dmg
+          trap 'hdiutil detach -quiet "$mount"' EXIT
+          spctl --assess --type execute --verbose=2 "$mount/TerpPilot.app"
+          test "mac-v$(plutil -extract CFBundleShortVersionString raw "$mount/TerpPilot.app/Contents/Info.plist")" = "$GITHUB_REF_NAME"
+          test "$(plutil -extract TerpPilotRevision raw "$mount/TerpPilot.app/Contents/Info.plist")" = "${GITHUB_SHA:0:12}"
+      - run: mv build/TerpPilot.dmg "build/TerpPilot-Mac-${GITHUB_REF_NAME#mac-v}.dmg"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: dmg
+          path: mac/build/TerpPilot-Mac-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: dmg
+          path: out
+      # Never the "latest" one: that name belongs to Windows, whose copies look there for their update
+      - run: gh release create "$GITHUB_REF_NAME" out/TerpPilot-Mac-*.dmg --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "TerpPilot for Mac ${GITHUB_REF_NAME#mac-v}" --notes "Signed with the owner's Developer ID and notarized by Apple. Open the disk image and drag TerpPilot to Applications. Your settings and history stay."
+        env:
+          GH_TOKEN: ${{ github.token }}

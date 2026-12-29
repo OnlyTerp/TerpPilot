@@ -66,7 +66,7 @@ The script requests a timestamp, which needs network access. The assignment abov
 
 `--install` replaces the copy in Applications. Open that copy and use **Settings → Check everything** to check its permissions. A consistent signing identity can help macOS recognize successive builds. Only macOS decides whether access carries over. Switching between a local build and a downloaded release can require fresh approval.
 
-`SIGN_ID` affects only the app you build. It does not notarize the app or change the signature on a downloaded release.
+`SIGN_ID` affects only the app you build. It does not notarize the app or change the signature on a downloaded release. To notarize your own build as well, add `--notarize`; the first lines of `build.sh` say what it needs.
 
 ## Use it
 

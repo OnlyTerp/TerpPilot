@@ -137,6 +137,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/planes.py` | `doctor.py --offline`: what works without the internet |
 | `src/configure.py`, `src/doctor.py`, `src/install.ps1`, `get.ps1` | setup, update and health check |
 | `src/renew.py`, `src/swap.py` | "update yourself": it fetches and checks a release, and puts it in place or back |
+| `src/signed.py` | whether the owner signed an update. No key is set yet: [docs/SIGNING.md](docs/SIGNING.md) |
 | `src/ui/`, `src/shell/` | what is on the screen |
 | `VERSION`, `CHANGELOG.md` | which version this is, and what is new in it. Only the owner publishes one, with `lab/release.py` |
 | `lab/`, `kit/`, `docs/`, `results/` | tests, add-on kit, guides, scores |
