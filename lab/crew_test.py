@@ -256,6 +256,7 @@ class Practice:
             swap(crew.crewlook, 'box', lambda h: (0, 0, 100, 100) if h else None)
             swap(crew.crewlook, 'seen', lambda *a: True)
             swap(crew.crewlook, 'room', lambda *a: [True] * 4)
+            swap(crew.crewlook.stage, 'film', lambda: None)
             swap(crew.leases, 'HERE', self.table)
             swap(crew.View, 'at', self.at)
             swap(crew.Core, 'run', lambda core, *a: self.run(core, *a))
