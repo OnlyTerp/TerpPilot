@@ -236,6 +236,31 @@ class OpenPlans(unittest.TestCase):
         stale = dict(readings=[dict(where=a.where, when=1, text='Sent')])
         self.assertNotEqual(judge(a, dict(result='Sent', where=a.where, when=1, seen='Sent'), stale), 'ok')
 
+    def test_action_words_are_not_receipts(self):
+        p = Part('1', 'Draft', 'In Postbox, write to jane@post.example. Save the draft, do not send it.',
+                 'Postbox', gives='row', fields=['result'], mode='write')
+        action = dict(kind='save', status='done', when=2, where='Postbox', dispatched=True, acknowledged=True,
+                      proof='Draft saved')
+        proof = dict(actions=[action])
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof), 'ok')
+        p.order = 'In the Office Shop, order 5 of A and 3 of B, and place the order.'
+        proof = dict(actions=[dict(action, kind='buy', proof='Order placed')])
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof), 'ok')
+        p.order = 'Send the invitation'
+        proof = dict(actions=[dict(action, kind='send', acknowledged=False, status='unproven', proof='')])
+        speech, result = join(Plan([p], 'results'), {'1': dict(claim=None, evidence=proof)})
+        self.assertIn('Send attempted', speech)
+        self.assertNotIn('Sent', speech)
+        self.assertFalse(result['failed'])
+        p.order = 'In Postbox, write a message to jane@post.example and do not send it.'
+        proof = dict(actions=[dict(action, kind='send', proof='Message sent')])
+        self.assertEqual(judge(p, None, proof), 'unproven')
+        p.order = 'In Contacts, save the updated phone number.'
+        p.request = 'Find the new number and save it on the contact.'
+        proof = dict(actions=[action], saved_at=2, readings=[dict(text='Phone 404', where='Contacts', when=3)])
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof, Planner(dict(ok=False, fault='wrong phone'))),
+                         'redo(wrong phone)')
+
     def test_action_outcomes(self):
         p = Part('1', 'Send mail', 'In Postbox, send a mail to Joe.', 'Postbox', gives='row', fields=['result'], mode='write')
         action = dict(kind='send', status='done', when=2, where='Postbox', dispatched=True, approved=True,
@@ -348,6 +373,21 @@ class OpenPlans(unittest.TestCase):
         self.assertIsNone(plan(goal, brain=Planner(dict(spans, covers=['Archive invoices', 'sell tickets']))))
         self.assertIsNone(plan(goal, brain=Planner(dict(spans, covers=['Archive invoices'] * 2))))
         self.assertFalse(candidate('Trouve la facture et envoie-la au comptable.'))
+
+    def test_context_not_an_order(self):
+        a, b = 'Archive the newsletters', 'review the weather'
+        answer = dict(parts=[task(a, 'mail', mode='write'), task(b)], covers=[a, b], join='results')
+        for intro in ('Four people wait for me.', 'Time to tidy up.', 'Kim has moved and my card is out of date.'):
+            graph = plan(f'{intro} {a}; {b}', brain=Planner(answer))
+            self.assertTrue(graph)
+        for omitted in ('Send a message to Jo.', 'Update the card.', 'Do not archive work mail.', 'Review the contract.'):
+            self.assertIsNone(plan(f'{omitted} {a}; {b}', brain=Planner(answer)))
+        send = 'Everybody at members@club.example should get it from Postbox too, subject News: Meeting on Tuesday.'
+        response = dict(parts=[task(a, 'mail', mode='write'), task(send, 'Postbox', mode='write')],
+                        covers=[a, send], join='results')
+        graph = plan(f'{a}; {send}', brain=Planner(response))
+        self.assertEqual(graph.parts[1].needs, [])
+        self.assertTrue(mind._reference('Send it from Postbox to members@club.example'))
 
     def test_signed_in_scope_before_and_after_discovery(self):
         response = dict(parts=[task('Read mail', 'mail'), task('Update catalog', 'store', mode='write')], join='results')
