@@ -659,6 +659,8 @@ class Wake:
             text = self.read()
             if self.first and not self.address:
                 text = behind(text, self.called)
+            if not text:
+                self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset = False, self.kept[-8:], 0, None, [], [], None
             if text and self.hand(text):
                 self.since = time.monotonic()
@@ -678,10 +680,12 @@ class Wake:
             return True
         text = addressed.joined(s, text, not s.pending)
         if at <= self.hung_up or not words.clean(text) or words.is_um(text) or words.is_goodbye(text) and s.state != "live" or s.played(text, began, at):
+            s.log("lost", why="from before, no words, or its own voice")
             return False
         checked = self.mode == "said" or addressed.candidate(s, text)
         monitor = s.speakers if checked else None
         if checked and not clear_source(monitor, began, at):
+            s.log("lost", why="something played at the same time")
             return False
         # Releasing Talk can close an already verified capture. A restart invalidates it.
         held, recheck = self.mode == "held", checked and not words.is_stop(text)
@@ -689,6 +693,7 @@ class Wake:
             return at > self.hung_up and (not recheck or (
                 monitor is s.speakers and monitor_ready(monitor, began, verified_hold=held)))
         if not still():
+            s.log("lost", why="what this PC plays could not be told any more")
             return False
         p = s.pending
         if p and words.only_answer(text) and not words.is_stop(text):
