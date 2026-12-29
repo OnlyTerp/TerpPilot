@@ -122,8 +122,8 @@ class T3Adapter(Adapter):
             # Hub passes only the message to horizon.sessions. "Permission denied" ends a standing watch.
             raise ConnectError("t3: permission denied. Restart TerpPilot to try again")
 
-    def _runtime(self) -> dict:
-        """Where its server listens right now."""
+    def _left(self) -> dict:
+        """What its file says. That stays behind when T3 Code is ended the hard way."""
         self._check_access()
         try:
             with open(os.path.join(self._home, "userdata", "server-runtime.json"), encoding="utf-8") as fh:
@@ -131,9 +131,14 @@ class T3Adapter(Adapter):
             port, pid = int(d["port"]), int(d.get("pid") or 0)
         except (OSError, ValueError, KeyError, TypeError):
             raise NotOpen("t3: T3 Code is not open")
-        if self._ended(pid):
-            raise NotOpen("t3: T3 Code is not open")        # the file stays behind when it is ended the hard way
         return {"port": port, "pid": pid, "version": str(d.get("serverVersion") or "")}
+
+    def _runtime(self) -> dict:
+        """Where its server listens right now."""
+        now = self._left()
+        if self._ended(now["pid"]):
+            raise NotOpen("t3: T3 Code is not open")
+        return now
 
     def _ended(self, pid: int) -> bool:
         """Is its server certainly gone? If in doubt its port tells, but Windows takes two seconds to say that nobody is there."""
@@ -246,7 +251,7 @@ class T3Adapter(Adapter):
             if self._closed or self._command() != exe:
                 raise NotOpen("T3 Code changed during startup.")
             try:
-                pid = self._runtime()["pid"]
+                pid = self._left()["pid"]
             except NotOpen:
                 if os.path.lexists(os.path.join(self._home, "userdata", "server-runtime.json")):
                     raise NotOpen("I couldn't verify the previous T3 Code server.") from None
