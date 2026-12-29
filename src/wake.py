@@ -36,7 +36,7 @@ SHARE = .015            # of the whole processor, at most, for looking at what i
 FITS = -6.8             # how much less likely than the first words the phrase may be, as a logarithm. "Hey the user" came out at -6.1 or better, but for one voice that swallows it, and "Hey Trip" at -7.6
 
 # An app's name after "Hey" is often written down wrong: "Hey homies", "8, use T3 code". So the model is also asked how well the address itself fits the sound, beside the words it
-# wrote for the same moment, as a logarithm. In six hours of meetings, reading, videos and noise nothing came above -12, and nothing above -14 for T3 Code. "Hey Herman" gets -8.2 at best, so Hermes needs more
+# wrote for the same moment, as a logarithm. In six hours of meetings, reading, videos and noise nothing came above -12, and nothing above -14 for T3 Code. What sounds alike gets far more, see ALIKE
 SURE = dict(hermes=-8, omp=-9, t3=-11.5)
 CLOSE = 4               # so near to it a second, better look is taken, and the middle of both counts
 ALIKE = "Hey Herman", "Hey, oh, empty"       # what fits such a sound better than the name of an app is not one
