@@ -123,8 +123,8 @@ class Reading:
         self.stop = threading.Event()
         self.look = None
         if hasattr(self.p.host, 'push'):
-            named = {n: document(x['title']) for n, x in choices.items()}
-            order = sorted(named, key=lambda n: self.goal.casefold().find(named[n].casefold()))          # as he named them
+            named = {n: re.sub(r'\.\w{1,5}$', '', document(x['title'])) for n, x in choices.items()}
+            order = sorted(named, key=lambda n: self.goal.casefold().find(named[n].casefold()) % (len(self.goal) + 1))         # as he named them; one that he did not name comes last
             self.look = crewlook.Glance(self.p.host.push, {n: choices[n]['window_id'] for n in order}, self.busy, lambda: self.p.halted)
             self.p.host.push(t='reads', text=f'{tongue.bar("Reading")}: ' + ', '.join(named[n][:40] for n in order))
         parent = threading.current_thread()

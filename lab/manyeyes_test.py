@@ -227,6 +227,8 @@ class FirstLook(unittest.TestCase):
         sent, looks = seen('Compare Clove and Aster.')
         self.assertEqual([m['text'] for m in sent if m['t'] == 'reads'], ['Reading: Clove, Aster'])
         self.assertEqual([list(x.values()) for x in looks], [[3, 1]])
+        self.w[1].title = 'Aster.txt - Notepad'
+        self.assertEqual(seen('Compare Clove and Aster.')[0][0]['text'], 'Reading: Clove, Aster')
         self.assertEqual(seen('Tell me about Aster.'), ([], []))
 
     def test_ordinary_single_step_still_works(self):
