@@ -1,6 +1,12 @@
 # Polish. The comment at the top of ../languages.toml explains every list, README.md here the rest.
 
 [pl]
+windows_all = ["wszystkie otwarte okna"]
+windows_except = ["oprócz", "poza", "z wyjątkiem", "bez", "pomiń"]
+windows_not = ["nie", "nigdy", "ani"]
+windows_but = ["ale"]
+windows_many = ["oba", "obie", "obu", "obydwu", "wszystkich", "wszystkie", "tych", "dwóch", "trzech", "kilka", "kilku"]
+windows_places = ["okna", "oknach", "sklepach", "sklepy", "stronach", "strony", "kartach", "karty", "zakładkach", "zakładki", "witrynach", "witryny"]
 ordinary = ["para", "parę"]
 before = ["najpierw", "przedtem", "wcześniej"]
 name = "Polski"
@@ -572,6 +578,8 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "Stopped before I changed anything." = "Zatrzymane, zanim cokolwiek się zmieniło."
 "Stopped in the middle of a step, so part of it may be there." = "Zatrzymane w połowie kroku, więc część mogła już zostać zrobiona."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Zatrzymane w połowie kroku, więc część mogła już zostać zrobiona. Powiedz cofnij to, a wszystko wróci."
+"That came too late, it is already done." = "To przyszło za późno, już się stało."
+"That came too late, it is already done. Say undo that and I take it back." = "To przyszło za późno, już się stało. Powiedz cofnij to, a wszystko wróci."
 "I did not do it: {}. Nothing was sent or changed." = "Niezrobione: {}. Nic nie zostało wysłane ani zmienione."
 "Okay, I left that page alone." = "Dobrze, ta strona nie została otwarta."
 "I did not do it: {}. What I had done before that stays." = "Niezrobione: {}. To, co było zrobione wcześniej, zostaje."
@@ -1253,6 +1261,29 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 
 # what the bar says in the first minutes
 [pl.bar]
+"Searching {}" = "Szukam {}"
+"Writing" = "Piszę"
+"Saving" = "Zapisuję"
+"Reading" = "Czytam"
+"{} at work" = "Pracuje: {}"
+"asks you" = "pyta cię"
+"waits" = "czeka"
+"checks" = "sprawdza"
+"done" = "gotowe"
+"did not work" = "nie udało się"
+"stopped" = "zatrzymany"
+"{} of {} done" = "{} z {} gotowe"
+"Not done: {}" = "Nieudane: {}"
+"Your mouse was yours" = "Mysz była tylko twoja"
+"1 more question waits" = "Czeka jeszcze 1 pytanie"
+"{} more questions wait" = "Czekają jeszcze pytania: {}"
+"The others go on" = "Pozostali pracują dalej"
+"Show me" = "Pokaż mi"
+"Show each one" = "Pokaż każdego"
+"Show the table" = "Pokaż tabelę"
+"Nobody is at work" = "Nikt teraz nie pracuje"
+"{} at once: {}." = "{} naraz: {}."
+"step {} of {}" = "krok {} z {}"
 "Handed off" = "Przekazano"
 "Sent" = "Wysłano"
 "Checking" = "Sprawdzam"
@@ -1432,3 +1463,20 @@ easy = "Coś łatwego na początek: „{}”."
 "which of these is best?" = "który z nich jest najlepszy?"
 "explain the formula in this cell" = "wyjaśnij formułę w tej komórce"
 "write hi, but don't send it" = "napisz cześć, ale nie wysyłaj"
+
+[pl.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Niebieski", "Niebieskiego"]
+coral = ["Koralowy", "Koralowego"]
+green = ["Zielony", "Zielonego"]
+violet = ["Fioletowy", "Fioletowego"]
+amber = ["Bursztynowy", "Bursztynowego"]
+teal = ["Turkusowy", "Turkusowego"]
+one = ["ten", "tego", "od", "z", "do", "wskaźnik"]
+use = ["(użyj|weź) {n} [naraz|jednocześnie|rąk|wskaźników]"]
+alone = ["zrób to (sam|sama|samodzielnie)", "bez pomocy"]
+who = ["kto (pracuje|co robi) [teraz]", "co (oni |wszyscy )robią"]
+what = ["co robi {x}", "jak idzie {x}", "co z {x}"]
+stop = ["(zatrzymaj|przerwij|anuluj) {x}"]
+show = ["pokaż [mi ]{x}", "gdzie jest {x}"]
+pause = ["(wstrzymaj|zatrzymaj na chwilę) wszystkich", "wszyscy pauza", "pauza dla wszystkich"]
+go = ["wszyscy (dalej|kontynuujcie)", "kontynuujcie wszyscy"]

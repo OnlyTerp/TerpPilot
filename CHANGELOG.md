@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Look at several windows at once.** Try this: "Compare the prices in these three shops." Name the shops you want it to look at. The bar shows their names and a pointer appears briefly in each window. Say "Stop" to stop them all.
+- **Search several windows at once.** Try this: "Search North Books and City Library for Atlas and tell me what each found." If a page asks you to sign in, the search stops there and the others carry on.
 - **Practise first.** Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
 - **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Draw a plan of my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
 - **Choose where you hear TerpPilot on Windows.** Other apps keep their own speakers. If you unplug your headphones, TerpPilot's voice and rings stay quiet until you reconnect them or choose another output. Try this: "In Settings under Sound, choose your headphones in Audio output and press Test sound."
@@ -16,7 +18,17 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - After you type a request into the bar, your keyboard is back in the window you were in the moment you press Enter. It could end up in a window that nobody sees, and what you typed next was lost until you clicked somewhere. Try this in Notepad: press Ctrl+Alt+K, type "What time is it?", press Enter and go on writing.
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other. While you type, a window that is only needed on the way stays behind yours as well.
+- "Stop" ends a request at once, also in the middle of reading a very long page, a big PDF or a program that does not answer, and while it types a long text. Before, it could take a second or more, and more letters could follow. Try this on a long page: "Read all of this and sum it up", and then "stop".
+- A file whose ending Windows hides is renamed once, not several times. Try this with a text file selected: "Rename this to Summer.txt."
+- "Stop" ends a request at once, also in the middle of reading a very long page, a big PDF or a program that does not answer, and while it types a long text. Before, it could take a second or more, and more letters could follow. If something was half done, such as some of the files renamed, that is told in one line after it. Try this on a long page: "Read all of this and sum it up", and then "stop".
+- With a File Explorer window open, a job in 0.5.2 could wait for up to five minutes without a reason. It took a bar that File Explorer always has, but does not show, for a window that is still loading. Try this: "Move the newest download to my Documents folder."
+- A text of more than 400 letters in Notepad and similar programs can be changed again, and Reply is pressed for a mail that was unread a moment ago. Both ended with "the target changed since it was read". Try this: "Answer the newest unread mail as a draft."
+- In a table made from several pages, a quick model is asked to look up each amount that did not stand on the page it is written down for. And a job that is to write something no longer ends with a half answer from the first page. Try this: "Compare the price of this lamp in these three shops and put it into my list."
+- When you ask for a draft, pressing "Save draft" needs no yes any more. Everything that sends, publishes or replaces a text that was there still asks, and if a page sends it all the same, you are told. Try this: "Answer the newest mail as a draft."
+- "Don't save it!" while it works now holds the step at hand at once. Before, that step could still go out before the correction arrived. Nothing is saved from that moment, and it goes on with the rest. The same goes for "don't send it" and "don't delete that", also in German, Spanish, French, Italian and Portuguese. If it was done already, it says so, and offers to take it back where it can. "Now save it" allows it again. Try this while it works: "Don't save it!"
 - It no longer gives up after the first page of results when something you named is not on it and the page can be turned or searched. Try this in a shop: "Find the prices of these three lamps and put them into my list."
+- A job in File Explorer no longer stands still for minutes after a step. Try this with a folder open: "Rename the first file to Old plan, then tell me what is in this folder."
+- A file that is renamed in File Explorer no longer gets its ending twice, as in "letter.txt.txt". Try this with a text file selected: "Rename this to letter.txt."
 - When a window or a file that a job needs is closed, it says so at once, and no job waits for more than a minute and a half while nothing changes, unless you asked it to wait. Try this: ask it to copy something from one window into another, and close the first one.
 - When you say in which order a list is to stand, its rows go in in that order, also when the model mixed them up. Try this: "Put the prices of these lamps into Notepad, cheapest first."
 - Typing several lines into Notepad no longer asks whether a new line can send them. Try this: "Type a shopping list into Notepad."
@@ -42,15 +54,20 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
 - When a list moved, or a line turned into another one, right before a press, the press could go to the wrong line. Now it looks once more at the button and the words beside it, and leaves it alone if they are not the ones you meant. Try this: "open the second invoice" in a list that keeps getting new lines.
 - Before it deletes, sends or buys something, the whole window is read again: the same line, the same selection and the same words have to be there. If the page moves while the button is going down, it lets go somewhere else, and nothing is pressed.
+- "Update yourself" asks a slow model on your own PC a short question before it switches, no longer one of 13,000 tokens. Before, that took minutes, and some updates were refused although nothing was wrong with them. A model that was still being loaded when it was asked gets a second try. It works from the first update that starts in this version.
+- An explanation that is drawn while it is told goes on after you cut in with a question. Before, it could stand still for good. It waits for your question and the answer first, then goes on with the next line.
 
 ### Known gaps
 
 - Practice is in English only.
+- To search several shops at once, open each in its own window, not in separate tabs of the same window.
 - A job over several windows asks your model once more before it says that it is done, so it can end a few seconds later.
 
 ### Thanks
 
-- [joeynyc](https://github.com/joeynyc) for the four corrections above to spoken numbers, connected programs, long windows and long spoken answers.
+- [joeynyc](https://github.com/joeynyc) for thirteen contributions: spoken numbers, connected programs, long windows, long spoken answers, updates with a slow model, drawn explanations, iPhone photos, long PDF forms, agents in Tern, dead addresses, a crashed T3 Code, and dictation and long talk on slow PCs.
+- [giBiLatoR](https://github.com/giBiLatoR) for the choice of speakers, the 4K price, and fifteen contributions to the Android core and its first launcher screen.
+- [robby-seventeen](https://github.com/robby-seventeen) for safer remote commands on Linux.
 
 ## 0.5.2
 

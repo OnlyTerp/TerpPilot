@@ -2,6 +2,13 @@
 # Vowel signs do not count and أ إ آ are ا, so every word stands here once, without them.
 # "and" is glued to the next word here. The words with و at the end of "points" keep "افتح يوتيوب وديسكورد" from being taken for one long name: then the brain gets all of it.
 [ar]
+windows_all = ["كل النوافذ المفتوحة", "جميع النوافذ المفتوحة"]
+windows_except = ["باستثناء", "إلا", "ما عدا", "عدا", "بدون", "تجاهل"]
+windows_not = ["لا", "ولا", "لم", "لن", "ليس", "ما", "مش", "لست", "أبدا"]
+windows_but = ["لكن", "ولكن"]
+windows_many = ["كلتا", "كلا", "كل", "جميع", "هذه", "تلك", "عدة", "بكلتا", "بكلا", "ثلاث", "الإثنين"]
+windows_dual = ["بالمتجرين", "المتجرين", "النافذتين", "الصفحتين", "الموقعين", "التبويبين", "نافذتين", "متجرين", "صفحتين", "موقعين", "تبويبين"]
+windows_places = ["النوافذ", "نوافذ", "النافذتين", "المتاجر", "متاجر", "المتجرين", "الصفحات", "صفحات", "الصفحتين", "التبويبات", "تبويبات", "المواقع", "مواقع", "الموقعين", "علامات"]
 local_sources = ["في بريدي", "في ملاحظاتي", "في رسائلي", "في صندوق الوارد الخاص بي"]
 before = ["أولا", "قبل ذلك"]
 name = "العربية"
@@ -463,6 +470,8 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "Stopped before I changed anything." = "توقفت قبل أن أغير أي شيء."
 "Stopped in the middle of a step, so part of it may be there." = "توقفت في منتصف خطوة، لذلك قد يكون جزء منها قد تم."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "توقفت في منتصف خطوة، لذلك قد يكون جزء منها قد تم. يكفي قول «تراجع» لإلغائه."
+"That came too late, it is already done." = "جاء ذلك متأخرًا، فقد تم الأمر بالفعل."
+"That came too late, it is already done. Say undo that and I take it back." = "جاء ذلك متأخرًا، فقد تم الأمر بالفعل. يكفي قول «تراجع» لإلغائه."
 "I did not do it: {}. Nothing was sent or changed." = "لم أنفذ ذلك: {}. لم يُرسل شيء ولم يتغير شيء."
 "Okay, I left that page alone." = "حسنًا، لم أفتح تلك الصفحة."
 "I did not do it: {}. What I had done before that stays." = "لم أنفذ ذلك: {}. ما أنجزته قبله باقٍ كما هو."
@@ -1140,6 +1149,29 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 
 # what the bar says in the first minutes
 [ar.bar]
+"Searching {}" = "أبحث عن {}"
+"Writing" = "أكتب"
+"Saving" = "أحفظ"
+"Reading" = "أقرأ"
+"{} at work" = "يعمل الآن {}"
+"asks you" = "يسألك"
+"waits" = "ينتظر"
+"checks" = "يتحقق"
+"done" = "تم"
+"did not work" = "لم ينجح"
+"stopped" = "أوقف"
+"{} of {} done" = "تم {} من {}"
+"Not done: {}" = "لم ينجح: {}"
+"Your mouse was yours" = "بقيت الفأرة لك وحدك"
+"1 more question waits" = "ينتظر سؤال 1 آخر"
+"{} more questions wait" = "تنتظر أسئلة أخرى: {}"
+"The others go on" = "الآخرون يتابعون"
+"Show me" = "أرني"
+"Show each one" = "اعرض كل واحد"
+"Show the table" = "اعرض الجدول"
+"Nobody is at work" = "لا أحد يعمل الآن"
+"{} at once: {}." = "{} معا: {}."
+"step {} of {}" = "الخطوة {} من {}"
 "Handed off" = "سُلّم"
 "Sent" = "أُرسل"
 "Checking" = "جارٍ التحقق"
@@ -1319,3 +1351,20 @@ easy = "شيء سهل للبداية: “{}”."
 "which of these is best?" = "أي منها هو الأفضل؟"
 "explain the formula in this cell" = "اشرح المعادلة في هذه الخلية"
 "write hi, but don't send it" = "اكتب مرحبا، لكن لا ترسلها"
+
+[ar.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["أزرق", "الأزرق"]
+coral = ["مرجاني", "المرجاني"]
+green = ["أخضر", "الأخضر"]
+violet = ["بنفسجي", "البنفسجي"]
+amber = ["كهرماني", "الكهرماني"]
+teal = ["فيروزي", "الفيروزي"]
+one = ["الذي", "صاحب", "الخاص ب", "المؤشر", "مع"]
+use = ["استخدم {n} [معا|في وقت واحد|مؤشرات]"]
+alone = ["(افعلها|اعملها|قم بها) (وحدك|بنفسك)", "بدون مساعدة"]
+who = ["من يعمل [الآن]", "ماذا يفعل الجميع"]
+what = ["ماذا يفعل {x}", "أين وصل {x}"]
+stop = ["(أوقف|ألغ) {x}"]
+show = ["(أرني|اعرض) {x}", "أين {x}"]
+pause = ["(أوقف الجميع مؤقتا|استراحة للجميع)"]
+go = ["(ليكمل الجميع|أكملوا جميعا|استمروا جميعا)"]

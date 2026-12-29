@@ -7,6 +7,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import bars
 import pilot
 import tkmenu
 
@@ -22,7 +23,7 @@ class TkDialog(unittest.TestCase):
         job = Fake(goal="Choose Save As in File", window=window, steps=[], guest=False, past=Fake(count=0),
                    pressed=None, unfolded="", served=0, agreed=set(), waited=0, host=None, approval_count=0,
                    meant=None, goes_on=None, typed=None, approve=Mock(return_value=yes), check=Mock(),
-                   person_working=Mock(), emit=Mock(), touch=Mock(), learn=Mock(), follow=Mock(), landed=Mock(), behind=Mock(),
+                   person_working=Mock(), bars=bars.Bars(), emit=Mock(), touch=Mock(), learn=Mock(), follow=Mock(), landed=Mock(), behind=Mock(),
                    risk=lambda *a: None, struck=lambda *a: None, keeps=lambda *a: None, beside=lambda *a: {},
                    menued=pilot.TerpPilot.menued, knob=pilot.TerpPilot.knob, spot=lambda s, w, r: (s, r))
         menu = Fake(hwnd=1, pid=21, tid=31, before=set(previous), sent=False)

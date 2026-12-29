@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import sys
 import threading
 import time
 import zipfile
@@ -80,6 +81,16 @@ def stands(said, text):
     cut, last = rf"(?:\d|[^\w {CASH}])", said[-1:]            # cut: here the number goes on, also behind such a sign. A sign between two numbers is written like " $" in a flat text
     said = re.escape(said[:-1]) + (" ?" if re.match(f"[{CASH}]", last) else "") + re.escape(last)
     return re.search(rf"(?:(?=[^\W\d])|(?<!{cut})(?<!{cut}[{CASH}])){said}(?:(?<=[^\W\d])|(?<= [{CASH}])|(?!%|[{CASH}]?{cut}))", text)
+
+
+class Rest:
+    """Reading a big file keeps the processor busy, and a stop goes through many hands: beside that it took three times as long. So the reading stands still for a moment then."""
+    until = 0.0
+
+
+def rest():
+    while (left := Rest.until - time.perf_counter()) > 0:
+        time.sleep(left)
 
 
 class Unread(Exception):
@@ -351,7 +362,7 @@ def read(path, cut=None):
         raise Unread("Windows has no reader for this kind here" if getattr(e, "winerror", 0) == -2147221164 else "it is damaged or locked with a password")
     except (zipfile.BadZipFile, zipfile.zlib.error, LookupError, ValueError, RuntimeError, EOFError, StopIteration, SyntaxError, csv.Error, OverflowError):
         raise Unread("it is damaged or locked with a password")
-    out = [(place, re.sub(r"[^\S\n]+", " ", text.translate(JOINED)).strip(), head) for place, text, head in out]
+    out = [(place, re.sub(r"[^\S\n]+", " ", text.translate(JOINED)).strip(), head) for place, text, head in out if not rest()]
     if not any(text for _, text, _ in out):
         raise Unread("it is damaged or locked with a password" if ext == "pdf" else "there is no text in it")
     return out
@@ -406,9 +417,25 @@ CARD_FORMS = tuple(re.compile(rf"(?<!\d)(?<!\d\.)[2-6](?:[\s|\u2013-]*\d){{{widt
                    for width in (16, 15, 14, 13))
 
 
-def card_spans(pattern, text):
+# Neither kind of number has another sign in it, so none goes over such a place. A search
+# lets no other thread go on, and one through a whole book held up his "stop" for 50 ms.
+BETWEEN = re.compile(r"[^\d\s|.\u2013-]")
+PORTION = 32_768
+
+
+def portions(text):
+    """Where to look, one part after the other: (from, to). The two signs behind it are seen as well."""
     start = 0
-    while m := pattern.search(text, start):
+    while start < len(text):
+        rest()
+        cut = BETWEEN.search(text, start + PORTION)
+        end = cut.start() if cut else len(text)
+        yield start, end + 2
+        start = end + 1
+
+
+def card_spans(pattern, text, start=0, end=sys.maxsize):
+    while m := pattern.search(text, start, end):
         if privacy.luhn(m[0]):
             yield m.span()
         start = m.start() + 1
@@ -422,11 +449,11 @@ def masked_number(value):
 def protect_numbers(text):
     if len(text) < 11:
         return text
-    social = (m.span() for m in SOCIAL_WRAP.finditer(text))
-    cards = (card_spans(pattern, text) for pattern in CARD_FORMS)
     # Merge the five ordered streams without storing every match in a sheet.
+    found = (span for at in portions(text) for span in heapq.merge(
+        (m.span() for m in SOCIAL_WRAP.finditer(text, *at)), *(card_spans(pattern, text, *at) for pattern in CARD_FORMS)))
     pieces, start, end = [], 0, 0
-    for a, b in heapq.merge(social, *cards):
+    for a, b in found:
         if a >= end:
             if end:
                 pieces.append(masked_number(text[start:end]))
@@ -442,6 +469,7 @@ def protect_numbers(text):
 def protected_rows(rows):
     pending, checked, fields = "", [], []
     for place, text, head in rows:
+        rest()
         label = ROW_PREFIX.match(text) or (place.startswith('under "') and MARKDOWN.match(text))
         prefix = label[0] if label else ""
         raw = text[len(prefix):]
@@ -456,6 +484,7 @@ def protected_rows(rows):
     lines = iter(clean.split("\n"))
     titles, columns = {}, {}
     for (place, prefix, raw, head), field in zip(checked, fields):
+        rest()
         body = "\n".join(next(lines) for _ in range(field.count("\n") + 1))
         if raw != body:
             # A title/column label is a copy. If its source row was redacted,
@@ -1048,6 +1077,10 @@ class Papers(Reader):
 
     def busy(self):
         return self.on or self.asking
+
+    def stop(self):
+        Rest.until = time.perf_counter() + .3
+        super().stop()
 
     def forget(self):
         """The copy of his texts goes. It is only made again when he asks about his documents again."""

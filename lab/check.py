@@ -94,13 +94,20 @@ TESTS.append("broken_test.py held_habits held_settings missing_plans half_emoji 
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
+TESTS += ["manyeyes_test.py", "manysearch_test.py", "crew_look_test.py", "glance_test.py"]
+ELSEWHERE |= {"crew_overlay": "Chrome", "glance_bar": "Chrome"}
 TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
 ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
+TESTS.append("stopnow_test.py"); STRICT.add("stopnow"); ELSEWHERE["stopnow_live"] = "Chrome, Cua Driver, Notepad and Explorer on a disposable guest: it measures how soon a request is over"
 TESTS.append("hold_test.py"); STRICT.add("hold")
 TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
 TESTS.append("doubt_test.py"); STRICT.add("doubt")
+TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
+ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
+TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
+TESTS.append("drafts_test.py"); STRICT.add("drafts")
 ELSEWHERE["doubt_corpus"] = "one-shot post-freeze qualification: --output must name a new receipt directory"
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
@@ -147,6 +154,7 @@ TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not
 TESTS.append("filling_test.py")
 TESTS.append("winlist_test.py")
 TESTS.append("addon_together_test.py")
+TESTS.append("updatecheck_test.py")          # what an update asks his model at home before it switches
 TESTS.append("react_test.py"); STRICT.add("react")
 TESTS.append("fresh_test.py plain")
 TESTS.append("doctor_test.py")
@@ -273,7 +281,9 @@ TESTS.append("settingsdeep_test.py"); STRICT.add("settingsdeep")
 TESTS.append("cookies_test.py"); STRICT.add("cookies")
 TESTS.append("leftover_test.py"); STRICT.add("leftover")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
+ELSEWHERE["longtext"] = "a hidden desktop"
 ELSEWHERE["paper"] = "a hidden desktop"
+ELSEWHERE["ending"] = "a File Explorer window, and it switches the file endings off and on"
 ELSEWHERE["rename"] = "a File Explorer window"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("workers_test.py apart")

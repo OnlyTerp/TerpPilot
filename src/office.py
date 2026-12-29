@@ -23,6 +23,7 @@ import time
 from ctypes import wintypes as w
 
 import effects
+import door
 import native
 import page                                 # noqa: F401  it sets up COM the same way for every part
 import reflex
@@ -1095,6 +1096,11 @@ def plainly(e, app):
     return f"{app} did not allow that" + (f": {more[:140]}" if more else "")
 
 
+def stopped(asked):
+    """asked: door.watch() of whoever wants it. Did he say stop to that request meanwhile?"""
+    return bool(asked) and asked.left() is not None
+
+
 class Line(threading.Thread):
     """The one thread that talks to the programs. One that got stuck is left behind, and the next one goes on with what was waiting."""
 
@@ -1106,12 +1112,14 @@ class Line(threading.Thread):
     def run(self):
         pythoncom.CoInitializeEx(0)
         while not self.left and (job := self.jobs.get()):
-            h, f, out = job
+            h, f, out, asked = job
             name, end = "the program", time.monotonic() + 3
             while True:
                 try:
                     app = DOORS[native.kind(h)](self, h)
                     name = app.app if app else name
+                    if stopped(asked):
+                        raise Trouble("you said stop")
                     out.put((True, f(app)))
                 except Trouble as e:
                     out.put((False, e))
@@ -1175,13 +1183,15 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def ask(self, window, f, wait=20, soft=False):
         """f runs with the program behind this window. soft: it is only for a hint, so trouble is no answer."""
-        line, out = self.line or Line(), queue.SimpleQueue()
+        line, out, asked, end = self.line or Line(), queue.SimpleQueue(), door.watch(), time.monotonic() + wait
         self.line = line
-        line.jobs.put((window.at["window_id"], f, out))
-        try:
-            ok, got = out.get(timeout=wait)
-        except queue.Empty:
-            ok, got = self.longer(out) if getattr(f, "begun", False) else (False, Trouble("the program does not answer. It may be waiting for something in another window"))
+        line.jobs.put((window.at["window_id"], f, out, asked))
+        while (left := end - time.monotonic()) > 0 and not (stopped(asked) and not getattr(f, "begun", False)):
+            with contextlib.suppress(queue.Empty):
+                ok, got = out.get(timeout=min(left, .02))
+                break
+        else:
+            ok, got = self.longer(out) if getattr(f, "begun", False) else (False, Trouble("you said stop" if stopped(asked) else "the program does not answer. It may be waiting for something in another window"))
             line.left = not ok
             if self.line is line and not ok:
                 self.line = Line(line.jobs)
@@ -1297,14 +1307,14 @@ They are checked here, so end with done and no checks. Answer questions about th
                 if yes:                         # even if the new plan would no longer ask
                     raise Trouble("it changed while the question was open, so nothing was done")
                 return question
-            if late:                                    # he was told already that it did not work, so it must not happen later on
+            if late or stopped(asked):                  # he was told already that it did not work, so it must not happen later on
                 raise Trouble("nobody waits for this any more")
             work.begun = True                           # from here on it is never tried again, and he waits for as long as it takes
             with app.turn(title):
                 back = go()
             undo.note(self.host, "text", f"the {kind}", lambda kept=app.kept(): self.undo(window, title, kept), job=job)
             return back
-        work.begun = False
+        work.begun, asked = False, door.watch()
         while True:
             try:
                 got = self.ask(window, work)

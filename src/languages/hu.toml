@@ -2,6 +2,12 @@
 # Hyphens count as spaces, so "YouTube-ot" is "youtube ot" and "Discordot" is one word: the endings stand behind the holes in both ways.
 
 [hu]
+windows_all = ["minden megnyitott ablak", "az összes nyitott ablak", "az összes megnyitott ablakot"]
+windows_except = ["kivéve", "kivételével", "nélkül", "hagyd ki"]
+windows_not = ["nem", "ne", "soha", "se", "sem"]
+windows_but = ["de"]
+windows_many = ["mindkét", "mindkettő", "mindegyik", "összes", "minden", "több", "két"]
+windows_places = ["ablak", "ablakban", "ablakokban", "bolt", "boltban", "boltokban", "üzletben", "áruházban", "oldalon", "oldalakon", "lapon", "lapokon", "fülön", "füleken", "webhelyen", "webhelyeken"]
 local_sources = ["a leveleimben", "az e-mailjeimben", "a beérkező üzeneteimben", "a postafiókomban", "a jegyzeteimben", "a saját e-mailjeim között", "a saját postafiókomban", "a saját leveleim között"]
 local_verbs = ["keress", "keresd", "keressen", "rákeresnél", "nézd meg"]
 search_lessons = ["guglizd ki hogyan kereshetek {source}", "keress rá a neten hogyan keressek {source}"]
@@ -373,6 +379,8 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "Stopped before I changed anything." = "Leálltam, mielőtt bármit megváltoztattam volna."
 "Stopped in the middle of a step, so part of it may be there." = "Egy lépés közepén álltam le, úgyhogy egy része már meglehet."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Egy lépés közepén álltam le, úgyhogy egy része már meglehet. Mondd azt, hogy vond vissza, és visszacsinálom."
+"That came too late, it is already done." = "Ez túl későn jött, már megtörtént."
+"That came too late, it is already done. Say undo that and I take it back." = "Ez túl későn jött, már megtörtént. Mondd azt, hogy vond vissza, és visszacsinálom."
 "I did not do it: {}. Nothing was sent or changed." = "Nem csináltam meg: {}. Semmit nem küldtem el és nem változtattam meg."
 "Okay, I left that page alone." = "Rendben, nem nyúltam ahhoz az oldalhoz."
 "I did not do it: {}. What I had done before that stays." = "Nem csináltam meg: {}. Amit előtte megcsináltam, az megmarad."
@@ -1090,6 +1098,29 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Searching {}" = "Keresés: {}"
+"Writing" = "Írás"
+"Saving" = "Mentés"
+"Reading" = "Olvasás"
+"{} at work" = "{} dolgozik"
+"asks you" = "kérdez tőled"
+"waits" = "vár"
+"checks" = "ellenőriz"
+"done" = "kész"
+"did not work" = "nem sikerült"
+"stopped" = "leállítva"
+"{} of {} done" = "{}/{} kész"
+"Not done: {}" = "Nem sikerült: {}"
+"Your mouse was yours" = "Az egered végig a tiéd volt"
+"1 more question waits" = "Még 1 kérdés vár"
+"{} more questions wait" = "Még {} kérdés vár"
+"The others go on" = "A többiek folytatják"
+"Show me" = "Mutasd"
+"Show each one" = "Mutasd mindet külön"
+"Show the table" = "Táblázat megnyitása"
+"Nobody is at work" = "Most senki sem dolgozik"
+"{} at once: {}." = "{} egyszerre: {}."
+"step {} of {}" = "{}. lépés, összesen {}"
 "Handed off" = "Átadva"
 "Sent" = "Elküldve"
 "Checking" = "Ellenőrzés"
@@ -1269,3 +1300,20 @@ easy = "Valami könnyű kezdésnek: „{}”."
 "which of these is best?" = "melyik ezek közül a legjobb?"
 "explain the formula in this cell" = "magyarázd el a képletet ebben a cellában"
 "write hi, but don't send it" = "írd be, hogy szia, de ne küldd el"
+
+[hu.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Kék", "Kéket"]
+coral = ["Korall", "Korallt"]
+green = ["Zöld", "Zöldet"]
+violet = ["Lila", "Lilát"]
+amber = ["Borostyán", "Borostyánt"]
+teal = ["Türkiz", "Türkizt"]
+one = ["a", "az", "azt", "aki", "mutató"]
+use = ["használj {n} [mutatót|kezet|egyszerre]", "{n} egyszerre"]
+alone = ["csináld (egyedül|magad)", "segítség nélkül"]
+who = ["ki (dolgozik|mit csinál) [most]", "mit csinálnak [mindannyian]"]
+what = ["mit csinál [a ]{x}", "hol tart [a ]{x}"]
+stop = ["(állítsd le|hagyd abba) [a ]{x}", "{x} állj"]
+show = ["mutasd [meg ][a ]{x}", "hol van [a ]{x}"]
+pause = ["mindenki (szünet|álljon meg egy kicsit)", "szünet mindenkinek"]
+go = ["mindenki (folytassa|mehet tovább)", "folytassátok mind"]

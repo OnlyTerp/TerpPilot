@@ -97,6 +97,8 @@ def keep(path, text, *, before_replace=None):
                 f.flush()
                 os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
             def commit():
+                if door.left():
+                    raise Trouble("you said stop, so nothing was written")
                 if before_replace:
                     before_replace()            # check again on each Windows sharing retry
                 return new.replace(path)

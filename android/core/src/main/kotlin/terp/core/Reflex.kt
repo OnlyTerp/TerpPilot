@@ -35,7 +35,7 @@ object Reflexes {
     private val end = Regex("(?:,? (?:please|for me|thanks|thank you))+$", RegexOption.IGNORE_CASE)
 
     // Keep the original case of a path or query, and never discard a negative.
-    private fun plain(text: String) = unwrapped(text.flat.replace('’', '\''))
+    internal fun plain(text: String) = unwrapped(text.flat.replace('’', '\''))
     private fun unwrapped(text: String) = text.removeSuffix(".").removeSuffix("!")
         .removeSuffix("?").replace(start, "").replace(end, "")
 
@@ -100,8 +100,10 @@ object Reflexes {
         "(?:put|set|switch) $RINGER_TARGET (?:on|to) vibrate(?: mode)?|switch to vibrate(?: mode)?|(?:(?:turn|switch) on |enable )?vibrate mode" to phone("vibrate"),
         "(?:put|set|switch) $RINGER_TARGET (?:on|to) silent(?: mode)?|switch to silent(?: mode)?|(?:(?:turn|switch) on |enable )?silent mode|silence (?:the |my |this )?phone" to phone("silent"),
         "(?:put|set|switch) $RINGER_TARGET (?:on|to) ring(?: mode)?|switch to ring(?: mode)?|(?:turn|switch) (?:off (?:silent|vibrate) mode|(?:silent|vibrate) mode off)|disable (?:silent|vibrate) mode|(?:turn|switch) (?:on (?:the |my )?ringer|(?:the |my )?ringer on)|unmute (?:the |my )?ringer" to phone("ring"),
-        "(?:turn $LIGHT up|(?:turn|bring) up $LIGHT|(?:raise|increase) $LIGHT|brightness up|(?:make (?:it|$DISPLAY) $LITTLE)?brighter|brighten (?:up )?$DISPLAY)$CHANGE" to phone("brighter"),
-        "(?:turn $LIGHT down|(?:turn|bring) down $LIGHT|(?:lower|decrease|reduce) $LIGHT|brightness down|(?:make (?:it|$DISPLAY) $LITTLE)?(?:darker|dimmer)|(?:darken|dim) $DISPLAY)$CHANGE" to phone("darker"),
+        "(?:(?:turn|bring) $LIGHT up|(?:turn|bring) up $LIGHT|(?:raise|increase) $LIGHT|brightness up|(?:make (?:it|$DISPLAY) $LITTLE)?brighter|brighten (?:(?:up )?$DISPLAY|it(?: up)?))$CHANGE" to phone("brighter"),
+        "(?:(?:turn|bring) $LIGHT down|(?:turn|bring) down $LIGHT|(?:lower|decrease|reduce) $LIGHT|brightness down|(?:make (?:it|$DISPLAY) $LITTLE)?(?:darker|dimmer)|darken (?:it|$DISPLAY)|dim (?:it|$DISPLAY)(?: down)?)$CHANGE" to phone("darker"),
+        "a (?:bit|little(?: bit)?) brighter" to phone("brighter"),
+        "a (?:bit|little(?: bit)?) (?:darker|dimmer)" to phone("darker"),
         "(?:(?:turn|switch|put) )?$TORCH on|(?:turn|switch|put) on $TORCH|enable $TORCH" to phone("flashlight on"),
         "(?:(?:turn|switch|shut) )?$TORCH off|(?:turn|switch|shut) off $TORCH|disable $TORCH" to phone("flashlight off"),
         "(?:turn|switch) (?:$TORCH on|on $TORCH) again" to phone("flashlight on"),

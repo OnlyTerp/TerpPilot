@@ -1,6 +1,12 @@
 # Ukrainian. What each list means stands at the top of ../languages.toml, and [uk.presses] in README.md beside this file.
 # He is spoken to with "ти". Nothing in says tells whether he or TerpPilot is a man or a woman: "Натиснуто", "Не вдалося", never "я натиснув".
 [uk]
+windows_all = ["усі відкриті вікна", "всі відкриті вікна"]
+windows_except = ["крім", "окрім", "за винятком", "без", "пропусти"]
+windows_not = ["не", "ні", "ніколи", "не можна"]
+windows_but = ["але", "а"]
+windows_many = ["обох", "обидва", "обидві", "всі", "всіх", "цих", "ці", "кількох", "двох", "трьох", "дві"]
+windows_places = ["вікна", "вікнах", "вікон", "магазини", "магазинах", "магазинів", "сторінки", "сторінках", "сторінок", "вкладки", "вкладках", "вкладок", "сайти", "сайтах", "сайтів"]
 before = ["спочатку", "спершу", "перед цим"]
 name = "Українська"
 english = "Ukrainian"
@@ -534,6 +540,8 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "Stopped before I changed anything." = "Зупинено, нічого не змінено."
 "Stopped in the middle of a step, so part of it may be there." = "Зупинено посеред кроку, тож частину вже могло бути зроблено."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Зупинено посеред кроку, тож частину вже могло бути зроблено. Скажи «поверни як було», і я все поверну."
+"That came too late, it is already done." = "Надто пізно, це вже зроблено."
+"That came too late, it is already done. Say undo that and I take it back." = "Надто пізно, це вже зроблено. Скажи «поверни як було», і я все поверну."
 "I did not do it: {}. Nothing was sent or changed." = "Не зроблено: {}. Нічого не надіслано й не змінено."
 "Okay, I left that page alone." = "Гаразд, цю сторінку не відкрито."
 "I did not do it: {}. What I had done before that stays." = "Не зроблено: {}. Те, що було зроблено до цього, залишається."
@@ -1214,6 +1222,29 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 
 # what the bar says in the first minutes
 [uk.bar]
+"Searching {}" = "Шукаю {}"
+"Writing" = "Пишу"
+"Saving" = "Зберігаю"
+"Reading" = "Читаю"
+"{} at work" = "Працюють: {}"
+"asks you" = "питає тебе"
+"waits" = "чекає"
+"checks" = "перевіряє"
+"done" = "готово"
+"did not work" = "не вийшло"
+"stopped" = "зупинено"
+"{} of {} done" = "{} з {} готово"
+"Not done: {}" = "Не вийшло: {}"
+"Your mouse was yours" = "Миша була лише твоєю"
+"1 more question waits" = "Чекає ще 1 питання"
+"{} more questions wait" = "Чекають ще питання: {}"
+"The others go on" = "Інші продовжують"
+"Show me" = "Покажи"
+"Show each one" = "Показати кожного"
+"Show the table" = "Показати таблицю"
+"Nobody is at work" = "Зараз ніхто не працює"
+"{} at once: {}." = "Одразу {}: {}."
+"step {} of {}" = "крок {} з {}"
 "Handed off" = "Передано"
 "Sent" = "Надіслано"
 "Checking" = "Перевіряю"
@@ -1393,3 +1424,20 @@ easy = "Щось легке для початку: «{}»."
 "which of these is best?" = "який з них найкращий?"
 "explain the formula in this cell" = "поясни формулу в цій клітинці"
 "write hi, but don't send it" = "напиши привіт, але не надсилай"
+
+[uk.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Синій", "Синього", "Синя"]
+coral = ["Кораловий", "Коралового"]
+green = ["Зелений", "Зеленого", "Зелена"]
+violet = ["Фіолетовий", "Фіолетового"]
+amber = ["Бурштиновий", "Бурштинового"]
+teal = ["Бірюзовий", "Бірюзового"]
+one = ["той", "того", "та", "ту", "який", "з", "для", "вказівник"]
+use = ["(використай|візьми) {n} [одразу|одночасно|рук|вказівників]"]
+alone = ["зроби [це ](сам|сама|один)", "без помічників"]
+who = ["хто [зараз ](працює|що робить)", "що всі роблять"]
+what = ["що [зараз ]робить {x}", "як справи у {x}"]
+stop = ["(зупини|припини|скасуй) {x}"]
+show = ["покажи [мені ]{x}", "де {x}"]
+pause = ["(призупини|постав на паузу) всіх", "всім пауза", "пауза для всіх"]
+go = ["всі продовжуйте", "продовжуйте всі", "всім продовжувати"]

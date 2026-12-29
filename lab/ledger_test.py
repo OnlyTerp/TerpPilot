@@ -141,6 +141,13 @@ class Waits(Lab):
         self.assertIn('Boats.txt - Notepad', asked[1]); self.assertIn('Still open: [\\"List\\"]', asked[1])
         self.assertIn('"Boats.txt - Notepad" is closed', r["say"]); self.assertLess(took, 5)
 
+    def test_a_progress_bar_that_stands_still_is_no_status(self):
+        """File Explorer has one called "Loading" in its address bar all the time. A look there waited until its ten minutes were over."""
+        says = lambda *rows: horizon.waiting(rig.Page(*rows), False)
+        bar = lambda label="Loading", value=None: dict(role="ProgressBar", label=label, value=value)
+        self.assertEqual([says(bar()), says(bar(value="0")), says(bar(value="100%")), says(bar("Copying"))], [None] * 4)
+        self.assertEqual([says(bar(value="40%")), says(bar("Loading 40%", "40")), says(bar(), dict(role="Text", label="Uploading 12%")), says(dict(role="Text", label="Loading..."))], ["loading", None, "uploading", "loading"])
+
     def test_nothing_changes(self):
         wait = lambda text, n: [dict(do="look", wait=True)] if n < 40 else [dict(do="fail", say="Enough.")]
         r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait)
@@ -241,6 +248,33 @@ class GoalLoss(Lab):
         p, w, r = self.two(plan)
         told = [x for x in p.brain.prompts if "Compare first" in x]
         self.assertTrue(len(told) == 1 and "This is all that was done" in told[0] and 'begin like this: ["$12.50"]' in told[0], told)
+
+    def test_an_amount_that_nobody_saw_there_is_doubted(self):
+        s = ledger.Seen(); s.pages = {(1, "http://north.invalid/"): dict(a='"Lamp A $12.50 - 2 days"', b='"Rug $99.00"'), (2, "South - Shop"): dict(a='"Lamp A $14.00"')}; s.peeks = ['tab 1 of window 3: "East - Shop"\nLamp A 1,250.00']
+        row = lambda *x: "\t".join(x)
+        self.assertEqual(s.doubts("\n".join([row("What", "Shop", "Price"), row("Lamp A", "North", "$12.50"), row("Lamp A", "South", "$14.00"), row("Lamp A", "East", "$1,250.00")])), [])
+        self.assertEqual(s.doubts("\n".join([row("Lamp A", "South", "$12.50"), row("Lamp A", "North", "$2.50"), row("Lamp A", "East", "250.00")])), ["Lamp A | South | $12.50", "Lamp A | North | $2.50", "Lamp A | East | 250.00"])
+        self.assertEqual(s.doubts("\n".join([row("Lamp A", "West", "$1.00"), row("Lamp B", "North", "$1.00"), row("Lamp A", "North", "$1.00", "$2.00"), "Lamp A at North costs $1.00"])), [])
+
+    def test_a_guessed_amount_is_looked_up(self):
+        """The price of one shop was written down for the other."""
+        def plan(text, p, w):
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            if not w.sets or "were on no page" in text:
+                return [dict(do="set", id=1, value="Lamp\tShop\t$" + ("12.50" if w.sets else "21.50")), dict(do="look")]
+            return [dict(do="done", say="It is in your list.", expect=[dict(shows=w.sets[-1][1])])]
+        p, w, r = self.two(plan)
+        self.assertEqual(([x[1][-6:] for x in w.sets], r["status"]), (["$21.50", "$12.50"], "done"), (r, p.brain.prompts[-2:]))
+        self.assertIn('Lamp | Shop | $21.50', " ".join(p.brain.prompts))
+
+    def test_an_answer_is_not_the_end_of_a_job_that_writes(self):
+        shop = rig.Page(dict(role="Text", label="Selby T4 kettle $30.00"), dict(role="Edit", label="Search products", web=True), title="Shop", url="https://shop.invalid/all")
+        p = self.start(shop, lambda text, p: [dict(do="answer", say="Only the kettle is on page 1.")])
+        self.say(p, "Find out what the Selby T4 kettle and the Arden stool cost and put it into my list", shop)
+        self.assertEqual(sum("not the end yet" in x for x in p.brain.prompts), 1, p.brain.prompts)
 
     def gives_up(self, *rows, goal="Find out what the Selby T4 kettle and the Arden stool cost and put it into my list"):
         """How it ended, and what it was told, when it gives up on the first page."""

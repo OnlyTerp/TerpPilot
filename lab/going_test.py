@@ -29,7 +29,7 @@ def window(n, *names):
     w.read = lambda: w; return w
 people, letter = window(1, "Kim Adler, Monday", "Kim Osei, Wednesday"), window(2, "A letter")
 desk = Fake(describe=lambda w: "", current=lambda: people, view=lambda n, show=False: shown.append(show) or letter, has=lambda name: False, running=lambda name: None, elsewhere=lambda *a: None, seen={})
-native.u = Fake(IsWindow=lambda h: True, EnumWindows=lambda *a: True); shown = []
+native.u = Fake(IsWindow=lambda h: True, EnumWindows=lambda *a: 1); shown = []
 
 
 def ready(*answers):

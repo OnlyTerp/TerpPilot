@@ -10,7 +10,6 @@ import os
 import re
 import subprocess
 import threading
-import time
 import unicodedata
 from urllib.parse import urlsplit
 
@@ -21,6 +20,7 @@ import gaming
 import gecko
 import handover
 import java
+from letgo import clock as time
 import native
 import page
 import privacy

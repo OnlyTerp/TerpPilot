@@ -2,6 +2,12 @@
 # Dutch parts its verbs, "zet het geluid uit", "doe Discord dicht", "zoek ... op": so many patterns have an end behind the {x}. "maar", "even" and "eens" can stand in the middle of nearly everything.
 
 [nl]
+windows_all = ["alle open vensters", "alle geopende vensters"]
+windows_except = ["behalve", "uitgezonderd", "zonder", "sla over"]
+windows_not = ["niet", "nooit", "geen", "noch"]
+windows_but = ["maar"]
+windows_many = ["beide", "alle", "deze", "die", "meerdere", "elk"]
+windows_places = ["vensters", "winkels", "webwinkels", "pagina's", "tabbladen", "tabs", "sites", "websites"]
 local_sources = ["in mijn mail", "in mijn e-mail", "in mijn e-mails", "in mijn mails", "in mijn inbox", "in mijn postvak IN", "in mijn notities", "in mijn eigen notities", "mijn notities doorzoeken"]
 local_verbs = ["zoek", "zoeken", "doorzoek", "doorzoeken", "vind"]
 search_lessons = ["google hoe ik {source} kan zoeken", "google hoe je {source} kunt zoeken"]
@@ -339,6 +345,8 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "Stopped before I changed anything." = "Gestopt voordat er iets veranderd is."
 "Stopped in the middle of a step, so part of it may be there." = "Midden in een stap gestopt, dus een deel ervan kan er al staan."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Midden in een stap gestopt, dus een deel ervan kan er al staan. Zeg maak dat ongedaan, dan draai ik het terug."
+"That came too late, it is already done." = "Dat kwam te laat, het is al gebeurd."
+"That came too late, it is already done. Say undo that and I take it back." = "Dat kwam te laat, het is al gebeurd. Zeg maak dat ongedaan, dan draai ik het terug."
 "I did not do it: {}. Nothing was sent or changed." = "Ik heb het niet gedaan: {}. Er is niets verstuurd of veranderd."
 "Okay, I left that page alone." = "Oké, ik heb die pagina niet geopend."
 "I did not do it: {}. What I had done before that stays." = "Ik heb het niet gedaan: {}. Wat ik daarvoor al gedaan had, blijft staan."
@@ -1017,6 +1025,29 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 
 # what the bar says in the first minutes
 [nl.bar]
+"Searching {}" = "Zoeken: {}"
+"Writing" = "Schrijven"
+"Saving" = "Opslaan"
+"Reading" = "Lezen"
+"{} at work" = "{} aan het werk"
+"asks you" = "vraagt je iets"
+"waits" = "wacht"
+"checks" = "controleert"
+"done" = "klaar"
+"did not work" = "is niet gelukt"
+"stopped" = "gestopt"
+"{} of {} done" = "{} van {} klaar"
+"Not done: {}" = "Niet gelukt: {}"
+"Your mouse was yours" = "Je muis bleef van jou"
+"1 more question waits" = "Nog 1 vraag wacht"
+"{} more questions wait" = "Nog {} vragen wachten"
+"The others go on" = "De anderen gaan door"
+"Show me" = "Laat zien"
+"Show each one" = "Toon elk apart"
+"Show the table" = "Toon de tabel"
+"Nobody is at work" = "Niemand is aan het werk"
+"{} at once: {}." = "{} tegelijk: {}."
+"step {} of {}" = "stap {} van {}"
 "Handed off" = "Overgedragen"
 "Sent" = "Verzonden"
 "Checking" = "Controleren"
@@ -1196,3 +1227,20 @@ easy = "Iets makkelijks om te beginnen: “{}”."
 "which of these is best?" = "welke hiervan is de beste?"
 "explain the formula in this cell" = "leg de formule in deze cel uit"
 "write hi, but don't send it" = "schrijf hoi, maar verstuur het niet"
+
+[nl.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Blauw", "Blauwe"]
+coral = ["Koraal"]
+green = ["Groen", "Groene"]
+violet = ["Violet", "Paars", "Paarse"]
+amber = ["Amber"]
+teal = ["Turquoise"]
+one = ["de", "het", "die", "die van", "die van het", "met", "voor", "aanwijzer"]
+use = ["(gebruik|neem) {n} [tegelijk|handen|aanwijzers]", "doe het met {n}"]
+alone = ["doe het (alleen|zelf|in je eentje)", "zonder hulp"]
+who = ["wie (werkt|is bezig|doet wat) [er]", "wat (doen|zijn) ze [allemaal] [aan het doen]"]
+what = ["wat doet {x}", "wat is {x} aan het doen", "hoe ver is {x}"]
+stop = ["stop [met ]{x}", "{x} stoppen"]
+show = ["(laat|toon) [mij |me ]{x} [zien]", "waar is {x}"]
+pause = ["(pauzeer|pauze voor) (iedereen|allemaal)", "iedereen (pauze|pauzeren)"]
+go = ["(ga|gaan) allemaal (verder|door)", "iedereen (verder|door)"]

@@ -260,7 +260,7 @@ try:
         def drop(s): return True
         def gone(s): return False
     Fake = types.SimpleNamespace; notes = Fake(at=dict(window_id=1, pid=1), rows={1: dict(role="Edit", label="Note", selected=False)}, text="Note", title="Notes", app="x.exe", options={}, blind=False, snapshot=1, describe=lambda: "Notes", holds=lambda c: False); notes.read = lambda: notes
-    desk = Fake(describe=lambda w: "", current=lambda: notes, view=lambda n, show=False: notes, has=lambda name: False, running=lambda name: None, elsewhere=lambda *a: None, seen={}); windows, pilot.native.u = pilot.native.u, Fake(IsWindow=lambda h: True)
+    desk = Fake(describe=lambda w: "", current=lambda: notes, view=lambda n, show=False: notes, has=lambda name: False, running=lambda name: None, elsewhere=lambda *a: None, seen={}); windows, pilot.native.u = pilot.native.u, Fake(IsWindow=lambda h: True, EnumWindows=lambda *a: 1)
     def job(goal, *answers): l = H.terppilot_ = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Brain(*answers), lambda *a: False); l.host, H.said_ = H, goal; return l, l.run(goal, notes, 8, desk)
     l, r = job("What's taking up space in my videos?"); check("asked out loud: numbers without a model, and the voice says them", not l.brain.asked and r["status"] == "done" and "film.mkv" in r["say"] and any(x.get("aloud") for x in r["steps"]), r)
     was = tree(); l, r = job("get rid of whatever photos I have more than one of", '{"do":"space","act":"copies"}\n{"do":"done","say":"All 99 copies are deleted."}'); gone = len(was) - len(tree())

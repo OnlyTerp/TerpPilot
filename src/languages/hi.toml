@@ -6,6 +6,12 @@
 # Its sentences end with a full stop and not with a danda, because the program looks for one in front of the question that waits for a yes.
 
 [hi]
+windows_all = ["सभी खुली विंडो", "सभी खुली खिड़कियाँ", "सभी खुली विंडोज़"]
+windows_except = ["को छोड़कर", "छोड़कर", "के अलावा", "बिना"]
+windows_not = ["नहीं", "मत", "ना", "न", "कभी नहीं"]
+windows_but = ["लेकिन", "परंतु"]
+windows_many = ["दोनों", "सभी", "इन", "उन", "हर", "कई"]
+windows_places = ["विंडो", "विंडोज़", "खिड़कियों", "दुकानों", "दुकानें", "स्टोर", "पेज", "पृष्ठों", "टैब", "साइटों", "साइट", "वेबसाइटों"]
 before = ["पहले"]
 name = "हिन्दी"
 english = "Hindi"
@@ -426,6 +432,8 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "Stopped before I changed anything." = "कुछ भी बदलने से पहले रोक दिया."
 "Stopped in the middle of a step, so part of it may be there." = "एक कदम के बीच में रोक दिया, इसलिए हो सकता है कि उसका कुछ हिस्सा हो चुका हो."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "एक कदम के बीच में रोक दिया, इसलिए हो सकता है कि उसका कुछ हिस्सा हो चुका हो. \"अनडू करो\" कहें, तो उसे वापस ले लिया जाएगा."
+"That came too late, it is already done." = "यह बहुत देर से आया, काम पहले ही हो चुका है."
+"That came too late, it is already done. Say undo that and I take it back." = "यह बहुत देर से आया, काम पहले ही हो चुका है. \"अनडू करो\" कहें, तो उसे वापस ले लिया जाएगा."
 "I did not do it: {}. Nothing was sent or changed." = "यह नहीं किया गया: {}. कुछ भी भेजा या बदला नहीं गया."
 "Okay, I left that page alone." = "ठीक है, वह पेज नहीं खोला."
 "I did not do it: {}. What I had done before that stays." = "यह नहीं किया गया: {}. उससे पहले जो हुआ था, वह वैसा ही है."
@@ -1102,6 +1110,29 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 
 # what the bar says in the first minutes
 [hi.bar]
+"Searching {}" = "खोज: {}"
+"Writing" = "लिख रहा हूँ"
+"Saving" = "सहेज रहा हूँ"
+"Reading" = "पढ़ रहा हूँ"
+"{} at work" = "{} काम पर"
+"asks you" = "आपसे पूछ रहा है"
+"waits" = "रुका है"
+"checks" = "जाँच रहा है"
+"done" = "हो गया"
+"did not work" = "नहीं हो पाया"
+"stopped" = "रोका गया"
+"{} of {} done" = "{}/{} हो गए"
+"Not done: {}" = "नहीं हो पाए: {}"
+"Your mouse was yours" = "माउस पूरे समय आपका रहा"
+"1 more question waits" = "1 और सवाल बाकी है"
+"{} more questions wait" = "{} और सवाल बाकी हैं"
+"The others go on" = "बाकी काम जारी है"
+"Show me" = "दिखाओ"
+"Show each one" = "हर एक को दिखाओ"
+"Show the table" = "तालिका दिखाओ"
+"Nobody is at work" = "अभी कोई काम नहीं कर रहा"
+"{} at once: {}." = "एक साथ {}: {}."
+"step {} of {}" = "चरण {}/{}"
 "Handed off" = "सौंपा गया"
 "Sent" = "भेजा गया"
 "Checking" = "जाँच हो रही है"
@@ -1281,3 +1312,20 @@ easy = "शुरुआत के लिए कुछ आसान: “{}”।"
 "which of these is best?" = "इनमें से सबसे अच्छा कौन सा है?"
 "explain the formula in this cell" = "इस सेल का फ़ॉर्मूला समझाओ"
 "write hi, but don't send it" = "नमस्ते लिखो, पर भेजो मत"
+
+[hi.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["नीला", "नीले"]
+coral = ["मूंगा", "मूंगे"]
+green = ["हरा", "हरे"]
+violet = ["बैंगनी"]
+amber = ["अंबर"]
+teal = ["फ़िरोज़ी"]
+one = ["वाला", "वाले", "को", "का", "पॉइंटर"]
+use = ["{n} (इस्तेमाल करो|एक साथ लगाओ|लगाओ)", "एक साथ {n} इस्तेमाल करो"]
+alone = ["(अकेले|खुद) करो", "बिना मदद के करो"]
+who = ["कौन [कौन ]काम कर रहा है", "(सब|वे) क्या कर रहे हैं"]
+what = ["{x} क्या कर रहा है", "{x} कहाँ तक पहुँचा"]
+stop = ["{x} रोको", "{x} (बंद करो|को रोक दो)", "रोको {x}"]
+show = ["{x} दिखाओ", "मुझे {x} दिखाओ", "{x} कहाँ है"]
+pause = ["(सबको रोककर रखो|सब थोड़ा रुको|सबको विराम दो)"]
+go = ["(सब जारी रखो|सब आगे बढ़ो)"]

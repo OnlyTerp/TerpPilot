@@ -3,6 +3,12 @@
 # "{words} ara" alone is not here on purpose: "annemi ara" is a call and not a search.
 
 [tr]
+windows_all = ["tüm açık pencereler", "tüm açık pencereleri", "açık olan tüm pencereler"]
+windows_except = ["hariç", "dışında", "atla"]
+windows_not = ["değil", "hayır", "asla", "okuma", "okumadan", "açma", "istemiyorum"]
+windows_but = ["ama", "fakat"]
+windows_many = ["her", "tüm", "bütün", "her iki", "birçok", "birkaç"]
+windows_places = ["pencere", "pencerede", "pencerelerde", "mağaza", "mağazada", "mağazalarda", "dükkanda", "sayfa", "sayfada", "sayfalarda", "sekme", "sekmede", "sekmelerde", "site", "sitede", "sitelerde"]
 ordinary = ["para", "alt", "dost", "başta"]
 before = ["önce", "öncesinde"]
 name = "Türkçe"
@@ -402,6 +408,8 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "Stopped before I changed anything." = "Hiçbir şeyi değiştirmeden durdum."
 "Stopped in the middle of a step, so part of it may be there." = "Bir adımın ortasında durdum, yani bir kısmı yapılmış olabilir."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "Bir adımın ortasında durdum, yani bir kısmı yapılmış olabilir. “Bunu geri al” dersen geri alırım."
+"That came too late, it is already done." = "Bu çok geç geldi, zaten yapıldı."
+"That came too late, it is already done. Say undo that and I take it back." = "Bu çok geç geldi, zaten yapıldı. “Bunu geri al” dersen geri alırım."
 "I did not do it: {}. Nothing was sent or changed." = "Bunu yapmadım: {}. Hiçbir şey gönderilmedi, hiçbir şey değişmedi."
 "Okay, I left that page alone." = "Peki, o sayfayı açmadım."
 "I did not do it: {}. What I had done before that stays." = "Bunu yapmadım: {}. Ondan önce yaptıklarım duruyor."
@@ -1216,6 +1224,29 @@ over = ["(testi|sınavı) bitir", "başka soru yok", "yeter bu kadar soru"]
 
 # what the bar says in the first minutes
 [tr.bar]
+"Searching {}" = "Aranıyor: {}"
+"Writing" = "Yazılıyor"
+"Saving" = "Kaydediliyor"
+"Reading" = "Okunuyor"
+"{} at work" = "{} çalışıyor"
+"asks you" = "sana soruyor"
+"waits" = "bekliyor"
+"checks" = "kontrol ediyor"
+"done" = "bitti"
+"did not work" = "olmadı"
+"stopped" = "durduruldu"
+"{} of {} done" = "{}/{} bitti"
+"Not done: {}" = "Olmayan: {}"
+"Your mouse was yours" = "Fare hep sendeydi"
+"1 more question waits" = "1 soru daha bekliyor"
+"{} more questions wait" = "{} soru daha bekliyor"
+"The others go on" = "Diğerleri devam ediyor"
+"Show me" = "Göster"
+"Show each one" = "Hepsini tek tek göster"
+"Show the table" = "Tabloyu göster"
+"Nobody is at work" = "Şu an kimse çalışmıyor"
+"{} at once: {}." = "Aynı anda {}: {}."
+"step {} of {}" = "adım {}/{}"
 "Handed off" = "Devredildi"
 "Sent" = "Gönderildi"
 "Checking" = "Kontrol ediliyor"
@@ -1395,3 +1426,20 @@ easy = "Başlangıç için kolay bir şey: “{}”."
 "which of these is best?" = "bunların en iyisi hangisi?"
 "explain the formula in this cell" = "bu hücredeki formülü açıkla"
 "write hi, but don't send it" = "selam yaz ama gönderme"
+
+[tr.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["Mavi", "Maviyi"]
+coral = ["Mercan", "Mercanı"]
+green = ["Yeşil", "Yeşili"]
+violet = ["Mor", "Moru"]
+amber = ["Kehribar", "Kehribarı"]
+teal = ["Turkuaz", "Turkuazı"]
+one = ["o", "onu", "olan", "olanı", "imleç"]
+use = ["{n} (tane|imleç|el) kullan", "aynı anda {n} tane kullan", "{n} kullan"]
+alone = ["(tek başına|kendin|yalnız) yap", "yardımsız yap"]
+who = ["kim[ler] çalışıyor", "(kim|herkes) ne yapıyor"]
+what = ["{x} ne yapıyor", "{x} ne durumda"]
+stop = ["{x} (durdur|dursun|iptal et)", "durdur {x}"]
+show = ["{x} göster", "bana {x} göster", "{x} nerede"]
+pause = ["(herkesi duraklat|herkes beklesin|herkese mola)"]
+go = ["(herkes devam etsin|hepiniz devam edin)"]

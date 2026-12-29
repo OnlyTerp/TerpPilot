@@ -23,7 +23,7 @@ class Doubt(unittest.TestCase):
 
     def test_uncertain_stop_holds_before_next_effect(self):
         for lang, text in (("en", "No more moving the mouse"), ("en", "Enough, end the reading"),
-                           ("pt", "nao publica"), ("en", "leave that"), ("en", "not that one")):
+                           ("pt", "nao, deixa isso"), ("en", "leave that"), ("en", "not that one")):
             with self.subTest(text=text):
                 tongue.use(lang)
                 s = session("edit the document")

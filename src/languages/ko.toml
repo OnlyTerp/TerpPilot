@@ -5,6 +5,12 @@
 # and what one answers to that is "해 줘", with or without a "네" in front.
 
 [ko]
+windows_all = ["열려 있는 모든 창", "열린 모든 창", "열려있는 모든 창"]
+windows_except = ["제외", "빼고", "말고", "건너뛰"]
+windows_not = ["마세요", "마", "말아", "않", "안", "아니", "못", "금지"]
+windows_but = ["하지만"]
+windows_many = ["두", "세", "네", "양쪽", "모든", "모두", "여러", "양"]
+windows_places = ["창", "윈도우", "상점", "가게", "매장", "쇼핑몰", "페이지", "탭", "사이트"]
 before = ["먼저", "그 전에", "우선"]
 name = "한국어"
 english = "Korean"
@@ -380,6 +386,8 @@ snooze = ["[조금 |좀 ](이따가|있다가|나중에) 다시 (알려|깨워|�
 "Stopped before I changed anything." = "아무것도 바꾸기 전에 멈췄어요."
 "Stopped in the middle of a step, so part of it may be there." = "작업 도중에 멈춰서 일부가 남아 있을 수 있어요."
 "Stopped in the middle of a step, so part of it may be there. Say undo that and I take it back." = "작업 도중에 멈춰서 일부가 남아 있을 수 있어요. “되돌려 줘”라고 하면 되돌릴게요."
+"That came too late, it is already done." = "너무 늦었어요. 이미 실행됐어요."
+"That came too late, it is already done. Say undo that and I take it back." = "너무 늦었어요. 이미 실행됐어요. “되돌려 줘”라고 하면 되돌릴게요."
 "I did not do it: {}. Nothing was sent or changed." = "하지 않았어요: {}. 보내거나 바꾼 건 없어요."
 "Okay, I left that page alone." = "알겠어요, 그 페이지는 열지 않았어요."
 "I did not do it: {}. What I had done before that stays." = "하지 않았어요: {}. 그전에 한 일은 그대로 있어요."
@@ -1057,6 +1065,29 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 
 # what the bar says in the first minutes
 [ko.bar]
+"Searching {}" = "검색 중: {}"
+"Writing" = "입력 중"
+"Saving" = "저장 중"
+"Reading" = "읽는 중"
+"{} at work" = "{}명 작업 중"
+"asks you" = "물어보는 중"
+"waits" = "기다리는 중"
+"checks" = "확인 중"
+"done" = "완료"
+"did not work" = "안 됐어요"
+"stopped" = "멈춤"
+"{} of {} done" = "{}/{} 완료"
+"Not done: {}" = "안 된 것: {}"
+"Your mouse was yours" = "마우스는 계속 당신 것이었어요"
+"1 more question waits" = "질문 1개가 더 기다려요"
+"{} more questions wait" = "질문 {}개가 더 기다려요"
+"The others go on" = "나머지는 계속해요"
+"Show me" = "보여줘"
+"Show each one" = "하나씩 보기"
+"Show the table" = "표 보기"
+"Nobody is at work" = "지금은 아무도 일하지 않아요"
+"{} at once: {}." = "동시에 {}개: {}."
+"step {} of {}" = "{}/{} 단계"
 "Handed off" = "전달됨"
 "Sent" = "전송됨"
 "Checking" = "확인 중"
@@ -1236,3 +1267,20 @@ easy = "쉬운 것부터 해 볼까요: “{}”."
 "which of these is best?" = "이 중에 제일 좋은 게 뭐야?"
 "explain the formula in this cell" = "이 셀의 수식 설명해줘"
 "write hi, but don't send it" = "안녕이라고 쓰고 보내지는 마"
+
+[ko.crew]          # several at work at once: how each is called, the first one also on the screen, and what he says to them. See crew_order() in words.py
+blue = ["파랑", "파란색", "블루"]
+coral = ["코랄", "산호색"]
+green = ["초록", "초록색", "그린"]
+violet = ["보라", "보라색", "바이올렛"]
+amber = ["호박색", "앰버"]
+teal = ["청록", "청록색", "틸"]
+one = ["을", "를", "은", "는", "담당", "포인터", "쪽"]
+use = ["{n}(개|명) (써|써줘|사용해)", "{n}개로 해"]
+alone = ["혼자 해[줘]", "혼자서 해[줘]", "도움 없이 해"]
+who = ["누가 (일하고|작업하고) 있어", "(다들|모두) 뭐 하고 있어"]
+what = ["{x} 뭐 (해|하고 있어)", "{x} 어디까지 했어"]
+stop = ["{x} (멈춰|중지해|중지|그만)"]
+show = ["{x} 보여줘", "{x} 어디 있어"]
+pause = ["(모두|다들|전부) (일시정지|잠깐 멈춰)"]
+go = ["(모두|다들|전부) (계속해|다시 시작해)"]
