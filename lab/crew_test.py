@@ -1,4 +1,5 @@
 """Concurrent desktop jobs. Windows only with: python lab/aside.py lab/crew_test.py windows"""
+import asyncio
 import contextlib
 import json
 import random
@@ -27,7 +28,7 @@ def session():
     s.worker = threading.current_thread()
     s.state, s.gone, s.speak = 'idle', False, s.told.append
     s.outside = Box(now=None)
-    s.desktop = Box(front=None, numbers={}, eyes=None)
+    s.desktop = Box(front=None, numbers={}, eyes=None, shy=lambda h: False)
     s.whose = Box(clicked=lambda text: None)
     s.host.terppilot = s.terppilot
     s.dictation = Box(on=False)
@@ -135,16 +136,6 @@ class Table:
             self.free(owner)
 
 
-class Look:
-    def __init__(self, push):
-        self.push, self.points = push, []
-
-    def point(self, *p): self.points.append(p)
-    def rows(self, rows, took, parts): self.push(t='crew', rows=rows, parts=parts)
-    def over(self, took, touched, text, result=None): self.push(t='over', text=text, result=result)
-    def stop(self, who): self.push(t='stopped', who=who)
-
-
 class Script:
     slow, long, name = False, 10**9, 'practice'
 
@@ -239,7 +230,9 @@ class Practice:
         with contextlib.ExitStack() as stack:
             def swap(obj, name, value): stack.enter_context(patch.object(obj, name, value))
             swap(crew.rooms, 'open', self.open)
-            swap(crew.crewlook, 'Look', Look)
+            swap(crew.crewlook, 'box', lambda h: (0, 0, 100, 100) if h else None)
+            swap(crew.crewlook, 'seen', lambda *a: True)
+            swap(crew.crewlook, 'room', lambda *a: [True] * 4)
             swap(crew.leases, 'HERE', self.table)
             swap(crew.View, 'at', self.at)
             swap(crew.Core, 'run', lambda core, *a: self.run(core, *a))
@@ -355,7 +348,8 @@ class Parallel(unittest.TestCase):
             for i, hwnd, lease, gone in p.effects:
                 self.assertEqual((hwnd, lease, gone), (i, crew.leases.window(i), False), (case, seed))
                 self.assertEqual(len(job.ledger[str(i)]), 1)
-                self.assertIn((str(i), 5, 7, True, i), job.look.points)
+                self.assertTrue(any(m.get('k') == 'cursor' and m.get('who') == str(i) and m.get('down')
+                                    and (m['x'], m['y']) == (5, 7) for m in s.pushed))
             self.assertEqual(len(s.terppilot.past.done), len(p.effects))
             self.assertTrue(all(d.job == job.number for d in s.terppilot.past.done))
             for col in (2, 3, 4, 5, 7):
@@ -372,6 +366,49 @@ class Parallel(unittest.TestCase):
                 self.assertGreaterEqual(p.reads.count(1), 2)
             if case == 'private': self.assertNotIn(1, p.reads)
             return delay
+
+    def test_panel_and_overlay(self):
+        with Practice(2, 'new', 3).use() as p:
+            server = app.Server.__new__(app.Server)
+            overlay, panel, bar = [], [], []
+            class Socket:
+                def __init__(self, out): self.out = out
+                async def send_json(self, m): self.out.append(m)
+            server.session, server.latest = p.s, {}
+            server.others, server.socket = {Socket(overlay): 'overlay', Socket(panel): 'panel'}, Socket(bar)
+            p.s.desktop.shy = lambda h: True
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(2))
+            job.look.take = lambda h: 'private picture'
+            server.asks(dict(t='crew', do='look', on=True))
+            self.assertTrue(job.look.panel)
+            until(lambda: '1' in job.look.mates and job.look.mates['1'].row.get('hwnd'))
+            job.look.shoot('1', job.look.mates['1'])
+            self.assertFalse(job.look.mates['1'].shot)
+            until(lambda: any(m.get('k') == 'hold' and m.get('rect') for m in p.s.pushed))
+            p.s.desktop.shy = lambda h: False
+            with patch.object(native, 'uncover') as uncover:
+                server.asks(dict(t='crew', do='show', id='1'))
+                uncover.assert_called_once_with(1)
+            server.asks(dict(t='crew', do='look', on=False))
+            server.asks(dict(t='crew', do='stop', id='1'))
+            p.go.set()
+            self.assertTrue(job.done.wait(3))
+            self.assertEqual(p.values, {2: 'Orchid 2'})
+            async def deliver():
+                for m in p.s.pushed:
+                    if m['t'] in ('crew', 'draw'):
+                        await server.send(m)
+            asyncio.run(deliver())
+            self.assertTrue(server.latest['crew', None]['over'])
+            self.assertEqual(panel[-1], bar[-1])
+            self.assertNotIn('private picture', str(panel))
+            asyncio.run(server.send(dict(t='crew', rows=[dict(id='1', thumb='fresh picture')])))
+            self.assertEqual(panel[-1]['rows'][0]['thumb'], 'fresh picture')
+            self.assertNotIn('thumb', bar[-1]['rows'][0])
+            self.assertNotIn('thumb', server.latest['crew', None]['rows'][0])
+            self.assertTrue(any(m['k'] == 'hold' and m.get('seen') == [True] * 4 for m in overlay))
+            self.assertTrue(any(m['k'] == 'cursor' and m.get('down') and m.get('room') and 'away' in m and m.get('says') for m in overlay))
 
     def test_private_after_read_cancels_before_dispatch(self):
         with Practice(1, 'new', 2).use() as p:
@@ -441,7 +478,7 @@ class Parallel(unittest.TestCase):
                 else:
                     self.assertCountEqual(issued, [[name] for name in names])
                     self.assertEqual(len(job.result['table']), 7 if bad else 8)
-                    displayed = next(n['result'] for n in p.s.pushed if n['t'] == 'over')
+                    displayed = next(n['result'] for n in p.s.pushed if n['t'] == 'crew' and n.get('over'))
                     self.assertEqual(displayed['columns'], ['name', 'price'])
                     self.assertNotIn('EUR 777', str(displayed))
                     for name, price in displayed['rows']:
@@ -609,13 +646,15 @@ class HotelWorker(Script):
         return dict(final='', text='')
 
 
-def lisbon():
+def lisbon(shops=False):
     """Three local browser pages and an empty, already-open TSV. No network or account needed."""
     import aside
     import workers
     aside.unseen()
     edge = Path(r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe')
     hotels = [('Hotel Azul', 148), ('Hotel Verde', 115), ('Hotel Sol', 127)]
+    if shops:
+        hotels = [('Shop Birch', 148), ('Shop Elm', 115), ('Shop Maple', 127)]
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         box = workers.bundle()
         children = []
@@ -632,7 +671,8 @@ def lisbon():
         pages = []
         for i, (name, price) in enumerate(hotels):
             path = Path(tmp) / f'hotel{i}.html'
-            path.write_text(f'<title>Lisbon {i}</title><h1>Nightly rate</h1><p>{name} EUR {price}</p>', encoding='utf-8')
+            label = 'Desk lamp' if shops else 'Nightly rate'
+            path.write_text(f'<title>Lisbon {i}</title><h1>{label}</h1><p>{name} EUR {price}</p>', encoding='utf-8')
             browser = launch(str(edge), '--user-data-dir=' + str(Path(tmp) / f'profile{i}'), '--new-window',
                              '--no-first-run', '--no-default-browser-check', '--disable-sync', '--mute-audio',
                              '--disable-background-networking', '--force-renderer-accessibility', path.as_uri())
@@ -651,19 +691,29 @@ def lisbon():
         s.log = lambda kind, **fields: print(kind, fields, flush=True)
         planner = HotelPlanner()
         goal = 'Compare the prices of the Lisbon hotels on these pages and put them in the open table'
-        with patch.object(crew.brain, 'make', return_value=planner), patch.object(crew.Crew, 'planner', lambda c, mate: HotelWorker(mate)), \
-                patch.object(app.parts, 'now', lambda: {'brain': {'use': 'local', 'slots': 4}}):
+        with contextlib.ExitStack() as model:
+            if shops:
+                goal = ('Compare the desk lamp prices from the three shops on these pages. '
+                        'Put the shop name and price in EUR in the open Lisbon Table.tsv, cheapest first. '
+                        'Use tab-separated fields, one line per shop, no header. Save it.')
+                setup = app.parts.read(said=dict(brain=dict(use='local', address='http://127.0.0.1:8080/v1',
+                                                       model='qwen2.5-3b-instruct', context=8192, extra=dict(temperature=0))))
+                model.enter_context(patch.object(app.parts, 'now', lambda: setup))
+            else:
+                model.enter_context(patch.object(crew.brain, 'make', return_value=planner))
+                model.enter_context(patch.object(crew.Crew, 'planner', lambda c, mate: HotelWorker(mate)))
+                model.enter_context(patch.object(app.parts, 'now', lambda: {'brain': {'use': 'local', 'slots': 4}}))
             if not s.crew_candidate(goal): raise AssertionError('request went solo')
             launched = s.start_crew(goal, s.epoch)
             if not launched or not s.crew: raise AssertionError(launched)
             c = s.crew
             cleanup.callback(c.stop)
-            if not c.job.done.wait(65): raise AssertionError((c.status(), s.pending))
+            if not c.job.done.wait(165 if shops else 65): raise AssertionError((c.status(), s.pending))
             print(c.status(), c.job.speech)
             actual = tsv.read_text(encoding='utf-8-sig').splitlines()
             expected = [f'{name}\tEUR {price}' for name, price in sorted(hotels, key=lambda pair: pair[1])]
             print('Saved table:', actual)
-            if actual != expected or planner.calls != 1 or len(c.job.claims) != 4 or c.job.result['failed']:
+            if actual != expected or not shops and planner.calls != 1 or len(c.job.claims) != 4 or c.job.result['failed']:
                 raise AssertionError((actual, expected, planner.calls, list(c.job.claims)))
             print('Three browser sources and one saved table verified.')
 
@@ -671,4 +721,5 @@ def lisbon():
 if __name__ == '__main__':
     if sys.argv[1:] == ['windows']: windows()
     elif sys.argv[1:] == ['lisbon']: lisbon()
+    elif sys.argv[1:] == ['shops']: lisbon(shops=True)
     else: unittest.main()

@@ -131,7 +131,7 @@ from memory import Memory
 from voice import ABOUT, CAN, EARS, helps, RUNS_ON, SLOWLY, VOICES, Voice, plainly
 
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
-KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil"}       # what a panel that opens later still needs to know
+KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil", "crew"}       # what a panel that opens later still needs to know
 CALLS = {"offer", "end", "ear", "sound on", "sound off", "spoke", "paused", "cough", "dictate"}        # what the bar says about the call itself. It counts in the order in which it came
 COMPANY = 7200      # and as long as an add-on says that somebody is still there, a teammate in a game: after this much silence of his
 BRIEF = 45          # seconds of silence before a call ends that a phrase or a held key began: the next one begins as easily
@@ -426,6 +426,7 @@ class Session:
     searching = threading.Lock()            # held while a new searcher takes its place, and while close() looks which one there is
     standing = None                # an explicit request to watch until Stop, in this session only
     crew, crew_mode = None, "auto"       # separate from active/job: local requests keep the ordinary hands
+    crew_panel, crew_windows = False, ()
     chess_report = ""              # one requested follow-up, kept in memory until return or Stop
     chess_saved = chess_revision = 0
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
@@ -6453,15 +6454,20 @@ class Server:
 
     async def send(self, m):
         kind = m["t"]
+        kept = m
+        if kind == "crew" and any("thumb" in row for row in m["rows"]):
+            # Pictures belong only to the open panel. A later panel must ask again.
+            kept = dict(m, rows=[{k: v for k, v in row.items() if k != "thumb"} for row in m["rows"]])
         if kind in KEPT and (kind, m.get("do")) != ("work", "list"):       # a panel asks for that one anew: an old one would show work that has long ended
-            self.latest[kind, m.get("do")] = m
+            self.latest[kind, m.get("do")] = kept
         to = [ws for ws, role in list(self.others.items()) if role == ("shell" if kind == "shell" else "overlay" if kind in ("draw", "captions") else "practice" if kind == "practice" else "panel") and kind != "practice bar"]
         if self.socket is not None and kind not in ("shell", "draw", "captions", "meter", "sent", "practice"):
             to.append(self.socket)
-        m = m["m"] if kind == "practice bar" else m
+        if kind == "practice bar":
+            m = kept = m["m"]
         for ws in to:
             try:
-                await ws.send_json(m)
+                await ws.send_json(kept if ws is self.socket else m)
             except (ConnectionError, RuntimeError, AttributeError):
                 pass
 
@@ -7144,6 +7150,7 @@ class Server:
                 self.windows = d.get("windows") or {}
                 if self.session:
                     self.session.own.add(d.get("pid"))
+                    self.session.crew_windows = self.crew_windows()
                     self.asks(d)                # it says so again when a monitor came or went
             elif d["t"] == "phone":
                 if role == "panel":
@@ -7154,6 +7161,8 @@ class Server:
                 self.asks(d)
         p = self.program                        # by now, because main() starts another one only when this one is off the list
         self.others.pop(ws, None)
+        if role == "panel" and "panel" not in self.others.values():
+            self.asks(dict(t="crew", do="look", on=False))
         beats and beats.cancel()
         hears and hears.cancel()
         checking and checking.cancel()
@@ -7253,6 +7262,10 @@ class Server:
             reply["historyId"] = history_id
         return reply
 
+    def crew_windows(self):
+        windows = getattr(self, "windows", {})
+        return (windows.get("capsule"), *(o.get("hwnd") for o in windows.get("overlays", [])))
+
     def asks(self, d):
         """What any page of the UI may ask for, besides the call."""
         s, kind = self.session, d["t"]
@@ -7315,7 +7328,11 @@ class Server:
         elif kind == "stop":
             s.stop()
         elif kind == "crew":
-            if (crew := s.crew) and d.get("do") in ("stop", "look", "show") and (d.get("do") == "look" or isinstance(d.get("id"), str)):
+            if d.get("do") == "look" and type(d.get("on")) is bool:
+                s.crew_panel = d["on"]
+            elif d.get("do") not in ("stop", "show") or not isinstance(d.get("id"), str) or not d["id"]:
+                return
+            if crew := s.crew:
                 crew.control(d)
         elif kind == "answer":
             s.clicked(d.get("yes") is True, d.get("of") or "")
@@ -7533,6 +7550,7 @@ class Server:
             self.session = Session(self.push, self.only, self.logs, window_pid, gone)
             self.session.spoken_wake = self.spoken_wake
             self.session.crew_mode = self.settings["crew"]
+            self.session.crew_windows = self.crew_windows()
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
         self.fails = 0
