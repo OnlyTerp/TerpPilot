@@ -730,6 +730,35 @@ class OpenPlans(unittest.TestCase):
             filled = dict(proof, before=before, file_readback=actual, readings=[dict(text=actual, where='file', when=3)])
             self.assertEqual(judge(part, None, filled, Planner(dict(ok=True))) == 'ok', actual == pivot)
 
+    def test_a_source_heading_binds_its_own_separate_rate_line(self):
+        p = Part('3', 'Fees', 'Save rates', 'Fees', ['1', '2'], mode='write',
+                 request='Compare member rates from Blue Kiln and Lime House. Save in Fees.')
+        def reading(site, trainees, members):
+            line = f'£{trainees} trainees / £{members} members'
+            return dict(where='https://example.org/', seen=f'{site} - Profile 1 - Browser\nhttps://example.org/\n'
+                        f'{site}\n\nRates\n{line}\n\n{site}\nRates\n{line}')
+        proof = dict(inputs={'1': reading('Blue Kiln', 6, 17), '2': reading('Lime House', 9, 12)},
+                     before='Fee\tWorkshop')
+        text = 'Fee\tWorkshop\n£17\tBlue Kiln\n£12\tLime House'
+        self.assertIsNone(mind._saved_fault(p, text, proof))
+        for wrong in [text.replace('17', '12'), text.replace('17', '6'), text.replace('Blue Kiln', 'Kiln')]:
+            self.assertTrue(mind._saved_fault(p, wrong, proof), wrong)
+
+    def test_streamed_writer_can_reference_several_sentences_after_a_context_sentence(self):
+        goal = ('Please help me with my notes. Compare East and West, and put the readings in Log. '
+                'Explain the differences below. Then save.')
+        class Wire:
+            def stream(self, prompt):
+                yield 'r East | 2 | -\nr West | 2 | -\nw Log | 2,3,4 | 1,2'
+        parts = []
+        graph = mind._targets(goal, [s + '.' for s in goal[:-1].split('. ')], 3, False, Wire(), parts.append)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2'])
+        self.assertEqual(graph.parts[-1].request, goal)
+        self.assertIs(graph.parts[0], parts[0])
+        guard = goal.replace('Please help me with my notes.', 'Do not edit Log.')
+        with self.assertRaises(mind.IncompletePlan):
+            mind._targets(guard, [s + '.' for s in guard[:-1].split('. ')], 3, False, Wire(), parts.append)
+
     def test_wrapped_lookup_quotation_remains_one_record_not_two(self):
         p = Part('2', 'Log', 'Save prices', 'Log', ['1'], mode='write', request='Write all costs in Log.')
         proof = dict(inputs={'1': dict(where='Source', seen=[
