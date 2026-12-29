@@ -2,6 +2,17 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## Unreleased
+
+### New
+
+- Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
+- **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Plan my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
+
+### Fixed
+
+- Try this in a program that ignores background input: "Write this here." Long text is no longer refused at 300 characters. Foreground input checks its delivery, stops when you take over, and reports how much text was read back rather than assuming every letter arrived.
+
 ## 0.5.2
 
 ### New
@@ -21,6 +32,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - With the voice on your PC, say "Send the invoice to Karen" and let the end drop. The last words are heard much more often now when they are soft, or come after a short breath. Stop, yes and no are as quick as before.
 - Hold the call key, say "What is the weather tomorrow?" and let go right on the last word. That word is no longer lost.
 - With the voice on your PC, change the language and start talking at once. What you say while the speech model loads waits for it.
+- On Mac, try a long draft, stop, restart TerpPilot and say “continue” in the same unchanged window. The request and attempted steps stay together; only checked progress earns more turns.
+- On Mac, try “Open Microsoft … Word” with a pause and a soft last word. Commands wait for final recognition; speech-server audio keeps quieter endings and half a second before speech starts.
+- On Mac, try Test Model with a keyless `http://machine.tailnet.ts.net:port/v1` server over Tailscale. Other remote HTTP addresses and sending keys without HTTPS stay blocked.
 - Setup no longer leaves unused window-menu language files behind after a download. Try this: run `install.cmd -Keep`; only the English menu files remain.
 - Try this: "Send this to Alex", then "actually, make that Sam". Alex no longer gets it, whether you say or type it, also when the question about Alex is already open. Anything but a clear yes closes a question about sending, posting or paying.
 - Try this: "Send this to Alex", "open the calculator", then "make that Sam". The correction finds the request it belongs to, in English, German, Spanish, French, Portuguese and Italian, and from your phone. If it is not clear which one you mean, nothing goes out and you are asked once.
@@ -29,8 +43,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
 - Try this: "Explain this page and draw as you talk." The first finished shape appears before the rest of its sentence arrives. Marks use the controls' real places, follow them, and disappear when a control changes or hides. Text-only local models can point by control number too.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
-- Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
-- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true`; hard requests stay with your usual brain and a failed helper never silently switches services.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
 - Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, and says which steps it cannot check, such as those for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
 - Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true` under `[brain]`; hard requests stay with your usual brain and a failed helper never silently switches services.

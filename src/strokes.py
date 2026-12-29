@@ -32,6 +32,7 @@ import held
 import knobs
 import native
 import overlay
+import physical
 import reflex
 import scene
 import system
@@ -418,17 +419,23 @@ class Aim:
 class Real:
     """His own mouse, for what ignores messages. The moment he moves it himself he has it back, and at the end it is where he left it."""
 
-    def __init__(self, layer=None):
-        self.do = layer or Layer()
+    def __init__(self, layer=None, hwnd=None):
+        self.do, self.hwnd = layer, hwnd
 
     def stroke(self, points, ms=400, button="left", going=lambda: None, before_down=None):
-        do, home, down = self.do, self.do.where(), False
+        if self.do is None:
+            try:
+                with physical.Session(self.hwnd, going) as hand:
+                    return Real(hand).stroke(points, ms, button, going, before_down)
+            except physical.DeliveryError as exc:
+                raise Trouble(str(exc)) from exc
+        do, home, down, completed = self.do, self.do.where(), False, False
         steps, far = max(4, round(ms / 8)), [0.0]
         for a, b in zip(points, points[1:]):
             far.append(far[-1] + math.dist(a, b))
         at = [far[-1] * EASE(n / steps) for n in range(steps + 1)]
         path = [(round(x), round(y)) for x, y in zip(np.interp(at, far, [p[0] for p in points]), np.interp(at, far, [p[1] for p in points]))]
-        taken = lambda want: math.dist(do.where(), want) > 6
+        taken = lambda want: do.where() != want
         try:
             do.move(*path[0])
             do.wait(.03)
@@ -452,20 +459,12 @@ class Real:
                     raise Trouble("you moved the mouse, so I left it to you")
                 do.move(*p)
                 do.wait(ms / 1000 / steps)
+            completed = True
         finally:
             if down:
                 do.button(button, False)
-            if home:
+            if home and (completed or not isinstance(do, physical.Session)):
                 do.move(*home)
-
-
-class Layer:
-    """Real pointer input. Everything that touches it is in these lines."""
-    where = staticmethod(lambda: (lambda p: (u.GetCursorPos(c.byref(p)), (p.x, p.y))[1])(w.POINT()))
-    move = staticmethod(lambda x, y: u.SetCursorPos(x, y))
-    side = staticmethod(lambda name: dict(left="right", right="left").get(name, name) if u.GetSystemMetrics(23) else name)        # with a mouse for the left hand Windows takes the other one
-    button = staticmethod(lambda name, down: u.mouse_event(dict(left=(4, 2), right=(16, 8), middle=(64, 32))[Layer.side(name)][down], 0, 0, 0, 0))
-    wait = staticmethod(time.sleep)
 
 
 # ---- looking ----------------------------------------------------------------
@@ -1415,7 +1414,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 time.sleep(.2)
                 if covered():
                     raise Trouble("another window lies over that place, so I left your mouse alone")
-            return Real().stroke(points, 400, step.get("button") or "left", self.going, **checks)
+            return Real(hwnd=window.at["window_id"]).stroke(points, 400, step.get("button") or "left", self.going, **checks)
         if native.kind(window.at["window_id"]) == PAINT:
             raise Trouble("Paint takes no strokes from here. Use sketch, with picture for a thing or with scene for plain shapes. No tool or colour has to be picked first")
         if not page:
@@ -1424,14 +1423,22 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             r, same = self.rect(window), self.unchanged(window)
             (ax, ay), (bx, by) = points
             if guard:
-                origin = r.left, r.top
+                origin = r.left, r.top, r.right, r.bottom
                 before_down()
-                r = self.rect(window)
-                if (r.left, r.top) != origin:
+                now = self.rect(window)
+                if (now.left, now.top, now.right, now.bottom) != origin:
                     raise BoardChanged("The window moved before the drag.")
-            got = window.hands.call("drag", **window.at, from_x=ax - r.left, from_y=ay - r.top, to_x=bx - r.left, to_y=by - r.top, duration_ms=300)
+            r, scale = self.framed(window)
+            if guard and (r.left, r.top, r.right, r.bottom) != origin:
+                raise BoardChanged("The window moved before the drag.")
+            got = window.hands.call("drag", **window.at,
+                                    from_x=(ax - r.left) * scale, from_y=(ay - r.top) * scale,
+                                    to_x=(bx - r.left) * scale, to_y=(by - r.top) * scale, duration_ms=300)
             if not got["ok"]:
-                raise Trouble("this window did not take the drag; it may need a real mouse")
+                why = " ".join(str(got.get("text") or "").split())[:240]
+                code = (got.get("data") or {}).get("code", "")
+                real = code == "background_unavailable" or "background" in why.casefold()
+                raise Trouble("this window did not take the drag" + (f": {why}" if why else "") + ("; it may need a real mouse" if real else ""))
             if same():                          # sent is not taken: many programs only listen to a real mouse
                 raise Trouble("I dragged it, but nothing in the window changed. It may only listen to a real mouse; if he says use my mouse, add real")
             return None
@@ -1835,9 +1842,40 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
 
     def rect(self, window):
-        r = w.RECT()
-        u.GetWindowRect(window.at["window_id"], c.byref(r))
+        r, hwnd = w.RECT(), w.HWND(window.at["window_id"])
+        if c.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, c.byref(r), c.sizeof(r)) or r.right <= r.left:
+            u.GetWindowRect(hwnd, c.byref(r))
         return r
+
+    def framed(self, window):
+        """Give the driver a fresh picture frame immediately before a drag or a line: any read without a picture throws it away. The picture is dropped at once: it goes to no log, prompt or file."""
+        hwnd = window.at["window_id"]
+        if shut := gaming.closed(hwnd):
+            raise Trouble(shut)
+        if hwnd and native.u.IsWindow(hwnd):
+            import sent
+            if sent.BOOK.shut(hwnd):
+                raise Trouble("this is a private window, so I did not picture it or drag in it")
+        hands = window.hands
+        for _ in range(2):
+            r = self.rect(window)
+            box = r.left, r.top, r.right, r.bottom
+            got = hands.call("get_window_state", **window.at, include_screenshot=True, include_accessibility_tree=False)
+            data = got.get("data") or {}
+            scale = data.get("frame_scale")
+            if not scale:
+                width = (data.get("window_bounds") or {}).get("width") or 0
+                shot = data.get("screenshot_width") or 0
+                scale = shot / width if shot and width and shot < width else 1
+            scale = float(scale)
+            got.pop("image", None)              # the driver only needs its frame; nobody else does
+            if not got.get("ok"):
+                why = " ".join(str(got.get("text") or "").split())[:200]
+                raise Trouble("could not take a picture of the window before the drag" + (f": {why}" if why else ""))
+            after = self.rect(window)
+            if (after.left, after.top, after.right, after.bottom) == box:
+                return after, scale
+        raise Trouble("the window moved while I got it ready to drag, so nothing was dragged")
 
     def slide(self, window, name, want):
         self.background(window)

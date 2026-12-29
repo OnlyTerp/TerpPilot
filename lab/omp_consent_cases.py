@@ -68,9 +68,10 @@ def run(check):
             check("his yes permits the text he saw", request("check on OMP") and sent == [("one", "go on")] and len(cards) == 1)
             for folder in (project, r"C:\work\blog"):          # what looks like a password takes the rest of the title with it, and not the folder
                 rows[0] = dict(login, title="Reset password: admin flow", extra=folder)
+                a.last.clear()                                 # another folder is another chat
                 check("a password in the name, and the folder is still there: " + folder, request("check on OMP") and len(cards) == 1
                       and "admin flow" not in cards[0] and f"password: (not kept) ({folder}) in OMP" in cards[0])
-            rows[0] = login
+            rows[0], a.last["omp"] = login, (login, time.time())
             for order in ("open OMP", "switch to the login chat in oh my pie"):
                 check(order + " sends nothing", not request(order) and not sent and not cards)
             rows.append(dict(login, id="two", title="Payment", _file="two.jsonl"))

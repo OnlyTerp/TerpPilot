@@ -67,7 +67,8 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 
 TESTS.append("planes_test.py")
 TESTS.append("ink_test.py")
-ELSEWHERE["ink_page"] = "Chromium on a disposable guest"
+TESTS.append("easel_test.py")
+ELSEWHERE["explain_page"] = "Chromium on a disposable guest"
 ELSEWHERE["ink_native"] = "Electron and UI Automation on a disposable Windows guest"
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
@@ -142,6 +143,8 @@ TESTS.append("addon_together_test.py")
 TESTS.append("react_test.py"); STRICT.add("react")
 TESTS.append("fresh_test.py plain")
 TESTS.append("doctor_test.py")
+TESTS.append("practice_test.py")
+STRICT.add("practice"); ELSEWHERE["practice_window"] = "the speech model, a Windows voice and a hidden desktop"
 
 TESTS.append("pointer_test.py")
 TESTS.append("windowing_test.py"); STRICT.add("windowing")
@@ -153,6 +156,7 @@ TESTS.append("pages_test.py")          # the pages of src/ui in a Chrome or Edge
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 ELSEWHERE["firefox"] = "Firefox and a hidden desktop. The other tests that open a Chrome run in it as well, with TERPPILOT_BROWSER=firefox"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
+TESTS.append("physical_input_test.py"); STRICT.add("physical_input")
 TESTS.append("steps_test.py")
 TESTS.append("web_refused_test.py"); STRICT.add("web_refused")
 ELSEWHERE["web_refused"] = "browser mode: Playwright and real Google Chrome on a guest"

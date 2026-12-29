@@ -20,20 +20,22 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
+import easel
 import scene
+import things
 
 SOURCE = Path(os.environ.get('INK_SOURCE', ROOT / 'src/draw.py'))
 TREE = ast.parse(SOURCE.read_text(encoding='utf-8'))
 NAMES = {'Lesson', 'Glue', 'Draw', 'flat', 'corners', 'unquoted', 'plain_words', 'address', 'boxes'}
 ENV = dict(c=c, w=w, json=json, math=math, os=os, re=re, threading=threading, time=time,
-           scene=scene, monitors=N(NAME='screen'), native=N(stretch=lambda h: 1),
+           scene=scene, easel=easel, things=things, monitors=N(NAME='screen'), native=N(stretch=lambda h: 1),
            pc=N(Trouble=RuntimeError), PACE=2.75, VALUE=30045,
            sent=N(BOOK=N(shut=lambda h: False)),
            ARTIST=next(ast.literal_eval(n.value) for n in TREE.body if isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'ARTIST' for t in n.targets)),
            frame=lambda h: (0, 0, 1920, 1080), address=lambda d: None,
            u=N(IsWindowVisible=lambda h: True, IsIconic=lambda h: False,
                WindowFromPoint=lambda p: 1, GetAncestor=lambda h, k: 1))
-exec(compile(ast.Module([n for n in TREE.body if getattr(n, 'name', None) in NAMES], []), str(SOURCE), 'exec'), ENV)
+exec(compile(ast.Module([n for n in TREE.body if getattr(n, 'name', None) in NAMES or isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') in ('LINE', 'PAIR')], []), str(SOURCE), 'exec'), ENV)
 Lesson, Glue, Draw = (ENV[k] for k in ('Lesson', 'Glue', 'Draw'))
 SCREEN = dict(id=0, x=0, y=0, w=1920, h=1080, scale=1)
 
@@ -57,6 +59,33 @@ class InkTests(unittest.TestCase):
         t.start()
         try:
             self.assertTrue(got.wait(.15), 'first finished stroke waited for the rest of say')
+        finally:
+            l.over.set(); t.join(1)
+
+    def test_first_thing_is_drawn_before_its_own_bracket_closes(self):
+        l, put = lesson(), []
+        l.draw.lock, l.draw.made = threading.RLock(), []
+        def keep(groups, *a, **k):
+            ids = []
+            for g in groups:
+                ids.append(g.get("same") or str(len(put)))
+                put.append(g)
+                l.draw.made.append(dict(id=ids[-1], batch=1, name=g["id"]))
+            return ids
+        l.draw.put = keep
+        l.plate(); put.clear()
+        t = threading.Thread(target=l.play); t.start()
+        words = lambda: {p["v"] for g in put for p in g["parts"] if p["k"] == "text"}
+        try:
+            l.feed('{"form":"scene","draw":[{"k":"thing","id":"sun","look":"sun",')
+            end = time.time() + 1
+            while not put and time.time() < end: time.sleep(.01)
+            self.assertTrue(any(p["k"] == "ink" for g in put for p in g["parts"]), "nothing is drawn while its words are still being written")
+            l.feed('"text":"Sunlight","at":"left"}],"say":"Sun')
+            end = time.time() + 1
+            while "Sunlight" not in words() and time.time() < end: time.sleep(.01)
+            self.assertIn("Sunlight", words())
+            self.assertEqual({g.get("same") for g in put[1:]}, {l.there["t0"][0]}, "the thing was drawn a second time")
         finally:
             l.over.set(); t.join(1)
 
@@ -96,6 +125,29 @@ class InkTests(unittest.TestCase):
         self.assertEqual(l.beats[0]['say'], 'Read the label.')
         self.assertEqual(l.beats[0]['shapes'], [dict(k='text', text='A } and "B"'), dict(k='ring', on=7)])
         self.assertTrue(l.beats[0]['done'])
+
+    def test_every_shape_of_a_whole_answer_is_read_once(self):
+        from drawings import ASKED
+        for name, (_, _, beats) in ASKED.items():
+            l = lesson()
+            for i in range(0, len(text := "\n".join(json.dumps(b, ensure_ascii=False) for b in beats) + "\n"), 4):
+                l.feed(text[i:i + 4])
+            self.assertEqual([b["shapes"] for b in l.beats], [b["draw"] for b in beats], name)
+            self.assertEqual([b["say"] for b in l.beats], [b["say"] for b in beats], name)
+            self.assertEqual(l.head, {k: v for k, v in beats[0].items() if k not in ("draw", "say")}, name)
+
+    def test_small_slips_in_the_brackets_cost_one_shape_at_most(self):
+        l = lesson()
+        l.feed('{"form":"talk","draw":[{"k":"thing","id":"pc","look":"laptop"}]],"say":"One."}\n'                                # one ] too many
+               '{"draw":[{"k":"thing","id":"a","text":"A"},{"k":"arrow","from":"pc","to":"a","text":"asks" xx],"say":"Two."}\n'    # a slip in the last shape
+               '{"draw":[{"k":"thing","id":"b","text":"B"}],"say":"Three.\n'                                                       # never closed
+               '{"draw":[{"k":"thing","id":"c","text":"C"},"{"k":"thing","id":"d","text":"D"}],"say":"Four."}\n'                  # a stray quote
+               '{"draw":[{"k":"ring","on":"c"}],"say":"Five."}\n')
+        self.assertEqual([b["say"] for b in l.beats], ["One.", "Two.", "Three.", "Four.", "Five."])
+        self.assertTrue(all(b["done"] for b in l.beats))
+        self.assertEqual([[s.get("id") or s["k"] for s in b["shapes"]] for b in l.beats], [["pc"], ["a", "arrow"], ["b"], ["c", "d"], ["ring"]])
+        self.assertEqual(l.beats[1]["shapes"][1], {"k": "arrow", "from": "pc", "to": "a", "text": "asks"})
+        self.assertEqual(l.head, dict(form="talk"))
 
     def test_simple_shape_and_single_draw(self):
         l = lesson()

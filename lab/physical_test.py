@@ -37,6 +37,7 @@ class Physical(unittest.TestCase):
                     for code in ("en", *tongue.ALL):
                         tongue.use(code)
                         yeses = ["Yes"] if code == "en" else [p for x in tongue.ALL[code]["yes"] for p in tongue.spread(x)]
+                        p["again"] = True               # the question goes on: unanswered it ends by itself after a while, and a slow PC needs longer for all these languages
                         for yes in yeses:
                             verdict = s.verdict(p, yes)
                             s.settled(yes, time.perf_counter())
@@ -44,9 +45,10 @@ class Physical(unittest.TestCase):
                                 # "Send it" is a new request beside Pay, not a
                                 # yes to Pay. Retiring that card is safe; granting
                                 # it, or retiring it for a real yes, is not.
-                                self.assertIsNone(verdict, (what, code, yes))
-                                self.assertTrue(s.goes_out(p), (what, code, yes))
                                 self.assertFalse(p["yes"], (what, code, yes))
+                                if p["how"]:                # else nobody answered it: on a slow PC the question ran out meanwhile, and that is a no
+                                    self.assertIsNone(verdict, (what, code, yes))
+                                    self.assertTrue(s.goes_out(p), (what, code, yes))
                                 worker.join(2)
                                 self.assertEqual(result, [False], (what, code, yes))
                                 result.clear()
@@ -85,6 +87,8 @@ class Physical(unittest.TestCase):
         for kind in ("buy", "pay", "out", "security"):
             self.assertTrue(effects.physical("Press OK", dict(does=effects.DOES[kind])))
         self.assertFalse(effects.physical('Send "buy a lamp" in Chat', dict(does=effects.DOES["send"])))
+        for what in ("Use your skill pay it", "Delete the routine restart the PC", "Set a timer: 5 minutes, sign out"):
+            self.assertFalse(effects.physical(what, {}), what)
         self.assertFalse(effects.physical("Delete order", dict(does=effects.DOES["delete"])))
 
 

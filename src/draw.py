@@ -20,11 +20,13 @@ import monitors
 import native
 import pc
 import diagram
+import easel
 import reflex
 import scene
 import script
 import sent
 import sheet
+import things
 import undo
 import words
 from pilot import Stop
@@ -41,37 +43,46 @@ PACE = 2.75             # words a second, for when nobody tells how far the voic
 ARTIST = """You are a great teacher at a whiteboard, drawing on the user's screen while you talk. Explain this: %(topic)s
 %(place)s
 
-Answer with JSON lines only: one object per line, one line per beat, 3 to 7 beats, no prose, no code fence, no blank lines.
-{"draw":[{"k":"box","x":100,"y":100,"text":"Start"}],"say":"what you say out loud in this beat"}
-Put draw BEFORE say. Finish the first simple shape immediately, then write its spoken sentence. One shape per beat is fine.
-A single shape object also works: {"k":"ring","on":7,"say":"This is the save button."}
+Answer with JSON lines only: one object per line, one line per beat, 4 to 6 beats, no prose, no code fence, no blank lines. Each line has "draw", a list of shapes, and then "say", what you say out loud in this beat. The first line begins with "form", and has just one shape, so that something appears at once.
 
-The words: "say" is 12 to 28 words, plain spoken language, like a smart friend. No "as you can see", no lists, no symbols. The first beat is one short sentence with the big idea and only 1 to 3 simple shapes, so that something appears at once. The last beat says what to take away.
-Start writing the first line immediately, he is waiting.
-The picture: together the beats build ONE picture that grows, never slides that replace each other. It fills the whole board: the title stands above y 0, so the top of the picture is near y 15, its bottom near y %(low)d, its sides near x 15 and x 985.
-- When the thing has a shape (a heart, an engine, a candle, a wave, a planet), draw the real thing with path, big, in the middle, and label its parts with arrows or short text. Use boxes only for things that have no shape. A chart for numbers, math for a formula. Add numbers and examples, not abstract nouns.
-- 2 to 6 shapes a beat. Labels are 1 to 4 words, never sentences. Leave air: at least 40 between things. Never put text on top of a line or another text. Use the whole board.
-- Correct facts only. Check directions, order and which side is which before you draw them. If you simplify, stay true.
-- lime is for the one thing you are talking about, white for everything else, red, blue, violet for real differences between parts, amber only for a warning, grey for background.
+The words: "say" is 10 to 25 words, plain spoken language, like a smart friend. No "as you can see", no lists, no symbols. The first beat is one short sentence with the big idea. The last beat says what to take away. Talk about each thing in the beat that draws it, and never draw a thing twice.
 
-Shapes. All numbers are units of the board: x from 0 to %(W)d, y from 0 (top) to %(H)d. A unit is the same length both ways, so circles are round. x, y is the top left corner.
-{"k":"box|ellipse|diamond|cylinder|cloud|note","id":"a","x":100,"y":100,"w":200,"h":90,"text":"Browser","tone":"white"}
-{"k":"path","id":"heart","d":[["M300 200 C 340 120 ...","red","fill"],["M310 260 L ...","blue"]]}   real things: SVG outlines in board units, each with a tone and optionally "fill" or "dash". Smooth curves (C, S, Q, A), 3 to 10 outlines, up to about 12 curve segments each. Take care that it looks like the thing.
-{"k":"arrow","from":"a","to":"b","text":"asks","bend":-40,"dash":true}   from and to: an id, or a point [x,y] such as a part of a path. For a route around things use "points":[[x,y],...] instead: one smooth curve with a head. {"k":"line",...} has no head.
-{"k":"free","points":[[x,y],...]}   a flowing hand-drawn line through these points
-{"k":"text","x":..,"y":..,"text":"...","size":"s|m|l|xl","tone":"grey"}   lines are about %(s)d, %(m)d, %(l)d and %(xl)d units high; ten letters of size m are %(ten)d wide. A key number is l or xl.
-{"k":"text","by":"a","side":"right","text":"left side"}   a label that names something: by its id, or "by":[x,y] for a spot inside a drawing, which also gets a thin line to that spot. side is right, left, above or below; without it the free side is taken. Always label this way, never by guessing x and y.
-{"k":"flow","nodes":[["a","Browser"],["b","Server","lime"]],"edges":[["a","b","asks"]],"way":"right","x":..,"y":..,"w":..,"h":..}   laid out for you
-{"k":"chart","type":"bar|line|pie|candle","data":[["Mon",4],...],"title":"...","x":..,"y":..,"w":..,"h":..}   candle data: ["9:00",open,high,low,close]
-{"k":"math","tex":"\\\\frac{a}{b}","x":..,"y":..,"size":"l"}   remember that a backslash is doubled in JSON
-{"k":"ring|underline|cross|tick|badge","on":"a","text":"short"}   on something already drawn (its id, or [x,y,w,h]). badge has "n":1
-{"k":"erase","id":"a"}   only to replace something
-Any shape may have "when":"word", a word of this beat's "say": it is drawn as that word is spoken. Use it to point at each part as you name it.
+The picture: the beats build ONE picture that explains it even without the words. You say what is in it, the program finds the places, sizes and colours. Never give x, y, w, h or sizes, except where a form below asks for them.
+- 4 to 8 things in all, 1 to 3 shapes a beat. "text" is a name of 1 to 3 words, "sub" a smaller line of up to 5 words with the fact worth knowing: a number, or what it does. Words on arrows: 1 to 3, what moves or happens.
+- "look" is what the thing looks like, one or two English words: any everyday thing (sun, house, laptop, server, battery, money, syringe, truck, tree, brain, thermometer, factory, ship, fire ...). Drawn in detail: %(looks)s. Leave look out only if it looks like nothing.
+- An arrow is for something that really goes from one thing to the other. "dash":true for an answer or a way back.
+- "tone" only for a real difference: red hot or bad, blue cold or water, amber light, lime the one thing that is the answer. Most things have no tone.
+- At most one {"k":"note","text":"..."}, in the last beat: the one sentence to remember, up to 12 words.
+- Correct facts only: check directions, order, numbers and which side is which. If you simplify, stay true.
+
+The forms. Pick the one that shows the thing as it is:
+scene: things in their places, with arrows between them. "at" is left, middle or right, with top or bottom, as "top left". {"k":"thing","id":"sun","look":"sun","text":"Sunlight","at":"top left"}
+parts: one thing drawn large, with its parts named. First {"k":"thing","id":"h","look":"heart"}, then {"k":"part","part":"aorta","text":"Aorta","sub":"out to the body"}. The thing must be one of those drawn in detail, or you draw it: "d":[["M10 90 L50 10 L90 90 Z","white","fill"], ...] on a sheet of 100 by 100, and "part":[50,30] is a spot on that sheet
+row: steps one after the other, arrows come by themselves. cycle: the same, but it really starts again; a thing with "at":"middle" stands inside
+hub: one thing in the middle ("at":"middle"), the others around it. tree: every thing but the first has "under":"id"
+compare: first two things, then {"k":"row","text":"Price","values":["$20","$35"],"best":1} for each point
+layers: things on top of each other, the top one first; "round":true beside form for a ball cut open, the outside first
+timeline: things with "date":"1969"
+chart: beside form "x":"Years","y":"Money","unit":"$". {"k":"curve","text":"Savings","points":[[0,100],[10,200]]} or "fn":"x^2". {"k":"bars","data":[["Mon",4],["Tue",7]]}, or stacked: "data":[["2020",3,9]],"names":["Rent","Food"]. {"k":"mark","at":[10,200],"text":"doubled"}. "numbers":false beside form when only the shape of the curve counts
+pie: {"k":"slice","text":"Rent","value":1200}. waves: {"k":"wave","text":"Noise","fn":"sin(x)"}, a second with "op":"+", the sum with "op":"="
+talk: who says what to whom, in order. The things, then {"k":"arrow","from":"pc","to":"server","text":"the page, please"}
+circuit: battery, switch, lamp, resistor, motor ... in the order of the wire, then {"k":"arrow","text":"current"}. net: the layers of a neural network, "count":4 dots each
+map: {"k":"place","id":"rome","at":[41.9,12.5],"text":"Rome"} with latitude and longitude, arrows for the way
+plan: a room from above, beside form "room":[5,4] in metres. {"k":"thing","look":"sofa","text":"Sofa","at":"left"}, {"k":"window","wall":"top"}, {"k":"door","wall":"bottom","at":"right"}
+chess: beside form "fen":"...". {"k":"arrow","from":"g1","to":"f3"}, {"k":"mark","on":"f7","text":"weak spot"}
+pitch: half a football pitch, the goal at 100. {"k":"player","team":"a","at":[70,40],"text":"Striker"}, {"k":"ball","at":[30,50]}, {"k":"line","x":66,"text":"Offside line"}
+math: {"k":"math","tex":"\\\\frac{a}{b}"}, a backslash is doubled in JSON
 %(marks)s
-He is waiting, so do not plan or reason first. Your reply starts right now with the characters {"%(first)s":"""
+%(example)s
+
+Now explain %(topic)s%(hint)s. He is waiting, so do not plan or reason first. Your reply starts right now with the characters {"%(first)s":"""
 
 
 THAT = re.compile(r"(?:(?:and|so|then|just|please|also|can you|could you|yo|like) )*(?:draw|show|sketch|explain|illustrate|visualize|do) (?:it|that|this|me)(?: (?:out|up|for me|on (?:my|the) screen|please|too|as you go|while you (?:talk|explain)|to me))*")
+
+LINE = re.compile(r'\n\s*(\{\s*"(?:draw|say|form)")$')
+PAIR = re.compile(r'"(\w+)"\s*:\s*("(?:[^"\\]|\\["\\/bfnrt])*"|-?\d+(?:\.\d+)?(?![\d.])|true|false)')
+
 
 class Glue:
     """The thing a mark is on, and where it is now, in the monitors' own pixels."""
@@ -541,7 +552,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                     for g in groups:
                         g.update(dx=round(x - x0, 1), dy=round(y - y0, 1))
                 for g in groups:
-                    g.update(bare=True, raw=s, glue=glued.get("it") or self.stick(window, g, s, there), show="off" not in glued)
+                    g.update(bare=True, raw=s, glue=glued.get("it") or self.stick(window, g, s, there) or self.along(window, g, s, there), show="off" not in glued)
                     out += self.put([g], there, wait=wait and n == len(marks))
         self.follow()
         return out, missing
@@ -1038,6 +1049,14 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         row = min(inside, key=size, default=None)
         return self.held(hwnd, row, window.doc) if row else None
 
+    @staticmethod
+    def along(window, g, raw, at):
+        """Nothing stands at that spot of the window, or an arrow leads across it. Then it goes where the window goes, and away with it."""
+        if window is None or (scene.clean(raw) or {}).get("in") != "window":
+            return None
+        (x0, y0, x1, y1), x, y = g["box"], at["x"], at["y"]
+        return Glue(window.at["window_id"], [(x0 + x, y0 + y, x1 + x, y1 + y)])
+
     # ---- staying on it --------------------------------------------------------
     def follow(self):
         with self.lock:
@@ -1321,18 +1340,22 @@ class Lesson:
         if window is None or self.near["id"] != at["id"]:
             bh = min(H - 130 * s, .84 * H)
             bw = min(W - 60 * s, 1.6 * bh, max(.74 * W, bh))
+            bh = min(bh, bw / 1.2) if not self.free else bh     # on a screen that stands upright the board still lies
             x, y = (W - bw) / 2, max(18 * s, (H - bh) / 2 - 22 * s)
         else:                                                   # what it is about stays in view: the board keeps to one side
             bw, bh = max(.34 * W, min(560 * s, .5 * W)), min(.66 * H, 760 * s)
             x, y = W - bw - 26 * s, (H - bh) / 2
-        e = scene.Scene(dict(screen=(0, 0, bw, bh)), s, board=True).e
-        self.board, self.pad, self.high = (x, y, bw, bh), 38 * e, 88 * e
+        e = max(min(.0375 * bh, bw / 32), 17 * s)                           # how high the names on the board are: to be read from the sofa, not only from the chair
+        self.board, self.pad, self.high = (x, y, bw, bh), 1.25 * e, 3.9 * e
         if self.free:
             self.board, self.pad, self.high = space, 0, 0
             x, y, bw, bh = space
-        inner = (x + self.pad, y + self.high, bw - 2 * self.pad, bh - self.high - self.pad * .8)
+        inner = (x + self.pad, y + self.high, bw - 2 * self.pad, bh - self.high - self.pad * .9)
         self.units = (1000, round(1000 * inner[3] / inner[2]))
         self.ink = scene.Scene(dict(screen=inner), s, dict(screen=self.units), board=not self.free)
+        # head: what the first line says beside its shapes. shown: the shapes the voice has got to. there: what is on the board, by its key. under: the board itself
+        self.easel, self.head, self.shown, self.there, self.under = easel.Easel(inner, e, s), {}, set(), {}, None
+        self.again, self.guess = False, easel.guess(self.topic)         # again: the first thing has more to it now than when it was drawn
         self.up, self.pens, self.seen, self.looking = self.free, {}, (0, 0), None
 
     def start(self):
@@ -1353,18 +1376,14 @@ class Lesson:
         """The board and its title are up long before the first line of the model."""
         self.up = True
         x, y, bw, bh = self.board
-        e = self.ink.e
-        self.draw.put([dict(id="board", k="board", under=True, parts=[self.ink.plate(x, y, bw, bh)])], self.at, wait=wait, batch=self.batch)
+        self.under = self.draw.put([dict(id="board", k="board", under=True, parts=[self.ink.plate(x, y, bw, bh)])], self.at, wait=wait, batch=self.batch)
         if self.title:
             self.headline(self.title)
 
     def headline(self, title):
-        (x, y, bw, bh), e, self.title = self.board, self.ink.e, title
-        size, rows = scene.fit(title, 34 * e, bw - 2 * self.pad, 44 * e, 700)
-        if len(rows) > 1:
-            size = size * (bw - 2 * self.pad) / scene.wide(title, size, 700)
-        parts = self.ink.text(x + self.pad, y + 44 * e, [title], size, at="start", t=60, weight=700)
-        parts.append(self.ink.ink([scene.bezier((x + self.pad, y + 71 * e), (x + self.pad + 34 * e, y + 69 * e), (x + self.pad + 70 * e, y + 71 * e))], "lime", 3.8, 240, 160))
+        (x, y, bw, _), e, self.title = self.board, self.easel.u, title
+        size = min(1.55 * e, 1.55 * e * (bw - 2 * self.pad) / scene.wide(title, 1.55 * e, 700))
+        parts = self.ink.text(x + self.pad, y + self.pad + .85 * e, [title], size, at="start", t=60, weight=700)
         self.draw.put([dict(id="title", k="text", parts=parts)], self.at, batch=self.batch)
 
     # ---- the model writes
@@ -1382,7 +1401,7 @@ class Lesson:
             if not self.title:
                 place += ' It has no title yet, so before the beats comes one line {"title":"2 to 5 words"}.'
             self.asked = time.perf_counter()
-            ask = scene.PICTURE % dict(what=json.dumps(self.topic, ensure_ascii=False), W=self.units[0], H=self.units[1]) if self.free else ARTIST % dict(topic=json.dumps(self.topic, ensure_ascii=False), place=place, W=self.units[0], H=self.units[1], marks=marks, **self.type())
+            ask = scene.PICTURE % dict(what=json.dumps(self.topic, ensure_ascii=False), W=self.units[0], H=self.units[1]) if self.free else ARTIST % dict(topic=json.dumps(self.topic, ensure_ascii=False), place=place, marks=marks, looks=things.DETAILED, **easel.example(self.topic), first="form" if self.title or self.window is not None else "title")
             mind = self.host.brain("art" if self.free else "deep")
             if self.window is None:
                 mind.ask(ask, self.feed, picture)
@@ -1412,11 +1431,6 @@ class Lesson:
             self.beats[-1].update(say=self.beats[-1]["say"] or "", done=True)
         self.ended = True
 
-    def type(self):
-        """How big the letters are, in the board's own units: the model cannot guess that."""
-        k = self.units[0] / self.ink.frames["screen"][2] * self.ink.e
-        return dict({n: round(k * scene.SIZES[n] * 1.1) for n in ("s", "m", "l", "xl")}, ten=round(k * scene.SIZES["m"] * 5.6), low=self.units[1] - 15, first="draw" if self.title or self.window is not None else "title")
-
     def feed(self, piece):
         """The answer as it comes in. A shape counts as soon as its own bracket closes, long before the line ends."""
         if self.over.is_set():                                  # he said stop: the model need not write on for nobody, and the next question must not wait for it
@@ -1433,6 +1447,11 @@ class Lesson:
                 self.level = 1
                 continue
             ready = False
+            if ch == '"' and (lost := LINE.search(self.line + piece[start:i + 1])):          # the line before was never closed: this is the next one all the same
+                self.line = (self.line + piece[start:i + 1])[:lost.start()]
+                self.read(True)
+                self.line, self.taken, self.level, self.quoted, self.escaped, start = lost[1], 0, 1, False, False, i + 1
+                continue
             if self.quoted:
                 if self.escaped:
                     self.escaped = False
@@ -1440,13 +1459,13 @@ class Lesson:
                     self.escaped = True
                 elif ch == '"':
                     self.quoted = False
-                    ready = self.level == 1
+                    ready = self.level == 1 or self.level == 3 and len(self.beats) < 2      # inside the very first shape every word counts
             elif ch == '"':
                 self.quoted = True
             elif ch in "[{":
                 self.level += 1
             elif ch in "]}":
-                self.level -= 1
+                self.level -= ch == "}" or self.level > 1       # one ] too many does not end the line
                 ready = ch == "}"
             if ready:
                 self.line += piece[start:i + 1]
@@ -1463,10 +1482,10 @@ class Lesson:
             return
         if self.taken == 0:
             m = re.match(r'\s*\{\s*"title"\s*:\s*("(?:[^"\\]|\\.)*")', line)
-            if m:
-                if not self.title and self.window is None and not self.over.is_set():
-                    self.headline(unquoted(m[1])[:60])
-                return
+            if m and not self.title and self.window is None and not self.over.is_set():
+                self.headline(unquoted(m[1])[:60])
+            if not self.beats and not self.head and (m := re.search(r'"form"\s*:\s*"([\w ]+)"', line)):
+                self.head = dict(form=m[1])
             if not re.search(r'"(?:say|draw|k)"\s*:', line):
                 return
             self.beats.append(dict(say=None, shapes=[], done=False, opening=not self.beats))
@@ -1475,36 +1494,69 @@ class Lesson:
         if beat["say"] is None:
             m = re.search(r'"say"\s*:\s*("(?:[^"\\]|\\.)*")', line)
             if m:
-                beat["say"] = unquoted(m[1])
+                beat["say"] = unquoted(m[1]).split("\n{")[0]     # its end mark was forgotten, and the next line is no part of it
         if not beat.get("at") and not beat.get("single"):
             m = re.search(r'"draw"\s*:\s*([\[{])', line)
             beat["at"] = (m.end() if m[1] == "[" else m.end() - 1) if m else 0
             beat["single"] = bool(m and m[1] == "{")
+            if m:
+                self.beside(line[start:m.start()].rstrip(", \t\r\n") + "}")
         while beat.get("at"):
             at = beat["at"]
-            while at < len(line) and line[at] in ", \t\r\n":
+            while at < len(line) and (line[at] in ", \t\r\n" or line.startswith('"{', at)):        # a stray quote before a shape as well
                 at += 1
             if at >= len(line) or line[at] != "{":
                 break
             try:
                 shape, beat["at"] = json.JSONDecoder(strict=False).raw_decode(line, at)
             except ValueError:
-                if whole:                                       # this one is broken; the next may be fine
-                    beat["at"] = line.find('{"k"', at + 1) if line.find('{"k"', at + 1) > 0 else 0
+                if beat["opening"] and not whole and (beat.get("early") or not beat["shapes"]):
+                    self.early(beat, line[at:])
+                if whole:                                       # this one is broken: what can be read of it counts, and the next may be fine
+                    after = line.find('{"k"', at + 1)
+                    beat["at"] = max(0, after)
+                    shape = {k: json.loads(v, strict=False) for k, v in PAIR.findall(line[at:after if after > 0 else len(line)]) if k != "say"}
+                    if "k" in shape:
+                        beat["shapes"][:] = beat["shapes"][:-1] if beat.pop("early", False) else beat["shapes"]
+                        beat["shapes"].append(shape)
                     continue
                 break
-            beat["shapes"].append(shape)
+            if beat.pop("early", False):
+                beat["shapes"][0], self.again = shape, True
+            else:
+                beat["shapes"].append(shape)
             if beat.get("single"):
                 beat["at"] = 0
         if whole:
-            if not beat["shapes"]:
-                try:
-                    shape = json.loads(line, strict=False)
-                    if isinstance(shape, dict) and "k" in shape:
-                        beat["shapes"].append({k: v for k, v in shape.items() if k != "say"})
-                except ValueError:
-                    pass
+            self.beside(line[start:])
+            try:
+                shape = json.loads(line, strict=False) if not beat["shapes"] or '"note"' in line else {}
+            except ValueError:
+                shape = {}
+            if isinstance(shape, dict) and not beat["shapes"] and ("k" in shape or "from" in shape and "to" in shape):
+                beat["shapes"].append({k: v for k, v in shape.items() if k != "say"})
+            elif isinstance(shape, dict) and isinstance(note := shape.get("note") or shape.get("form") == "note" and shape.get("text"), str):      # beside the shapes, where it does not belong
+                beat["shapes"].append(dict(k="note", text=note))
             beat["say"], beat["done"] = beat["say"] or "", True
+
+    def early(self, beat, text):
+        """The very first thing is drawn as soon as it is known what it looks like. The rest of its words are written when they are there."""
+        try:
+            shape = json.loads(text + "}", strict=False)
+        except ValueError:
+            return
+        if self.free or self.window is not None or not isinstance(shape, dict) or not self.easel.drawable(self.head, shape) or beat["shapes"] and beat["shapes"][0] == shape:
+            return
+        beat["shapes"][:], beat["early"], self.again = [shape], True, True
+
+    def beside(self, text):
+        """What stands in a line beside its shapes and its words: the form of the picture, and what that form needs."""
+        try:
+            more = json.loads(text, strict=False)
+        except ValueError:
+            return
+        if isinstance(more, dict) and "k" not in more:
+            self.head = {**{k: v for k, v in more.items() if k not in ("draw", "say", "title")}, **self.head}
 
     # ---- the pen follows the voice
     def play(self):
@@ -1516,6 +1568,8 @@ class Lesson:
                 time.sleep(.02)
                 continue
             beat, said, begun, drawn = self.beats[k], None, time.perf_counter(), 0
+            if beat.get("opening") and not self.free and (beat.get("at") or beat["done"]) and self.easel.framed(self.head):
+                self.sketch([])                                 # the pitch or the board is there before the first piece on it
             while not self.over.is_set():
                 now = time.perf_counter()
                 if said is None and beat["say"] is not None:
@@ -1539,11 +1593,13 @@ class Lesson:
                     drawn += 1
                 if ready:
                     self.sketch(ready)
+                elif self.again and self.shown:
+                    self.again = False
+                    self.arrange()
                 if beat["done"] and drawn >= len(beat["shapes"]) and at >= count - (1 if heard else 0) and now - begun > .5:
                     break
                 time.sleep(.02)
             k += 1
-        self.over.is_set() or self.free or self.draw.trim(self.batch, self.pad)
         self.host.log("lesson", topic=self.topic[:80], beats=k, model_ms=self.wrote, first_ms=self.first, total_ms=round(1000 * (time.perf_counter() - self.began)))
         self.over.set()
 
@@ -1551,35 +1607,31 @@ class Lesson:
     def due(beat, n, count):
         """The word at which a shape is drawn: the one it asks for, else spread over the first half of the beat."""
         s = beat["shapes"][n]
-        when = plain_words(str(s.get("when") or "")) if isinstance(s, dict) and (n or not beat.get("opening")) else []       # the very first shape waits for nothing
-        if when and count:
+        first = beat.get("opening") and not n                   # the very first shape waits for nothing
+        when = plain_words(str(s.get("when") or "")) if isinstance(s, dict) and not first else []
+        if count and isinstance(s, dict) and not first:
             words = plain_words(beat["say"])
+            when = when or next(([v] for v in plain_words(str(s.get("text") or "")) if len(v) > 3 and v in words), [])      # else as its own name is said
             for i in range(len(words)):
                 if words[i:i + len(when)] == when or len(when) == 1 and len(when[0]) > 3 and words[i].startswith(when[0][:max(4, len(when[0]) - 2)]):
                     return max(0, i - 1.5)
         return min(1.7 * n, .55 * count * n / max(1, len(beat["shapes"])))
 
     def sketch(self, shapes):
-        onto, board = [], []
-        for raw in shapes:
-            s = scene.clean(raw) or {}
-            mark = self.window is not None and (s.get("in") == "window" or s.get("k") in scene.AROUND and not isinstance(s.get("on"), list) and str(s.get("on")) not in self.ink.at)
-            (onto if mark else board).append(dict(raw, **{"in": "window" if mark else "screen"}) if isinstance(raw, dict) else raw)
-        if self.window is not None and self.looking:
-            self.draw.drop([m for m in self.draw.made if m["id"] in self.looking])
-            self.looking = None
-        if board:
-            groups = self.ink.place(board)
+        """These come next. On the board they find their places among all the shapes that have been read, so that nothing has to move much later."""
+        if self.free:
+            groups = self.ink.place(shapes)
             with self.draw.lock:
                 if self.over.is_set():
                     return
-                if not self.up:
-                    self.plate()
-                for g in [g for g in groups if g["k"] == "erase"]:
-                    self.draw.drop([m for m in self.draw.made if m["batch"] == self.batch and m["name"] not in ("board", "title") and (g["erase"] == "*" or m["name"] == g["erase"])])
-                    self.ink.at.pop(g["erase"], None)
-                self.draw.put([dict(g, bare=self.free) for g in groups if g["k"] != "erase"], self.at, batch=self.batch)
-        if onto:
+                self.draw.put([dict(g, bare=True) for g in groups if g["k"] != "erase"], self.at, batch=self.batch)
+        else:
+            self.shown |= {id(s) for s in shapes}
+            onto = [dict(s, **{"in": "window"}) for s in shapes if self.outside(s)]
+            if self.window is not None and self.looking:
+                self.draw.drop([m for m in self.draw.made if m["id"] in self.looking])
+                self.looking = None
+            self.arrange()
             avoid = [self.board[:2] + (self.board[0] + self.board[2], self.board[1] + self.board[3])] if self.up and self.near["id"] == self.at["id"] else []
             for s in onto:
                 groups, at, glued = self.draw.mark(s, self.window, self.near, self.pens, [], avoid, dict(window=self.seen))
@@ -1593,9 +1645,54 @@ class Lesson:
                                 continue                        # a picture coordinate without a live control cannot follow scrolling
                             g.update(bare=True, raw=s, glue=glue)
                             self.draw.put([g], at, batch=self.batch)
-            self.draw.follow()
+            if onto:
+                self.draw.follow()
         if self.first is None and any(m["batch"] == self.batch and m["name"] not in ("board", "title", "looking") for m in self.draw.made):
             self.first = round(1000 * (time.perf_counter() - self.began))
+
+    def outside(self, s):
+        """Is this a mark on his window, and not a part of the picture?"""
+        if self.window is None or not isinstance(s, dict):
+            return False
+        s = scene.clean(s) or {}
+        names = {str(v.get(k)) for b in self.beats for v in b["shapes"] if isinstance(v, dict) and v.get("k") not in scene.AROUND for k in ("id", "text") if v.get(k) is not None}
+        return s.get("in") == "window" or s.get("k") in scene.AROUND and s.get("on") is not None and not isinstance(s["on"], list) and str(s["on"]) not in names
+
+    def pieces(self, every=False):
+        """The picture so far: laid out with everything that is known, and of that what the voice has got to."""
+        known = [s for b in list(self.beats) for s in list(b["shapes"]) if isinstance(s, dict) and not self.outside(s)]
+        return [p for p in self.easel.lay(dict(self.head, guess=self.guess), known, self.ended) if every or p["n"] <= 0 and (p["n"] < 0 or self.shown) or id(known[p["n"]]) in self.shown] if known or self.head else []
+
+    def arrange(self):
+        new = self.pieces()
+        with self.draw.lock:
+            if self.over.is_set() or not new:
+                return
+            if not self.up:
+                self.plate()
+            here, groups = {m["id"] for m in self.draw.made}, []
+            for p in new:
+                old = self.there.get(p["key"])
+                if old and (old[1] == p["parts"] or old[0] not in here):        # it stands where it should, or he has taken it away
+                    continue
+                groups.append(dict(id=p["name"], key=p["key"], k=p["k"], parts=p["parts"], **(dict(same=old[0], at=0) if old else {})))
+            moves = any("same" in g for g in groups)
+            for i, g in enumerate(g for g in groups if "same" not in g):
+                g["at"] = 220 * moves + 140 * i                 # first the others make room
+            if groups:
+                for g, i in zip(groups, self.draw.put(groups, self.at, batch=self.batch)):
+                    self.there[g["key"]] = i, g["parts"]
+            if self.ended and self.under and self.under[0] in here:
+                self.close_in()
+
+    def close_in(self):
+        """All of the picture is known, also what is still to come: the board gives back the room at the bottom that nothing will stand on."""
+        x, y, bw, bh = self.board
+        ink = [scene.box_of(p)[3] for g in self.pieces(True) for p in g["parts"]]
+        high = min(bh, max(ink, default=y + bh) + self.pad - y)
+        if high < .96 * bh:
+            self.draw.put([dict(id="board", k="board", under=True, same=self.under[0], parts=[self.ink.plate(x, y, bw, high)])], self.at, batch=self.batch)
+        self.under = None
 
     def heard(self, text):
         """The words may come as one growing text or piece by piece. Either way: how far into the narration is that?"""

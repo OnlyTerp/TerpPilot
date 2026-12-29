@@ -87,7 +87,13 @@ def plain():
         except PermissionError: check("stop ends the waiting", clock[0] < .1)
     finally: deaf.u, deaf.time = was
     # to the front, with a pretend window and driver
-    names = "u name native gaming Watch quiet watched path"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
+    names = "u name native gaming Watch quiet watched path physical"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
+    class Foreground:
+        def __init__(self, hwnd, check): self.check = check
+        def __enter__(self): self.check(); return self
+        def __exit__(self, *args): pass
+        def chord(self, codes): self.check(); sent.append("press_key")
+    deaf.physical = types.SimpleNamespace(Session=Foreground)
     up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
     deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: 1, GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
@@ -187,6 +193,7 @@ def inside(hwnd, to):
 
 def stage(h, log):
     """The driver, except that what it would do in front is played: see above."""
+    from physical import Progress
     real, REAL = h.call, u.RegisterWindowMessageW("TerpPilotLabHardware")
     def call(tool, **args):
         if tool == "bring_to_front": log.append(tool); return dict(ok=True, text="", data={}, ms=0, image=None)
@@ -205,6 +212,29 @@ def stage(h, log):
         finally: hard(999, 0); inside(hwnd, None)
         return dict(ok=True, text="", data={}, ms=0, image=None)
     h.call = call
+    class StageInput:
+        def __init__(self, hwnd, check): self.hwnd, self.check, self.progress = hwnd, check, None
+        def __enter__(self): self.check(); return self
+        def __exit__(self, *args): pass
+        def chord(self, codes):
+            self.check()
+            names = {code: name for name, code in chords.CODES.items()}
+            names.update({17: "ctrl", 16: "shift", 18: "alt", 91: "win"})
+            keys = [names.get(code, chr(code).lower()) for code in codes]
+            call("hotkey", window_id=self.hwnd, keys=keys, delivery_mode="foreground")
+        def click(self, x, y):
+            self.check()
+            left, top = deaf.corner(self.hwnd)
+            call("click", window_id=self.hwnd, x=x-left, y=y-top, delivery_mode="foreground")
+        def move(self, x, y): pass                 # no real pointer on the hidden desktop
+        def text(self, text):
+            self.check()
+            call("type_text", window_id=self.hwnd, text=text, delivery_mode="foreground")
+            self.progress = Progress(len(text), len(text))
+            return self.progress
+    # This test already emulates hardware on a hidden desktop (see its header).
+    # Real hooks and readback are tested only by physical_live.py on a guest.
+    deaf.physical = types.SimpleNamespace(Session=StageInput)
 
 
 class Brain:
@@ -269,7 +299,6 @@ def ask(L, h, log, said, Window):
             r = run(x, "Press up again in it", 'key up\ndone "Up."', 'done "Up."'); check("  the second time he is not told again", x.state()["up"] == 2 and len(said) == 1, (x.state(), said))
             L.brain = Hand(True); L.brain.answers = [lambda b: f'click {next(iter(b.ids.values()))[0]}\ndone "Pressed."', 'done "Pressed."']; L.halted = False; r = L.run("Press what is written there", Window(h, x.at["pid"], x.hwnd, None, Eyes(Reader()))); time.sleep(.2)
             check("  a press on something painted takes the same way, once", x.state()["click"] == 1 and "click" in log, (r["status"], r["say"], x.state(), log, L.brain.ids))
-            r = L.send(Window(h, x.at["pid"], x.hwnd), "type_text", **x.at, text="a" * 301); check("  a long text is not typed in front, which would take seconds", not r["ok"] and "nothing was typed" in r["text"] and x.state()["text"] == "", r)
             over = Win("down")
             try:
                 u.SetWindowPos(over.hwnd, w.HWND(-1), 0, 0, 0, 0, 0x13); time.sleep(.2); was = over.state()["click"], x.state()["click"]

@@ -4,7 +4,7 @@
     python lab/outline_test.py show "TEXT"      what one text becomes
 """
 from here import LAB, ROOT
-import sys, time
+import re, sys, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import dictate, outline, styles
@@ -106,7 +106,7 @@ def rules():
     for said in TALK:                       # in the middle of a list, too
         if "\n" not in said and not said.startswith(("Next item", "Numbered", "Bullet")): check("talk inside an item: " + said, written(f"- Milk\n- Yes. {said}\n- Eggs"), f"- Milk\n- Yes. {said}\n- Eggs")
     for said in [*dictate_test.WRITTEN, " ".join(dictate_test.PROSE.split())]:
-        if "bullet" not in said: check("not for here: " + said[:50], outline.made(said), said)
+        if "bullet" not in said and not re.search(r"(?m)^- ", said): check("not for here: " + said[:50], outline.made(said), said)
 
 
 def moods():

@@ -1,0 +1,100 @@
+{
+ "scene": {"asked": "how does a greenhouse stay warm", "lines": [
+  {"form":"scene","draw":[{"k":"thing","id":"sun","look":"sun","text":"Sunlight","at":"top left","tone":"amber"}],"say":"A greenhouse is a trap for warmth."},
+  {"draw":[{"k":"thing","id":"glass","look":"warehouse","text":"Greenhouse","sub":"glass all round","at":"middle"},{"k":"arrow","from":"sun","to":"glass","text":"light gets in","tone":"amber"}],"say":"Sunlight goes straight through the glass."},
+  {"draw":[{"k":"thing","id":"soil","look":"sprout","text":"Soil and plants","sub":"soak it up","at":"bottom right"},{"k":"arrow","from":"glass","to":"soil","text":"warms"}],"say":"The soil and the plants inside soak it up and get warm."},
+  {"draw":[{"k":"thing","id":"heat","look":"flame","text":"Warm air","at":"right","tone":"red"},{"k":"arrow","from":"soil","to":"heat","text":"rises","tone":"red"}],"say":"They warm the air above them, and warm air wants to rise."},
+  {"draw":[{"k":"arrow","from":"heat","to":"glass","text":"cannot get out","tone":"red"},{"k":"note","text":"Light comes in, warm air stays in"}],"say":"The glass keeps that air inside, so it gets warmer and warmer."}]},
+ "parts": {"asked": "what is inside a volcano", "lines": [
+  {"form":"parts","draw":[{"k":"thing","id":"v","look":"volcano"}],"say":"A volcano is a hole that lets out pressure from below."},
+  {"draw":[{"k":"part","part":"magma chamber","text":"Magma chamber","sub":"melted rock, over 1,000 °C"}],"say":"Deep down is a chamber full of melted rock."},
+  {"draw":[{"k":"part","part":"conduit","text":"Vent","sub":"the way up"}],"say":"Gas pushes it up through the vent."},
+  {"draw":[{"k":"part","part":"crater","text":"Crater"},{"k":"part","part":"lava","text":"Lava","sub":"magma that got out"}],"say":"At the crater it breaks out, and from then on it is called lava."},
+  {"draw":[{"k":"part","part":"ash cloud","text":"Ash cloud","sub":"can stop air traffic"},{"k":"note","text":"The gas does the pushing, not the heat"}],"say":"Fine ash shoots up high and can drift for weeks."}]},
+ "row": {"asked": "how is paper made", "lines": [
+  {"form":"row","draw":[{"k":"thing","id":"tree","look":"tree","text":"Wood","sub":"or old paper"}],"say":"Paper is wood, taken apart and put together again."},
+  {"draw":[{"k":"thing","id":"pot","look":"cooking pot","text":"Boil","sub":"fibres come loose"}],"say":"The wood is chopped and boiled until the fibres come loose."},
+  {"draw":[{"k":"thing","id":"water","look":"waves","text":"Spread","sub":"99% water","tone":"blue"}],"say":"Mixed with lots of water they are spread out in a thin layer."},
+  {"draw":[{"k":"thing","id":"press","look":"weight","text":"Press","sub":"water runs off"}],"say":"Heavy rollers press the water out."},
+  {"draw":[{"k":"thing","id":"sheet","look":"file","text":"Paper","sub":"dried and cut"},{"k":"note","text":"Paper can go round about seven times"}],"say":"Dried and cut, that is your sheet. It can be recycled about seven times."}]},
+ "cycle": {"asked": "how does a butterfly grow up", "lines": [
+  {"form":"cycle","draw":[{"k":"thing","id":"egg","look":"egg","text":"Egg","sub":"under a leaf"}],"say":"A butterfly lives four lives, one after the other."},
+  {"draw":[{"k":"thing","id":"worm","look":"worm","text":"Caterpillar","sub":"eats and eats"}],"say":"Out of the egg comes a caterpillar that does nothing but eat."},
+  {"draw":[{"k":"thing","id":"shell","look":"shell","text":"Chrysalis","sub":"about two weeks"}],"say":"Then it wraps itself up and rebuilds its whole body."},
+  {"draw":[{"k":"thing","id":"fly","look":"butterfly","text":"Butterfly","sub":"flies and lays eggs","tone":"lime"},{"k":"note","text":"The caterpillar is for eating, the butterfly for travelling"}],"say":"What comes out can fly, lays new eggs, and it all begins again."}]},
+ "hub": {"asked": "what does good sleep do for you", "lines": [
+  {"form":"hub","draw":[{"k":"thing","id":"s","look":"bed","text":"Sleep","sub":"7 to 9 hours","at":"middle"}],"say":"Sleep is when your body does its repairs."},
+  {"draw":[{"k":"thing","id":"brain","look":"brain","text":"Memory","sub":"sorts the day"}],"say":"Your brain sorts what you learned that day."},
+  {"draw":[{"k":"thing","id":"heart","look":"heart pulse","text":"Heart","sub":"pressure drops"},{"k":"thing","id":"shield","look":"shield","text":"Defences","sub":"fewer colds"}],"say":"Your heart gets a rest, and your defences grow stronger."},
+  {"draw":[{"k":"thing","id":"mood","look":"smile","text":"Mood","sub":"calmer"},{"k":"thing","id":"food","look":"apple","text":"Appetite","sub":"less craving"},{"k":"note","text":"One bad night is fine, a bad month is not"}],"say":"You are calmer and less hungry the next day."}]},
+ "tree": {"asked": "what kinds of animals are there", "lines": [
+  {"form":"tree","draw":[{"k":"thing","id":"a","look":"paw print","text":"Animals"}],"say":"All animals split into two big groups."},
+  {"draw":[{"k":"thing","id":"back","look":"bone","text":"With a backbone","under":"a"},{"k":"thing","id":"none","look":"bug","text":"Without","sub":"95% of all","under":"a"}],"say":"Some have a backbone, but most do not."},
+  {"draw":[{"k":"thing","id":"m","look":"dog","text":"Mammals","under":"back"},{"k":"thing","id":"b","look":"bird","text":"Birds","under":"back"},{"k":"thing","id":"f","look":"fish","text":"Fish","under":"back"}],"say":"Mammals, birds and fish all have one."},
+  {"draw":[{"k":"thing","id":"i","look":"bug","text":"Insects","under":"none"},{"k":"thing","id":"s","look":"snail","text":"Snails","under":"none"},{"k":"note","text":"Most animals on Earth are insects"}],"say":"Insects and snails do without, and there are far more of them."}]},
+ "compare": {"asked": "tea or coffee", "lines": [
+  {"form":"compare","draw":[{"k":"thing","id":"t","look":"leaf","text":"Tea"},{"k":"thing","id":"c","look":"coffee","text":"Coffee"}],"say":"Both wake you up, but in a different way."},
+  {"draw":[{"k":"row","text":"Caffeine a cup","values":["about 40 mg","about 95 mg"],"best":2}],"say":"Coffee has more than twice as much caffeine."},
+  {"draw":[{"k":"row","text":"The kick","values":["slow and long","fast and short"]}],"say":"Coffee kicks in fast, and tea lets it in slowly."},
+  {"draw":[{"k":"row","text":"Sleep after 4 pm","values":["mostly fine","often bad"],"best":1},{"k":"note","text":"Coffee to start, tea to keep going"}],"say":"In the afternoon tea is the kinder choice."}]},
+ "layers": {"asked": "what are the layers of the atmosphere", "lines": [
+  {"form":"layers","draw":[{"k":"thing","id":"t","text":"Thermosphere","sub":"space station, 400 km"}],"say":"The air above you lies in layers, like a cake."},
+  {"draw":[{"k":"thing","id":"m","text":"Mesosphere","sub":"shooting stars burn up"}],"say":"Below that, shooting stars burn up."},
+  {"draw":[{"k":"thing","id":"s","text":"Stratosphere","sub":"ozone, up to 50 km","tone":"blue"}],"say":"Then comes the layer with the ozone that stops sunburn."},
+  {"draw":[{"k":"thing","id":"g","text":"Troposphere","sub":"all weather, 12 km","tone":"lime"},{"k":"note","text":"All the air we breathe is in the thinnest layer"}],"say":"And at the bottom we live, with all of the weather."}]},
+ "timeline": {"asked": "the history of the telephone", "lines": [
+  {"form":"timeline","draw":[{"k":"thing","id":"a","look":"phone","text":"First call","sub":"Bell calls Watson","date":"1876"}],"say":"The phone needed a hundred years to lose its cable."},
+  {"draw":[{"k":"thing","id":"b","look":"globe","text":"Across the ocean","sub":"first Atlantic cable","date":"1956"}],"say":"In 1956 a cable carried calls under the Atlantic."},
+  {"draw":[{"k":"thing","id":"c","look":"radio","text":"Mobile phone","sub":"weighs one kilo","date":"1973"}],"say":"In 1973 the first mobile call was made in New York."},
+  {"draw":[{"k":"thing","id":"d","look":"smartphone","text":"iPhone","sub":"a computer that calls","date":"2007"},{"k":"note","text":"Calling is now the least we do with it"}],"say":"And since 2007 it is a computer that can also make calls."}]},
+ "chart": {"asked": "how long does coffee keep me awake", "lines": [
+  {"form":"chart","x":"Hour of the day","y":"Caffeine in your blood","unit":"mg","draw":[{"k":"curve","text":"One cup at 8 am","points":[[8,0],[9,95],[14,48],[19,24],[24,12]]}],"say":"Coffee stays in your body much longer than you feel it."},
+  {"draw":[{"k":"mark","at":[9,95],"text":"Most after an hour"}],"say":"It is strongest after about an hour."},
+  {"draw":[{"k":"mark","at":[14,48],"text":"Half is left at 2 pm"}],"say":"Five hours later half of it is still there."},
+  {"draw":[{"k":"mark","at":[24,12],"text":"Still there at midnight","tone":"red"},{"k":"note","text":"Every five hours, half of it goes"}],"say":"Even at midnight there is some left. So stop early in the afternoon."}]},
+ "pie": {"asked": "how does a day of 24 hours get used", "lines": [
+  {"form":"pie","draw":[{"k":"slice","text":"Sleep","value":8},{"k":"slice","text":"Work","value":8,"sub":"with the way there"},{"k":"slice","text":"Food and home","value":3}],"say":"Two thirds of your day are gone before you decide anything."},
+  {"draw":[{"k":"slice","text":"Screens","value":3},{"k":"slice","text":"Really yours","value":2,"tone":"lime"},{"k":"note","text":"One hour less on a screen is half as much time again"}],"say":"Most of the rest goes to screens, and about two hours are really yours."}]},
+ "waves": {"asked": "why does a guitar string sound higher when it is shorter", "lines": [
+  {"form":"waves","draw":[{"k":"wave","text":"Long string","sub":"low note","fn":"sin(x)"}],"say":"A string swings back and forth, and that makes the note."},
+  {"draw":[{"k":"wave","text":"Half as long","sub":"one octave higher","fn":"sin(2x)","tone":"lime"}],"say":"Press it in the middle, and it swings twice as fast."},
+  {"draw":[{"k":"wave","text":"A quarter","sub":"two octaves","fn":"sin(4x)"},{"k":"note","text":"Half the length, double the speed"}],"say":"Half of that again, and it is twice as fast once more."}]},
+ "talk": {"asked": "what happens when I pay by card", "lines": [
+  {"form":"talk","draw":[{"k":"thing","id":"you","look":"credit card","text":"Your card"},{"k":"thing","id":"shop","look":"store","text":"Shop"},{"k":"thing","id":"bank","look":"landmark","text":"Your bank"}],"say":"Three parties talk for about two seconds."},
+  {"draw":[{"k":"arrow","from":"you","to":"shop","text":"card number, scrambled"}],"say":"Your card tells the till who you are, in code."},
+  {"draw":[{"k":"arrow","from":"shop","to":"bank","text":"Is $20 all right?"}],"say":"The shop asks your bank whether you are good for it."},
+  {"draw":[{"k":"arrow","from":"bank","to":"shop","text":"Yes, go ahead","dash":true}],"say":"The bank looks at your balance and says yes."},
+  {"draw":[{"k":"arrow","from":"shop","to":"you","text":"Thank you","dash":true},{"k":"note","text":"The money itself moves a day or two later"}],"say":"You get your receipt. The money itself follows later."}]},
+ "circuit": {"asked": "how does a fan run on a battery", "lines": [
+  {"form":"circuit","draw":[{"k":"thing","id":"b","look":"battery","text":"Battery","sub":"9 volts"}],"say":"The battery pushes, and everything else is in its way."},
+  {"draw":[{"k":"thing","id":"s","look":"switch","text":"Switch","sub":"open: nothing moves"}],"say":"The switch opens or closes the way."},
+  {"draw":[{"k":"thing","id":"m","look":"motor","text":"Motor","sub":"turns the fan","tone":"lime"}],"say":"In the motor the current makes a magnet that pulls it round."},
+  {"draw":[{"k":"arrow","text":"Current"}],"say":"Then it runs back to the battery, or nothing would move at all."}]},
+ "net": {"asked": "how does a spam filter decide", "lines": [
+  {"form":"net","draw":[{"k":"thing","id":"in","text":"The mail","sub":"words, sender, links","count":5}],"say":"A spam filter adds up many small hints."},
+  {"draw":[{"k":"thing","id":"mid","text":"Hints","sub":"free money, odd link","count":4}],"say":"Each dot in the middle looks for one kind of hint."},
+  {"draw":[{"k":"thing","id":"out","text":"Spam?","sub":"yes 97%","count":1,"tone":"lime"}],"say":"At the end one dot adds them up."},
+  {"draw":[{"k":"arrow","from":"out","to":"in","text":"you say it is wrong"},{"k":"note","text":"Each time you click Not spam, it learns"}],"say":"When you correct it, all the lines shift a little."}]},
+ "map": {"asked": "a week in Spain by train", "lines": [
+  {"form":"map","draw":[{"k":"place","id":"bcn","at":[41.39,2.17],"text":"Barcelona","sub":"2 nights"}],"say":"Start by the sea in Barcelona."},
+  {"draw":[{"k":"place","id":"mad","at":[40.42,-3.7],"text":"Madrid","sub":"2 nights"},{"k":"arrow","from":"bcn","to":"mad","text":"2 h 30"}],"say":"The fast train takes you to Madrid before lunch."},
+  {"draw":[{"k":"place","id":"sev","at":[37.39,-5.99],"text":"Seville","sub":"3 nights"},{"k":"arrow","from":"mad","to":"sev","text":"2 h 30"},{"k":"note","text":"Book the trains two months ahead"}],"say":"And from there it is as long again to Seville."}]},
+ "plan": {"asked": "plan my bedroom, 4 by 3 metres", "lines": [
+  {"form":"plan","room":[4,3],"draw":[{"k":"door","wall":"bottom","at":"left"},{"k":"window","wall":"right"}],"say":"This is your room from above."},
+  {"draw":[{"k":"thing","id":"bed","look":"bed","text":"Bed","at":"top"}],"say":"The bed stands with its head at the long wall, away from the door."},
+  {"draw":[{"k":"thing","id":"w","look":"wardrobe","text":"Wardrobe","at":"bottom right"},{"k":"thing","id":"d","look":"desk","text":"Desk","at":"right"}],"say":"The wardrobe goes into the corner, and the desk gets the daylight."},
+  {"draw":[{"k":"thing","id":"p","look":"plant","at":"top left"},{"k":"note","text":"70 cm stay free on both sides of the bed"}],"say":"That leaves room to walk on both sides."}]},
+ "chess": {"asked": "what is a pin in chess", "lines": [
+  {"form":"chess","fen":"r1bqkbnr/ppp2ppp/2np4/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R","draw":[{"k":"text","id":"a","text":"The knight on c6 stands in front of its king"}],"say":"A pinned piece cannot move, because something bigger stands behind it."},
+  {"draw":[{"k":"arrow","from":"b5","to":"c6","text":"The bishop looks at the knight"}],"say":"The white bishop attacks the knight."},
+  {"draw":[{"k":"mark","on":"e8","text":"If the knight moves, the king is in check: not allowed","tone":"red"}],"say":"Behind it stands the king, so the knight has to stay."}]},
+ "pitch": {"asked": "what is a one-two in football", "lines": [
+  {"form":"pitch","draw":[{"k":"player","id":"a","team":"a","at":[45,35],"text":"You"},{"k":"ball","at":[48,38]}],"say":"Two passes get you past a defender without dribbling."},
+  {"draw":[{"k":"player","id":"d","team":"b","at":[60,38],"text":"Defender"}],"say":"This one is in your way."},
+  {"draw":[{"k":"player","id":"b","team":"a","at":[62,62],"text":"Team mate"},{"k":"arrow","from":"a","to":"b","text":"1 pass"}],"say":"You play it to your team mate and run at once."},
+  {"draw":[{"k":"player","id":"c","team":"a","at":[80,36],"text":"You again","tone":"lime"},{"k":"arrow","from":"b","to":"c","text":"2 straight back"},{"k":"note","text":"Pass and run, do not stand and watch"}],"say":"The ball comes back behind the defender, and you are through."}]},
+ "math": {"asked": "what does Pythagoras say", "lines": [
+  {"form":"math","draw":[{"k":"math","tex":"a^2 + b^2 = c^2"}],"say":"In a triangle with a right angle, two sides tell you the third."},
+  {"draw":[{"k":"math","tex":"3^2 + 4^2 = 9 + 16 = 25"}],"say":"Take sides of three and four, and square them."},
+  {"draw":[{"k":"math","tex":"c = \\sqrt{25} = 5"},{"k":"note","text":"That is how builders check a right angle"}],"say":"The root of twenty five is five, and that is the long side."}]}
+}
