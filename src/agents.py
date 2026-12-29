@@ -2526,7 +2526,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 or not conv.get("_request") or any(kind != "waitingOnUserInput" or not key for kind, key in conv["_request"])):
             raise pc.Trouble("Please handle that Codex request in the app. I can't verify a current question.")
         if conv["app"] == "hermes":
-            # An ACP failure is attention-worthy but never an input request.
+            # ACP permissions are declined at the transport, not held for a reply.
             raise pc.Trouble("Please check that Hermes chat before sending another message.")
         if conv["app"] == "t3" and not conv.get("_request"):
             raise pc.Trouble("I can't verify the current T3 request. Please answer it in the app.")
@@ -2909,8 +2909,6 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 row = rows[0]
                 if app == "omp" and row.get("status") == "not connected":
                     raise pc.Trouble("Nothing was sent. To keep that OMP chat open and work separately, say Hey OMP, start a new chat to, then your task.")
-                if app == "hermes" and (prepare_direct := getattr(self.hub[app], "prepare_direct", None)):
-                    row = prepare_direct(row, cancelled=stopped)
                 if self.pending_input(row):
                     separate = f"Say Hey {APPS[app]}, start a new chat to, then your task."
                     if row.get("_stopping"):
@@ -3856,7 +3854,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                     or conv["app"] == "codex" and conv.get("_request")
                     or cancelled and conv["app"] in ("codex", "claude", "t3", "agy")):
                 options["cancelled"] = lambda: stopped() or self.veiled(conv)
-            if conv["app"] in ("omp", "hermes") and isinstance(direct, _Direct):
+            if conv["app"] == "omp" and isinstance(direct, _Direct):
                 options["require_ready"] = True
             outgoing = dict(conv, _targeted_stop=True) if targeted_stop and conv["app"] in ("claude", "omp") else conv
             if conv["app"] == "tern" and conv.get("by") != "omp":

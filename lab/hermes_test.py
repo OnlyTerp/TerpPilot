@@ -297,30 +297,28 @@ class Sessions(unittest.TestCase):
                 self.assertEqual(len(self.prompts), before + 1)
                 self.assertTrue(self.app.answer(row, receipt)["done"])
 
-    def test_successful_question_stays_pending_without_answering_it(self):
+    def test_finished_question_does_not_block_an_explicit_new_request(self):
         from agents import Agents
         self.mode = "question"
         row = self.app.new(PROMPT, cwd=self.work)
-        self.assertTrue(Agents.pending_input(row), row)
-        with self.assertRaisesRegex(ConnectError, "waiting"):
-            self.app.send(row, "new independent request", require_ready=True)
-        self.assertEqual(len(self.prompts), 1)
+        self.assertFalse(Agents.pending_input(row), row)
+        self.mode = "ok"
+        receipt = self.app.send(row, "new independent request")
+        self.assertTrue(self.app.answer(row, receipt)["done"])
+        self.assertEqual(len(self.prompts), 2)
 
-    def test_restart_recovers_question_before_direct_dispatch(self):
+    def test_restart_question_replay_is_not_a_blocking_request(self):
         from agents import Agents
-        row = self.app.new(PROMPT, cwd=self.work)
+        self.app.new(PROMPT, cwd=self.work)
         self.app.close()
         app = self.adapter()
         self.mode = "replay-question"
-        restored = app.prepare_direct(app.list()[0])
-        self.assertTrue(Agents.pending_input(restored))
-        self.assertEqual(app.read(restored)[-1]["text"], "Which file should I change?")
-        self.assertEqual(len(self.prompts), 1)
-        with self.assertRaisesRegex(ConnectError, "waiting"):
-            app.send(restored, "new independent request", require_ready=True)
-        self.assertEqual(len(self.prompts), 1)
-        other = app.new("new independent request", cwd=self.work)
-        self.assertNotEqual(row["id"], other["id"])
+        row = app.list()[0]
+        app.restore(row)
+        self.assertFalse(Agents.pending_input(app.list()[0]))
+        self.assertEqual(app.read(row)[-1]["text"], "Which file should I change?")
+        receipt = app.send(row, "new independent request")
+        self.assertTrue(app.answer(row, receipt)["done"])
         self.assertEqual(len(self.prompts), 2)
 
     def test_partial_or_lost_is_never_success_or_retried(self):

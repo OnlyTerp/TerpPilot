@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..acp import ACP
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
+from ..core import (IDLE, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
                     frame_text, parse_frame, receipt_for, rest_state, strip_frame)
 
 _ID = re.compile(r"[\w:.-]{1,200}")
@@ -128,11 +128,7 @@ class _Chat:
         # Transport failures are terminal, not questions. Preserve the failed
         # receipt for its watcher, but allow a fresh, explicit request.
         failed = latest and (latest.error or latest.stop_requested)
-        last = self.history[-1] if self.history else {}
-        question = (not failed and last.get("role") == "agent"
-                    and last["text"].rstrip(" \t\r\n\"'`*_").endswith(("?", "？", "؟")))
-        status = (WORKING if self.turn else IDLE if failed else NEEDS_YOU if question
-                  else rest_state(self.updated) if latest else IDLE)
+        status = WORKING if self.turn else IDLE if not latest or failed else rest_state(self.updated)
         row = dict(app="hermes", id=self.id, title=self.title, status="open", state=status,
                     updated=self.updated, steps=len(self.history), extra=self.cwd, place=Path(self.cwd).name,
                     _binding=self.binding, _live_turn=self.turn.receipt["id"] if self.turn else "",
@@ -468,14 +464,7 @@ class HermesAdapter(Adapter):
             with self._lock:
                 c.loading = False
 
-    def prepare_direct(self, conv, *, cancelled=None):
-        """Recover a cold chat's last reply before deciding if a new task is safe."""
-        self.restore(conv, cancelled=cancelled)
-        with self._lock:
-            self._check(cancelled)
-            return self._chat(conv).row()
-
-    def send(self, conv, text, sender=None, note="", wait=True, *, cancelled=None, require_ready=False):
+    def send(self, conv, text, sender=None, note="", wait=True, *, cancelled=None):
         """Load this exact session. ACP resume is allowed to create a substitute, so never use it."""
         with self._lock:
             c = self._chat(conv)
@@ -491,9 +480,6 @@ class HermesAdapter(Adapter):
                 with self._lock:
                     if self._chat(conv) is not c:
                         raise ConnectError(_CHANGED)
-                    if require_ready and c.row()["state"] == NEEDS_YOU:
-                        raise ConnectError("That Hermes chat is waiting for your input. Nothing was sent. "
-                                           "Say Hey Hermes, start a new chat to, then your task.")
                     turn = self._begin(c, wire, text, sender, note, cancelled)
             except Exception:
                 wire.close()
