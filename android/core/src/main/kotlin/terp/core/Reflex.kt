@@ -218,6 +218,16 @@ object Reflexes {
         return move
     }
 
+    // Recognise the same bare volume targets for field checks and the answer to our question.
+    internal fun bareVolume(said: String): Pair<String, Int>? {
+        val target = level.matchEntire(plain(said).lowercase())?.groupValues?.get(1)
+            ?.removePrefix("the ")?.removePrefix("my ") ?: return null
+        if (target != "volume" && target != "sound") return null
+        val step = (read(said, null, emptyList()) as? Move.Do)?.steps?.singleOrNull() ?: return null
+        if (step.act != "phone" || step.string("act") != "volume") return null
+        return target to (step.int("to") ?: return null)
+    }
+
     private fun shortcut(said: String, screen: Screen?, apps: List<AppInfo>): Move? {
         if (said.length > 320 || ".." in said || '…' in said) return null
         val text = plain(said)
