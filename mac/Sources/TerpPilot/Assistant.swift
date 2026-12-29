@@ -1084,6 +1084,7 @@ struct MCPSession {
                 }
             }
             else if trying {}                               // the short command decides first, or it would be done twice
+            else if !dictating, let receipt, !tongue.isStop(heard), ears.isBehind(receipt, unchanged: still) {}
             else if !dictating, !pilot.onGrid(heard), tongue.speechContinues(quietFor: ears.levels.quietFor, unchangedFor: still, text: heard, beginning: beginning, partial: receipt?.isFinal == false) {}
             else if !(woken && endAfter), !busy, !dictating, tried != heard, still > 0.32, pilot.chooses(heard) || !pilot.mayChoose(heard) && (Reflexes.shaped(tongue.command(heard)) || services.routine(for: heard) != nil) {
                 tried = heard; early(heard)
