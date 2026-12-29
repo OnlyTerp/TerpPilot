@@ -9,7 +9,7 @@ from pathlib import Path
 import sys, json, tempfile, threading
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-import addressed, words, tongue
+import addressed, mends, once, words, tongue
 
 def noop(*a, **kw):
     pass
@@ -113,7 +113,7 @@ app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functo
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
            helps=helps, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
            door=door, dictate=dictate, held=held, glide=glide, extras=extras, outside=outside,
-           begun=begun, horizon=horizon, privacy=privacy)
+           begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
 
@@ -181,7 +181,7 @@ async def case(kind):
     s.session = None
     s.soon = -100
     s.opened = s.counted = time.monotonic() - 80
-    s.call = 1
+    s.call = s.wake_generation = 1
     s.ringing = False
     s.speech_cut = 0
     s.logs = Path(tmp) / kind
@@ -197,7 +197,7 @@ async def case(kind):
     s.alone = True
     s.jobs = Drain()
     s.before = s.back_again = s.rings = s.rests = s.log = s.full = s.takes = s.called_off = noop
-    s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = off
+    s.takes_back = s.overtaken = s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = off
     s.push = push
     s.forget()
 
