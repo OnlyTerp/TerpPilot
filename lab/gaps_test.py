@@ -39,7 +39,7 @@ def meant(text, thinks, reads=.1):
     heard = QUIET + reads
     if text == SAYS["a short command"]: return heard + .05
     closed = max(min(heard + max(words.patience(text), words.settles(text)), max(heard + thinks, .25 + words.patience(text))), heard + thinks)
-    return max(closed, words.rest(text))            # the click cannot be taken back, so it waits until he is surely done
+    return max(closed, words.rest(text, ready=heard + thinks))            # the click cannot be taken back, so it waits until he is surely done
 
 
 def main():
