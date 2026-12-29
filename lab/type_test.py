@@ -17,7 +17,8 @@ def session(server, ran):
     s = app.Session.__new__(app.Session); s.push, s.logs = server.push, server.logs
     roll = Fake(on=False); roll.stop = lambda: setattr(roll, "on", False)
     s.voice = Fake(say=lambda t: None, know=lambda t: None, kind="none", sure=True, hang_up=lambda: None, hush=lambda: False)
-    s.terppilot = Fake(halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False), clear=threading.Event(), roll=roll, window=None)
+    from pilot_fixture import recording
+    s.terppilot = recording(halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False), roll=roll, window=None)
     s.host = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, addons={}, failed={}, clicked=lambda d: None)
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.hush, s.head = app.outside.Jobs(), None, 0.0, None, "idle", 1, False, None
     s.lane, s.asking, s.door, s.call, s.own = threading.RLock(), threading.Lock(), threading.Lock(), 0, set()

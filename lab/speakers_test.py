@@ -121,7 +121,8 @@ def sound():
 def session(alone, guard):
     s = Session.__new__(Session); s.alone, s.state, s.epoch, s.mode, s.data, s.told, s.pushed = alone, "live", 1, "", Path(__file__).parent, [], []
     s.push, s.log = lambda **m: s.pushed.append(m), lambda *a, **k: None; s.voice = Fake(say=s.told.append, know=lambda t: None, hush=lambda: False, go_on=lambda: None, kind="local" if alone else "chatgpt")
-    s.terppilot = Fake(halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False), clear=threading.Event(), roll=Fake(on=False, stop=lambda: False))
+    from pilot_fixture import recording
+    s.terppilot = recording(halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False), roll=Fake(on=False, stop=lambda: False))
     s.jobs, s.pending, s.answered, s.active, s.lane, s.asking, s.outcome, s.asked = queue.Queue(), None, 0.0, None, threading.RLock(), threading.Lock(), None, (0.0, 0.0)
     s.host = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, addons={}, around=lambda: "")
     s.ears = Fake(talking=False, level=.08, peak=.08); s.quiet, s.moved, s.file, s.last, s.tell_front, s.head = None, 0, None, None, lambda: None, None
