@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..acp import ACP
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
+from ..core import (IDLE, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
                     frame_text, parse_frame, receipt_for, rest_state, strip_frame)
 
 _ID = re.compile(r"[\w:.-]{1,200}")
@@ -125,8 +125,10 @@ class _Chat:
 
     def row(self):
         latest = self.recent[-1] if self.recent else None
-        status = (WORKING if self.turn else IDLE if not latest or latest.stop_requested else
-                  NEEDS_YOU if latest.error else rest_state(self.updated))
+        # Transport failures are terminal, not questions. Preserve the failed
+        # receipt for its watcher, but allow a fresh, explicit request.
+        failed = latest and (latest.error or latest.stop_requested)
+        status = WORKING if self.turn else IDLE if not latest or failed else rest_state(self.updated)
         row = dict(app="hermes", id=self.id, title=self.title, status="open", state=status,
                     updated=self.updated, steps=len(self.history), extra=self.cwd, place=Path(self.cwd).name,
                     _binding=self.binding, _live_turn=self.turn.receipt["id"] if self.turn else "",
@@ -136,7 +138,7 @@ class _Chat:
             if self.turn.stop_requested:
                 row["_stopping"] = "pending"
             else:
-                row.update(_stopping="unconfirmed", state=NEEDS_YOU)
+                row["_stopping"] = "unconfirmed"
         return row
 
     def add(self, message):
