@@ -177,9 +177,11 @@ Make your own: **"When I say stream mode, open OBS, mute the sound and turn on d
 
 If you stop after "Open…", Terp asks "Open what?" and does not guess. The [manual](docs/MANUAL.md#use-it) has the rest, with dictation (hold ⌃⌥D), "Hey Terp", five more languages, games and drawing.
 
+**Dictation key:** hold Control–Option–D, speak, then release. This was added after Mac 0.1.1 and is already in 0.2.0. With Automatic selected, a conflict can choose another key: **Settings → Talking → Dictation** shows the one actually registered. **Retry** retries registration without changing macOS permissions. If Accessibility refers to an older copy, use **Show app** to check the running copy and update its entry yourself in System Settings. TerpPilot never grants access for you.
+
 ## Choose the brain
 
-**Using a model over Tailscale?** A browser may reach an HTTP address ending in `.ts.net` while [App Transport Security](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking) blocks it in TerpPilot. The tunnel can still be working. If your model already has an HTTPS endpoint, use that URL. Otherwise, the server owner can set up [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) for the model and restrict access to the intended devices. Paste the HTTPS address it reports, keeping the API path (for example, `/v1`), then choose **Test Model**. Changing just the scheme on a plain HTTP port won’t enable TLS.
+**Using a model over Tailscale?** In the packaged app, a keyless model can use its `http://machine.tailnet.ts.net:port/v1` address. Connect this Mac to the tailnet and enable MagicDNS first, then choose **Test Model**. The [App Transport Security exception](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains) is limited to `.ts.net`; it does not turn off HTTPS checks elsewhere or allow redirects. Tailscale, not HTTP, protects traffic in the tunnel. A server requiring an API key still needs HTTPS: use its existing HTTPS endpoint or [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), restricting access to the intended devices. Keep the API path (for example, `/v1`). Changing just the scheme on a plain HTTP port won’t enable TLS.
 
 Short commands need none. For everything else, you choose who plans the steps.
 
