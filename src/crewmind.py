@@ -441,12 +441,18 @@ def _reference(order):
                    r'\b(?:do not|don[’\']t|never) (?:send|post|publish) it\b|'
                    r'\bleave it as a draft\b|\bthis (?:page|tab|site|window|document)\b|\bthese (?:open )?(?:pages|tabs)\b',
                    '', order, flags=re.I)
+    if (re.search(r'\bsubject\b[^:\n]+:\s*\S', local, re.I)
+            and re.search(r'\S+@\S+', local)):
+        # A complete literal message supplies its own body. "Send it" with
+        # only a recipient (or only a subject) still consumes prior work.
+        local = re.sub(r'\bget it (?:from|via)\b', '', local, flags=re.I)
     ref = RESULT_REF.search(local)
     return ref and not re.search(r'\b(?:and|then)\b', local[:ref.start()], re.I)
 
 
-_BOUND = re.compile(r'(?:^|(?<=[.!?;])\s+|(?<=[.!?][\'”"])\s+)(?P<start>(?:In|On) (?:the )?'
-                    r'(?P<app>[A-Z][\w -]{0,60}),\s+(?:archive|delete|publish|send|move|add|write|set|update|save)\b)')
+_BOUND = re.compile(r'(?:^|(?<=[.!?;])\s+|(?<=[.!?][\'”"])\s+| and )(?P<start>(?:In|On) (?:the )?'
+                    r'(?P<app>[A-Z][\w -]{0,60}),\s+(?P<verb>\w+))')
+_BOUND_WRITES = frozenset('archive delete publish send move add write set update save keep order'.split())
 
 
 def order_only(predecessor, part):
@@ -454,13 +460,32 @@ def order_only(predecessor, part):
             and not _reference(part.order) and bool(_BOUND.match(part.order)))
 
 
-def _bound_orders(goal, width):
+def _background(intro, windows=()):
+    # Exempt a leading sentence only, never a hole between orders. Reject
+    # operative words, constraints and named destinations even in a preface.
+    return (bool(re.fullmatch(r'[^,;:!?.\n]{1,160}[.:]', intro))
+            and not (_EFFECT.search(intro) or _READ.match(intro) or APPS.search(intro)
+                     or re.search(r'\b(?:do not|never|only|avoid|without|skip|except|draft|cancel|add|order|call|'
+                                  r'open|close|create|remind|transfer|copy|print|email|download|remove|keep|'
+                                  r'must|please|should|need|make|change|fill|list|sort|organize|review|read|find|'
+                                  r'research|compare|check|gather|collect|summarize|tell|schedule)\b', intro, re.I)
+                     or any(w.get('title') and str(w['title']).casefold() in intro.casefold() for w in windows)))
+
+
+def _bound_orders(goal, width, windows):
     """Explicit owner-named app orders need neither paraphrase nor a planning turn."""
-    hits = list(_BOUND.finditer(goal))
+    hits = []
+    for hit in _BOUND.finditer(goal):
+        # Find the *boundary* independently of the verb: an unfamiliar
+        # instruction in a new app cannot become part of its neighbour.
+        if hit['verb'].lower() not in _BOUND_WRITES:
+            return
+        if not (hits and hit[0].startswith(' and ') and hit['app'] == hits[-1]['app']):
+            hits.append(hit)
     if not 2 <= len(hits) <= 40 or len({m['app'].casefold() for m in hits}) < 2:
         return
     intro = goal[:hits[0].start('start')].strip()
-    if intro and not re.fullmatch(r'(?:Prepare my (?:trip|meeting) [^,;.!?]+|\w+ \w+ moved)\.', intro):
+    if intro and not _background(intro, windows):
         return
     if re.search(r'\b(?:first|then|after|before|using|based on|once|if|unless|only when|except)\b', goal, re.I):
         return
@@ -470,7 +495,8 @@ def _bound_orders(goal, width):
         if (_reference(text) or any(p.order == text for p in parts)
                 or any(text.count(mark) % 2 for mark in ('"', "'")) or text.count('“') != text.count('”')):
             return
-        parts.append(Part(str(i+1), ' '.join(m['app'].split()[:3]), text, m['app'], gives='row', words=text,
+        words = goal[:m.start('start')] + text if not i else text
+        parts.append(Part(str(i+1), ' '.join(m['app'].split()[:3]), text, m['app'], gives='row', words=words,
                           fields=['result'], mode='write', check='Read the outcome in the named app'))
     return Plan(parts, 'results', min(width, len(parts)))
 
@@ -498,6 +524,9 @@ def _coverage(goal, parts, raw):
         if (not isinstance(covers, list) or len(covers) != len(parts)
                 or any(not _string(s, 1024) or s not in goal for s in covers)):
             return False
+        first = min(goal.index(s) for s in covers)
+        if first and _background(goal[:first].strip()):
+            goal = goal[first:]
         return _content(goal) <= _content(' '.join(covers))
     clauses = [s for s in CLAUSES.split(goal) if len(_terms(s)) >= 2]
     if len(clauses) < 2:
@@ -656,6 +685,17 @@ _EFFECT = re.compile(r'\b(?:send|post|submit|publish|write|save|set|update|move|
 
 def _clauses(goal):
     # Keep lists of nouns, literal messages and local modifiers together.
+    collect = re.fullmatch(r'((?:Collect|Gather|Find) [^:;.!?]+):\s*([^;.!?]+)\.\s+((?:Put|Write|Save|Enter)\b.+)', goal, re.I)
+    if collect:
+        sources = re.split(r',\s+(?:and )?', collect[2])
+        if 2 <= len(sources) < 40 and all(re.search(r'\bin (?:the )?\w+', s, re.I) for s in sources):
+            return [f'{collect[1]}: {s}' for s in sources] + [collect[3]]
+    ask = re.fullmatch(r'Ask (.+?) (what [^,;!?]+),\s*((?:put|write|save|enter)\b.+)', goal, re.I)
+    if ask and not re.search(r'\b(?:if|unless|after|then|using)\b', goal, re.I):
+        names = LIST.split(ask[1])
+        if 2 <= len(names) < 40 and all(re.fullmatch(r'[\w -]+', name) for name in names):
+            guard = re.search(r'\bDo not [^.!?]+[.!?]?$', ask[3], re.I)
+            return [f'Ask {name} {ask[2]}.' + (' ' + guard[0] if guard else '') for name in names] + [ask[3]]
     pieces = re.split(r'\s*(?:[;\n]|,?\s+(?:and|then|while)\s+(?=(?:also )?(?:check|read|write|review|research|'
                       r'find|draft|compare|gather|save|send|create|update|audit|verify|summarize|look up)\b))\s*', goal, flags=re.I)
     if 2 <= len(pieces) <= 40 and all(len(_terms(c)) >= 2 and len(c) <= 1024 for c in pieces):
@@ -727,8 +767,12 @@ def _point_plan(goal, clauses, pages, destination, width, small, brain, emit):
             if not m or len(m[1]) > 2 or int(m[1]) != i or i > len(clauses):
                 return
             clause = clauses[i-1]
+            needs = list(map(int, m[5].split(','))) if m[5] else []
+            if i == len(clauses) and all(r['mode'] == 'read' for r in rows) and m[2] in 'wtf':
+                if re.match(r'(?:put it all|put the \w+ prices|save the results|write a report)\b', clause, re.I):
+                    needs = list(range(1, i))
             entry = dict(order=clause, where=m[3].replace('_', ' '), mode=_MODES[m[2]], fields=m[4].split(','),
-                         needs=list(map(int, m[5].split(','))) if m[5] else [], check='Verify the requested outcome in the app')
+                         needs=needs, check='Verify the requested outcome in the app')
             part = _part(entry, i, goal)
             if not part or PORTAL.search(part.where) or _same_site([r['where'] for r in rows] + [part.where]):
                 return
@@ -775,7 +819,7 @@ def plan(goal, windows=(), brain=None, limits=None):
             graph.width = min(width, sum(p.gives != 'index' and not set(p.needs) - {'index'} for p in graph.parts))
         return graph
     destination = OPEN_TABLE.search(goal) if pages else None
-    if not pages and (direct := _bound_orders(goal, width) or _named_items(goal, width)):
+    if not pages and (direct := _bound_orders(goal, width, windows or ()) or _named_items(goal, width)):
         return direct
     clauses = None if pages else _clauses(goal)
     if callable(getattr(brain, 'stream', None)) and (pages or clauses):
@@ -981,9 +1025,22 @@ def _full_names(part, claim, text):
 
 
 _ACTIONS = {'send': 'Sent, but the program shows no copy', 'archive': 'Archive pressed, but the move is not visible',
+            'buy': 'Order submitted, but the program shows no receipt', 'save': 'Save pressed, but the program shows no confirmation',
             'delete': 'Delete pressed, but removal is not visible', 'move': 'Move pressed, but the destination is not visible',
             'post': 'Publish pressed, but publication is not visible', 'press': 'Pressed, but the effect is not visible'}
-_ACTION = re.compile(r'\b(send|archive|delete|move|post|publish|press)\b(?: (?:the )?' + NUMBER + r'\s+)?')
+_ACTION = re.compile(r'(?<![\w@./-])(send|archive|delete|move|post|publish|press|buy|order|save)\b(?![.@/]\w)'
+                     r'(?: (?:the )?' + NUMBER + r'\s+)?')
+_NEGATED = re.compile(r"\b(?:do not|don['’]t|never|not|without|avoid|no)(?: \w+){0,2}\s+$")
+
+
+def _intent(order):
+    text = _plain(order)
+    for verb in _ACTION.finditer(text):
+        if not _NEGATED.search(text[:verb.start()]):
+            kind = {'publish': 'post', 'order': 'buy'}.get(verb[1], verb[1])
+            # "Order 5 of X" is a quantity on one purchase, not five buys.
+            return kind, _number(verb[2]) if verb[2] and kind != 'buy' else None
+    return None, None
 
 
 def _actions(part, evidence):
@@ -999,10 +1056,12 @@ def _actions(part, evidence):
     if not dispatched:
         return 'redo(action not completed)', None
     kind = dispatched[0]['kind']
-    verb = _ACTION.search(_plain(part.order))
-    wanted = _number(verb[2]) if verb and verb[2] else None
+    expected, wanted = _intent(part.order)
+    if any(a.get('acknowledged') is False and a.get('status') != 'done' for a in dispatched):
+        return 'unproven', kind.capitalize() + ' attempted, but the program did not acknowledge it'
+    if expected != kind and (expected or kind == 'send' and re.search(r'\b(?:do not|never|don[’\']t) send\b', part.order, re.I)):
+        return 'unproven', kind.capitalize() + ' recorded, but it does not match the requested action'
     if (len(dispatched) != len(actions) or wanted and len(dispatched) != wanted
-            or verb and ('post' if verb[1] == 'publish' else verb[1]) != kind
             or any(a.get('status') != 'done' or not a.get('proof') or not a.get('where')
                    or not _value(a.get('when')) or a['kind'] != kind for a in dispatched)):
         reason = (_ACTIONS[kind] if not wanted or len(dispatched) == wanted else
@@ -1276,6 +1335,8 @@ def _logged(part, claim, evidence, brain):
         answer = claim['answer']
         if not _string(answer, 2048) or not all(_visible(token, claim['seen']) for token in QUANTITY.findall(answer)):
             return 'redo(quantity differs)'
+        if part.mode == 'write' and part.request:
+            return _final(part, readings[0], readings[0]['text'], evidence, brain)
         return _review(part, claim, row, evidence, brain)
     expected = set(part.fields) or set(claim) - {'seen', 'where', 'when'}
     if not expected or set(claim) != expected | {'seen', 'where', 'when'}:
@@ -1299,7 +1360,7 @@ def _logged(part, claim, evidence, brain):
                 return 'redo(number, date or unit differs)'
             semantic = True
     if part.mode == 'write' and part.request:
-        return _final(part, row, row['text'], evidence, brain)
+        return _final(part, readings[0], readings[0]['text'], evidence, brain)
     return _review(part, claim, row, evidence, brain) if semantic else 'ok'
 
 
@@ -1310,9 +1371,17 @@ def judge(part, claim, evidence, brain=None):
     if not isinstance(evidence, dict):
         return 'redo(missing evidence)'
     if action := _actions(part, evidence):
+        if action[0] == 'ok' and action[1]['action'] == 'save' and part.request:
+            row = next((r for r in _readings(evidence) if _fresh(r, evidence)), None)
+            if not row:
+                return 'redo(read the saved result)'
+            return _final(part, row, evidence.get('file_readback', row['text']), evidence, brain)
         return action[0]
     if evidence.get('blocked'):
         return 'ask'
+    if part.mode == 'write' and re.match(r'^(?:(?:in|on) [^,]+,\s*)?(?:send|archive|delete|move|publish|post|press)\b',
+                                          part.order, re.I):
+        return 'redo(check the action receipt, do not repeat)'
     if part.fields or 'readings' in evidence and isinstance(claim, dict):
         return _logged(part, claim, evidence, brain)
     if evidence.get('where') != part.where or not part.where:
