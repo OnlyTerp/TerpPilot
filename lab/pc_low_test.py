@@ -113,6 +113,7 @@ def disk():
     def tried(what, needs, reads=400, stopped=None, own=False):
         state.clear(); state["needs"] = needs; begun = clock.at
         desktop.psutil.process_iter = lambda *a: [Process(1, begun, 900), Process(5, 0, 900)] + ([Process(1 if own else 77, state["at"], reads if not up() else 1)] if "at" in state else [])
+        desktop.psutil.process_iter.cache_clear = lambda: None
         d.quit = lambda: stopped is not None and clock.at - begun > stopped
         desktop.psutil.process_iter.cache_clear = lambda: None
         try: got = what()
@@ -142,7 +143,6 @@ def work(desktop):
     """The real question to Windows, with a Python that keeps itself busy, and then one that sleeps."""
     d, out = desktop.Desktop.__new__(desktop.Desktop), []; d.mine = None
     for does in "while time.time() < end: bytearray(9_000_000)", "time.sleep(20)":
-        desktop.psutil.process_iter.cache_clear()          # psutil keeps what it saw of a number, and Windows gives the number of a program that has ended to the next one: with the old age this one did not count as new
         since = time.time() - .5; p = subprocess.Popen([sys.executable, "-c", f"import time\nend = time.time() + 20\n{does}"], creationflags=0x08000000); time.sleep(3)
         try: d.only = {p.pid, *(x.pid for x in desktop.psutil.Process(p.pid).children())}; out.append(d.starting(since))
         finally: [x.kill() for x in desktop.psutil.Process(p.pid).children()]; p.kill()
