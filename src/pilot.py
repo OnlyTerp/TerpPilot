@@ -31,6 +31,7 @@ import byname
 import disguise
 import door
 import checkout
+import course
 import chords
 import deaf
 import handover
@@ -4141,6 +4142,10 @@ class TerpPilot:
         self.lap("read")
         if progress and not (mode or game or reminder or returning or scope.omitted):
             self.ledger.begin(goal, led, bool(went))
+        if self.host and not (self.guest or self.shy or head or mode or game or reminder or led or went or returning or self.steps):
+            if plan := course.plan_for(goal, self.window):
+                pc.news(self.host, plan, still=lambda: not self.halted)
+                self.check()
         if head:
             spared(goal)                    # so that it does not think about what is done already
         slow, place, aware = getattr(self.brain, "slow", False), places(), list(already)      # aware: what it is told is done

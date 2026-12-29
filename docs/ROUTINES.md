@@ -10,6 +10,14 @@ Everything here is set up by saying it once. To see, run or remove what you have
 
 From then on, "stream mode" does all of it, one step after the other. Each step asks as it would if you had said it yourself.
 
+### Rehearse without doing it
+
+Try this: "Show me what stream mode would do", "dry run stream mode", or "rehearse stream mode with this week's update". "Show me what this routine would do" means the last routine you ran, or the only saved routine if there is just one.
+
+It checks the steps against the window that is there now and reads them out: which controls would work, which need your yes, and which it cannot find or cannot check without doing something. It does not press, type, open apps, send messages, write files, wait out delays, or call an add-on or agent. Later screens and closed menus stay closed, so it does not promise that a later step will work. Both sides of an "if" are shown, with the condition as it stands now. A rehearsal does not change the routine or its saved progress.
+
+Before a run of three or more steps, you hear one short sentence about the plan. Shorter runs start without that sentence or an extra wait. Say "let me do it" or "I'll take over" to stop the work, including while it waits for your yes; neither phrase approves anything.
+
 ### When one stops midway
 
 If a step does not work, a routine does the others and tells you at the end. "Try again" then does only what failed. It stops at that step if it was one that [waits, asks or decides](#steps-that-wait-ask-or-decide), if it took too long, or if you showed it by hand. It also stops when you say "stop" or close TerpPilot.

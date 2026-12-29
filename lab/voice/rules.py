@@ -2812,6 +2812,13 @@ def research_web_needs_its_own_yes():
         if bool(ladder.question_for(dict(do="go", url=url), p)) == yes or asked != [url]: return False
         if not ladder.question_for(dict(do="go", url=url), p) or asked != [url]: return False
     return True
+
+def takeover_is_never_a_yes():
+    s = fresh()
+    return all(s.verdict(dict(what=what), text) is False
+               for what in ("Send the report", "Let me do it", "I'll take over")
+               for text in ("let me do it", "I'll take over", "I’ll take over", "Please, let me do it."))
+
 bad = 0
 came = {}
 CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn)
@@ -2852,6 +2859,7 @@ TESTS += (pace_and_a_constraint_in_one_breath,)
 TESTS += (punctuation_only_final_finishes_its_own_direction, stop_playing_the_active_game)
 TESTS += (a_game_stop_needs_its_whole_turn,)
 TESTS += (joined_advice_outlives_the_first_preview, what_he_took_back_before_takes_nothing_else)
+TESTS += (takeover_is_never_a_yes,)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 TESTS = TESTS[int(HALF[-1]) - 1::2] if HALF[-1:].isdigit() else TESTS         # talk1 and talk2: every other one of them, because all of them together take longer than one test may
 if __name__ == "__main__":
