@@ -324,6 +324,8 @@ object Reflexes {
     fun launchOnly(said: String): Boolean {
         val s = plain(said).lowercase()
         val name = launch.matchEntire(s)?.groupValues?.get(2) ?: return false
+        // If split kept the whole request, the rest still needs interpreting.
+        if (separator.containsMatchIn(name)) return false
         return simpleApp.matches(s) || name.endsWith(" app") || s.startsWith("launch ")
     }
 
