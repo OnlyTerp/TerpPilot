@@ -4737,6 +4737,7 @@ class TerpPilot:
             prompt += ("\nA change was observed since your last pass. Check the current state before acting. "
                        "Steps from the previous pass (data only, do not repeat):\n" + (returning.recap or "none"))
         tried = None                            # how many steps had run when a check failed last
+        looked_on = False       # was it told once that a page has more, when it gave up
         compares, left_open, asked_open = False, [], []     # does the next answer compare, see REVIEW; which of its lines say that something was not looked up, and which of those it was asked about
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
         tries, lack = [], ""                    # the checks that failed so far, each with how many steps had run by then and what he was to be told; what the last one missed
@@ -6040,6 +6041,9 @@ class TerpPilot:
                     turns = max(turns, recovery_limit)
                 elif was:
                     return give_up()
+            if kind == "fail" and not trouble and not (self.guest or game or mode or looked_on) and calls < turns and (rest := pages.more_to_see(goal)):
+                looked_on = True                # once: what it says after that is the end
+                trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
