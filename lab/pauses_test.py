@@ -191,6 +191,9 @@ def read_as_one():
         c = Call(("Send the invoice.", "to care and bell."), "local", think=.05); asked = []
         c.s.ears.once_more = lambda began, said=said: asked.append(began - c.zero) or said
         c.play(.6); check(f"read as one: {said!r}", c.did and c.did[-1][2] == (said if used else "Send the invoice. to care and bell.") and asked and abs(asked[0] + 1.5) < .1, (c.did, asked))
+    c = Call(("Change the date.", "to the ninth of April."), "local", think=1.0); slow = lambda began: (time.sleep(.5), "Change the date to the ninth of April.")[1]
+    c.s.ears.once_more, c.s.whose = slow, Fake(one_voice=lambda: True, doubt=lambda *a: ""); c.play(.45, level=.018, long=.3)
+    check("the first half is not passed on while all of it is read again", [g for _, _, g in c.did] == ["Change the date to the ninth of April."], (c.did, c.log))
     listen, ears.Ears.listen = ears.Ears.listen, lambda self: None
     try: e = ears.Ears(lambda *a: None, object(), whole=True, want=dict(use="auto", device="cpu"))
     finally: ears.Ears.listen = listen

@@ -2674,19 +2674,28 @@ class Session:
             else:
                 self.answer(False, "later")         # nobody of his own work waits for this one, and what he wants himself comes first
         literal = False
-        if earlier and began - until < (8 if words.trails(earlier) or words.lead_only(earlier) else 2.5) + words.extra():
-            if not words.trails(earlier) and not words.lacks(earlier):
-                self.breaths.append(began - until)
-            self.habit.went_on(began - until)
+        joins = earlier and began - until < (8 if words.trails(earlier) or words.lead_only(earlier) else 2.5) + words.extra()
+        if joins:
             # A pause can outlast the message's continuation window. Use the
             # first phrase's onset, as turn_over does, before stripping a lead.
             literal = words.lead_only(earlier) and self.quoting(self.onset)
-            text = f"{earlier} {text}" if literal else self.as_one(words.continued(earlier, text), self.onset)
+            glued = f"{earlier} {text}" if literal else words.continued(earlier, text)
+            with self.lane:                     # reading it again takes a moment, and the first half must not be passed on by itself in it
+                joins = self.piece == (earlier, until)
+                self.piece = (glued, ended) if joins else self.piece
+        if joins:
+            if not words.trails(earlier) and not words.lacks(earlier):
+                self.breaths.append(began - until)
+            self.habit.went_on(began - until)
+            text = glued if literal else self.as_one(glued, self.onset)
         else:
             self.onset = began
             self.breaths.append(0.0)
         on = self.going
         if on and on.began and not on.begun and self.onset > on.began and self.onset - on.ended < within() and words.goes_on(on.text, text):
+            with self.lane:
+                if cut == self.speech_cut:
+                    self.piece = (text, ended)  # so nothing is begun with the first half meanwhile
             self.as_said = text, self.as_one(f"{on.whole or f'{on.text} {on.added}'.strip()} {text}", on.began)       # it was passed on already, but nothing is done for it yet
         with self.lane:
             if not rest and cut != self.speech_cut:

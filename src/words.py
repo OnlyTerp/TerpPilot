@@ -1673,7 +1673,7 @@ def has_two(said):
     return bool(re.search(r"\b(?:and|then) \w", said) if tongue.code == "en" else tongue.known(tongue.code).join.search(tongue.plain(said)) if tongue.code in tongue.ALL else False)
 
 
-LATER = .3                      # so much longer may a step wait that comes late anyway
+LATER = .25                     # so much longer may a step wait that comes late anyway
 
 
 def rest(text, usual=QUIET, ready=0.0):
