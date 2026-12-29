@@ -1009,8 +1009,11 @@ object Gate {
         if (paired(text) != null || literalLevel.matches(text)) return null
         // “The volume box” is a box somewhere, never the sound of the phone.
         putNumber.matchEntire(text)?.let { return NumberEdit(it.groupValues[2] + if (it.groupValues[2] in wholeVolume) it.groupValues[3].takeIf { box -> box == " box" }.orEmpty() else "", it.groupValues[1]) }
-        val match = numberEdit.matchEntire(if (text.startsWith("volume ")) "set " + volumeTo.replace(text, "$1 ") else text) ?: return null
-        return NumberEdit(match.groupValues[1], match.groupValues[2])
+        val match = numberEdit.matchEntire(if (text.startsWith("volume ")) "set " + volumeTo.replace(text, "$1 ") else text)
+        if (match != null) return NumberEdit(match.groupValues[1], match.groupValues[2])
+        if ("volume" !in text && "sound" !in text) return null
+        val (name, value) = Reflexes.bareVolume(spoken) ?: return null
+        return NumberEdit(name, value.toString())
     }
 
     internal fun volumeChoice(screen: Screen?, name: String): Boolean {
