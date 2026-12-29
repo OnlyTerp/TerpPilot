@@ -353,7 +353,7 @@ PUBLIC = {
 }
 PUBLIC = {k: re.compile(rf"\W*(?:{v})(?:\s+\d[\d.,]*[kKmM]?|\s+@[\w.-]+|\s+(?:this|that) (?:video|post|comment|account|channel)|\s+[\w]+['’]s (?:video|post|comment))?\W*", re.I) for k, v in PUBLIC.items()}
 PUBLIC_REQUEST = {
-    "like": r"like (?:this|that) (?:video|post|comment)|(?:like|mag) (?:dieses|diesen) (?:video|beitrag)|gib diesem (?:video|beitrag) ein like|(?:dale |darle )?me gusta a est[ea] (?:vídeo|video|publicación|comentario)",
+    "like": r"like (?:this|that)(?: (?:video|post|comment))?|(?:like|mag) (?:dieses|diesen) (?:video|beitrag)|gib diesem (?:video|beitrag) ein like|(?:dale |darle )?me gusta a est[ea] (?:vídeo|video|publicación|comentario)",
     "follow": r"follow (?:this|that) (?:account|channel|person)|folge (?:diesem|dieser) (?:konto|kanal|person)|sigue est[ea] (?:cuenta|canal|persona)",
     "love": r"(?:love|heart|react with a heart to) (?:this|that) (?:video|post|comment)|reagiere mit einem herz auf diesen (?:beitrag|kommentar)|reacciona con un corazón a est[ea] (?:publicación|comentario)",
     "react": r"(?!)",  # the picker alone does not specify which public reaction
@@ -394,8 +394,9 @@ def public_named(kind, said, window, label=""):
     """One explicit request, one visible target, no account chooser. Never bulk."""
     named_target = re.search(r"@[\w.-]+|[\w]+['’]s (?:video|post|comment)", label)
     exact = named_target and words.plain(said).casefold().strip(" .!?") == words.plain(label).casefold().strip(" .!?")
-    # A named control cannot borrow a deictic request about some other thing.
-    requested = exact if named_target else PUBLIC_REQUEST[kind].fullmatch(said or "")
+    # A named control cannot borrow a request about some other thing. "Like that" and "like this post" mean the one post that is there.
+    thing = re.search(r"\b(?:video|post|comment)\b", said or "", re.I)
+    requested = exact or PUBLIC_REQUEST[kind].fullmatch(said or "") and (not named_target or not thing or thing[0].casefold() in label.casefold())
     return bool(requested and getattr(window, "title", "")
                 and not UNCLEAR_ACCOUNT.search(getattr(window, "text", ""))
                 and sum(public(r.get("label")) == kind for r in window.rows.values()
