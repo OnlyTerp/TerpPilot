@@ -2154,6 +2154,8 @@ class Session:
         if self.mode == "count":
             return self.rung(text, began) or self.counts(text, began)
         own = self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
+        if not own and self.pause_doubt(text, began, ended):
+            return
         if not own and self.rung(text, began):
             return
         if not own and self.pending and self.mode not in ("hold", "dictate") and self.captured_answer(text, began, capture):
@@ -2560,6 +2562,8 @@ class Session:
                 return
             text = text if self.pending else left       # a yes is never put together from pieces
         text = text if self.mode == "dictate" else words.names(text)        # before anything looks at it: "hold on a second, Terra Pilot". What he dictates stays as it is
+        if self.pause_doubt(text, began, ended):
+            return True
         if self.rung(text, began, not self.far()):
             self.piece = ("", 0.0)
             self.voice.hush()
@@ -3071,6 +3075,66 @@ class Session:
             # A misheard join ("an open ...") is enough to stop, never to infer a new action.
             text = "Stop " + game[1] + " " + game[2] if game[1] else "Stop"
         return words.called_off(text, doing, asked)
+
+    def pause_doubt(self, text, began, ended=None):
+        """An owner's uncertain withdrawal holds work; its yes cannot approve a card."""
+        if (self.mode in ("dictate", "hold") or self.far() or self.quoting(began)
+                or tongue.QUOTATION.search(text) or addressed.mentions(text)):
+            return False
+        doubtful, action = words.stop_doubt(text), ""
+        with self.showing:
+            state = getattr(self, "_stop_doubt", None)
+            if state and (state["epoch"] != self.epoch or state["cut"] != self.speech_cut):
+                self._stop_doubt = None
+                action = "stale"
+            elif state:
+                # Two recognizers and a streaming final can describe one utterance.
+                if began <= state["until"] and words.clean(text) == state["words"]:
+                    return True
+                if words.doubt_continue(text):
+                    self._stop_doubt, action = None, "resume"
+                elif words.verdict(text) is True or doubtful or words.is_stop(text):
+                    self._stop_doubt, action = None, "stop"
+                    revision = self.speech_cut, self.transcript_revision
+                else:
+                    return True                  # never route a reply to a different approval
+            else:
+                doing = (self.active or self.his_part() or ("scroll" if self.terppilot.roll.on else
+                         "move mouse" if glide.on() else "hold key" if held.on() else ""))
+                if not doubtful or not doing or self.terppilot.halted:
+                    return False
+                # Established scoped stops keep their owner; this is the uncertain path only.
+                if words.is_stop(text) or words.named_stop(text) or self.cancellation(text, doing, bool(self.pending)) is not None:
+                    return False
+                now = time.monotonic()
+                state = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now,
+                             deadline=now + 6, until=ended if ended is not None else began,
+                             words=words.clean(text))
+                self._stop_doubt = state
+                if not self.terppilot.hold(state["owner"], "uncertain stop", timeout=6,
+                                          on_expiry=lambda: self.expire_doubt(state)):
+                    self._stop_doubt = None
+                    return True
+        # Session.stop and expiry callbacks acquire showing themselves.
+        if action in ("resume", "stale"):
+            self.terppilot.release(state["owner"])
+            return self.pause_doubt(text, began, ended) if action == "stale" else True
+        if action == "stop":
+            self.stop(revision=revision)
+            return True
+        self.voice.hush()
+        self.speak("Stop it?")
+        return True
+
+    def expire_doubt(self, state):
+        with self.showing:
+            if getattr(self, "_stop_doubt", None) is not state:
+                return
+            self._stop_doubt = None
+            current = state["epoch"] == self.epoch and state["cut"] == self.speech_cut
+            revision = self.speech_cut, self.transcript_revision
+        if current:
+            self.stop(revision=revision)
 
     def called_off(self, text, began):
         """"Cancel that and go home": what is running ends now, and this gives his new words. "" if there are none, None if he takes nothing back.
@@ -3843,6 +3907,8 @@ class Session:
             return cut != self.speech_cut or revision is not None and not self.current_transcript(revision)
         if self.was_played(text) or stale():
             return
+        if self.pause_doubt(text, began):
+            return
         if words.is_stop(text):
             self.voice_app = None
         if preview and self.side_question(text, preview=True):
@@ -4100,6 +4166,7 @@ class Session:
             if self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision) is False:
                 return
         addressed.clear(self)
+        self._stop_doubt = None
         beside = extras.those(self.host, "busy")
         # The slower listener can repeat this Stop after the next request has begun.
         # An all-work Stop may have only an independent briefing to cancel.

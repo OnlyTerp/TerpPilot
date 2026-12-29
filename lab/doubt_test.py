@@ -1,0 +1,140 @@
+"""Doubt stops a live job, not an approval for an effect. Synthetic owner speech."""
+from pathlib import Path
+import sys
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
+import threading
+import time
+import unittest
+from unittest.mock import patch
+import words
+import tongue
+from stop_scope_test import session
+import pilot
+
+
+class Doubt(unittest.TestCase):
+    def tearDown(self):
+        tongue.use("en")
+
+    def say(self, s, text, offset=0):
+        began = time.perf_counter() + offset
+        s.turn_here(text, began, began + .05)
+        return began
+
+    def test_uncertain_stop_holds_before_next_effect(self):
+        for lang, text in (("en", "No more moving the mouse"), ("en", "Enough, end the reading"),
+                           ("pt", "nao publica"), ("en", "leave that"), ("en", "not that one")):
+            with self.subTest(text=text):
+                tongue.use(lang)
+                s = session("edit the document")
+                self.say(s, text)
+                self.assertTrue(s.terppilot.halted or not s.terppilot.clear.is_set())
+                if not s.terppilot.halted:
+                    self.assertEqual(s.told[-1], "Stop it?")
+                    self.say(s, "sim" if lang == "pt" else "yes", 1)
+                    self.assertTrue(s.terppilot.halted)
+
+    def test_resume_keeps_position_and_another_owner(self):
+        s = session("edit the document")
+        s.terppilot.hold("other", "unrelated", timeout=10)
+        s.terppilot.steps = [dict(do="type", text="already written")]
+        self.say(s, "not that one")
+        self.say(s, "no, go on", 1)
+        self.assertFalse(s.terppilot.halted)
+        self.assertFalse(s.terppilot.clear.is_set())
+        s.terppilot.release("other")
+        s.terppilot.check()
+        self.assertEqual(s.terppilot.steps, [dict(do="type", text="already written")])
+        self.assertEqual(s.told.count("Stop it?"), 1)
+
+    def test_second_doubt_stops_but_duplicate_listener_does_not(self):
+        s = session("edit the document")
+        began = self.say(s, "not that one")
+        s.here("not that one", began, began + .05)
+        self.assertFalse(s.terppilot.halted)
+        self.assertEqual(s.told.count("Stop it?"), 1)
+        self.say(s, "leave that", 1)
+        self.assertTrue(s.terppilot.halted)
+
+    def test_silence_ends_the_job(self):
+        s = session("edit the document")
+        self.say(s, "not that one")
+        state = s._stop_doubt
+        self.assertAlmostEqual(state["deadline"] - state["created"], 6)
+        with patch.object(pilot.time, "monotonic", return_value=state["deadline"] + .01):
+            with self.assertRaises(pilot.Halt):
+                s.terppilot.check()
+        self.assertTrue(s.terppilot.halted)
+        self.assertIsNone(s._stop_doubt)
+
+    def test_service_final_holds_and_resume_does_not_repeat_the_job(self):
+        s = session("edit the document")
+        s.alone = False
+        s.on_voice("heard", dict(text="not that one", final=True))
+        self.assertFalse(s.terppilot.clear.is_set())
+        self.assertEqual(s.told.count("Stop it?"), 1)
+        s.settled("no, go on", time.perf_counter() + 1)
+        self.assertTrue(s.terppilot.clear.is_set())
+        self.assertFalse(s.terppilot.halted)
+        self.assertTrue(s.jobs.empty())
+
+    def test_independent_scroll_is_held_without_a_planner_job(self):
+        s = session()
+        s.terppilot.roll.on = True
+        self.say(s, "not that one")
+        self.assertFalse(s.terppilot.clear.is_set())
+        self.assertEqual(s.told[-1], "Stop it?")
+        self.say(s, "yes", 1)
+        self.assertFalse(s.terppilot.roll.on)
+
+    def test_late_doubt_callback_cannot_stop_replacement(self):
+        s = session("edit the document")
+        self.say(s, "not that one")
+        old = s._stop_doubt
+        s.stop()
+        s.terppilot.halted = False
+        s.active = "new work"
+        s.expire_doubt(old)
+        self.assertFalse(s.terppilot.halted)
+
+    def test_additions_do_not_ask(self):
+        samples = dict(en=("no spaces in the file name", "don't forget the attachment"),
+                       de=("keine Leerzeichen im Dateinamen", "vergiss den Anhang nicht"),
+                       es=("sin espacios en el nombre", "no olvides el adjunto"),
+                       fr=("sans espaces dans le nom", "n'oublie pas la piece jointe"),
+                       pt=("sem espacos no nome", "nao esquece o anexo"),
+                       it=("senza spazi nel nome", "non dimenticare l'allegato"))
+        for lang, texts in samples.items():
+            tongue.use(lang)
+            for text in texts:
+                s = session("edit the document")
+                self.assertFalse(s.pause_doubt(text, time.perf_counter()))
+                self.assertTrue(s.terppilot.clear.is_set())
+                self.assertFalse(s.terppilot.halted)
+                self.assertNotIn("Stop it?", s.told)
+
+    def test_quotes_other_speaker_and_idle_do_not_hold(self):
+        for text in ('Write "not that one"', "don't forget the attachment"):
+            s = session("edit the document")
+            self.assertFalse(s.pause_doubt(text, time.perf_counter()))
+        s = session()
+        self.assertFalse(s.pause_doubt("not that one", time.perf_counter()))
+        s = session("edit the document")
+        s.doubtful = lambda *a: True
+        s.voice.go_on = lambda: None
+        self.say(s, "not that one")
+        self.assertTrue(s.terppilot.clear.is_set())
+
+    def test_doubt_yes_never_approves_send(self):
+        s = session("edit the document")
+        card = dict(what='Press "Send"', question="Send?", done=threading.Event(), yes=None, shown=time.perf_counter())
+        s.pending = card
+        self.say(s, "not that one")
+        self.assertEqual(s.told[-1], "Stop it?")
+        self.say(s, "yes", 1)
+        self.assertIsNot(card["yes"], True)
+        self.assertTrue(s.terppilot.halted)
+
+
+if __name__ == "__main__":
+    unittest.main()

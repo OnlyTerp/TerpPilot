@@ -2068,6 +2068,72 @@ def called_off(text, doing="", asked=False, amiss=False):
     return rest if has_order(rest) else None
 
 
+# Lexical roles, not utterance templates: a negated parameter adds a constraint;
+# a negated operation or rejected object may withdraw the running request.
+_DOUBT = {
+    "en": (r"no(?: more)?|not|don't|dont|do not|never", r"enough|end|finish|leave|abandon|cease|quit|halt",
+           r"forget|omit|miss", r"stop|cancel|pause|quit|halt",
+           r"spaces?|underscores?|hyphens?|capitals?|punctuation|bold|italics?|commas?|attachment|format|filename|extensions?"),
+    "de": (r"nein|nicht|kein(?:e|en|er)?", r"genug|beende|ende|lass|lassen|aufhoren|abbrechen",
+           r"vergiss|vergessen|auslassen", r"stoppen|aufhoren|abbrechen|anhalten",
+           r"leerzeichen|unterstriche|bindestriche|grossbuchstaben|satzzeichen|fett|kursiv|kommas|anhang|format|dateiname"),
+    "es": (r"no|sin|nunca", r"basta|termina|acaba|deja|dejalo|abandona|suficiente",
+           r"olvides|olvidar|omitas", r"pares|parar|detengas|canceles",
+           r"espacios?|guiones|mayusculas|puntuacion|negrita|cursiva|comas|adjunto|formato|nombre"),
+    "fr": (r"non|ne|n'|pas|sans|plus", r"assez|termine|finis|laisse|abandonne|cesse",
+           r"oublie|oubliez|oublier|omettre", r"arrete|arretez|arreter|annule",
+           r"espaces?|tirets|majuscules|ponctuation|gras|italique|virgules|piece|format|nom"),
+    "pt": (r"nao|sem|nunca", r"chega|basta|termina|acaba|deixa|abandona|encerra",
+           r"esquece|esqueca|esquecer|omita", r"pares|parar|pare|cancele",
+           r"espacos?|tracos|maiusculas|pontuacao|negrito|italico|virgulas|anexo|formato|nome"),
+    "it": (r"no|non|senza|mai", r"basta|finisci|termina|lascia|abbandona|cessa",
+           r"dimenticare|dimentica|omettere", r"fermarti|fermare|fermati|smettere|interrompere",
+           r"spazi|trattini|maiuscole|punteggiatura|grassetto|corsivo|virgole|allegato|formato|nome"),
+}
+
+
+def stop_doubt(text):
+    """A short owner interruption worth holding, but never permission to act."""
+    if len(text) > 180 or tongue.QUOTATION.search(text):
+        return False
+    said = stop_text(text).replace("’", "'")
+    if not said or len(said.split()) > 18:
+        return False
+    no, end, remember, protect, parameter = _DOUBT.get(tongue.code, _DOUBT["en"])
+    said = re.sub(r"^(?:(?:please|just|actually|bitte|por favor|per favore|s'il te plait|s'il vous plait)\s+)+", "", said)
+    # A reminder and a refusal to stop both preserve the job, in either word order.
+    if re.search(rf"\b(?:{remember})\b", said):
+        return False
+    if re.match(rf"^(?:{no})\s*(?:{protect})\b", said):
+        return False
+    if re.match(rf"^(?:{end})\b", said):
+        return True
+    negative = re.match(rf"^(?:{no})(?:\s+|(?<=')|$)", said)
+    if not negative:
+        return False
+    rest = said[negative.end():]
+    if re.match(rf"^(?:{parameter})\b", rest):
+        return False
+    # Describing a parameter is different from withdrawing an operation:
+    # "not in capitals" / "no spaces in ..." never needs a stop question.
+    if re.match(r"^(?:in|with|en|con|dans|avec|em|com|im|mit|nel)\b", rest):
+        return False
+    return True
+
+
+def doubt_continue(text):
+    """Only an explicit continuation releases the doubt owner, never an approval."""
+    said = stop_text(text)
+    no = r"no|nein|non|nao"
+    go = dict(en=r"go on|continue|keep going|carry on",
+              de=r"weiter|mach weiter|weiter machen",
+              es=r"sigue|continua|seguir",
+              fr=r"continue|continuez|poursuis",
+              pt=r"continua|continue|pode continuar",
+              it=r"continua|prosegui")
+    return bool(re.fullmatch(rf"(?:(?:{no})\s+)?(?:{go.get(tongue.code, go['en'])})(?:\s+(?:please|bitte|por favor|per favore))?", said))
+
+
 def stops_all(text):
     """Not only the job on the PC, also who works on beside it: "stop, everybody". Whatever stands behind what he takes back is not looked at."""
     rest, said = called_off(text), clean(text)
