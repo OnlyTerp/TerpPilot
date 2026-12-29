@@ -5,7 +5,6 @@ import time
 import uuid
 
 import reflex
-import turns
 import words
 
 NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
@@ -244,6 +243,7 @@ def goes_on(session, text, began, ended):
     """He was asked "For Hermes?" and had not said all of it: that belongs to what is kept, and is no answer."""
     if not session.address_doubt:
         return False
+    import turns            # it needs numpy, and setup reads this file before any package is there
     last, body, until, plainly = session.address_doubt
     if last.body or not 0 <= began - last.ended + .2 < RIGHT_BEHIND or not belongs(text) or turns.settled(text) or began > last.asked + .3 and reflex.shaped(reflex.gist(text)):
         return False
