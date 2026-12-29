@@ -14,6 +14,7 @@ import disguise
 import effects
 import handover
 import overlay
+import proof
 import reflex
 import words
 from pc import Trouble
@@ -415,6 +416,24 @@ def note(page):
     if it.kind == "unsafe":
         return it.text + " Never go past it. End with fail and say so."
     return it.text + (" Unless that is what he wanted, such as after deleting it, he does not have what he asked for: try another way, or end with fail and say this." + " If a form was just sent, do not send it again: nobody knows whether it went through." * (it.kind in NETWORK | {"server"}) if it.kind in BROKEN else " Do not load it again." if it.kind == "queue" else "")
+
+
+# A form can fail without replacing the page: these short notices are not
+# necessarily headlines, and a server error is not proof that nothing was written.
+SAVE_ERROR = re.compile(r"(?i)\b(?:offline|connection lost|network (?:error|unavailable)|failed to fetch|"
+                        r"conflict|rate limit(?:ed)?|quota exceeded|session (?:has )?expired)\b|"
+                        r"^(?:(?:http|error|status)(?: code)?[\s:#-]*)?[45]\d\d(?:\b|$)")
+
+
+def save_error(page, new, typed=()):
+    """Evidence against a save, before any success heuristic. No retry is implied."""
+    invalid = [r for r in page.rows.values() if r.get("wrong")]
+    if invalid:
+        return " / ".join(f"{r.get('label') or 'A field'} is marked as not valid" for r in invalid[:2])
+    if (it := of(page)) and it.kind in BROKEN | {"expired", "signin", "human"} and not maybe(page, it):
+        return it.text
+    return next((t for t in new if len(t) < 240 and
+                 (SAVE_ERROR.search(proof.around(proof.flat(t), typed)) or proof.bad(proof.around(proof.flat(t), typed)))), "")
 
 
 UNKNOWN = "If that sent something, I cannot tell whether it went through."

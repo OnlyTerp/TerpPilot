@@ -2977,6 +2977,10 @@ class TerpPilot:
         """The program refused to save, see Save.refused. If its file was only busy, the same is pressed once more, never twice: by itself where that can do no harm, else after his yes.
         Gives how the request ends, or nothing to go on."""
         save = self.kept
+        if save and save.page and save.state in ("open", "no", "asks") and not save.box:
+            ending = save.ends("web", self.guest)
+            self.open = ending[0] == "ask"
+            return ending
         kind = save and save.refused()
         if not kind or kind != "busy" and saves.ELSE.search(goal):
             return None
@@ -5787,7 +5791,6 @@ class TerpPilot:
         doubt = self.unsaved()
         if doubt and doubt.state == "open":
             doubt.look(self.check, 0)
-            doubt.fetch(self.form.had, self.check)      # only once
         if not (doubt := self.unsaved([x for x in checks if x])):
             last = next(reversed(self.saves.values()))
             checks = [x for x in checks if x]
