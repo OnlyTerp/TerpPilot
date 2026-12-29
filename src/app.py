@@ -3720,6 +3720,17 @@ class Session:
             self.answer(False, "typed" if began is None else "voice", p)
         return True
 
+    def heard_already(self, p):
+        """He took it back a moment before this card came up, and his turn is not passed on yet. A quick yes must not be faster than that."""
+        text, ended = self.piece
+        doing = " ".join(words.clean(self.active or ""))
+        if not text or not p["job"] or ended <= self.asked[0] or not self.goes_out(p):
+            return
+        if doing and " ".join(words.clean(text)).startswith(doing + " "):
+            text = words.tail(text, len(words.clean(text)) - len(doing.split()))          # both halves, joined by this PC's ears
+        if words.corrects(text) or mends.which(text, [self.active or ""]) is not None:
+            self.overtaken(p, text)
+
     def takes_back(self, text, declined=False):
         """"Make that Sam", while "send this to Alex" is in line or at work: that one ends, before it can ask or send. It is the newest of his requests with something of that kind in it.
         If that is not certain, everything that is still to be sent is held and he is asked once: then this is True, and there is nothing more to do for these words. declined: they have just closed a card."""
@@ -4300,6 +4311,7 @@ class Session:
                 self.pending, tongue.asked = None, False
                 return False
             self.push(**p["card"])
+        self.heard_already(p)
         if not defer:
             self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
         if p["card"].get("press"):
