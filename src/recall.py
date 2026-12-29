@@ -99,7 +99,8 @@ class Flight:
         self.session, self.app, self.body, self.act, self.exact, self.job = session, app, body, act, exact, job
         self.lock = threading.Lock()
         self.withdrawn = self.late = ""         # what he said before it left, and after
-        self.waits, self.left, self.sent, self.over = False, False, False, 0.0     # over: when we were done with it
+        self.waits = None                       # how to withdraw it while it waits on disk
+        self.left, self.sent, self.over = False, False, 0.0     # over: when we were done with it
         self.at = 0.0                           # when he took it back
         self.along = None                       # the request it goes out with, as the end of it
         self.turn = None                        # what Hermes calls it, to stop that and nothing else
@@ -116,6 +117,7 @@ class Flight:
     def leave(self):
         with self.lock:
             self.left = not self.withdrawn
+            self.waits = None
             return self.left
 
     def came_back(self):
@@ -130,7 +132,10 @@ class Flight:
                 self.late = what
                 return False
             self.withdrawn = what
-            return True
+            withdraw, self.waits = self.waits, None
+        if withdraw:
+            withdraw()                          # never take the queue lock under the flight lock
+        return True
 
     def done(self, sent):
         """We are finished with it. Gives what he said too late, which is still to be answered."""
