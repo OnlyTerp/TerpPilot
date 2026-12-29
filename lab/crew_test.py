@@ -793,7 +793,8 @@ class Parallel(unittest.TestCase):
                 self.assertEqual((hwnd, lease, gone), (i, crew.leases.window(i), False), (case, seed))
                 self.assertEqual(len(job.ledger[str(i)]), 1)
                 self.assertTrue(any(m.get('k') == 'cursor' and m.get('who') == str(i) and m.get('down')
-                                    and (m['x'], m['y']) == (5, 7) for m in s.pushed))
+                                    and (m['x'], m['y']) == (5, 7) for m in s.pushed),
+                                (case, seed, i, c.status(), p.logs))
             self.assertEqual(len(s.terppilot.past.done), len(p.effects))
             self.assertTrue(all(d.job == job.number for d in s.terppilot.past.done))
             for col in (2, 3, 4, 5, 7):

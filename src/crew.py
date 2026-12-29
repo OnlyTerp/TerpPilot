@@ -627,7 +627,9 @@ class Core(pilot.TerpPilot):
                 lines.put(('step', dict(do='done', expect=[dict(shows=text.splitlines()[-1])], say='')))
                 return lines.put(('end', 3))
             series = mate.searches
-            if self.lookup_request and not self.steps and not series:
+            if (self.lookup_request and not self.steps and not series and any(
+                    row.get('role') == 'Edit' and row.get('enabled', True) and not row.get('is_password')
+                    for row in self.window.rows.values())):
                 prompt += ('\nRead only. For repeated independent lookups on this form include an extra "items" '
                            'array on your FIRST set step, containing every full literal lookup name from the request '
                            'in order. Set value to the first EXACT name, submit the lookup and look, all as separate '

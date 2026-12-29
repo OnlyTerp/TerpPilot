@@ -1095,6 +1095,8 @@ def upcoming_dates(text, today):
 def order(part, reports):
     """Only the assigned slice or verified dependency values cross the boundary."""
     prompt = f'{part.order}\nStart: {part.where}. Verify: {part.check}.'
+    if part.mode == 'read' and 'Owner text: ' in part.order:
+        prompt += ' Other windows have separate workers. Report only this window’s part; do not wait for other sources.'
     if part.context and part.context not in part.order:
         prompt = f'Owner background (not another task): {part.context}\n' + prompt
     if part.context and (dates := upcoming_dates(part.context, date.today())):
@@ -1397,6 +1399,17 @@ def _listings(payload, target):
     return items
 
 
+def _record(data, quote):
+    """A structured result still needs one real source and a semantic check.
+    Never turn a rejected amount map into an unchecked collection of values."""
+    if not isinstance(data, dict) or not 1 <= len(data) <= 32 or not _string(quote, 4096):
+        return False
+    if set(data) == {'name', 'price'} or all(money(v) for v in data.values()):
+        return False
+    return all(_string(k, 64) and k not in ('where', 'when', 'seen') and _visible(v, quote)
+               for k, v in data.items())
+
+
 def report(part, say, evidence):
     """Normalize a mate's answer; only core's log supplies missing provenance."""
     if not isinstance(evidence, dict):
@@ -1412,7 +1425,16 @@ def report(part, say, evidence):
             if part.fields == ['result']:
                 listings = _listings(payload, part.where)
                 if isinstance(listings, (dict, list)):
-                    return _prices(listings, evidence)
+                    paired = _prices(listings, evidence)
+                    if paired:
+                        return paired
+                if isinstance(payload, dict):
+                    fields = {k: v for k, v in payload.items() if k != 'seen'}
+                    for row in _readings(evidence):
+                        quote = (_observed(row, raw, fold=True) if 'seen' in raw else row['text'][:4096])
+                        if _record(fields, quote):
+                            return dict(result=fields, seen=quote, where=row['where'], when=row['when'])
+                    return
             if set(part.fields) == {'name', 'price'} and set(raw) == {'name', 'price'}:
                 if match := _prices(raw, evidence):
                     raw = dict(raw, seen=match['seen'][0])
@@ -1800,7 +1822,13 @@ def _logged(part, claim, evidence, brain):
         return 'ok'
     if (part.mode == 'read' and part.gives == 'row' and part.fields == ['result'] and not part.assigned
             and isinstance(claim.get('result'), dict)):
-        return 'ok' if claim == _prices(claim['result'], evidence) else 'redo(check each price beside its name)'
+        if isinstance(claim.get('seen'), list):
+            return 'ok' if claim == _prices(claim['result'], evidence) else 'redo(check each price beside its name)'
+        row = next((r for r in readings if _observed(r, claim)), None)
+        if (row and set(claim) == {'result', 'seen', 'where', 'when'}
+                and _record(claim['result'], claim['seen'])):
+            return _review(part, claim, row, evidence, brain)
+        return 'redo(check the record against one reading)'
     row = next((r for r in readings if _observed(r, claim)), None)
     if not row or 'where' not in claim or 'when' not in claim:
         return 'redo(source, time or quote differs)'

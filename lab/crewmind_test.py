@@ -709,6 +709,19 @@ class OpenPlans(unittest.TestCase):
         proof['readings'] = [dict(a, text='Brown boots sold out. Gloves $10.25')]
         self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': '$10.25'}, proof))
 
+    def test_non_monetary_record_requires_real_fields_and_review(self):
+        p = Part('1', 'Forecast', 'Read the wind', 'Meteo', gives='row', fields=['result'])
+        proof = dict(readings=[dict(text='West wind 23 km/h', where='Meteo', when=1)])
+        answer = dict(result=dict(direction='West', speed='23 km/h'), seen='West wind 23 km/h')
+        claim = mind.report(p, answer, proof)
+        self.assertNotEqual(judge(p, claim, proof), 'ok')
+        self.assertEqual(judge(p, claim, proof, Planner(dict(ok=True))), 'ok')
+        self.assertEqual(judge(p, claim, proof), 'ok')
+        self.assertIsNone(mind.report(p, dict(answer, result=dict(direction='East')), proof))
+        self.assertNotEqual(judge(p, claim, dict(proof, readings=[])), 'ok')
+        fake = dict(claim, result={'West': '$23'})
+        self.assertNotEqual(judge(p, fake, proof, Planner(dict(ok=True))), 'ok')
+
     def test_quote_keeps_contiguous_source_whitespace(self):
         p = Part('1', 'Lamp', 'Read price', 'page 1', gives='row', fields=['shop', 'price'])
         raw = dict(shop='Shop Elm', price='EUR 115', seen='Desk lamp Shop Elm EUR 115')
