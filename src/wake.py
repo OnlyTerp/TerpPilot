@@ -304,6 +304,8 @@ class Wake:
     def fresh(self):
         self.before, self.kept, self.rest = collections.deque(maxlen=SOFT), [], np.zeros(0, np.float32)
         self.loud, self.quiet, self.usual, self.close_by, self.deaf, self.said = 0, 0, 0.0, 0, False, []
+        self.former, self.stale = "", False     # what was read in the first pause behind his last loud word; is there more sound since
+        self.softly, self.unread, self.room = 0, 0, 0.0      # frames since his last loud one; those that came after his words were read; how loud it was before he began
         self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
         self.extra_name = self.opened = self.lead = 0
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
@@ -315,7 +317,11 @@ class Wake:
 
     def over(self, tail=()):
         """The usual ears take it from here, with everything that came in meanwhile. tail: the last quiet moment, in which his next word may begin."""
-        live, tail = self.s.state == "live", [*tail, self.rest] if len(tail) else ()
+        if len(tail):                           # a voice that was read already is not passed on: the end of his own sentence, heard once more by itself, came out as "Yeah."
+            calm = next((n for n, still in enumerate(reversed(self.still)) if not still), len(self.still))
+            keep = max(calm, self.unread)
+            tail = [*tail[max(0, len(tail) - keep):], self.rest]
+        live = self.s.state == "live"
         self.fresh()
         if live and len(tail):
             self.s.ears.feed((np.concatenate(tail) * 32768).astype(np.int16).tobytes(), self.at)
@@ -433,6 +439,7 @@ class Wake:
             if self.loud >= 2:
                 self.kept, self.quiet, self.levels, self.close_by = self.onset_of(list(self.before)), 0, [], 0
                 self.still = [False] * len(self.kept)
+                self.room = float(np.median([np.sqrt(np.mean(x * x)) for x in list(self.before)[:-3]] or [0.0]))
                 self.extra_name = self.opened = self.lead = 0      # opened: loud frames of a first word that is held; lead: frames up to where he goes on, which take nothing from the look at the rest
             return
         self.kept.append(frame)
@@ -535,6 +542,20 @@ class Wake:
         self.said = []
         return words.is_stop(behind(text, self.called) if self.first else text)
 
+    def words_of(self, text):
+        text = behind(text, self.called) if self.first and not self.address else text
+        return addressed.parts(text)[1] if self.address else text
+
+    def answer(self, text):
+        said = self.words_of(text)
+        return "stop" if words.is_stop(said) else words.verdict(said)
+
+    def surest(self, text):
+        """More of the quiet behind a word can make the model write nothing at all, or something else. What it wrote at his first pause is not lost by that, least of all a stop, a yes or a no."""
+        said, had = words.clean(self.words_of(text)), words.clean(self.words_of(self.former))
+        lost = had and (not said or self.answer(self.former) is not None and not set(had) & set(said))
+        return self.former if lost else text
+
     def heard(self):
         """What he has said so far, all of it read in one go. The address that called keeps its place, also where the model writes it down as something else now."""
         sound, calling = np.concatenate(self.kept), self.mode == "said" and self.first and self.address and not self.parts
@@ -563,15 +584,29 @@ class Wake:
     def goes_on(self, frame):
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
         self.kept.append(frame)
-        on = self.talking(frame)[0]
+        on, level = self.talking(frame)
         self.still.append(not (on or self.voiced))
-        self.loud, self.quiet = self.loud + on, 0 if on else self.quiet + 1
+        self.softly, self.unread = 0 if on else self.softly + 1, self.unread + 1
+        soft = self.loud and self.voiced and self.softly <= ears.SOFT and level > max(.0007, .03 * self.top, 1.2 * self.room)       # his last words, said far more softly, as in ears.py. Longer than that it is somebody else
+        self.loud, self.quiet = self.loud + on, 0 if on or soft else self.quiet + 1
         if on or self.voiced:                   # he goes on, or says a last word softly: then all of it is read once more
             self.guess = None
-        self.ahead = self.ahead and not on      # once for each pause, or a television would have it read all the time
-        if not self.ahead and self.quiet >= EARLY and (self.first or self.loud > 3):      # what comes in meanwhile waits in the queue
+        if on:
+            self.former, self.stale = "", False
+        elif self.voiced and self.softly > EARLY:
+            self.stale = True                   # there is more sound than was read
+        self.ahead = self.ahead and not (on or soft)      # once for each pause, or a television would have it read all the time
+        if (not self.ahead and self.quiet >= EARLY or self.softly == EARLY > self.quiet) and (self.first or self.loud > 3):      # what comes in meanwhile waits in the queue
             self.ahead = True
             self.guess = self.heard()
+            if self.softly == EARLY:
+                self.former = self.guess
+        halt = False
+        if self.softly == DONE > self.quiet and not self.parts and (self.first or self.loud > 3):     # somebody still says something softly. A stop, a yes and a no do not wait for that
+            self.former = self.surest(self.heard()) if self.stale else self.former
+            kind = self.answer(self.former)
+            if halt := kind == "stop" or kind is not None and not self.more():
+                self.guess = self.former
         if self.first and self.address and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
             if self.guess is None:
                 self.guess = self.heard()
@@ -582,12 +617,15 @@ class Wake:
             self.parts.append(self.heard() if self.guess is None else self.guess)
             self.kept, self.loud, self.guess = [], 0, None
             return
-        if self.quiet >= DONE + self.more() and (self.first or self.loud > 3) or len(self.kept) >= LONG or self.more() and self.quiet == DONE and self.loud > 3 and self.stops():
+        if halt or self.quiet >= DONE + self.more() and (self.first or self.loud > 3) or len(self.kept) >= LONG or self.more() and self.quiet == DONE and self.loud > 3 and self.stops():
             self.said, self.handing = self.parts, True
-            text = self.read()
+            text = self.read() if self.parts else self.surest(self.read())
             if self.first and not self.address:
                 text = behind(text, self.called)
-            self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset = False, self.kept[-8:], 0, None, [], [], None
+            self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset, self.former = False, self.kept[-8:], 0, None, [], [], None, ""
+            self.stale = False
+            if addressed.parts(text)[1] if addressed.wake_target(text) else text:
+                self.unread = 0                 # otherwise nothing came of that sound, and the ears of the call get what they always got
             if text and self.hand(text):
                 self.since = time.monotonic()
                 if self.s.voice.kind == "none" and not self.s.address_sent:         # no call will come: that was it
