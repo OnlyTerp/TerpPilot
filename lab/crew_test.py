@@ -56,6 +56,28 @@ def until(read, timeout=3):
 
 
 class Safety(unittest.TestCase):
+    def test_model_cannot_execute_before_job_assignment(self):
+        import workers
+        mate = crew.Mate('Blue', 'blue', None, None)
+        assigned = workers.win32job.AssignProcessToJobObject
+        with tempfile.TemporaryDirectory() as folder:
+            mark = Path(folder) / 'ran'
+            def delayed(box, handle):
+                import win32event
+                self.assertEqual(win32event.WaitForSingleObject(handle, 350), win32event.WAIT_TIMEOUT)
+                self.assertFalse(mark.exists())
+                return assigned(box, handle)
+            try:
+                with patch.object(threading.current_thread(), 'crew_process', mate.attach, create=True), \
+                        patch.object(workers.win32job, 'AssignProcessToJobObject', delayed):
+                    with crew.brain.chatgpt.launch([sys.executable, '-c', 'open("ran","w").close()'], cwd=folder,
+                                                   creationflags=0x08000000) as child:
+                        self.assertEqual(child.wait(timeout=3), 0)
+                        self.assertTrue(mark.is_file())
+                        self.assertIsNotNone(mate.box)
+            finally:
+                mate.close()
+
     def test_late_click_needs_the_actual_crew_card(self):
         s = session()
         s.pending = p = dict(job=True, mate=object(), done=threading.Event(), shown=0, card={'of': 'second'}, quick=False, reads=0)
@@ -234,6 +256,7 @@ class Practice:
             swap(crew.crewlook, 'box', lambda h: (0, 0, 100, 100) if h else None)
             swap(crew.crewlook, 'seen', lambda *a: True)
             swap(crew.crewlook, 'room', lambda *a: [True] * 4)
+            swap(crew.crewlook.stage, 'film', lambda: None)
             swap(crew.leases, 'HERE', self.table)
             swap(crew.View, 'at', self.at)
             swap(crew.Core, 'run', lambda core, *a: self.run(core, *a))
@@ -421,6 +444,38 @@ class Parallel(unittest.TestCase):
             self.assertFalse(p.effects)
             self.assertFalse(job.ledger['1'])
             self.assertFalse(job.claims)
+
+    def test_one_correction_requires_an_unchanged_confirmed_save(self):
+        for deny in ('', 'changed', 'lost save', 'again'):
+            with self.subTest(deny=deny), tempfile.TemporaryDirectory() as tmp, Practice(1, 'normal', 1).use() as p:
+                path = Path(tmp) / 'results.tsv'
+                p.rows[0]['title'] = 'results.tsv - Notepad'
+                p.plan.parts[0].gives = p.plan.parts[0].mode = 'table'
+                orders, checks = [], []
+                def write(core, order, window, turns, desktop):
+                    orders.append(order)
+                    value = 'B\t2\nA\t1' if len(orders) == 1 else 'A\t1\nB\t2'
+                    core.crew_dispatch(dict(do='set', id=1, value=value), window, dict(role='Edit'))
+                    p.values[1] = value
+                    path.write_text(value, encoding='utf-8')
+                    core.saves[1] = Box(state='no' if deny == 'lost save' else 'yes', how='disk', file=str(path))
+                    return dict(status='done', say='Done.')
+                def check(part, claim, proof, brain=None):
+                    checks.append(proof.get('file_readback'))
+                    if deny == 'changed':
+                        path.write_text('his own work', encoding='utf-8')
+                    return 'redo(lowest first)' if len(orders) == 1 or deny == 'again' else 'ok'
+                with patch.object(crew.Core, 'run', write), patch.object(crew.saves, 'of_title', return_value=str(path)), \
+                        patch.object(crewmind, 'judge', check):
+                    job = p.c.start(p.goal, p.plan)
+                    self.assertTrue(job.done.wait(3))
+                    if deny in ('changed', 'lost save'):
+                        self.assertEqual(len(orders), 1)
+                    else:
+                        self.assertEqual(len(orders), 2)
+                        self.assertIn('lowest first', orders[1])
+                        self.assertEqual(checks[:2], ['B\t2\nA\t1', 'A\t1\nB\t2'])
+                    self.assertEqual(bool(job.claims), not deny)
 
     def test_recovery_uses_original_window_even_after_title_change(self):
         with Practice(1, 'lost receipt', 4).use() as p:
@@ -634,6 +689,9 @@ class HotelPlanner:
         self.calls = 0
 
     def ask(self, text):
+        if text.startswith('Check the final saved result'):
+            rows = ('Hotel Verde', 'Hotel Sol', 'Hotel Azul')
+            return dict(text=json.dumps(dict(ok=all(name in text for name in rows))))
         self.calls += 1
         if self.calls != 1 or 'Lisbon' not in text:
             raise AssertionError('unexpected planner question')
@@ -657,9 +715,7 @@ class HotelWorker(Script):
             row = dict(name=found[1], price=found[2], seen=found[0])
             send(do='answer', say=json.dumps(row))
         else:
-            data = json.loads(core.goal.splitlines()[-1])
-            rows = sorted(data.values(), key=lambda r: int(r['price'].split()[1]))
-            value = '\r\n'.join(r['name'] + '\t' + r['price'] for r in rows)
+            value = json.loads(core.goal.splitlines()[-1])['text'].replace('\n', '\r\n')
             edit = next(n for n, r in core.window.rows.items() if r.get('role') in ('Edit', 'Document'))
             if not core.steps:
                 send(do='set', id=edit, value=value)
@@ -677,7 +733,20 @@ def lisbon(shops=False):
     hotels = [('Hotel Azul', 148), ('Hotel Verde', 115), ('Hotel Sol', 127)]
     if shops:
         hotels = [('Shop Birch', 148), ('Shop Elm', 115), ('Shop Maple', 127)]
-    with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
+    with contextlib.ExitStack() as cleanup:
+        folder = tempfile.TemporaryDirectory()
+        tmp = folder.name
+        def remove_profiles():
+            # Edge's cache files can stay locked briefly even after job exit.
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    return folder.cleanup()
+                except PermissionError as error:
+                    if error.winerror != 32 or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(.05)
+        cleanup.callback(remove_profiles)
         box = workers.bundle()
         children = []
         def launch(*args):
@@ -686,9 +755,16 @@ def lisbon(shops=False):
             workers.win32job.AssignProcessToJobObject(box, int(process._handle))
             return process
         def close():
-            box.Close()
-            for process in children:
-                process.wait(timeout=5)
+            # Edge's cache is held by grandchildren, not the browser Popen.
+            jobs = workers.win32job
+            try:
+                jobs.TerminateJobObject(box, 1)
+                until(lambda: not jobs.QueryInformationJobObject(
+                    box, jobs.JobObjectBasicAccountingInformation)['ActiveProcesses'], 5)
+                for process in children:
+                    process.wait(timeout=5)
+            finally:
+                box.Close()
         cleanup.callback(close)
         pages = []
         for i, (name, price) in enumerate(hotels):
@@ -705,7 +781,10 @@ def lisbon(shops=False):
         def ready():
             rows = [dict(window_id=h, pid=pid, title=t, app_name='notepad.exe' if pid == editor.pid else 'msedge.exe')
                     for h, pid, t in native.titles() if pid in [*pages, editor.pid] and 'Lisbon' in t]
-            return rows if len({r['pid'] for r in rows}) == 4 else None
+            if len(rows) == len({r['pid'] for r in rows}) == 4:
+                # Edge can publish its title before UIA exposes its privacy indicator.
+                if not any(sent.BOOK.check(r['window_id']) for r in rows if r['pid'] in pages):
+                    return rows
         rows = until(ready, 25)
         print('Windows:', rows)
         s = session()
@@ -717,7 +796,7 @@ def lisbon(shops=False):
             if shops:
                 goal = ('Compare the desk lamp prices from the three shops on these pages. '
                         'Put the shop name and price in EUR in the open Lisbon Table.tsv, cheapest first. '
-                        'Use one tab between the two fields, one line per shop, no header. Save it.')
+                        'Keep the EUR prefix and space. Use one tab between the two fields, one line per shop, no header. Save it.')
                 port = int(os.environ.get('CREW_LAB_OLLAMA_PORT', '11434'))
                 setup = app.parts.read(said=dict(brain=dict(use='local', address=f'http://127.0.0.1:{port}/v1',
                                                            model='qwen3.8:27b-q4_K_M', effort='none', context=8192,

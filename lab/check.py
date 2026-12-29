@@ -31,8 +31,10 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
+TESTS += ["leases_test.py", "crew_attack_test.py"]; STRICT |= {"leases", "crew_attack"}          # who may touch what while several cores work
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("crew_test.py"); STRICT.add("crew")
+TESTS.append("crew_attack_test.py"); STRICT.add("crew_attack")
 TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
@@ -68,7 +70,10 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "undo": "Chrome and a hidden desktop", "day": "Chrome and a hidden desktop",
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
+ELSEWHERE |= {"front_real": "Cua Driver and a desktop that nobody uses", "leases_real": "Cua Driver, a browser and a desktop that nobody uses"}
 TESTS.append("planes_test.py")
+TESTS += ["crew_look_test.py", "crew_words_test.py"]          # several at work at once: what the pages are told, and what he says to them
+ELSEWHERE |= {"crew_overlay": "Chrome", "crew_bar": "Chrome"}
 TESTS.append("ink_test.py")
 TESTS.append("easel_test.py")
 ELSEWHERE["explain_page"] = "Chromium on a disposable guest"

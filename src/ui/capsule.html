@@ -78,7 +78,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #team .asks .now,#team .failed .now{color:var(--ink);font-weight:600}#team .ended_ .title,#team .ended_ .name{color:var(--dim)}
 #team .halt{width:28px;height:28px;margin-left:6px;border-radius:14px;display:grid;place-items:center;color:var(--dim)}#team .halt:hover{background:var(--soft);color:var(--ink)}#team .halt i{width:9px;height:9px;border-radius:2px;background:currentColor}#team .ended_ .halt{visibility:hidden}
 .ask #line .who.mate{color:#0b0c09;background:var(--tone);border-radius:6px;padding:1px 7px;margin-right:7px;font-weight:650}
-.ask #line:has(.mate){margin-bottom:3px}#queued{padding:10px 4px 0;color:var(--dim);font-size:13px;line-height:18px}#queued:empty{display:none}
+.ask #line:has(.mate){margin-bottom:3px}#ask #queued{padding:10px 4px 0;margin:0;background:none;color:var(--dim);font-size:13px;line-height:18px}#ask #queued:empty{display:none}
 /* needs a yes */
 #ask{grid-area:more;padding:0 14px 14px}
 #ask p{padding:12px 14px;margin-bottom:10px;background:var(--softer);border-radius:14px;font-size:16px;line-height:23px;max-height:min(186px,calc(var(--room,900px) - 300px));overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}
@@ -244,7 +244,7 @@ function need(){if(holding||!fix&&!cure)return read();const was=poked||text,go=f
  say(fix==='key'?'Set your key first':fix&&fix!=='anyway'&&fix!=='again'?'Sign in first':was[0],typing?go?'Press Tab, then Enter. What you wrote stays':'For Settings, press Tab, then Enter. What you wrote stays':!writeKey?was[1]:go?'Press '+writeKey+', then Tab and Enter':'For Settings, press '+writeKey+', then Tab and Enter');
  poked=was;clearTimeout(unpoke);unpoke=setTimeout(()=>{if(poked===was){text=was;poked=null;paint()}},8000);paint()}
 /* For a screen reader: what is shown, once it stands still. A thing to try only once, not again for every window he goes to. Not his own words, not what the voice says aloud, not the question (that is a dialog of its own). */
-let reading=0,part=false,tipped=-1,passed={text:'',at:-1e9};function read(){const t=text.filter(Boolean).map(T).join('. ');if(!holding&&kind!=='you'&&!part&&t&&!resting()&&!(live()&&!way&&A.mode!=='text'&&(kind==='it'||A.mode==='voice'))){if(kind==='tip'){if(tipped===learned)return;tipped=learned}tellReader(t)}}
+let reading=0,part=false,tipped=-1,passed={text:'',at:-1e9};function read(){if(teamLine())return;const t=text.filter(Boolean).map(T).join('. ');if(!holding&&kind!=='you'&&!part&&t&&!resting()&&!(live()&&!way&&A.mode!=='text'&&(kind==='it'||A.mode==='voice'))){if(kind==='tip'){if(tipped===learned)return;tipped=learned}tellReader(t)}}
 /* Beside a screen reader, see access.py. Some read all that stands there and some only what is new, so only the newest text stands there, and each for long enough to be noticed. */
 let A={mode:'',talks:false,shut:false,answer:'usual',pace:2,press:''};
 const WAITING={'aloud':[],'ask-aloud':[]};
@@ -372,7 +372,7 @@ let team=null,folded=localStorage.folded==='1';
 const span_=ms=>{const s=Math.max(0,Math.floor(ms/1000));return s<3600?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 const working_=()=>team?team.rows.filter(r=>!OVER_.includes(r.state)):[],crewed=()=>!!team&&!holding&&!typing&&!ringer&&(!full||!!over),teamLine=()=>crewed()&&!team.over&&kind!=='you'&&!(kind==='it'&&now()-last<4000);
 function teamWords(){const n=working_().length,all=team.parts?.of||team.rows.length,ok=team.parts?.done??team.rows.filter(r=>r.state==='done').length,bad=team.rows.filter(r=>r.state==='failed').length;
- return[T(n+' at work'),ok||bad?[ok&&T(ok+' of '+all+' done'),bad&&T('Not done: '+bad)].filter(Boolean).join(', '):folded?team.rows.map(r=>r.name).join(', '):'']}
+ return[T(n?n+' at work':team.rows.some(r=>r.state==='stopped')?'Stopping':'Checking'),ok||bad?[ok&&T(ok+' of '+all+' done'),bad&&T('Not done: '+bad)].filter(Boolean).join(', '):folded?team.rows.map(r=>r.name).join(', '):'']}
 function teamed(m){const was=team;if(!m.rows.length&&!m.over){team=null;return paint()}
  team={rows:m.rows,parts:m.parts,table:!!m.result,over:!!m.over,text:m.text||'',at:now(),began:Date.now()-(m.took||0),took:m.took||0};
  if(!was||was.over)tellReader(teamWords()[0]+'. '+m.rows.map(r=>r.name+': '+r.title).join('. '));
@@ -539,8 +539,8 @@ function on(m){counted(m);
   /* the headline is TerpPilot's own (effects.py). What the window or he himself wrote stands in the box, and in front of it in grey what it is */
   if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':m.among?'':'Selected: ',m.item]]);
   else $('item').textContent=[m.new&&'Not in your request: '+m.new,m.says,q,m.item&&(m.paste||m.item!==q&&!h.includes(m.item))?m.item:'',...lines].filter(Boolean).join('\n');
-  of_=m.of;dwell=m.dwell||'';manual=!!m.manual||A.answer!=='usual';$('yes').firstChild.nodeValue=m.yes||'Yes, do it';$('no').firstChild.nodeValue=m.no||'No, leave it';big=h.length<=90;waits_();
-  say(h,'');holding=true;aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('sub').scrollTop=$('item').scrollTop=0;more();asksHim(m)}break;
+  of_=m.of;dwell=m.dwell||'';manual=!!m.manual||A.answer!=='usual';$('yes').firstChild.nodeValue=m.yes||'Yes, do it';$('no').firstChild.nodeValue=m.no||'No, leave it';big=h.length<=90;
+  say(h,'');holding=true;waits_();aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('sub').scrollTop=$('item').scrollTop=0;more();asksHim(m)}break;
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;

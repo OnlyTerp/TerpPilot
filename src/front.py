@@ -27,6 +27,11 @@ DISTANT = {"mstsc.exe", "msrdc.exe", "msrdcw.exe", "vmconnect.exe", "wfica32.exe
            "moonlight.exe", "windowsterminal-remote.exe", "horizon-client.exe", "splashtop.exe", "strwinclt.exe", "remotehelp.exe", "quickassist.exe"}
 
 
+def use(settings):
+    global never
+    never = bool(settings["keepfront"])
+
+
 class Mouse(c.Structure):
     _fields_ = [("x", w.LONG), ("y", w.LONG), ("data", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", c.c_size_t)]
 
@@ -56,7 +61,7 @@ ROOM = 256                      # keys. More than anybody types in the time it c
 
 
 class Helper:
-    """Runs in its own process. Told "on HIS MARK OTHER", "back" and "off"; says "up", "ok", "no", "key", "back", "off"."""
+    """Runs in its own process. Told "on HIS MARK OTHER TICK", "back" and "off"; says "up", "ok", "no", "busy", "key", "back", "off"."""
 
     def __init__(self):
         self.u, self.k = u, k = c.WinDLL("user32"), c.WinDLL("kernel32")
@@ -79,6 +84,8 @@ class Helper:
                     self.probed = time.perf_counter()
                     return 1                    # nobody else sees it
             elif not e.flags & 0x10 or self.also and e.extra == self.also:
+                if self.after and self.sent == self.n and not (self.his and self.u.GetForegroundWindow() in (self.other, None)):
+                    return self.u.CallNextHookEx(None, code, message, at)           # his window is back. None: just now it is neither
                 if self.n < ROOM:
                     unicode = e.vk == 0xE7
                     self.kept[self.n] = Input(1, Payload(key=Key(0 if unicode else e.vk, e.scan, e.flags & 1 | (2 if e.flags & 0x80 else 0) | 4 * unicode, 0, MARK)))
@@ -105,13 +112,19 @@ class Helper:
         while self.u.PeekMessageW(c.byref(self.message), None, 0, 0, 1):
             pass
 
-    def on(self, his, also, other):
+    def on(self, his, also, other, tick):
         self.his, self.also, self.broke, self.probed, self.n, self.sent, self.lost, self.theirs = his, also, False, 0.0, 0, 0, 0, {}
+        self.other, self.after = other, 0.0
         for kind, call in zip((13, 14), self.calls):
             if not (hook := self.u.SetWindowsHookExW(kind, call, self.k.GetModuleHandleW(None), 0)):
                 self.off()
                 return "no hook"
             self.hooks.append(hook)
+        last = (c.c_uint * 2)(8, 0)
+        self.u.GetLastInputInfo(last)
+        if last[1] != tick:                     # he pressed something since TerpPilot looked, and his window may not have fetched it yet: that would go along to the other one
+            self.off()
+            return "busy"
         probe, begun = Input(1, Payload(key=Key(PROBE, 0, 2, 0, MARK))), time.perf_counter()
         self.u.SendInput(1, c.byref(probe), c.sizeof(Input))
         while not self.probed and time.perf_counter() < begun + .05:
@@ -120,14 +133,18 @@ class Helper:
             self.off()
             return "no answer"
         if not self.broke:
-            self.bring(other)                   # if this does not work, the driver has ways of its own
+            self.bring(other)
         return f"ok {1000 * (self.probed - begun):.2f}"
 
     def bring(self, hwnd):
-        """This window to the front, and is it there? Windows lets those do it that share their input with the one in front."""
+        """This window to the front, and is it there? When Windows refuses, it lets those do it that share their input with the one in front.
+        That is the second way, because what the one in front has not fetched yet then goes to the other."""
         u = self.u
         front = u.GetForegroundWindow()
         if front == hwnd:
+            return True
+        u.SetForegroundWindow(hwnd)
+        if u.GetForegroundWindow() == hwnd:
             return True
         them = {u.GetWindowThreadProcessId(x, None) for x in (front, hwnd) if x} - {0, self.me}
         joined = [t for t in them if u.AttachThreadInput(self.me, t, True)]
@@ -150,6 +167,8 @@ class Helper:
                 self.sent += 1
             self.pump()
             if self.sent == self.n:
+                c.memset(self.kept, 0, c.sizeof(self.kept))
+                self.n = self.sent = 0
                 return
 
     def off(self):
@@ -164,7 +183,8 @@ class Helper:
         self.n = self.sent = 0
 
     def end(self):
-        """He pressed something: the moment is over."""
+        """He pressed something: the moment is over. The hook stays until TerpPilot has heard that and says "off": what it was in the middle of can bring the other window up once more."""
+        self.after = time.perf_counter()
         for vk, (scan, far) in self.theirs.items():          # a ctrl that the mate holds would make a shortcut of his letter
             unicode = vk == 0xE7
             self.u.SendInput(1, c.byref(Input(1, Payload(key=Key(0 if unicode else vk, scan, 2 | far | 4 * unicode, 0, MARK)))), c.sizeof(Input))
@@ -178,7 +198,6 @@ class Helper:
         else:
             self.lost += self.n - self.sent     # better none than into a window they are not meant for
             self.sent = self.n
-        self.off()
 
     def run(self):
         self.u.PeekMessageW(c.byref(self.message), None, 0, 0, 0)
@@ -203,8 +222,13 @@ class Helper:
             elif not told:
                 self.u.GetMessageW(c.byref(m), None, 0, 0)
             if self.broke and self.hooks:
-                say("key")
-                self.end()
+                if not self.after:
+                    say("key")
+                    self.end()
+                elif self.his and (self.sent < self.n or self.u.GetForegroundWindow() == self.other):
+                    self.back() and self.hand_on()
+                if time.perf_counter() > self.after + 2:
+                    self.off()
             while told:
                 what, *more = told.pop(0)
                 if what == "on":
@@ -215,7 +239,7 @@ class Helper:
                     broke, lost = self.broke, self.lost
                     if self.hooks:
                         self.pump()
-                        if self.broke:          # in this very moment. His window is back by now
+                        if self.broke and not self.after:           # in this very moment
                             broke = True
                             self.end()
                         self.off()
@@ -266,9 +290,12 @@ class Watch:
         self.good = self.good and r != ["late"]
         return r
 
-    def on(self, his, other):
+    def on(self, his, other, tick):
+        """None: he pressed something this very moment."""
         self.broke.clear()
-        r = self.good and self.ask(f"on {his or 0} {also} {other}", .3) or ["no"]
+        r = self.good and self.ask(f"on {his or 0} {also} {other} {tick}", .3) or ["no"]
+        if r[0] == "busy":
+            return None
         if r[0] != "ok":
             self.good or self.close()
             return False
@@ -391,7 +418,11 @@ class Turn:
                     if here.clock() - here.touched < PAUSE:
                         continue
                     if not why:
-                        if it.good and it.on(his, target):
+                        began = it.good and it.on(his, target, here.seen[1])
+                        if began is None:
+                            here.touched = here.clock()
+                            continue
+                        if began:
                             self.watch = it
                             break
                         why = "I could not look out for the user's keys"
@@ -401,10 +432,14 @@ class Turn:
                 if time.monotonic() > end:
                     raise leases.Taken(f"this needs the window in front for a moment, and {why}, so nothing was sent. Try another way, or again later")
                 time.sleep(.03)
-            here.away, self.began, self.his = True, time.perf_counter(), his
+            here.away, here.turn, self.began, self.his = True, self, time.perf_counter(), his
         except BaseException:
             self.lease.release()
             raise
+
+    def pressed(self):
+        """Did he press something, so that this is over?"""
+        return bool(self.watch) and self.watch.broke.is_set()
 
     def back(self):
         """His window to the front again, by the helper. Did it work?"""
@@ -421,9 +456,12 @@ class Turn:
             self.ms = 1000 * (time.perf_counter() - self.began)
             here.slowest = max(here.slowest, self.ms / 1000)
             here.moments.append((self.ms, self.broke, self.lost))
+            now = c.windll.kernel32.GetTickCount()
             here.turns += 1                     # what was pressed until now was not his; what he pressed has been handed on
             here.look()
-            here.away = False
+            if (here.seen[1] - now) & 0xFFFFFFFF < 0x80000000:          # but something came since
+                here.touched = here.clock()
+            here.away, here.turn = False, None
             self.lease.release()
             if self.broke:
                 here.touched = here.clock()
