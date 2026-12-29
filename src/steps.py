@@ -433,6 +433,7 @@ class Steps:
     def __init__(self):
         self.text, self.all = "", []            # all: every step so far, as it was understood
         self.flow, self.rest, self.late = None, False, False      # the step whose text is still coming in; is the end of its line still to come
+        self.pure, self.scanned = False, 0      # a long text with no ", \ or line break reads itself: each chunk adds to the end, nothing is reread
 
     def add(self, text):
         self.text += text.replace("\r", "")
@@ -453,6 +454,7 @@ class Steps:
             self.flow = dict(do="set", **named, id=int(m[m.lastindex]), value=flow, **(dict(add=True) if m[1] == "add" else {})) if m[1] else dict(do="type", text=flow)
             if self.late and m[1]:
                 self.flow["late"] = True        # "add" can still follow behind the text, so until then nobody may empty the box
+            self.pure, self.scanned = True, 0
             self.all.append(self.flow)
             return [self.flow]
         return out
@@ -460,7 +462,11 @@ class Steps:
     def poured(self, last=False):
         """Pass on what is new of a long text. Says whether that was the end of it."""
         key = "text" if self.flow["do"] == "type" else "value"
-        flow, (text, end) = self.flow[key], inside(self.text, last)
+        if self.pure and ('"' in self.text[self.scanned:] or "\\" in self.text[self.scanned:] or "\n" in self.text[self.scanned:]):
+            self.pure = False                   # a ", \ or line break turns on the full read; what came before held none, so nothing was missed
+        self.scanned = len(self.text)
+        flow = self.flow[key]
+        text, end = (self.text, None) if self.pure else inside(self.text, last)      # pure: no quote ends it, no escape changes it, no line break cuts it
         flow.more(text)
         if end is None and not last:
             return False
