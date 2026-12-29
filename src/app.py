@@ -4028,7 +4028,7 @@ class Session:
     def stop(self, quiet=False, everybody=False, *, revision=None, keep_card=None):
         """Revoke local work first. A named stop may spare independent work."""
         if not quiet:                           # finish() already did this when the microphone closed
-            if self.drop_speech(revision=revision) is False:
+            if self.drop_speech(kept=bool(keep_card and self.pending is keep_card), revision=revision) is False:
                 return
         addressed.clear(self)
         beside = extras.those(self.host, "busy")
@@ -4054,6 +4054,11 @@ class Session:
                 self.delivering = None
             self.terppilot.halted = True
             watch, self.standing = self.standing, None
+        # Physical/local channels must not wait for an agent's disk bookkeeping.
+        self.terppilot.roll.stop()
+        held.let_go()
+        glide.let_go()
+        self.dictation.drop()
         agent_note = None
         if not quiet:
             # A plain spoken stop also retires independent local briefings/waits.
@@ -4063,10 +4068,6 @@ class Session:
         if watch and not self.active and not quiet and not lined:
             self.push(t="result", status="stopped", text="Stopped watching.", ms=0)
         self.unasked()
-        self.terppilot.roll.stop()
-        held.let_go()
-        glide.let_go()
-        self.dictation.drop()
         self.host.stop(spare=spare) if spare else self.host.stop()
         if everybody:
             door.ask(self.host, "captions", "off")

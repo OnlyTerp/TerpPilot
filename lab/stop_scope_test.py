@@ -182,6 +182,20 @@ class Stops(unittest.TestCase):
         s.called_off("Stop the download.", time.perf_counter())
         self.assertTrue(s.terppilot.halted)
         self.assertFalse(p["done"].is_set())
+        self.assertFalse(p.get("stopped"), "an unrelated card must remain usable for a fresh reading")
+
+    def test_motion_stops_before_agent_bookkeeping(self):
+        from unittest.mock import patch
+        import app
+        s = session("download the file")
+        moving = dict(scroll=True, held=True, glide=True, dictation=True)
+        s.terppilot.roll.stop = lambda: moving.update(scroll=False)
+        s.dictation.drop = lambda: moving.update(dictation=False)
+        observed = []
+        s.host.addons["agents"] = Fake(stop=lambda: observed.append(dict(moving)))
+        with patch.object(app.held, "let_go", side_effect=lambda: moving.update(held=False)), patch.object(app.glide, "let_go", side_effect=lambda: moving.update(glide=False)):
+            s.stop(everybody=True)
+        self.assertEqual(observed, [dict.fromkeys(moving, False)])
 
     def test_plain_stop_retires_wait_not_remote_turn(self):
         s = session()
