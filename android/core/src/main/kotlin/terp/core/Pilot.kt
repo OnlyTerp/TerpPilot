@@ -297,7 +297,9 @@ class Pilot(
             emit(Event.Unmark)
             if (offered != null) {
                 emit(Event.Numbers(emptyList()))
-                val n = Reflexes.pick(goal, offered.rows.size) ?: ordinal(goal)
+                val correction = correctedNumber.matchEntire(goal.flat)?.groupValues?.get(1)
+                val n = if (correction == null) Reflexes.pick(goal, offered.rows.size) ?: ordinal(goal)
+                    else Reflexes.pick(correction, Int.MAX_VALUE)
                 if (n != null) {
                     if (n > offered.rows.size) throw Trouble(Line(Line.Key.NUMBER_NOT_SHOWN))
                     if (now() >= offered.until || offered.screen != look().seen) throw Trouble(Line(Line.Key.NUMBERS_CHANGED))
@@ -1464,6 +1466,11 @@ class Pilot(
             RegexOption.IGNORE_CASE
         )
         val numberedRow = Regex("""([\p{L}][\p{L} -]{0,40}) ([1-9][0-9]{0,5})""")
+        // Only an explicit number correction can follow “No”. Never strip it from another command.
+        val correctedNumber = Regex(
+            """(?:no, (?:i meant )?|actually,? |i meant )((?:the )?(?:number )?(?:[0-9]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?: one)?)[.!]?""",
+            RegexOption.IGNORE_CASE
+        )
         val positionRequest = Regex(
             """(?:(?:select|choose|pick|wähle|nimm|selecciona|elige|sélectionne|choisis|selecione|escolha|scegli|seleziona) )?""" +
                 """(?:(?:the|den|das|die|el|la|le|o|a|il) )?(\p{L}+)(?: one| item| option| element| eintrag| elemento| élément| voce)?""",
