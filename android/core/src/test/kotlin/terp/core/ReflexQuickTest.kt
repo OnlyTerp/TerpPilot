@@ -409,6 +409,18 @@ class ReflexQuickTest {
         }
     }
 
+    @Test fun dateInAnotherCity() {
+        val late = ZonedDateTime.parse("2027-12-31T16:30Z")
+        fun date(s: String) = ReflexWorldTime.read(s, late)?.words
+        assertEquals("Saturday, 1 January 2028 in Tokyo.", date("what date is it in tokyo"))
+        assertEquals("Friday, 31 December 2027 in New York.", date("what's today's date in new york"))
+        assertEquals("Friday, 31 December 2027 in UTC.", date("what day is it in utc now"))
+        assertEquals(Line.Key.WHICH_CITY, ReflexWorldTime.read("what date is it in springfield", late)?.line?.key)
+        assertNull(date("what date is it in tokyo tomorrow"))
+        assertNull(date("what date is it in tokyo and open maps"))
+        assertNull(date("what date is it in atlantis"))
+    }
+
     @Test fun sameInstant() {
         fun time(place: String, now: String) = ReflexWorldTime.read("time in $place", ZonedDateTime.parse(now))?.words
         assertEquals("It is 16:00 in the United Arab Emirates.", time("the united arab emirates", "2026-07-01T12:00Z"))
