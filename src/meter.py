@@ -4,6 +4,7 @@ models were sent, word for word, is in sent.py.
 Every question to a model comes through watch(), see make() in brain.py; the background agents report theirs themselves. A line for each of the last days is in
 data/usage.json.
 """
+import datetime as dt
 import functools
 import json
 import queue
@@ -54,9 +55,24 @@ def day(at=None):
     return time.strftime("%Y-%m-%d", time.localtime(at))
 
 
+def cutoff(at=None):
+    """The date seven days back on the calendar, not seven times 24 hours: the clocks may have changed in between."""
+    return (dt.date(*time.localtime(at if at is not None else time.time())[:3]) - dt.timedelta(days=WEEK)).isoformat()
+
+
 def window(minutes):
     """The time a plan's limit is for."""
-    return {300: "these 5 hours", 1440: "today", 10080: "this week"}.get(minutes) or (f"these {minutes / 1440:.0f} days" if minutes and minutes > 1440 else f"these {minutes / 60:.0f} hours" if minutes else "now")
+    if minutes in {300: "these 5 hours", 1440: "today", 10080: "this week"}:
+        return {300: "these 5 hours", 1440: "today", 10080: "this week"}[minutes]
+    if not minutes:
+        return "now"
+    if minutes < 60:
+        return f"these {minutes:g} minutes"
+    if minutes < 1440:
+        n = round(minutes / 60)
+        return "this hour" if n == 1 else f"these {n} hours"
+    n = round(minutes / 1440)
+    return "this day" if n == 1 else f"these {n} days"
 
 
 def cost(m):
@@ -95,7 +111,8 @@ class Book:
         with self.lock:
             self.path, self.days = Path(data) / "usage.json", {}
             try:
-                self.days = {str(d): Count(x) for d, x in json.loads(self.path.read_text("utf-8")).items() if d > day(time.time() - WEEK * 86400)}
+                old, today = cutoff(), day()
+                self.days = {str(d): Count(x) for d, x in json.loads(self.path.read_text("utf-8")).items() if old < d <= today}
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 pass                            # none yet, or damaged: only numbers, so it starts again
 
@@ -116,8 +133,9 @@ class Book:
 
     def drop(self):
         """By their date, not by how many there are: this program can run for weeks and be used on Sundays only."""
-        for old in [d for d in self.days if d <= day(time.time() - WEEK * 86400)]:
-            del self.days[old]
+        old, today = cutoff(), day()
+        for d in [d for d in self.days if d <= old or d > today]:
+            del self.days[d]
 
     def today(self):
         return self.days.setdefault(day(), Count())
