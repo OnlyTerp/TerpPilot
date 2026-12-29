@@ -175,6 +175,9 @@ check("  and says nothing about later", t.between(at + long + 2, at + long + 3) 
 t.ends(4)
 t.played[-1][3] = at + .5
 check("  nor about what he cut off", "ann" not in t.between(at, at + 9), t.between(at, at + 9))
+check("behind a sentence that broke off the echo still counts, behind a whole one a quick yes is his", t.between(at + .8, at + .8, .15) != "")
+t.played[-1][3] = at + long
+check("  that is the whole one", t.between(at + long + .3, at + long + .3, .15) == "" and t.between(at + long + .3, at + long + .3) != "")
 check("the same word, and what comes back garbled for a yes", words.same_words("No.", "no wait there") and words.same_words("Hold it!", "on it") is (words.verdict("Hold it!") is True and True))
 check("  and any yes for a yes of its own", words.same_words("Yeah, yeah.", "say yes to send it") and not words.same_words("Stop.", "say yes to send it"))
 check("  but no other stop", not words.same_words("Stop.", "the top one") and not words.same_words("Yes.", "one more message"))

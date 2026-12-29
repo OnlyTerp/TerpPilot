@@ -64,6 +64,8 @@ class Times:
         self.made, self.played = {}, collections.deque(maxlen=12)      # number: its words and when each begins and ends in the sound; what was played: [number, when, from where in the sound, until when]
 
     def sound(self, n, line, wav):
+        if len(wav) < 100:                      # nothing to hear in it
+            return
         rate, x = struct.unpack("<I", wav[24:28])[0], np.frombuffer(wav[44:44 + (len(wav) - 44) // 2 * 2], "<i2").astype(np.float32)
         step = max(1, rate // 50)
         level = np.sqrt((x[:len(x) // step * step].reshape(-1, step) ** 2).mean(1)) if len(x) >= step else np.zeros(1)
@@ -82,10 +84,11 @@ class Times:
             self.played[-1][3] = time.perf_counter()
 
     def between(self, began, ended, late=.65):
-        """What it said then. An echo comes up to 0.4 s late."""
+        """What it said then. An echo comes up to 0.4 s late. late: a smaller margin behind a sentence that was heard to its end; one that broke off keeps the whole."""
         out = []
         for n, at, start, until in list(self.played):
-            out += [w for w, a, b in self.made.get(n, ()) if w and b > start and at + a - start < (until or 9e18) and at + a - start - .25 < ended and at + b - start + late > began]
+            broke = until is not None and n in self.made and until < at + self.made[n][-1][1] - start - .1
+            out += [w for w, a, b in self.made.get(n, ()) if w and b > start and at + a - start < (until or 9e18) and at + a - start - .25 < ended and min(at + b - start, until or 9e18) + (.65 if broke else late) > began]
         return " ".join(out)
 
 
