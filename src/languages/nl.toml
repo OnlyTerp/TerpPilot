@@ -1017,6 +1017,13 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 
 # what the bar says in the first minutes
 [nl.bar]
+"Searching {}" = "Zoeken: {}"
+"Reading {} of {}" = "Lezen {} van {}"
+"Writing" = "Schrijven"
+"Writing the table" = "Tabel invullen"
+"Saving" = "Opslaan"
+"Reading" = "Lezen"
+"Clicking" = "Klikken"
 "{} at work" = "{} aan het werk"
 "asks you" = "vraagt je iets"
 "waits" = "wacht"

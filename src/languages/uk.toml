@@ -1214,6 +1214,13 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 
 # what the bar says in the first minutes
 [uk.bar]
+"Searching {}" = "Шукаю {}"
+"Reading {} of {}" = "Читаю {} з {}"
+"Writing" = "Пишу"
+"Writing the table" = "Заповнюю таблицю"
+"Saving" = "Зберігаю"
+"Reading" = "Читаю"
+"Clicking" = "Натискаю"
 "{} at work" = "Працюють: {}"
 "asks you" = "питає тебе"
 "waits" = "чекає"

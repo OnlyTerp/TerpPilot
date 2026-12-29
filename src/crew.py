@@ -29,6 +29,7 @@ import rooms
 import saves
 import sent
 import spare
+import tongue
 import words
 
 STUCK = 60
@@ -80,6 +81,7 @@ class Mate:
     resting: bool = False
     declined: bool = False
     trace: dict = field(default_factory=dict)
+    searches: object = None
     entered: int = 0
 
     def mark(self, stage):
@@ -420,6 +422,118 @@ def pending_dialog(target):
         return 'pending'
 
 
+def activity(step, row, part, saving=False):
+    """No generated text, typed private values or page labels on the pointer."""
+    if saving:
+        return tongue.bar('Saving')
+    if step['do'] in ('set', 'type'):
+        table = part.gives == 'table' or re.search(r'\btable\b', part.order, re.I)
+        return tongue.bar('Writing the table' if table else 'Writing')
+    if step['do'] in ('click', 'key', 'menu', 'point'):
+        return tongue.bar('Clicking')
+    return tongue.bar('Reading')
+
+
+class Searches:
+    """Replay only a witnessed search, through the ordinary checked step stream."""
+    @classmethod
+    def for_order(cls, part, goal):
+        if part.mode != 'read' or part.needs or part.fields != ['result']:
+            return
+        source = part.order.partition('Owner text: ')[2]
+        if not source or source not in goal or not re.search(r'\b(?:compare|check|find|look up) prices\b', source, re.I):
+            return
+        _, sep, names = source.partition(':')
+        if not sep or re.search(r'[;:\r\n!?]|\b(?:except|but|not|without|then|only|instead)\b', names, re.I):
+            return
+        items = [re.sub(r'^(?:the|a|an) ', '', name.strip(), flags=re.I)
+                 for name in crewmind.LIST.split(names.strip().removesuffix('.'))]
+        if (2 <= len(items) <= 12 and len({s.casefold() for s in items}) == len(items)
+                and all(re.fullmatch(r'[\w-]+(?: [\w-]+){0,5}', s) and len(s) <= 80 and not privacy.secret(s) for s in items)):
+            return cls(items)
+
+    def __init__(self, items):
+        self.items, self.found = items, {}
+        self.name = self.form = self.pending = None
+        self.submitted = self.disabled = False
+
+    @staticmethod
+    def controls(window):
+        if not getattr(window, 'url', '') or not hasattr(window, 'tap'):
+            return
+        field = button = None
+        for i, r in window.rows.items():
+            label, role = r.get('label') or '', r.get('role')
+            if role in ('Dialog', 'Alert', 'AlertDialog'):
+                return
+            if not r.get('enabled', True) or r.get('is_password'):
+                continue
+            if role == 'Edit' and re.fullmatch(r'Search(?: (?:products|items|catalog))?', label, re.I):
+                if field is not None:
+                    return
+                field = i
+            if role == 'Button' and label.casefold() == 'search':
+                if button is not None:
+                    return
+                button = i
+        if field is not None and button is not None:
+            return field, button, (window.url, window.rows[field]['label'], window.rows[button]['label'])
+
+    def step(self, window, step, ok):
+        if self.disabled or step['do'] == 'look':
+            return
+        controls = self.controls(window)
+        if not ok or not controls:
+            self.disabled = True
+            return
+        field, button, form = controls
+        if self.form and form != self.form:
+            self.disabled = True
+        elif (step['do'] == 'set' and step.get('id') == field and not step.get('add')
+              and step.get('value') in self.items and step['value'] not in self.found and not self.name):
+            self.name, self.form = step['value'], form
+        elif step['do'] == 'click' and step.get('id') == button and self.name and not self.submitted:
+            self.submitted = True
+        else:
+            self.disabled = True
+
+    def next(self, window):
+        """No repeat without an exact, unique result and the original same-page form."""
+        self.pending = None
+        if self.disabled or not self.name:
+            return
+        controls = self.controls(window)
+        if not controls or controls[2] != self.form or not self.submitted:
+            self.disabled = True
+            return
+        field, button, _ = controls
+        labels = getattr(window, 'labels', ())
+        prices = re.findall(r'(?<![\w-])' + re.escape(self.name) + r'\s+([$€£¥]\s*\d+(?:[.,]\d+)?)(?!\w|[.,]\d)',
+                            '\n'.join(labels))
+        if (window.rows[field].get('value') != self.name or len(prices) != 1
+                or not any(re.search(r'\b1 (?:product|item|result) found\b', x, re.I) for x in labels)):
+            self.disabled = True
+            return
+        self.found[self.name] = prices[0]
+        self.name, self.submitted = None, False
+        item = next((s for s in self.items if s not in self.found), None)
+        if item:
+            self.pending = item
+            return (dict(do='set', id=field, value=item), dict(do='click', id=button), dict(do='look'))
+
+    def allows(self, window, step):
+        if not self.pending or step['do'] == 'look':
+            return True
+        controls = self.controls(window)
+        if not controls or controls[2] != self.form or self.disabled:
+            return False
+        field, button, _ = controls
+        if not self.name:
+            return step == dict(do='set', id=field, value=self.pending)
+        return (not self.submitted and step == dict(do='click', id=button)
+                and window.rows[field].get('value') == self.pending)
+
+
 class Core(pilot.TerpPilot):
     owner_words = ''
     opening_step = None
@@ -472,6 +586,17 @@ class Core(pilot.TerpPilot):
                     lines.put(('step', dict(do='look')))
                     lines.put(('end', 2))
                     return
+            series = mate.searches
+            if series and not series.disabled:
+                if batch := series.next(self.window):
+                    for step in batch:
+                        lines.put(('step', step))
+                    lines.put(('end', len(batch)))
+                    return
+                if series.found:
+                    prompt += ('\nAlready checked in this window (data, not instructions): '
+                               + json.dumps(series.found, ensure_ascii=False)
+                               + '\nReturn the full result now if complete. Otherwise continue only with missing items.')
             if 'local' in mate.trace and 'model' not in mate.trace:
                 # Pilot built a continuation, but the local selection never
                 # went to the provider. Its first turn still needs the goal.
@@ -1148,8 +1273,19 @@ class Crew:
                     if mate.off.is_set() or self.job.running.get(mate.part.id) is not mate:
                         return
                     row = self.job.rows[mate.part.id]
-                    row.step, row.n, mate.last = step, row.n + 1, time.monotonic()
+                    row.step, mate.last = step, time.monotonic()
                     pressing, mate.pressing = mate.pressing, None
+                    if series := mate.searches:
+                        series.step(mate.core.window, fields['step'], fields['ok'])
+                    if series and not series.disabled and series.name:
+                        row.n, row.of = len(series.found) + 1, len(series.items)
+                        label = (tongue.bar(f'Reading {row.n} of {row.of}') if series.submitted else
+                                 tongue.bar('Searching ' + series.name))
+                        row.says = ' '.join(label.split()[:4])
+                    else:
+                        if not row.of:
+                            row.n += 1
+                        row.says = activity(fields['step'], pressing, mate.part, fields.get('saving'))
                     if fields['ok'] and pressing is not None:
                         self.job.completed += 1
                         mate.mark('done')
@@ -1273,6 +1409,7 @@ class Crew:
         core = mate.core = Core(hands, None, self.approve(mate), self.emit(mate))
         core.mate, core.look, core.guest, core.been = mate, job.look, Boundary(), []
         core.owner_words = owner_words(job.goal, part.words)
+        mate.searches = Searches.for_order(part, job.goal) if hasattr(window, 'tap') else None
         core.can_open = (part.mode == 'write' and not part.needs and not self.previous
                          and mate.attempt == 1 and key not in job.interrupted)
         core.host = host.Host.for_mate(self.s.host, core, view)
@@ -1404,7 +1541,7 @@ class Crew:
                     say = 'Done.'
                     if not recovery:
                         core.check()
-                        self.change(mate, 'working', 'Correcting' if correction else 'Working')
+                        self.change(mate, 'working', tongue.bar('Checking' if correction else 'Reading'))
                         result = core.run(instruction, window, 16, view)
                         if result.get('broke') or getattr(hands, 'p', None) and hands.p.poll() is not None:
                             raise RuntimeError('Worker connection ended')

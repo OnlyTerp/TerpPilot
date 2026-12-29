@@ -1066,6 +1066,13 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 
 # what the bar says in the first minutes
 [el.bar]
+"Searching {}" = "Αναζητώ {}"
+"Reading {} of {}" = "Διαβάζω {} από {}"
+"Writing" = "Γράφω"
+"Writing the table" = "Συμπληρώνω τον πίνακα"
+"Saving" = "Αποθηκεύω"
+"Reading" = "Διαβάζω"
+"Clicking" = "Πατάω"
 "{} at work" = "{} δουλεύουν"
 "asks you" = "σε ρωτά"
 "waits" = "περιμένει"

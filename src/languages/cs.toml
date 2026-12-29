@@ -1057,6 +1057,13 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Searching {}" = "Hledám {}"
+"Reading {} of {}" = "Čtu {} z {}"
+"Writing" = "Píšu"
+"Writing the table" = "Vyplňuji tabulku"
+"Saving" = "Ukládám"
+"Reading" = "Čtu"
+"Clicking" = "Klikám"
 "{} at work" = "Pracuje: {}"
 "asks you" = "ptá se tě"
 "waits" = "čeká"

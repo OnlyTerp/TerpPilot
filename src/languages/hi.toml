@@ -1102,6 +1102,13 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 
 # what the bar says in the first minutes
 [hi.bar]
+"Searching {}" = "खोज: {}"
+"Reading {} of {}" = "पठन {}/{}"
+"Writing" = "लिख रहा हूँ"
+"Writing the table" = "तालिका भर रहा हूँ"
+"Saving" = "सहेज रहा हूँ"
+"Reading" = "पढ़ रहा हूँ"
+"Clicking" = "क्लिक कर रहा हूँ"
 "{} at work" = "{} काम पर"
 "asks you" = "आपसे पूछ रहा है"
 "waits" = "रुका है"

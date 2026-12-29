@@ -1035,6 +1035,13 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Searching {}" = "Mencari {}"
+"Reading {} of {}" = "Membaca {} dari {}"
+"Writing" = "Menulis"
+"Writing the table" = "Mengisi tabel"
+"Saving" = "Menyimpan"
+"Reading" = "Membaca"
+"Clicking" = "Mengeklik"
 "{} at work" = "{} sedang bekerja"
 "asks you" = "bertanya padamu"
 "waits" = "menunggu"

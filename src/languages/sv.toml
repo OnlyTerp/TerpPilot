@@ -1013,6 +1013,13 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 
 # what the bar says in the first minutes
 [sv.bar]
+"Searching {}" = "Söker {}"
+"Reading {} of {}" = "Läser {} av {}"
+"Writing" = "Skriver"
+"Writing the table" = "Fyller i tabellen"
+"Saving" = "Sparar"
+"Reading" = "Läser"
+"Clicking" = "Klickar"
 "{} at work" = "{} i arbete"
 "asks you" = "frågar dig"
 "waits" = "väntar"

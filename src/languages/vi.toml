@@ -1022,6 +1022,13 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Searching {}" = "Tìm {}"
+"Reading {} of {}" = "Đọc {} trên {}"
+"Writing" = "Đang viết"
+"Writing the table" = "Đang điền bảng"
+"Saving" = "Đang lưu"
+"Reading" = "Đang đọc"
+"Clicking" = "Đang bấm"
 "{} at work" = "{} đang làm"
 "asks you" = "hỏi bạn"
 "waits" = "đang chờ"

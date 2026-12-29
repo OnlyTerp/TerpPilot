@@ -1223,6 +1223,13 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 
 # what the bar says in the first minutes
 [bg.bar]
+"Searching {}" = "Търся {}"
+"Reading {} of {}" = "Чета {} от {}"
+"Writing" = "Пиша"
+"Writing the table" = "Попълвам таблицата"
+"Saving" = "Запазвам"
+"Reading" = "Чета"
+"Clicking" = "Натискам"
 "{} at work" = "Работят: {}"
 "asks you" = "пита те"
 "waits" = "чака"

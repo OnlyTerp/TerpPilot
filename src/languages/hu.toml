@@ -1090,6 +1090,13 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Searching {}" = "Keresés: {}"
+"Reading {} of {}" = "Olvasás: {}/{}"
+"Writing" = "Írás"
+"Writing the table" = "Táblázat kitöltése"
+"Saving" = "Mentés"
+"Reading" = "Olvasás"
+"Clicking" = "Kattintás"
 "{} at work" = "{} dolgozik"
 "asks you" = "kérdez tőled"
 "waits" = "vár"

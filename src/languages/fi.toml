@@ -1041,6 +1041,13 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 
 # what the bar says in the first minutes
 [fi.bar]
+"Searching {}" = "Haen {}"
+"Reading {} of {}" = "Luen {}/{}"
+"Writing" = "Kirjoitan"
+"Writing the table" = "Täytän taulukkoa"
+"Saving" = "Tallennan"
+"Reading" = "Luen"
+"Clicking" = "Napsautan"
 "{} at work" = "{} työssä"
 "asks you" = "kysyy sinulta"
 "waits" = "odottaa"

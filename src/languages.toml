@@ -5391,6 +5391,13 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Searching {}" = "Buscando {}"
+"Reading {} of {}" = "Leyendo {} de {}"
+"Writing" = "Escribiendo"
+"Writing the table" = "Escribiendo tabla"
+"Saving" = "Guardando"
+"Reading" = "Leyendo"
+"Clicking" = "Pulsando"
 "{} at work" = "{} trabajando"
 "asks you" = "te pregunta"
 "waits" = "espera"
@@ -5549,6 +5556,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Searching {}" = "Suche {}"
+"Reading {} of {}" = "Lese {} von {}"
+"Writing" = "Schreibe"
+"Writing the table" = "Schreibe Tabelle"
+"Saving" = "Speichere"
+"Reading" = "Lese"
+"Clicking" = "Klicke"
 "{} at work" = "{} bei der Arbeit"
 "asks you" = "fragt dich"
 "waits" = "wartet"
@@ -5699,6 +5713,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Searching {}" = "Recherche {}"
+"Reading {} of {}" = "Lecture {} sur {}"
+"Writing" = "Écriture"
+"Writing the table" = "Écriture du tableau"
+"Saving" = "Enregistrement"
+"Reading" = "Lecture"
+"Clicking" = "Clic"
 "{} at work" = "{} au travail"
 "asks you" = "te demande"
 "waits" = "attend"
@@ -5849,6 +5870,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Searching {}" = "Procurando {}"
+"Reading {} of {}" = "Lendo {} de {}"
+"Writing" = "Escrevendo"
+"Writing the table" = "Escrevendo a tabela"
+"Saving" = "Salvando"
+"Reading" = "Lendo"
+"Clicking" = "Clicando"
 "{} at work" = "{} a trabalhar"
 "asks you" = "pergunta-te"
 "waits" = "espera"
@@ -5999,6 +6027,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Searching {}" = "Cerco {}"
+"Reading {} of {}" = "Leggo {} di {}"
+"Writing" = "Scrivo"
+"Writing the table" = "Scrivo la tabella"
+"Saving" = "Salvo"
+"Reading" = "Leggo"
+"Clicking" = "Premo"
 "{} at work" = "{} al lavoro"
 "asks you" = "ti chiede"
 "waits" = "aspetta"

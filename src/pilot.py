@@ -5015,6 +5015,11 @@ class TerpPilot:
                     continue
                 try:
                     step = proper(item)
+                    series = getattr(getattr(self, "mate", None), "searches", None)
+                    if series and not series.allows(self.window, step):
+                        series.disabled, series.pending = True, None
+                        ending = dict(do="look")
+                        continue
                     if getattr(self, "opening_step", None) and step["do"] != "look" and self.crew_echo(step):
                         continue
                     self.sent_off, agreed = False, self.approval_count

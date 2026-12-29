@@ -336,6 +336,49 @@ class Flow(unittest.TestCase):
                 self.assertTrue(prompt.startswith('Goal: ' + crew.json.dumps(goal, ensure_ascii=False)))
                 self.assertIn('Window: "Practice"', prompt)
 
+    def test_repeat_only_a_proven_read_only_search(self):
+        goal = 'Compare prices at A and B: the Grey mouse, the XS lamp and the Red mat.'
+        part = crewmind.Part('1', 'A', 'Read only. Owner text: ' + goal, 'A', gives='row', fields=['result'])
+        self.assertIsNone(crew.Searches.for_order(part, goal.replace('Red mat', 'Rug')))
+        part.mode = 'write'
+        self.assertIsNone(crew.Searches.for_order(part, goal))
+        part.mode = 'read'
+        for surprise in ('', 'different', 'multiple', 'redirect', 'dialog', 'failed', 'changed', 'order'):
+            with self.subTest(surprise=surprise):
+                series = crew.Searches.for_order(part, goal)
+                self.assertEqual(series.items, ['Grey mouse', 'XS lamp', 'Red mat'])
+                page = Box(tap=bool, url='https://shop.test', labels=['1 product found', 'Grey mouse $20'],
+                           rows={1: dict(role='Edit', label='Search products', value='Grey mouse'),
+                                 2: dict(role='Button', label='Search')})
+                series.step(page, dict(do='set', id=1, value='Grey mouse'), surprise != 'failed')
+                series.step(page, dict(do='click', id=2), True)
+                if surprise == 'different':
+                    page.labels[1] = 'Green mouse $30'
+                if surprise == 'multiple':
+                    page.labels[0] = '2 products found'
+                if surprise == 'redirect':
+                    page.url += '/other'
+                if surprise == 'dialog':
+                    page.rows[10] = dict(role='Dialog')
+                if surprise == 'order':
+                    page.rows[2]['label'] = 'Buy'
+                batch = series.next(page)
+                if surprise not in ('', 'changed'):
+                    self.assertIsNone(batch)
+                    self.assertTrue(series.disabled)
+                    continue
+                self.assertEqual(series.found, {'Grey mouse': '$20'})
+                edit, click, look = batch
+                self.assertEqual(edit, dict(do='set', id=1, value='XS lamp'))
+                self.assertEqual(look, dict(do='look'))
+                self.assertTrue(series.allows(page, edit))
+                series.step(page, edit, True)
+                self.assertFalse(series.allows(page, click))
+                page.rows[1]['value'] = 'XS lamp'
+                if surprise == 'changed':
+                    page.rows[2]['label'] = 'Submit order'
+                self.assertEqual(series.allows(page, click), not surprise)
+
     def test_distinct_archive_targets_require_one_unambiguous_selection(self):
         rows = {1: dict(role='ListItem', selected=True, label='(unread) Team: Meeting'),
                 2: dict(role='ListItem', selected=False, label='Club: Invite')}

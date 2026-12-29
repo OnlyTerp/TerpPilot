@@ -1067,13 +1067,15 @@ def order(part, reports):
             data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when')} if isinstance(source, dict) else source
     if part.gives == 'index':
         prompt += f' Read only. Return JSON {{"items":["distinct stable name", "..."]}}. Exactly {part.last} items.' if part.last else ' Read only. Return JSON {"items":["distinct stable name", "..."]}.'
-    elif part.mode == 'read' and part.fields == ['result'] and re.search(r'\b(?:notes|document|text|file)\b', part.order, re.I):
+    elif part.mode == 'read' and part.fields == ['result'] and re.search(r'\b(?:notes|document|file)\b', part.order, re.I):
         prompt += (' This is the source, not the destination. Do not copy, paste, edit, close or open windows. '
                    'Answer now if the text is visible. Return {"result":"exact source text","seen":"same text"}; '
                    'the other hand handles the destination.')
     elif (part.mode == 'read' and part.fields == ['result']
           and re.search(r'\b(?:compare|check|look up|find) prices\b', part.order, re.I)):
-        prompt += (' Return {"result":{"full product name":"$12.34"}} with every requested product as a key. '
+        prompt += (' For each lookup, emit set on the search field, click on Search, and look in ONE response '
+                   'as separate JSON lines. Always read after a search. Never order anything. '
+                   'Return {"result":{"full product name":"$12.34"}} with every requested product as a key. '
                    'Copy the exact name and amount with currency from each listing. No shop prefix or commentary.')
     elif part.fields:
         prompt += (' Return one JSON object with fields ' + json.dumps(part.fields, ensure_ascii=False)

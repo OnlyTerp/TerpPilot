@@ -1230,6 +1230,13 @@ over = ["(закончи|заверши) (тест|викторину)", "хва
 
 # what the bar says in the first minutes
 [ru.bar]
+"Searching {}" = "Ищу {}"
+"Reading {} of {}" = "Читаю {} из {}"
+"Writing" = "Пишу"
+"Writing the table" = "Заполняю таблицу"
+"Saving" = "Сохраняю"
+"Reading" = "Читаю"
+"Clicking" = "Нажимаю"
 "{} at work" = "Работают: {}"
 "asks you" = "спрашивает тебя"
 "waits" = "ждёт"
