@@ -21,7 +21,7 @@ def check(name, ok, seen=""):
 
 class Model(http.server.BaseHTTPRequestHandler):
     """Knows "tiny". "odd" gets a page instead of an answer. room: more letters than that are refused, as llama.cpp does."""
-    sent, room = [], 200_000
+    sent, room, cold = [], 200_000, 0          # cold: so many questions get no proper answer, as while a model is being loaded
     def log_message(self, *_): pass
     def answer(self, status, out, kind="application/json"):
         body = out if isinstance(out, bytes) else json.dumps(out).encode()
@@ -30,6 +30,7 @@ class Model(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); letters = sum(len(m["content"]) for m in asked["messages"])
         self.sent.append((letters, asked["model"], [m["role"] for m in asked["messages"]], sorted(asked)))
+        if Model.cold: Model.cold -= 1; return self.answer(200, b"<html>Loading</html>", "text/html")
         if asked["model"] == "odd": return self.answer(200, b"<html>It works!</html>", "text/html")
         if asked["model"] != "tiny": return self.answer(404, dict(error=dict(message="model not found")))
         if letters > self.room: return self.answer(400, dict(error=dict(message="the request exceeds the available context size", type="exceed_context_size_error")))
@@ -77,6 +78,8 @@ said, sent = update(app="import doctor\nx = (\n"); check("the new one does not s
 said, sent = update(app="import doctor, gone_part\n"); check("a part is missing: refused", said == "ModuleNotFoundError: No module named 'gone_part'" and not sent, (said, sent))
 for what, change, seen in (("asks for a model that is not there", 'model="other"', "Brain, tiny, "), ("goes to the wrong place", 'address="http://127.0.0.1:9/v1"', "Brain, tiny, "), ("cannot read the answer", 'model="odd"', "Brain, tiny, ")):
     said, sent = update(brain=OTHER.replace("CHANGE", change)); check(f"the new code {what}: refused", said.startswith(seen) and sent and max(x[0] for x in sent) < SHORT, (said, sent))
+
+Model.cold = 1; said, sent = update(); check("a model that is still being loaded when the new one asks: asked again, and not refused", said == "" and not Model.cold and len(sent) > 4, (said, sent)); Model.cold = 0
 
 # ---- versions that do not know the short question, and a model with little room, which is no fault of an update ----
 said, sent = update(LONG_ONLY); check("a version that only has the long question still gets through", said == "" and len(sent) == 2 and min(x[0] for x in sent) > LONG, (said, sent))

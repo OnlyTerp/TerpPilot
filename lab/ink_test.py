@@ -41,7 +41,7 @@ SCREEN = dict(id=0, x=0, y=0, w=1920, h=1080, scale=1)
 
 
 def lesson():
-    host = N(log=lambda *a, **k: None, say=lambda *a, **k: None, know=lambda *a: None,
+    host = N(engaged=True, log=lambda *a, **k: None, say=lambda *a, **k: None, know=lambda *a: None,
              brain=lambda *a: N(close=lambda: None))
     d = N(batch=1, host=host, trim=lambda *a: None)
     out = Lesson(d, 'Water flows downhill', None, SCREEN, title='Water')
@@ -117,33 +117,40 @@ class InkTests(unittest.TestCase):
         self.assertEqual([s['k'] for s in drawn], ['ring'])
 
     def cut_off(self, silent):
-        """Two lines. He cuts in at the first word of the first one; silent: seconds until the voice is out of its reply, None: never. What was said, and what was drawn."""
+        """Two lines. He cuts in at the first word of the first one; silent: seconds until his question and its answer are over, None: never. When each line was said, what was drawn, and how long it took."""
         l = lesson()
         for n, word in enumerate(('filter', 'outlet')):
             l.feed(json.dumps(dict(draw=[dict(k='ring', on=n, when=word)], say=f'Water moves on and reaches the {word}.')))
         l.ended = True
         drawn, said, now = [], [], [100.]
-        l.host.s = N(speaking=True)
         l.sketch = lambda shapes: drawn.extend(s['on'] for s in shapes)
         def say(text, **k):
-            said.append(text)
+            said.append(now[0] - 100)
             if len(said) == 1: l.heard('Water')
         l.host.say = say
         def sleep(_):
             now[0] += .1
-            l.host.s.speaking = silent is None or now[0] < 100 + silent
-            if now[0] > 160: l.over.set()
+            l.host.engaged = silent is None or now[0] < 100 + silent
+            if now[0] > 400: l.over.set()
         with patch.dict(ENV, time=N(perf_counter=lambda: now[0], sleep=sleep)):
             l.play()
-        return len(said), drawn, now[0] - 100
+        return said, drawn, now[0] - 100
 
     def test_a_lesson_goes_on_after_he_cut_in(self):
         said, drawn, took = self.cut_off(1)
-        self.assertEqual((said, drawn), (2, [0, 1]))
+        self.assertEqual((len(said), drawn), (2, [0, 1]))
         self.assertLess(took, 20)
 
-    def test_but_not_while_the_voice_is_only_slow(self):
-        self.assertEqual(self.cut_off(None)[:2], (1, [0]))            # the very first shape waits for nothing
+    def test_its_next_line_waits_for_his_question_and_the_answer(self):
+        said, drawn, took = self.cut_off(30)
+        self.assertEqual((len(said), drawn), (2, [0, 1]))
+        self.assertGreater(said[1], 30)
+        self.assertLess(took, 50)
+
+    def test_a_slow_voice_holds_it_for_two_minutes_and_not_for_good(self):
+        said, drawn, took = self.cut_off(None)
+        self.assertEqual((len(said), drawn), (2, [0, 1]))
+        self.assertGreater(said[1], 110)
 
     def test_pretty_json_chunk_boundaries_and_quoted_braces(self):
         l = lesson()

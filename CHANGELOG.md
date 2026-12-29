@@ -43,6 +43,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - With the voice on your PC, it hears the whole sentence once more when you go on after a pause, so fewer words get lost. It gets used to how long you pause, for the day and in memory only. Try this: "Forget today" empties that as well.
 - When a list moved, or a line turned into another one, right before a press, the press could go to the wrong line. Now it looks once more at the button and the words beside it, and leaves it alone if they are not the ones you meant. Try this: "open the second invoice" in a list that keeps getting new lines.
 - Before it deletes, sends or buys something, the whole window is read again: the same line, the same selection and the same words have to be there. If the page moves while the button is going down, it lets go somewhere else, and nothing is pressed.
+- "Update yourself" asks a slow model on your own PC a short question before it switches, no longer one of 13,000 tokens. Before, that took minutes, and some updates were refused although nothing was wrong with them. A model that was still being loaded when it was asked gets a second try. It works from the first update that starts in this version.
+- An explanation that is drawn while it is told goes on after you cut in with a question. Before, it could stand still for good. It waits for your question and the answer first, then goes on with the next line.
 
 ### Known gaps
 
@@ -52,7 +54,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Thanks
 
-- [joeynyc](https://github.com/joeynyc) for the four corrections above to spoken numbers, connected programs, long windows and long spoken answers.
+- [joeynyc](https://github.com/joeynyc) for the six corrections above to spoken numbers, connected programs, long windows, long spoken answers, updates with a slow model and drawn explanations.
 
 ## 0.5.2
 

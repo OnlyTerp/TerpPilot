@@ -588,6 +588,8 @@ class Renew:
             env["TERPPILOT_BRIEF"] = "1"
         found = bad(new)
         before = bad(ROOT / "src") if found else {}
+        if found.keys() - before.keys():        # perhaps his model was only still being loaded for the first one that asked: what the new copy cannot do, it cannot do the second time either
+            found = bad(new)
         return "; ".join(f"{name}, {seen}" for name, seen in found.items() if name not in before)[:300]
 
     def go(self):
