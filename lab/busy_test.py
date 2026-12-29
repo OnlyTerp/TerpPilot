@@ -99,6 +99,19 @@ def busy_(make=local, where=AT, much="that is too much right now"):
     threading.Timer(.4, b.kill).start(); r = ask(b, after(6)); check("ending it does too", r.s < .9 and r.n == 1 and b.gone(), r)
 
 
+def tools():
+    """No tool was offered, and it calls one all the same."""
+    part = lambda n, name=None, given="", end=None: dict(choices=[dict(index=0, delta=dict(tool_calls=[dict(index=n, function=dict(**(dict(name=name) if name else {}), arguments=given))]), finish_reason=end)])
+    last = dict(choices=[dict(index=0, delta={}, finish_reason="tool_calls")])
+    r = ask(local(), dict(say=[], then=[part(0, "set"), part(0, given='{"id":"65",'), part(0, given='"value":"42"}'), part(1, "click"), part(1, given='{"id":"66"}'), last]))
+    check("steps that come as calls of a tool are steps", [json.loads(x) for x in r.heard.split("\n") if x] == [dict(do="set", id=65, value="42"), dict(do="click", id=66)] and r.n == 1, r)
+    thinks = dict(choices=[dict(index=0, delta=dict(reasoning_content="Look at the other window first."), finish_reason=None)])
+    for name, said in (("only thoughts", [thinks]), ("a call that names no step", [thinks, part(0, "do", "{}"), last])):
+        r = ask(b := local(effort="low"), dict(say=[], then=said)); check(f"{name}: asked once more, without the thinking", r.say == "Hello." and r.n == 2 and [x.get("reasoning_effort") for x in S.got[-2:]] == ["low", "none"], (r, [x.get("reasoning_effort") for x in S.got[-2:]]))
+        r = ask(b); check("  and the next question has it again", S.got[-1].get("reasoning_effort") == "low", S.got[-1])
+    r = ask(local(), *[dict(say=[], then=[part(0, "click", '{"id":'), last])] * 2); check("  half a one is none", "click" not in r.heard and "gave no answer" in r.say, r)
+
+
 def quota():
     r = ask(local(key="TERP_PRACTICE"), dict(status=429, said=dict(error=dict(message="You exceeded your current quota, please check your plan and billing details.", code="insufficient_quota"))))
     check("no credit left is not a matter of waiting", r.n == 1 and "no credit left" in r.say, r)
@@ -220,7 +233,7 @@ def awake():
     busy.OTHER.clear(); S.pings.clear(); ask(local(key="TERP_PRACTICE")); check("a service with a key never", not busy.USED); busy.AHEAD = was
 
 
-PARTS = dict(busy=lambda: (busy_(), quota()), drop=drop, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
+PARTS = dict(busy=lambda: (busy_(), quota()), tools=tools, drop=drop, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
 for name in sys.argv[1:] or PARTS:
     print("==", name)
     try: PARTS[name]()
