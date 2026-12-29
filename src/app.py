@@ -427,6 +427,7 @@ class Session:
     standing = None                # an explicit request to watch until Stop, in this session only
     crew, crew_mode = None, "auto"       # separate from active/job: local requests keep the ordinary hands
     crew_panel, crew_windows = False, ()
+    crew_small = None
     chess_report = ""              # one requested follow-up, kept in memory until return or Stop
     chess_saved = chess_revision = 0
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
@@ -5445,13 +5446,24 @@ class Session:
         if (epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
                 or self.gone or native.locked() is not False or privacy.secret(goal) or sent.BOOK.here()):
             return
+        setup = spare.setup("brain") or parts.now()
+        model = setup["brain"]
+        local = model["use"] == "local"
+        limited = False
+        if local:
+            from small import advertised
+            size = advertised(model.get("address"), model.get("model", ""))
+            if size and size < 12:
+                if self.crew_small != model["model"]:
+                    self.crew_small = model["model"]
+                    self.push(t="note", text="I’ll work one window at a time with this smaller model.")
+                return
+            limited = not size or size < 20
+        limits = dict(pc=min(6, os.cpu_count() or 1), slots=model.get("slots", 2 if limited else 4 if local else 6), small=limited)
         from crew import Crew
         windows = [dict(window_id=x["window_id"], pid=x["pid"], title=privacy.scrub(x["title"]), app=x["app_name"])
                    for x in self.desktop.windows() if not (privacy.names.shut(x["window_id"])
                    or outside.Outside.secret(x["window_id"], x["app_name"], x["title"]))]
-        setup = spare.setup("brain") or parts.now()
-        local = setup["brain"]["use"] == "local"
-        limits = dict(pc=min(6, os.cpu_count() or 1), slots=setup["brain"].get("slots", 2 if local else 6), small=local)
         crew = Crew(self)
         try:
             plan = crew.plan(goal, windows, limits, setup, epoch)

@@ -105,6 +105,10 @@ READ_TASK = re.compile(r'(?:research|review|audit|analy[sz]e|investigate|compare
 
 # Short requests can be huge. Reject only clear single-context operations,
 # not every occurrence of "then" (gather in parallel, then write) or "send".
+# A tab between columns is a character, not a shared browser context.
+TAB_SEPARATOR = re.compile(
+    r'\b(?:one|single) tab(?= (?:character|delimiter|separator|as (?:the |a )?(?:delimiter|separator)|'
+    r'between (?:the )?(?:two )?(?:fields|columns|values|cells)))\b')
 SINGLE = re.compile(
     r'\b(?:alone|solo|by myself|don.t split|do not split|one at a time|one by one|sequential\w*|'
     r'one after another|in sequence|the last one|consecutive|previous\w*|depend\w*|of them|'
@@ -141,7 +145,7 @@ def candidate(goal):
     if not isinstance(goal, str) or not 6 <= len(goal) <= 4096:
         return False
     text = _plain(goal).strip()
-    if SMALL.match(text) or SINGLE.search(text):
+    if SMALL.match(text) or SINGLE.search(TAB_SEPARATOR.sub('separator', text)):
         return False
     if re.search(r'\b(?:compare|add|subtract) \d+ (?:and|[+-]) \d+\b', text):
         return False
@@ -371,13 +375,22 @@ def _compact(raw, goal):
     return dict(parts=parts, join='results')
 
 
-def _decode(raw, goal, width, pages, small):
+# An explicit destination in an imperative owner clause survives even when
+# the model lists only the page readers. "Show a table" has no such effect.
+OPEN_TABLE = re.compile(
+    r'(?:^|[.!?;]\s+|,\s+and\s+)\s*(?:please\s+)?'
+    r'(?P<order>(?:put|enter|save|record|write|export)\b[^;.!?\n]{0,256}?\b(?:in|into|to)\s+'
+    r'(?:the |my )?(?:already )?open ["“]?(?P<name>[\w .()-]{1,120}?\.(?:tsv|csv|xlsx?|ods)|table|spreadsheet)\b.*)$',
+    re.I)
+
+
+def _decode(raw, goal, width, pages, small, destination):
     if small and isinstance(raw, dict) and 'join' not in raw:
         raw = _compact(raw, goal)
     if not isinstance(raw, dict) or set(raw) not in ({'parts', 'join'}, {'parts', 'join', 'list', 'count'}):
         return
     rows, how = raw['parts'], raw['join']
-    if how not in ('table', 'results', 'document', 'count') or not isinstance(rows, list) or len(rows) > 40:
+    if how not in ('table', 'results', 'document', 'count') or not isinstance(rows, list) or len(rows) > max(40, pages+1):
         return
     if not rows:
         return False if set(raw) == {'parts', 'join'} else None
@@ -396,6 +409,17 @@ def _decode(raw, goal, width, pages, small):
         if (len(bindings) != pages or set(bindings.values()) != {f'page {n}' for n in range(1, pages+1)}
                 or 'list' in raw or any(p.mode in ('file', 'table') and bindings.keys() - set(p.needs) for p in parts)):
             return
+        if destination:
+            if (any(p.mode != 'read' or p.needs for p in parts[:pages])
+                    or [p.id for p in parts[:pages]] != list(bindings)
+                    or len(parts) > pages+1 or len(parts) > pages and parts[-1].mode not in ('write', 'table', 'file')):
+                return
+            # Keep the exact owner's format, not a paraphrase or a guessed
+            # target. One writer, not one per source, regardless of model size.
+            how, columns = 'table', tuple(parts[0].fields)
+            parts[pages:] = [Part(str(pages+1), 'Save table', destination['order'], destination['name'],
+                                  list(bindings), 'table', 'Read all rows back after saving',
+                                  words=destination['order'], fields=list(columns), mode='table')]
     if 'list' in raw:
         source, n = raw['list'], raw['count']
         if type(n) is not int or not 0 <= n <= 1000 or n == 1:
@@ -494,10 +518,15 @@ def plan(goal, windows=(), brain=None, limits=None):
     if pages:
         prompt += (f'\nThere are {pages} eligible open pages. Use one separate part per page with exact where '
                    f'selectors "page 1" to "page {pages}", each once. No list. A requested final writer needs all page parts.')
+    destination = OPEN_TABLE.search(goal) if pages else None
+    if destination:
+        name = json.dumps(destination['name'], ensure_ascii=False)
+        prompt += (f'\nExactly {pages+1} parts. First {pages} are independent read parts. Last part must save the '
+                   f'table: where={name}, mode="table", needs={list(range(1, pages+1))}. Use join="table".')
     prompt += '\nOwner request: ' + json.dumps(goal, ensure_ascii=False)
     for attempt in range(2 if limits.get('repair') is True else 1):
         reply = brain.ask(prompt)
-        graph = _decode(_json(reply.get('text')), goal, width, pages, small)
+        graph = _decode(_json(reply.get('text')), goal, width, pages, small, destination)
         if graph is not None:
             return graph or None
         if not attempt:
