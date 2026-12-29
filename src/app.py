@@ -2972,7 +2972,7 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and words.SHUT_IT.fullmatch(text) and not self.quoting(self.onset)
-            if on and not separate and not self.terppilot.halted and not (on.begun and addressed.wake_target(text)) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():

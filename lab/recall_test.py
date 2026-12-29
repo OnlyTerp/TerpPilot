@@ -271,6 +271,15 @@ def session():
             t.hear(back)
             t.wait()
             check(t.sink == sent and not t.c.brain.goals and (not told or t.said[-1] == told) and not any("What should" in x for x in t.said), f"after one that was not understood, {back!r} is about the new one ({gap} s)", t.seen())
+    for second, app in (("Hey Hermes, list the open bugs.", "hermes"), ("Hey OMP, list the open bugs.", "omp")):
+        t = Talk(1)                 # a second request at once, while the first one waits for the rest of his sentence
+        ad = t.apps["hermes"]
+        ad.new = lambda text, ad=ad, was=ad.new, **opts: (was(text, **opts), ad.chats.append(ad.row()) or ad.row())[0]
+        t.hear("Hey Hermes, draft a test plan.")
+        t.until(lambda: t.s.active)
+        t.hear(second)
+        t.wait()
+        check([(a, x.rstrip(".").lower()) for a, _, x in t.sink] == [("hermes", "draft a test plan"), (app, "list the open bugs")] and not t.c.brain.goals, f"two requests right behind each other: {second}", t.seen())
     t = Talk(1)                     # the same app by its bare name again: a second request, in the chat that the first one opened
     ad = t.apps["hermes"]
     first_one = ad.new

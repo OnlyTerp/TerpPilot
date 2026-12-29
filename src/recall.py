@@ -352,7 +352,7 @@ class Recall:
                 self.began, self.address = (text, now), (f"Hey {addressed.NAMES[_app(bare['app'])]}", now)
                 return False                    # the head of a new request. The one before it stays where it is
             joined, before = f"{_PAUSE.sub('', self.began[0])} {text}", text
-            if now - self.began[1] < 4 and correction(joined, f.app) and (marked(text) or not _BARE.fullmatch(self.began[0])) and not takes_back(text):
+            if now - self.began[1] < AGAIN and correction(joined, f.app) and (marked(text) or not _BARE.fullmatch(self.began[0])) and not takes_back(text):
                 text = joined
             self.began = "", 0.0
             what = meant(text, unsent=not f.left and not f.over, origin=f.app)
