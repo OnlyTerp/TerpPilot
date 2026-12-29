@@ -3555,11 +3555,11 @@ class TerpPilot:
 
     def really(self, window, owed, button=None):
         """With a real keyboard and a real mouse, for a window that takes nothing else."""
-        at, slow = window.at, []
+        slow = []
         look = lambda: list(self.as_it_is(window).rows.values())
         boxes = [(*name, text) for name, text in owed.items()]
         if button and sum(len(x[2]) for x in boxes) > deaf.SHORT:       # too long for one moment: written first, and the press only looks at it
-            slow, r = boxes, None
+            slow = boxes
         for role, name, text in slow:
             row = next((r for r in look() if (r["role"], r.get("label")) == (role, name) and r.get("frame")), None)
             r = deaf.fill(self, window, row, text) if row else dict(ok=False, ms=0, text=f"{name!r} is not there any more")
