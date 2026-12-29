@@ -1554,10 +1554,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         # recent destination vanished, went private or changed profiles.
         if reach and not want and not pull and not several and (len(apps) == 1 and apps[0] in ("hermes", "omp", "claude", "codex") or hosted or apps == ["t3"] and agentlog.T3.fullmatch(text)):
             last = self.last.get(apps[0])
-            if last and time.time() - last[1] < 1800 and (not hosted or last[0].get("by") == "hermes"):
+            if last and (rows or not shut) and time.time() - last[1] < 1800 and (not hosted or last[0].get("by") == "hermes"):
                 old = last[0]
                 current = [r for r in rows if r["id"] == old["id"]]
-                fields = ("app", "title", "by", "_project", "place", "extra", "_file", "_connection")
+                fields = ("app", "by", "_project", "place", "extra", "_file", "_connection")          # not its title: the apps give a new chat its name after the first message
                 if (len(current) != 1 or any(old.get(k) != current[0].get(k) for k in fields)
                         or not (self.same_t3_destination(old, current[0]) if old["app"] == "t3"
                                 else old.get("_binding") == current[0].get("_binding"))):
