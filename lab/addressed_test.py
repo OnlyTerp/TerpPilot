@@ -428,6 +428,22 @@ class Joined(Direct):
         self.assertEqual([e["step"] for e in stages], ["Finding chat","Sending","Sent"])
         self.assertEqual(len({e["id"] for e in stages}), 1)
 
+    def test_named_reply_does_not_answer_a_card(self):
+        ad = self.apps["hermes"]
+        ad.chats = [ad.row()]
+        ad.read = lambda *a, **kw: [dict(role="agent", text="Add tests too?")]
+        self.s.pending = {"question": "Save?"}
+        got = addressed.run(self.s, "Hey Hermes, yes, do that", lambda: False)
+        self.assertIn("open question", got["say"])
+        self.assertFalse(self.sink)
+        self.assertEqual(self.s.pending, {"question": "Save?"})
+
+    def test_named_request_after_a_pause_is_not_a_local_reply(self):
+        for text in ("Hey Terp, open settings", "Hey TerpPilot, stop"):
+            addressed.opened(self.s, "Hey OMP")
+            self.assertEqual(addressed.joined(self.s, text), text)
+        self.assertFalse(self.sink)
+
     def project(self, answer, key):
         ad = self.apps["t3"]
         ad.workspaces.append(dict(ad.workspaces[0], id="b", title="Moon"))
