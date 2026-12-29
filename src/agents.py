@@ -2866,7 +2866,13 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         busy = "Hermes is still busy. Your new request was not sent."
         if not hasattr(ad, "after_turn") or stopped():
             raise pc.Trouble(busy)
-        if not self.host.approve(busy + " Send it when Hermes is free?",
+        if step.follows:                        # the end of a sentence that Hermes is at work on already: there is nothing to ask
+            with self.lock:
+                for x in self.open.values():
+                    if x.get("rest") and not x["gone"].is_set() and (x["conv"]["app"], x["conv"]["id"]) == step.follows:
+                        x["rest"].append(text)
+                        return dict(status="done", say="That goes along with it.")
+        elif not self.host.approve(busy + " Send it when Hermes is free?",
                                  many=[approval_label(row["title"]), approval_path(row["extra"]), text], literal_lines=True):
             raise pc.Trouble(busy)
         revoked = self.local_cancellation()
@@ -2882,14 +2888,16 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 ready = ad.after_turn(row, gone)
                 if gone():
                     return
-                self.deliver(ready, text, True, said=text, keep_closed=False, dispatch_turn=step.turn,
+                with self.lock:
+                    said, mine["rest"] = " ".join(mine["rest"]), None
+                self.deliver(ready, said, True, said=said, keep_closed=False, dispatch_turn=step.turn,
                              cancelled=gone, direct=step)
             except (ConnectError, pc.Trouble):
                 if not gone():
                     pc.news(self.host, "I couldn't verify the queued Hermes request. I haven't retried.", still=lambda: not gone())
 
-        self.wait_for(row, "Hermes free", send)
-        return dict(status="done", say="I'll send it when Hermes is free.")
+        self.wait_for(row, "Hermes free", send, rest=[text])
+        return dict(status="done", say="Hermes gets the rest as soon as it is free." if step.follows else "I'll send it when Hermes is free.")
 
     def answer_there(self, row, stopped, separate=""):
         question = self.asks(row)
