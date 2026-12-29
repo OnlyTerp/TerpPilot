@@ -1188,12 +1188,9 @@ over = ["(סיים|תסיים) את המבחן", "אין יותר שאלות", "
 # what the bar says in the first minutes
 [he.bar]
 "Searching {}" = "מחפש {}"
-"Reading {} of {}" = "קורא {} מתוך {}"
 "Writing" = "כותב"
-"Writing the table" = "ממלא את הטבלה"
 "Saving" = "שומר"
 "Reading" = "קורא"
-"Clicking" = "לוחץ"
 "{} at work" = "{} בעבודה"
 "asks you" = "שואל אותך"
 "waits" = "ממתין"

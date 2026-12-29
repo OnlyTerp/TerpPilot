@@ -1095,12 +1095,9 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 # what the bar says in the first minutes
 [zh.bar]
 "Searching {}" = "正在搜索{}"
-"Reading {} of {}" = "正在读取 {}/{}"
 "Writing" = "正在填写"
-"Writing the table" = "正在填写表格"
 "Saving" = "正在保存"
 "Reading" = "正在读取"
-"Clicking" = "正在点击"
 "{} at work" = "{} 个在工作"
 "asks you" = "在问你"
 "waits" = "等待中"

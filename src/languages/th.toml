@@ -1108,12 +1108,9 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 # what the bar says in the first minutes
 [th.bar]
 "Searching {}" = "กำลังค้นหา {}"
-"Reading {} of {}" = "กำลังอ่าน {} จาก {}"
 "Writing" = "กำลังเขียน"
-"Writing the table" = "กำลังกรอกตาราง"
 "Saving" = "กำลังบันทึก"
 "Reading" = "กำลังอ่าน"
-"Clicking" = "กำลังคลิก"
 "{} at work" = "กำลังทำงาน {}"
 "asks you" = "ถามคุณ"
 "waits" = "รออยู่"

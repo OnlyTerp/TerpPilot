@@ -1060,12 +1060,9 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 # what the bar says in the first minutes
 [ja.bar]
 "Searching {}" = "検索中：{}"
-"Reading {} of {}" = "読み取り中：{}/{}"
 "Writing" = "入力中"
-"Writing the table" = "表に入力中"
 "Saving" = "保存中"
 "Reading" = "読み取り中"
-"Clicking" = "クリック中"
 "{} at work" = "{}人が作業中"
 "asks you" = "確認待ち"
 "waits" = "待機中"

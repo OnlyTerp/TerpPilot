@@ -1058,12 +1058,9 @@ over = ["(ukonči|skonči) (test|kvíz)", "už žiadne otázky", "dosť otázok"
 # what the bar says in the first minutes
 [sk.bar]
 "Searching {}" = "Hľadám {}"
-"Reading {} of {}" = "Čítam {} z {}"
 "Writing" = "Píšem"
-"Writing the table" = "Vypĺňam tabuľku"
 "Saving" = "Ukladám"
 "Reading" = "Čítam"
-"Clicking" = "Klikám"
 "{} at work" = "Pracuje: {}"
 "asks you" = "pýta sa ťa"
 "waits" = "čaká"

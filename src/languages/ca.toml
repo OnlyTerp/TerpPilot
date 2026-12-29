@@ -1033,12 +1033,9 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 # what the bar says in the first minutes
 [ca.bar]
 "Searching {}" = "Cercant {}"
-"Reading {} of {}" = "Llegint {} de {}"
 "Writing" = "Escrivint"
-"Writing the table" = "Escrivint la taula"
 "Saving" = "Desant"
 "Reading" = "Llegint"
-"Clicking" = "Prement"
 "{} at work" = "{} treballant"
 "asks you" = "et pregunta"
 "waits" = "espera"

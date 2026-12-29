@@ -1156,12 +1156,9 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 # what the bar says in the first minutes
 [ro.bar]
 "Searching {}" = "Caut {}"
-"Reading {} of {}" = "Citesc {} din {}"
 "Writing" = "Scriu"
-"Writing the table" = "Completez tabelul"
 "Saving" = "Salvez"
 "Reading" = "Citesc"
-"Clicking" = "Apăs"
 "{} at work" = "{} la lucru"
 "asks you" = "te întreabă"
 "waits" = "așteaptă"

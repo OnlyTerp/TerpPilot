@@ -1260,12 +1260,9 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 # what the bar says in the first minutes
 [pl.bar]
 "Searching {}" = "Szukam {}"
-"Reading {} of {}" = "Czytam {} z {}"
 "Writing" = "Piszę"
-"Writing the table" = "Wypełniam tabelę"
 "Saving" = "Zapisuję"
 "Reading" = "Czytam"
-"Clicking" = "Klikam"
 "{} at work" = "Pracuje: {}"
 "asks you" = "pyta cię"
 "waits" = "czeka"
