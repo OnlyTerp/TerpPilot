@@ -1187,6 +1187,7 @@ class Session:
         self.traced = collections.deque(maxlen=8)               # what this PC's ears heard last: when, the words, and whether they came out of the loudspeaker
         self.ear, self.speaking = None, False                   # since when the microphone is quiet; is the voice in the middle of a reply
         self.put_by = None                                      # what the voice service passed on before his longer time was over, see waits_too
+        self.mic_warning, self.unmoved = "", ""                 # a microphone fault's warning; speech that is not user activity
 
     # ---- the call ---------------------------------------------------------
     def start(self, sdp, voice):
@@ -1698,9 +1699,17 @@ class Session:
                 self.push(t="said", text="", final=True, agentReply=True, replySequence=sequence)
             return
         speech = self.speech_cut
-        if kind != "heard" or self.mode in ("hold", "dictate"):         # words alone are no sign of him: a television has them too. An answer or a request is one
+        warning = False
+        if kind == "said":
+            held = " ".join(getattr(self, "unmoved", "").split()).casefold()
+            heard = " ".join(str(data.get("text") or "").split()).casefold()
+            if held and heard and (heard in held or held in heard):
+                warning = True
+                if data.get("final"):
+                    self.unmoved = ""
+        if not warning and (kind != "heard" or self.mode in ("hold", "dictate")):         # words alone are no sign of him: a television has them too. An answer or a request is one
             self.moved = time.time()
-        if kind in ("heard", "said", "handoff"):
+        if not warning and kind in ("heard", "said", "handoff"):
             self.moved_by = kind
         if kind == "heard":
             revision = self.new_transcript()
@@ -4720,6 +4729,9 @@ class Session:
 
     def speak(self, text, *, retry=None, reply=None, wake_current=None, visible=None):
         cut = self.speech_cut
+        warning = bool(getattr(self, "mic_warning", ""))
+        if warning:
+            self.mic_warning, self.unmoved = "", ""
         text = tongue.say(silent.typed(text))
         if retry is not None:
             # Catch-up can wait for narration. A new request, an acknowledgement
@@ -4753,6 +4765,8 @@ class Session:
                 return False
             if reply and not self.current_reply(reply):
                 return False
+            if warning:
+                self.unmoved = text
             if reader:
                 if wake_current or reply:
                     return self.give(text, sequence=reply[2] if reply else None, private=True)
@@ -4761,6 +4775,7 @@ class Session:
                 agents = self.host.addons.get("agents")
                 scope = (id(agents), agents.session_rules()) if agents else False
                 if self.voice.say(text, reply_current=wake_current, resume_scope=scope) is False:
+                    self.unmoved = ""
                     return False
             elif reply and isinstance(self.voice, speech.LocalVoice):
                 def played():
@@ -4768,6 +4783,7 @@ class Session:
                         reply[0]["heard"] = True
                 if self.voice.say(text, reply_current=lambda: self.current_reply(reply),
                                   sequence=reply[2], played=played) is False:
+                    self.unmoved = ""
                     return False
             else:
                 self.voice.say(text)
