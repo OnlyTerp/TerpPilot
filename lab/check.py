@@ -98,6 +98,7 @@ TESTS += ["patience_planner_test.py"]
 TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
 ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
+TESTS.append("stopnow_test.py"); STRICT.add("stopnow"); ELSEWHERE["stopnow_live"] = "Chrome, Cua Driver, Notepad and Explorer on a disposable guest: it measures how soon a request is over"
 TESTS.append("hold_test.py"); STRICT.add("hold")
 TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
 TESTS.append("doubt_test.py"); STRICT.add("doubt")
