@@ -270,12 +270,10 @@ class Addon:
 
     def keep(self, them):
         """Written beside it first, so a crash never leaves half a file, and then read back."""
-        new = self.file.with_suffix(".new")
         try:
-            new.write_text(json.dumps(them, ensure_ascii=False, indent=1), "utf-8")
-            new.replace(self.file)
+            self.host.keep(self.file, json.dumps(them, ensure_ascii=False, indent=1))
             now = json.loads(self.file.read_text("utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RuntimeError):
             raise RuntimeError("the file with your snippets could not be written")
         if now != them:
             raise RuntimeError("the file with your snippets does not say what I wrote")

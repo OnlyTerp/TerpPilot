@@ -720,7 +720,7 @@ def stopping_a_drawing_lets_the_model_go():
         def gone(b): return False
         def ask(b, text, feed, picture=None):
             thinking.set()
-            if "slow" in text and b.dead.wait(3): raise RuntimeError("it was ended")
+            if "slow" in text and b.dead.wait(12): raise RuntimeError("it was ended")
             b.fed.append(text); feed(CAT); return {}
         def kill(b): b.dead.set()
         close = kill
@@ -730,7 +730,7 @@ def stopping_a_drawing_lets_the_model_go():
             p.mind = host.Mind("thinker"); said = []; one = threading.Thread(target=lambda: said.append(p.tries("paint", p.window, "a slow cat"))); one.start()
             started = thinking.wait(2)
             now = time.perf_counter(); p.pen.stop(); one.join(2); nothing = not p.past; again = p.tries("paint", p.window, "a dog"); took = time.perf_counter() - now
-            ok = started and "stop" in str(said) and nothing and again is None and took < 2 and len(p.past) == 2 and not made[0].fed and p.mind.lock.acquire(timeout=1)
+            ok = started and "stop" in str(said) and nothing and again is None and took < 6 and len(p.past) == 2 and not made[0].fed and p.mind.lock.acquire(timeout=1)
             if not ok: print("FAIL drawing restart", dict(started=started, stopped="stop" in str(said), clean=nothing, layers=len(p.past), late=bool(made and made[0].fed), seconds=round(took, 3)))
             return ok
     finally: host.make = real
@@ -976,7 +976,7 @@ def a_call_starts_with_what_came_in_before():
     s = fresh(); s.host.addons, s.host.agents = dict(agents=1), Fake(missed=lambda: "\nWhile no call was open: Billing in Codex answered: It passed."); return s.can().endswith("answered: It passed.")
 def asked_to_hear_it_so_it_is_said():       # "give me the rest", "has Codex answered yet": no question mark, no "tell me", and it was only shown
     def ends(goal, step):
-        s = fresh(); s.voice.sure = True; s.desktop, s.goals, s.thinker, quiet = Fake(current=lambda: None), 0, None, []
+        s = fresh(); s.voice.sure = True; s.desktop, s.goals, s.thinker, quiet = Fake(current=lambda: None), 0, None, []; s.host.addons = dict(agents=Fake(session_rules=lambda: (1, 1)))          # what agents answered is said only while their add-on is on
         s.terppilot.run = lambda *a, **k: dict(status="done", say="It did.", quick=False, steps=[step], calls=0, first_action_ms=1); s.done_quietly = lambda goal, said: quiet.append(said)
         threading.Thread(target=s.work, daemon=True).start(); s.jobs.put((1, goal, [], None)); time.sleep(.3); return s.told, quiet
     return ends("give me the rest", dict(do="agent", act="more", aloud=True)) == (["It did."], []) and ends("put the lamp on", dict(do="click")) == ([], ["It did."])

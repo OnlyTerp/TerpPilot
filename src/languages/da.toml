@@ -272,6 +272,27 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "leave the call" = ["forlad (opkaldet|mødet|samtalen)"]
 
 [da.says]
+"Should I save it under another name?" = "Skal jeg gemme det under et andet navn?"
+"Which name should I use?" = "Hvilket navn skal jeg bruge?"
+"Where should I save it instead?" = "Hvor skal jeg gemme det i stedet?"
+"The file was busy at first, so I pressed Save twice." = "Filen var optaget først, så jeg trykkede på Gem to gange."
+"Should I press {} once more? It could submit the same thing twice." = "Skal jeg trykke på {} igen? Det kan sende det samme to gange."
+"Your text is still in the window." = "Din tekst står stadig i vinduet."
+"Your text is still in the form." = "Din tekst står stadig i formularen."
+"I cannot confirm your text is still in the form." = "Jeg kan ikke bekræfte, at din tekst stadig står i formularen."
+"I cannot confirm it was saved." = "Jeg kan ikke bekræfte, at det blev gemt."
+"I {}, and nothing shows whether it worked." = "Jeg har {}, og intet viser, om det virkede."
+"I {}, and the window says: {}" = "Jeg har {}, og vinduet siger: {}"
+"I tried it twice." = "Jeg prøvede det to gange."
+"The window changed, so I did not press {} again." = "Vinduet ændrede sig, så jeg trykkede ikke på {} igen."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Jeg ventede {} sekunder, og appen er stadig optaget. Skal jeg blive ved med at vente?"
+"I couldn't watch for your typing, so I left the window alone" = "Jeg kunne ikke holde øje med, hvad du skriver, så jeg lod vinduet være"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Jeg kunne ikke se, om det var dig eller denne PC, der sagde det, så der blev ikke sendt noget. Du kan skrive det"
+"Please confirm with a click or key, not your voice." = "Bekræft med et klik eller en tast, ikke med stemmen."
+"Start phrase unchanged. Ask in a local call on this PC." = "Startordet er uændret. Bed om det i et lokalt opkald på denne PC."
+"Say {} and what you want" = "Sig {} og hvad du vil" 
+"When you hang up, say {} and what you want" = "Når du lægger på, så sig {} og hvad du vil"
+"I heard two versions. Please say the app and request again." = "Jeg hørte to versioner. Sig appen og ønsket igen."
 "I asked Hermes to stop. Work already done may remain." = "Jeg har bedt Hermes om at stoppe. Det, der allerede er gjort, bliver måske bevaret."
 "Hermes is still working." = "Hermes arbejder stadig."
 "Hermes had already finished." = "Hermes var allerede færdig."
@@ -634,6 +655,9 @@ blank = "tomt felt"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Dit abonnements livestemme er brugt op for nu, så dette opkald bruger pc'ens egen stemme."
 
 [da.cards]
+"Do {} once more" = "Gøre {} igen"
+"Do {} once more, although it was done before the job stopped" = "Gøre {} igen, selv om det allerede blev gjort, før arbejdet stoppede"
+"Do {} once more, although it was done before the job stopped ({})" = "Gøre {} igen, selv om det allerede blev gjort, før arbejdet stoppede ({})"
 "Send to Hermes in T3 Code" = "Sende til Hermes i T3 Code"
 "Send to Hermes Agent" = "Sende til Hermes Agent"
 "Send to T3 Code" = "Sende til T3 Code"
@@ -996,6 +1020,13 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 
 # what the bar says in the first minutes
 [da.bar]
+"Handed off" = "Videregivet"
+"Sent" = "Sendt"
+"Checking" = "Tjekker"
+"Could not verify" = "Kunne ikke bekræfte"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Jeg kunne ikke bekræfte resultatet"
 "Switch it on there, then press Talk" = "Slå det til der, og tryk så på Tal"
 "That did not start. Try once more" = "Det startede ikke. Prøv en gang til"
 "Your plan's voice is used up. Choose another one" = "Dit abonnements stemme er brugt op. Vælg en anden"

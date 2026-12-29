@@ -308,6 +308,27 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "leave the call" = ["(通話|会議|ミーティング)から(退出|退出して|抜けて)"]
 
 [ja.says]
+"Should I save it under another name?" = "別の名前で保存しますか？"
+"Which name should I use?" = "どの名前を使いますか？"
+"Where should I save it instead?" = "代わりにどこへ保存しますか？"
+"The file was busy at first, so I pressed Save twice." = "最初はファイルが使われていたので、保存を2回押しました。"
+"Should I press {} once more? It could submit the same thing twice." = "「{}」をもう一度押しますか？同じものを2回送信するかもしれません。"
+"Your text is still in the window." = "テキストはまだウィンドウにあります。"
+"Your text is still in the form." = "テキストはまだフォームにあります。"
+"I cannot confirm your text is still in the form." = "テキストがまだフォームにあると確認できません。"
+"I cannot confirm it was saved." = "保存されたと確認できません。"
+"I {}, and nothing shows whether it worked." = "{}しましたが、うまくいったかどうかを示すものがありません。"
+"I {}, and the window says: {}" = "{}しましたが、ウィンドウにはこう出ています: {}"
+"I tried it twice." = "2回試しました。"
+"The window changed, so I did not press {} again." = "ウィンドウが変わったので、「{}」をもう一度は押していません。"
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "{}秒待ちましたが、アプリはまだ使用中です。このまま待ちますか？"
+"I couldn't watch for your typing, so I left the window alone" = "入力を監視できなかったので、ウィンドウには手を触れていません"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "あなたが言ったのか、このPCが言ったのか分からなかったので、何も送っていません。入力できます"
+"Please confirm with a click or key, not your voice." = "音声ではなく、クリックかキーで確認してください。"
+"Start phrase unchanged. Ask in a local call on this PC." = "開始フレーズは変わっていません。このPCのローカル通話で頼んでください。"
+"Say {} and what you want" = "「{}」と言って、用件を伝えてください"
+"When you hang up, say {} and what you want" = "通話を切ったら「{}」と言って、用件を伝えてください"
+"I heard two versions. Please say the app and request again." = "2つの版を聞きました。アプリと依頼をもう一度言ってください。"
 "I asked Hermes to stop. Work already done may remain." = "Hermes に作業を止めるよう頼みました。すでに行った作業の結果は残ることがあります。"
 "Hermes is still working." = "Hermes はまだ作業中です。"
 "Hermes had already finished." = "Hermes はすでに作業を終えていました。"
@@ -670,6 +691,9 @@ blank = "空欄"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "プランのライブ音声を今は使い切ったので、この通話ではこのPC自身の声を使います。"
 
 [ja.cards]
+"Do {} once more" = "「{}」をもう一度行います"
+"Do {} once more, although it was done before the job stopped" = "「{}」をもう一度行います。作業が止まる前に済んでいた場合も"
+"Do {} once more, although it was done before the job stopped ({})" = "「{}」をもう一度行います。作業が止まる前に済んでいた場合も({})"
 "Send to Hermes in T3 Code" = "T3 Code の Hermes に送信します"
 "Send to Hermes Agent" = "Hermes Agent に送信します"
 "Send to T3 Code" = "T3 Code に送信します"
@@ -1027,6 +1051,13 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 
 # what the bar says in the first minutes
 [ja.bar]
+"Handed off" = "引き渡し済み"
+"Sent" = "送信済み"
+"Checking" = "確認中"
+"Could not verify" = "確認できません"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "結果を確認できませんでした"
 "Switch it on there, then press Talk" = "そこでオンにして、「話す」を押してください"
 "That did not start. Try once more" = "開始できませんでした。もう一度試してください"
 "Your plan's voice is used up. Choose another one" = "プランの音声を使い切りました。別の音声を選んでください"

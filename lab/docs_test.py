@@ -214,8 +214,11 @@ for name, text in {"setup.example.toml": find("setup.example.toml").read_text("u
         beside = dict(command="x") if server else dict(model="x", address="http://127.0.0.1:1/v1") if table in ("brain", "thinker", "voice", "ears") else dict(use="local", model="x") if table in ("spare", "helper") else {}
         for value in values:
             one = {**beside, key: value}
+            conf = {table: {server: one} if server else one}
+            if table == "brain" and key == "fast" and value:
+                conf["helper"] = dict(use="local", model="x")          # the code takes fast only beside a configured [helper]
             try:
-                setup.read(name, {table: {server: one} if server else one})
+                setup.read(name, conf)
             except setup.Wrong as e:
                 bad.append((name, "shows a setting that is not taken.", e))
 

@@ -222,7 +222,7 @@ use = "auto"                    # "large" is the most accurate, "small" and "tin
 device = "auto"                 # "gpu" or "cpu"
 ```
 
-**A small model for small jobs.** A part called `[helper]`, with the same settings as `[brain]`, gives a second model the jobs that are only about a piece of text: tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about. Everything else stays with the brain and the thinker. Without `[helper]` nothing changes.
+**A small model for small jobs.** A part called `[helper]`, with the same settings as `[brain]`, gives a second model the jobs that are only about a piece of text: tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about. Everything else stays with the brain and the thinker unless you switch on `fast = true` under `[brain]`: then simple text-only screen requests (scroll, zoom and the File, Edit, View or Help menus) also go to an OpenAI-compatible `[helper]`, asked not to think first. Unclear, hard and consequential requests stay with the brain, and a failed fast request stops there instead of trying another model. Without `[helper]` nothing changes.
 
 ```toml
 [helper]
