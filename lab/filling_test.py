@@ -35,7 +35,7 @@ class Net:
 
 
 for wide, room in ((3000, 1000), (3000, 3000), (500, 500)):        # the start phrase with a graphics card, with a model that is left alone, and without a card
-    p = wake.Phrase.__new__(wake.Phrase); p.wide, p.model, p.tokens = wide, Fake(model=Net()), Fake(sot_sequence=[], encode=lambda t: [1])
+    p = wake.Phrase.__new__(wake.Phrase); p.wide, p.slow, p.model, p.tokens = wide, wide < 3000, Fake(model=Net()), Fake(sot_sequence=[], encode=lambda t: [1])
     j = likely.Judge.__new__(likely.Judge); j.net, j.tokens, j.last = Net(), p.tokens, Fake(sound=np.zeros((1, room // 2, 8)))
     for name, ask in (("start phrase", lambda: p.weigh(j.last.sound, "Hey Terp")), ("names", lambda: j.weigh(["one"])), ("times", lambda: j.times(["one"], 28.0))):
         try: ask()
