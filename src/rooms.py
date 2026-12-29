@@ -86,11 +86,11 @@ class Limits(c.Structure):
 class Job:
     """Everything that is started in it, and everything that starts, ends with it: at close(), and also when TerpPilot crashes, because Windows closes its handles then."""
 
-    def __init__(self, shy=False):
-        """shy: what runs in it can change neither the screen's nor Windows' settings, and cannot sign him out. The clipboard stays open to it: one that may not write there still empties it when it copies."""
-        self.h, self.lock = k.CreateJobObjectW(None, None), threading.Lock()
-        limits, may = Limits(flags=0x2000), w.DWORD(0x98)       # KILL_ON_JOB_CLOSE; system parameters, display settings, exit Windows
-        if not self.h or not k.SetInformationJobObject(self.h, 9, c.byref(limits), c.sizeof(limits)) or shy and not k.SetInformationJobObject(self.h, 4, c.byref(may), 4):
+    def __init__(self):
+        # Nothing more may be forbidden here, the clipboard for one. Chrome, Firefox, Code and all that shows web pages lock up parts of themselves in a job of their own,
+        # and Windows refuses that inside a job with such limits: Chrome then ends at once, and Firefox shows empty pages. An app that may not write to the clipboard also empties it when it copies.
+        self.h, self.lock, limits = k.CreateJobObjectW(None, None), threading.Lock(), Limits(flags=0x2000)          # KILL_ON_JOB_CLOSE
+        if not self.h or not k.SetInformationJobObject(self.h, 9, c.byref(limits), c.sizeof(limits)):
             raise c.WinError(c.get_last_error())
 
     def pids(self):
@@ -264,7 +264,7 @@ def registered(name):
 
 
 def fits(command, home, running=None):
-    """(the command, must it run without limits). The first that starts this app as a copy of its own for a hidden room. Raises Unfit where Windows or the app would put it on his screen."""
+    """The command that starts this app as a copy of its own for a hidden room. Raises Unfit where Windows or the app would put it on his screen."""
     if re.match(r"(?i)(?:shell:|[a-z][a-z0-9+.-]+://)", command):
         raise Unfit("Windows opens this on your own screen, so it cannot run in a hidden room")
     exe, rest = split(command)
@@ -279,8 +279,7 @@ def fits(command, home, running=None):
             raise Unfit(f"{Path(exe).stem} is open already, and a second start could come up in your window")
     fill = dict(home=str(home), uri=Path(home).as_uri())
     before = ["conhost.exe"] if console(exe) else []
-    line = subprocess.list2cmdline([*before, exe, *(x.format(**fill) for x in more)]) + (" " + rest if rest else "")
-    return line, any("--user-data-dir" in x for x in more)       # Chrome locks up its own parts the same way, and Windows does not allow one inside the other: it would end at once
+    return subprocess.list2cmdline([*before, exe, *(x.format(**fill) for x in more)]) + (" " + rest if rest else "")
 
 
 # ---- the rooms
@@ -308,7 +307,8 @@ class Room:
 
     def __init__(self, name):
         self.name, self.closed, self.lock = name, False, threading.RLock()
-        self.drivers, self.apps, self.browsers, self.driver = Job(), Job(shy=True), Job(), None         # browsers: these cannot run under the limits, see fits()
+        self.drivers, self.apps, self.driver = Job(), Job(), None
+        self.gone = threading.Event()           # set when also its folder and its desktop are away
         self.home = Path(tempfile.mkdtemp(prefix="terppilot-room-"))
 
     def __enter__(self):
@@ -377,7 +377,7 @@ class Room:
         name = os.path.basename(exe).casefold()
         if his:
             return self.coming(lambda: self.own(f'"{exe}" ' + subprocess.list2cmdline(["-new-window" if name == "firefox.exe" else "--new-window", url])), lambda x: x["app_name"].casefold() == name, wait, quit)
-        return self.coming(lambda: self.apart(f'"{exe}" ' + subprocess.list2cmdline([url])), lambda x: x["pid"] in self.browsers.pids() + self.apps.pids(), wait, quit)
+        return self.coming(lambda: self.apart(f'"{exe}" ' + subprocess.list2cmdline([url])), lambda x: x["pid"] in self.apps.pids(), wait, quit)
 
     def own(self, command):
         Started(command, show=4)
@@ -389,10 +389,10 @@ class Room:
                 raise NoRoom("this room is closed")
             home = self.home / f"app{next(COUNT)}"
             home.mkdir()
-            line, free = fits(command, home)
+            line = fits(command, home)
             welcome(os.path.basename(split(command)[0]).casefold(), home)
             try:
-                Started(line, desktop, self.browsers if free else self.apps, cwd=os.path.expanduser("~"), show=None if desktop else 4)          # 4: shown, but the keyboard stays where it is
+                Started(line, desktop, self.apps, cwd=os.path.expanduser("~"), show=None if desktop else 4)          # 4: shown, but the keyboard stays where it is
             except OSError as e:
                 if e.winerror == 740:
                     raise Unfit("this app wants administrator rights, and Windows asks for those on your own screen") from e
@@ -447,19 +447,23 @@ class Room:
             self.closed = True
         if self.driver:
             self.driver.closed = True           # then nothing starts it again
-        good = [job.end() for job in (self.drivers, self.apps, self.browsers)]
-        self.over()
-        shutil.rmtree(self.home, ignore_errors=True)
+        good = [job.end() for job in (self.drivers, self.apps)]
+        threading.Thread(target=self.over, daemon=True, name="room closes").start()
         return all(good)
 
     def over(self):
-        pass
+        """What has time: Windows lets go of the files of an ended program a moment later."""
+        for _ in range(100):
+            shutil.rmtree(self.home, ignore_errors=True)
+            if not self.home.exists():
+                break
+            time.sleep(.1)
+        self.gone.set()
 
 
 class Hidden(Room):
     """A second desktop of the same sign-in. All that was started in it ends with it."""
     kind = "hidden"
-    calls = None
 
     def __init__(self, name):
         super().__init__(name)
@@ -487,6 +491,8 @@ class Hidden(Room):
     def do(self, work, wait=10):
         if threading.current_thread() is self.worker:
             return work()
+        if self.closed:
+            raise NoRoom("this room is closed")
         done, out = threading.Event(), []
         self.calls.put((work, done, out))
         if not done.wait(wait):
@@ -510,7 +516,8 @@ class Hidden(Room):
         return Started(argv, "WinSta0\\" + self.desk, self.drivers, True, env)
 
     def each(self, see):
-        u.EnumDesktopWindows(self.h, EACH(see), 0)
+        if not self.closed:
+            u.EnumDesktopWindows(self.h, EACH(see), 0)
 
     def front(self):
         return None                             # nothing of his is in here
@@ -526,24 +533,26 @@ class Hidden(Room):
 
     def left(self):
         """Processes that are still on this desktop."""
-        found = set(self.apps.pids() + self.browsers.pids() + self.drivers.pids())
+        found = set(self.apps.pids() + self.drivers.pids())
 
         def see(h, _):
             pid = w.DWORD()
             u.GetWindowThreadProcessId(h, c.byref(pid))
             found.add(pid.value)
             return True
-        if self.h:
-            self.each(see)
+        self.each(see)
         return found - {os.getpid()}
 
     def over(self):
-        INSIDE.pop(self.h, None)
         fresh.changes.forget(self.h)
         self.calls.put(None)
-        self.worker.join(2)
-        u.CloseDesktop(self.h)                  # Windows takes it away when the last thread has left it
-        self.h = None
+        # Windows gives a desktop back only when no thread of ours is on it any more, and a mate that was stopped can take a moment to come out
+        for wait in itertools.chain([.01] * 100, itertools.repeat(.25)):
+            if u.CloseDesktop(self.h):
+                break
+            time.sleep(wait)
+        INSIDE.pop(self.h, None)
+        super().over()
 
 
 INSIDE = {}                                     # the hidden rooms that are open, by their desktop
