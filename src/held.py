@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 
+import leases
 import physical
 from native import u, w
 
@@ -30,6 +31,7 @@ class Held:
 
     def __init__(self, window, hwnd, what, send, down, up, again=(), seconds=None, same=lambda: True, over=lambda why: None, gone=lambda: False, gate=lambda **_: True):
         global now
+        self.lease = leases.HERE.take(None, ("held",), wait=0) if leases.HERE.crew else None         # one key at a time, and nobody ends the hold of another
         let_go()
         self.window, self.hwnd, self.what, self.send, self.down, self.up, self.again = window, hwnd, what, send, down, up, again
         self.open, self.seconds, self.same, self.over, self.gone = seconds is None, min(seconds or LONGEST, LONGEST), same, over, gone
@@ -37,7 +39,7 @@ class Held:
         self.why, self.end, self.pressed, self.wrong, self.cut = "", threading.Event(), threading.Event(), None, False      # cut: somebody let go before the time was up
         self.helper = subprocess.Popen([sys.executable, "-I", "-S", "-c", HELPER] + [",".join(map(str, (hwnd, *m))) for m in up], stdin=subprocess.PIPE,
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
-        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread = threading.Thread(target=leases.bound(self.run), daemon=True)
         now = self
         self.thread.start()
         self.pressed.wait(2)
@@ -72,6 +74,7 @@ class Held:
             except OSError:                     # somebody ended the helper; it is not needed any more
                 pass
             self.helper.wait()
+            self.lease and self.lease.release()
         if self.why:
             self.over(self.why)
 

@@ -15,6 +15,7 @@ import psutil
 
 import gaming
 import java
+import leases
 import native
 import parts
 import stage
@@ -221,6 +222,15 @@ class Hands:
         shut = tool not in ("bring_to_front", "list_windows") and gaming.closed(at, look=tool == "get_window_state" and args.get("include_accessibility_tree") is False)
         if shut:                                # not read, not pictured, not touched
             return dict(ok=False, text=shut, data={}, ms=0, image=None, private=True)
+        if not leases.HERE.crew or tool in LOOKS:
+            return self.by_way(tool, at, args)
+        try:                                    # others work too: is this window mine, or the front?
+            with leases.HERE.effect(tool, at):
+                return self.by_way(tool, at, args)
+        except leases.Taken as e:
+            return dict(ok=False, text=str(e), data={}, ms=0, image=None)
+
+    def by_way(self, tool, at, args):
         if tool in ("type_text", "press_key", "hotkey") and (terminal.WINDOW.match(kind(at)) or kind(at) == terminal.MINTTY):
             return terminal.hands(self.pass_on, tool, args)
         if java.WINDOW.match(kind(at)):

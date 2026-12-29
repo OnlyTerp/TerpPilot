@@ -1,0 +1,575 @@
+"""Who may touch what while several pairs of hands work at once: src/leases.py and the places that ask it.
+
+    python lab/leases_test.py              rules, places, 500 random runs with the gate, some without it
+    python lab/leases_test.py runs 2000    only the random runs, that many
+
+No window, no clipboard and no key of this PC is touched: Windows is a stand-in here. The same on a real desktop: lab/leases_real_test.py, on a guest.
+"""
+import random
+import sys
+import threading
+import time
+import types
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import leases                                                       # noqa: E402
+from leases import CLIPBOARD, FRONT, Taken                         # noqa: E402
+
+bad = []
+
+
+def check(what, good, more=""):
+    print(("ok   " if good else "FAIL ") + what + (f"  {more}" if more and not good else ""))
+    good or bad.append(what)
+
+
+class Desk:
+    """A desktop: window -> (thread, what it belongs to, is it only a menu or a loose box)."""
+
+    def __init__(self, windows):
+        self.windows, self.up, self.ticks, self.at, self.down = dict(windows), None, 0, (0, 0), False
+
+    def root(self, hwnd):
+        while (of := self.windows.get(hwnd, (0, 0, 0))[1]):
+            hwnd = of
+        return hwnd
+
+    def thread(self, hwnd):
+        return self.windows.get(hwnd, (0, 0, 0))[0]
+
+    def loose(self, hwnd):
+        return bool(self.windows.get(hwnd, (0, 0, 0))[2])
+
+    def front(self):
+        return self.up
+
+    def tick(self):
+        return self.ticks
+
+    def idle(self):
+        return 99.0
+
+    def cursor(self):
+        return self.at
+
+    def pressed(self):
+        return self.down
+
+    def types(self, hwnd):
+        """He types there."""
+        self.up, self.ticks = hwnd, self.ticks + 1
+
+
+def table(windows=None, clock=time.monotonic):
+    t = leases.HERE = leases.Leases(Desk(windows or {n: (n * 10, 0, 0) for n in range(1, 9)}), clock)
+    return t
+
+
+class Mate:
+    """A thread that works as somebody and does what it is told, one thing after the other."""
+
+    def __init__(self, t, name, **more):
+        self.t, self.name, self.todo, self.did = t, name, [], []
+        self.turn, self.up, self.over = threading.Semaphore(0), threading.Event(), False
+        self.thread = threading.Thread(target=self.run, args=(more,), daemon=True)
+        self.thread.start()
+        self.up.wait(5)
+
+    def run(self, more):
+        with self.t.join(self.name, **more) as self.member:
+            self.up.set()
+            while True:
+                self.turn.acquire()
+                f, out, done = self.todo.pop(0)
+                if f is None:
+                    break
+                try:
+                    out.append(f())
+                except BaseException as e:
+                    out.append(e)
+                done.set()
+
+    def start(self, f):
+        out, done = [], threading.Event()
+        self.todo.append((f, out, done))
+        self.turn.release()
+        return lambda wait=5: out[0] if done.wait(wait) else "still waiting"
+
+    def does(self, f, wait=5):
+        return self.start(f)(wait)
+
+    def ends(self):
+        self.start(None)
+        self.thread.join(5)
+
+
+def said(x, *words):
+    return isinstance(x, Exception) and all(w in str(x) for w in words)
+
+
+# ---- the rules ------------------------------------------------------------------------
+def rules():
+    t = table()
+    check("nobody at work: nothing is asked and nothing runs", t.crew == 0 and leases.need(1) is None and not t.held and not [x for x in threading.enumerate() if x.name == "whose-window"])
+    a, b = Mate(t, "blue"), Mate(t, "coral")
+    check("a mate gets its window at the first step", a.does(lambda: leases.need(1)) is None and t.who(("window", 1)) == "Blue")
+    leases.WAIT = .1
+    check("another one does not, and hears who has it", said(b.does(lambda: leases.need(1)), "Blue"))
+    check("TerpPilot itself does not either", said(raised(lambda: leases.need(1)), "Blue"))
+    check("a dialog of that window belongs to it", said(with_window(t, 11, (99, 1, 0), lambda: b.does(lambda: leases.need(11))), "Blue"))
+    check("so does a menu without an owner of the same program", said(with_window(t, 12, (10, 0, 1), lambda: b.does(lambda: leases.need(12))), "Blue"))
+    check("a window of its own in the same program is another thing", with_window(t, 13, (10, 0, 0), lambda: b.does(lambda: leases.need(13))) is None)
+    a.ends()
+    check("at the end of a mate its window is free", b.does(lambda: leases.need(1)) is None and t.who(("window", 1)) == "Coral")
+    b.ends()
+    check("after the last one it is quiet again", t.crew == 0 and until(lambda: not [x for x in threading.enumerate() if x.name == "whose-window"]))
+
+    t = table()
+    a, b, d = (Mate(t, x) for x in ("blue", "coral", "green"))
+    hold = a.does(lambda: t.take(None, FRONT, CLIPBOARD))
+    one = b.start(lambda: t.take(None, CLIPBOARD, FRONT, wait=5))
+    time.sleep(.1)
+    two = d.start(lambda: t.take(None, CLIPBOARD, wait=5))
+    time.sleep(.1)
+    check("all or none: who waits for two things holds neither", t.who(CLIPBOARD) == t.who(FRONT) == "Blue")
+    hold.release()
+    got = one()
+    check("the one that asked first gets it first", isinstance(got, leases.Hold) and two(.15) == "still waiting", got)
+    got.release()
+    check("and then the next", isinstance(two(), leases.Hold))
+    for x in (a, b, d):
+        x.ends()
+
+    t = table()
+    a, b = Mate(t, "blue"), Mate(t, "coral")
+    a.does(lambda: t.take(None, ("window", 1), stay=True)), b.does(lambda: t.take(None, ("window", 2), stay=True))
+    one, begun = a.start(lambda: t.take(None, ("window", 2), wait=5)), time.monotonic()
+    time.sleep(.1)
+    two = b.does(lambda: t.take(None, ("window", 1), wait=5))
+    check("two that wait for each other: the second is told at once", said(two, "Blue", "waits for something of yours") and time.monotonic() - begun < 1, two)
+    b.ends()
+    check("and the first goes on when that one is over", isinstance(one(), leases.Hold))
+    a.ends()
+
+    now = [100.0]
+    t = table(clock=lambda: now[0])
+    a, b = Mate(t, "blue"), Mate(t, "coral")
+    a.does(lambda: leases.need(1))
+    now[0] += leases.LONG + 1
+    check("what nobody used for its time is free", b.does(lambda: leases.need(1)) is None)
+    check("and the late one hears that before its next step", said(a.does(lambda: leases.need(1)), "somebody else"))
+    inside, go = threading.Event(), threading.Event()
+
+    def slow():
+        with t.step(3):
+            inside.set()
+            go.wait(5)
+        return "done"
+    late = a.start(slow)
+    inside.wait(5)
+    now[0] += leases.LONG + 1
+    check("an effect that is going on is never cut in two, however long it takes", said(b.does(lambda: raise_after(lambda: t.take(None, ("window", 3), wait=0))), "Blue"))
+    t.free("blue")
+    check("stop: the rest of what it has is free at once, that window only after the effect", said(b.does(lambda: t.take(None, ("window", 3), wait=0)), "Blue"))
+    go.set()
+    check("then it is free", late() == "done" and isinstance(b.does(lambda: t.take(None, ("window", 3), wait=1)), leases.Hold))
+    check("nothing more is done in its name", said(a.does(lambda: leases.need(4)), "stopped"))
+    a.ends()
+    again = Mate(t, "blue")
+    check("a new one of that name is another one", again.does(lambda: leases.need(4)) is None)
+    again.ends(), b.ends()
+
+    t = table()
+    b = Mate(t, "coral")
+
+    def dies():
+        threading.current_thread().crew = m = leases.Member("blue", thread=threading.current_thread())
+        t.take(m, ("window", 1), FRONT, stay=True)
+    x = threading.Thread(target=dies)
+    x.start(), x.join()
+    check("one whose thread is gone holds nothing", isinstance(b.does(lambda: t.take(None, ("window", 1), FRONT, wait=1)), leases.Hold))
+    b.ends()
+
+    t = table()
+    a = Mate(t, "blue")
+    t.desk.types(5), time.sleep(.25), t.desk.types(5)
+    check("the window he types in is his", said(a.does(lambda: leases.need(5)), "the user is working"))
+    leases.USING, was = .3, leases.USING
+    t.desk.types(6), time.sleep(.45)
+    check("a while after he has left it, it is not", a.does(lambda: leases.need(5)) is None)
+    check("unless he named it", a.does(lambda: (t.allow(None, 6), leases.need(6))[1]) is None)
+    t.touched = t.clock() - 9
+    t.desk.up = 7
+    time.sleep(.2)
+    check("a window that came up by itself is nobody's", a.does(lambda: t.claim(7)) is None and not t.his(8))
+    t.desk.up, t.desk.at = 8, (5, 5)
+    t.touched = t.clock() - 9
+    t.desk.ticks += 1
+    time.sleep(.15)
+    check("a moving mouse is no work in the window under it", 8 not in t.hands)
+    t.away = True
+    t.desk.types(3), time.sleep(.2)
+    check("what comes while a mate has the front is not his", 3 not in t.hands)
+    t.away, t.turns = False, t.turns + 1
+    leases.USING = was
+    a.ends()
+
+    t = table()
+    a = Mate(t, "blue")
+    out = []
+    a.does(lambda: threading.Thread(target=leases.bound(lambda: out.append(leases.me().name))).start())
+    until(lambda: out)
+    import door
+    a.does(lambda: door.Round([("x", "x", lambda: out.append(leases.me().name), 1)], {}).wait(2))
+    check("helpers of a mate work in its name", out == ["Blue", "Blue"], out)
+    a.ends()
+
+
+def raised(f):
+    try:
+        return f()
+    except Exception as e:
+        return e
+
+
+def raise_after(f):
+    return raised(f)
+
+
+def with_window(t, n, what, f):
+    t.desk.windows[n] = what
+    return f()
+
+
+def until(f, wait=3):
+    end = time.monotonic() + wait
+    while not f() and time.monotonic() < end:
+        time.sleep(.01)
+    return bool(f())
+
+
+# ---- the places that ask ----------------------------------------------------------------
+def places():
+    import borrow
+    import chords
+    import desktop
+    import hands
+    import native
+    import page
+    import physical
+    import pilot
+    import went
+    t = table()
+    leases.WAIT = .1
+    a, b = Mate(t, "blue"), Mate(t, "coral")
+    a.does(lambda: leases.need(1))
+    sent = []
+    h = hands.Hands.__new__(hands.Hands)
+    h.pass_on = lambda tool, **args: sent.append(tool) or dict(ok=True, text="", data={}, ms=0, image=None)
+    call = lambda who, tool, hwnd: who.does(lambda: h.call(tool, window_id=hwnd, pid=1))
+    r = call(b, "click", 1)
+    check("the driver is not asked to press in another one's window", not r["ok"] and "Blue" in r["text"] and not sent, r)
+    check("it is in one's own", call(a, "click", 1)["ok"] and sent == ["click"])
+    check("reading is free", call(b, "get_window_state", 1)["ok"])
+    sent.clear()
+    r = [call(b, x, 2) for x in ("bring_to_front", "invoke_menu")]
+    check("a mate does not bring a window to the front outside of its moment", not any(x["ok"] for x in r) and not sent, r)
+    L = pilot.TerpPilot(h, None, lambda *_: sent.append("asked") or True)
+    win = types.SimpleNamespace(at=dict(window_id=1, pid=1), app="x", title="", rows={}, text="")
+    r = b.does(lambda: L.act(dict(do="click", id=1), win))
+    check("a step there stops before anything is read, asked or sent", isinstance(r, pilot.Stop) and "Blue" in str(r) and not sent, repr(r))
+    check("check() ends whoever is over", b.does(L.check) is None and (t.free("coral"), isinstance(b.does(L.check), pilot.Halt))[1])
+    b.ends()
+    b = Mate(t, "coral")
+    P = page.Page.__new__(page.Page)
+    P.at = dict(window_id=1)
+    real, posted = (page.u.PostMessageW, chords.u.PostMessageW), []
+    chords.u.PostMessageW = page.u.PostMessageW = lambda *x: posted.append(x) or 1
+    try:
+        r = [b.does(lambda: P.tap(5, 5)), b.does(lambda: P.chord("ctrl+a")), b.does(lambda: P.put({}, "x")), b.does(lambda: chords.post(1, 0x100, 65, 0))]
+    finally:
+        page.u.PostMessageW, chords.u.PostMessageW = real
+    check("no press and no key in another one's page, also below the planner", all(said(x, "Blue") for x in r) and not posted, r)
+    s = physical.Session.__new__(physical.Session)
+    check("no real key by a mate outside of its moment", said(b.does(s.__enter__), "moment of its own"))
+    D = desktop.Desktop.__new__(desktop.Desktop)
+    D.hands, D.at = types.SimpleNamespace(call=lambda *x, **y: sent.append("driver")), lambda x: "window"
+    sent.clear()
+    check("a mate goes to a window without bringing it up", b.does(lambda: D.front_of(dict(window_id=4, pid=1))) == "window" and not sent and t.who(("window", 4)) == "Coral")
+    check("and not to the one of another", isinstance(b.does(lambda: D.front_of(dict(window_id=1, pid=1))), pilot.Stop))
+    lent = a.does(lambda: t.take(None, CLIPBOARD))
+    was, borrow.Clip.open = borrow.Clip.open, lambda *_: sent.append("opened")
+    try:
+        x = borrow.Clip()
+        r = b.does(lambda: x.put("words"))
+        check("nothing is put on the clipboard that somebody else has", isinstance(r, borrow.Trouble) and "Blue" in str(r) and not sent, r)
+    finally:
+        borrow.Clip.open = was
+        lent.release()
+    keys, was = {}, native.u.GetAsyncKeyState
+    try:
+        native.u.GetAsyncKeyState = lambda k: keys.pop(k, 0)
+        one, two = went.Went(), went.Went()
+        went.pressed(("went", id(one))), went.pressed(("went", id(two)))
+        keys[1] = 1
+        check("two that look for his clicks both hear of each", went.pressed(("went", id(one))) == {1} == went.pressed(("went", id(two))))
+    finally:
+        native.u.GetAsyncKeyState = was
+    a.ends(), b.ends()
+    page_ = lambda url: types.SimpleNamespace(tap=1, url=url, title="")
+    check("one document in two windows is one thing", leases.document(page_("https://docs.google.com/document/u/1/d/AbC-1/edit#x")) == leases.document(page_("https://docs.google.com/document/d/AbC-1/edit?tab=2")) != leases.document(page_("https://docs.google.com/document/d/other/edit")))
+    title = lambda x: leases.document(types.SimpleNamespace(title=x))
+    check("so is one file in two editors", title("*Report.txt - Notepad") == title("report.txt \u2013 WordPad") == ("file", "report.txt") and not title("Untitled - Notepad") and not title("Version 2.1 is here"))
+
+
+# ---- random runs ------------------------------------------------------------------------
+class Open(leases.Leases):
+    """The gate is off: everybody gets everything."""
+
+    def _get(self, *_, **__):
+        pass
+
+    def need(self, hwnd):
+        pass
+
+    def sure(self, thing):
+        pass
+
+    def _let_go(self, *_):
+        pass
+
+
+class World:
+    """What really happens, noted without asking the leases."""
+
+    def __init__(self, seed, gate):
+        self.r, self.gate = random.Random(seed), gate
+        self.windows = {n: ((n + 1) // 2 * 10, 0, 0) for n in range(1, 13)}        # two windows in each program
+        self.windows.update({100 + n: ((n + 1) // 2 * 10, n, 0) for n in range(1, 13)})            # and a dialog for each
+        self.desk = Desk(self.windows)
+        self.t = leases.HERE = (leases.Leases if gate else Open)(self.desk)
+        self.lock, self.board, self.text = threading.Lock(), "his", {n: [] for n in range(1, 13)}
+        self.inside, self.his = {}, {}               # window -> who is in the middle of a piece of work there; window -> when he worked there last
+        self.held, self.up = {}, None               # program -> who drags something there
+        self.wrong, self.mixed, self.crossed, self.lost, self.refused, self.done = 0, 0, 0, 0, 0, 0
+        self.stop = threading.Event()
+
+    def nap(self, r, most=.0012):
+        time.sleep(r.random() ** 3 * most)
+
+    def write(self, core, hwnd, text):
+        hwnd = self.desk.root(hwnd)
+        with self.lock:
+            if self.inside.get(hwnd, core) != core or time.monotonic() - self.his.get(hwnd, -9) < .5 * leases.USING:
+                self.wrong += 1
+            if self.held.get(self.windows[hwnd][0], core) != core:
+                self.crossed += 1                   # his button is down in that program, so this was a drag
+            self.text[hwnd].append(text)
+
+    def he(self):
+        """Goes from window to window and types, and copies now and then."""
+        r = random.Random(self.r.random())
+        while not self.stop.is_set():
+            hwnd = r.randint(1, 12)
+            if self.t.who(("window", hwnd)) or self.inside.get(hwnd):          # he would take over there. How a mate gives way is person_working's part
+                continue
+            with self.lock:                     # what he presses in somebody's moment in front: lab/front_real_test.py
+                if self.t.away:
+                    continue
+                self.desk.types(hwnd)
+                self.t.look()
+            if not self.t.who(("window", hwnd)):
+                with self.lock:
+                    self.his[hwnd] = time.monotonic()
+            self.nap(r, .02)
+
+    def core(self, name, seed):
+        r = random.Random(seed)
+        try:
+            with self.t.join(name) as m:
+                for job in range(4):
+                    if r.random() < .06:
+                        raise RuntimeError("a crash")
+                    try:
+                        getattr(self, r.choice(("types_", "pastes", "fronts", "drags", "two", "types_")))(name, r, r.randint(1, 12))
+                        self.done += 1
+                    except (Taken, ValueError):
+                        self.refused += 1
+                        self.nap(r)
+                    if m.ended:
+                        return
+        except RuntimeError:
+            pass
+
+    def at(self, name, hwnd):
+        """From here to left() this core is in the middle of something in that window."""
+        with self.lock:
+            if self.inside.setdefault(hwnd, name) != name:
+                self.wrong += 1
+
+    def left(self, name, hwnd):
+        with self.lock:
+            if self.inside.get(hwnd) == name:
+                del self.inside[hwnd]
+
+    def types_(self, name, r, hwnd):
+        with self.t.step(hwnd):
+            self.at(name, hwnd)
+            try:
+                for i in range(3):
+                    self.nap(r)
+                    leases.need(hwnd + 100 * (i == 1))
+                    self.write(name, hwnd + 100 * (i == 1), name)
+            finally:
+                self.left(name, hwnd)
+
+    def pastes(self, name, r, hwnd):
+        with self.t.step(hwnd), self.t.take(None, CLIPBOARD, wait=3):
+            self.at(name, hwnd)
+            try:
+                kept = self.board
+                self.nap(r)
+                self.t.sure(CLIPBOARD)
+                self.board = name
+                self.nap(r)
+                leases.need(hwnd)
+                self.write(name, hwnd, self.board)
+                self.mixed += self.board != name
+                self.nap(r)
+                self.board = kept
+                self.mixed += kept != "his"
+            finally:
+                self.left(name, hwnd)
+
+    def fronts(self, name, r, hwnd):
+        with self.t.step(hwnd), self.t.take(None, FRONT, wait=3):
+            self.at(name, hwnd)
+            with self.lock:
+                self.t.away, self.up = True, hwnd
+            try:
+                self.nap(r)
+                with self.lock:
+                    self.wrong += self.up != hwnd       # real keys go to whatever is in front
+                self.write(name, self.up or hwnd, name)
+                self.nap(r)
+            finally:
+                with self.lock:                 # as front.Turn.over does it
+                    self.up, self.t.turns = None, self.t.turns + 1
+                    self.t.look()
+                    self.t.away = False
+                self.left(name, hwnd)
+
+    def drags(self, name, r, hwnd):
+        thread = self.windows[hwnd][0]
+        with self.t.step(hwnd), self.t.take(None, ("thread", thread), wait=1):
+            self.at(name, hwnd)
+            self.held[thread] = name
+            try:
+                self.nap(r)
+                self.write(name, hwnd, name)
+                self.nap(r)
+            finally:
+                self.held.pop(thread, None)
+                self.left(name, hwnd)
+
+    def two(self, name, r, hwnd):
+        """From one window into another, as each of them comes: two of these can want them the other way round."""
+        with self.t.take(None, ("window", hwnd), wait=1):
+            self.nap(r)
+            other = r.randint(1, 12)
+            with self.t.take(None, ("window", other), CLIPBOARD, wait=1):
+                self.at(name, other)
+                try:
+                    self.nap(r)
+                    self.write(name, other, name)
+                finally:
+                    self.left(name, other)
+
+    def run(self):
+        cores = [threading.Thread(target=self.core, args=(f"core{n}", self.r.random()), daemon=True) for n in range(6)]
+        him = threading.Thread(target=self.he, daemon=True)
+        him.start()
+        [x.start() for x in cores]
+        if self.r.random() < .5:
+            time.sleep(self.r.random() * .02)
+            self.t.free(f"core{self.r.randint(0, 5)}")             # stop one, at any moment
+        end = time.monotonic() + 15
+        [x.join(max(.01, end - time.monotonic())) for x in cores]
+        stuck = sum(x.is_alive() for x in cores)
+        self.stop.set()
+        him.join(2)
+        return stuck
+
+
+def runs(n, gate, seed=0):
+    was, leases.USING, leases.WAIT, leases.POLL = leases.USING, .03, .5, .004
+    sums, stuck, begun = dict.fromkeys(("wrong", "mixed", "crossed", "refused", "done"), 0), 0, time.perf_counter()
+    left = 0
+    try:
+        for i in range(n):
+            x = World(seed + i, gate)
+            stuck += x.run()
+            for k in sums:
+                sums[k] += getattr(x, k)
+            left += gate and len([1 for e in x.t.held.values() if e.member.mate])
+            if stuck:
+                print(f"     run {seed + i} is stuck")
+                break
+    finally:
+        leases.USING = was
+    print(f"     {n} runs {'with' if gate else 'without'} the gate, 6 cores each: {sums}, stuck {stuck}, not given back {left}, {time.perf_counter() - begun:.0f} s")
+    return sums, stuck, left
+
+
+def cost():
+    t = table()
+    L = types.SimpleNamespace()
+    act = leases.gated(ValueError)(lambda self, step, window: None)
+    win, step = types.SimpleNamespace(at=dict(window_id=1)), dict(do="click")
+
+    def one():                                  # what a step of the planner meets on its way: the gate, about six looks of check() and six of the small functions
+        act(L, step, win)
+        for _ in range(6):
+            leases.HERE.crew and leases.me().ended
+            leases.need(1)
+    n = 20000
+
+    def ms():
+        best = 9e9
+        for _ in range(5):
+            begun = time.perf_counter()
+            for _ in range(n):
+                one()
+            best = min(best, time.perf_counter() - begun)
+        return 1000 * best / n
+    alone = ms()
+    a = Mate(t, "blue")
+    n = 2000
+    crew = a.does(ms, 60)
+    a.ends()
+    print(f"     a step costs {alone:.5f} ms more alone, {crew:.4f} ms in a crew")
+    check("one core pays under 0.05 ms a step", alone < .05, alone)
+
+
+def main(how):
+    if how[:1] == ["runs"]:
+        s, stuck, left = runs(int(how[1]), True, random.randrange(10 ** 6))
+        check("all kept apart", not (s["wrong"] or s["mixed"] or s["crossed"] or stuck or left))
+    else:
+        rules()
+        places()
+        cost()
+        s, stuck, left = runs(500, True)
+        check("500 random runs: no step in the window of another or of his", s["wrong"] == 0)
+        check("no mixed clipboard, no key in somebody's drag", s["mixed"] == s["crossed"] == 0)
+        check("nobody waits for ever, and all is given back", stuck == left == 0)
+        check("and work was done", s["done"] > 5000, s["done"])
+        s, *_ = runs(40, False)
+        check("the same runs without the gate do go wrong", s["wrong"] > 0 and s["mixed"] > 0 and s["crossed"] > 0)
+    print(f"{len(bad)} failed" if bad else "all good")
+    sys.exit(bool(bad))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

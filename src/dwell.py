@@ -21,6 +21,7 @@ from ctypes import wintypes as w
 
 import effects
 import gaming
+import leases
 import glide
 import handover
 import native
@@ -303,6 +304,8 @@ class Hand:
     @staticmethod
     def send(events):
         """All at once, so that nothing of his comes in between. Were they all taken?"""
+        if leases.HERE.crew:
+            leases.HERE.quiet()
         return u.SendInput(len(events), (Event * len(events))(*events), c.sizeof(Event)) == len(events)
 
     @staticmethod

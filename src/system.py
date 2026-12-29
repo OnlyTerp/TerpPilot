@@ -34,6 +34,7 @@ import envelope
 import gaming
 import monitors
 import knobs
+import leases
 import native
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
@@ -393,7 +394,11 @@ class Clip:
         return "\n".join([text] + [" ".join(html.unescape(x).split()) for x in kept + more])
 
     def put(self, kind, data):
-        with self.lock:
+        try:                                    # not in the middle of somebody's copy and paste
+            lent = leases.HERE.take(None, leases.CLIPBOARD, wait=5)
+        except leases.Taken as e:
+            raise Trouble(str(e)) from None
+        with lent, self.lock:
             self.open()
             try:
                 u.EmptyClipboard()
@@ -2419,6 +2424,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def press(*codes):
         """Real keys, for the few things Windows offers no other way."""
         gaming.keys_free()                      # the program in front gets them as well
+        if leases.HERE.crew:
+            leases.HERE.quiet()
         for x in codes:
             u.keybd_event(x, 0, 1 if 0x21 <= x <= 0x2E or x == 0x5B else 0, 0)
         for x in reversed(codes):

@@ -11,6 +11,7 @@ import time
 import page                                     # first: it decides how COM runs in this program
 import comtypes
 import listen
+import leases
 import native
 import pc
 
@@ -92,6 +93,8 @@ def place(window):
 
 def leave(window):
     """This request goes to another tab. If a video plays here, it is remembered: only that, he may well want to go on hearing it."""
+    if leases.me().mate:
+        return                                  # what is remembered here is about his own request
     try:
         if window is None or not hasattr(window, "steady") or not (TITLE.search(native.title(window.at["window_id"])) or window.sounding()):
             return
@@ -107,6 +110,8 @@ def leave(window):
 
 def begun(window):
     """This request started a video here, so those it came from have to give way."""
+    if leases.me().mate:
+        return
     try:
         if left:
             at = place(window)

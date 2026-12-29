@@ -18,6 +18,7 @@ from pathlib import Path
 import chords
 import gaming
 import knobs
+import leases
 import native
 import privacy
 import physical
@@ -355,11 +356,11 @@ def front(me, window, tool, args):
     """A real key or a real press, for a program that hears nothing else. Never while he types, and his window and his mouse are back straight after. me: the planner."""
     hwnd, mouse, press = window.at["window_id"], w.POINT(), tool == "click"
 
-    progress = None
+    progress, crew = None, leases.HERE.crew                  # with others at work keep_focus waits for his pause, and only as long as he wants
 
     def go():
         nonlocal progress
-        if native.untouched() < .5:
+        if not crew and native.untouched() < .5:
             was = Watch(hwnd)
             quiet(me.check)
             if was.saw(0) is True:                      # what he said yes to, or what was read, may be something else by now
@@ -368,6 +369,23 @@ def front(me, window, tool, args):
         if u.GetForegroundWindow() != hwnd and first(hwnd):
             who = re.sub(r"(?i)\.exe$", "", window.app or "") or native.title(hwnd)
             me.emit("front", text=f"{who} hears keys and clicks only while it is in front. I bring it up for a moment, and then you are back where you were.")
+        done = 0
+        while True:
+            hand = physical.Session(hwnd, me.check)
+            if crew:
+                hand.prepare()
+            try:
+                moment(hand, done)
+            finally:
+                crew and hand.drop()
+            if not (crew and progress is not None and tool == "type_text") or (done := done + progress.delivered) >= len(physical.tidy(args["text"])):
+                break
+        if crew and progress is not None:
+            progress.requested = progress.delivered = done
+            progress.verified = done if progress.exact else progress.verified
+
+    def moment(hand, done):
+        nonlocal progress
         u.GetCursorPos(c.byref(mouse))
         with native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
             me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
@@ -380,16 +398,19 @@ def front(me, window, tool, args):
                 if not tk.on_top(hwnd, (left + round(args["x"]), top + round(args["y"]))):
                     raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
             me.check()
-            with physical.Session(hwnd, me.check) as hand:
+            with hand:
                 if press:
                     hand.click(left + round(args["x"]), top + round(args["y"]))
                     hand.move(mouse.x, mouse.y)
                 elif tool == "type_text":
                     try:
-                        progress = hand.text(args["text"])
+                        if crew:
+                            hand.deadline = time.monotonic() + leases.MOMENT
+                        progress = hand.text(physical.tidy(args["text"])[done:] if crew else args["text"])
                     except BaseException:
                         progress = hand.progress
                         if progress is not None:
+                            progress.requested, progress.delivered, progress.verified = progress.requested + done, progress.delivered + done, progress.verified + done * progress.exact
                             me.report = "\n".join(filter(None, (getattr(me, "report", ""), progress.describe())))
                         raise
                 elif tool in ("press_key", "hotkey"):

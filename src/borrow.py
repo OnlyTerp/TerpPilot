@@ -14,6 +14,7 @@ import threading
 import time
 from ctypes import wintypes as w
 
+import leases
 from pc import Trouble
 
 u, k, g, P = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32"), c.WinDLL("gdi32"), c.c_void_p
@@ -165,7 +166,15 @@ class Clip:
         his = self.kept if not self.owed and sum(len(data) for _, data in self.kept) < SMALL else []
         return his + [x for x in QUIET if x[0] not in {number for number, _ in his}]
 
+    def mine(self):
+        """Still? A loan that lasted too long is over, and what is pasted by then would be somebody else's."""
+        try:
+            leases.HERE.sure(leases.CLIPBOARD)
+        except leases.Taken as e:
+            raise Trouble(str(e)) from None
+
     def put(self, text):
+        self.mine()
         with self.open():                       # looked at and written in one go, so nothing of his gets lost in between
             if self.over:
                 raise Trouble("TerpPilot is closing")
@@ -186,6 +195,7 @@ class Clip:
     # ---- asking an app to copy
     def copied(self, press, wait=.5):
         """What the app copies when asked to, or None if it copied nothing."""
+        self.mine()
         if self.owed:                           # an old answer must not pass for the new one
             self.late(.1)
         self.renew()
@@ -232,7 +242,12 @@ class Clip:
 
     # ---- the loan
     def __enter__(self):
+        try:
+            self.lease = leases.HERE.take(None, leases.CLIPBOARD, limit=120)        # nobody else copies or pastes until it is given back
+        except leases.Taken as e:
+            raise Trouble(str(e)) from None
         if not ONE.acquire(timeout=20):
+            self.lease.release()
             raise Trouble("I am still using the clipboard for something else")
         last, Clip.owing = Clip.owing, None
         try:
@@ -249,6 +264,7 @@ class Clip:
         except BaseException:
             last and last.watch()
             ONE.release()
+            self.lease.release()
             raise
         live.append(self)
         free.clear()
@@ -262,6 +278,7 @@ class Clip:
         if not live:
             free.set()
         ONE.release()
+        self.lease.release()
 
     def watch(self):
         """Another program had the clipboard open, or the PC is so busy that an answer comes long after we are done here."""
