@@ -23,7 +23,7 @@ def fresh(voice=Voice):
     s.voice = Fake(say=s.told.append, know=lambda t: None, kind=voice.kind, sure=voice.sure)
     s.terppilot = Fake(coming=lambda: None, halted=False, sent=0, brain=Fake(long=10 ** 9, drop=lambda: False, slow=False), clear=threading.Event(), roll=Rolling())
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch = queue.Queue(), None, 0.0, None, "live", 1
-    s.ears = Fake(talking=False, since=0.0, level=.08, feed=lambda data: None); s.lane = threading.RLock(); s.outcome, s.asked, s.log = None, (0.0, 0.0), lambda *a, **k: None
+    s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, feed=lambda data: None); s.lane = threading.RLock(); s.outcome, s.asked, s.log = None, (0.0, 0.0), lambda *a, **k: None
     s.host, s.asking = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, awaits=lambda t: False, addons={}, around=lambda: ''), threading.Lock()
     s.quiet, s.moved, s.file, s.last, s.tell_front, s.head = None, 0, None, None, lambda: None, None; s.alone = False
     s.refresh = lambda: None                # the real one starts Claude Code and asks it something
@@ -69,7 +69,10 @@ def leftover_of_a_yes():
     s.on_voice("heard", dict(text="Yes, do it", final=True))
     hand(s, "it"); hand(s, "do it"); hand(s, "Delete the mat"); t.join(2); return out == [True] and s.jobs.qsize() == 1
 def old_request_again():
-    s = fresh(); [(hear(s, x), hand(s, x)) for x in ("Add an order for a lamp", "What time is it")]; hand(s, "Add an order for a lamp"); return s.jobs.qsize() == 2
+    s = fresh(); first = "Add an order for a lamp"
+    [(hear(s, x), hand(s, x)) for x in (first, "What time is it")]
+    hand(s, first)
+    return [j[1] for j in s.jobs.queue] == [first] and any("It's " in answer for answer in s.told)
 def silent_voice_is_told_again():
     s = fresh(); hear(s, "Who won"); hand(s, "Who won"); s.tell("Max won."); hand(s, "Who won"); return s.told == ["Max won."] * 2 and s.jobs.qsize() == 1
 def not_told_twice():
@@ -2355,7 +2358,9 @@ def only_his_words(app, name):
             and asked(order, "Run the tests and delete https://example.com/x", his=True))
 def a_guest_cannot_answer_in_a_terminal_agent():
     import outside, pilot
-    planner = Fake(guest=outside.Outside.__new__(outside.Outside)); window = lambda app: Fake(app=app, rows={1: dict(label="Next", role="Button")})
+    planner = pilot.TerpPilot.__new__(pilot.TerpPilot)
+    planner.guest = outside.Outside.__new__(outside.Outside)
+    window = lambda app: Fake(app=app, rows={1: dict(label="Next", role="Button")})
     return all(app in (pilot.TerpPilot.risk(planner, step, window(app)) or "") for app in ("omp.exe", "tern.exe") for step in (dict(do="click", id=1), dict(do="key", keys="enter"), dict(do="type", text="yes")))
 def hermes_shows_the_folder_and_message_even_for_a_direct_request():
     import agents, pc
