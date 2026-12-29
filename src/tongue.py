@@ -439,6 +439,8 @@ class Words:
                         fill[slot] = None       # "às vinte e cinco" is five past eight, and the pattern with {when} knows that
                     continue
                 if slot == "site":
+                    if english.startswith("search ") and self.local_sources.search(said):
+                        return None             # "procura fatura no WhatsApp": his own things stay for the planner
                     fill[slot] = self.names.get(got, got).casefold()
                     continue
                 if slot == "x":                 # "the browser" is the browser

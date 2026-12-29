@@ -570,7 +570,8 @@ for t, want in {"Überweisung ausführen": "Transfer?", "Zahlung bestätigen": "
 tongue.use("es")
 def session():
     s = app.Session.__new__(app.Session); s.pushed, s.told = [], []; s.push = lambda **m: s.pushed.append(m)
-    s.ears = Fake(talking=False, sound=object(), since=0., hung_up=False)
+    s.near, s.stilled, s.saying, s.speaking, s.asked = 1.0, 0.0, [], False, (float("inf"), 0.0)
+    s.ears = Fake(talking=False, sound=object(), since=0., hung_up=False, level=0.0, peak=0.0)
     from pilot_fixture import recording
     s.voice, s.terppilot = Fake(say=s.told.append, know=lambda t: None, kind="chatgpt"), recording(halted=False, sent=0, window=None, brain=Fake(drop=lambda: False), roll=Fake(on=False, stop=lambda: False))
     s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.alone = queue.Queue(), None, 0.0, "job", "live", 1, False
