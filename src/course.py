@@ -120,6 +120,14 @@ def open(run, now=None):
     return bool(s and set(s["state"]) & set(OPEN) and age(s, now) < LONG)
 
 
+def saved(*runs):
+    """What stands in the file of a routine and a long request that both wait. The request is inside the routine's run, or alone there: a version that knows nothing of it finds no steps, and drops it."""
+    runs = [{} if x.get("private") or x.get("brief") or x.get("how") and not fresh(x) else x for x in runs]
+    job = next((x for x in runs if x.get("led")), None)
+    run = next((x for x in runs if x and not x.get("led")), {})
+    return dict(run, job=job) if job else run
+
+
 def rest(s):
     """What "go on" does: from where it stands, then those before it that had no turn. Nothing if it ran to its end."""
     at, state = s["at"], s["state"]
@@ -275,19 +283,20 @@ def tell(run, going=False):
     return text + " Say " + either([("try again" if at in bad else "go on") if fresh else f"go on with {name}", "skip it" if fresh else f"skip step {at + 1}", "start over" if fresh else f"start {name} over"]) + "."
 
 
-def led(s):
-    """The same for one long request. Its last step stands for all that is still to do."""
+def led(s, him=True):
+    """The same for one long request. Its last step stands for all that is still to do. him: only he hears what stood on a button and what the last answer was. That can be a page's words."""
     n, at, old, why = s["state"].count("done"), s["at"], age(s), short(s["why"], 120)
     text = f"Your request \"{short(str(s.get('goal') or ''), 80)}\" " + ("was not finished when I was closed" if s["how"] in ("closed", "") else "stopped before it was finished") + f". {n} step{'s are' if n != 1 else ' is'} done and checked."
-    if at < len(s["steps"]) - 1:
+    if him and at < len(s["steps"]) - 1:
         text += f" I could not check this one: {short(s['steps'][at], 60)}."
-    if why and s["how"] == "failed":
+    if him and why and s["how"] == "failed":
         text += f" The last thing I said was: {why}."
     return text + ("" if old >= LONG else " Say go on." if old < SOON else " Say go on with the task.")
 
 
 # ---- understanding him -----------------------------------------------------
 # These are the music, a video or a page before they are a routine
+TASKS = "aufgabe", "auftrag", "tarea", "tâche", "tarefa", "compito"        # "the task" for one long request, as abroad.py leaves it in the sentence
 MEDIA = set("the my a music song songs video videos movie film show series episode podcast playlist album track radio stream game timer alarm recording record call meeting download upload page tab reading book audiobook story slides slideshow presentation dictation window mail work".split())
 HEAD = re.compile(r"(?:(?:uh|um|hm+|hey|oh|well|wait(?! after )|ok|okay|alright|all right|right|so|and|now|then|just|please|yes|yeah|yep|no wait|no|actually|hold on|hang on|terp ?pilot|terp|can you|could you|would you|will you|you can|you could|let's|lets|let us|i want you to|i'd like you to|go ahead and) )+")
 TAIL = re.compile(r"(?: (?:please|right now|now|then|thanks|thank you|for me|terp ?pilot|terp))+$")
@@ -400,7 +409,7 @@ def forms(said, s, going=False):
     name = called(s)
     yield said
     if s.get("led"):                            # it has no name, and "where you left off" can only be about work
-        yield swapped(r"(?:(?:the|my|that|this|your) )?(?:(?:last|long|whole|same) )?(?:task|job)", said)
+        yield swapped(rf"(?:(?:the|my|that|this|your) )?(?:(?:last|long|whole|same) )?(?:task|job|(?:{'|'.join(TASKS)}) routine)", said)
         if re.fullmatch(rf"(?:{GO}|pick (?:it )?(?:back )?up) {WHERE}", said):
             yield "go on with @"
         return
@@ -457,12 +466,12 @@ def quick(said, run, going=False):
     return None
 
 
-def resumes(said, run):
-    """Does he want to go on with the long request that a model worked on? A yes counts only for our own question whether it should."""
+def resumes(said, run, ours=False):
+    """Does he want to go on with the long request that a model worked on? ours: our own question is the last thing he heard. A yes counts only if that was whether it should."""
     s = look(run)
     if not s or not s.get("led"):
         return False
-    if s.get("asks") is True and age(s) < SOON and words.verdict(said) is True:
+    if ours and s.get("asks") is True and age(s) < SOON and words.verdict(said) is True:
         return True
     return (quick(said, run) or {}).get("act") == "resume"
 

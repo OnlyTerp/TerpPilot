@@ -115,7 +115,7 @@ def asking(cue):
 class Runs:
     paused_window = None        # for going on in this session only: a window number does not belong in the file
     step_windows = None         # a completed step can also be repeated, even after a dialog or app change
-    aside, leading, led = {}, False, False      # the routine that waited before a long request took its place; is that request being worked on now; did this request write one down
+    aside, leading, led = {}, False, False      # a routine and a long request can both wait: the one of them that is not state["course"]; is that request being worked on now; did this request write one down
     sign, which = "", None      # until begun: then none of this is on
 
     def begun(self):
@@ -148,7 +148,8 @@ class Runs:
 
     def heard(self, raw):
         """His words about a routine in English, if he speaks another language and it is one of the few sentences that abroad.py is certain of."""
-        return tongue.code != "en" and english(raw, tongue.code, tuple(self.state["routines"])) or raw
+        led = course.TASKS if self.state["course"].get("led") or self.aside.get("led") else ()
+        return tongue.code != "en" and english(raw, tongue.code, (*self.state["routines"], *led)) or raw
 
     def taking(self, raw):
         """What comes before everything else: an answer to a question of ours, and what he says to a lesson."""
@@ -176,33 +177,48 @@ class Runs:
             now = self.state["course"]
             if self.running or not run and not now.get("led"):
                 return
+            if run.get("brief") and course.open(now) and not now.get("brief"):
+                return
             if run and not now.get("led"):
-                if run.get("brief") and course.open(now):
-                    return
                 self.aside = now
-            self.state["course"] = run or (self.aside if course.open(self.aside) else {})
+            self.state["course"], self.aside = (run, self.aside) if run else (self.aside if course.open(self.aside) else {}, {})
             self.leading, self.led = going, True
             if filed(now) or filed(run):
                 self.jot()
         if not going:
             self.followed()
 
-    def onward(self, raw):
-        """Does he want to go on with that long request?"""
-        run = self.state["course"]
-        if not self.sign or self.remote() or self.running or not run.get("led") or course.tentative(raw):
+    def named(self, said, run):
+        """Does he say which one he means, and not only "go on"?"""
+        return course.quick(said, dict(run, when=run.get("when", 0) - course.SOON))
+
+    def bring(self, said):
+        """The routine and the long request wait both, and he names the one behind."""
+        with self.lock:
+            now = self.state["course"]
+            if self.aside and not self.running and not self.leading and self.named(said, self.aside) and not self.named(said, now):
+                self.state["course"], self.aside = self.aside, now
+
+    def onward(self, raw, other=False, ours=False):
+        """Does he want to go on with that long request? other: somebody else has just asked him something. ours: we have."""
+        if not self.sign or self.remote() or self.running or course.tentative(raw):
             return False
         said = " ".join(words.clean(self.heard(raw)))
-        if (self.elsewhere() or self.since_run and not ONWARD.search(said)) and not course.quick(said, dict(run, when=run.get("when", 0) - course.SOON)):
-            return False                        # he asked for something else since then
-        return course.resumes(said, run)
+        self.bring(said)
+        run = self.state["course"]
+        if not run.get("led") or (other or self.elsewhere() or self.since_run) and not self.named(said, run):
+            return False                        # he asked for something else since then, and "go on" may be about that
+        return course.resumes(said, run, ours)
 
-    def expired(self):
-        """What he said for it does not wait in the file for the next start."""
+    def expired(self, began=False):
+        """What he said for it does not wait in the file for the next start. began: nor does a routine that nobody goes on with any more."""
+        gone = lambda run: {} if (began or run.get("led") and not self.leading) and not course.fresh(run) else run
         with self.lock:
-            run = self.state["course"]
-            if run.get("led") and not self.leading and not course.fresh(run):
-                self.state["course"] = {}
+            had = self.state["course"], self.aside
+            self.state["course"], self.aside = map(gone, had)
+            if not self.state["course"]:
+                self.state["course"], self.aside = self.aside, {}
+            if any(x and x is not self.state["course"] and x is not self.aside for x in had):
                 self.jot()
 
     def about(self, raw):
@@ -210,7 +226,9 @@ class Runs:
         if not self.sign or self.remote():
             return None
         original, raw = raw, self.heard(raw)
-        said, run = " ".join(words.clean(raw)), self.state["course"]
+        said = " ".join(words.clean(raw))
+        self.bring(said)
+        run = self.state["course"]
         going = bool(self.running)
         got = course.quick(said, run, going)
         if got and got["act"] not in ("where", "pause") and course.tentative(original):
@@ -307,6 +325,8 @@ class Runs:
             for i in run["out"]:
                 course.mark(run, i, "skipped")
         with self.lock:
+            if self.state["course"].get("led"):
+                self.aside = self.state["course"]
             self.state["course"] = run
             self.leading = False
             self.paused_window = None
@@ -705,12 +725,14 @@ class Runs:
         with self.lock:
             if self.running:
                 raise Trouble("it is still running")
-            if self.state["course"] is not run:
+            if self.state["course"] is not run and self.aside is not run:
                 raise Trouble("another routine ran meanwhile, so I left it")
+            other, was = self.aside if self.state["course"] is run else self.state["course"], self.aside
+            self.aside = {}
             try:
-                self.swap("course", {})
-                self.aside = {}
+                self.swap("course", other)
             except (OSError, Trouble) as e:
+                self.aside = was
                 raise Trouble("I could not forget that run. I couldn't change habits.json. Try again") from e
         self.followed()
 

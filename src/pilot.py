@@ -3613,7 +3613,7 @@ class TerpPilot:
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
         after = None
-        if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal)):
+        if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal, talk)):
             if quick:
                 return None
             while head and turns is LOCAL_TURNS:        # "go on" may be the beginning of "go on to the next page"
@@ -3621,7 +3621,7 @@ class TerpPilot:
                 if not goal or self.halted or self.gone():
                     return None
                 if sure:
-                    head, led = None, self.ledger.meant(goal)
+                    head, led = None, self.ledger.meant(goal, talk)
             if led and turns is LOCAL_TURNS:
                 return self._carry_out(goal, window, turns, desktop, talk, led=led)
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
@@ -4188,7 +4188,7 @@ class TerpPilot:
             if question := notes(real):
                 self.drop()
                 return clarify(question, calls)
-            if local and not self.steps and (run := self.ledger.meant(real)):
+            if local and not self.steps and (run := self.ledger.meant(real, talk)):
                 self.drop()
                 self.ledger.job = None
                 return dict(status="think", led=run, said=real)
@@ -4895,7 +4895,7 @@ class TerpPilot:
                             if source_frame and (self.saw[1].get(step["id"]) != (row.get("role"), row.get("label"))
                                                  or horizon.square_frame(self.window, game.positions) != source_frame):
                                 source_frame = None
-                        if why := self.ledger.before(step, row, agrees):
+                        if why := self.ledger.before(step, row, agrees, meant):
                             raise Hint(why)
                         recorded, approvals = len(self.steps), self.approval_count
                         # Navigation can open a game, but a pending click may
@@ -5445,7 +5445,7 @@ class TerpPilot:
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
                         new = [] if self.was_there(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
                         acts = disguise.acts(url, self.order or self.spoken)
-                        far = "" if self.guest else envelope.where(url, self.spoken, goal, [w for w in (self.window, *first_look.values()) if w], here)
+                        far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""
                         if what and not agrees(what, far):
                             return finish("declined", "Okay, I left that page alone.")
