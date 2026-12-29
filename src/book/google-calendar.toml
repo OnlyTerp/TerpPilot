@@ -41,3 +41,8 @@ url = "https://calendar.google.com/calendar/u/0/r/trash"
 say = ["events", "meetings", "appointments"]
 main = true
 url = "https://calendar.google.com/calendar/u/0/r/search?q={}"
+
+[[do]]
+say = ["save the event", "save this event"]
+keys = "ctrl+s"
+told = "Saved the event"

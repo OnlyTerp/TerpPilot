@@ -8,7 +8,8 @@ sources = ["https://raw.githubusercontent.com/InboxSDK/InboxSDK/main/src/platfor
            "https://raw.githubusercontent.com/InboxSDK/InboxSDK/main/src/platform-implementation-js/dom-driver/gmail/gmail-driver/get-url-object.ts",
            "https://raw.githubusercontent.com/hadijaveed/inbox-keys/main/extension/src/content/tabs.js",
            "https://raw.githubusercontent.com/raycast/extensions/main/extensions/gmail/src/lib/gmail.ts",
-           "https://www.companionlink.com/blog/2026/10/why-google-opens-the-wrong-account-and-how-to-fix-it-without-signing-out/"]
+           "https://www.companionlink.com/blog/2026/10/why-google-opens-the-wrong-account-and-how-to-fix-it-without-signing-out/",
+           "https://support.google.com/mail/answer/6594"]
 note = "The number in /mail/u/0/ is the account: keep it and change only what follows #: #inbox, #starred, #snoozed, #sent, #drafts, #scheduled, #label/NAME, #search/WORDS. A missing mail may be in another account."
 
 [[place]]
@@ -55,3 +56,28 @@ url = "https://mail.google.com/mail/u/0/#search/{}"
 [[find]]
 say = ["attachments"]
 url = "https://mail.google.com/mail/u/0/#search/has%3Aattachment+{}"
+
+[[do]]
+say = ["insert a link", "add a link to the text"]
+keys = "ctrl+k"
+told = "Opened the link box"
+
+[[do]]
+say = ["make this bold", "bold the text"]
+keys = "ctrl+b"
+told = "Bolded the text"
+
+[[do]]
+say = ["make this italic", "italicize the text"]
+keys = "ctrl+i"
+told = "Italicized the text"
+
+[[do]]
+say = ["make this underlined", "underline the text"]
+keys = "ctrl+u"
+told = "Underlined the text"
+
+[[do]]
+say = ["add cc recipients", "add a cc recipient"]
+keys = "ctrl+shift+c"
+told = "Opened the cc field"

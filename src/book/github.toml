@@ -77,3 +77,24 @@ url = "https://github.com/search?type=users&q={}"
 [[find]]
 say = ["gists"]
 url = "https://gist.github.com/search?q={}"
+
+[[do]]
+say = ["make this bold", "bold the text"]
+keys = "ctrl+b"
+told = "Bolded the text"
+
+[[do]]
+say = ["make this italic", "italicize the text"]
+keys = "ctrl+i"
+told = "Italicized the text"
+
+[[do]]
+say = ["make this code", "turn this into code"]
+keys = "ctrl+e"
+told = "Made this code"
+
+[[do]]
+say = ["toggle the preview", "switch the preview"]
+keys = "ctrl+shift+p"
+told = "Toggled the preview"
+toggle = true
