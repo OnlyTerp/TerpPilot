@@ -26,6 +26,7 @@ class FirstLook(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(pilot.privacy, 'names', pilot.privacy.Names()))
         self.w = {n: Window(n, title) for n, title in enumerate(('Aster', 'Beryl', 'Clove', 'Dolomite'), 1)}
+        self.enterContext(patch.object(pilot.native, 'titles', lambda: [(n, w.at['pid'], w.title) for n,w in self.w.items()]))
         self.hidden, self.private = set(), set()
         self.desktop = SimpleNamespace(
             windows=lambda **kw: [dict(**w.at, title=w.title, app_name=w.app, minimized=n in self.hidden,
@@ -308,6 +309,17 @@ class FirstLook(unittest.TestCase):
         self.assertEqual(second, self.ordinary(goal))
         self.assertEqual(self.result['status'], 'answer')
         self.assertFalse(self.p.stuck or self.result['steps'] or self.result['repairs'])
+
+    def test_closure_after_a_press_never_replays_it(self):
+        button = self.w[1].click
+        def close_after(row):
+            button(row)
+            self.w.pop(2)
+        self.w[1].click = close_after
+        self.job('Compare Aster and Beryl.', [rig.click(2), dict(do='look')])
+        self.assertNotIn(2, self.w)
+        self.assertEqual(self.w[1].did, ['click Search'])
+        self.assertEqual([s['do'] for s in self.result['steps']], ['click'])
 
     def test_closed_while_preparing_prompt_never_reaches_planner(self):
         goal = 'Compare Aster, Beryl and Clove.'
