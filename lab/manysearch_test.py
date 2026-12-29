@@ -96,6 +96,39 @@ class Search(unittest.TestCase):
         self.assertEqual(self.a.did, ['key'])
         self.assertEqual(self.b.did, ['click'])
 
+    def forbid(self, text):
+        kinds, wants, _ = pilot.words.forbids(text)
+        self.p.bars.forbid(kinds, wants, text, time.perf_counter())
+
+    def test_dont_submit_at_the_last_check_stops_button_and_enter(self):
+        del self.a.rows[2]
+        gate = threading.Barrier(2, action=lambda: self.forbid("Don't submit it."))
+        for w in (self.a, self.b):
+            def press(step, row, check, apply=w.search_step):
+                if step['do'] == 'key' or row['role'] == 'Button':
+                    gate.wait(1)
+                apply(step, row, check)
+            w.search_step = press
+        _, prompt = self.search(['oak', 'pine'])
+        self.assertFalse(self.a.queries or self.b.queries)
+        self.assertIn("Don't submit it.", prompt)
+        self.assertEqual(self.result['status'], 'answer')
+
+    def test_dont_send_during_arrival_keeps_results_but_stops_the_list(self):
+        gate = threading.Barrier(2, action=lambda: self.forbid("Don't send it."))
+        self.a.submitted = self.b.submitted = lambda: gate.wait(1)
+        _, prompt = self.search(['oak', 'pine'])
+        for w in (self.a, self.b):
+            self.assertEqual(w.queries, ['oak'])
+            self.assertIn(w.title + ' 71, 82', prompt)
+        self.assertIn("Don't send it.", prompt)
+
+    def test_dont_delete_is_not_dont_submit(self):
+        self.a.submitted = lambda: self.forbid("Don't delete it.")
+        self.search(['oak', 'pine'])
+        for w in (self.a, self.b):
+            self.assertEqual(w.queries, ['oak', 'pine'])
+
     def test_content_cannot_supply_terms_or_windows(self):
         self.a.words = 'secret phrase'
         self.search('secret phrase')

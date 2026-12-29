@@ -6,10 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- **Read several windows at once.** Try this with two reports open: "Compare the totals in January and February." Name the windows to read. Each has its own colour on the bar, and Stop ends the whole look.
-- **Search several windows together.** Try this with two catalogues open: "Search North Books and City Library for Atlas and tell me what each found." If a page needs you or changes unexpectedly, its search stops there.
-- **Read several windows at once.** Try this with two reports open: "Compare the totals in January and February." Name the windows to read. A pointer shows for a moment in each window that is read, away from your mouse and from what you write, and the bar names them. Stop ends the whole look.
-
+- **Look at several windows at once.** Try this: "Compare the prices in these three shops." Name the shops you want it to look at. The bar shows their names and a pointer appears briefly in each window. Say "Stop" to stop them all.
+- **Search several windows at once.** Try this: "Search North Books and City Library for Atlas and tell me what each found." If a page asks you to sign in, the search stops there and the others carry on.
 - **Practise first.** Try this: "Let me practise." A window opens with a chat in it, and you talk as you always will: "write hello there", "no, make that hello Sam", "send it", "yes", "stop". You see each thing happen, on the real bar and the real card. While it is open, nothing you say or type reaches another app. If the microphone is silent, it says so and one press lets you type instead. At the end it shows three things to try for real. It needs no AI model.
 - **Explanations worth a screenshot.** The picture now takes the form of the subject: a heart with its chambers, a room to scale, a map, a pitch, a chess board, a circuit, curves and timelines instead of boxes in a row. Words are larger and never lie over each other, also with a small local model. Try this: "How does a heat pump work? Draw it." "Draw a plan of my living room, 5 by 4 metres." "Explain the offside rule." [What you can ask for](docs/DRAW.md#explain-it-to-me).
 - **Choose where you hear TerpPilot on Windows.** Other apps keep their own speakers. If you unplug your headphones, TerpPilot's voice and rings stay quiet until you reconnect them or choose another output. Try this: "In Settings under Sound, choose your headphones in Audio output and press Test sound."
@@ -49,6 +47,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Known gaps
 
 - Practice is in English only.
+- To search several shops at once, open each in its own window, not in separate tabs of the same window.
 - A job over several windows asks your model once more before it says that it is done, so it can end a few seconds later.
 
 ### Thanks

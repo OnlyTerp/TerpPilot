@@ -9,6 +9,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import bars
 import effects
 import handover
 import horizon
@@ -153,6 +154,10 @@ class Search:
             if self.w.value_of(box) != self.previous:
                 raise pilot.Stop('Search text changed')
             self.check()
+            # A harmless button and Enter both submit, regardless of the label.
+            # Share the spoken veto, not the one outgoing save/send/undo slot.
+            with self.p.bars.lock:
+                self.p.bars.heed(('send',))
 
         with self.aiming():
             if step['do'] == 'key' or target is button:
@@ -164,6 +169,7 @@ class Search:
 
     def query(self, q):
         w, p = self.w, self.p
+        p.bars.heed(('send',))
         # The last arrival was a complete reading. act checks the live control
         # again, even when the next term follows immediately.
         if not self.results:
@@ -231,6 +237,8 @@ class Search:
                         self.check()
                         view = self.query(q)
                         self.results.append((q, view))
+        except (bars.Said, pilot.Barred) as e:
+            self.results.append((q, str(e)))
         except FAILURES as e:
             reason = str(e) if type(e) is pilot.Stop else 'Window unavailable'
             self.results.append((q, self.phase + ' Not confirmed. Continue by ordinary steps: ' + reason))
