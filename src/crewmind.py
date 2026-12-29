@@ -1770,6 +1770,48 @@ def _selected(rows, records, claims):
     return True
 
 
+def _aggregate(line, request, quotes):
+    """A single explicitly labelled aggregate of whole records, never a guess at a column."""
+    marker = re.fullmatch(r'\s*(total|sum|count)\s*[:=]\s*(.+?)\s*', line, re.I)
+    if not marker or not quotes or not _FIGURE.fullmatch(marker[2]):
+        return
+    count = marker[1].casefold() == 'count'
+    if not re.search(r'\bcount\b' if count else r'\b(?:sum|total)s?\b', request, re.I):
+        return
+    raw, amount = next(_amounts(marker[2]))
+    if not amount:
+        return
+    if count:
+        if not raw.isdecimal():
+            return
+        value = Decimal(len(quotes))
+    else:
+        terms = []
+        for quote in quotes:
+            numbers = [a for _, a in _amounts(quote) if a and a[0] == amount[0]]
+            if len(numbers) != 1:
+                return
+            terms.append(numbers[0][1])
+        with localcontext() as ctx:
+            ctx.prec = max(len(t.as_tuple().digits) for t in terms) + max(-t.as_tuple().exponent for t in terms) + len(str(len(terms)))
+            value = sum(terms)
+    if amount[1] == value:
+        return line
+    number = re.search(r'\d+(?:[.,]\d+)?', raw)[0]
+    replacement = format(value, 'f')
+    if ',' in number:
+        replacement = replacement.replace('.', ',')
+    return line[:marker.start(2)] + raw.replace(number, replacement, 1) + line[marker.end(2):]
+
+
+def _changes(text, evidence, positions, replacements):
+    """Permute complete lines in their original slots, preserving blank lines and final newline."""
+    original = evidence.get('file_readback', text).split('\n')
+    for index, replacement in zip(positions, replacements):
+        original[index] = replacement
+    evidence['mechanical'] = '\n'.join(original)
+
+
 def _saved_fault(part, text, evidence):
     """Verify the actual saved words. Never construct the writer's content."""
     inputs = evidence.get('inputs') or {}
@@ -1788,7 +1830,9 @@ def _saved_fault(part, text, evidence):
         if quotes:
             sources.append((_source_identity(name, quotes, request), quotes))
     before = _saved_text(evidence.get('before'))
-    lines = [s for s in text.splitlines() if s.strip()]
+    original = text.split('\n')
+    positions = [i for i, s in enumerate(original) if s.strip()]
+    lines = [original[i] for i in positions]
     if not lines:
         return 'empty result'
     if not sources:
@@ -1801,12 +1845,13 @@ def _saved_fault(part, text, evidence):
         if lines[0] != first:
             return _finding(evidence, lines[0], 'existing heading changed')
         heading = lines.pop(0).split(sep)
+        positions.pop(0)
     if not lines:
         return 'no saved entries'
     across = _source_columns(heading, sources)
     if fault := _row_fault(request, lines, sep, sources, evidence):
         return fault
-    sort, previous = _sort_column(request, heading), None
+    sort = _sort_column(request, heading)
     # There is only one correction. Report every missing association at
     # once, rather than inviting a patch of the first missing row alone.
     missing = []
@@ -1839,11 +1884,18 @@ def _saved_fault(part, text, evidence):
             remaining.remove(expected)
         if remaining:
             return 'unexpected or duplicate row'
-    figures = []
-    for line in lines:
+    keys_by_row = []
+    for index, line in zip(positions, lines):
         named = [(s, q) for s, q in sources if s and _visible(s, line) and _visible(s, request)]
         scope = named or sources
         quotes = [q for _, group in scope for q in group]
+        if not sep or sep not in line:
+            aggregate = _aggregate(line, request, quotes)
+            if aggregate is not None:
+                if aggregate != line:
+                    _changes(text, evidence, [index], [aggregate])
+                    return _finding(evidence, line, 'incorrect aggregate')
+                continue
         if sep and sep in line:
             try:
                 cells = next(csv.reader([line], delimiter=sep, strict=True))
@@ -1852,12 +1904,7 @@ def _saved_fault(part, text, evidence):
             if heading and len(cells) != len(heading):
                 return _finding(evidence, line, 'wrong number of cells')
             if sort:
-                col, reverse = sort
-                current = _sort_value(cells[col])
-                if previous and previous[0] == current[0] and (previous > current if not reverse else previous < current):
-                    evidence['reorder'] = True
-                    return 'wrong order in column ' + heading[col]
-                previous = current
+                keys_by_row.append((index, _sort_value(cells[sort[0]])))
             # Source names can be down a column or across the heading.
             # For the latter verify each intersection against its own source.
             if across:
@@ -1891,22 +1938,31 @@ def _saved_fault(part, text, evidence):
                 if word[0].isupper() and not start or any(c.isdigit() for c in word) and not word.isdecimal():
                     if not (_visible(word, request) or any(_visible(word, q) for q in quotes)):
                         return f'{word} stands nowhere in the readings'
-        for raw, amount in _amounts(line):
-            if amount and (not sep or sep in line):
-                figures.append(amount)
+        amounts = list(_amounts(line))
+        if not sort and (not sep or sep in line):
+            keys_by_row.append((index, amounts[0][1] if len(amounts) == 1 else None))
+        for raw, amount in amounts:
             if _computed(raw, amount, quotes) or _visible(raw, request):
                 continue
             if raw == str(len(quotes)) and len(lines) == 1:
                 continue
             return _finding(evidence, line, f'{raw} stands nowhere in the readings for this entry')
-    if not sort and figures and len({unit for unit, _ in figures}) == 1:
-        values = [v for _, v in figures]
-        if re.search(r'\b(?:ascending|lowest first|cheapest first|smallest first)\b', request, re.I) and values != sorted(values):
-            evidence['reorder'] = True
-            return 'not in ascending order'
-        if re.search(r'\b(?:descending|highest first|largest first)\b', request, re.I) and values != sorted(values, reverse=True):
-            evidence['reorder'] = True
-            return 'not in descending order'
+    if len(keys_by_row) < 2 or any(not key for _, key in keys_by_row) or len({k[0] for _, k in keys_by_row}) != 1:
+        return
+    if sort:
+        col, reverse = sort
+        fault = 'wrong order in column ' + heading[col]
+    else:
+        ascending = re.search(r'\b(?:ascending|lowest first|cheapest first|smallest first)\b', request, re.I)
+        reverse = bool(re.search(r'\b(?:descending|highest first|largest first)\b', request, re.I))
+        if bool(ascending) == reverse:
+            return
+        fault = 'not in descending order' if reverse else 'not in ascending order'
+    ordered = sorted(keys_by_row, key=lambda pair: pair[1][1], reverse=reverse)
+    if ordered != keys_by_row:
+        evidence['reorder'] = True
+        _changes(text, evidence, (i for i, _ in keys_by_row), (original[i] for i, _ in ordered))
+        return fault
 
 
 def review_saved(data, text, evidence, brain):
@@ -1967,6 +2023,8 @@ def _final(part, row, text, evidence, brain):
 def check_patch(part, previous, candidate, brain):
     """Stage one local correction. Nothing reaches the editor until it passes."""
     if not isinstance(candidate, str) or not candidate.strip():
+        return
+    if previous.get('mechanical') and candidate != previous['mechanical']:
         return
     old = _saved_text(previous['file_readback']).splitlines()
     new = _saved_text(candidate).splitlines()

@@ -1172,6 +1172,53 @@ class Parallel(unittest.TestCase):
             self.assertFalse(job.ledger['1'])
             self.assertFalse(job.claims)
 
+    def test_wrong_order_is_repaired_without_calling_the_writer_again(self):
+        with tempfile.TemporaryDirectory() as tmp, Practice(2, 'normal', 1).use() as p:
+            path = Path(tmp) / 'Report.tsv'
+            part = p.plan.parts[1]
+            part.mode, part.request, part.needs = 'write', 'Save Report.tsv sorted by Name.', ['1']
+            heading = 'Name\tCount'
+            p.values[2] = heading
+            first = heading + '\nPine\t5\nAspen\t4\n'
+            corrected = heading + '\nAspen\t4\nPine\t5\n'
+            attempts = []
+            def work(core, order, window, turns, desktop):
+                if core.mate.part.id == '1':
+                    return dict(status='answer', say='Pine 5 and Aspen 4')
+                if not attempts:
+                    value = first
+                    window.rows = {7: dict(role='Document', value=heading)}
+                else:
+                    queue = crew.queue.SimpleQueue()
+                    core.think('repair', queue)
+                    results = []
+                    while not queue.empty():
+                        results.append(queue.get_nowait())
+                    attempts.append(results)
+                    value = results[0][1]['value']
+                core.crew_dispatch(dict(do='set', id=7, value=value), window, window.rows[7])
+                attempts.append(value)
+                window.rows[7]['value'] = p.values[2] = value
+                path.write_text(value, encoding='utf-8')
+                core.saves[2] = Box(state='yes', how='disk', file=str(path))
+                return dict(status='done', say='Saved.')
+            def report(part, say, evidence):
+                if part.id == '1':
+                    return dict(where='Panel', seen='Aspen | 4\nPine | 5')
+                return dict(where=evidence['readings'][-1]['where'], when=evidence['readings'][-1]['when'])
+            original = crewmind.judge
+            def check(part, claim, proof, brain=None):
+                return 'ok' if part.id == '1' else original(part, claim, proof, brain)
+            with patch.object(crew.Core, 'run', work), patch.object(crew.saves, 'of_title', return_value=str(path)), \
+                    patch.object(crewmind, 'report', report), patch.object(crewmind, 'judge', check), \
+                    patch.object(crew.Advice, 'ask', return_value=dict(text='{"ok":true}')), \
+                    patch.object(crew.pilot.TerpPilot, 'think', side_effect=AssertionError('writer called twice')):
+                job = p.c.start(p.goal, p.plan)
+                self.assertTrue(job.done.wait(3))
+                self.assertEqual(path.read_text(encoding='utf-8'), corrected, (attempts, p.logs))
+                self.assertEqual(attempts[1][1], ('step', dict(do='key', keys='ctrl+s')))
+                self.assertIn('2', job.claims, (job.speech, p.logs))
+
     def test_bad_patch_never_replaces_first_saved_version(self):
         first = 'Name\tCount\nAspen\t40\nFir\t5'
         for proposal, good in [('Name\tCount\nAspen\t4\nFir\t5', True),

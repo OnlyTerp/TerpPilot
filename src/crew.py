@@ -579,6 +579,7 @@ class Core(pilot.TerpPilot):
     search_press = None
     lookup_request = ''
     context = ''
+    mechanical = None
 
     def learn_lookup(self, item):
         items = item.pop('items')
@@ -646,6 +647,13 @@ class Core(pilot.TerpPilot):
             if self.gone() or not mate.desktop.windows() or privacy.names.shut(mate.desktop.front, getattr(self.window, 'url', None)):
                 self.halted = True
                 return lines.put(('end', 0))
+            if self.mechanical is not None:
+                # The ordinary pilot still binds the control, checks each effect and verifies Save.
+                # Never let the model invent a different repair after a failed or stale step.
+                batch, self.mechanical = self.mechanical, ()
+                for step in batch:
+                    lines.put(('step', step))
+                return lines.put(('end', len(batch)))
             if self.context:
                 prompt += '\n' + self.context
             series = mate.searches
@@ -2117,6 +2125,15 @@ class Crew:
                     if mate.review:
                         mate.review.kill()
                         mate.review = None
+                    if candidate := evidence.get('mechanical'):
+                        fields = [i for i, row in window.rows.items()
+                                  if row.get('role') in ('Edit', 'Document') and not row.get('is_password')
+                                  and crewmind._saved_text(row.get('value')) == crewmind._saved_text(evidence['file_readback'])]
+                        if len(fields) != 1:
+                            return None
+                        core.mechanical = (dict(do='set', id=fields[0], value=candidate),
+                                           dict(do='key', keys='ctrl+s'), dict(do='done', say=say))
+                        continue
                     instruction = ('Only correct the identified line, remove the extra row, insert missing entries '
                                    'or change row order according to the finding. Keep everything '
                                    'else unchanged. Set the same document once, then save with Ctrl+S. '

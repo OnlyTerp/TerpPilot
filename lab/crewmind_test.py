@@ -820,6 +820,23 @@ class OpenPlans(unittest.TestCase):
             p.request = request
             self.assertIsNone(mind._saved_fault(p, right, proof))
             self.assertTrue(mind._saved_fault(p, wrong, proof))
+            self.assertEqual(proof.get('mechanical'), right)
+
+    def test_mechanical_correction_keeps_prose_blanks_and_repeated_keys(self):
+        p = Part('2', 'Report', 'Save results', 'Report', ['1'], mode='write',
+                 request='Sort by Family Name. Give the total and count.')
+        heading = 'Count\tFamily Name'
+        note = dict(where='Directory', seen='Rivera | 2\nAmes | 10\nAmes | 3')
+        wrong = heading + '\n2\tRivera\n10\tAmes\n3\tAmes\n\nTotal: 15\n'
+        right = heading + '\n10\tAmes\n3\tAmes\n2\tRivera\n\nTotal: 15\n'
+        proof = dict(inputs={'1': note}, before=heading, file_readback=wrong)
+        self.assertTrue(mind._saved_fault(p, wrong.rstrip('\n'), proof))
+        self.assertEqual(proof.get('mechanical'), right)
+        for line, result in [('Total: 14', 'Total: 15'), ('Count: 10', 'Count: 3')]:
+            body = right.replace('Total: 15', line)
+            evidence = dict(inputs={'1': note}, before=heading, file_readback=body)
+            self.assertTrue(mind._saved_fault(p, body.rstrip('\n'), evidence))
+            self.assertEqual(evidence.get('mechanical'), right.replace('Total: 15', result))
 
     def test_a_source_heading_binds_its_own_separate_rate_line(self):
         p = Part('3', 'Fees', 'Save rates', 'Fees', ['1', '2'], mode='write',
