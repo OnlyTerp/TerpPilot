@@ -1854,6 +1854,7 @@ class TerpPilot:
         self.order = ""                     # of these, what counts as an order now, see words.order
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
+        self.named = None                   # the folder window where a file just got another name, and after how many steps
         self.ledger = ledger.Ledger(self)   # how far a long job got, see ledger.py
         self.saw = None, {}                 # the controls by the numbers the brain knows them by: which window, and role and name of each
         self.out = ["", ""]                 # what this request has carried out of the window so far, in addresses, searches and messages; and only the values of the addresses
@@ -2146,6 +2147,20 @@ class TerpPilot:
                 return f'Send "{whole(text)}" in {box or window.app or "this window"}'
             return f"Press {keys}" + (f': {whole(" > ".join(means))}' if means else "")
         return None
+
+    def new_name(self, step, window_id):
+        """A step in File Explorer while a file gets another name. The box for that closes by itself when anything takes the keyboard, and the name counts then. The enter that comes a moment later had
+        no box any more: it was held as a message to be sent, with a question that nobody expected, and on the file itself it would open it. So the window is looked at instead."""
+        import carry                            # it needs page, which needs this
+        naming, k = carry.renaming(window_id), dict(set="value", type="text").get(step["do"])
+        if not k:
+            late = str(step.get("keys")).casefold() in ("enter", "return") and not naming and self.named == (window_id, len(self.steps))
+            return dict(do="look") if late else step
+        if not naming:
+            return step
+        self.named = window_id, len(self.steps) + 1
+        name = step[k].whole(self.check) if isinstance(step.get(k), Flow) else step.get(k)
+        return dict(step, **{k: carry.new_name(window_id, name, step["do"] == "set")}) if isinstance(name, str) else step
 
     def renames(self, old, new, window):
         """Enter in the box where File Explorer takes a new name. That sends nothing, and it can be undone. Asked is only when the file becomes one that runs, or when the name was read somewhere and he did not say it."""
@@ -5072,11 +5087,8 @@ class TerpPilot:
                     continue
                 try:
                     step = self.in_order(proper(item), goal)
-                    if step.get("do") in ("set", "type") and self.window is not None and str(getattr(self.window, "app", "")).casefold() == "explorer.exe":
-                        import carry            # it needs page, which needs this
-                        k = "value" if step["do"] == "set" else "text"
-                        name = step[k].whole(self.check) if isinstance(step.get(k), Flow) else step.get(k)
-                        step = dict(step, **{k: carry.new_name(self.window.at["window_id"], name, step["do"] == "set")}) if isinstance(name, str) else step
+                    if step.get("do") in ("set", "type", "key") and self.window is not None and str(getattr(self.window, "app", "")).casefold() == "explorer.exe":
+                        step = self.new_name(step, self.window.at["window_id"])
                     self.sent_off, agreed = False, self.approval_count
                     if recovery:
                         if recovery.again(step, self):
