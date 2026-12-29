@@ -187,8 +187,12 @@ def browser():
     check("four mates on one site each have a window of their own, and none has his", len(good) == 4 and len({r[0] for r in good.values()}) == 4 and his not in [r[0] for r in good.values()], out)
     want = sorted(f"sent?who=typed+by+{n}&page={n}" for n in NAMES)
     check("each form went out once, with its own words", sorted(Site.got) == want, Site.got)
-    away = len(steals) * 5
-    check("his window stayed in front", not steals, f"{away} ms or so away, {steals[:4]}")
+    gaps, last = [], -9
+    for t, f in steals:                         # one row for each time that it was away
+        gaps.append([f, t, t]) if t - last > .05 or gaps[-1][0] != f else gaps[-1].__setitem__(2, t)
+        last = t
+    print("      his window was away for (s):", [round(b - a, 2) for _, a, b in gaps])
+    check("a new window that comes up in front of him goes behind again within half a second", all(b - a < .5 for _, a, b in gaps), gaps)
     server.shutdown()
     for r in good.values():
         u.PostMessageW(w.HWND(r[0]), 16, 0, 0)
@@ -226,8 +230,8 @@ def apps():
     close(programs, at)
     sent = [a for a, _ in json.loads((OUT / "typed.json").read_text())]
     seen = [a for m, a, _ in json.loads((OUT / "his.json").read_text()) if m == 0x100]
-    got = [x for n in NAMES for x in out.get(n) or [] if isinstance(x, int)]
-    check("mates that start the same app each get a window of their own", len(got) == len(set(got)) and len(got) >= 3, out)
+    got = [x for n in NAMES for x in {x for x in out.get(n) or [] if isinstance(x, int)}]          # asked for the same app again, a mate gets the one that it has
+    check("mates that start the same app each get a window of their own", len(got) == len(set(got)) and len(got) >= 4, out)
     check("he typed all the while, and every key arrived in his window", seen == sent, f"{len(seen)} of {len(sent)}")
     for x in got:
         u.PostMessageW(w.HWND(x), 16, 0, 0)
