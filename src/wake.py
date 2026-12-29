@@ -585,6 +585,7 @@ class Wake:
         self.address = getattr(self.judge, "address", "")
         self.since, self.first, self.quiet, self.loud = time.monotonic(), True, min(self.quiet, REST), 0
         self.guess, self.ahead = None, False
+        self.spare = 1.0                        # that was no television. On a slow PC the looks at a few requests in a row would else make it deaf for the next one
         self.s.brief()
         self.s.push(t="woke")
 
@@ -659,6 +660,8 @@ class Wake:
             text = self.read()
             if self.first and not self.address:
                 text = behind(text, self.called)
+            if not text and not self.first and (wrote := ears.vague(self.s.ears.model)):       # behind the request, and no call is up yet
+                text = wrote if self.s.unsure(wrote) else self.s.unclear_words(wrote, self.began) or ""
             if not text:
                 self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset = False, self.kept[-8:], 0, None, [], [], None

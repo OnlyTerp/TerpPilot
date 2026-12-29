@@ -352,6 +352,8 @@ def too_long(n):
 
 SOUNDS = re.compile(r"\b(?:play(?:s|ing|list)?|resume|unpause|music|songs?|tracks?|sounds?|volume|(?:un)?mute|loud(?:er)?|quiet(?:er)?|turn (?:it|this|that) (?:up|down)|videos?|listen|streams?|spotify|youtube)\b")
 
+SAYS_AGAIN = 4          # seconds for "Say that again, please." and until he has begun to
+
 class Errand(queue.Queue):
     """A request that somebody waits for, and the way back for what comes of it."""
     window, still = None, staticmethod(lambda: True)        # the window it is about; is it still wanted when its turn comes
@@ -650,7 +652,8 @@ class Session:
         if local:                               # behind a voice service what he said is not written down by these ears
             called = wake.Called(self)
             ears.address = lambda model, sound, said: (said, "") if self.mode in ("hold", "dictate", "count") or self.pending or self.state != "live" else called(model, sound, said)
-        ears.unheard = lambda began: self.unheard_title(ears, began)
+        ears.unsure = self.unsure
+        ears.unheard = lambda began, sure: sure and self.unheard_title(ears, began) or self.unclear_words(ears.vague, began)
         return ears
 
     def voice_capture(self, ears=None):
@@ -2554,6 +2557,29 @@ class Session:
             self.piece = ("", 0.)
             self.no_head()
         self.speak("I missed the rest of the name. Please repeat the full open command.")
+        return True
+
+    def unsent(self):
+        """Is a request of his to Hermes, OMP or T3 Code still here?"""
+        line = recall.of(self)
+        with line.lock:
+            f = line.newest()
+        return bool(f and not (f.left or f.over or f.withdrawn))
+
+    def unsure(self, said):
+        """The speech model is not sure of these words. A stop or a "No, wait" counts all the same while the request before it is still here: that is mended by asking again, and a message that went out is not."""
+        return bool((words.is_stop(said) or recall.takes_back(said)) and not self.far() and self.unsent())
+
+    def unclear_words(self, wrote, began):
+        """He said something behind a request to an app, and nobody can read it. It may have been a stop, so he is told, and the request waits until he has said it again. Anywhere else it may be a cough or a television."""
+        if not wrote:
+            return
+        self.log("unclear", text=wrote)
+        if self.mode or self.pending or self.speaking or self.far() or not self.unsent() or not wake.clear_source(self.speakers, began, time.perf_counter()):
+            return
+        if last := self.address_sent:
+            last.until = time.perf_counter() + SAYS_AGAIN
+        self.speak("Say that again, please.")
 
     def nothing(self):
         """It was a cough or a door."""

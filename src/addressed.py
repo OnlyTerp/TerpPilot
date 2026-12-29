@@ -139,6 +139,7 @@ class Sent:
         self.chat = None                        # where it went
         self.asked = 0.0                        # when he was asked whether it is for that app at all
         self.flight = None                      # what recall.py takes back or moves to another app: all of it
+        self.until = 0.0                        # he was asked to say something again: it does not leave before that
         self.after = None                       # the request that this is an addition to. What came of that is only known when it is over
 
     @property
@@ -278,7 +279,7 @@ def whole(session, goal, gone, joins=lambda last: False):
             if last.ended != until:
                 until, start = last.ended, time.perf_counter()
             talks, heard = session.hears_now()
-            if not talks and heard >= last.ended + HOLD + words.extra() or time.perf_counter() - start > 15:       # that long only somebody else goes on, or a television
+            if not talks and heard >= max(last.ended + HOLD + words.extra(), last.until) or time.perf_counter() - start > 15:       # that long only somebody else goes on, or a television
                 last.left = not joins(last)
                 break
         time.sleep(.02)
