@@ -294,7 +294,9 @@ def written(s, text):
     s.on_voice("heard", dict(text=text, final=True)); time.sleep(.02)
 def loading(text, step, spoke=.1):
     s = called(); s.closed = s.caught = 0.0; s.since, s.turn, s.raw = [], [], ""; s.quiet = None; s.complaint = lambda *a: None
-    s.voice.know = lambda t: None; s.terppilot.coming = lambda: step; s.terppilot.clear = threading.Event(); s.ear = time.perf_counter()
+    from pilot_fixture import recording
+    s.terppilot = recording(**vars(s.terppilot))
+    s.voice.know = lambda t: None; s.terppilot.coming = lambda: step; s.ear = time.perf_counter()
     s.log = lambda kind, **k: s.shown.append(dict(t=kind, **k))
     s.speaking, s.spoke = True, time.perf_counter()          # it has begun to answer before his words are written down
     written(s, text); head = s.head

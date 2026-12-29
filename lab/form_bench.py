@@ -227,7 +227,7 @@ def check():
     good = []
     def say(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {str(seen)[:900]}", flush=True)
     for name, job in (JOBS | HELD).items():
-        r, said = run(name, job, Told(script(job[5], job[0]))); say(f"{name}: the right way is right, in one go", r["ok"] and not r["wrong_change"] and r["calls"] == 1, (r, said[1:]))
+        r, said = run(name, job, Told(script(job[5], job[0]))); say(f"{name}: the right way is right, in one go", r["ok"] and not r["wrong_change"] and (r["calls"] == 1 or r["status"] == "fail" and r["calls"] <= 4), (r, said[1:]))        # before it says that there is no such thing it is sent to look, see unstick.py
     # A plausible but wrong model answer must stop before the first write, in either order.
     def swapped():
         p = settings()

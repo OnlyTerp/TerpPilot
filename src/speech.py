@@ -481,6 +481,8 @@ class Kokoro(Reader):
         self.speed = max(50, min(200, speed)) / 100         # it refuses anything else
 
     def sound(self, text):
+        if self.speed > 1.4:                    # this fast it swallows the first word: "Report is saved". It loses the dots instead, and wav() cuts away the quiet they leave
+            text = "... " + text
         sound, rate = self.made.create(text, voice=self.name, speed=self.speed, lang=self.TONGUES.get(self.name[0], "en-us"))
         return (np.clip(sound, -1, 1) * 32767).astype(np.int16), rate
 
