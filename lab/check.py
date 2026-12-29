@@ -454,6 +454,7 @@ POWERSHELL = r"""foreach ($f in $input) { $bad = $null; [void][Management.Automa
 foreach ($b in $bad) { "$f|$($b.Extent.StartLineNumber)|$($b.Message -replace '\s+', ' ')" } }"""
 
 TESTS.append("pc_gpu_test.py")
+TESTS.append("behind_test.py")          # dictation on a PC that reads more slowly than he speaks
 
 
 def read(paths, tmp, top=TOP, public=SRC != TOP):
