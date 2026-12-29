@@ -29,6 +29,15 @@ import Testing
         await ears.stop()
     }
 
+    /// Apple had written "Scroll" up to 1.10 s, and "down" ended at 1.23 s.
+    @Test func wordsThatAreStillOnTheirWayAreWaitedFor() {
+        func at(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: 1000) }
+        #expect(Ears.isBehind(at(1.1), voice: at(1.23), unchanged: 0.4))
+        #expect(!Ears.isBehind(at(1.1), voice: at(1.23), unchanged: 1.1))          // noise does not hold a command for ever
+        #expect(Ears.isBehind(at(1.1), voice: at(1.05), unchanged: 0.4))           // the word at the edge is not written yet
+        #expect(!Ears.isBehind(at(2.04), voice: at(1.23), unchanged: 0.4))
+    }
+
     /// Seen with Apple's model on a real Mac: after a cut the final result of the next words was "....".
     @Test func dotsDoNotReplaceTheWords() async throws {
         let ears = Ears()

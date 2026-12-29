@@ -17,6 +17,7 @@ import addressed
 import ears
 import likely
 import native
+import recall
 import tongue
 import words
 from ears import FRAME, RATE
@@ -620,6 +621,8 @@ class Wake:
             s.speak(p["question"])
             return True
         ended = at - self.quiet * FRAME / RATE
+        if recall.of(s).take(text, began):      # "No, wait": about what he has just asked of an app
+            return True
         rest = None if s.pending else addressed.follows(s, text, began)
         if rest == "":                          # it goes with the beginning, which has not left yet
             addressed.reaches(s, ended)
