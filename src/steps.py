@@ -20,6 +20,7 @@ TOKEN = re.compile(r""""(?:[^"\\]|\\.)*+"?|'(?:[^'\\\n]|\\.)*+'(?=\s*[\]},:])|[\
 DRIVE = re.compile(r'[c-hC-H]:\\(?![nrt](?:[^a-z\d]|$))[^\\"]')               # a path whose backslashes were not doubled. A capital behind \n makes it a line break after all
 RUNG = re.compile(r"(?<!\\)((?:\\\\)*)\\(?=[bf])")         # \bword\b, \frac: nobody wants a backspace or a new page in a text, and typed, the first one takes letters away
 OPENS = re.compile(r"(?:[ (\n]|(?<!\\)(?:\\\\)*\\[nt])$")      # what stands in front of a quote that opens a word
+SETTLED = re.compile(r'.*[^\\]{6}(?=[^\\"c-hC-H])')             # a line can be read in two parts here: not in an escape or right behind one, nor where a quote or a path may begin
 
 
 def quoted(raw):
@@ -368,6 +369,19 @@ def inside(raw, last=False):
     return text[:-1] if end is None and "\ud800" <= text[-1:] <= "\udbff" else text, end
 
 
+def settled(raw, text):
+    """How much of a text that is still coming in stays as it is, whatever is written behind it, and how that reads. text: what inside() made of raw."""
+    at = raw.rfind("\n")                                    # whole lines, or in the first one any safe place
+    if at < 0 and (m := SETTLED.match(raw)):
+        at = m.end()
+    if at <= 0 or len(raw) <= Flow.LONG or re.match(r"[c-hC-H]:\\|\\[\\bf]", raw):          # a path at the beginning changes how all of it is read
+        return 0, ""
+    done = spelled(quoted(raw[:at])[1])
+    if not text.startswith(done) or re.sub(r"\\.", "", raw[:at]).count('"') % 2:         # some of it is still held back, or a quoted word is still open
+        return 0, ""
+    return at, done
+
+
 def whole_object(text):
     """The JSON that text begins with, and how long it is."""
     step, size = JSON.raw_decode(text)
@@ -433,7 +447,7 @@ class Steps:
     def __init__(self):
         self.text, self.all = "", []            # all: every step so far, as it was understood
         self.flow, self.rest, self.late = None, False, False      # the step whose text is still coming in; is the end of its line still to come
-        self.pure, self.scanned = False, 0      # a long text with no ", \ or line break reads itself: each chunk adds to the end, nothing is reread
+        self.had, self.read = "", 0             # the beginning of that text, which no later letter can change, and how far it goes in self.text: only what is behind it is read again
 
     def add(self, text):
         self.text += text.replace("\r", "")
@@ -454,7 +468,7 @@ class Steps:
             self.flow = dict(do="set", **named, id=int(m[m.lastindex]), value=flow, **(dict(add=True) if m[1] == "add" else {})) if m[1] else dict(do="type", text=flow)
             if self.late and m[1]:
                 self.flow["late"] = True        # "add" can still follow behind the text, so until then nobody may empty the box
-            self.pure, self.scanned = True, 0
+            self.had, self.read = "", 0
             self.all.append(self.flow)
             return [self.flow]
         return out
@@ -462,18 +476,15 @@ class Steps:
     def poured(self, last=False):
         """Pass on what is new of a long text. Says whether that was the end of it."""
         key = "text" if self.flow["do"] == "type" else "value"
-        tail = self.text[self.scanned:]
-        if self.pure and ('"' in tail or "\\" in tail or "\n" in tail):
-            self.pure = False                   # a ", \ or line break turns on the full read; what came before held none, so nothing was missed
-        self.scanned = len(self.text)
-        flow = self.flow[key]
-        if self.pure:                           # no quote ends it, no escape changes it, no line break cuts it; hold back half an emoji as inside() does
-            text, end = (self.text[:-1] if "\ud800" <= self.text[-1:] <= "\udbff" else self.text), None
-        else:
-            text, end = inside(self.text, last)
+        flow, raw = self.flow[key], self.text[self.read:]
+        new, end = inside(raw, last)
+        text = self.had + new
         flow.more(text)
         if end is None and not last:
+            size, done = settled(raw, new)
+            self.had, self.read = self.had + done, self.read + size
             return False
+        end = None if end is None else self.read + end
         rest = self.text[end:] if end is not None else ""
         shut = end is not None and self.text[end - 1:end] == '"'
         whole = self.late and shut
