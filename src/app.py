@@ -3791,7 +3791,8 @@ class Session:
 
     def after_the_last(self, turn):
         """He typed something just before this, and it is not in line yet. A correction finds it only there."""
-        end = time.perf_counter() + 2
+        text = self.looked_at.get(turn, "")
+        end = time.perf_counter() + (15 if words.corrects(text) or mends.which(text, list(self.looked_at.copy().values())[:1]) is not None else 2)     # gone ahead of it, a correction finds nothing, and the wrong one gets the message
         while next(iter(self.looked_at.copy()), turn) is not turn and time.perf_counter() < end:
             time.sleep(.005)
 
