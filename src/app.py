@@ -333,6 +333,7 @@ class Head:
             due = meanwhile()
 
 
+MORE_COMES = 2.0        # seconds behind words that could not be read in which the rest of the sentence may still come
 ECHO = 5            # seconds in which the second listener may still write down what the first one heard
 # "Who is it to?", "which one?" about the card: it is put again
 ABOUT_CARD = re.compile(r"(?:(?:um|uh|oh|sorry|hey|and|to|for|wait) )*(?:who|whom|which|what|where|huh|pardon)(?: (?:is|are|was|it|that|this|one|to|for|going|does|say|says|did|you|again|the|message|recipient|goes|sorry))*")
@@ -430,6 +431,7 @@ class Session:
     wake_result = None                      # a direct wake receipt waiting for this call to connect
     wake_generation = 0
     spoke = broke_off = 0.0     # when its own voice last began to talk; when the window made it quiet because he does
+    lost = 0.0              # when he had last said something that could not be read, if that may have been for an app
     unclear = -99.0         # when he was last told that a request may have come out of this PC
     address_maybe = None    # the request that is being said now may be for an app: with that address, and as the beginning of it was written
     address_open = address_sent = address_doubt = None      # an app that he named without a request, and until when; the last request to one, see addressed.Sent; words that may be for it, and he was asked
@@ -2561,18 +2563,31 @@ class Session:
         self.speak("I missed the rest of the name. Please repeat the full open command.")
 
     def unheard_request(self, source, began):
-        """He talked, not long after a request to an app, and there is not one word that can be trusted: he may take it for sent. Asked once for each request, as it may have been the room."""
+        """He talked, not long after a request to an app, and there is not one word that can be trusted: he may take it for sent. If more comes, its beginning is missing, see beginless().
+        Else he is asked, once for each request, as it may have been the room."""
         with addressed._LOCK:
             last = self.address_sent
-            if (not last or last.missed or not self.alone or self.state != "live" or self.mode or self.pending or self.piece[0] or self.far() or self.choosing() or self.address_doubt
-                    or self.ears is not source or source.since <= source.hung_up or not 0 <= began - last.ended < addressed.TALKS_TO or self.playing and began >= self.spoke):
-                return
-            last.missed = True
-        if not wake.clear_source(self.speakers, began, time.perf_counter()):
+        if (not last or not self.alone or self.state != "live" or self.mode or self.pending or self.piece[0] or self.far() or self.choosing() or self.address_doubt
+                or self.ears is not source or source.since <= source.hung_up or not 0 <= began - last.ended < addressed.TALKS_TO or self.playing and began >= self.spoke
+                or not wake.clear_source(self.speakers, began, source.at)):
             return
-        self.voice.hush()
-        self.log("missed")
-        self.speak("Say that again?")
+        self.lost = at = source.at
+        if last.missed:
+            return
+
+        def ask():
+            until = time.perf_counter() + 15
+            while self.lost == at and time.perf_counter() < until:
+                talks, heard = self.hears_now()
+                if not talks and heard >= at + MORE_COMES:
+                    break
+                time.sleep(.05)
+            if self.lost != at or self.state != "live" or self.mode or self.pending or self.address_sent is not last:
+                return
+            self.lost, last.missed = 0.0, True
+            self.log("missed")
+            self.speak("Say that again?")
+        threading.Thread(target=ask, daemon=True).start()
 
     def nothing(self):
         """It was a cough or a door."""
@@ -2629,7 +2644,8 @@ class Session:
             self.piece = ("", 0.0)
             self.voice.hush()
             return self.no_head()
-        if not perhaps and self.beginless(text, began):
+        lost, self.lost = self.lost, 0.0
+        if not perhaps and self.beginless(text, began, lost):
             self.voice.hush()
             self.no_head()
             self.piece = ("", 0.0)
@@ -2819,13 +2835,13 @@ class Session:
         self.later(wait + words.extra())        # at the latest: see rested()
         return True
 
-    def beginless(self, text, began):
+    def beginless(self, text, began, lost=0.0):
         """May the beginning of this be missing, and with it the name of the app it is for? The window takes its own voice out of the microphone, and with that whatever he says over it, until it is quiet.
         If he was first, it stops at once and nothing is lost. Only while he talks to such apps: anybody else may cut in as he likes, and so may a stop, a yes, a no or a short command."""
         with addressed._LOCK:
             last = self.address_sent
         until = self.broke_off if self.broke_off > self.spoke else None if self.speaking else self.stilled         # None: it still talks
-        over = self.spoke <= began and (until is None or began < until + .25)
+        over = self.spoke <= began and (until is None or began < until + .25) or lost and began - lost < MORE_COMES      # lost: when he had said what could not be read
         return bool(over and self.alone and last and began - last.ended < addressed.TALKS_TO and not (self.mode or self.pending or self.far() or self.choosing() or self.address_doubt or self.address_open and not self.speaking)
                     and not (addressed.wake_target(text) or addressed.mine(self, text) or turns.settled(text) or words.is_um(text) or words.is_nod(text, True) or words.mode(text) or reflex.shaped(reflex.gist(text))))
 
