@@ -442,7 +442,7 @@ class Session:
     mouth = None                        # this PC's own voice beside the live one, see count.py
     speakers = Speakers()               # what else this PC plays. Knows of nothing until it is started below
     whose = Whose()                     # how he sounds, and who else is heard. It knows of nobody until this PC's ears tell it
-    habit = turns.Habit()               # how long he stops to think within a sentence, today
+    habit = turns.Habit()               # how long he stops to think within a sentence, today. The next call is with the same person, so it is kept
     delivering = None                   # a local turn between its timer and the job queue
     latest = None                       # the last request that was carried out, and when he had said it
     as_said = "", ""                      # his latest words, put together from their pieces, and what they are when the request before them that nothing was done for yet is read with them as one
@@ -1170,7 +1170,6 @@ class Session:
         self.raw, self.kept, self.recent = "", "", []           # the open turn as written, a request left over from the last one, who said what lately
         self.service_rules = None
         self.wrote = self.spoke = self.closed = 0.0             # when the last word came in, the voice began a reply, the turn closed
-        self.habit = self.__dict__.get("habit") or turns.Habit()        # the next call is with the same person
         self.breaths = collections.deque(maxlen=6)      # how long he paused after words that sounded finished, before he went on; 0 for a request said in one go
         self.loud, self.heard_from, self.moved_by = 0.0, 0.0, None      # seconds of speech at the microphone; the first sign of life
         self.dealt = None                       # the short command that goes on for minutes, see under_way

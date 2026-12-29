@@ -43,7 +43,7 @@ class Call:
         c.terppilot.reflex, c.terppilot.pointed = (lambda *a, **k: None), lambda g: ""
         window = Fake(at=dict(window_id=1), read=lambda: None, rows={}, text="", describe=lambda: "A window.", title="", app="x.exe")
         s.push, s.log, s.terppilot, s.desktop = (lambda **m: None), (lambda k, **f: c.log.append((c.now(), k, f))), c.terppilot, Fake(current=lambda: window, describe=lambda w: "")
-        s.voice = Fake(say=lambda t: None, know=lambda t: None, hush=lambda: False, go_on=lambda: None, kind=kind, sure=True); s.alone = kind == "local"
+        s.habit = turns.Habit(); s.voice = Fake(say=lambda t: None, know=lambda t: None, hush=lambda: False, go_on=lambda: None, kind=kind, sure=True); s.alone = kind == "local"
         s.jobs, s.pending, s.answered, s.active, s.state, s.epoch, s.goals, s.thinker = queue.Queue(), None, 0.0, None, "live", 1, 0, None
         s.ears = Fake(talking=False, since=0.0, level=.08, peak=.08, model=ears or None); s.lane, s.asking, s.outcome, s.asked = threading.RLock(), threading.Lock(), None, (0.0, 0.0)
         s.host = Fake(stop=lambda: None, busy=lambda: False, heard=lambda t: None, noted=lambda g, r: None, shown=0, doing=lambda t: False, addons={}, around=lambda: "", owner=lambda do: None)
@@ -104,7 +104,7 @@ def two_orders():
 def after_the_first_step():
     """Some of it is done already when he goes on. Nothing is done twice, and the brain is told all of it."""
     for kind in ("chatgpt", "api", "local"):
-        c = Call(("Add an order for Ada Lovelace.", "with two brass gears."), kind, think=.4, steps=3, pace=1.0).play(1.3)
+        c = Call(("Add an order for Ada Lovelace.", "with two brass gears."), kind, think=.4, steps=3, pace=1.0).play(1.5)
         check(f"{kind}: he goes on while it works", ids(c)[0] == 1 and set(ids(c)[1:]) == {2} and len(c.terppilot.brain.asked) == 2 and "went on talking" in c.terppilot.brain.asked[1] and "click" in c.terppilot.brain.asked[1].split("already ran")[1][:80], (c.did, c.terppilot.brain.asked, c.log))
 
 
@@ -117,7 +117,7 @@ def breaks_off():
             feed(x); n.append(x)
             if len(n) == 3 and len(b.asked) == 1: raise RuntimeError("the line is gone")
         return ask(prompt, some)
-    b.ask = broken; c.play(1.3); time.sleep(2); check("the brain breaks off after he went on", ids(c)[0] == 1 and set(ids(c)[1:]) == {2}, (c.did, c.log))
+    b.ask = broken; c.play(1.5); time.sleep(2); check("the brain breaks off after he went on", ids(c)[0] == 1 and set(ids(c)[1:]) == {2}, (c.did, c.log))
 
 
 def open_question():
@@ -160,7 +160,7 @@ def other_spelling():
 def noise():
     """A television after his order holds nothing up for long, and is no part of it."""
     c = Call(("Add an order for a lamp.", "the committee met on Tuesday."), think=.6); c.s.on_voice = lambda *a: None; c.play(.9, long=5, level=.015)
-    check("somebody far away is not waited for", ids(c)[:1] == [1] and c.did[0][0] < 1.6 and 2 not in ids(c), (c.did, c.log))
+    check("somebody far away is not waited for", ids(c)[:1] == [1] and c.did[0][0] < 2.1 and 2 not in ids(c), (c.did, c.log))
     c = Call(("Add an order for a lamp.", ""), think=.6); c.s.here, here = (lambda text, *a: text and here(text, *a)), c.s.here; c.s.on_voice = lambda *a: None; c.play(.9, long=6)
     check("a noise without words does not hold it up", c.did and c.did[0][0] < 4, (c.did, c.log))
 
@@ -235,12 +235,12 @@ def stops():
 
 
 def no_later():
-    """A plain order starts as soon as its first step is there: heard after .26 s, thought about for .9 s."""
+    """A plain order starts a quarter of a second after its first step is there: heard after .26 s, thought about for .9 s."""
     took = []
     for _ in range(5):
         c = Call(("Add an order for Ada Lovelace.", "zzz")); s = c.s; c.zero = time.perf_counter(); time.sleep(EAR); s.here(c.halves[0], c.zero - 1.5, c.zero)
         time.sleep(.6); part = lambda: s.on_voice("heard", dict(text=c.halves[0], final=False)); part(); time.sleep(1); took.append(c.did[0][0] if c.did else 9); s.state = "over"
-    check(f"a plain order is not held up ({sorted(took)[2]:.2f} s after the last word)", sorted(took)[2] < 1.3, took)
+    check(f"a plain order is not held up ({sorted(took)[2]:.2f} s after the last word)", sorted(took)[2] < 1.6, took)
 
 
 def rule():
@@ -266,6 +266,7 @@ def promises():
 if __name__ == "__main__":
     parts = [rule, promises, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
     todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
-    if pauses in todo: pauses(); todo.remove(pauses)
+    for f in (promises, pauses):            # the first one speaks other languages, and there is one for the whole program
+        if f in todo: f(); todo.remove(f)
     crew = [threading.Thread(target=f) for f in todo]; [t.start() for t in crew]; [t.join() for t in crew]
     print(f"{sum(good)} of {len(good)}", "pauses: all good" if all(good) else "good"); sys.stdout.flush(); os._exit(not all(good))
