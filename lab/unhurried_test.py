@@ -147,7 +147,7 @@ def dictating():
 def phrase():
     def frames(setting, text):
         """How many quiet frames after the start phrase until his words are handed on."""
-        pace(setting); w = wake.Wake.__new__(wake.Wake); w.s = Fake(state="idle", voice=Fake(kind="chatgpt"), ears=Fake(model=None), names=[]); w.fresh(); w.called, w.first, w.since, w.kept, handed = "Hey Terp", True, time.monotonic(), [], []; w.talking = lambda f: (bool(f[0]), 0)
+        pace(setting); w = wake.Wake.__new__(wake.Wake); w.s = Fake(state="idle", voice=Fake(kind="chatgpt"), ears=Fake(model=None), names=[]); w.fresh(); w.mode, w.address, w.called, w.first, w.since, w.kept, handed = "said", None, "Hey Terp", True, time.monotonic(), [], []; w.talking = lambda f: (bool(f[0]), 0)
         w.read = lambda: text; w.hand = lambda t: handed.append(t) or True; behind, wake.behind = wake.behind, lambda t, p: t; read, wake.ears.read = wake.ears.read, lambda *a: text; n = 0
         try:
             for _ in range(10): w.goes_on(wake.np.ones(1, bool))
