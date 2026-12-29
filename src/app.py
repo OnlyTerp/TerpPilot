@@ -3823,6 +3823,7 @@ class Session:
                     or unfinished_yes != plain and self.verdict(p, unfinished_yes)
                     or tongue.says_little(plain)
                     or ABOUT_CARD.fullmatch(" ".join(words.clean(text)))
+                    or words.clean(text) in (["done"], ["all", "done"], ["finished"])          # a step he was told is done: nothing about what is asked
                     or words.verdict(text) and words.clean(text)[0] in words.YES and words.at_odds(text, p.get("what") or "")          # "Yes, delete it." to a purchase: he took it for another question, and this one is still open
                     or words.named_stop(text) and self.verdict(p, text) is None
                     or door.ask(self.host, "narrate", "again", text))
@@ -3870,7 +3871,8 @@ class Session:
 
     def after_the_last(self, turn):
         """He typed something just before this, and it is not in line yet. A correction finds it only there."""
-        end = time.perf_counter() + 2
+        text = self.looked_at.get(turn, "")
+        end = time.perf_counter() + (15 if words.corrects(text) or mends.which(text, list(self.looked_at.copy().values())[:1]) is not None else 2)     # gone ahead of it, a correction finds nothing, and the wrong one gets the message
         while next(iter(self.looked_at.copy()), turn) is not turn and time.perf_counter() < end:
             time.sleep(.005)
 

@@ -50,7 +50,7 @@ said("What was I doing?", "tidy the kitchen"); said("Done.", "Fill the sink")
 at, r = steps.real.plan, []
 t = threading.Thread(target=lambda: r.append(s.approve("Send the letter", "")), daemon=True); t.start(); until(lambda: s.pending)
 check("while a question waits for his yes none of the words is ours", not any(who(x) == "steps" for x in SHORT), {x: who(x) for x in SHORT})
-now = time.perf_counter(); s.here("Done.", now - .5, now); time.sleep(.5); check('"done" said into it is no yes, and the step stays', s.pending and not r and steps.real.plan is at, (r, steps.real.plan)); s.answer(False, "test"); t.join(5)
+time.sleep(.6); now = time.perf_counter(); s.here("Done.", now - .5, now); time.sleep(.5); check('"done" said into it is no yes, and the step stays', s.pending and not r and steps.real.plan is at, (r, steps.real.plan)); s.answer(False, "test"); t.join(5)
 check("afterwards they are ours again", until(lambda: not s.pending) and r == [False] and who("Done.") == "steps", r)
 
 # ---- out of the logs, and gone with "delete everything"

@@ -3,7 +3,7 @@
 Only the call and dispatch methods are loaded. No audio, app, network or real job.
 Run this file directly. Each case must complete before the connection times out.
 """
-import asyncio, ast, time, collections, queue, re, functools
+import asyncio, ast, contextlib, time, collections, queue, re, functools
 from types import SimpleNamespace as NS
 from pathlib import Path
 import sys, json, tempfile, threading
@@ -37,7 +37,7 @@ def observe(d):
 
 # Avoid loading the desktop, transcription and network stacks.
 tree = ast.parse((root / 'src/app.py').read_bytes())
-methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop drop_speech unasked clicked hurried answer written errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
+methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop drop_speech unasked clicked hurried answer written typed errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
 tree.body = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name in (*methods, 'Errand') or (isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', None) in ('CALLS', 'BRIEF', 'LATE', 'BACK'))]
 for c in tree.body:
     if isinstance(c, ast.ClassDef) and c.name in methods:
@@ -198,6 +198,7 @@ async def case(kind):
     s.alone = True
     s.jobs = Drain()
     s.before = s.back_again = s.rings = s.rests = s.log = s.full = s.takes = s.called_off = noop
+    s.looking_at, s.after_the_last = contextlib.nullcontext, noop
     s.takes_back = s.overtaken = s.taking_request = s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = s.in_front = off
     s.push = push
     s.forget()

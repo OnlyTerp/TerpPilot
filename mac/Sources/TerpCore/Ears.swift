@@ -155,8 +155,8 @@ public final class Ears: @unchecked Sendable {
             return onset.time >= boundary.time && onset.time >= prior.place
         }
     }
-    private var pending: Receipt?, asked: Receipt?
-    private var partial = false
+    private var pending: Receipt?
+    private var partial = false, divided = false          // `divided`: finalize(through:) was used in this stream
     public var latest: Receipt? { lock.withLock { pending } }
     #if DEBUG
     /// For the microphone-free demo, through the same handoff as real speech.
@@ -465,7 +465,7 @@ public final class Ears: @unchecked Sendable {
         let aborted = lock.withLock { () -> Bool in
             guard sessionID == sid, !failed else { return true }
             self.stream = UUID()
-            kept = []; seen = []; from = .zero; hard = .zero; clock = .zero; told = .zero; telling = Telling(); partial = false
+            kept = []; seen = []; from = .zero; hard = .zero; clock = .zero; told = .zero; telling = Telling(); partial = false; divided = false
             return false
         }
         if aborted {
@@ -529,9 +529,16 @@ public final class Ears: @unchecked Sendable {
         return CapturePoint(stream: stream, time: range.start)
     }
 
-    func got(_ raw: String, _ range: CMTimeRange, _ final: Bool, session: UInt64? = nil) {
+    func got(_ result: String, _ range: CMTimeRange, _ final: Bool, session: UInt64? = nil) {
         let new: (String, Int)? = lock.withLock {
             if let session, session != sessionID || failed || _muted { return nil }
+            var raw = result
+            // Once a cut has divided the sound, Apple's final result can be only
+            // dots where words were a moment ago, such as "but do not send it".
+            // An empty result does withdraw them. A yes never comes back like this.
+            if final, divided, !answering, !raw.isEmpty, Words.clean(raw).isEmpty,
+               let before = seen.last(where: { abs(($0.start - range.start).seconds) < 0.3 && $0.end > from && !Words.clean($0.raw).isEmpty }),
+               _tongue.verdict(before.raw) != true { raw = before.raw }
             // Don't apply ordinary transcription tolerance to an answer.
             // Even a partial must begin at or after the current question's cut.
             if answering {
@@ -642,38 +649,15 @@ public final class Ears: @unchecked Sendable {
         cut(receipt.place, question: false, tell: true, expecting: receipt, finishing: finishing)?.taken
     }
 
-    /// The final words, up to all the sound there is by now. Apple does not say
-    /// when it would give them by itself. Once for each revision: asking again
-    /// for the same words would only cut what is said next.
-    @discardableResult func requestFinal(_ receipt: Receipt) -> CMTime? {
-        let ask = lock.withLock { () -> (SpeechAnalyzer?, CMTime)? in
-            guard pending === receipt, !receipt.isFinal, asked !== receipt, live, accepting, !failed, !_muted,
-                  !batching, clearingVocabulary == nil, clock > .zero else { return nil }
-            asked = receipt
-            return (analyzer, clock)
-        }
-        guard let (a, at) = ask else { return nil }
-        if let a { Task { try? await a.finalize(through: at) } }
-        return at
-    }
-
-    /// Silence is not proof that Apple's provisional last word is complete, so
-    /// the pause only asks for the final words, and those are what runs.
-    /// Fail closed if final recognition never arrives; never consume its audio
-    /// boundary and later treat a corrected suffix as a separate command.
+    /// Apple sends new words about once a second, so a short pause between two
+    /// of them says nothing. Its final words come by themselves about a second
+    /// after the last one, and not in the middle of a sentence. A command waits
+    /// for them, but not for ever.
+    /// Never ask for them with finalize(through:): that damages all later ones.
+    public static let patience: TimeInterval = 2
     public func consumeCommand(_ receipt: Receipt, unchanged: TimeInterval, finishing: Bool = false) -> Phrase? {
-        if !receipt.isFinal && !finishing {
-            requestFinal(receipt)
-            if unchanged >= 10 {
-                lock.withLock {
-                    guard pending === receipt, !_muted, accepting, !failed else { return }
-                    failLocked("I couldn't finish hearing that. Please try again.", during: sessionID)
-                }
-            }
-            return nil
-        }
-        return cut(receipt.place, question: false, tell: true, expecting: receipt,
-                   finishing: finishing, finalOnly: true)?.taken
+        guard receipt.isFinal || finishing || unchanged >= Self.patience else { return nil }
+        return consume(receipt, finishing: finishing)
     }
 
     /// An interim "yes" can still become "yes, cancel that". Only the final
@@ -757,6 +741,7 @@ public final class Ears: @unchecked Sendable {
                 hard = from; answering = question; answerKey = false
                 refreshVocabularyLocked(from: before)
             }
+            divided = divided || min(from, clock) > .zero
             let rest = telling.cut(assembled())
             pending = rest.isEmpty ? nil : Receipt(rest, cuts, told, final: true)   // kept only contains final pieces
             return (analyzer, min(from, clock), rest, cuts)
@@ -793,7 +778,7 @@ public final class Ears: @unchecked Sendable {
 
     /// Separate audio at a hold or an input discontinuity without changing answer mode.
     private func separateInputLocked() {
-        hard = max(clock, told); from = hard; partial = false
+        hard = max(clock, told); from = hard; partial = false; divided = divided || hard > .zero
         invalidateBatch()
         kept.removeAll(); seen.removeAll(); preRoll.removeAll(); telling = Telling()
     }

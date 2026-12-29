@@ -143,7 +143,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 **Mac** (version 0.2.1 of the Mac app, which comes out on its own)
 
 - Stop a long job, restart TerpPilot and say "continue" in the same, unchanged window. The request and the attempted steps are still there, and only checked progress earns it more turns.
-- Commands wait for the final words, so a pause or a soft last word no longer cuts them short. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
+- Longer requests wait up to two seconds for the last words, so a short pause or a soft last word cuts them short less often. Short commands are as quick as before. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
 - Test Model works with your own server over Tailscale without a key, at an address like `http://machine.tailnet.ts.net:port/v1`. Other remote HTTP addresses, and sending keys without HTTPS, stay blocked.
 
 **Linux**
