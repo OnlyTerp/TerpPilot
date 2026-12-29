@@ -4805,7 +4805,9 @@ class Session:
                 self.whose.clicked(p["core"].goal if p.get("core") else self.active or "")
             if pending := p.pop("guest_hold", None):
                 pending(bool(yes))
-            self.log("answer", yes=bool(yes), how=how, asked=p.get("n"), ms=round(1000 * (self.answered - p["shown"])))
+            mate = p.get("mate")
+            with sent.BOOK.for_mate(mate.request, p["core"], mate.desktop) if p.get("core") else contextlib.nullcontext():
+                self.log("answer", yes=bool(yes), how=how, asked=p.get("n"), ms=round(1000 * (self.answered - p["shown"])))
             p["done"].set()
 
     def done_quietly(self, goal, said):
@@ -5376,7 +5378,7 @@ class Session:
             return fresh
 
     def crew_candidate(self, goal):
-        if (self.crew or self.crew_mode not in ("auto", "ask") or self.mode or not goal or len(goal) < 32
+        if (self.crew or self.crew_mode not in ("auto", "ask") or self.mode or not goal or len(goal) < 8
                 or self.practising or self.pending or self.standing or self.dictation.on or self.hush or VOICE_COMPANION):
             return False
         import crewmind
@@ -5387,23 +5389,25 @@ class Session:
         if (epoch != self.epoch or self.terppilot.gone() or self.from_phone() or self.routine() or self.his_part()
                 or self.gone or native.locked() is not False or privacy.secret(goal) or sent.BOOK.here()):
             return
-        import crewmind
-        windows = [dict(window_id=x["window_id"], title=x["title"], app=x["app_name"])
+        from crew import Crew
+        windows = [dict(window_id=x["window_id"], pid=x["pid"], title=privacy.scrub(x["title"]), app=x["app_name"])
                    for x in self.desktop.windows() if not (privacy.names.shut(x["window_id"])
                    or outside.Outside.secret(x["window_id"], x["app_name"], x["title"]))]
         setup = spare.setup("brain") or parts.now()
-        limits = dict(pc=min(6, os.cpu_count() or 1), slots=setup["brain"].get("slots", 1 if setup["brain"]["use"] == "local" else 6))
-        plan = crewmind.plan(goal, windows, None, limits)
-        available = {str(w["window_id"]) for w in windows}
-        if not plan or not 2 <= len(plan.parts) <= 6 or any(p.gives != "value" or p.where not in available for p in plan.parts):
+        local = setup["brain"]["use"] == "local"
+        limits = dict(pc=min(6, os.cpu_count() or 1), slots=setup["brain"].get("slots", 2 if local else 6), small=local)
+        crew = Crew(self)
+        plan = crew.plan(goal, windows, limits, setup, epoch)
+        if epoch != self.epoch or self.terppilot.gone() or self.gone or native.locked() is not False:
+            return dict(status="stopped", say="", calls=0, steps=[])
+        if not plan:
             return
         if self.crew_mode == "ask" and not self.approve("Work in parallel in separate windows", [p.title for p in plan.parts]):
             return dict(status="declined", say="I left those windows alone.", calls=0, steps=[])
-        from crew import Crew
         with self.lane:
             if self.crew or self.crew_mode == "off" or self.terppilot.gone() or self.gone or epoch != self.epoch or native.locked() is not False:
                 return dict(status="stopped", say="", calls=0, steps=[])
-            job = Crew(self).start(goal, plan)
+            job = crew.start(goal, plan)
         return dict(status="working", crew=job.id, say="", calls=0, steps=[])
 
     def carry_out(self):
@@ -5484,8 +5488,9 @@ class Session:
                     return (local_command and self.chess_report and text and not any(q in text for q in '"“”«»')
                             and (horizon.back_for_game(text) or horizon.back_for_game(tongue.en(text))))
 
+                launched = None
                 def go(settled=None):
-                    nonlocal goal, pickup
+                    nonlocal goal, pickup, launched
                     if early:
                         # This voice shortcut has no head or late callback yet.
                         # A source may follow "use my notes", even after a pause.
@@ -5576,6 +5581,8 @@ class Session:
                         if more:
                             goal = self.went_on(more, dict(do="answer")) or goal
                         if not getattr(more, "disputed", False) and (result := self.start_crew(goal, epoch)):
+                            if result.get("crew"):
+                                launched = result
                             return result
                     ready = getattr(about, "ready", None)       # a watch knows more than the window: which tab, and whether it is still so
                     mode = horizon.watching(goal) if turns is LOCAL_TURNS else ""
@@ -5638,7 +5645,7 @@ class Session:
                         if rest and not live.switched and not self.terppilot.halted:
                             self.latest = more.text, more.ended
                             self.jobs.put((epoch, rest, self.recent[-8:] + self.onto(rest, more.ended), None))
-                if r and r.get("crew"):
+                if r and r is launched:
                     # Do not run the single-job result, add-on or narration callbacks.
                     # The lead owns the result, while this worker is free for his next request.
                     slow.cancel()

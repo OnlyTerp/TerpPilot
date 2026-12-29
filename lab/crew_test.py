@@ -2,6 +2,7 @@
 import contextlib
 import json
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -30,7 +31,7 @@ def session():
     s.whose = Box(clicked=lambda text: None)
     s.host.terppilot = s.terppilot
     s.dictation = Box(on=False)
-    s.looked_at = {}
+    s.looked_at, s.hush = {}, False
     s.terppilot.gone = lambda: False
     return s
 
@@ -77,16 +78,25 @@ class Safety(unittest.TestCase):
 
 
 class Table:
+    crew = 0
+    window = staticmethod(lambda hwnd: ('window', hwnd))
+
     def __init__(self):
         self.held, self.named = {}, {}
 
     @contextlib.contextmanager
-    def join(self, owner, *, named, **kw):
-        self.named[owner] = named
+    def join(self, owner, **kw):
+        self.named[owner] = []
         try:
             yield
         finally:
             self.free(owner)
+
+    def allow(self, owner, hwnd):
+        self.named[owner].append(hwnd)
+
+    def claim(self, hwnd, why):
+        self.named[why] = [hwnd]
 
     def free(self, owner):
         self.held.pop(owner, None)
@@ -107,8 +117,8 @@ class Look:
         self.push, self.points = push, []
 
     def point(self, *p): self.points.append(p)
-    def rows(self, rows, took): self.push(t='crew', rows=rows)
-    def over(self, took, touched, text): self.push(t='over', text=text)
+    def rows(self, rows, took, parts): self.push(t='crew', rows=rows, parts=parts)
+    def over(self, took, touched, text, result=None): self.push(t='over', text=text, result=result)
     def stop(self, who): self.push(t='stopped', who=who)
 
 
@@ -150,6 +160,7 @@ class Practice:
         hands = Box(session=name, call=lambda *a, **kw: None, p=Box(poll=lambda: None))
         room = Box(hands=lambda: hands, windows=lambda: self.rows, enter=contextlib.nullcontext, closed=False)
         room.close = lambda: setattr(room, 'closed', True)
+        room.browser = lambda: self.rows[int(name.split('-')[1]) - 1]
         self.rooms.append(room)
         return room
 
@@ -190,6 +201,7 @@ class Practice:
         core.check()
         step = dict(do='set', id=7, value=f'Orchid {i}')
         core.crew_dispatch(step, window, dict(at=(1, 2, 9, 12)))
+        core.check()
         hwnd = window.at['window_id']
         self.effects.append((i, hwnd, self.table.held.get(mate.owner), core.gone()))
         self.values[hwnd] = step['value']
@@ -213,7 +225,9 @@ class Practice:
             swap(crew.outside.Outside, 'secret', staticmethod(lambda *a: False))
             swap(native.keep_focus, 'identity', lambda h: (10, 0 if h in self.closed else 100 + h))
             swap(native, 'locked', lambda: self.locked)
-            swap(sent, 'BOOK', sent.Book())
+            book = sent.Book()
+            book.veiled = dict.fromkeys(range(1, self.n + 1), False)
+            swap(sent, 'BOOK', book)
             swap(app.pc, 'others', lambda host: False)
             swap(app.agentlog, 'answered', lambda *a: None)
             self.s.put_aloud = lambda question, card: self.s.told.append(question)
@@ -221,9 +235,9 @@ class Practice:
                 yield self
             finally:
                 self.go.set()
-                if self.s.crew:
-                    self.c.stop()
-                    self.c.job.done.wait(3)
+                if active := self.s.crew:
+                    active.stop()
+                    active.job.done.wait(3)
 
 
 class Parallel(unittest.TestCase):
@@ -314,7 +328,7 @@ class Parallel(unittest.TestCase):
                     self.assertEqual(str(i) in job.claims, expected == 'done')
             self.assertEqual(len(p.effects), len(p.values))
             for i, hwnd, lease, gone in p.effects:
-                self.assertEqual((hwnd, lease, gone), (i, crew.leases.window(i), False))
+                self.assertEqual((hwnd, lease, gone), (i, crew.leases.window(i), False), (case, seed))
                 self.assertEqual(len(job.ledger[str(i)]), 1)
                 self.assertIn((str(i), 5, 7, True, i), job.look.points)
             self.assertEqual(len(s.terppilot.past.done), len(p.effects))
@@ -322,7 +336,9 @@ class Parallel(unittest.TestCase):
             for col in (2, 3, 4, 5, 7):
                 self.assertEqual(len({id(call[col]) for call in p.calls}), len(p.calls))
             for i, attempt, core, brain, hands, view, goal, record in p.calls:
-                self.assertEqual((hands.session, view.front, goal, record.goal), (f'crew-{i}', i, p.plan.parts[i-1].order, goal))
+                self.assertEqual((hands.session, view.front, record.goal), (f'crew-{i}', i, goal))
+                self.assertIn(p.plan.parts[i-1].order, goal)
+                self.assertFalse(any(other.order in goal for other in p.plan.parts if other.id != str(i)))
                 self.assertTrue(brain.killed)
             if case in ('crash', 'model', 'driver', 'stuck', 'down'):
                 self.assertEqual([a for i, a, *_ in p.calls if i == 1], [1, 2])
@@ -331,6 +347,104 @@ class Parallel(unittest.TestCase):
                 self.assertGreaterEqual(p.reads.count(1), 2)
             if case == 'private': self.assertNotIn(1, p.reads)
             return delay
+
+    def test_scout_assigns_only_verified_items(self):
+        goal = 'Compare the prices of eight hotels in Lisbon'
+        payload = dict(parts=[dict(order='Find one nightly rate', fields=['name', 'price'], needs=[], mode='read',
+                                   where='web', check='Compare the posted amount.')], join='table',
+                       list='Find the eight distinct hotel names', count=8)
+        names = [f'Hotel {x}' for x in 'ABCDEFGH']
+        page = '\n'.join(f'{name} EUR {i+110}' for i, name in enumerate(names))
+        for bad in ('', 'list', 'price'):
+            with self.subTest(bad=bad), Practice(4, 'normal', 8).use() as p:
+                planner = Box(ask=lambda prompt: dict(text=json.dumps(payload)))
+                graph = crewmind.plan(goal, brain=planner, limits=dict(slots=4))
+                p.values = dict.fromkeys(range(1, 5), page)
+                issued = []
+                def work(core, order, window, turns, view):
+                    if core.mate.part.id == 'index':
+                        claim = dict(items=names if bad != 'list' else names[:-1] + ['Invented Inn'])
+                    else:
+                        items = json.loads(order.splitlines()[-1])['items']
+                        issued.append(items)
+                        name, = items
+                        i = names.index(name)
+                        price = f'EUR {i+110}'
+                        claim = dict(name=name, price='EUR 777' if bad == 'price' and not i else price, seen=f'{name} {price}')
+                    return dict(status='answer', say=json.dumps(claim))
+                p.run = work
+                job = p.c.start(goal, graph)
+                self.assertTrue(job.done.wait(3), p.logs)
+                if bad == 'list':
+                    self.assertFalse(issued)
+                    self.assertFalse(job.claims)
+                else:
+                    self.assertCountEqual(issued, [[name] for name in names])
+                    self.assertEqual(len(job.result['table']), 7 if bad else 8)
+                    displayed = next(n['result'] for n in p.s.pushed if n['t'] == 'over')
+                    self.assertEqual(displayed['columns'], ['name', 'price'])
+                    self.assertNotIn('EUR 777', str(displayed))
+                    for name, price in displayed['rows']:
+                        self.assertIn(name + ' ' + price, page)
+
+    def test_waves(self):
+        with Practice(14, 'normal', 71).use() as p:
+            p.plan.width = 3
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(3))
+            self.assertEqual({k: f'Orchid {k}' for k in range(1, 15)}, p.values)
+            self.assertEqual(len(job.claims), 14)
+            self.assertEqual({call[4].session for call in p.calls}, {'crew-1', 'crew-2', 'crew-3'})
+            displays = [notice for notice in p.s.pushed if notice['t'] == 'crew']
+            for notice in displays:
+                rows = notice['rows']
+                self.assertLessEqual(len(rows), 3)
+                self.assertEqual(len(rows), len({r['name'] for r in rows}))
+            self.assertEqual(displays[-1]['parts'], dict(done=14, of=14))
+
+    def test_routing(self):
+        class Over(BaseException): pass
+        with Practice(2, 'new', 19).use() as p, patch.object(app.parts, 'now', lambda: {'brain': {'use': 'local'}}):
+            s = p.s
+            first, second = app.Errand(), app.Errand()
+            first.here = second.here = True
+            goal = 'Compare the prices of the Lisbon hotels on these pages and put them in the open table'
+            s.goals, s.wrote, s.rests, s.desktop.current = 0, 0, lambda: None, lambda: None
+            jobs = iter([(s.epoch, goal, [], first), (s.epoch, 'Open Calculator', [], second)])
+            def take():
+                item = next(jobs, None)
+                if not item: raise Over()
+                return item
+            s.jobs.get = take
+            requests = []
+            def ordinary(text, *a, **kw):
+                requests.append((text, bool(s.crew), s.active))
+                return dict(status='answer', steps=[], calls=0, say='Here it is.', total_ms=3)
+            s.terppilot.run = ordinary
+            s.crew_mode = 'off'
+            self.assertFalse(s.crew_candidate(goal))
+            s.crew_mode = 'auto'
+            self.assertTrue(s.crew_candidate(goal))
+            with patch.object(crewmind, 'plan', return_value=p.plan) as split, self.assertRaises(Over):
+                s.carry_out()
+            self.assertEqual(split.call_count, 1)
+            self.assertEqual(first.get_nowait()['status'], 'working')
+            self.assertEqual(requests, [('Open Calculator', True, 'Open Calculator')])
+            self.assertEqual(second.get_nowait()['say'], 'Here it is.')
+            self.assertTrue(p.entered.wait(1))
+            job = s.crew.job
+            p.go.set()
+            self.assertTrue(job.done.wait(3))
+            self.assertEqual(len(job.claims), 2)
+
+    def test_ask_mode_decline_is_not_fallback_to_solo(self):
+        with Practice(2, 'normal', 1).use() as p, patch.object(app.parts, 'now', lambda: {'brain': {'use': 'local'}}):
+            p.s.crew_mode = 'ask'
+            with patch.object(crewmind, 'plan', return_value=p.plan), patch.object(p.s, 'approve', return_value=False):
+                result = p.s.start_crew(p.goal, p.s.epoch)
+            self.assertEqual(result['status'], 'declined')
+            self.assertFalse(p.effects)
+            self.assertIsNone(p.s.crew)
 
     def test_independent(self):
         for case in ('normal', 'crash', 'driver', 'model', 'down', 'lost receipt', 'new', 'one', 'all', 'lock', 'end', 'close', 'private', 'lies', 'dependency', 'cards', 'cancel card', 'stuck', 'hold'):
@@ -386,6 +500,106 @@ def windows():
         print('Four Notepads read back independently.')
 
 
+class HotelPlanner:
+    """Free-form planner reply. No HWNDs, driver tokens, names or prices from the test."""
+    def __init__(self):
+        self.calls = 0
+
+    def ask(self, text):
+        self.calls += 1
+        if self.calls != 1 or 'Lisbon' not in text:
+            raise AssertionError('unexpected planner question')
+        rows = [dict(order=f'Read the hotel and nightly price on page {i}', where=f'page {i}', fields=['name', 'price'],
+                     mode='read', needs=[], check='The name and nightly amount appear together.') for i in range(1, 4)]
+        rows.append(dict(order='Put one row per hotel in the open table, cheapest first. Save it.',
+                         where='table', mode='table', fields=['name', 'price'], needs=[1, 2, 3], check='Read back all rows.'))
+        return dict(text=json.dumps(dict(parts=rows, join='table')))
+
+    def kill(self): pass
+
+
+class HotelWorker(Script):
+    def ask(self, text, on_text, picture=None):
+        core = self.mate.core
+        def send(**step): on_text(json.dumps(step) + '\n')
+        if self.mate.part.mode == 'read':
+            found = re.search(r'(Hotel \w+) (EUR \d+)', core.window.text)
+            if not found:
+                raise AssertionError(core.window.text[:200])
+            row = dict(name=found[1], price=found[2], seen=found[0])
+            send(do='answer', say=json.dumps(row))
+        else:
+            data = json.loads(core.goal.splitlines()[-1])
+            rows = sorted(data.values(), key=lambda r: int(r['price'].split()[1]))
+            value = '\r\n'.join(r['name'] + '\t' + r['price'] for r in rows)
+            edit = next(n for n, r in core.window.rows.items() if r.get('role') in ('Edit', 'Document'))
+            if not core.steps:
+                send(do='set', id=edit, value=value)
+                send(do='key', keys='ctrl+s')
+            send(do='done', say='Read back the table.')
+        return dict(final='', text='')
+
+
+def lisbon():
+    """Three local browser pages and an empty, already-open TSV. No network or account needed."""
+    import aside
+    import workers
+    aside.unseen()
+    edge = Path(r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe')
+    hotels = [('Hotel Azul', 148), ('Hotel Verde', 115), ('Hotel Sol', 127)]
+    with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
+        box = workers.bundle()
+        children = []
+        def launch(*args):
+            process = subprocess.Popen(list(args), cwd=tmp, shell=False)
+            children.append(process)
+            workers.win32job.AssignProcessToJobObject(box, int(process._handle))
+            return process
+        def close():
+            box.Close()
+            for process in children:
+                process.wait(timeout=5)
+        cleanup.callback(close)
+        pages = []
+        for i, (name, price) in enumerate(hotels):
+            path = Path(tmp) / f'hotel{i}.html'
+            path.write_text(f'<title>Lisbon {i}</title><h1>Nightly rate</h1><p>{name} EUR {price}</p>', encoding='utf-8')
+            browser = launch(str(edge), '--user-data-dir=' + str(Path(tmp) / f'profile{i}'), '--new-window',
+                             '--no-first-run', '--no-default-browser-check', '--disable-sync', '--mute-audio',
+                             '--disable-background-networking', '--force-renderer-accessibility', path.as_uri())
+            pages.append(browser.pid)
+        tsv = Path(tmp) / 'Lisbon Table.tsv'
+        tsv.touch()
+        editor = launch('notepad.exe', str(tsv))
+        def ready():
+            rows = [dict(window_id=h, pid=pid, title=t, app_name='notepad.exe' if pid == editor.pid else 'msedge.exe')
+                    for h, pid, t in native.titles() if pid in [*pages, editor.pid] and 'Lisbon' in t]
+            return rows if len({r['pid'] for r in rows}) == 4 else None
+        rows = until(ready, 25)
+        print('Windows:', rows)
+        s = session()
+        s.desktop.windows = lambda: rows
+        s.log = lambda kind, **fields: print(kind, fields, flush=True)
+        planner = HotelPlanner()
+        goal = 'Compare the prices of the Lisbon hotels on these pages and put them in the open table'
+        with patch.object(crew.brain, 'make', return_value=planner), patch.object(crew.Crew, 'planner', lambda c, mate: HotelWorker(mate)), \
+                patch.object(app.parts, 'now', lambda: {'brain': {'use': 'local', 'slots': 4}}):
+            if not s.crew_candidate(goal): raise AssertionError('request went solo')
+            launched = s.start_crew(goal, s.epoch)
+            if not launched or not s.crew: raise AssertionError(launched)
+            c = s.crew
+            cleanup.callback(c.stop)
+            if not c.job.done.wait(65): raise AssertionError((c.status(), s.pending))
+            print(c.status(), c.job.speech)
+            actual = tsv.read_text(encoding='utf-8-sig').splitlines()
+            expected = [f'{name}\tEUR {price}' for name, price in sorted(hotels, key=lambda pair: pair[1])]
+            print('Saved table:', actual)
+            if actual != expected or planner.calls != 1 or len(c.job.claims) != 4 or c.job.result['failed']:
+                raise AssertionError((actual, expected, planner.calls, list(c.job.claims)))
+            print('Three browser sources and one saved table verified.')
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['windows']: windows()
+    elif sys.argv[1:] == ['lisbon']: lisbon()
     else: unittest.main()

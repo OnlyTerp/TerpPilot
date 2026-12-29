@@ -303,10 +303,10 @@ class Desktop:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
         return found
 
-    def at(self, x):
+    def at(self, x, *, app_type=Window, page_type=page.Page):
         hwnd = x["window_id"]
         web = gecko.ours(hwnd, selecting=True) if x["app_name"].casefold() in reflex.FOXES and native.kind(hwnd) == gecko.KIND else page.modern(hwnd)
-        made = (page.Page if web else Window)(self.hands, x["pid"], hwnd, self.memory, self.eyes)
+        made = (page_type if web else app_type)(self.hands, x["pid"], hwnd, self.memory, self.eyes)
         made.app = x["app_name"]
         return made
 
