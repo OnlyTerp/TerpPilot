@@ -1017,6 +1017,39 @@ class SessionTest {
         assertEquals(3, brain.requests.size)
     }
 
+    @Test fun handsFreeRepeatSpeaksTheReplyWithoutRepeatingTheAction() = checkSession(speaks = true) {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        val reply = "The timer is running: 5 minutes."
+        phone.onServe = { reply }
+        brain.send = { """{"do":"timer","minutes":5}{"do":"done"}""" }
+        listen().finish("Set a timer for 5 minutes")
+        assertEquals(reply, sound.said())
+        for (words in listOf("repeat that", "Could you say that again please?")) {
+            sound.listening.receive().finish(words)
+            assertEquals(reply, sound.said())
+            assertEquals(1, phone.served.size)
+            assertTrue(brain.requests.isEmpty())
+        }
+        sound.listening.receive().finish("thanks")
+        assertEquals(Status.DONE, done().status)
+        assertEquals(1, phone.served.size)
+        assertTrue(brain.requests.isEmpty())
+        assertEquals(1, history.all.size)
+    }
+
+    @Test fun handsFreeRepeatLeavesANewRequestAlone() = checkSession(speaks = true) {
+        settings.all = settings.all.copy(handsFree = true, welcomed = true)
+        listen().finish("What's today's weather?")
+        val answer = sound.said()
+        sound.listening.receive().finish("Please repeat what you said")
+        assertEquals(answer, sound.said())
+        assertEquals(1, brain.requests.size)
+        sound.listening.receive().finish("Repeat the last word in Spanish")
+        sound.said()
+        sound.listening.receive().finish("")
+        assertEquals(2, brain.requests.size)
+    }
+
     @Test fun handsFreeIgnoresEchoAndNeverAnswersApproval() = checkSession(speaks = true) {
         settings.all = settings.all.copy(handsFree = true, welcomed = true)
         listen().finish("What is the weather like")

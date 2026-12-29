@@ -571,6 +571,11 @@ class Session(
         }
     }
 
+    private val readBack = Regex(
+        "(?:(?:can|could|would) you )?(?:please )?(?:repeat(?: it| that| what you(?: just)? said| (?:your|the) last (?:answer|reply))?|" +
+            "say (?:it |that )?again|what did you(?: just)? say)(?: please)?"
+    )
+
     /** A tap starts the conversation. Stop at silence, a review, a changed setting, or three minutes. */
     private fun reopen(result: Outcome) {
         val began = conversation ?: return
@@ -650,6 +655,19 @@ class Session(
                         words.isBlank() || echoing(words) -> Unit
                         containsSecret(words) -> halt(false, refusal())
                         stopping(words) -> stop()
+                        Words.joined(words) in setOf("thanks", "thank you", "thanks terp", "thank you terp") -> Unit
+                        readBack.matches(Words.joined(words)) -> {
+                            // Repeat only what this turn spoke. Never send an action back to the planner,
+                            // append history, consume a pending clarification or extend the conversation.
+                            hearing = null
+                            state = finished
+                            val spoken = (finished.answer + " " + result.aloud).trim()
+                            if (choice.speaks && spoken.isNotEmpty() && !containsSecret(spoken)) {
+                                hush()
+                                speak(spoken)
+                            }
+                            reopen(result)
+                        }
                         Trust.answer(words, choice.language.ifBlank(phoneLanguage)) == true -> Unit
                         Trust.answer(words, choice.language.ifBlank(phoneLanguage)) == false && Words.clean(words).size <= 2 -> Unit
                         else -> {
