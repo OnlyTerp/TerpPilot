@@ -14,6 +14,7 @@ import winreg
 from collections import namedtuple
 from ctypes import wintypes as w
 
+import letgo
 import stage
 
 u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
@@ -334,7 +335,8 @@ class keep_focus:
             if (self.identity(self.before) != self.original or u.GetWindowLongW(w.HWND(self.before), -20) & 0x08000000
                     or u.GetForegroundWindow() != front):
                 break
-            self.bring(pid=self.original[1], window_id=self.before)
+            with letgo.through():               # also after a stop: it is his keyboard
+                self.bring(pid=self.original[1], window_id=self.before)
             time.sleep(.02)
             front = u.GetForegroundWindow()
             self.back = front == self.before

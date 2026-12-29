@@ -14,6 +14,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- "Stop" ends a request at once, also in the middle of reading a very long page, a big PDF or a program that does not answer, and while it types a long text. Before, it could take a second or more, and more letters could follow. Try this on a long page: "Read all of this and sum it up", and then "stop".
 - It no longer gives up after the first page of results when something you named is not on it and the page can be turned or searched. Try this in a shop: "Find the prices of these three lamps and put them into my list."
 - When a window or a file that a job needs is closed, it says so at once, and no job waits for more than a minute and a half while nothing changes, unless you asked it to wait. Try this: ask it to copy something from one window into another, and close the first one.
 - When you say in which order a list is to stand, its rows go in in that order, also when the model mixed them up. Try this: "Put the prices of these lamps into Notepad, cheapest first."

@@ -14,6 +14,7 @@ import threading
 import time
 
 WAIT, LOST, START, END = 2.0, 8.0, 30.0, 15.0       # seconds: for a short question; until one that has not come back counts as broken, a step after Stop as well; to begin with; to close
+LEAVE, TICK = .08, .01                    # seconds that a part has after his stop, until nobody waits for it any more; how often that is looked at
 SLIPS = (AttributeError, LookupError, NameError, TypeError, ArithmeticError, AssertionError, UnicodeError)        # a mistake in the code, never a sentence for the user
 NO = object()                            # no answer, where None is one
 FREE, LOCK = [], threading.Lock()        # hands with nothing to do
@@ -40,6 +41,16 @@ class Hand(threading.Thread):
                 FREE.append(self)
 
 
+def hand(job):
+    """Somebody else does this, on a thread of its own, in the name of the one that asks. Gives who."""
+    with LOCK:
+        one = FREE.pop() if FREE else None
+    one = one or Hand()
+    one.by, one.job = threading.current_thread(), job
+    one.turn.release()
+    return one
+
+
 def me():
     """The thread that this is done for: who asks "is this the worker?" does not mean the hand."""
     return [*above()][-1]
@@ -56,6 +67,21 @@ def above():
 def left():
     """Is this a part that nobody waits for any more? What it was asked for is over, so it may not press, ask or say anything now."""
     return any(getattr(t, "left", False) for t in above())
+
+
+class Gone:
+    """The watch of a hand that was left behind: he said stop, and no time is left."""
+    left = staticmethod(lambda: -1)
+
+
+def watch():
+    """What says whether he stopped the request that this thread works for, see letgo.py. Nothing outside a request."""
+    for t in above():
+        if hasattr(t, "watch"):
+            return t.watch
+        if getattr(t, "left", False):
+            return Gone
+    return None
 
 
 class Lane:
@@ -87,11 +113,8 @@ class Round:
         self.calls, self.out, self.enough, self.got = list(calls), out, enough, []        # got: [(name, what, answer, error)]
         self.lock, self.done, self.now, self.since = threading.Lock(), threading.Event(), None, 0.0
         self.who = getattr(ASKING, "who", "")
-        with LOCK:
-            hand = FREE.pop() if FREE else None
-        self.hand = hand or Hand()
-        self.hand.by, self.hand.job = threading.current_thread(), self.run
-        self.hand.turn.release()
+        self.stopped = False                    # was it left alone because of his stop?
+        self.hand = hand(self.run)
 
     def run(self):
         hand, ASKING.who = threading.current_thread(), self.who
@@ -118,14 +141,26 @@ class Round:
         self.done.set()
 
     def wait(self, wait):
-        """Until all are through, or one takes longer than that. Then that one is left alone, and this is given. The calls behind it are still in self.calls."""
-        while not self.done.wait(max(.001, self.since + wait - time.perf_counter()) if self.since else max(.001, wait)):
+        """Until all are through, or one takes longer than that, or he said stop. Then that one is left alone, and this is given. The calls behind it are still in self.calls."""
+        asked, began = watch(), time.perf_counter()
+        while not self.done.wait(max(.001, min(self.since + wait - time.perf_counter() if self.since else wait, TICK if asked else wait))):
+            stopped = bool(asked) and time.perf_counter() - began > LEAVE / 2 and (asked.left() or 1) < 0          # what is asked after his stop, such as what came of it, gets a moment too
+            if stopped and (lost := self.leave()):
+                return lost
             with self.lock:
                 if self.now and time.perf_counter() - self.since >= wait:
                     self.hand.left = True
                     self.out[self.now[3]] = time.perf_counter()
                     return self.now
         return None
+
+    def leave(self):
+        """He said stop: nobody waits for the one that is at it. Gives which, or nothing when it is just through."""
+        with self.lock:
+            if self.now:
+                self.hand.left = self.stopped = True
+                self.out[self.now[3]] = -time.perf_counter()          # less than nothing: his next request does not wait for it either
+            return self.now
 
 
 def text(x):
@@ -149,7 +184,8 @@ def sound(f, given, right):
 
 def away(out, key, wait):
     """Is this one still out from the last time? One that is only slow is given the rest of its time, one that hangs costs that once."""
-    while key in out and time.perf_counter() - out.get(key, 0) < wait:
+    asked = watch()
+    while key in out and time.perf_counter() - out.get(key, 0) < wait and not (asked and (asked.left() or 1) < 0):
         time.sleep(.005)
     return key in out
 
@@ -182,6 +218,8 @@ def each(host, what, *given, own=None, wait=None, enough=None, right=None, also=
                 answers.append((name, answer))
         if lost:
             missing(host, *lost)
+            if r.stopped:
+                break
         elif enough and answers and enough(answers[-1][1]):
             break
     return answers
@@ -252,7 +290,7 @@ def build(name, make):
 
 
 class Lost(Exception):
-    """A step that did not end after Stop. Nobody waits for it any more."""
+    """A step that did not end right after Stop. Nobody waits for it any more."""
 
 
 class Lacks(KeyError):
@@ -270,14 +308,16 @@ class Given(dict):
 
 
 def step(host, part, step, window, halted):
-    """One step of a part. It takes as long as it takes. After his stop the part has a few seconds to end; then nobody waits for it any more, and his next request gets its turn."""
+    """One step of a part. It takes as long as it takes. After his stop the part has a moment to end; then nobody waits for it any more, and his next request gets its turn."""
     name = next((n for n, a in (getattr(host, "addons", None) or {}).items() if a is part), step["do"])
-    r, end = Round([(name, "serve", lambda: part.serve(step, window), (id(part), "serve"))], {}), 0
-    while not r.done.wait(.1):
-        end = (end or time.perf_counter() + LOST) if halted() else 0
-        if end and time.perf_counter() > end and r.wait(0):
-            log(host, f"{name}.serve: did not end after Stop")
-            tell(host, name, "does not answer")
+    out, key, end = put_by(host, "out", dict), (id(part), "serve"), 0
+    while key in out and time.perf_counter() + out[key] < LOST and not halted():          # the one before, that he stopped, is still putting things back
+        time.sleep(TICK)
+    r = Round([(name, "serve", lambda: part.serve(step, window), key)], out)
+    while not r.done.wait(TICK):
+        end = (end or time.perf_counter() + LEAVE) if halted() else 0
+        if end and time.perf_counter() > end and (lost := r.leave()):
+            missing(host, *lost)
             raise Lost()
     _, _, answer, e = r.got[0]
     if isinstance(e, SLIPS) and not isinstance(e, Lacks):

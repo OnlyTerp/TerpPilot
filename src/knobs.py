@@ -16,6 +16,7 @@ import unicodedata
 
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
+import letgo
 import native
 import words
 from native import u, w
@@ -416,7 +417,7 @@ def put(window, row, value):
         while bool(p.CurrentExpandCollapseState) != want:
             if time.perf_counter() > end:
                 raise ValueError(f"{row.get('label')!r} did not {'open' if want else 'close'}")
-            time.sleep(.02)
+            letgo.sleep(.02)
         return True
     if row["role"] == "Slider" and (h := own(window, row, "trackbar")):
         _, low, high = slider(h)
@@ -593,7 +594,7 @@ def date(hwnd, value):
                 elif turn == len(PARTS):                # nothing moves at all: it wants to be clicked first
                     r = rect(hwnd)
                     tap(hwnd, r[0] + .4 * (r[2] - r[0]), (r[1] + r[3]) / 2)
-                    time.sleep(.05)
+                    letgo.sleep(.05)
                 press(hwnd, RIGHT)
         if now() == goal | {p: v for p, v in now().items() if p not in goal}:
             return
@@ -612,6 +613,7 @@ def entries(menu):
     return out
 
 
+@letgo.aside
 def commands(hwnd, most=60):
     """All commands of a window's own menu bar, read without opening anything. A big one is told only as far as its first level."""
     bar, out = u.GetMenu(hwnd), []
@@ -756,7 +758,7 @@ def menu(window, path, row=None, check=lambda: None):
                 check()
             except BaseException:
                 if not shown:                   # leave() already owns the open menus
-                    with contextlib.suppress(Exception):   # never mask Stop with a cleanup error
+                    with letgo.through(), contextlib.suppress(Exception):   # never mask Stop with a cleanup error
                         # A WinForms dropdown and its shadow have no owner HWND.
                         # Ask only the exact menu we expanded, never scan other windows on Stop.
                         if opened is not None and state_of(opened) == 1:
@@ -780,7 +782,7 @@ def menu(window, path, row=None, check=lambda: None):
                     before.append(h)
                     shown.append(h)
                     return h, menu_handle, got
-            time.sleep(.015)
+            letgo.sleep(.015)
         return None, None, []
 
     def leave():
@@ -877,7 +879,8 @@ def menu(window, path, row=None, check=lambda: None):
                 window.had = had
                 return []
     except BaseException:
-        leave()
+        with letgo.through():                       # no menu stays open
+            leave()
         raise
 
 
@@ -938,7 +941,7 @@ def seek(window, words, check=lambda: None, wait=25):
         last = mark
         spots = [i for i, e in window.rows.items() if "scroll" in (e.get("actions") or [])]
         window.hands.call("scroll", **window.at, direction="down", amount=1, by="page", **(dict(element_token=f"{window.snapshot}:{spots[0]}") if spots else {}))
-        time.sleep(.05)
+        letgo.sleep(.05)
     if native.kind(window.at["window_id"]) == "MozillaWindowClass":       # it tells of the whole page at once, so that nothing new came is no sign of its end
         raise ValueError(f"{words!r} is not in what Firefox holds of this page right now. If it loads more further down, scroll down and look again")
     raise ValueError(f"I went down {'to the end' if time.perf_counter() < end else 'for a while'} and did not see {words!r}")
@@ -986,7 +989,7 @@ def spot(r):
 def until(test, wait):
     end = time.perf_counter() + wait
     while not (ok := test()) and time.perf_counter() < end:
-        time.sleep(.025)
+        letgo.sleep(.025)
     return ok
 
 
@@ -1013,7 +1016,7 @@ def unfold(page, r, value):
     x, y = page.point(r)
     b = r["el"].CurrentBoundingRectangle
     for way in (p.Expand if want else p.Collapse, lambda: page.tap(max(b.left + 6, x - 30), y) if x - 30 < b.left + 6 else page.tap(b.left + 6, y),
-                lambda: (page.tap(x, y), time.sleep(.05), None if right() else page.key("right" if want else "left"))):
+                lambda: (page.tap(x, y), letgo.sleep(.05), None if right() else page.key("right" if want else "left"))):
         if right():
             break
         way()
@@ -1057,7 +1060,7 @@ def turn(page, r, value):
             return True
         check()
         page.tap(round(b.left + far * (b.right - b.left - 1)) if flat_ else (b.left + b.right) // 2, (b.top + b.bottom) // 2 if flat_ else round(b.bottom - 1 - far * (b.bottom - b.top - 1)))
-        time.sleep(.08)
+        letgo.sleep(.08)
         for _ in range(4):
             left, was = goal - q.CurrentValue, q.CurrentValue
             if abs(left) <= tick / 2 + 1e-9:
@@ -1072,7 +1075,7 @@ def turn(page, r, value):
                 if there():
                     break
                 page.key("right" if goal > q.CurrentValue else "left", stay=stay)
-                time.sleep(.004)
+                letgo.sleep(.004)
             until(there, .3)
     if not there():
         raise ValueError(f"the slider stands at {q.CurrentValue:g}, not {goal:g}")
@@ -1131,7 +1134,7 @@ def choose(page, r, value):
             last, got = got, []
         if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got) or all(flat(value) in flat(g[0]) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before. One where every entry has these words in it is the answer
             break
-        time.sleep(.025)
+        letgo.sleep(.025)
     names = {flat(g[0]) for g in got}
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
@@ -1244,7 +1247,7 @@ def into(page, x):
             raise ValueError(f"{x['label']!r} did not take the cursor")
         return
     page.tap(*page.point(x))
-    time.sleep(.05)
+    letgo.sleep(.05)
 
 
 def fill(page, r, fields, value):
@@ -1319,7 +1322,7 @@ def page_menu(page, path, r, check=lambda: None):
                         return got
                 except COMError:                    # a tip that went away again
                     continue
-            time.sleep(.025)
+            letgo.sleep(.025)
         return []
     button = opener(r["el"]) if r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
     if button:
@@ -1357,6 +1360,6 @@ def page_menu(page, path, r, check=lambda: None):
                 got = popped(1)
         return [] if path else [[g[0]] for g in got]
     except BaseException:                           # a stop, too
-        with contextlib.suppress(Exception):
+        with letgo.through(), contextlib.suppress(Exception):
             page.key("escape")
         raise

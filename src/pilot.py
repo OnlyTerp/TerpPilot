@@ -48,6 +48,7 @@ import knobs
 import gaming
 import java
 import ledger
+import letgo
 import line
 import native
 import effects
@@ -76,6 +77,7 @@ import words
 from fresh import Fresh, owner
 import stepfresh
 from knobs import in_view
+from letgo import Halt
 from roll import Roll
 from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
 
@@ -369,10 +371,6 @@ class Changed(Stop):
 
 class Unseen(Stop):
     """A control that was given by its name did not come up, or not certainly that one. Nothing was done with it, and the brain gets the window, as after a look."""
-
-
-class Halt(Exception):
-    """The user said stop."""
 
 
 class DirectionChanged(Exception):
@@ -1824,7 +1822,7 @@ def _explorer_search(window, step):
 
 class TerpPilot:
     _halted = False
-    report = ""                             # what an add-on counted itself, see run()
+    _report = ""
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
     shy, rest = False, None                 # the same
@@ -1913,6 +1911,16 @@ class TerpPilot:
                     self.clear.set()
             if getattr(self, "field_question", "") == "asked":
                 self.field_question = "cancelled"
+
+    @property
+    def report(self):
+        """What an add-on counted itself, see run(). One that was left behind after Stop does not write into his next request."""
+        return self._report
+
+    @report.setter
+    def report(self, text):
+        if not door.left():
+            self._report = text
 
     def hold(self, owner, reason, *, timeout, on_expiry=None):
         """Block the next effect until this owner releases it. An abandoned lease stops the job."""
@@ -2546,7 +2554,7 @@ class TerpPilot:
             window.read()
             now = self.still(step, window, meant or (row["role"], row.get("label")), then, fresh)
             if (window.rows.get(now["id"]) or {}).get("enabled") is False:
-                time.sleep(.04)
+                letgo.sleep(.04)
         return now
 
     @staticmethod
@@ -2654,7 +2662,7 @@ class TerpPilot:
         began = time.perf_counter()
         while time.perf_counter() - watcher.mark(hwnd)[1] < activity.QUIET:
             self.check()
-            time.sleep(.05)
+            letgo.sleep(.05)
         self.check()
         window.read()
         self.check()
@@ -2873,7 +2881,7 @@ class TerpPilot:
         if what and page and do == "click" and not painted:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
         if what:
-            time.sleep(.06)
+            letgo.sleep(.06)
             native_row = row and not page and not painted and not getattr(window, "term", None)
             if native_row:
                 # Unnumbered text distinguishes lines with the same program name.
@@ -2930,7 +2938,7 @@ class TerpPilot:
             check()
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
-            time.sleep(.12 if page else 0)      # a page tells of a change a moment late, and what changed just before his yes counts too
+            letgo.sleep(.12 if page else 0)      # a page tells of a change a moment late, and what changed just before his yes counts too
             now, there = shown(), True
             at = None
             if asked and step["id"] in asked and (asked != window.rows or asked_tree != getattr(window, "tree", "")):
@@ -3617,7 +3625,7 @@ class TerpPilot:
                 hits = [n for n, row in window.read().rows.items() if row["role"] == "MenuItem" and row.get("enabled", True) and flat(row.get("label")) == flat(name)]
                 if hits or time.perf_counter() > end:
                     break
-                time.sleep(.03)
+                letgo.sleep(.03)
             if len(hits) != 1:
                 return None
             self.check()
@@ -3753,6 +3761,8 @@ class TerpPilot:
         except door.Lost:
             raise Halt()
         except Exception as e:
+            if self.halted and not self.guest:      # that was his stop, and no fault to tell of
+                raise Halt() from e
             self.emit("step", step=step, ok=False, ms=0, name=None)
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
@@ -3872,7 +3882,7 @@ class TerpPilot:
                     return missing
             elif now - start > 1.5 and times > 1:          # on a slow PC one look can take that long, and it shows how the window was before
                 return missing
-            time.sleep(.05)
+            letgo.sleep(.05)
 
     def onward(self, desktop, wait=0):
         """The window it worked in is closed, as a dialog is once it was answered. Then it goes on in the one that dialog belonged to. If it belonged to none, the brain has to say where:
@@ -3881,7 +3891,7 @@ class TerpPilot:
         if not desktop or not hasattr(old, "home"):         # never read, so that it is not there says nothing
             return ""
         while (there := native.u.IsWindowVisible(old.at["window_id"])) and time.perf_counter() < end:
-            time.sleep(.02)
+            letgo.sleep(.02)
         if there:
             return ""
         self.window = old.home and desktop.known(old.home) or None
@@ -3903,7 +3913,7 @@ class TerpPilot:
         if not press or self.window and self.window.at["window_id"] not in (press.window, press.home) or not CLOSES.match(goal) or WITHOUT.search(goal) and effects.effect(press.name) != "delete" and effects.vague(press.name) != "no":
             return False
         while (there := any(h and native.u.IsWindowVisible(h) for h in (press.window, press.home))) and time.perf_counter() < end:
-            time.sleep(.02)
+            letgo.sleep(.02)
         return not there
 
     # ---- loop -------------------------------------------------------------
@@ -4056,11 +4066,18 @@ class TerpPilot:
         existing = getattr(self, "activity", None)
         previous_hooks = getattr(self, "input_hooks", None)
         self.input_marks, self.input_fields, self.handwritten = {}, {}, set()
-        with contextlib.ExitStack() as hooks:
+        with contextlib.ExitStack() as hooks, letgo.during(lambda: self.halted or self.gone()):
             self.input_hooks = hooks
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
                 done = self._work(*given, **more)
+                return done
+            except Halt:                        # he said it while a window was still being looked at
+                self.drop()
+                undo.finished(self)
+                done = None if self.shy or more.get("quick") or len(given) > 5 and given[5] else dict(
+                    status="stopped", say=self.report, steps=self.steps, calls=0, repairs=0, first_action_ms=self.first,
+                    total_ms=round(1000 * (time.perf_counter() - self.began)), focus_ms=0, **(dict(report=True) if self.report else {}))
                 return done
             finally:
                 self.ledger.end(done)
@@ -4661,7 +4678,7 @@ class TerpPilot:
             """It says that it is done. Is there a part of his request with nothing to show for it? See truth.py. What the window shows gets a moment to come up."""
             end, fresh = time.perf_counter() + .6, False
             while (gap := truth.gap(goal, self)) and (gap[2] and time.perf_counter() < end or not fresh) and not self.halted:
-                time.sleep(.1 * gap[2])
+                letgo.sleep(.1 * gap[2])
                 fresh = True
                 try:
                     self.window.read()
@@ -5155,7 +5172,7 @@ class TerpPilot:
                             if not pair_ready(step):
                                 ending = dict(do="look")
                                 continue
-                        time.sleep(.16)
+                        letgo.sleep(.16)
                         self.check()
                         try:
                             self.window.read()
@@ -6120,7 +6137,7 @@ class TerpPilot:
             self.clock.append({})
             done = done if stale else time.perf_counter()        # for an answer that was thrown away nothing was done
             if not hasattr(self.window, "gist") or kind in GOING:       # a page says itself when it stands still
-                time.sleep(.06)
+                letgo.sleep(.06)
             def close():
                 if closed := self.onward(desktop):
                     self.told.append(f"{closed[0].upper()}{closed[1:]}")
@@ -6133,7 +6150,7 @@ class TerpPilot:
             peek = kind == "look" and not opened or bool(trouble)
             self.lap("wait")
             while kind == "look" and len(self.steps) == had and time.perf_counter() < put + .5 and not self.halted and hasattr(self.window, "gist"):
-                time.sleep(.02)                 # it did nothing and only wants to look again, so it waits for something. A quick brain would see the same page at once
+                letgo.sleep(.02)                 # it did nothing and only wants to look again, so it waits for something. A quick brain would see the same page at once
             # A chess look without input already waits and rereads in still().
             # Keep the normal settling check after EVERY action and navigation.
             observing = (live and live.fast and game and not game.launching and progress and kind == "look"
@@ -6208,7 +6225,7 @@ class TerpPilot:
                         for _ in range(10):
                             if self.halted or self.gone() or left_target():
                                 return finish("stopped", "")
-                            time.sleep(.08)
+                            letgo.sleep(.08)
                             if self.halted or self.gone() or left_target():
                                 return finish("stopped", "")
                             view = look()
@@ -6448,7 +6465,7 @@ class TerpPilot:
         turned, site = press.turned(window), lambda: urlsplit(window.url)[:2]
         home = site()
         while time.perf_counter() < end and not self.halted:
-            time.sleep(.3)
+            letgo.sleep(.3)
             if self.began != began or not free():
                 return ""
             try:
@@ -6614,7 +6631,7 @@ class TerpPilot:
                 self.steps.pop()
                 self.first, moved, until = self.first or spent(), False, time.perf_counter() + 1.5
                 while not self.kept and not moved and time.perf_counter() < until:
-                    time.sleep(.05)
+                    letgo.sleep(.05)
                     moved = not native.u.IsWindow(page.at["window_id"]) or page.read().describe() != before
             elif hit.kind in ("click", "tab"):
                 press = proof.Press(step, hit.name, page) if hit.kind == "click" else None
@@ -6640,7 +6657,7 @@ class TerpPilot:
                 moved, until = False, time.perf_counter() + (.4 if there else 1.5 if hit.kind == "click" else 3)
                 slid = hit.kind == "tab" and until - 2
                 while not self.kept and not moved and (time.perf_counter() < until or web and time.perf_counter() < until + 8 and getattr(page, "coming", bool)()):
-                    time.sleep(.03)
+                    letgo.sleep(.03)
                     if hit.kind == "tab":       # the tab strip itself says which one is showing
                         moved = any(t["selected"] and t["id"] == hit.value["id"] for t in page.glance().tabs)
                         if slid and not moved and time.perf_counter() > slid:       # the row moved under the press, see tab() in desktop.py
@@ -6729,7 +6746,7 @@ class TerpPilot:
             stop = time.perf_counter() + wait
             while not (ok := test()) and (time.perf_counter() < stop or web() and time.perf_counter() < stop + 6 and getattr(page, "coming", bool)()):
                 self.check()
-                time.sleep(.03)
+                letgo.sleep(.03)
                 (page.steady if web() else page.read)()
             return ok
         page and page.read()
@@ -6874,7 +6891,7 @@ class TerpPilot:
             stop = time.perf_counter() + wait
             while not (ok := test()) and time.perf_counter() < stop:
                 self.check()
-                time.sleep(.03)
+                letgo.sleep(.03)
             return ok
 
         def show(tab):                          # bring up one of this window's tabs

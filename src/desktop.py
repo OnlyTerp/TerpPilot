@@ -21,6 +21,7 @@ import gaming
 import gecko
 import handover
 import java
+import letgo
 import native
 import page
 import privacy
@@ -157,8 +158,8 @@ class Desktop:
                     page.Kept.forget()
             except Exception as e:              # the driver is just being started again, or a window went away in the middle: look again
                 self.trouble = repr(e)[:200]
-                time.sleep(1)
-            time.sleep(.2)
+                letgo.sleep(1)
+            letgo.sleep(.2)
 
     def look(self):
         """Gives the window in front right now, whoever brought it there. The one he works in is self.front: a window that only just came up by itself is not that yet."""
@@ -385,7 +386,7 @@ class Desktop:
                 return made.settle(1.5) if stay else looked(made)
             if slid and time.perf_counter() > slid:         # the row moved under the press, as it does while another tab opens or closes. Showing a tab once more does no harm
                 slid = made.select(hit)
-            time.sleep(.05)
+            letgo.sleep(.05)
         raise Stop(f"the tab {hit['label'][:60]!r} did not come up")
 
     def veiled(self, current=None):
@@ -420,7 +421,7 @@ class Desktop:
                     pass
             return done
         was = work()
-        time.sleep(1)
+        letgo.sleep(1)
         return work() - was > 30
 
     def waits(self, since):
@@ -463,7 +464,7 @@ class Desktop:
         since, begun = time.time(), time.perf_counter()
         self.privately(parts.geturl(), veil[1]) if veil else self.opener(parts.geturl())
         for _ in self.waits(since):
-            time.sleep(.05)
+            letgo.sleep(.05)
             if quit() and not over:
                 raise Stop("he said stop before the browser had opened it")
             for x in browsers():
@@ -506,7 +507,7 @@ class Desktop:
                             end = max(end, time.perf_counter() + 4)
                             continue
                         raise Stop(f"{parts.hostname} did not load. {webstate.wrong(made)}".strip())
-                    time.sleep(.08)
+                    letgo.sleep(.08)
                 raise Stop(f"{parts.hostname} is taking too long to load")
         raise Stop("the browser did not open a new tab")
 
@@ -540,7 +541,7 @@ class Desktop:
             if now != seen or time.perf_counter() - asked > .15:
                 yield self.windows(.15)
                 seen, asked = now, time.perf_counter()
-            time.sleep(.02)
+            letgo.sleep(.02)
 
     def met(self, x):
         """Bring a window to the front that has just come up. Nothing, if it is gone already: the first picture of an app that starts is, and its real window is still to come."""
