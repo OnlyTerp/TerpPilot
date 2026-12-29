@@ -537,6 +537,17 @@ class ReflexQuickTest {
         }
     }
 
+    @Test fun exactSquareRoots() {
+        for ((s, answer) in listOf("What is the square root of 144?" to "12", "square root of eighty-one" to "9",
+            "calculate the square root of zero" to "0", "√25" to "5", "square root of 100000000000000" to "10000000")) {
+            assertEquals(s, Move.Tell(answer), Reflexes.read(s, null, emptyList()))
+        }
+        for (s in listOf("square root of two", "square root of -9", "√1.44", "√100000000000001",
+            "√10000000000000000", "square root of 25 plus 1", "square root of 16 and open maps")) {
+            assertNull(s, sumAnswer(s))
+        }
+    }
+
     @Test fun simpleFractionOperands() {
         for ((phrase, answer) in listOf(
             "what is 2/3 plus 1/3?" to "1", "1/7 * 7" to "1", "5/6 - 1/3" to "0.5",
