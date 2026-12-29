@@ -704,6 +704,8 @@ TESTS.append("omp_old_lease_test.py")
 STRICT.add("omp_old_lease")
 TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
+TESTS.append("agent_whole_request_test.py")
+STRICT.add("agent_whole_request")
 ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
                            "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 

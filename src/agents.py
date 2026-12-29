@@ -627,6 +627,27 @@ def _choice_name(label):
     return key
 
 
+def _choice_answer(raw, app, titles):
+    """What "Hey Tiki Code, the first one" says to the question that is open: the exact choice, "" if it settles nothing, None if it is something else."""
+    said = re.fullmatch(rf"(?:(?:ask|tell|use|have) )?{_DIRECT_NAMES[app]}[,:.!]*\s+(?:and |to )?(?P<body>.+)", _DIRECT_WAKE.sub("", raw.strip()), re.I)
+    if not said:
+        return
+    said = _choice_name(said["body"]).removesuffix(" please").rstrip(",")
+    frame = r"(?:(?:yes|yeah|um|uh|i said|i meant|it's|use|pick|choose|go with|in|for|the|number|option|project|chat|thread)[, ]+)*"
+    kinds = r"(?: (?:one|1|project|repo|repository|chat|thread|session))?"
+    names = [t for t in titles if re.fullmatch(rf"{frame}{re.escape(_choice_name(t))}{kinds}", said)]
+    if names:
+        return names[0] if len(names) == 1 else ""
+    if rank := re.fullmatch(rf"{frame}(first|second|third|fourth|1st|2nd|3rd|4th|one|two|three|four|[1-4]){kinds}", said):
+        return rank[1]
+    rest = said
+    for t in sorted(titles, key=len, reverse=True):
+        rest = re.sub(rf"(?<!\w){re.escape(_choice_name(t))}(?!\w)", " ", rest)
+    if not re.sub(r"\b(?:yes|yeah|um|uh|or|and|either|any|both|all|of|them|it's|use|pick|choose|go|with|in|for|the|a|last|other|next|new|latest|same|right|number|option|"
+                  r"fifth|sixth|seventh|eighth|ninth|tenth|five|six|seven|eight|nine|ten|\d+|one|project|repo|repository|chat|thread|session)\b|[\W_]", "", rest):
+        return ""
+
+
 def _local_agent_control(body):
     text = " ".join(body.casefold().replace("’", "'").rstrip(".,?! ").split()).removesuffix(" please")
     pane = r"(?:my |the )?(?:settings(?: page)?|preferences|(?:chat |message )?history|chats|sessions|threads|messages|inbox)"
@@ -654,6 +675,208 @@ class _Direct(dict):
                 raise pc.Trouble("I can't verify a single OMP destination. Name a connected chat or ask for a new OMP chat.")
 
 
+# A request to one agent goes out word for word or not at all. What follows only
+# finds a person, chat, app or second agent that a part of it is for. A target that
+# is not known to be a piece of the work counts as one: then he is asked again.
+_WORK = frozenset("""user users player players visitor visitors admin admins api apis app apps server servers backend frontend database db table
+    tables row rows column columns field fields file files folder folders disk json csv xml yaml html css pdf png svg markdown stdout stderr stdin console
+    terminal log logs logger output cache queue stack array list lists map dict object objects class classes function functions method methods module
+    modules package packages component components page pages screen screens view views modal dialog popup tooltip menu menus button buttons link links
+    icon icons image images header headers footer sidebar navbar toolbar tab tabs form forms input inputs box boxes label labels title titles text color
+    colors font fonts size style styles theme layout grid card cards chart charts widget widgets panel banner background border shadow animation spinner
+    toast badge avatar slider toggle switch checkbox dropdown search filter request requests response responses endpoint endpoints route routes router
+    handler handlers hook hooks event events listener callback webhook webhooks middleware service services worker workers job jobs task tasks process
+    loop loops timer timers counter variable variables value values constant type types parameter parameters argument arguments props state store context
+    cookie cookies token payload data packet packets signal query queries schema model models migration index key keys id ids url urls path paths parser
+    compiler linter formatter build builds test tests suite spec specs bug bugs error errors warning warnings exception exceptions crash code codebase
+    script scripts snippet repo repository branch branches main master origin upstream staging production release releases version commit commits diff
+    patch pr prs pull issue issues github gitlab npm pypi docker aws s3 vercel netlify cloudflare azure heroku firebase supabase localhost container
+    cluster windows mac linux android ios phone phones mobile desktop tablet browser chrome firefox safari python javascript typescript rust java bash
+    sql react node integration integrations adapter adapters plugin plugins extension bot wrapper library libraries sdk support feature features setting
+    settings config configs configuration option options flag flags environment docs doc documentation readme changelog comment comments section
+    paragraph line lines word words block blocks chunk number numbers string strings date dates time clipboard bubble bubbles notification notifications
+    email emails message messages alert alerts push validation address addresses template templates format sender preview enemy enemies level levels
+    character sprite score inventory weapon camera scene sound sounds music parent element elements nodes root stream socket port proxy gateway
+    scheduler renderer engine device prompt helper helpers utils util assets english spanish french german postgres sqlite redis webp design mockup mode flow step steps example examples limit limits check checks rule rules
+    system name names count total sum result results top bottom left right center middle end beginning front back side corner post""".split())
+_SELF = frozenset("me us myself it itself them this that these those there here you yourself he she they we i both each all everything nothing something "
+                  "anything one now later tomorrow today tonight last next again once twice only sure off out up down over".split())
+_WHO = frozenset("""boss manager mom mum dad brother sister wife husband friend friends team teams teammate teammates group clients customer customers
+    coworker coworkers colleague colleagues landlord teacher reviewer reviewers designer designers developer developers dev devs lead sales him her
+    everyone everybody anyone someone somebody guys crew people partner cousin accountant lawyer doctor investors client testers staff folks community chat
+    chats thread threads session sessions conversation conversations channel channels dm dms inbox forum newsletter slack discord telegram whatsapp
+    twitter reddit gmail outlook notion spotify youtube calendar notes imessage facebook instagram linkedin messenger zoom trello jira asana tiktok
+    twitch steam calculator notepad obsidian evernote dropbox""".split())
+_VERBS = frozenset("""add allow animate appear apply avoid be become begin block build calculate cancel change check choose clean clear click close compile
+    confirm connect continue convert copy count create debug decide delete detect disable display do download draw edit enable end enter expect explain
+    export fail fetch fill filter find finish fit fix follow get give go guess handle happen have help hide ignore import improve include install keep
+    know launch learn leave let limit load log look make match merge move open parse pass pick play prevent print process pull push put read rebuild
+    receive refresh reload remove rename render repeat replace reproduce resize respond restart retry return review run save scroll search see select set
+    show skip sleep solve sort speed start stay stop submit switch take tell test toggle track trigger try turn type understand undo update upload use
+    validate verify wait watch work write""".split())
+_SMALL = frozenset("the a an my our your his their another other some any every whole entire new each all both".split())
+_BUILDS = frozenset("""add attach adapt apply bind change compare connect convert cut fix hook improve integrate limit link make map match migrate port push deploy rename
+    reduce render resize round scale set show switch sync tie translate turn upgrade use wire design support implement look listen refer respond import
+    export expand extend move reset restore revert add create""".split())
+_BREAK = frozenset("""to for with in into on onto at from by via using through when if once after before because until unless that which who so as is are
+    was were it its it's say saying says about without instead of the a an my our the and or first""".split())
+_IS = frozenset("is are was were isn't isnt aren't does doesn't doesnt should shouldn't can can't cant could will won't wont would must needs has keeps looks".split())
+_DOING = dict(telling="tell", asking="ask", sending="send", emailing="email", messaging="message", texting="text", posting="post", sharing="share", giving="give",
+              showing="show", letting="let", forwarding="forward", notifying="notify", having="have", getting="get", handing="hand")
+_ONWARD_AGENT = re.compile(rf"(?:the )?{AN_APP}(?:'s)?(?![\w'])")
+_DOES = (r"(?:review|check|test|look|do|fix|take|run|try|approve|see|read|handle|finish|know|sign|merge|verify|confirm|use|start|continue|write|build|"
+         r"make|help|join|answer|decide|weigh|give|have|get|go)\b")
+_LEAD = re.compile(rf"^(?:{KINDLY}(?:(?:finally|next|first|afterwards?|after (?:that|this)|maybe|go ahead|you can|(?:i |id |i'd |i'll )?(?:want|need|like) (?:you )?to|"
+                   r"you should|let's|lets|try to|(?:be|make) sure (?:to|you|that you)|remember to|(?:don't|dont|do not) forget to|"
+                   r"(?:when|once|after|as soon as|if) .*?(?:done|finished|ready|passes|pass|works|over|fails|failed)),? )?)*")
+# He wants to see the message itself before it goes out.
+_FIRST = re.compile(r"\b(?:show|send|read|tell|ask|give) me\b[^,;.!?]*\b(?:first|before (?:you |it |that )?(?:sends?|sending|is sent|goes out))\b")
+# "No idea why" and "no refactoring" say something about the work and take nothing back.
+_NO_WORK = re.compile(r"(?i)\b(?:no (?:idea|rush|hurry|need to|matter|refactor\w*|dependenc\w+|(?:new|extra|other|more) (?:files?|dependenc\w+|features?|changes?|packages?|librar\w+|bugs?|errors?|tests?))"
+                      r"|stop (?:if|when|once|after|as soon as|at the))\b")
+
+
+def _target(phrase):
+    """What the first name in it is: "who" a person, chat, app or agent, "work" a piece of the task, "bare" or "some" unknown without or with an article, "" nothing."""
+    said = phrase.split()
+    article = False
+    while said and said[0] in _SMALL and (len(said) > 1 or said[0] not in _SELF):
+        article = True
+        said.pop(0)
+    if not said:
+        return ""
+    if agent := _ONWARD_AGENT.match(" ".join(said)):
+        after = " ".join(said)[agent.end():].split()
+        return "work" if after and after[0] in _WORK else "who"
+    if said[0] in _SELF:
+        return "work"
+    name = list(itertools.takewhile(lambda w: w not in _BREAK, said[:5]))
+    if not name:
+        return "some" if article else ""
+    code = re.search(r"[\d_./\\]" if article else r"[\d_./\\]|ing$", name[0])
+    if not article and name[0] not in _WORK and name[0] not in _WHO:
+        return "work" if code else "bare"
+    if name[-1] == "support":
+        return "who"
+    known = next((w for w in reversed([re.sub(r"'s$", "", w) for w in name]) if w in _WORK or w in _WHO), None)
+    return "who" if known in _WHO else "work" if known or code else "some"
+
+
+def _goes_on(clause, opening=False):
+    """Does this part of a request hand something to somebody or somewhere else? opening: it is the first part, where a verb can also be the thing itself."""
+    clause = _LEAD.sub("", clause.strip() + " ").strip()
+    verb, _, rest = clause.partition(" ")
+    if verb in _DOING:                          # "while telling Sam"
+        verb = _DOING[verb]
+        clause = f"{verb} {rest}"
+    ways = [(m[1], rest[m.end():]) for m in re.finditer(r"\b(to|with|in|into|on|onto|at|for|via|through) ", rest)]
+    ways = [(how, where, _target(where)) for how, where in ways
+            if not (how == "to" and where.split(" ")[0] in _VERBS)]          # "how to fix it"
+    if re.match(r"\S+ (?:\S+ )?(?:is|are|isn't|isnt|aren't|does|doesn't|doesnt|loses|throws|fails)\b", clause) and _target(clause) == "work":
+        return False                            # "paste support is broken"
+    if m := re.match(r"(?:check(?: in)? with|(?:run|get|pass) .{1,40}? (?:by|past)|bounce .{1,40}? off(?: of)?|drop .{1,20}? to|drop a line to) (.+)", clause):
+        return _target(m[1]) not in ("work", "")
+    if (m := re.match(r"let (.+?) know\b", clause)) and (_target(m[1]) != "work" or m[1].split()[-1] not in _WORK | _SELF):
+        return True
+    if (m := re.match(r"(?:shoot|drop|send|give|show|pass|hand|write|get|buy|bring|toss|throw|slip|owe|offer|mail) (\S+) (?:a|an|the|some|my|our) ", clause)) and _target(m[1]) == "bare":
+        return True
+    if not opening:
+        # After the first part a name that is not known to be work is a person or a place.
+        if any(where.split(" ")[0].endswith("'s") and kind == "bare" or kind == "who" and re.match(r"(?:it|this|that|them|these|those|one)\b", rest)
+               or kind == "bare" and how == "to" and verb not in _BUILDS for how, where, kind in ways):
+            return True
+        if any(_target(clause[m.start():]) == "who" for m in _ONWARD_AGENT.finditer(clause) if m.start() and not clause[m.start() - 1].strip()):
+            return True
+    if verb == "tweet" and rest.split(" ")[0] not in _WORK | _IS or re.match(r"hit send\b", clause):
+        return True
+    if verb in ("in", "on", "to", "into", "over", "back"):                  # "in the login chat, say it is done"
+        return _target(rest) == "who" or any(kind == "who" for _, _, kind in ways)
+    if m := re.match(rf"(?:have|get|let|make|want|need) (?!sure |rid )(.+?) (?:to )?{_DOES}", clause):
+        return _target(m[1]) in ("who", "bare") and not re.match(r"let (?:people|customers) ", clause)
+    if m := re.match(r"make sure (.+?) (?:knows?|sees?|gets?|has|have|hears?)\b", clause):
+        return _target(m[1]) in ("who", "bare")
+    if m := re.match(rf"(.{{1,40}}?) (?:can|could|should|will|must|has to|have to|needs? to|gets? to) (?:then |also )?{_DOES}", clause):
+        if _target(m[1]) in ("who", "bare") and " " not in re.sub(rf"^(?:{'|'.join(_SMALL)}) ", "", m[1]):
+            return True
+    if re.match(r"(?:get back|reach out|report back|write back|hand off|hand over|check in|follow up|sync up|talk|speak|loop) ", clause):
+        return any(kind != "work" for how, _, kind in ways if how in ("to", "with")) or bool(re.match(r"loop (?:in|\w+ in)\b", clause))
+    if verb in ("tell", "ask", "message", "email", "e-mail", "mail", "text", "dm", "ping", "notify", "slack", "call", "cc", "invite", "contact", "warn", "remind", "inform", "thank", "meet"):
+        after = rest.split(" ")[0]
+        if after in _IS or not rest or verb == "ask" and after in ("for", "if", "before", "whether", "why", "how", "what", "first"):
+            return any(kind == "who" for _, _, kind in ways)
+        if after in ("me", "us"):
+            return any(kind == "who" for how, _, kind in ways if how in ("in", "on", "via"))
+        if after in ("them", "her", "him") and verb != "call":
+            return True
+        return _target(rest) not in ("work", "") or any(kind != "work" and kind for how, _, kind in ways if how in ("to", "with") or kind == "who")
+    if verb in ("send", "forward", "share", "post", "publish", "tweet", "hand", "pass", "assign", "reply", "respond", "report", "submit", "relay", "deliver", "announce", "say", "give", "show"):
+        if rest.split(" ")[0] in _IS:
+            return False
+        if re.match(r"(?:me|us)\b", rest):
+            return any(kind == "who" for how, _, kind in ways if how in ("in", "on", "via"))
+        thing = _target(rest)
+        if verb in ("send", "forward", "post", "publish", "tweet", "deliver", "announce", "relay") and (
+                thing in ("bare", "some") or not opening and not ways and thing == "work" and re.match(r"(?:it|this|that|them)\b", rest)):
+            return True
+        if re.fullmatch(r"(?:it|this|that|them|)(?: out| off| over| on| along| up)?", rest) and verb not in ("show", "give", "say", "pass"):
+            return True
+        if thing == "who" or thing == "bare" and verb not in ("say", "reply", "respond", "report"):
+            return True
+        return any(kind == "who" or kind in ("bare", "some") and (how == "to" or how == "with" and verb == "share") or kind == "bare" and how in ("in", "on", "at") and verb in ("post", "share", "publish")
+                   for how, _, kind in ways)
+    if verb in ("add", "put", "drop", "copy", "paste", "write", "save", "log", "upload", "get", "leave", "bring", "take", "move", "draft", "type", "mention", "comment"):
+        for how, where, kind in ways:
+            if how == "with" and verb != "leave" or how == "for" and verb not in ("leave", "save", "get", "bring", "take"):
+                continue
+            if kind == "who" and (verb != "add" or re.match(r"(?:my|our) ", where)      # "add a dark mode to the chat" is work on a page
+                                  or re.match(r"(?:(?:it|this|that|them)|(?:the |a |an |my )?(?:\w+ )?(?:note|comment|message|reply|summary|update|link|post|result|results|meeting|reminder))\b", rest)):
+                return True
+            if kind == "some" and how in ("to", "for") and verb in ("get", "leave", "bring", "take"):
+                return True
+            if kind == "bare" and how in ("to", "for", "with") and verb in ("get", "leave", "bring", "take", "write", "drop", "draft", "save", "mention"):
+                return True
+        return False
+    if m := re.match(r"(?:(?:open|launch|start|play|close)(?: up)?|(?P<place>(?:switch|go|jump|head)(?: over)? to)) (?P<rest>.*)", clause):
+        kind = "work" if re.match(r"(?:with|over|by|from|working|around|through)\b", m["rest"]) else _target(m["rest"])
+        return kind == "who" or kind == "bare" and not m["place"]             # "switch to Postgres" is work
+    if verb in ("update", "brief", "bump") and re.match(rf"(?:\S+ ){{0,3}}?(?:{THREAD[3:-1]}|team|channel|boss|client|everyone)\b", rest) and _target(rest) == "who":
+        return True
+    # Any other verb: "shoot it over to Nina", "stick it in the group chat", "present them to investors".
+    if verb not in _BUILDS and verb not in _IS:
+        thing = re.match(r"(?:it|this|that|them|these|those|one|everything)\b", rest)
+        if any(kind == "who" and (how in ("to", "into") or thing and how in ("in", "on", "with")) or kind == "bare" and thing and how == "to" for how, _, kind in ways):
+            return True
+    if verb == "use":
+        return bool(_ONWARD_AGENT.match(rest)) and _target(rest) == "who"
+    if opening and not re.match(r"(?:do|run|fix|review|check|test|finish|handle|build|write|continue|clean|refactor)\b", clause):
+        return False
+    agents = [(m[1], clause[m.end():]) for m in re.finditer(r"\b(to|into|in|using|via|with|through|by|for) (?=(?:the )?\w)", clause) if _ONWARD_AGENT.match(clause, m.end())]
+    return any(_target(where) == "who" and (not opening or how in ("using", "via", "with", "through")) for how, where in agents)
+
+
+def _elsewhere(body):
+    """Does a request to one agent also correct itself, or is a part of it for somebody else?"""
+    plain = " ".join(re.sub(r"\b(?:uh|um|uhm|erm)\b", " ", body.lower().replace("\u2019", "'")).split())
+    if (_FIRST.search(plain) or re.search(rf"\b(?:tell|ask|have|let|get) {AN_APP}\b", plain)
+            or re.search(r"\b(?:scratch that|never ?mind|on second thought|(?:no|actually|wait|sorry),? (?:i mean(?:t)?|ask|tell|use))\b", plain)):
+        return True
+    parts = re.split(r"[,;:!?\u2026\u2013\u2014]+|\.+(?=\s|$)|\s-+\s|\b(?:and|then|but|plus|while|so|or|afterwards?|after that)\b", plain)
+    for i, part in enumerate(p.strip() for p in parts):
+        if i and re.match(r"(?:nope|no(?! (?:idea|rush|hurry|need)\b)|actually|wait|sorry|instead|i mean(?:t)?|make that)\b", _NO_WORK.sub("x", part)):
+            return True
+        if _goes_on(part, not i):
+            return True
+        # "ping me and Jonas"
+        if i and re.search(r"\b(?:me|us)$", parts[i - 1].strip()) and re.fullmatch(r"(?:the |my |our )?[^\s]+", part) and _target(part) in ("who", "bare", "some"):
+            return True
+        # Speech often drops the "and": "fix the bug tell Alex".
+        for m in re.finditer(r"(?<!\S)(\S+) (?=(?:tell|ask|forward|notify|hand|send|let) )", part):
+            if not re.fullmatch(r"to|which|who|can|could|will|would|should|must|may|might|not|never|\w+n't|dont|cant|doesnt|didnt|wont|a|an|the|my|or|i|you|we|they|please|of|for|just|also|users?", m[1]) \
+                    and _goes_on(part[m.end():]):
+                return True
+    return False
+
+
 def _addressed(raw):
     """Return (app, act, body, chat, project) only for an explicit address."""
     if not isinstance(raw, str) or len(raw) > 4000 or "\n" in raw or "\r" in raw:
@@ -675,8 +898,8 @@ def _addressed(raw):
                         rf"(?:use {name} (?:and |to )?|{name}\.? ){_SELF_STATUS})", status_query, re.I):
             return app, "status", "", "", ""
         stop = r"(?:(?:can|could|would|will) you )?(?:please )?(?:stop|cancel|interrupt)"
-        doing = r"(?: (?:that|it|this|working|what (?:you're|you are|youre) doing))?"
-        if re.fullmatch(rf"(?:{stop} (?:the )?{name}(?: (?:task|turn|chat|session))?|{name} {stop}|{name} (?:please )?stop{doing}|(?:tell|ask) {name} to stop{doing})", query, re.I):
+        doing = r"(?: (?:that|it|this|running|working(?: on (?:that|it|this))?|what (?:you're|you are|youre) doing))?"
+        if re.fullmatch(rf"(?:{stop} (?:the )?{name}(?: (?:task|turn|chat|session))?|{name} {stop}|{name} (?:please )?stop{doing}|{name} (?:please )?(?:stop|cancel) (?:the|that|this|your) (?:task|turn)|(?:tell|ask) {name} to stop{doing})", query, re.I):
             return app, "cancel", "", "", ""
         if app == "hermes":
             target = r"(?:the )?(?:(?P<title>[\w.-]+(?: [\w.-]+){0,5}) (?:thread|session|chat)|(?P<number>chat \w+))"
@@ -699,7 +922,8 @@ def _addressed(raw):
             return
     if not m:
         m = re.fullmatch(rf"(?P<body>(?:do|run|fix|draft|write|build|review|check|summarize|explain|implement|test|compare|prepare|continue|finish|update|create) .+?) (?:in|with|using) {dest}[.!]*", line, re.I)
-        if m and re.search(r"(?i)^compare\b|\b(?:about|what|whether|who|how|trouble|problems?|issues?|chats?|threads?|sessions?)\b", m["body"]):
+        if m and re.search(r"(?i)^(?:compare|do (?:i|we))\b|^create (?:a |the )?(?:new )?project$|\b(?:last|latest) (?:answer|reply|message)$|"
+                           r"\bmy (?:order|parcel|package)$|\bfor (?:a|my|the) (?:meeting|call|interview)$|\b(?:about|what|whether|who|how|trouble|problems?|issues?|chats?|threads?|sessions?)\b", m["body"]):
             return
     if not m:
         return
@@ -709,6 +933,8 @@ def _addressed(raw):
     if app == "omp" and " my " in m["app"].lower() and not addressed.OMP_REQUEST.match(line):
         return app, "clarify", "", "", ""
     body = m["body"].strip()
+    if re.match(r"(?i)as (?:a|an|the|my)\b", body) and re.search(rf"(?i)\buse {dest} $", line[:m.start("body")]):
+        return                                  # "use Hermes as the title"
     # From wake, the harness name comes first. A fresh chat must be explicit,
     # especially if a running terminal predates installation of the inbox.
     if app == "omp" and not (start or named) and (fresh := re.fullmatch(
@@ -735,9 +961,10 @@ def _addressed(raw):
                                             r"o que voce esta fazendo|come (?:va|procede)|cosa stai facendo", tongue.plain(body)):
         return app, "status", "", "", ""
     mentions = re.sub(r"(?i)\b(?:hermes|omp|t3code)\.(?:py|js|jsx|tsx?|json|toml|md|txt|rs|go|cpp|cs|java|kt|ya?ml)\b", " ", literal_free)
-    # A request for test results is ordinary work, not a second addressee.
-    request = re.sub(r"(?i)\b(?:then |and )?show me the results[.!]?$", "", body)
-    if (not plain or where and app != "t3" or re.match(r"(?i)(?:in|with|or|instead|actually|nevermind|no|wait|are|is|was|has|says?|said|and|to|don['’]?t|do not)\b", body)
+    # "Hey Hermes, is the build green?" asks it. "Okay Hermes is the problem" does not.
+    question = (re.match(r"(?i)(?:are|is|was|has) (?:the|there|this|that|it|my|our|any|all|you)\b", body)
+                and (not implicit or re.match(rf"{dest}[,:]", line, re.I)))
+    if (not plain or where and app != "t3" or not question and re.match(r"(?i)(?:in|with|or|instead|actually|nevermind|no|wait|are|is|was|has|says?|said|and|to|don['’]?t|do not)\b", body)
             or re.match(r"(?:no|not|don ?t|do not|never|wait)\b", intent)
             or re.fullmatch(r"(?:yes|yeah|yep|yup|nope|sure|ok|okay|please|allow|accept|go ahead|do it anyway|stop|cancel|never mind|scratch that|approve|confirm)", intent)
             or re.search(r"\b(?:say (?:um |uh )?yes|passwords?(?! reset\b)|pass ?(?:codes?|phrases?)|(?:wi ?fi|seed|recovery) (?:keys?|phrases?)|token (?:is )?(?=[a-z]*\d)\w{6,}|api keys?|secrets?|permissions?|approve|confirm)\b", plain)
@@ -745,8 +972,8 @@ def _addressed(raw):
             or _WITHDRAWN.search(reflex.LITERAL.sub(" x ", body).rstrip(".,!?？ "))
             or tongue.only_answer(body) or tongue.stops(body)
             or tongue.code != "en" and any(tongue.stops(part) for part in re.split("[,;!]", literal_free))
-            or privacy.secret(body) or redirected(request) or held_back(raw)
-            or re.search(r"(?i)(?:[,;.!?]|\b(?:and|then|but))\s*(?:no(?:pe)?|cancel that|stop(?: now)?|don't send|don’t send)\b", literal_free)):
+            or privacy.secret(body) or _elsewhere(literal_free) or held_back(raw)
+            or re.search(r"(?i)(?:[,;.!?]|\b(?:and|then|but))\s*(?:no(?:pe)?|cancel that|stop(?: now)?|don't send|don’t send)\b", _NO_WORK.sub(" x ", literal_free))):
         return app, "clarify", "", "", ""
     if app == "t3" and re.match(r"(?i)(?:please )?(?:add|register) (?:the |a )?(?:project |workspace )?folder\b", body):
         # A local setup command cannot be a chat message or a compound task.
@@ -2387,9 +2614,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             return _Direct(self, pending[1]["app"], "clarify")
         if parsed and valid and parsed[1] == pending[1]["act"] == "cancel" and parsed[3]:
             raw = parsed[3]                     # still bound to the offered turn
-        elif (parsed and valid and parsed[:2] == (pending[1]["app"], "ask") and not any(parsed[3:])
-              and any(_choice_name(parsed[2]) == _choice_name(r["title"]) for r in pending[2])):
-            raw = parsed[2]                     # the address precedes a choice, not a replacement task
+        elif (parsed and valid and parsed[0] == pending[1]["app"] and parsed[1] in ("ask", "clarify") and not any(parsed[3:])
+              and (answer := _choice_answer(raw, parsed[0], [r["title"] for r in pending[2]])) is not None):
+            step = self._direct_parse(answer, pending) if answer else None      # the address precedes a choice, not a replacement task
+            return step if step and step.selected else _Direct(self, parsed[0], "which_choice")
         elif parsed:
             app, act, body, title, project = parsed
             return _Direct(self, app, act, body, title=title, project=project)
@@ -2609,12 +2837,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 rows = [r for r in rows if r.get("_live_turn")]
             if app == "omp" and not step.title:
                 rows = [r for r in rows if r.get("status") != "closed"]
-            if t3 and rows and not step.title and not step.selected and re.search(r"(?i)\b(?:in|inside|for) ", text):
+            if t3 and rows and not step.title and not step.selected:
                 # A single open chat is not proof of the project named in the task.
                 projects = deepcopy(t3.projects(fresh=True))
-                task = reflex.LITERAL.sub(" , ", text)
-                names = {p["title"] for p in projects if p["title"] and re.search(
-                    rf"(?i)\b(?:in|inside|for) (?:the |my )?{re.escape(p['title'])}(?=$|[ ,.!?;])", task)}
+                task, names = reflex.LITERAL.sub(" , ", text), set()
+                for title in sorted({p["title"] for p in projects if p["title"]}, key=len, reverse=True):
+                    # "Beacon Web" is not "Beacon" as well, and beacon.py is a file.
+                    task, found = re.subn(rf"(?i)(?<![\w./\\-]){re.escape(title)}(?![\w/\\-]|\.\w)", " , ", task)
+                    names |= {title} if found else set()
                 if names:
                     visible = [p for p in projects if not self.private(app, p["title"]) and not self.private_folder(app, p["folder"])]
                     if any(p["title"] in names and p not in visible for p in projects):
