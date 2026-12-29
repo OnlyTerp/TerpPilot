@@ -550,7 +550,7 @@ def rules():
         s, sent, up, over = object.__new__(strokes.Strokes), [], [], [top]; real, win, free = strokes.Real, strokes.u, strokes.gaming.keys_free
         s.host = N(said="use my mouse", desktop=N(front_of=lambda x: (up.append(x["window_id"]), over.__setitem__(0, opens))))
         s.halt, s.meant, s.held, s.find, s.rect = False, lambda *a: None, lambda *a: "", lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=500, bottom=500)
-        strokes.Real, strokes.gaming.keys_free = lambda: N(stroke=lambda *a: sent.append(a)), lambda: None
+        strokes.Real, strokes.gaming.keys_free = lambda **kw: N(stroke=lambda *a: sent.append(a)), lambda: None
         strokes.u = N(WindowFromPoint=lambda p: over[0] if p.x < 500 else 99, GetAncestor=lambda h, n: h)
         try: s.drag(dict(points=points, real=True), N(at=dict(pid=1, window_id=7), app="paper.exe")); why = ""
         except Trouble as e: why = str(e)
