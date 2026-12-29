@@ -53,6 +53,8 @@ class Member:
     def __init__(self, id, name="", named=(), stopped=bool, thread=None):
         self.id, self.name, self.stopped, self.thread = id, name or str(id).capitalize(), stopped, thread
         self.named, self.ended, self.lost, self.mate = set(named), False, set(), bool(id)
+        self.interrupted = False                 # sticky for this member: resume only with a fresh look and a new member
+        self.managed = False                     # the lead can put this mate back to work
 
     def gone(self):
         return self.ended or self.thread is not None and not self.thread.is_alive()
@@ -168,6 +170,7 @@ class Leases:
         self.crew, self.members, self.held, self.queue, self.watcher = 0, {}, {}, [], None         # crew: how many threads of mates there are. Every gate looks at this first
         self.news, self.eyes = threading.Condition(threading.Lock()), threading.Lock()
         self.fronted, self.hands, self.turns = {}, {}, 0        # window -> when he last had it in front; when he last worked in it; how often somebody else had the front
+        self.writing = collections.Counter()    # his requests or dictations still open in each window
         self.seen, self.up, self.went = None, None, True        # the last look: (turns, tick, cursor); what was in front then; and did he go there, or did it just come up
         self.away, self.turn, self.touched = False, None, -99.0         # is somebody else in front right now, and its front.Turn; when he last touched the keyboard or the mouse
         self.waits = self.refused = 0
@@ -270,18 +273,46 @@ class Leases:
                 return
             front = d.root(front)
             if front != self.up:
+                if self.went and self.up:
+                    self.fronted[self.up] = now         # the five seconds start when he leaves, not at his last key
                 self.went, self.up = self.up is None or now - self.touched < CAME, front
             if self.went:
                 self.fronted[front] = now
             if tick != was[1] and (at == was[2] or pressed):         # a key, a click or the wheel. Moving the mouse over a window is no work in it
-                self.hands[front] = now
+                self.went = True
+                self.worked(front)
             for all_ in (self.fronted, self.hands):
                 while len(all_) > 200:
                     del all_[next(iter(all_))]
 
     def worked(self, hwnd):
         """He pressed or typed something in this window."""
-        self.hands[self.desk.root(hwnd)] = self.clock()
+        root = self.desk.root(hwnd)
+        self.hands[root] = self.clock()
+        if self.up == root:
+            self.went = True
+        e = self.held.get(("window", root))
+        if e and e.member.managed:
+            e.member.interrupted = True
+
+    @contextlib.contextmanager
+    def personal(self, hwnd):
+        """A whole dictation or local request, never one claim per letter."""
+        root = self.desk.root(hwnd)
+        with self.news:
+            self.writing[root] += 1
+            self.worked(root)
+            previous = self.held.get(("window", root))
+            self.news.notify_all()
+        try:
+            yield previous if previous and previous.member.mate else None
+        finally:
+            with self.news:
+                self.worked(root)
+                self.writing[root] -= 1
+                if not self.writing[root]:
+                    del self.writing[root]
+                self.news.notify_all()
 
     def his(self, hwnd, only_hand=False):
         """Is he using this window? only_hand: having it in front does not count, as with one that came up by itself."""
@@ -291,7 +322,7 @@ class Leases:
         return self._his(root, only_hand)
 
     def _his(self, root, only_hand=False):
-        return self.clock() - max(self.hands.get(root, -99.0), -99.0 if only_hand else self.fronted.get(root, -99.0)) < USING
+        return root in self.writing or self.clock() - max(self.hands.get(root, -99.0), -99.0 if only_hand else self.fronted.get(root, -99.0)) < USING
 
     # ---- what is a thing
     def window(self, hwnd):
@@ -335,6 +366,10 @@ class Leases:
                     if look:
                         self.look()
                     by, thing = self._blocked(ticket)
+                    if m.managed and by is HIM:
+                        m.interrupted = True
+                    if m.interrupted:
+                        raise Taken(HIS)
                     if look:
                         # _blocked can be the first observer of expiry. Don't silently
                         # reacquire the same number for a step based on the old window.
@@ -384,14 +419,14 @@ class Leases:
             self.news.notify_all()
 
     def _drop(self, x, e):
-        if not e.busy and not e.count and (e.member.ended or not e.stays):
+        if not e.busy and not e.count and (e.member.ended or e.member.interrupted or not e.stays):
             del self.held[x]
 
     def _over(self, thing, e):
         """Is this lease no longer worth anything?"""
         if e.member.thread is not None and not e.member.thread.is_alive():
             return True
-        return not e.busy and (e.member.ended and not e.count or self.clock() > e.until or thing[0] == "window" and self.desk.thread(thing[1]) != e.thread)
+        return not e.busy and ((e.member.ended or e.member.interrupted) and not e.count or self.clock() > e.until or thing[0] == "window" and self.desk.thread(thing[1]) != e.thread)
 
     def _blocker(self, m, thing):
         """Who keeps this one from having that thing."""
@@ -406,7 +441,7 @@ class Leases:
             thread = e.thread if e else self.desk.thread(thing[1])
             if (t := self.held.get(("thread", thread))) and t.member is not m and not self._over(("thread", thread), t):
                 return t.member
-            if m.mate and thing[1] not in m.named and self._his(thing[1], e is not None):          # one that it has already he takes back with his hand, not by its coming up in front
+            if m.mate and (thing[1] not in m.named or m.managed) and self._his(thing[1], e is not None or thing[1] in m.named):
                 return HIM
         elif thing[0] == "thread":
             return next((o.member for x, o in self.held.items() if x[0] == "window" and o.thread == thing[1] and (o.busy or o.count) and o.member is not m), None)
@@ -451,7 +486,10 @@ class Leases:
         thing = self.window(hwnd)
         e = self.held.get(thing)
         if e and e.member is m and (e.busy or self.clock() < e.until) and e.thread == self.desk.thread(thing[1]):
-            if m.mate and thing[1] not in m.named and self.his(thing[1], True):
+            if m.mate and (m.managed or thing[1] not in m.named) and self.his(thing[1], True):
+                m.interrupted = m.managed
+                raise Taken(HIS)
+            if m.interrupted:
                 raise Taken(HIS)
             e.until = self.clock() + e.limit
             return
@@ -581,6 +619,22 @@ def need(hwnd, error=Taken):
             raise error(str(e)) from None
 
 
+def personal(core, window):
+    if me() is ORDINARY and not core.guest and window and (hwnd := window.at.get("window_id")):
+        return HERE.personal(hwnd)
+    return contextlib.nullcontext()
+
+
+def request(run):
+    @functools.wraps(run)
+    def start(self, goal, window, *a, **kw):
+        if not HERE.crew:
+            return run(self, goal, window, *a, **kw)
+        with personal(self, window):
+            return run(self, goal, window, *a, **kw)
+    return start
+
+
 def gated(error, more=lambda step, window: ()):
     """Around TerpPilot.act: the window, and what else the step needs, belong to this one until the step has ended."""
     def wrap(act):
@@ -589,7 +643,7 @@ def gated(error, more=lambda step, window: ()):
             if not HERE.crew:
                 return act(self, step, window, *a, **named)
             try:
-                with HERE.step(window.at["window_id"], *more(step, window)):
+                with personal(self, window), HERE.step(window.at["window_id"], *more(step, window)):
                     return act(self, step, window, *a, **named)
             except Taken as e:
                 raise error(str(e)) from e

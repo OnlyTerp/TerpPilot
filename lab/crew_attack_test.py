@@ -83,6 +83,100 @@ class Ownership(unittest.TestCase):
         self.assertEqual(owners + [self.table.who(leases.window(1))], ['Green', 'Blue'])
 
 
+class Priority(unittest.TestCase):
+    def setUp(self):
+        self.now = 100.
+        self.desk = Desk({i: (10 * i, 0, False) for i in range(1, 4)})
+        self.t = leases.Leases(self.desk, lambda: self.now)
+        self.t._watch = lambda: None
+        self.p = p = Practice(2, 'new', 31)
+        p.table = self.t
+        self.enterContext(p.use())
+        self.job = p.c.start(p.goal, p.plan)
+        self.assertTrue(p.entered.wait(1), p.logs)
+
+    def waiting(self):
+        p = self.p
+        p.go.set()
+        until(lambda: p.c.status()[0].state in crew.FINAL | {'waiting'})
+        self.assertEqual(p.c.status()[0].state, 'waiting', p.effects)
+        self.assertEqual(p.c.status()[0].says.lower(), 'you are writing there')
+        self.assertTrue(self.job.private(1))
+        until(lambda: 2 in p.values)
+        self.assertFalse(any(i == 1 for i, *_ in p.effects))
+
+    def leave(self):
+        self.desk.types(3)
+        self.t.look()
+        self.now += 4.99
+        self.assertFalse(self.job.done.wait(.075))
+        self.now += .02
+        self.assertTrue(self.job.done.wait(1), self.p.logs)
+        self.assertGreaterEqual(self.p.reads.count(1), 2)
+
+    def test_user_returns_to_named_window(self):
+        self.desk.types(1)
+        self.t.look()
+        self.waiting()
+        self.now += 12
+        self.assertFalse(self.job.done.wait(.075))
+        self.leave()
+        self.assertEqual(self.p.values, {1: 'Orchid 1', 2: 'Orchid 2'})
+        self.assertEqual(len(self.job.ledger['1']), 1)
+        old, fresh = [call[2] for call in self.p.calls if call[0] == 1]
+        self.assertIsNot(old, fresh)
+        self.assertTrue(old.gone())
+
+    def test_ordinary_request_preempts_but_guest_does_not(self):
+        p, window = self.p, Box(at=dict(window_id=1))
+        ordinary = p.s.terppilot
+        touched = []
+        def write(*a, **kw):
+            with self.t.step(1, wait=0):
+                touched.append(1)
+                p.values[1] = 'His own change'
+        with patch.object(ordinary, '_carry_out', write):
+            with patch.object(ordinary, 'guest', object()), self.assertRaises(leases.Taken):
+                ordinary.run('Other program', window)
+            self.assertFalse(touched)
+            ordinary.run('My edit', window)
+        self.assertEqual(touched, [1])
+        self.waiting()
+        self.leave()
+        self.assertEqual(p.values[1], 'His own change')
+        self.assertEqual(self.job.ledger['1'], [])
+
+    def test_dictation_takes_once_until_drop(self):
+        p, dictate = self.p, app.dictate
+        p.s.desktop.front, p.s.dictated = 1, lambda why: None
+        d = p.s.dictation = dictate.Dictation(p.s)
+        d.front, d.begin = lambda: 1, lambda *a: None
+        self.enterContext(patch.object(dictate, 'touched', lambda s: None))
+        self.enterContext(patch.object(dictate.styles.kept, 'look', lambda: None))
+        self.enterContext(patch.object(dictate.lazy, 'todo', False))
+        self.addCleanup(d.drop)
+        d.start()
+        p.values[1] = 'His words'
+        self.waiting()
+        self.now += 30
+        self.assertTrue(self.t.his(1))
+        d.drop()
+        until(lambda: not self.t.writing)
+        self.leave()
+        self.assertEqual(p.values[1], 'His words')
+        self.assertEqual([d.said for d in self.job.owner.past.done], ['Practice 2'])
+        self.assertEqual([call[0] for call in p.calls].count(1), 1, 'his new text reached a planner')
+
+    def test_stop_while_writing(self):
+        self.desk.types(1)
+        self.t.look()
+        self.waiting()
+        self.p.c.stop('Blue')
+        self.assertTrue(self.job.done.wait(1))
+        self.assertEqual(self.p.c.status()[0].state, 'stopped')
+        self.assertEqual(self.p.values, {2: 'Orchid 2'})
+
+
 class Joined(unittest.TestCase):
     def practice(self, n=1, case='normal'):
         return self.enterContext(Practice(n, case, 31).use())
@@ -166,6 +260,17 @@ class Joined(unittest.TestCase):
                 patch.object(s, 'drop_speech'), patch.object(crewmind, 'plan', side_effect=decide):
             result = s.start_crew(p.goal, s.epoch)
         self.assertEqual(result['status'], 'stopped', p.logs)
+        self.assertFalse(p.rooms)
+
+    def test_dictating_before_plan_returns(self):
+        p = self.practice(2)
+        def decide(*args):
+            p.s.dictation.on = True
+            return p.plan
+        with patch.object(app.parts, 'now', return_value={'brain': {'use': 'local'}}), \
+                patch.object(crewmind, 'plan', side_effect=decide):
+            result = p.s.start_crew(p.goal, p.s.epoch)
+        self.assertEqual(result['status'], 'stopped')
         self.assertFalse(p.rooms)
 
     def test_stop_after_card_before_dispatch(self):
@@ -351,5 +456,34 @@ class Joined(unittest.TestCase):
         self.assertEqual(json.loads(data), {'1': {'name': title}})
 
 
+def timing():
+    """python lab/crew_attack_test.py timing: interleaved stand-in WM_CHAR delivery; no microphone, hooks or real windows."""
+    import statistics
+    dictate = app.dictate
+    t = leases.Leases(Desk({1: (10, 0, False)}))
+    t._watch = lambda: None
+    d = dictate.Dictation(Box(crew=True))
+    box = dictate.Box.__new__(dictate.Box)
+    box.password, box.page, box.at_once, box.hwnd = lambda: False, False, False, 1
+    samples = [[], []]
+    with patch.object(leases, 'HERE', t), t.join('blue'), \
+            patch.object(dictate.native, 'u', Box(PostMessageW=lambda *a: 1)):
+        for i in range(200):
+            for active in (i % 2, 1 - i % 2):
+                start = time.perf_counter_ns()
+                if active:
+                    d.reserve(1)
+                for _ in range(32):
+                    box.put('abcdefghijklmnop')
+                if active:
+                    d.reserve(None)
+                samples[active].append((time.perf_counter_ns() - start) / 1000)
+    print('512 stand-in characters, median microseconds without/with reservation:', *map(statistics.median, samples))
+
+
 if __name__ == '__main__':
-    unittest.main(verbosity=2)
+    import sys
+    if sys.argv[1:] == ['timing']:
+        timing()
+    else:
+        unittest.main(verbosity=2)

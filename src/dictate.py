@@ -27,6 +27,7 @@ import helper
 import joins
 import lastsaid
 import lazy
+import leases
 import meant
 import native
 import nearby
@@ -1770,6 +1771,7 @@ class Dictation:
         self.start_box, self.refused = None, ""
         self.literal_end = 0                   # the formatter must never read a quoted command a second time
         self.where, self.before_that, self.lock = None, None, threading.RLock()     # the window he is in, and the one before it; add() and watch() are two threads
+        self.writing = self.finishing = None
         self.kept = ""                              # all of it up to the last sentence that had to wait
         self.sofar, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
@@ -1790,7 +1792,7 @@ class Dictation:
         styles.kept.look()                      # what they switched off a moment ago counts from the first word
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
-        self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes
+        self.reserve(now if new else getattr(d, "front", None))          # what he says is meant for this window, however long the one before it takes
         threading.Thread(target=self.watch, daemon=True).start()
         lazy.todo and threading.Thread(target=lazy.warm, daemon=True).start()          # so that the first words written do not wait for the rules
         if after and after.on:
@@ -1857,15 +1859,35 @@ class Dictation:
     def front(self):
         return in_front(self.s)
 
+    def reserve(self, hwnd):
+        old = self.writing
+        self.writing = self.finishing = None
+        if hwnd and (leases.HERE.crew or getattr(self.s, "crew", None)):
+            self.writing = leases.HERE.personal(hwnd)
+            self.finishing = self.writing.__enter__()
+        self.where = hwnd
+        if old:
+            old.__exit__(None, None, None)
+
     def watch(self):
+        try:
+            self.follow()
+        finally:
+            if self.writing:
+                self.writing.__exit__(None, None, None)
+                self.writing = None
+
+    def follow(self):
         """Which window is he in? One that comes up by itself, a reminder's or another program's, gets none of his words: only one that he goes to with his own hand."""
         touched(self.s)
         while self.on:
             time.sleep(.03)
             if not self.gone() and (gone := touched(self.s)) and gone != self.where:
-                self.before_that, self.where = self.where, gone
+                self.before_that = self.where
+                self.reserve(gone)
             elif self.before_that and self.front() == self.before_that and not (native.u.IsWindowVisible(self.where) and not native.u.IsIconic(self.where)):
-                self.where, self.before_that = self.before_that, None       # he went there only to close it
+                self.reserve(self.before_that)       # he went there only to close it
+                self.before_that = None
             if not self.model:
                 self.again()                        # else listen() does it, between two readings
 
@@ -1881,6 +1903,8 @@ class Dictation:
 
     def held(self):
         """Why nothing can be typed right now, or nothing."""
+        if self.finishing and self.finishing.busy:       # one call was already in its driver
+            return AWAY
         return CARD if getattr(self.s, "pending", None) else AWAY if self.front() not in (None, self.where) else ""
 
     def feed(self, data):

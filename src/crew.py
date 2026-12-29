@@ -64,6 +64,11 @@ class Mate:
     written_at: float = 0
     pressing: object = None
     readings: list = field(default_factory=list)
+    member: object = None
+    resting: bool = False
+
+    def interrupted(self):
+        return self.member is not None and self.member.interrupted
 
     def attach(self, process):
         """Claude/Codex can start again on the streaming thread. The driver belongs to Room."""
@@ -81,23 +86,26 @@ class Mate:
             if status < 0:
                 raise OSError(f'Cannot resume planner: NTSTATUS {status:#x}')
 
-    def close(self):
-        self.off.set()
+    def retire(self):
         with self.closing:
             if self.core:
                 self.core.halted = True
                 self.core.roll.stop()
-            try:
-                if self.box:
-                    self.box.Close()
-                    self.box = None
-                for conversation in (self.brain, self.review):
-                    if conversation:
-                        conversation.kill()
-                self.brain = self.review = None
-            finally:
-                if self.room:
-                    self.room.close()
+            if self.box:
+                self.box.Close()
+                self.box = None
+            for conversation in (self.brain, self.review):
+                if conversation:
+                    conversation.kill()
+            self.brain = self.review = None
+
+    def close(self):
+        self.off.set()
+        try:
+            self.retire()
+        finally:
+            if self.room:
+                self.room.close()
 
 
 class Advice:
@@ -211,6 +219,7 @@ class Job:
         self.rows, self.running, self.claims, self.ledger = {}, {}, {}, {}
         self.saved = {}
         self.before, self.targets, self.deeds, self.holds = {}, {}, [], {}
+        self.interrupted = set()
         self.speech, self.result = '', None
         self.shown = None
         self.retired = []
@@ -229,6 +238,7 @@ class Job:
         with self.crew.lock:
             pid = next((pid for key, (h, pid) in self.targets.items()
                         if h == hwnd and key in self.running and self.rows[key].state not in FINAL
+                        and not self.running[key].interrupted()
                         and self.rows[key].hwnd == h and not self.running[key].off.is_set()), None)
         return not pid or native.keep_focus.identity(hwnd)[1] != pid or self.crew.s.desktop.shy(hwnd)
 
@@ -310,7 +320,16 @@ class Job:
                 row = self.rows[key]
                 if row.state in FINAL:
                     del self.running[key]
-                elif not self.holds and row.state != 'asks' and now - mate.last >= STUCK:
+                    continue
+                if mate.interrupted():
+                    row.state, row.says = 'waiting', 'You are writing there'
+                    self.interrupted.add(key)
+                    p = self.crew.s.pending
+                    if p and p.get('mate') is mate:
+                        self.crew.s.answer(False, 'stop', p)
+                    if mate.resting:
+                        continue
+                if not self.holds and row.state != 'asks' and now - mate.last >= STUCK:
                     self.crew.revoke(mate)
                     del self.running[key]
                     if mate.attempt == 1:
@@ -327,7 +346,7 @@ class Job:
                     self.register(expanded)
             for part in self.plan.parts:
                 row = self.rows[part.id]
-                if row.state != 'waiting':
+                if row.state != 'waiting' or part.id in self.running:
                     continue
                 needs = [self.rows[k].state for k in part.needs]
                 if any(state in FINAL and state != 'done' for state in needs):
@@ -539,7 +558,8 @@ class Crew:
             self.change(mate, 'asks', 'Needs your answer')
             with self.cards:
                 self.line.append(mate)
-                self.cards.wait_for(lambda: self.line[0] is mate or mate.off.is_set())
+                while self.line[0] is not mate and not mate.off.is_set() and not mate.interrupted():
+                    self.cards.wait(leases.POLL)
             try:
                 if mate.off.is_set() or mate.core.gone():
                     return False
@@ -656,7 +676,8 @@ class Crew:
         core = mate.core = Core(hands, None, self.approve(mate), self.emit(mate))
         core.mate, core.look, core.guest, core.been = mate, job.look, Boundary(), []
         core.host = host.Host.for_mate(self.s.host, core, view)
-        core.gone = view.quit = lambda: mate.off.is_set() or job.gone() or native.locked() is not False
+        core.gone = view.quit = lambda: (mate.off.is_set() or mate.core is not core or mate.interrupted()
+                                        or job.gone() or native.locked() is not False)
         core.window = window
         with self.lock:
             for owner, deadline in job.holds.items():
@@ -665,6 +686,8 @@ class Crew:
         editable = part.gives == 'table' and not hasattr(window, 'tap')
         def dispatch(step, window, row):
             nonlocal editable
+            if mate.member:
+                leases.HERE.look()
             core.check()
             if window.at != dict(window_id=target['window_id'], pid=target['pid']) or not view.windows():
                 raise pilot.Stop('The assigned window changed.')
@@ -695,7 +718,11 @@ class Crew:
         mate.request = sent.BOOK.branch(order, mate.name, job.request)
         with sent.BOOK.for_mate(mate.request, core, view):
             try:
-                original = job.before.setdefault(key, self.read(core, window))
+                before = self.read(core, window)
+                if key in job.interrupted and (key not in job.before or before != job.before[key] or before != window.text):
+                    # Never send his changed document to the old task, even to ask how to recover.
+                    raise pilot.Stop('You changed this window. I left your work alone.')
+                original = job.before.setdefault(key, before)
                 recovery = bool(job.ledger[key])
                 instruction = order
                 if not recovery:
@@ -780,6 +807,39 @@ class Crew:
             evidence['file_readback'] = text
             return path, stamp
 
+    def assigned(self, job, mate, target):
+        key, hwnd = mate.part.id, target['window_id']
+        names = (target['title'], target['app_name'].casefold().removesuffix('.exe'))
+        # An open document may be named without its application's title suffix.
+        where = str(mate.part.where).strip()
+        named = (len(where) >= 3 and not where.isdecimal()
+                 and re.search(r'\bopen\s+["“]?' + re.escape(where) + r'(?!\w)', job.goal, re.I)
+                 and re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', target['title'], re.I))
+        if named or any(x and re.search(r'(?<!\w)' + re.escape(x) + r'(?!\w)', job.goal, re.I) for x in names):
+            leases.HERE.allow(mate.owner, hwnd)
+        self.change(mate, 'working', 'Waiting for window')
+        with leases.HERE.take(mate.owner, leases.window(hwnd), wait=20, why=mate.name, stay=True):
+            with self.lock:
+                if mate.off.is_set() or job.gone():
+                    return
+                job.rows[key].hwnd = hwnd
+            return self.run(job, mate, target)
+
+    def pause(self, job, mate, hwnd):
+        """Withdraw the old authority, including undo. Rejoin with clean hands in the same room."""
+        with self.lock:
+            job.interrupted.add(mate.part.id)
+            mate.resting = True
+            self.change(mate, 'waiting', 'You are writing there')
+        mate.retire()
+        mate.core = mate.pressing = None
+        mate.readings.clear()
+        while leases.HERE.his(hwnd):
+            if mate.off.wait(leases.POLL) or job.gone():
+                raise pilot.Halt()
+        mate.resting = False
+        mate.last = time.monotonic()
+
     def work(self, job, mate):
         key = mate.part.id
         claim, retry = None, False
@@ -789,24 +849,21 @@ class Crew:
             with mate.room.enter():
                 if mate.off.is_set() or job.gone():
                     return
-                with leases.HERE.join(mate.owner, name=mate.name, stopped=lambda: mate.off.is_set() or job.gone()):
-                    target = self.target(job, mate)
-                    hwnd = target['window_id']
-                    names = (target['title'], target['app_name'].casefold().removesuffix('.exe'))
-                    # An open document may be named without its application's title suffix.
-                    where = str(mate.part.where).strip()
-                    named = (len(where) >= 3 and not where.isdecimal()
-                             and re.search(r'\bopen\s+["“]?' + re.escape(where) + r'(?!\w)', job.goal, re.I)
-                             and re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', target['title'], re.I))
-                    if named or any(x and re.search(r'(?<!\w)' + re.escape(x) + r'(?!\w)', job.goal, re.I) for x in names):
-                        leases.HERE.allow(mate.owner, hwnd)
-                    self.change(mate, 'working', 'Waiting for window')
-                    with leases.HERE.take(mate.owner, leases.window(hwnd), wait=20, why=mate.name, stay=True):
-                        with self.lock:
-                            if mate.off.is_set() or job.gone():
-                                return
-                            job.rows[key].hwnd = hwnd
-                        claim = self.run(job, mate, target)
+                while not mate.off.is_set() and not job.gone():
+                    with leases.HERE.join(mate.owner, name=mate.name, stopped=lambda: mate.off.is_set() or job.gone()) as member:
+                        mate.member = member
+                        if member:
+                            member.managed = True
+                        target = self.target(job, mate)
+                        try:
+                            claim = self.assigned(job, mate, target)
+                        except (pilot.Halt, pilot.Stop, leases.Taken, brain.Refused, RuntimeError):
+                            if not mate.interrupted():
+                                raise
+                        if not mate.interrupted():
+                            break
+                        claim = None
+                        self.pause(job, mate, target['window_id'])
         except (pilot.Stop, pilot.Halt, leases.Taken, brain.Refused) as error:
             self.s.log('crew_stop', reason=type(error).__name__, crew=job.id, part=key)
         except Exception as error:
@@ -817,7 +874,7 @@ class Crew:
                 mate.close()
             finally:
                 with self.lock:
-                    if mate.core and not job.done.is_set():
+                    if mate.core and not mate.interrupted() and not job.done.is_set():
                         job.deeds.extend((d, mate.core) for d in mate.core.past.done)
                     if job.running.get(key) is mate and not job.done.is_set():
                         row = job.rows[key]
