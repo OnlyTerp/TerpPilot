@@ -52,6 +52,7 @@ import native
 import effects
 import envelope
 import extras
+import fresh
 import overlay
 import pc
 import spots
@@ -422,7 +423,7 @@ PACKED = json.JSONEncoder(ensure_ascii=False, separators=(",", ":")).encode     
 
 class Window(Fresh):
     """What the driver sees in one window, as rows the brain can address."""
-    kept, most = "title rows tree options labels text snapshot blind canvas app term cut read_out".split(), 250       # most: so many controls are always given, further on only what is in view
+    kept, most = "title rows tree options labels text snapshot blind canvas app term cut read_out read_at".split(), 250       # most: so many controls are always given, further on only what is in view
 
     ticks = ()                          # which entries of the menu that was opened last are on, see knobs.menu
     title = ""                          # until it is read. A private window or a game never is
@@ -443,8 +444,24 @@ class Window(Fresh):
         self.eyes, self.blind = eyes, False
         self.sought = ""                        # what was looked for in a long list
 
+    read_at = None                      # when the last reading began, and what the window had announced by then
+
+    def turned(self):
+        """Can another control have the number of one that was read? After something was done here the steps themselves know, see old."""
+        begun, mark = self.read_at or (0, None)
+        hwnd = self.at["window_id"]
+        if self.keeps.of(hwnd).stirred > begun:
+            return False
+        now = fresh.changes.mark(hwnd)
+        if not now:                         # it does not answer: what hangs changes nothing, and a look would show half of it
+            return False
+        if now != mark:
+            return True
+        return time.perf_counter() - begun > .1 and not knobs.children(hwnd)       # what has no windows inside, such as WPF, draws its controls itself and announces little
+
     def read(self):
         begun, self.cut = self.now(), (0, 0, False)
+        self.read_at = begun[0], begun[1] or fresh.changes.mark(self.at["window_id"])
         self.pending_choices.clear()
         self.pending_press = None
         if self.eyes and native.table(self.at["window_id"]) > TABLE:
@@ -2406,7 +2423,8 @@ class TerpPilot:
         meant = meant or row and (row["role"], row.get("label"))
         if not meant or window.blind:
             return step
-        if getattr(window, "old", False) and step["do"] == "click":
+        # Something was pressed since, or the window changed while the brain was thinking. The second only for a number that the brain saw: one from a later look could not be traced through one more
+        if step["do"] == "click" and getattr(window, "old", False) or step["do"] in ("click", "set") and not fresh and "called" not in step and then and step["id"] in then and getattr(window, "turned", bool)():
             (window.look if getattr(window, "painted", None) else window.read)()
         now, meant = {i: (r["role"], r.get("label")) for i, r in window.rows.items()}, tuple(meant)
         same = [i for i, n in now.items() if n == meant]
