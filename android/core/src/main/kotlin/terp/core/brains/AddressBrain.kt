@@ -48,18 +48,27 @@ class AddressBrain(
             "tts", "text-to-speech", "transcription", "speech-to-text", "moderation")
         private val serviceId = Regex("""(?:text-embedding-.+|nomic-embed-text|bge-m3|all-minilm|bge-reranker-.+|whisper-1|tts-1(?:-hd)?|dall-e-[23]|gpt-image-1|gpt-4o(?:-mini)?-(?:transcribe|tts)|omni-moderation-latest)""")
 
+        private val hidden = Regex("""[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]""")
+        private fun label(text: String) = text.trim().lowercase().replace('_', '-')
+
         private fun chatId(item: JsonObject): String? {
             val raw = (item["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
             val id = raw.trim()
-            if (id.isEmpty() || raw.any { it.isISOControl() } || id.equals("koboldcpp/inactive", true)) return null
-            val type = (item["type"] as? JsonPrimitive)?.content?.substringAfterLast('/')?.lowercase()
-            if (type in nonChat) return null
+            if (id.isEmpty() || hidden.containsMatchIn(raw) || id.equals("koboldcpp/inactive", true)) return null
+            val type = (item["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.substringAfterLast('/')
+            if (!type.isNullOrBlank() && label(type) in nonChat) return null
+
+            // A service can produce text without supporting chat. Otherwise prefer declared outputs to a name guess.
             val architecture = item["architecture"] as? JsonObject
-            val outputs = (architecture?.get("output_modalities") ?: item["output_modalities"]) as? JsonArray
-            if (!outputs.isNullOrEmpty() && outputs.all { (it as? JsonPrimitive)?.content?.lowercase() in nonChat }) return null
-            val modality = (architecture?.get("modality") as? JsonPrimitive)?.content
-            if (modality?.substringAfter("->", "")?.lowercase() in nonChat) return null
-            if (type == null && serviceId.matches(id.substringAfterLast('/').substringBefore(':').lowercase())) return null
+            val outputs = architecture?.get("output_modalities") as? JsonArray ?: item["output_modalities"] as? JsonArray
+            if (!outputs.isNullOrEmpty()) {
+                return if (outputs.all { it is JsonPrimitive && label(it.content) in nonChat }) null else id
+            }
+            val modality = (architecture?.get("modality") as? JsonPrimitive)?.content?.substringAfter("->", "")
+            if (!modality.isNullOrBlank()) {
+                return if (modality.splitToSequence('+').all { label(it) in nonChat }) null else id
+            }
+            if (type.isNullOrBlank() && serviceId.matches(id.substringAfterLast('/').substringBefore(':').lowercase())) return null
             return id
         }
 

@@ -23,6 +23,35 @@ class ChatModelListTest {
         }
     }
 
+    @Test fun explicitOutputsComeBeforeGuessesBasedOnTheName() = runBlocking {
+        BrainServer { send("""{"data":[
+            {"id":"local/bge-m3","output_modalities":["text"]},
+            {"id":"local/nomic-embed-text","architecture":{"modality":"text+image->text"}},
+            {"id":"art","architecture":{"modality":"text->image+audio"}},
+            {"id":"voice-chat","architecture":{"modality":"text->audio+text"}},
+            {"id":"captions","type":"transcription","output_modalities":["text"]}
+        ]}""") }.use { server ->
+            assertEquals(listOf("local/bge-m3", "local/nomic-embed-text", "voice-chat"), AddressBrain.models(server.base))
+        }
+    }
+
+    @Test fun missingTypesStillUseTheServiceNameFallback() = runBlocking {
+        BrainServer { send("""{"data":[
+            {"id":"whisper-1","type":null},{"id":"tts-1","type":" "},
+            {"id":"art","type":"image_generation"},{"id":"vectors","type":" Embedding "},
+            {"id":"custom","type":null}
+        ]}""") }.use { server ->
+            assertEquals(listOf("custom"), AddressBrain.models(server.base))
+        }
+    }
+
+    @Test fun hiddenTextControlsDoNotAppearInModelChoices() = runBlocking {
+        BrainServer { send("""{"data":[{"id":"bad\u202ename"},{"id":"bad\u2028name"},
+            {"id":"bad\u2029name"},{"id":"Chat 中文"}]}""") }.use { server ->
+            assertEquals(listOf("Chat 中文"), AddressBrain.models(server.base))
+        }
+    }
+
     @Test fun modelNamesMatchTheSelectionAfterTrimming() = runBlocking {
         BrainServer { send("""{"data":[{"id":" local "},{"id":"local"},{"id":"bad\nname"},
             {"id":" "},{"id":7},null,{"id":"Local"},{"id":"local model"}]}""") }.use { server ->
