@@ -173,6 +173,7 @@ Most of these need no AI model. Where a page is not clear, the brain looks at it
 - "What is this error and how do I fix it?"
 - "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks only when you ask for a page you were on, in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
 - "Press Claim the moment it appears." "Play this 2048." It watches the page and presses by itself until you say stop, for ten minutes at most.
+- "Press the Generate button when it becomes active, even in 20 minutes." "Press Start within the next hour, as soon as it's no longer greyed out." It waits that long, two hours at most, and five minutes if you give no time. "Press the Generate button in 20 minutes" presses nothing before that. What needs your yes still asks at that moment. Leave the page open in front in its browser window; other windows may lie over it. The PC and its screen stay on meanwhile. "Stop", locking the PC, closing the window, going to another page or asking for something else ends the wait. "What are you waiting for?" does not, and tells you.
 - "Hit the target every time it shows up." "Press the green ones, not the red ones." "Press the odd numbers." One after another, without an AI model. In a normal window it works for what has a name there.
 
 ## It draws and shows
