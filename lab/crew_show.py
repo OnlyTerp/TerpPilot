@@ -1,7 +1,7 @@
 """The crew on the screen: real windows, real presses, and the real bar and overlay around them. For a guest with a desktop, never for a PC that somebody uses.
 
     python lab/crew_show.py film OUT.mp4 --mates 4 --theme light --secs 20       four hands work in made-up programs in Edge while "he" writes in Notepad and answers the card with the real mouse
-    python lab/crew_show.py replay EVENTS.jsonl [--still 6.5 OUT.png ...]         the same messages once more, at their times, into the same bar and overlay
+    python lab/crew_show.py replay lab/crew_events.jsonl [--still 6.5 OUT.png]    the messages of such a film once more, at their times, into the same bar and overlay
     python lab/crew_show.py cost --mates 6                                        what it costs while all pointers move all the time, and how many pictures a second they get
 
 What is real: the windows, the presses and letters (through the browser's own input, so nobody's mouse moves), the places, the times, crewlook.py, the bar, the panel and the overlay in Electron,
@@ -414,7 +414,8 @@ def replay(args):
     time.sleep(2)
     stills = sorted((float(a), b) for a, b in args.still or [])
     log, t0 = [json.loads(x) for x in Path(args.events).read_text("utf-8").splitlines()], time.perf_counter()
-    shift = time.time() * 1000 - min((r["since"] for _, m in log if m["t"] == "crew" for r in m["rows"]), default=0)
+    first = next(((at, min(r["since"] for r in m["rows"])) for at, m in log if m["t"] == "crew" and m["rows"]), (0, 0))
+    shift = 1000 * (time.time() + first[0]) - first[1]              # the clocks of the lines begin when they did then
 
     def snap(name):
         import system
@@ -433,6 +434,53 @@ def replay(args):
     time.sleep(1)
 
 
+def cost(args):
+    """Processor time of the overlay while no pointer ever rests, by the kind of process, and how evenly its page gets its pictures. dwm is Windows putting the windows together."""
+    import psutil
+    server = Server()
+    server.run()
+    time.sleep(3)
+    root, rng = psutil.Process(server.shell.pid), random.Random(3)
+    wide, high = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+    names, dwm = [x[0] for x in CREW][:args.mates], [p for p in psutil.process_iter(["name"]) if p.info["name"] == "dwm.exe"]
+
+    def used():
+        out = {}
+        for p in (root, *root.children(recursive=True), *dwm):
+            try:
+                line = " ".join(p.cmdline()) if p not in dwm else "dwm"
+                kind = "dwm" if line == "dwm" else "graphics" if "gpu-process" in line else "pages" if "type=renderer" in line else "other" if "utility" in line else "shell"
+                out[p.pid] = kind, sum(p.cpu_times()[:2])
+            except psutil.Error:
+                pass
+        return out
+
+    def go(secs, moving=True):
+        ends, due = time.perf_counter() + secs, dict.fromkeys(names, 0)
+        while time.perf_counter() < ends:
+            for n in names if moving else ():
+                if time.perf_counter() >= due[n]:           # the next way begins before the last one ends
+                    server.push(t="draw", k="cursor", who=n, name=n.title(), tone=crewlook.TONES[n], x=rng.randrange(wide), y=rng.randrange(high - 60), down=False, state="working", says="reads prices", away="", room=None)
+                    due[n] = time.perf_counter() + rng.uniform(.38, .5)
+            time.sleep(.004)
+
+    def measure(what, moving, secs=12):
+        a, t = used(), time.perf_counter()
+        go(secs, moving)
+        b, t, sums = used(), time.perf_counter() - t, {}
+        for pid, (kind, v) in b.items():
+            if pid in a:
+                sums[kind] = sums.get(kind, 0) + 100 * (v - a[pid][1]) / t
+        print(f"{what}, percent of one core:", {k: round(v, 1) for k, v in sums.items()}, flush=True)
+    print(psutil.cpu_count(), "processors,", wide, "x", high, flush=True)
+    measure("nobody at work", False)
+    go(1)
+    measure(f"{args.mates} pointers that never rest", True)
+    server.ask(window="overlay 0", js="(()=>{window.gaps=[];let last=0;const f=t=>{if(last)gaps.push(t-last);last=t;window.raf_=requestAnimationFrame(f)};raf_=requestAnimationFrame(f);return 1})()")
+    go(6)
+    print("milliseconds between two pictures of the page:", server.ask(window="overlay 0", js="(()=>{cancelAnimationFrame(raf_);const g=gaps.slice(5).sort((a,b)=>a-b);return{pictures:g.length,middle:g[g.length>>1],late:g[Math.floor(.95*g.length)],over33:g.filter(x=>x>33).length}})()"), flush=True)
+
+
 def end():
     for name in ("electron.exe", "msedge.exe", "notepad.exe"):
         subprocess.run(["taskkill", "/F", "/IM", name], capture_output=True)
@@ -440,7 +488,7 @@ def end():
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
-    a.add_argument("do", choices=("film", "replay"))
+    a.add_argument("do", choices=("film", "replay", "cost"))
     a.add_argument("out", nargs="?", default="")
     a.add_argument("--mates", type=int, default=4)
     a.add_argument("--theme", default="light")
@@ -458,6 +506,8 @@ if __name__ == "__main__":
     try:
         if args.do == "film":
             asyncio.run(show(args))
+        elif args.do == "cost":
+            cost(args)
         else:
             args.events = args.out
             replay(args)
