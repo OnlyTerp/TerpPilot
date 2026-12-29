@@ -64,7 +64,8 @@ def qualify(output):
     summary = dict(corpus_sha256=hashlib.sha256(data).hexdigest(), rows=len(rows),
                    elapsed_s=time.perf_counter() - began_run, overall=overall,
                    by_language={f"{lang}/{kind}": dict(counts) for (lang, kind), counts in totals.items()},
-                   independent_samples=False, frames_per_language_per_kind=8,
+                   independent_samples=False,
+                   frames={f"{lang}/{kind}": len({r["frame"] for r in rows if r["lang"] == lang and r["kind"] == kind}) for lang, kind in totals},
                    stop_target_met=overall["stop"]["ok"] / overall["stop"]["total"] >= .99,
                    additions_target_met=overall["addition"]["ok"] == overall["addition"]["total"])
     (output / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
