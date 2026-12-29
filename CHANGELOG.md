@@ -63,6 +63,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 
 **Safety**
 
+- When the buttons in a program change while your model is thinking, it looks again before it presses, so "Save" is not pressed where "Delete" stands by now. Try this: "Press Save."
 - Shutting down, restarting, signing out, paying and security changes now need a click or a key. A spoken yes is not enough.
 - Saving a password or a payment method, confirming your age and medical requests such as a prescription refill wait for your yes, in English, German and Spanish. Going on past a browser's safety warning and finishing a password change stay yours to do.
 - A public like or follow asks first, unless you clearly asked for that one action and only one thing on the screen fits.
