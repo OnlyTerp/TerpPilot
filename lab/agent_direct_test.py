@@ -1,4 +1,5 @@
 """Offline voice-to-adapter boundary. No external apps, accounts, models or desktop."""
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -320,6 +321,29 @@ class Direct(unittest.TestCase):
                 self.a.direct_run(step, cancelled=lambda: False)
         self.assertFalse(self.sink or self.h.asked)
 
+    def test_rest_for_a_busy_hermes(self):
+        """The end of his sentence comes while Hermes is at work on its beginning: no question, and it follows in one piece."""
+        ad, free, sent = self.apps["hermes"], threading.Event(), threading.Event()
+        ad.chats = [ad.row(turn="running")]
+        ad.after_turn = lambda conv, cancelled: free.wait(5) and (ad.chats.__setitem__(0, ad.row()) or ad.chats[0])
+        deliver = self.a.deliver
+        def watched(*a, **k):
+            try:
+                return deliver(*a, **k)
+            finally:
+                sent.set()
+        self.enterContext(patch.object(self.a, "deliver", watched))
+        whole = "Hey Hermes, find out who wrote this file"
+        for text in ("and when it was last changed", "and why"):
+            whole += " " + text
+            step = self.a.direct_addition(whole, text, ("hermes", "abc"))
+            self.assertEqual(self.a.direct_run(step, cancelled=lambda: False)["status"], "done")
+        self.assertFalse(self.sink or self.h.asked)
+        free.set()
+        self.assertTrue(sent.wait(5))
+        self.assertEqual(self.sink, [("hermes", "abc", "and when it was last changed and why")])
+        self.assertFalse(self.h.asked)
+
     def test_stop(self):
         ad = self.apps["hermes"]
         ad.chats = [ad.row(turn="one")]
@@ -631,7 +655,7 @@ class Direct(unittest.TestCase):
             self.mode = "ok"
             self.wires[0].release.set()
             import threading
-            wait.call_args.args[2](dict(gone=threading.Event()))
+            wait.call_args.args[2](dict(wait.call_args.kwargs, gone=threading.Event()))
             self.assertTrue(self.wires[-1].started.wait(2))
             self.assertEqual(len(self.prompts), 2)
             self.assertIn("list the open bugs", self.prompts[-1][0]["text"])
