@@ -61,6 +61,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - If you name one note, correction or quick way, a model cannot turn that into all of them or into a different one. The card for "Forget all my notes" names every note that goes, and how many corrections and quick ways.
 - A model cannot take a sticky note off unless you say what it is on. Unless you asked for it, it also cannot stop every watcher, remove a schedule or a routine step, drop waiting agent messages, forget your Obsidian vault or a skill, or undo an Obsidian note.
 - What add-ons write down, such as your hours, scores, snippets, who lives where and project folders, is kept when a virus scanner holds the file at that moment.
+- Getting or packing an add-on no longer refuses it with the wrong name when a virus scanner holds its fresh folder for a moment.
 
 **Dictation, notes and lists**
 

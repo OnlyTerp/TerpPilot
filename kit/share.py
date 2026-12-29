@@ -426,10 +426,20 @@ def inspect(folder):
     """Reads the unpacked files the way TerpPilot will. Nothing of it runs."""
     try:
         name = tomllib.loads((folder / "addon.toml").read_text("utf-8-sig")).get("name")
-        if isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,23}", name):
-            folder = folder.rename(folder.with_name(proper(name)))
     except (OSError, ValueError, RecursionError):
-        pass                                    # manifest says it better
+        name = None                             # manifest says it better
+    if isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,23}", name):
+        to = folder.with_name(proper(name))
+        for left in range(9, -1, -1):
+            try:
+                folder = folder.rename(to)
+                break
+            except PermissionError:            # a virus scanner can hold a fresh folder for a moment
+                if not left:
+                    raise Bad(f"{name} cannot be renamed, because another program is using it. Close that, and try again")
+                time.sleep(.1)
+            except OSError:
+                break                           # manifest says it better
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")     # Python would print lines of the add-on as they are
