@@ -1064,6 +1064,7 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Check Audio output in Settings" = "Ellenőrizze a hangkimenetet a beállításokban"
 "Switch it on there, then press Talk" = "Kapcsold be ott, aztán nyomd meg: Beszéd"
 "That did not start. Try once more" = "Ez nem indult el. Próbáld meg még egyszer"
 "Your plan's voice is used up. Choose another one" = "A csomagod hangja elfogyott. Válassz másikat"

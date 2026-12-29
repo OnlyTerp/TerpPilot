@@ -1227,6 +1227,7 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 
 # what the bar says in the first minutes
 [pl.bar]
+"Check Audio output in Settings" = "Sprawdź wyjście audio w ustawieniach"
 "Switch it on there, then press Talk" = "Włącz to tam, a potem naciśnij Rozmowa"
 "That did not start. Try once more" = "Nie udało się uruchomić. Spróbuj jeszcze raz"
 "Your plan's voice is used up. Choose another one" = "Głos z twojego planu się wyczerpał. Wybierz inny"

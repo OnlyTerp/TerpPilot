@@ -1040,6 +1040,7 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 
 # what the bar says in the first minutes
 [el.bar]
+"Check Audio output in Settings" = "Ελέγξτε την έξοδο ήχου στις ρυθμίσεις"
 "Switch it on there, then press Talk" = "Ενεργοποίησέ το εκεί και μετά πάτα Μίλα"
 "That did not start. Try once more" = "Δεν ξεκίνησε. Δοκίμασε άλλη μια φορά"
 "Your plan's voice is used up. Choose another one" = "Η φωνή του πλάνου σου εξαντλήθηκε. Διάλεξε άλλη"

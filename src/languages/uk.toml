@@ -1188,6 +1188,7 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 
 # what the bar says in the first minutes
 [uk.bar]
+"Check Audio output in Settings" = "Перевірте виведення звуку в налаштуваннях"
 "Switch it on there, then press Talk" = "Увімкни його там, потім натисни «Говорити»"
 "That did not start. Try once more" = "Не запустилося. Спробуй ще раз"
 "Your plan's voice is used up. Choose another one" = "Голос твого тарифу вичерпано. Вибери інший"

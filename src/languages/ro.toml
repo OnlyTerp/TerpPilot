@@ -1123,6 +1123,7 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Check Audio output in Settings" = "Verifică ieșirea audio în setări"
 "Switch it on there, then press Talk" = "Pornește-l acolo, apoi apasă Vorbește"
 "That did not start. Try once more" = "Nu a pornit. Încearcă încă o dată"
 "Your plan's voice is used up. Choose another one" = "Vocea din planul tău s-a consumat. Alege alta"

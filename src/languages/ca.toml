@@ -1000,6 +1000,7 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Check Audio output in Settings" = "Comprova la sortida d’àudio a la configuració"
 "Switch it on there, then press Talk" = "Activa'l allà i després prem Parla"
 "That did not start. Try once more" = "No s'ha iniciat. Torna-ho a provar"
 "Your plan's voice is used up. Choose another one" = "La veu del teu pla s'ha esgotat. Tria'n una altra"

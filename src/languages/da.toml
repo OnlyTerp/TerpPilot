@@ -996,6 +996,7 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 
 # what the bar says in the first minutes
 [da.bar]
+"Check Audio output in Settings" = "Tjek lydudgangen i indstillingerne"
 "Switch it on there, then press Talk" = "Slå det til der, og tryk så på Tal"
 "That did not start. Try once more" = "Det startede ikke. Prøv en gang til"
 "Your plan's voice is used up. Choose another one" = "Dit abonnements stemme er brugt op. Vælg en anden"

@@ -1009,6 +1009,7 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Check Audio output in Settings" = "Periksa keluaran audio di pengaturan"
 "Switch it on there, then press Talk" = "Nyalakan di sana, lalu tekan Bicara"
 "That did not start. Try once more" = "Itu tidak mulai. Coba sekali lagi"
 "Your plan's voice is used up. Choose another one" = "Suara paketmu habis. Pilih yang lain"

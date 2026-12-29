@@ -1070,6 +1070,7 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 
 # what the bar says in the first minutes
 [hr.bar]
+"Check Audio output in Settings" = "Provjerite izlaz zvuka u postavkama"
 "Switch it on there, then press Talk" = "Uključi ga tamo, pa pritisni Razgovor"
 "That did not start. Try once more" = "To se nije pokrenulo. Pokušaj još jednom"
 "Your plan's voice is used up. Choose another one" = "Glas tvog plana je potrošen. Odaberi drugi"

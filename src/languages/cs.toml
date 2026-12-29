@@ -1031,6 +1031,7 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Check Audio output in Settings" = "Zkontrolujte výstup zvuku v nastavení"
 "Switch it on there, then press Talk" = "Zapni to tam a pak stiskni Mluvit"
 "That did not start. Try once more" = "To se nespustilo. Zkus to ještě jednou"
 "Your plan's voice is used up. Choose another one" = "Hlas tvého tarifu je vyčerpaný. Vyber jiný"

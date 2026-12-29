@@ -1062,6 +1062,7 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 
 # what the bar says in the first minutes
 [zh.bar]
+"Check Audio output in Settings" = "请在设置中检查音频输出"
 "Switch it on there, then press Talk" = "在那里打开它，然后按“说话”"
 "That did not start. Try once more" = "没能启动。再试一次"
 "Your plan's voice is used up. Choose another one" = "套餐的语音用完了。换一个吧"

@@ -4,6 +4,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ## 0.5.2
 
+### New
+
+- **Choose where you hear TerpPilot on Windows.** Other apps keep their own speakers. If you unplug your headphones, TerpPilot's voice and rings stay quiet until you reconnect them or choose another output. Try this: "In Settings under Sound, choose your headphones in Audio output and press Test sound."
+
 ### Fixed
 
 - **Linux: a long job that runs by itself is followed to its end.** Try this: "Render all 18 layers." One press starts it, and as long as the count goes up it keeps looking and presses nothing again. Before, it gave up after a few looks.

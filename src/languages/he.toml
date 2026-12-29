@@ -1155,6 +1155,7 @@ over = ["(סיים|תסיים) את המבחן", "אין יותר שאלות", "
 
 # what the bar says in the first minutes
 [he.bar]
+"Check Audio output in Settings" = "בדקו את פלט השמע בהגדרות"
 "Switch it on there, then press Talk" = "להפעיל שם, ואז ללחוץ על דיבור"
 "That did not start. Try once more" = "זה לא התחיל. אפשר לנסות שוב"
 "Your plan's voice is used up. Choose another one" = "הקול בתוכנית שלך נגמר. צריך לבחור אחר"

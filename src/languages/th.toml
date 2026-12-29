@@ -1075,6 +1075,7 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 
 # what the bar says in the first minutes
 [th.bar]
+"Check Audio output in Settings" = "ตรวจสอบเอาต์พุตเสียงในการตั้งค่า"
 "Switch it on there, then press Talk" = "เปิดใช้ตรงนั้น แล้วกดคุย"
 "That did not start. Try once more" = "เริ่มไม่ได้ ลองอีกครั้ง"
 "Your plan's voice is used up. Choose another one" = "เสียงในแพ็กเกจของคุณหมดแล้ว เลือกเสียงอื่น"

@@ -996,6 +996,7 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Check Audio output in Settings" = "Kiểm tra đầu ra âm thanh trong phần cài đặt"
 "Switch it on there, then press Talk" = "Bật ở đó, rồi bấm Nói"
 "That did not start. Try once more" = "Chưa khởi động được. Thử lại lần nữa"
 "Your plan's voice is used up. Choose another one" = "Giọng trong gói của bạn đã hết. Chọn giọng khác"

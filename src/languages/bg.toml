@@ -1197,6 +1197,7 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 
 # what the bar says in the first minutes
 [bg.bar]
+"Check Audio output in Settings" = "Проверете аудиоизхода в настройките"
 "Switch it on there, then press Talk" = "Включи го там, после натисни Говори"
 "That did not start. Try once more" = "Това не тръгна. Опитай още веднъж"
 "Your plan's voice is used up. Choose another one" = "Гласът от твоя план е изчерпан. Избери друг"

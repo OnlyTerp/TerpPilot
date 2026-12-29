@@ -674,7 +674,7 @@ async function call(still=false){if(pc||opening||own||!ready)return;const attemp
   pc=new RTCPeerConnection();const me=pc;pc.addTrack(mic.getAudioTracks()[0],mic);voiced();
   const dc=pc.createDataChannel('oai-events');dc.onopen=()=>{if(me===pc){tries=0;mood='listening';if(!catching)pass(muted?'':'Listening');send({t:'open'});listen()}};
   setTimeout(()=>{if(me!==pc||dc.readyState==='open')return;send({t:'slow',ice:pc.iceConnectionState,state:pc.connectionState,answered:!!pc.remoteDescription});if(tries++){tries=0;fail('The voice did not connect. Press Talk to try again')}else{lost();recall('',true)}},8000);
-  pc.ontrack=e=>{if(me!==pc)return;const a=new Audio();a.muted=!!way||A.mode==='text';a.srcObject=e.streams[0];a.play();pc.sound=a;mouth=meter(e.streams[0]);hearing()};
+  pc.ontrack=e=>{if(me!==pc)return;const a=new Audio();a.muted=!!way||A.mode==='text';if(pc.sound)pc.sound.srcObject=null;a.srcObject=e.streams[0];pc.sound=a;routeAudio(a);mouth=meter(e.streams[0]);hearing()};
   pc.onconnectionstatechange=()=>{const s=me.connectionState,gone=()=>{if(me===pc&&['failed','disconnected'].includes(me.connectionState)){lost(!muted);hang('The connection dropped'+(muted?'. Press Talk to go on':''),true);cue('fail')}};if(s==='failed')gone();else if(s==='disconnected')setTimeout(gone,5000)};      // a short gap in the wireless heals by itself
   const offer=await me.createOffer();if(me!==pc)return;await me.setLocalDescription(offer);
   if(me!==pc)return;await gathered(me);
@@ -748,7 +748,7 @@ function bytesOf(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<a.l
 function aloud(m){if(quiet)return;const mine=round,on=()=>mine===round&&pc,ready=ctx.decodeAudioData(bytesOf(m.wav).buffer);ready.catch(()=>{});
  line=line.then(async()=>{const b=await ready;if(!on())return;play={b,n:m.n,from:0};if(m.gap)await wait(1000*m.gap);for(let k=0;(held||A.talks&&A.mode==='voice'&&k++<200)&&on();)await wait(20);if(!on())return;        // not into the screen reader's words, for four seconds at most
  await new Promise(r=>{play.done=r;send({t:'spoke',n:m.n});sing()});if(on()){play=null;send({t:'spoke',n:m.n,over:true})}}).catch(()=>send({t:'spoke',n:m.n,over:true}))}
-function sing(){const p=play,s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=p.b;s.connect(g);out&&g.connect(out);g.connect(ctx.destination);p.s=s;p.g=g;p.at=ctx.currentTime-p.from;s.onended=()=>p.s===s&&p.done();s.start(0,p.from)}
+function sing(){const p=play,s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=p.b;s.connect(g);out&&g.connect(out);g.connect(ctx.speakers);p.s=s;p.g=g;p.at=ctx.currentTime-p.from;s.onended=()=>p.s===s&&p.done();s.start(0,p.from)}
 function fade(){const p=play,t=ctx&&ctx.currentTime;if(!p||!p.s)return;const s=p.s;p.s=null;p.from=Math.max(0,t-p.at-.35);p.g.gain.setTargetAtTime(0,t,.005);s.stop(t+.05)}
 function hold(){if(held||!play)return;held=true;const p=play,at=p.s&&ctx.currentTime-p.at;fade();if(at)send({t:'paused',n:p.n,heard:Math.min(1,at/p.b.duration)})}
 function goOn(){if(held){held=false;if(play&&play.done)sing()}}
@@ -757,7 +757,7 @@ function hushed(){round++;line=Promise.resolve();fade();if(held)fooled=0;play=nu
 let once=null;
 async function replay(m){if(once){const s=once.s;once=null;if(s){s.onended=null;s.stop()}}if(m.stop)return;const me=once={},back=(d,failed)=>send({t:'hears',n:m.n,do:d,failed});if(quiet){once=null;return back('over',true)}
  try{await Promise.race([sound(),wait(800)]);const c=ctx;const r=await fetch('/replay?k='+encodeURIComponent(key));if(!r.ok)throw 0;const b=await c.decodeAudioData(await r.arrayBuffer());if(once!==me)return;
-  const s=me.s=c.createBufferSource();s.buffer=b;s.loop=!!m.loop;s.connect(c.destination);s.onended=()=>{if(once===me){once=null;back('over')}};s.start();back('began')}
+  const s=me.s=c.createBufferSource();s.buffer=b;s.loop=!!m.loop;s.connect(c.speakers);s.onended=()=>{if(once===me){once=null;back('over')}};s.start();back('began')}
  catch{if(once===me){once=null;back('over',true)}}}
 /* 25 ms of it are somebody talking; the click of a mouse is shorter. What fooled it once has to be louder the next time,
    and after four times in a row only words count: some speakers are louder than whoever talks.
@@ -772,13 +772,43 @@ setInterval(()=>{if(ctx&&(pc||own)&&ctx.state==='suspended')ctx.resume().catch(n
 let tolls=0;function strike(){const r=ringer,t=now();if(!r||r.n&&t>=r.end)return void(tolls=clearInterval(tolls));tolls=tolls||setInterval(strike,200);if(t<r.at)return;if(r.n&&r.skipped<3&&(play||ear&&!muted&&ear.level()>.04)){r.skipped++;r.at=t+1000;return}
  r.skipped=0;r.at=t+1000*(r.alarm?5:[5,5,10,20,20][r.n]||60);chime(Math.min(.5,.16+(r.alarm?.05:.02)*r.n++))}
 /* Everything that sounds goes through here. A quarter of a minute after the last of it the machinery rests: left on, it takes some of the processor all day long. */
-let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx?.suspend(),15000);return ctx.resume()}
-function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)for(const[f,d]of[[880,0],[1175,.13],[1568,.26]]){const t=c.currentTime+k*1.1+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.62)}}
-function blip(){if(!ctx||quiet)return;sound();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);for(const[f,d]of[[660,0],[990,.05]]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(g);o.start(t+d);o.stop(t+.17)}}
+/* Keep the microphone and speech meter separate. Disconnect playback while switching, including
+   when Windows loses the headset. A late switch must never start an old call or undo a newer choice. */
+const outputId=()=>localStorage.terpOutput||'';
+function routeAudio(target){
+ const id=outputId(),bus=target.speakers;
+ if(bus)bus.disconnect();else target.pause();
+ const current=()=>target.routing===job&&id===outputId()&&(bus?ctx===target:pc?.sound===target)&&!quiet;
+ const job=target.routing=Promise.resolve(target.routing).then(async()=>{
+  if(!current())return;
+  if(id){
+   const devices=await navigator.mediaDevices.enumerateDevices();
+   if(!current())return;
+   if(!devices.some(d=>d.kind==='audiooutput'&&d.deviceId===id))throw Error()
+  }
+  if(id||target.sinkId)await target.setSinkId(id);
+  if(!current())return;
+  if(bus)bus.connect(target.destination);else await target.play()
+ }).catch(()=>{if(current())pass('Check Audio output in Settings')});
+ return job
+}
+function switchOutput(){if(ctx)routeAudio(ctx);if(pc?.sound)routeAudio(pc.sound)}
+addEventListener('storage',e=>{if(e.key==='terpOutput'||e.key===null)switchOutput()});
+navigator.mediaDevices?.addEventListener('devicechange',()=>{if(outputId())switchOutput()});
+let nap=0;function sound(){
+ ctx=ctx||new AudioContext();
+ if(!ctx.speakers){
+  ctx.speakers=ctx.createGain();
+  ctx.onsinkchange=()=>{if(ctx&&outputId()&&ctx.sinkId!==outputId())switchOutput()};
+  routeAudio(ctx)
+ }
+ clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx?.suspend(),15000);return ctx.resume()}
+function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)for(const[f,d]of[[880,0],[1175,.13],[1568,.26]]){const t=c.currentTime+k*1.1+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.speakers);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.62)}}
+function blip(){if(!ctx||quiet)return;sound();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.speakers);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);for(const[f,d]of[[660,0],[990,.05]]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(g);o.start(t+d);o.stop(t+.17)}}
 /* For somebody whose eyes are on a game: it needs him, it is done, it did not work. Family of blip(), and like it never a reason to open the loudspeakers: only where a call or a dictation had opened them before.
    Only what nobody says aloud, and nothing beside a screen reader, which has the words, or while he is at the bar and sees it. */
 const NOTES={ask:[.038,[990,0],[990,.17]],done:[.027,[660,0],[990,.08],[1320,.16]],fail:[.038,[660,0],[440,.13]]};let due=0,cued='';
-function tones(c,[v,...notes]){for(const[f,d]of notes){const t=c.currentTime+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.start(t);o.stop(t+.17)}}
+function tones(c,[v,...notes]){for(const[f,d]of notes){const t=c.currentTime+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.speakers);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.start(t);o.stop(t+.17)}}
 /* Not into his words, the voice's, an alarm, a dictation or a call on hold: it waits for half a second without them. A question waits as long as it is open (end: Infinity), anything else is old after three seconds. */
 function cue(k,end=now()+3000,calm=0){const asks=end===Infinity;if(!asks&&holding)return;clearTimeout(due);if(!ctx||quiet||A.mode||over||has()||asks&&!holding||now()>end)return;
  const taken=own||catching||way&&way!=='hush'||ringer||play||once||ear&&!muted&&ear.level()>.04||mouth&&mouth.level()>.03;

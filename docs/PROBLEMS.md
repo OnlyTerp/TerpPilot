@@ -129,6 +129,11 @@ Give it a moment on the first start while the models load. If another program ne
 **It does not hear me.**
 In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer. If the bar says "The microphone did not open", close other programs that may be using it. If it says "Your microphone is silent", look for a mute switch on the microphone or headset.
 
+**How do I hear TerpPilot through my headphones?**
+Open **Settings → Sound → Audio output**, pick the headphones, then press **Test sound** to hear a short Windows voice sample. If the button is dim, check **Silent** and reconnect the headphones. TerpPilot remembers the device on this PC. While it is missing, the bar still shows replies and alarms, but they stay quiet. Pick **Windows default** to follow Windows again.
+
+This changes only TerpPilot's own sound. Music in another app and notifications that Windows plays after you quit TerpPilot use their own settings.
+
 **My Bluetooth headphones sound like a telephone.**
 Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over while you are in a call or dictate, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
 
