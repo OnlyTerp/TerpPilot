@@ -1592,6 +1592,25 @@ def _matches_field(value, label, quote, request):
     return True
 
 
+def _sort_column(request, heading):
+    for i, name in enumerate(heading):
+        if not name.strip():
+            continue
+        if m := re.search(r'\b(?:sort(?:ed)?|order(?:ed)?|arrange(?:d)?)\s+(?:them\s+)?by\s+'
+                          r'(?:the\s+)?["“]?' + re.escape(name.strip()) + r'(?!\w)["”]?'
+                          r'(?:\s+(?:in\s+)?(descending|descending order|decreasing|z to a))?', request, re.I):
+            return i, bool(m[1])
+
+
+def _sort_value(cell):
+    value = cell.strip()
+    if amount := money(value):
+        return amount
+    if re.fullmatch(r'-?\d+(?:[.,]\d+)?', value):
+        return '', Decimal(value.replace(',', '.'))
+    return 'text', _plain(value)
+
+
 def _saved_fault(part, text, evidence):
     """Verify the actual saved words. Never construct the writer's content."""
     inputs = evidence.get('inputs') or {}
@@ -1629,6 +1648,7 @@ def _saved_fault(part, text, evidence):
     if not lines:
         return 'no saved entries'
     across = _source_columns(heading, sources)
+    sort, previous = _sort_column(request, heading), None
     # There is only one correction. Report every missing association at
     # once, rather than inviting a patch of the first missing row alone.
     missing = []
@@ -1672,6 +1692,12 @@ def _saved_fault(part, text, evidence):
                 return 'invalid row separator'
             if heading and len(cells) != len(heading):
                 return 'wrong number of cells'
+            if sort:
+                col, reverse = sort
+                current = _sort_value(cells[col])
+                if previous and previous[0] == current[0] and (previous > current if not reverse else previous < current):
+                    return 'wrong order in column ' + heading[col]
+                previous = current
             # Source names can be down a column or across the heading.
             # For the latter verify each intersection against its own source.
             if across:
@@ -1713,7 +1739,7 @@ def _saved_fault(part, text, evidence):
             if raw == str(len(quotes)) and len(lines) == 1:
                 continue
             return f'{raw} stands nowhere in the readings for this entry'
-    if figures and len({unit for unit, _ in figures}) == 1:
+    if not sort and figures and len({unit for unit, _ in figures}) == 1:
         values = [v for _, v in figures]
         if re.search(r'\b(?:ascending|lowest first|cheapest first|smallest first)\b', request, re.I) and values != sorted(values):
             return 'not in ascending order'

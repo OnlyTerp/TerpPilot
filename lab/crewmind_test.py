@@ -730,6 +730,21 @@ class OpenPlans(unittest.TestCase):
             filled = dict(proof, before=before, file_readback=actual, readings=[dict(text=actual, where='file', when=3)])
             self.assertEqual(judge(part, None, filled, Planner(dict(ok=True))) == 'ok', actual == pivot)
 
+    def test_requested_heading_order_is_checked_before_semantic_review(self):
+        p = Part('2', 'Report', 'Save results', 'Report', ['1'], mode='write',
+                 request='Save the values sorted by family name.')
+        heading = 'Count\tFamily Name'
+        note = dict(where='Directory', seen='Rivera | 2\nAmes | 10')
+        proof = dict(inputs={'1': note}, before=heading)
+        by_name = heading + '\n10\tAmes\n2\tRivera'
+        by_count = heading + '\n2\tRivera\n10\tAmes'
+        for request, right, wrong in [('sorted by family name', by_name, by_count),
+                                     ('sort by count', by_count, by_name),
+                                     ('sort by Family Name descending', by_count, by_name)]:
+            p.request = request
+            self.assertIsNone(mind._saved_fault(p, right, proof))
+            self.assertTrue(mind._saved_fault(p, wrong, proof))
+
     def test_a_source_heading_binds_its_own_separate_rate_line(self):
         p = Part('3', 'Fees', 'Save rates', 'Fees', ['1', '2'], mode='write',
                  request='Compare member rates from Blue Kiln and Lime House. Save in Fees.')
