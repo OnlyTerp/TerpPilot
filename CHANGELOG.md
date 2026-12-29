@@ -14,6 +14,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - **Ask while it works.** The answer leaves the running job and any open question alone. Ask how far it is, the time or a small sum. Try this: "What time is it?"
 - **It waits for a slow button.** It waits up to two hours and then presses, where ten minutes was the most before. Try this: "Press the Generate button when it becomes active, even in 20 minutes."
 - **It draws while it talks.** The first shape appears before its sentence is finished, and marks stay on the controls they belong to. Try this: "Explain how a candlestick chart works, draw it."
+- **It hears you better without a graphics card.** Parakeet, another speech model for this PC, gets about half as many words wrong as the usual one, also from across the room or with an accent, and is ready sooner. Off until you choose it under **Settings**, **Ears**: it downloads 670 MB. Try this from the other side of the room: "Add milk and eggs to my shopping list." [The numbers](docs/LOCAL.md#fewer-mistakes-on-any-pc).
 - **Your Obsidian notes.** An add-on, off until you switch it on, answers from the vault you choose, adds to today's note and makes new ones. Try this: "What do my notes say about sourdough?" [How it works](docs/ADDONS.md#your-obsidian-notes).
 
 ### Fixed

@@ -85,6 +85,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/silent.py`, `src/veil.py` | no microphone and no sound, and keeping private things off a screen that others can see |
 | `src/choices.py` | the settings page: tries a new part before it replaces the old one |
 | `src/voice.py`, `src/speech.py`, `src/ears.py` | live voice, local voice, speech recognition |
+| `src/parakeet.py` | Parakeet as the ears on this PC: its files, how it reads a phrase, and when Whisper does it instead |
 | `src/scribe.py` | ElevenLabs as the ears: what is sent, and when this PC hears by itself |
 | `src/phones.py`, `src/phonedesk.py`, `src/qr.py`, `src/ui/phone.html` | the phone as a remote control: the door and who gets in, what a phone may do here, the code it scans, and its page |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |

@@ -50,6 +50,8 @@ Nothing below is included in this repository. You install it yourself, under its
 
   Speech models, downloaded from Hugging Face by faster-whisper
     distil-large-v3, base.en                MIT
+    Parakeet Ultra (optional)               CC BY 4.0       by Moondream, from parakeet-tdt-0.6b-v3 by NVIDIA. Turned into ONNX files with
+                                                            8 bit weights by the sherpa-onnx project. Neither of them endorses TerpPilot
 
   addons/define shows shortened texts from Wiktionary, by its authors       CC BY-SA 4.0, creativecommons.org/licenses/by-sa/4.0
 

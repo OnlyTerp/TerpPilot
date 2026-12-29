@@ -88,6 +88,7 @@
 # use = "elevenlabs"            # Scribe v3 Live, told what is on the screen. What you say, and names from the window in front, go to ElevenLabs.
                                 # Your key goes in the Windows variable ELEVENLABS_API_KEY. Without internet the model on this PC takes over
 # device = "auto"               # or "gpu", "cpu"
+# engine = "parakeet"           # fewer mistakes, on any PC. python src/configure.py --engine parakeet fetches it (670 MB) and writes this. "whisper" is the usual one
 # use = "server"                # a speech server of your own hears. While it does not work, this PC does
 # address = "http://127.0.0.1:5001/v1"          # whatever answers like OpenAI's /audio/transcriptions
 # key = "SPEECH_KEY"            # if it needs one, the name of a Windows variable only. Use https:// on another PC
