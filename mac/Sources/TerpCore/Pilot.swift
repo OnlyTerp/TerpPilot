@@ -3379,7 +3379,7 @@ public final class Pilot: @unchecked Sendable {
         }
         // Same allowance for a stalled plan. Only a checked edit or a
         // verified advance in a numbered job can earn more turns.
-        while turn < min(511, max(progress.last + (eyes ? 30 : 6), (batch?.last ?? 0) + 6)),
+        while turn < min(511, max(progress.last, batch?.last ?? 0) + 6),
               Date().timeIntervalSince(started) - waited < 15 * 60 {
             turn += 1
             try check()
