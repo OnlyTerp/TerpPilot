@@ -493,4 +493,19 @@ with patch.object(turns_test.Session, "turn_over", lambda s, *a: None):         
     check("a stop behind the goodbye still counts", (r := leaving("Open the notes.", meanwhile=never)) == ([], [False], True), r)
     r = leaving("Open the notes."); check("and one that cannot leave does not keep the microphone open", r[0] == [] and len(r[1]) == 1, r)
 
+# ---- a goodbye that the model made of a bit of somebody else's sentence ends no call, and a soft one of his does ----
+def parting(text, voiced, level, mode="", near=.08):
+    s, now, seen = listener(), time.perf_counter(), []
+    s.near, s.mode, s.ears.level, s.ears.peak, s.ears.spoke, s.ears.talking = near, mode, level, level, voiced, False
+    s.goodbye = lambda text: seen.append("ends")
+    s.log = lambda kind, **k: seen.append("dropped") if kind == "far" else None
+    s.dictation = Fake(on=mode == "dictate", model=None, add=lambda text: seen.append("written"))
+    s.turn_here(text, now - .5, now)
+    return seen
+for text, voiced, level, want in (("Bye.", 9, .004, "dropped"), ("Bye.", 35, .005, "dropped"), ("Bye.", 45, .07, "dropped"), ("Goodbye.", 8, .01, "dropped"),
+                                  ("Bye.", 9, .08, "ends"), ("Bye.", 9, .03, "ends"), ("Bye.", 13, .004, "ends"), ("Goodbye.", 16, .004, "ends"), ("Bye for now.", 35, .08, "ends"), ("Hang up.", 8, .004, "ends")):
+    check(f"{text} with {voiced} frames of voice at {level}: {want}", (r := parting(text, voiced, level)) == [want], r)
+check("before he has said anything nobody knows how loud he is, so a short one counts", (r := parting("Bye.", 9, .004, near=0)) == ["ends"], r)
+check("a word that he dictates is written, however it sounds", (r := parting("Bye.", 9, .004, "dictate")) == ["written"], r)
+
 print(f"{sum(good)} of {len(good)}", "breath: all good" if all(good) else "good"); sys.stdout.flush(); __import__("os")._exit(not all(good))

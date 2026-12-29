@@ -2245,7 +2245,7 @@ class Session:
             self.discard_piece(began)
             return
         if words.is_goodbye(text):
-            return self.goodbye(text)
+            return self.log("far", text=text) if self.made_up(text) else self.goodbye(text)
         if ended < self.covered:
             return                              # the voice service's words were faster this time, and it is done
         if self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying)):
@@ -2679,6 +2679,8 @@ class Session:
             if words.is_um(text) or (words.is_nod(text, self.speaking) and not words.offers(self.saying)
                                       and not (addressed.affirmative(text) and self.choosing())):
                 return bool(earlier)                    # "mhm", "okay": he listens, and wants nothing
+        if self.mode != "dictate" and self.made_up(text):
+            return self.log("far", text=kept)
         if self.far() and not over and (words.verdict(text) if self.pending else asked and not self.asks_me(text) and not self.trails_off(text, began)):
             p = self.pending
             if p and not p.get("soft"):
@@ -2877,6 +2879,13 @@ class Session:
         had, until = self.half()
         return bool(had and 0 <= began - until < 1.5 and self.ears.level > self.near / 10 and (words.goes_on(had, text) or words.GREETS.fullmatch(had))
                     and (words.promises(had) or words.JOINING.match(text) or tongue.code != "en" and tongue.known(tongue.code).join.match(tongue.plain(text))) and self.whose.one_voice())
+
+    def made_up(self, text):
+        """A goodbye that the model wrote for a bit of somebody else's sentence, and he would be thrown out over it. Very short and much softer than he usually is, or one word for a second of voice.
+        One of his that is taken for that costs little: the call ends by itself once it is quiet."""
+        voiced = getattr(self.ears, "spoke", 20)            # frames. In 250 made ones "Bye" by itself has 7 to 14
+        said = words.clean(text)                            # more than one word, "hang up" too, was never made up
+        return len(said) == 1 and words.is_goodbye(text) and (voiced <= 10 and self.far() or voiced > 28 and said == ["bye"])
 
     def asks_me(self, text):
         """What is worth doing or answering even if it comes from far away: he may have walked off."""
