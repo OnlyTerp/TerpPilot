@@ -344,6 +344,16 @@ class Direct(unittest.TestCase):
         self.assertEqual(self.sink, [("hermes", "abc", "and when it was last changed and why")])
         self.assertFalse(self.h.asked)
 
+    def test_cancel_that_is_a_stop(self):
+        ad = self.apps["hermes"]
+        for text in ("Hey Hermes, cancel that.", "Hey Hermes, please cancel it.", "Hey Hermes, stop."):
+            with self.subTest(text=text):
+                self.sink.clear()
+                ad.chats = [ad.row(turn="one")]
+                self.assertEqual(self.say(text)["status"], "done")
+                self.assertEqual(self.sink, [("hermes", "abc", "one")])
+        self.assertEqual(agents._addressed("Hey Hermes, cancel the build")[1:3], ("ask", "cancel the build"))
+
     def test_stop(self):
         ad = self.apps["hermes"]
         ad.chats = [ad.row(turn="one")]
