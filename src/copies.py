@@ -4,14 +4,18 @@
 
 Nothing is ever deleted there. A file that has changed is copied beside the old one first, and then the old one goes to "Earlier versions", which keeps the last one of each.
 What came of it stands in 3.result.json beside the plan. backup.py makes the plans and tells him.
+3.seen.json beside it spares reading what was read before and has not changed since: see Seen.
 """
+import base64
 import contextlib
 import ctypes as c
+import hashlib
 import json
 import os
 import platform
 import shutil
 import stat
+import struct
 import sys
 import time
 import zlib
@@ -22,6 +26,10 @@ k = c.WinDLL("kernel32", use_last_error=True)
 k.CopyFileExW.argtypes = [w.LPCWSTR, w.LPCWSTR, c.c_void_p, c.c_void_p, c.c_void_p, w.DWORD]
 k.CreateMutexW.argtypes, k.CreateMutexW.restype = [c.c_void_p, w.BOOL, w.LPCWSTR], c.c_void_p
 k.WaitForSingleObject.argtypes, k.ReleaseMutex.argtypes, k.CloseHandle.argtypes = [c.c_void_p, w.DWORD], [c.c_void_p], [c.c_void_p]
+k.CreateFileW.argtypes, k.CreateFileW.restype = [w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, c.c_void_p], c.c_void_p
+k.GetFileInformationByHandleEx.argtypes, k.GetFinalPathNameByHandleW.argtypes = [c.c_void_p, c.c_int, c.c_void_p, w.DWORD], [c.c_void_p, w.LPWSTR, w.DWORD, w.DWORD]
+k.GetVolumeInformationByHandleW.argtypes = [c.c_void_p, w.LPWSTR, w.DWORD, c.c_void_p, c.c_void_p, c.c_void_p, w.LPWSTR, w.DWORD]
+NONE = c.c_void_p(-1).value
 LINKS = 0xA0000003, 0xA000000C                  # a folder that is really somewhere else
 EARLIER = "Earlier versions"
 SKIP = {"desktop.ini", "thumbs.db"}
@@ -106,18 +114,110 @@ def like(a, b):
     return a.st_size == b.st_size and (a.st_mtime_ns == b.st_mtime_ns or rounded)
 
 
-def same_copy(src, dst, a, b):
-    """Even an exact timestamp can survive an edit. Verify before counting a match."""
+def same_copy(src, dst, a, b, seen=None):
+    """Even an exact timestamp can survive an edit. Verify before counting a match, unless seen knows that these very two were read and nothing has touched them since."""
     if not like(a, b):
         return False
     if a.st_file_attributes & 0x401000:
         return False
+    mark = seen.mark(src, dst) if seen and not b.st_file_attributes & 0x401000 else None
+    if mark and seen.knows(mark):
+        return True
     result = compare(src, dst, lambda: None)
     if result == "match":
+        if mark and mark == seen.mark(src, dst):         # taken before the reading and again after it: a change in between is never written down as read
+            seen.add(mark)
         return True
     if result in ("different", "newer on the backup and different"):
         return False
     raise OSError(0, result)
+
+
+class Seen:
+    """What was read in full and found the same on both sides, so that it is not read again at every run while nothing has touched either file.
+
+    Only a help: without it, or with one that is damaged or belongs to another plan, everything is read. Size and write time prove nothing, because an edit can keep both. Windows notes
+    every change in a third time of its own, ChangeTime, but only its own kinds of drive can be trusted with that, so a file anywhere else is read as ever.
+    There are no names in it, only fingerprints: of both paths and of all that Windows says about both files. If any of it is different, the fingerprint is another one, and nobody knows that.
+    """
+
+    def __init__(self, file, plan):
+        self.plan, self.path, self.drives, self.name = Path(file), Path(file).with_suffix(".seen.json"), {}, c.create_unicode_buffer(32768)
+        self.old, self.rows, self.had, key = {}, {}, False, os.urandom(16)
+        try:
+            text = self.path.read_text("utf-8")
+            self.had, d = True, json.loads(text)
+            raw, rows = (base64.b64decode(d[x], validate=True) for x in ("key", "rows"))
+            if d["sum"] == self.sum(raw, rows):
+                key, self.old = raw, dict(struct.iter_unpack("<16sq", rows))
+        except (OSError, ValueError, LookupError, TypeError, RecursionError, struct.error):
+            pass
+        self.raw = key
+        self.key = hashlib.blake2b(json.dumps([1, plan["id"], plan["from"], plan["root"], plan["below"], plan.get("drive")]).encode(), key=key).digest()         # 1: the first way to do this. Under another plan, or another way, no fingerprint is known
+
+    @staticmethod
+    def sum(key, rows):
+        return hashlib.blake2b(rows, key=key, digest_size=16).hexdigest()
+
+    def state(self, path):
+        """Which file this is and when Windows last noted any change to it. None if that cannot be relied on: then it is read."""
+        drive = os.path.splitdrive(path)[0]
+        if self.drives.get(drive) is False:
+            return None
+        # To read, and only while nobody can write: of a file that is still being written to, Windows may note the change when it is closed. And one that is locked is not opened here either, so that is found out as ever
+        h = k.CreateFileW(long(path), 0x80000000, 5, None, 3, 0, None)
+        if h in (None, NONE):
+            return None
+        try:
+            times, sizes, id = (c.c_longlong * 5)(), (c.c_longlong * 3)(), (c.c_ulonglong * 3)()         # FILE_BASIC_INFO, FILE_STANDARD_INFO, FILE_ID_INFO
+            if not all(k.GetFileInformationByHandleEx(h, n, c.byref(x), c.sizeof(x)) for n, x in ((0, times), (1, sizes), (18, id))):
+                return None
+            if (drive, id[0]) not in self.drives:
+                self.drives[drive, id[0]] = self.reliable(drive, h)
+                if not self.drives[drive, id[0]]:
+                    self.drives[drive] = False
+            if not self.drives[drive, id[0]]:
+                return None
+            if not 0 < k.GetFinalPathNameByHandleW(h, self.name, 32768, 0) < 32768 or os.path.normcase(self.name.value) != os.path.normcase(long(path)):
+                return None                     # a link stands in for one of its folders
+            # None is no time, one in the future is from a wrong clock, and in the last two seconds another edit could get the same one
+            if not 0 < times[3] < time.time_ns() // 100 + 116444736000000000 - 20_000_000:
+                return None
+            return *id, sizes[1], times[2], times[3]
+        finally:
+            k.CloseHandle(h)
+
+    @staticmethod
+    def reliable(drive, h):
+        """Is this one of Windows' own kinds of drive, in or on this PC? FAT and exFAT have no such time, and what a server says about it is anybody's guess."""
+        kind = c.create_unicode_buffer(261)
+        return k.GetDriveTypeW(drive + "\\") in (2, 3) and bool(k.GetVolumeInformationByHandleW(h, None, 0, None, None, None, kind, 261)) and kind.value in ("NTFS", "ReFS")
+
+    def mark(self, src, dst):
+        """The fingerprint of these two as they are now, or None."""
+        a = self.state(src)
+        b = a and self.state(dst)
+        return hashlib.blake2b(repr((src, dst, a, b)).encode(), key=self.key, digest_size=16).digest() if b else None
+
+    def knows(self, mark):
+        """Were they read just as they are, and not too long ago? A disk can damage a file without anybody touching it, so each one is read again after two to four weeks. When
+        exactly goes by its fingerprint, or all of them would be due in the same night. The half days are for a plan that runs once a week."""
+        at = self.old.get(mark)
+        if at is None or not 0 <= time.time() - at < (13.5 + mark[0] % 15) * 86400:          # read in the future: the clock was put back
+            return False
+        self.rows[mark] = at
+        return True
+
+    def add(self, mark):
+        self.rows[mark] = int(time.time())
+
+    def keep(self):
+        """Only what this run met goes in, so it does not grow. Not if somebody took the plan or the old one away meanwhile: that was deleting, or a check that found a damaged copy."""
+        if self.rows == self.old or not self.plan.exists() or self.had and not self.path.exists():
+            return
+        rows = b"".join(struct.pack("<16sq", *x) for x in sorted(self.rows.items()))
+        with contextlib.suppress(OSError):          # the backup is worth more than this
+            write(self.path, dict(sum=self.sum(self.raw, rows), **{x: base64.b64encode(y).decode() for x, y in (("key", self.raw), ("rows", rows))}))
 
 
 def newer(a, b):
@@ -325,8 +425,8 @@ def copy(src, dst, base, name, part):
         return True
 
 
-def run(plan, tell=lambda **more: None):
-    """Gives what came of it. Raises Away when nothing could be copied, or no more."""
+def run(plan, tell=lambda **more: None, seen=None):
+    """Gives what came of it. Raises Away when nothing could be copied, or no more. seen: what need not be read again, see there."""
     (root, base), r, left, links, todo, need, stayed = find(plan), dict(new=0, changed=0, same=0, newer=0, cloud=0, bytes=0), [], [], [], 0, []
     for top, name in plan["from"]:
         if not os.path.isdir(long(top)):
@@ -336,7 +436,7 @@ def run(plan, tell=lambda **more: None):
             dst = os.path.join(base, name, rel)
             try:
                 there = look(dst)
-                same = there and same_copy(os.path.join(top, rel), dst, s, there)
+                same = there and same_copy(os.path.join(top, rel), dst, s, there, seen)
             except OSError as e:
                 left.append((os.path.join(top, rel), why(e)))
                 continue
@@ -356,6 +456,8 @@ def run(plan, tell=lambda **more: None):
         raise Away("all of its files are only in the cloud, not on this PC")
     r["links"] = sum(not inside(x, plan["from"]) for x in links)
     free = shutil.disk_usage(long(root)).free
+    if seen:
+        seen.keep()                             # before the copying, which can take hours and break off
     if need and need > free - (64 << 20):
         raise Away(f"there was not enough room: it takes {need / 2**30:.1f} GB and {free / 2**30:.1f} are free")
     if todo:
@@ -421,7 +523,7 @@ def main(file):
     write(out, now)
     k.SetThreadExecutionState(0x80000001)       # Windows does not count copying as work, and would go to sleep in the middle of it. Until this process ends
     try:
-        now.update(run(plan, lambda **more: write(out, dict(now, **more))))
+        now.update(run(plan, lambda **more: write(out, dict(now, **more)), Seen(file, plan)))
     except Away as e:
         now["trouble"] = str(e)
     except Exception as e:

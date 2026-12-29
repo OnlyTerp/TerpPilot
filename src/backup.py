@@ -248,6 +248,7 @@ class Backup:
                 with contextlib.suppress(OSError):
                     self.tasks.drop(id)
                     (self.dir / f"{id}.result.json").unlink(missing_ok=True)
+                    (self.dir / f"{id}.seen.json").unlink(missing_ok=True)
                 gone.append(id)
                 del self.unread[id]
         many = len(gone) > 1
@@ -267,7 +268,7 @@ class Backup:
 
     def clear(self, p):
         self.plans.pop(str(p["id"]), None)
-        for end in (".json", ".result.json", ".new", ".result.new"):
+        for end in (".json", ".result.json", ".seen.json", ".new", ".result.new", ".seen.new"):
             (self.dir / (str(p["id"]) + end)).unlink(missing_ok=True)
 
     def there(self):
@@ -631,6 +632,9 @@ class Backup:
                 raise copies.Away()
         except copies.Away:
             return "I could not check the backup. The drive is not connected or its folder is gone."
+        if counts.keys() & {"different", "newer on the backup and different", "unreadable"}:
+            with contextlib.suppress(OSError):          # the disk may have damaged a copy that nobody touched. So the next run reads everything and does not go by what it read before
+                pc.patient((self.dir / f"{p['id']}.seen.json").unlink)
         if p.get("days") and p.get("made"):
             self.recent = p
         if not counts and not left and not links:
