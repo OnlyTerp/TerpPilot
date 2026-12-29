@@ -105,6 +105,10 @@ class Joined(Direct):
         self.assertFalse(self.sink)
         self.assertEqual(changes, [dict(wake=True), dict(wake=False)])
         self.assertEqual(s.speak.call_count, 2)
+        said = s.speak.call_args_list[0].args[0]
+        for words in ("Hey Terp", *addressed.WAKES):
+            self.assertIn(f"\u201c{words}\u201d", said)
+        self.assertIn("microphone stays open", said)
         self.assertFalse(s.wake.listens())
         self.assertTrue(s.jobs.empty())
         s.terppilot.run.assert_not_called()
@@ -551,6 +555,9 @@ class Joined(Direct):
 
     def test_omp_replaced_after_claim(self):
         self.omp_handoff_interrupted(True, False)
+
+    def test_every_phrase_that_is_shown_wakes(self):
+        self.assertEqual([addressed.wake_target(x + ", check the build") for x in addressed.WAKES], ["hermes", "omp", "t3"])
 
     def test_omp_spoken_name_requires_instruction(self):
         for ordinary in ("Oh my pie, that is hot", "Hey oh my pie, that is hot",

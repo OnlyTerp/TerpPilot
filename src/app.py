@@ -5720,7 +5720,7 @@ class Server:
     def current_settings(self):
         """Tell Settings what works now without saving a fallback over the user's choice."""
         issues = {}
-        shown = dict(self.settings, keyissues=issues)
+        shown = dict(self.settings, keyissues=issues, wakes=[*addressed.WAKES])
         def explain(setting, chosen, active, conflict):
             why = "could interfere with AltGr on one of your keyboards" if conflict else "is unavailable"
             issues[setting] = f"{chosen} {why}. " + (f"Using {active}." if active else "No shortcut is active. Pick another key.")
@@ -5954,7 +5954,7 @@ class Server:
                     "Start phrase listening is off for now. I couldn't save it. It may turn back on when I restart.")
         if on and (not s.ears.model or getattr(s.ears.model, "lacks", False)):
             return "Start phrase listening is enabled, but speech recognition on this PC is not ready."
-        return ("The microphone will listen for your start phrase between calls while the PC is unlocked."
+        return (f"On. Hang up, then say {addressed.named(self.settings['phrase'])} and what you want. The microphone stays open on this PC between calls, except while it is locked."
                 if on else "Start phrase listening is off. This call stays open.")
 
     def waits_for(self):
@@ -6463,7 +6463,11 @@ class Server:
         if kind in ("shell trouble", "shell crash"):
             return self.trouble(d)
         if kind == "set":
-            return self.set(**{k: v for k, v in d.items() if k != "t"})
+            turned = d.get("wake") is True and not self.settings["wake"]
+            self.set(**{k: v for k, v in d.items() if k != "t"})
+            if turned and self.settings["wake"] and not silent.on:         # he has just let the microphone stay open: how he uses that, by its exact words
+                self.push(t="note", text=f"{'When you hang up, say' if s and s.state == 'live' else 'Say'} {addressed.named(self.settings['phrase'])} and what you want")
+            return
         if kind == "panel":
             return self.push(t="shell", do="open-panel", page=str(d.get("page") or "history"))
         if kind == "history":

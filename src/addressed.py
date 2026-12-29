@@ -4,11 +4,19 @@ import uuid
 
 NAMES = {"hermes": "Hermes", "t3": "T3 Code", "omp": "OMP",
          "codex": "Codex", "claude": "Claude", "agy": "Antigravity", "tern": "Tern"}
+# What starts a call without a key, beside his own phrase, once he has switched on "Start with a phrase"
+WAKES = "Hey Hermes", "Hey OMP", "Hey T3 Code"
 _NAME = r"(?:hermes|o[ .-]*m[ .-]*p|(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code)"
 _WAKE = re.compile(rf"(?i)^hey[ ,]+(?:(?:use|ask|tell) +)?(?P<app>{_NAME})(?![\w-])")
 _MENTION = re.compile(rf"(?i)(?<![\w-]){_NAME}(?![\w-])")
 # This spoken name is also ordinary conversation. Require a clear instruction.
 OMP_REQUEST = re.compile(r"(?i)(?<![\w-])(?:ask|tell) oh? my (?:pi|pie) to\b")
+
+
+def named(phrase, last="or"):
+    """"Hey Terp", "Hey Hermes" or "Hey OMP": the exact words that the microphone waits for, for him to read or hear."""
+    some = [f"\u201c{x}\u201d" for x in (phrase, *WAKES)]
+    return f"{', '.join(some[:-1])} {last} {some[-1]}"
 
 
 def wake_target(text):
