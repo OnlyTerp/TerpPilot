@@ -2635,6 +2635,14 @@ def wait_evidence(window, game):
     return {text for text, count in Counter(previous).items() if seen[text] == count}, turn
 
 
+def at_rest(row):
+    """A progress bar that says nothing of how far it is, or stands at one of its ends. File Explorer has one called "Loading" in its address bar all day long, and every look there waited for ten minutes."""
+    if row.get("role") != "ProgressBar" or re.search(r"\.\.|…", str(row.get("label") or "")):         # "Rendering..." is a sentence about now, "Loading" the name of the bar
+        return False
+    far = re.search(r"\d+(?:[.,]\d+)?", str(row.get("value") or "")) or re.search(r"\d+(?:[.,]\d+)?(?=\s*%)", str(row.get("label") or ""))
+    return not (far and 0 < float(far[0].replace(",", ".")) < 100) and not busy_label(row.get("value"))
+
+
 def waiting(window, game, *, evidence=None):
     """Observe a live status locally. Only an explicit status is enough to
     wait beyond the normal pause. Do not take a field or button as one."""
@@ -2643,9 +2651,10 @@ def waiting(window, game, *, evidence=None):
     previous, turn = evidence or wait_evidence(window, game)
     if turn == "wake":
         return None
-    labels = [r.get("label") for r in window.rows.values() if r.get("role") in ("Text", "StatusBar", "ProgressBar")]
+    still = [r for r in window.rows.values() if at_rest(r)]
+    labels = [r.get("label") for r in window.rows.values() if r.get("role") in ("Text", "StatusBar", "ProgressBar") and r not in still]
     labels.extend(r.get("value") for r in window.rows.values() if r.get("role") in ("StatusBar", "ProgressBar"))
-    labels.extend(getattr(window, "labels", ()) or ())
+    labels.extend(x for x in getattr(window, "labels", ()) or () if x not in [r.get("label") for r in still])
     signal = "the other player" if turn == "wait" else None
     for label in labels:
         text = " ".join(str(label or "").replace("’", "'").split())

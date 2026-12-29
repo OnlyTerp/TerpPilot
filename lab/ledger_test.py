@@ -141,6 +141,13 @@ class Waits(Lab):
         self.assertIn('Boats.txt - Notepad', asked[1]); self.assertIn('Still open: [\\"List\\"]', asked[1])
         self.assertIn('"Boats.txt - Notepad" is closed', r["say"]); self.assertLess(took, 5)
 
+    def test_a_progress_bar_that_stands_still_is_no_status(self):
+        """File Explorer has one called "Loading" in its address bar all the time. A look there waited until its ten minutes were over."""
+        says = lambda *rows: horizon.waiting(rig.Page(*rows), False)
+        bar = lambda label="Loading", value=None: dict(role="ProgressBar", label=label, value=value)
+        self.assertEqual([says(bar()), says(bar(value="0")), says(bar(value="100%")), says(bar("Copying"))], [None] * 4)
+        self.assertEqual([says(bar(value="40%")), says(bar("Loading 40%", "40")), says(bar(), dict(role="Text", label="Uploading 12%")), says(dict(role="Text", label="Loading..."))], ["loading", None, "uploading", "loading"])
+
     def test_nothing_changes(self):
         wait = lambda text, n: [dict(do="look", wait=True)] if n < 40 else [dict(do="fail", say="Enough.")]
         r, asked, took = self.waits("Copy the names from Boats.txt into the list", wait)
