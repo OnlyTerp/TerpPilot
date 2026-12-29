@@ -20,10 +20,11 @@ from ctypes import wintypes as w
 PAUSE, UNWATCHED = .7, 3.0      # seconds without anything from him before it begins; the same when the helper cannot look out for his keys
 AWAY = 300.0                    # with "never" on: after so long without him he is not here
 never = False                   # his setting: never take the front while I am here
-also = 0                        # tests: keys that a script types with this mark count as his
 LAB = bool(os.environ.get("TERPPILOT_LAB")) or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"        # a test looks out for no key of whoever uses this PC
+PASTES = 5.0                    # seconds after he copied something: he is about to paste it
 STAYS = 60.0                    # seconds that the helper of the single way waits for the next moment
 TYPING = "the user is typing or using the mouse"
+OURS = 0x5451                   # how the marks of physical.py begin
 MARK = 0x54504B31               # on what the helper hands on, so that it knows it again
 PROBE = 0xE8                    # a key that no keyboard has
 REMOTE = {"TscShellContainerClass", "TscShellAxHostClass", "TSSHELLWND", "CtxICADisp", "Transparent Windows Client", "VMUIFrame", "VMPlayerFrame", "QWidgetNxPlayer", "WindowsForms10.Window.8.app.0.VMConnect"}
@@ -65,7 +66,7 @@ ROOM = 256                      # keys. More than anybody types in the time it c
 
 
 class Helper:
-    """Runs in its own process. Told "on HIS MARK OTHER TICK", "back" and "off"; says "up", "ok", "no", "busy", "key", "back", "off"."""
+    """Runs in its own process. Told "on HIS OTHER TICK", "back" and "off"; says "up", "ok", "no", "busy", "key", "back", "off"."""
 
     def __init__(self):
         self.u, self.k = u, k = c.WinDLL("user32"), c.WinDLL("kernel32")
@@ -76,7 +77,7 @@ class Helper:
                               (u.PeekMessageW, [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT], w.BOOL), (u.GetMessageW, [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT], w.BOOL), (k.GetModuleHandleW, [w.LPCWSTR], w.HMODULE)):
             f.argtypes, f.restype = args, back
         self.kept, self.n, self.sent = (Input * ROOM)(), 0, 0            # what he pressed: how many came, how many have gone on
-        self.hooks, self.his, self.also, self.broke, self.probed, self.lost, self.theirs = [], None, 0, False, 0.0, 0, {}         # theirs: the keys that the mate holds right now
+        self.hooks, self.his, self.broke, self.probed, self.lost, self.theirs = [], None, False, 0.0, 0, {}         # theirs: the keys that the mate holds right now
         self.calls = [self.proc(self.key), self.proc(self.mouse)]
         self.message, self.me = w.MSG(), k.GetCurrentThreadId()
 
@@ -87,7 +88,7 @@ class Helper:
                 if e.vk == PROBE:
                     self.probed = time.perf_counter()
                     return 1                    # nobody else sees it
-            elif not e.flags & 0x10 or self.also and e.extra == self.also:
+            elif not e.flags & 0x10 or e.extra and e.extra >> 16 != OURS:           # a keyboard on the screen or a tool of his marks what it types for him. What bears no mark comes from the driver
                 if self.after and self.sent == self.n and not (self.his and self.u.GetForegroundWindow() in (self.other, None)):
                     return self.u.CallNextHookEx(None, code, message, at)           # his window is back. None: just now it is neither
                 if self.n < ROOM:
@@ -98,8 +99,9 @@ class Helper:
                     self.lost += 1
                 self.broke = True
                 return 1
-            elif self.broke:
-                return 1                        # the mate is a moment late: its key would go into his window
+            elif self.broke:                    # the mate is a moment late: its key would go into his window
+                if not (e.flags & 0x80 and self.u.GetAsyncKeyState(e.vk) & 0x8000):
+                    return 1                    # but a key that is down has to come up. On a busy PC Windows does not wait for this hook, and lets the first half through
             elif e.flags & 0x80:
                 self.theirs.pop(e.vk, None)
             else:
@@ -116,8 +118,8 @@ class Helper:
         while self.u.PeekMessageW(c.byref(self.message), None, 0, 0, 1):
             pass
 
-    def on(self, his, also, other, tick):
-        self.his, self.also, self.broke, self.probed, self.n, self.sent, self.lost, self.theirs = his, also, False, 0.0, 0, 0, 0, {}
+    def on(self, his, other, tick):
+        self.his, self.broke, self.probed, self.n, self.sent, self.lost, self.theirs = his, False, 0.0, 0, 0, 0, {}
         self.other, self.after = other, 0.0
         for kind, call in zip((13, 14), self.calls):
             if not (hook := self.u.SetWindowsHookExW(kind, call, self.k.GetModuleHandleW(None), 0)):
@@ -142,7 +144,7 @@ class Helper:
 
     def bring(self, hwnd):
         """This window to the front, and is it there? When Windows refuses, it lets those do it that share their input with the one in front.
-        That is the second way, because what the one in front has not fetched yet then goes to the other."""
+        Never with both: what the one in front has not fetched yet would then go to the other, and in a trial his letters stayed with the mate's window for good."""
         u = self.u
         front = u.GetForegroundWindow()
         if front == hwnd:
@@ -150,13 +152,12 @@ class Helper:
         u.SetForegroundWindow(hwnd)
         if u.GetForegroundWindow() == hwnd:
             return True
-        them = {u.GetWindowThreadProcessId(x, None) for x in (front, hwnd) if x} - {0, self.me}
-        joined = [t for t in them if u.AttachThreadInput(self.me, t, True)]
-        try:
-            u.SetForegroundWindow(hwnd)
-        finally:
-            for t in joined:
-                u.AttachThreadInput(self.me, t, False)
+        them = u.GetWindowThreadProcessId(front, None) if front else 0
+        if them and them != self.me and u.AttachThreadInput(self.me, them, True):
+            try:
+                u.SetForegroundWindow(hwnd)
+            finally:
+                u.AttachThreadInput(self.me, them, False)
         return u.GetForegroundWindow() == hwnd
 
     def back(self):
@@ -302,7 +303,7 @@ class Watch:
     def on(self, his, other, tick):
         """None: he pressed something this very moment."""
         self.broke.clear()
-        r = self.good and self.ask(f"on {his or 0} {also} {other} {tick}", .3) or ["no"]
+        r = self.good and self.ask(f"on {his or 0} {other} {tick}", .3) or ["no"]
         if r[0] == "busy":
             return None
         if r[0] != "ok":
@@ -451,14 +452,14 @@ class Turn:
                 if m.ended or m.stopped():
                     raise leases.Taken(leases.ENDED)
                 if time.monotonic() > end:
-                    raise leases.Taken(f"this needs the window in front for a moment, and {why}, so nothing was sent. Try another way, or again later")
+                    raise leases.Taken(f"this needs the window in front for a moment, and {why}, so nothing was sent. Try another way or again later, and if that does not help either, ask him for a moment")
                 here.look()
                 if single and pressed(native):
                     keyed = here.clock()
                 idle, his = here.clock() - (keyed if single else here.touched), native.u.GetForegroundWindow()
                 if never and not single and idle < AWAY:
                     raise leases.Taken("the user does not want another window in front while they are here, so nothing was sent. Do it another way or leave this part to them")
-                if idle >= PAUSE and not any(native.u.GetAsyncKeyState(x) & 0x8000 for x in range(1, 255)):
+                if idle >= PAUSE and here.clock() - here.copied >= PASTES and not any(native.u.GetAsyncKeyState(x) & 0x8000 for x in KEYS):
                     why = reserved(his, idle)
                     here.look()                 # asking all that can take a moment, and he may be back
                     if pressed(native) if single else here.clock() - here.touched < PAUSE:

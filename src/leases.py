@@ -152,6 +152,9 @@ class Desk:
         self.u.GetCursorPos(c.byref(p))
         return p.x, p.y
 
+    def board(self):
+        return self.u.GetClipboardSequenceNumber()
+
     def pressed(self):
         import native                           # here, because that one needs this file
         return any([native.since(k, "leases") for k in (1, 2, 4)])
@@ -185,6 +188,7 @@ class Leases:
         self.seen, self.up, self.went = None, None, True        # the last look: (turns, tick, cursor); what was in front then; and did he go there, or did it just come up
         self.last = None                        # the window he went to last himself
         self.away, self.turn, self.touched = False, None, -99.0         # is somebody else in front right now, and its front.Turn; when he last touched the keyboard or the mouse
+        self.board, self.wrote, self.copied = None, None, -99.0         # the number of the clipboard at the last look, the one that was ours, and when he last copied something
         self.waits = self.refused = self.met = 0        # met: how often he came to a window between the last look and the end of an effect there
         self.slowest, self.moments = 0.0, collections.deque(maxlen=500)         # how long the front was away: the longest, in seconds, and the last ones, in ms
 
@@ -202,13 +206,11 @@ class Leases:
         with self.news:
             if (old := self.members.get(id)) and not old.gone():
                 raise Taken(f"{old.name} is at work already")
-            first = not self.at_work()
+            if first := not self.at_work():     # before anybody counts as at work: what he does from then on is noted
+                self.seen, self.up, self.touched = None, None, self.clock() - self.desk.idle()
+                self.look()
             self.members[id], self.crew = m, self.crew + 1
         if first:
-            self.fronted.clear()
-            self.hands.clear()
-            self.seen, self.up, self.touched = None, None, self.clock() - self.desk.idle()
-            self.look()
             self.watcher = threading.Thread(target=self._watch, daemon=True, name="whose-window")
             self.watcher.start()
         before, t.crew = t.__dict__.get("crew"), m
@@ -283,7 +285,11 @@ class Leases:
         """Note which window he is in. Without a hook: when Windows last had any input, and what was in front then. What happened while somebody else had the front was not his."""
         d = self.desk
         with self.eyes:
-            tick, at, front, now, pressed = d.tick(), d.cursor(), d.front(), self.clock(), d.pressed()
+            tick, at, front, now, pressed, board = d.tick(), d.cursor(), d.front(), self.clock(), d.pressed(), d.board()
+            if board != self.board:
+                if self.board is not None and board != self.wrote:
+                    self.copied = now
+                self.board = board
             was, self.seen = self.seen, (self.turns, tick, at)
             if not was and front:               # the crew is just beginning: what is in front is his
                 self.up, self.went = d.root(front), True

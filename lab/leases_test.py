@@ -29,7 +29,7 @@ class Desk:
     """A desktop: window -> (thread, what it belongs to, is it only a menu or a loose box)."""
 
     def __init__(self, windows):
-        self.windows, self.up, self.ticks, self.at, self.down = dict(windows), None, 0, (0, 0), False
+        self.windows, self.up, self.ticks, self.at, self.down, self.copies = dict(windows), None, 0, (0, 0), False, 1
 
     def root(self, hwnd):
         while (of := self.windows.get(hwnd, (0, 0, 0))[1]):
@@ -56,6 +56,9 @@ class Desk:
 
     def pressed(self):
         return self.down
+
+    def board(self):
+        return self.copies
 
     def types(self, hwnd):
         """He types there."""
@@ -383,7 +386,16 @@ def moments():
             check(f"and not at all while {x}", said(a.does(moment), x) and not it[0].did)
         why[0], front.never, it[0] = None, True, Watch()
         check("nor with his setting, while he is here", said(a.does(moment), "does not want") and not it[0].did)
-        front.never, it[0] = False, Watch(False)
+        front.never, it[0] = False, Watch()
+        was_, front.PASTES = front.PASTES, .4
+        t.look()
+        t.desk.copies += 1                      # he copies something
+        got = a.does(lambda: moment(2))
+        t.wrote = t.desk.copies = 9             # this time it was TerpPilot
+        ours = a.does(lambda: moment(2))
+        front.PASTES, t.copied = was_, -99.0
+        check("not in the seconds after he copied something, and what TerpPilot puts there does not count", isinstance(got, float) and got > .35 and isinstance(ours, float) and ours < .3, (got, ours))
+        it[0] = Watch(False)
         t.touched = t.clock()
         got = a.does(lambda: moment(2))
         check("without a hook that answers it waits for a longer pause", isinstance(got, float) and got > .55, got)
@@ -449,11 +461,12 @@ def lacking():
 def files():
     """What is cut in File Explorer is kept beside his clipboard."""
     import borrow
+    import moves
     drop = (0x14).to_bytes(4, "little") + bytes(12) + b"\1\0\0\0" + "C:\\none\\a.txt\0C:\\none\\b.txt\0\0".encode("utf-16-le")
-    move, copy = [(borrow.FILES, drop), (borrow.DROP, b"\2\0\0\0")], [(borrow.FILES, drop), (borrow.DROP, b"\5\0\0\0")]
-    check("the names of files that are to be moved", borrow.Files.names(move) == ["C:\\none\\a.txt", "C:\\none\\b.txt"] and borrow.Files.names(copy) == [])
-    x, put = borrow.Files(), []
-    was, borrow.Clip = borrow.Clip, lambda: types.SimpleNamespace(fill=put.append)
+    move, copy = [(borrow.FILES, drop), (moves.DROP, b"\2\0\0\0")], [(borrow.FILES, drop), (moves.DROP, b"\5\0\0\0")]
+    check("the names of files that are to be moved", moves.Files.names(move) == ["C:\\none\\a.txt", "C:\\none\\b.txt"] and moves.asked(dict(do="menu", path=["Cu&t\tCtrl+X"])) == "cut" and moves.asked(dict(do="menu", path=["Einf\u00fcgen"])) == "paste" and moves.asked(dict(do="menu", path=["Copy as path"])) is None and moves.asked(dict(do="key", keys="Ctrl + V")) == "paste")
+    x, put = moves.Files(), []
+    was, moves.Clip = moves.Clip, lambda: types.SimpleNamespace(fill=put.append)
     table()
     try:
         for held, used, good, want in ((copy, False, True, 1), (copy, True, True, 0), (copy, False, False, 0), (None, False, True, 0)):
@@ -462,7 +475,7 @@ def files():
             x.end(good)
             check(f"at the end: copied {bool(held)}, pasted {used}, not stopped {good}: {'on' if want else 'not on'} his clipboard", len(put) == want and x.held is None)
     finally:
-        borrow.Clip = was
+        moves.Clip = was
 
 
 # ---- between the last look and the effect ----------------------------------------------------
@@ -573,6 +586,7 @@ class World:
         """One effect, as the small functions do it: the last look right before it. Here a busy PC can come in between."""
         looked, hwnd = time.perf_counter(), self.desk.root(hwnd)
         leases.need(hwnd)
+        passed = time.perf_counter()
         if r.random() < .3:
             self.nap(r, .004)
         with self.lock:
@@ -582,7 +596,7 @@ class World:
                 self.met += 1
                 self.gaps.append(now - came)
                 threading.current_thread().met = True
-            elif looked - came < .5 * leases.USING:
+            elif passed - came < leases.USING:          # by then his time there was not over, however long this thread had to wait for the processor
                 self.late += 1
             if self.held.get(self.windows[hwnd][0], core) != core:
                 self.crossed += 1                   # his button is down in that program, so this was a drag

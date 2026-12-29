@@ -416,7 +416,9 @@ def front(me, window, tool, args):
                             hand.chord([17, 65])
                         if crew:
                             hand.deadline = time.monotonic() + leases.MOMENT
-                        progress = hand.text(physical.tidy(args["text"])[done:] if crew else args["text"])
+                        # his Ctrl+V is handed on at once when he comes back, and must not find a text of ours
+                        by = dict(method="keys") if focus.turn and "\n" not in args["text"] else {}
+                        progress = hand.text(physical.tidy(args["text"])[done:] if crew else args["text"], **by)
                     except BaseException:
                         progress = hand.progress
                         if progress is not None:

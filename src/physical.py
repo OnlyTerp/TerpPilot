@@ -100,7 +100,7 @@ class Session:
         try:
             self.backend.open()
             self.guard()
-            if any(self.backend.down(("key", key)) for key in range(1, 255)):
+            if any(self.backend.down(("key", key)) for key in range(1, 255) if key != 0xE7):         # no finger is on that one: it stands for a letter that a program types
                 raise DeliveryError("a key or button is already held; nothing was sent")
             with _active_lock:
                 _active.add(self)
@@ -291,7 +291,7 @@ class Session:
                 return self.paste(text, state, prefix, suffix, progress)
             if method == "paste":
                 raise DeliveryError("this box has not established a safe paste route; nothing was typed")
-            index, width = 0, 32
+            index, width = 0, 8 if method == "keys" else 32          # a key of his waits behind all that is under way already
             while index < len(text):
                 if index and self.deadline and time.monotonic() > self.deadline:
                     return progress
@@ -500,7 +500,7 @@ class Windows:
         self.ready = threading.Event()
         # Windows preserves only the low DWORD for mouse dwExtraInfo on some
         # desktops, although the public structure uses ULONG_PTR.
-        self.pending, self.serial = {}, secrets.randbits(16) << 16
+        self.pending, self.serial = {}, secrets.randbits(16)
         self.helper = self.thread = None
         self.helper_armed, self.helper_uncertain = set(), False
         self.thread_id = None
@@ -614,6 +614,8 @@ class Windows:
                                 return 1
                         else:
                             seen.set()
+                    elif kind and not item.flags & 0x80:
+                        return 1                # some of this run never got here, so it is over: no letter of it may come down any more
                 else:
                     self.interrupted = "you used the mouse or keyboard"
             return self.u.CallNextHookEx(None, code, message, address)
@@ -640,7 +642,7 @@ class Windows:
                 self.u.UnhookWindowsHookEx(hook)
 
     def send(self, event):
-        self.serial = (self.serial + 1) & 0xFFFFFFFF or 1
+        self.serial = 0x54510000 | (self.serial + 1) & 0xFFFF         # front.OURS
         mark, seen = self.serial, threading.Event()
         self.pending[mark] = event, seen
         try:
@@ -662,7 +664,7 @@ class Windows:
             finishes[len(events)-1] = count
         armed = [(("unicode", unit), event) for unit, event in releases.items()]
         self.command("arm_many", armed)
-        self.serial = (self.serial + 1) & 0xFFFFFFFF or 1
+        self.serial = 0x54510000 | (self.serial + 1) & 0xFFFF         # front.OURS
         mark = self.serial
         receipt = Batch(events, finishes, permit, threading.Event(), target=target)
         self.pending[mark] = receipt

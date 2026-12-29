@@ -4,7 +4,7 @@
     python lab/front_real_test.py keys=300 outside   the keys come from outside, from a real or a virtual keyboard: it only says what arrived
 
 Only on a guest with a signed-in desktop: windows open, and it takes the front. Needs Cua Driver.
-The script marks its keys (front.also), because Windows tells programs which keys are made by a program, and those are otherwise nobody's.
+The script marks its keys, as a keyboard on the screen does: keys that a program makes without any mark are taken for those of the driver.
 """
 import contextlib
 import ctypes as c
@@ -147,7 +147,6 @@ def main(args):
         x.unlink()
     import front
     import leases
-    front.also = 0 if outside else TYPIST
     front.PAUSE = front.PAUSE if pause is None else pause
     names = ["his", "blue", "coral", "green", "violet"]
     programs = [subprocess.Popen([sys.executable, str(HERE), "window", x, str(20 + 230 * i), str(20 + 90 * i)]) for i, x in enumerate(names)]
@@ -189,7 +188,8 @@ def main(args):
     h.close()
     sent = [tuple(x) for x in json.loads((OUT / "typed.json").read_text())]
     seen = json.loads((OUT / "his.json").read_text())
-    downs, ups = [(a, t) for m, a, t in seen if m == 0x100], [a for m, a, t in seen if m == 0x101]
+    tricks = sum(a == 0xFC for m, a, t in seen)         # a key that no keyboard has. The driver presses it to be let to the front, and no program does anything with it
+    downs, ups = [(a, t) for m, a, t in seen if m == 0x100 and a != 0xFC], [a for m, a, t in seen if m == 0x101 and a != 0xFC]
     good = [a for a, _ in downs] == [a for a, _ in sent]
     chars = bytes(a for m, a, t in seen if m == 0x102).upper()
     if good and not outside and chars != bytes(a for a, _ in sent):
@@ -206,6 +206,7 @@ def main(args):
     mine = {x: sum(ch in "abcdefghijklm " for ch in texts[x].casefold()) for x in names[1:]}
     ok = [x for x in book if x[2]]
     print(f"{len(sent)} keys in {time.time() - begun:.0f} s; arrived in his window {len(downs)}, the same in the same order: {good}; each with its up: {pairs}; down at the end: {stuck}")
+    print("empty keys of the driver in his window:", tricks)
     print("in the mates' windows of his letters:", mine, "| of theirs in his:", sum(ch.isdigit() for ch in texts["his"]))
     print(f"moments in front: {leases.HERE.turns} (last {len(moments)} looked at), he pressed something in {len(broke)} of them, keys lost {sum(m[2] for m in moments)}")
     at_ = lambda rows, p: round(sorted(rows)[min(len(rows) - 1, int(p * len(rows)))], 1) if rows else None
