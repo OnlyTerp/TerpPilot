@@ -6965,15 +6965,28 @@ class TerpPilot:
         """Turns the model's stream into complete steps as early as possible."""
         steps = Steps()
         raw = [] if getattr(lines, "advice", False) else None
+        stop_at_look = getattr(self, "crew_dispatch", None) and isinstance(self.brain, brains.OpenBrain)
+        looked = False
 
         def put(found):
-            for step in found:
+            nonlocal looked
+            for i, step in enumerate(found, 1):
                 owner = self.host and self.host.owner
                 lines.put(("step", small.sane(small.tidy(step, owner) if getattr(self.brain, "careful", False) else step, owner)))
+                if stop_at_look and step.get("do") == "look":
+                    # A look ends this turn. The same chunk can already include
+                    # steps for a window the model hasn't actually seen yet.
+                    looked = True
+                    if i < len(found):
+                        del steps.all[i - len(found):]
+                    self.brain.drop()
+                    break
             if found:
                 self.stepped()
 
         def feed(text):
+            if looked:
+                return
             if text and getattr(self, "crew_dispatch", None):
                 self.mate.mark("token")
             if getattr(lines, "unwanted", False):       # given up while the question was on its way
@@ -7026,6 +7039,7 @@ class TerpPilot:
                     put(steps.end())
                     if not steps.all or any(str(s.get("do")).startswith("unreadable") for s in steps.all):
                         getattr(self.brain, "slipped", str)()
+                if looked or not getattr(self.brain, "dropped", False):
                     getattr(self.brain, "wrote", str)("\n".join(self.written(s) for s in steps.all if not str(s.get("do")).startswith("unreadable")))
             lines.put(("end", len(steps.all)))
         except Exception as e:

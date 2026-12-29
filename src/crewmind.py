@@ -755,6 +755,17 @@ def _targets(goal, sentences, width, small, brain, emit):
                          where=where, fields=['result'], mode=mode,
                          needs=[] if m[4] == '-' else list(map(int, m[4].split(','))),
                          check='Verify the requested outcome in this app')
+            if mode == 'write':
+                readers = [i for i, row in enumerate(rows, 1) if row['mode'] == 'read']
+                local = [i for i in readers if rows[i-1]['where'].casefold() == where.casefold()]
+                if local and len(entry['needs']) == 1 and entry['needs'][0] in readers:
+                    # A per-window follow-up cannot use another mailbox's
+                    # contents when the owner gave both the identical order.
+                    other = rows[entry['needs'][0]-1]
+                    if other['order'].endswith('Owner text: ' + source):
+                        entry['needs'] = local
+                elif re.search(r'\b(?:all of (?:it|them)|(?:the|all) (?:prices|costs|results|choices|findings))\b', source, re.I):
+                    entry['needs'].extend(i for i in readers if i not in entry['needs'])
             part = _part(entry, len(rows)+1, goal)
             if not part or _same_site([r['where'] for r in rows] + [where]):
                 return
@@ -1109,6 +1120,13 @@ def _excerpt(text, quote):
         return match[0]
 
 
+def observed_words(readings, hwnd, quote):
+    if not _string(quote, 4096):
+        return False
+    return any(r.get('hwnd') == hwnd and (s := _excerpt(r['text'], quote)) and _visible(s, r['text'])
+               for r in reversed(readings))
+
+
 def _observed(row, claim, fold=False):
     quote = claim.get('seen')
     if (claim.get('where', row['where']) != row['where'] or claim.get('when', row['when']) != row['when']
@@ -1183,6 +1201,45 @@ def _actions(part, evidence):
     return 'ok', dict(action=kind, count=len(dispatched))
 
 
+def _prices(result, evidence):
+    """Bind each name and price to one listing in this hand's observations.
+    Re-run this at join: neither a quote pasted by the model nor the presence
+    of the two strings somewhere on a page proves a pairing.
+    """
+    if isinstance(result, dict) and set(result) in ({'items'}, {'items', 'seen'}):
+        result = result['items']
+    if isinstance(result, dict) and set(result) == {'name', 'price'}:
+        result = [result]
+    if isinstance(result, dict):
+        items = result.items()
+    elif isinstance(result, list) and all(isinstance(x, dict) and set(x) == {'name', 'price'} for x in result):
+        items = [(x['name'], x['price']) for x in result]
+    else:
+        return
+    if not 1 <= len(items) <= 40:
+        return
+    found, quotes, site = {}, [], None
+    for name, price in items:
+        if (not _string(name, 160) or not _string(price, 64) or name in found
+                or not re.fullmatch(r'[$€£¥]\s*\d+(?:[.,]\d+)?(?: per \w+)?', price)):
+            return
+        # Adjacent lines or one line with intervening duration / rating.
+        pair = re.compile(r'(?<![\w-])' + re.escape(name) + r'(?:\s+|\s+\d[\d:.-]*[ \t][^$\n\r€£¥]{0,96}?)'
+                          + re.escape(price) + r'(?!\w|[.,]\d)')
+        for row in _readings(evidence):
+            if match := pair.search(row['text']):
+                source = _site(str(row['where'])) or row['where']
+                if site and source != site:
+                    return
+                site = source
+                found[name] = price
+                quotes.append(match[0])
+                break
+        else:
+            return
+    return dict(result=found, seen=quotes, where=site, when=row['when'])
+
+
 def report(part, say, evidence):
     """Normalize a mate's answer; only core's log supplies missing provenance."""
     if not isinstance(evidence, dict):
@@ -1190,6 +1247,18 @@ def report(part, say, evidence):
     if action := _actions(part, evidence):
         return action[1]
     raw = _json(say) if isinstance(say, str) else say
+    if part.mode == 'read' and part.gives == 'row' and not part.assigned:
+        if raw is None and isinstance(say, str) and '{' in say:
+            raw = _json(say[say.index('{'):say.rfind('}')+1])
+        if isinstance(raw, dict) and not {'where', 'when'} & raw.keys():
+            payload = raw.get('result', raw)
+            if part.fields == ['result'] and isinstance(payload, (dict, list)):
+                return _prices(payload, evidence)
+            if set(part.fields) == {'name', 'price'} and set(raw) == {'name', 'price'}:
+                if match := _prices(raw, evidence):
+                    raw = dict(raw, seen=match['seen'][0])
+                else:
+                    return
     if part.gives == 'index':
         return raw if isinstance(raw, dict) else None
     if not part.fields and part.gives == 'value':
@@ -1439,6 +1508,9 @@ def _logged(part, claim, evidence, brain):
                 or len(set(items)) != len(items)):
             return 'redo(recount from readings)'
         return 'ok'
+    if (part.mode == 'read' and part.gives == 'row' and part.fields == ['result'] and not part.assigned
+            and isinstance(claim.get('result'), dict)):
+        return 'ok' if claim == _prices(claim['result'], evidence) else 'redo(check each price beside its name)'
     row = next((r for r in readings if _observed(r, claim)), None)
     if not row or 'where' not in claim or 'when' not in claim:
         return 'redo(source, time or quote differs)'

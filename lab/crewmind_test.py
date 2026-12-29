@@ -594,6 +594,37 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(graph.parts[0].order, graph.parts[1].order)
         self.assertIsNone(plan('Research tidal currents on one site and write a report', brain=Planner(answer)))
 
+    def test_grouped_writer_needs_all_prices_and_matching_window(self):
+        class Wire:
+            def stream(self, prompt):
+                yield 'r Pine | 1 | -\nr Oak | 1 | -\nr Elm | 1 | -\nw Notes | 2 | 1,2'
+        request = 'Compare prices at Pine, Oak and Elm. Put all the prices in Notes.'
+        graph = plan(request, brain=Wire())
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        class ByWindow:
+            def stream(self, prompt):
+                yield 'r East | 1 | -\nr West | 1 | -\nw East | 1 | 1\nw West | 1 | 1'
+        graph = plan('Check East and West, save each draft locally.', brain=ByWindow())
+        self.assertEqual(graph.parts[-1].needs, ['2'])
+
+    def test_offscreen_price_rows_keep_their_own_names_and_amounts(self):
+        part = Part('1', 'Store', 'Look up prices', 'Store', gives='row', fields=['result'])
+        a = dict(where='Store', when=1, text='Brown boots\n\n$70.15 with tax\nOther shoes $84')
+        b = dict(where='Store', when=2, text='Red coat\n$140.95')
+        proof = dict(readings=[a, b])
+        for answer in ('Selected: {"name":"Brown boots","price":"$70.15"}.',
+                       '{"result":{"Brown boots":"$70.15","Red coat":"$140.95"}}',
+                       '{"result":{"items":[{"name":"Brown boots","price":"$70.15"},{"name":"Red coat","price":"$140.95"}],"seen":"both"}}'):
+            claim = mind.report(part, answer, proof)
+            self.assertEqual(judge(part, claim, proof), 'ok')
+            self.assertNotEqual(judge(part, claim, dict(readings=[b])), 'ok')
+            self.assertNotIn('Other shoes', str(claim['result']))
+        for bad in ('$70', '$84', '$140.95'):
+            self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': bad}, proof))
+        self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': '$70.15', 'where': 'Other'}, proof))
+        proof['readings'] = [dict(a, text='Brown boots sold out. Gloves $10.25')]
+        self.assertIsNone(mind.report(part, {'name': 'Brown boots', 'price': '$10.25'}, proof))
+
     def test_quote_keeps_contiguous_source_whitespace(self):
         p = Part('1', 'Lamp', 'Read price', 'page 1', gives='row', fields=['shop', 'price'])
         raw = dict(shop='Shop Elm', price='EUR 115', seen='Desk lamp Shop Elm EUR 115')

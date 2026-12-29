@@ -281,6 +281,44 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_only_readers_can_check_prior_visible_words(self):
+        core = crew.Core(None, None, None)
+        view = Box(at=dict(window_id=8))
+        core.mate = Box(part=Box(mode='read'), readings=[dict(text='Green bag\n\n$19.99', hwnd=8)])
+        core.pressed = None
+        checks = [dict(shows='Green bag $19.99')]
+        with patch.object(crew.pilot.TerpPilot, 'shows', return_value=checks):
+            self.assertFalse(core.shows(view, checks))
+            self.assertTrue(core.shows(view, [dict(shows='Green bag $19')]))
+            self.assertTrue(core.shows(view, [dict(gone='Green bag')]))
+            core.pressed = object()
+            self.assertTrue(core.shows(view, checks))
+            core.search_press = core.pressed
+            self.assertFalse(core.shows(view, checks))
+            core.mate.part.mode = 'write'
+            self.assertTrue(core.shows(view, checks))
+
+    def test_model_turn_ends_at_look_and_memory_keeps_no_unseen_tail(self):
+        class Answer(crew.brain.OpenBrain):
+            def __init__(self):
+                self.talk, self.asking, self.dropped, self.keeps = [], True, False, True
+            def ask(self, prompt, feed):
+                chunk = '{"do":"look"}\n{"do":"click","id":8}\n'
+                feed(chunk)
+                if not self.dropped:
+                    feed('{"do":"click","id":9}\n')
+                self.talk.append(dict(role='assistant', content=chunk))
+                return dict(text=chunk)
+        core = crew.Core(None, Answer(), None)
+        core.mate = crew.Mate('A', 'red', None, None)
+        core.crew_dispatch = bool
+        out = crew.queue.SimpleQueue()
+        crew.pilot.TerpPilot.think(core, 'Goal: read', out)
+        self.assertEqual(out.get_nowait(), ('step', dict(do='look')))
+        self.assertEqual(out.get_nowait(), ('end', 1))
+        self.assertTrue(core.brain.dropped)
+        self.assertNotIn('click', core.brain.talk[-1]['content'])
+
     def test_first_actual_model_turn_after_navigation_includes_its_goal(self):
         with Practice(2, 'normal', 0).use() as p:
             ordinary, prompts = p.run, []
