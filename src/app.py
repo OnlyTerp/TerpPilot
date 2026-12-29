@@ -3749,6 +3749,8 @@ class Session:
         if once.takeover(text):
             return False
         yes = words.verdict(text)
+        if yes is False and re.match(r"(?i)^\W*(?:(?:no|wait|hold on|actually|sorry|please|just|okay|ok)\W+)*(?:cancel|stop|abort|kill|halt|forget|leave|skip|undo)\s+(?!it\b|that\b|this\b|them\b|those\b|these\b|everything\b|all\b|the whole thing\b|the (?:task|job|request)\b)\S", text):
+            yes = None                          # "Cancel the timer" is no answer to "Should I press Send?"
         if yes is None and p.get("no") and re.fullmatch(re.escape(" ".join(words.clean(p["no"]))) + "(?: it| them)?", " ".join(words.clean(text))):
             yes = False                         # he read the other button aloud: "keep it", "stay signed in"
         return None if yes and (self.beyond(p, text) or words.at_odds(text, p.get("what") or "")) else yes

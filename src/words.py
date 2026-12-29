@@ -1320,6 +1320,8 @@ def verdict(text):
     said = [w for w in clean(text) if w not in FILLER]
     if not said:
         return None
+    if "?" in text and said[0] not in AGAINST:
+        return None                             # a question of his own, not an answer: "Unrelated, but what time is it?"
     if len(said) > 8:
         return False if tongue.code == "en" and len(said) <= 20 and LONG_NO.match(text.replace("\u2019", "'")) else None
     noes = {drawn(w) for w in said}
