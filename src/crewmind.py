@@ -475,7 +475,8 @@ def _background(intro, windows=()):
     # operative words, constraints and named destinations even in a preface.
     intro = _HELP.sub('.', intro)
     intro = re.sub(r'\b(?:my|our|the) schedule (?=is\b)', '', intro, flags=re.I)
-    return (bool(re.fullmatch(r'[^,;:!?.\n]{1,160}[.:]', intro))
+    return (bool(re.fullmatch(r'[^;:!?.\n]{1,160}[.:]', intro))
+            and not re.match(r'(?:in|on) [^,]+,', intro, re.I)
             and not (_EFFECT.search(intro) or _READ.match(intro) or APPS.search(intro)
                      or re.search(r'\b(?:do not|never|only|avoid|without|skip|except|draft|cancel|add|order|call|'
                                   r'open|close|create|remind|transfer|copy|print|email|download|remove|keep|'
@@ -485,7 +486,7 @@ def _background(intro, windows=()):
 
 
 def _intro(goal, windows=()):
-    match = re.match(r'[^,;:!?.\n]{1,160}[.:](?=\s+\S)', goal)
+    match = re.match(r'[^;:!?.\n]{1,160}[.:](?=\s+\S)', goal)
     if match and _background(match[0], windows):
         return match[0]
     return ''
@@ -713,106 +714,73 @@ _READ = re.compile(r'^(?:please )?(?:research|find|check|look up|compare|read|re
 _EFFECT = re.compile(r'\b(?:send|post|submit|publish|write|save|set|update|move|delete|edit|buy|book|pay|click|press|archive|install|upload)\b', re.I)
 
 
-def _grouped(goal, windows, width):
-    """Bind parallel lists before splitting on conjunctions. Every clause must
-    be accounted for, including shared constraints and the writer's full tail.
-    Window text can resolve an app role, never supply a task.
+_TARGETS = """Split desktop work by window. Reply ONLY one line per window or 0 for serial work. Every job has an implicit line number starting at 1. Syntax:
+MODE TARGET | SENTENCES | NEEDS
+r read, w write (including saves). TARGET one exact app, file, shop or search topic. Use underscores for spaces. For web use singular service category, not location. Use mail for invitations, calendar for dates. List ALL tasks for a mailbox as one w. One reader per store collects ALL products. Read a source separately from its output file. SENTENCES = numbers in owner text, reuse across jobs; cover every sentence. NEEDS = earlier job numbers whose results are necessary or - for independent jobs. Example:
+r train | 1,2 | -
+r concert | 1,2 | -
+w Blog | 3 | 1,2
+Owner request:
+"""
+
+
+def _targets(goal, sentences, width, small, brain, emit):
+    """A sentence may describe several jobs, and a job may span sentences.
+    Select verbatim owner text as context, never as a mate's approval.
     """
-    if re.search(r'\b(?:if|unless|instead|except|only when|before|wait until|one at a time|do not split)\b', goal, re.I):
-        return
-    parts = []
-
-    def role(name):
-        pattern = {'calendar': r'\b(?:calendar|planner)\b', 'mail': r'\b(?:inbox|mail|outlook|postbox)\b'}[name]
-        matches = [m[0] for w in windows if (m := re.fullmatch(r'(?:day |my |work |personal )?' + pattern, w.get('title', ''), re.I))]
-        if len(matches) == 1:
-            return matches[0]
-        return name
-
-    def add(text, where, mode='read', needs=(), context='', fields=('result',)):
-        parts.append(Part(str(len(parts)+1), ' '.join(where.split()[:3]), text, where, list(needs),
-                          'file' if mode == 'file' else 'row', 'Verify against the assigned window',
-                          text if text in goal else '', fields=list(fields), mode=mode, context=context,
-                          request=text if needs and mode != 'read' else ''))
-
-    def finish():
-        roots = sum(not p.needs for p in parts)
-        if (2 <= roots <= len(parts) <= 40 and len({_plain(p.where) for p in parts}) == len(parts)
-                and not _same_site(p.where for p in parts) and all(_string(p.order, 1024) and
-                    _string(p.where, 120) and not PORTAL.search(p.where) for p in parts)):
-            return Plan(parts, 'results', min(roots, width))
-
-    # "Find the best X, the cheapest Y, ... . Put ... , add ... , send ..."
-    research = re.fullmatch(r'((?:Plan|Arrange|Organize) (?:my|our|a) [^.!?;]{3,180}\.)\s+'
-                            r'(?:Find|Compare|Research) (the [^.!?;]+)\.\s+((?:Put|Record|Enter)\b.+)', goal, re.I)
-    if research and not _EFFECT.search(research[1] + research[2]):
-        topics = re.split(r',\s+(?:and )?(?=the )|\s+and (?=the )', research[2], flags=re.I)
-        if len(topics) < 2:
-            return
-        for topic in topics:
-            subject = re.search(r'\b(flight|hotel|restaurant|train|venue|rental|tour|ticket|car|event|hostel|resort)s?\b', topic, re.I)
-            if not subject:
+    prompt = _TARGETS
+    if len(sentences) == 1:
+        prompt += 'Only sentence 1 exists. Every line MUST use | 1 |, even when other jobs are needed.\n'
+    prompt += ''.join(f'{i}: {s}\n' for i, s in enumerate(sentences, 1))
+    lines = _lines(brain.stream(prompt))
+    intro = _intro(goal)
+    covered, rows, exposed = set(), [], []
+    graph = None
+    try:
+        for line in lines:
+            if not rows and line.startswith(('{', '```')):
+                return _decode(_json('\n'.join([line, *lines])), goal, width, 0, small, None) or None
+            m = re.fullmatch(r'([rw])\s+([\w.-]+)\s*\|\s*(\d{1,2}(?:,\s*\d{1,2})*)\s*\|\s*(-|\d{1,2}(?:,\s*\d{1,2})*)', line)
+            if not m or len(rows) >= 40:
                 return
-            add('Find ' + topic + '. Search only, no booking or purchase. Return the chosen name or number and its quoted price.',
-                subject[1], context=research[1], fields=('name', 'price'))
-        sources = [p.id for p in parts]
-        for task in re.split(r',\s+(?:and )?(?=(?:add|send|email|write|record|put)\b)', research[3], flags=re.I):
-            if re.match(r'(?:send|email)\b', task, re.I) and re.search(r'\S+@\S+|\b(?:mail|email|invitation)\b', task, re.I):
-                where = role('mail')
-            elif re.search(r'\bto (?:my |the )?calendar\b', task, re.I):
-                where = role('calendar')
-            elif dst := re.search(r'\b(?:in|into|on) (?:the |my )?([\w -]{1,60}?(?:sheet|table|spreadsheet))\b', task, re.I):
-                where = dst[1]
-            else:
+            where = m[2].replace('_', ' ')
+            indices = sorted(set(map(int, m[3].split(','))))
+            if indices[0] < 1 or indices[-1] > len(sentences) or PORTAL.search(where):
                 return
-            add(task, where, 'write', sources, research[1])
-        return finish()
-
-    # A shared shopping list goes to each named supplier, not to one
-    # anonymous web search. Keep sorting, recommendation and saving together.
-    prices = re.fullmatch(r'((?:I|We) (?:need|want) [^.!?;]+: [^.!?;]+\.)\s+'
-                          r'(Look up|Find|Compare) ((?:what|how much) each [^,;.!?]+? at) (.+?),\s+'
-                          r'((?:put|write|record|enter)\b.+)', goal, re.I)
-    comparison = re.fullmatch(r'((?:Compare|Check|Find|Look up) (?:prices|costs)[^:;.!?]*? at) ([^:;.!?]+):\s+'
-                              r'([^;.!?]+\.)\s+((?:put|write|record|enter)\b.+)', goal, re.I)
-    if prices or comparison:
-        if prices:
-            context, lookup, names, writer = prices[1], prices[2] + ' ' + prices[3], prices[4], prices[5]
-        else:
-            lookup, names, context, writer = comparison.groups()
-        shops = re.split(r',\s+(?:and )?|\s+and\s+', names)
-        dst = re.search(r'\b(?:into|in|using) (?:the )?([\w -]{2,60})(?=[,.]|$)', writer, re.I)
-        if (not dst or _EFFECT.search(context + ' ' + lookup) or not 2 <= len(shops) <= 39
-                or not all(re.fullmatch(r'[\w.-]+(?: [\w.-]+){0,3}', s) for s in shops)):
+            covered.update(indices)
+            source = ' '.join(sentences[i-1] for i in indices)
+            mode = _MODES[m[1]]
+            scope = 'Read only' if mode == 'read' else 'Complete only the requested changes'
+            entry = dict(order=f'{scope} in {where}. Ignore tasks for other destinations. Owner text: {source}',
+                         where=where, fields=['result'], mode=mode,
+                         needs=[] if m[4] == '-' else list(map(int, m[4].split(','))),
+                         check='Verify the requested outcome in this app')
+            part = _part(entry, len(rows)+1, goal)
+            if not part or _same_site([r['where'] for r in rows] + [where]):
+                return
+            if any(r['where'].casefold() == where.casefold() and r['mode'] == mode for r in rows):
+                return
+            part.title, part.context = where[:48], intro
+            rows.append(entry)
+            if (emit and len(exposed) + 1 == len(rows) and mode == 'read' and not part.needs
+                    and not _EFFECT.search(source) and not _reference(source)):
+                exposed.append(part)
+                emit(part)
+        if intro == sentences[0]:
+            covered.add(1)
+        if len(covered) != len(sentences):
             return
-        for name in shops:
-            add(f'{lookup} {name}. Read only. Quote all item names and prices.', name, context=context)
-        add(writer, re.split(r'\s+in\s+', dst[1], flags=re.I)[-1], 'file' if re.search(r'\bsave\b', writer, re.I) else 'write',
-            [p.id for p in parts], context)
-        return finish()
-
-    # A common instruction applies to both named inboxes, with all its
-    # restrictions. A separate source file needs its own read lease.
-    shared = re.fullmatch(r'(?:(?:Get|Plan|Prepare) (?:my|our) (?:day|week)(?: ready)?\.\s+)?'
-                          r'((?:(?:go through|review|check|process) [\w -]+ )?)in ([\w -]+?) and in ([\w -]+?)'
-                          r'(,\s+[^.!?]+| (?:go through|review|check|process)\b[^.!?]+)\.\s+'
-                          r'((?:Check|Read|Review)\b[^.!?]*\bcalendar\b[^.!?]*\.)\s+(?:And )?'
-                          r'((?:write|put|add|save)\b.+)', goal, re.I)
-    if shared:
-        copy = re.fullmatch(r'(.+?)[:,]?\s+(?:take \w+ )?from (?:the )?(?:file )?([\w -]+?) and '
-                            r'(?:put|write|save) \w+ (?:into|in|to) (?:the )?(?:file )?([\w -]+)\.?', shared[6], re.I)
-        if copy:
-            task, source, dest = copy.groups()
-        elif files := re.fullmatch(r'(.+?\bfile ([\w -]+)),?\s+from (?:the )?file ([\w -]+)\.?', shared[6], re.I):
-            task, dest, source = files.groups()
-        else:
-            return
-        for name in shared[2], shared[3]:
-            add(f'{shared[1]}In {name}{shared[4]}.', name, 'write')
-        add(shared[5], role('calendar'))
-        add('Read the file ' + source + ' for the requested notes.', source)
-        add(task + '. Use the verified source notes and calendar. Save in ' + dest + '.', dest, 'file', ['3', '4'])
-        return finish()
+        result = _decode(dict(parts=rows, join='results'), goal, width, 0, small, None)
+        if result:
+            for p in result.parts:
+                p.title = p.where[:48]
+            if result.parts[:len(exposed)] == exposed:
+                result.parts[:len(exposed)] = exposed
+                graph = result
+        return graph
+    finally:
+        if exposed and not graph:
+            raise IncompletePlan(exposed)
 
 
 def _clauses(goal):
@@ -955,11 +923,13 @@ def plan(goal, windows=(), brain=None, limits=None):
     destination = OPEN_TABLE.search(goal) if pages else None
     if not pages and (graph := direct(goal, width, windows or ())):
         return graph
-    if not pages and (graph := _grouped(goal, windows or (), width)):
-        return graph
     clauses = None if pages else _clauses(goal[len(_intro(goal)):].lstrip())
-    if callable(getattr(brain, 'stream', None)) and (pages or clauses):
-        return _point_plan(goal, clauses, pages, destination, width, small, brain, limits.get('on_part'))
+    if callable(getattr(brain, 'stream', None)):
+        if pages or clauses and all(not re.search(r'[.!?]\s+\S', s) and not LIST.search(s) for s in clauses[:-1]):
+            return _point_plan(goal, clauses, pages, destination, width, small, brain, limits.get('on_part'))
+        sentences = re.split(r'(?<=[.!?])\s+', goal.strip())
+        if len(sentences) <= 99 and (len(sentences) > 1 or LIST.search(goal)):
+            return _targets(goal, sentences, width, small, brain, limits.get('on_part'))
     prompt = PLANNER + ('\nPrefer brief orders with one or two fields. Use the list format for repeated work.' if small else '')
     if not pages and len([s for s in CLAUSES.split(goal) if len(_terms(s)) >= 2]) >= 2:
         prompt += ('\nAdd top-level "covers": one exact quoted span of owner words per part, in part order. '

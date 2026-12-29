@@ -560,7 +560,7 @@ class Job:
 
     def retry_offer(self):
         """Use the ordinary unfinished-job route; never map a bare yes to a new action."""
-        if self.provisional or self.unproven or self.stopped or not self.record.habits:
+        if self.provisional or self.unproven or self.stopped:
             return ''
         left = self.rows.keys() - self.claims.keys() - self.declined.keys()
         if len(left) != 1:
@@ -570,10 +570,14 @@ class Job:
         if (not target or native.keep_focus.identity(target[0])[1] == target[1]
                 or any(e.get('maybe') for e in self.ledger[key]) or self.record.trail.get(key)):
             return ''
-        run = self.record.habits.crew_run('go on with it')
-        if run and run['id'] == self.record.key:
-            return f' Shall I do {self.rows[key].title} again? Say “go on with it”.'
-        return ''
+        offer = f' Shall I do {self.rows[key].title} again?'
+        if habits := self.record.habits:
+            run = habits.crew_run('go on with it')
+            if run and run['id'] == self.record.key:
+                return offer + ' Say “go on with it”.'
+            if habits.crew_run('go on with job ' + self.record.key):
+                return offer + ' Choose this job in Unfinished.'
+        return offer + ' Repeat just that part.'
 
     def timing(self):
         """Milliseconds. Worker durations overlap; first includes request routing."""
@@ -1171,6 +1175,9 @@ class Crew:
                 matches = [r for r in rows if where == r['app_name'].casefold().removesuffix('.exe')]
             if not matches and len(where) >= 3:
                 matches = [r for r in rows if re.search(r'(?<!\w)' + re.escape(where) + r'(?!\w)', r['title'], re.I)]
+            if not matches and where in ('calendar', 'mail', 'email'):
+                role = r'(?:day planner|calendar)' if where == 'calendar' else r'(?:outlook|mail|postbox|inbox)'
+                matches = [r for r in rows if re.fullmatch(role, r['title'].strip(), re.I)]
             if not matches and mate.part.mode == 'read' and where.isalpha() and len(where) >= 4:
                 matches = [r for r in rows if re.search(r'\b' + re.escape(where) + r's\b', r['title'], re.I)]
         if len(matches) == 1:
