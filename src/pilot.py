@@ -2987,7 +2987,7 @@ class TerpPilot:
                 done(None)                      # no tap was attempted, drop the provisional Undo
                 raise
         if dispatch := getattr(self, "crew_dispatch", None):
-            dispatch(step, window, row)
+            dispatch(step, window, row, press=press, save=save, approved=bool(what))
             check(final=True)
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
@@ -3988,7 +3988,8 @@ class TerpPilot:
         self.filled, self.agreed = {}, set()
         self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
-        self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
+        # The crew keeps the literal owner clause separate from the generated order.
+        self.spoken, self.told, self.left = getattr(self, "owner_words", "") if self.guest else spoken, [], ""
         self.order = "" if self.guest else words.order(goal, talk)
         goal = led["goal"] if led else goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it

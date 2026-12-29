@@ -53,6 +53,7 @@ class Member:
     def __init__(self, id, name="", named=(), stopped=bool, thread=None):
         self.id, self.name, self.stopped, self.thread = id, name or str(id).capitalize(), stopped, thread
         self.named, self.ended, self.lost, self.mate = set(named), False, set(), bool(id)
+        self.waited = self.front_wait = 0.0
 
     def gone(self):
         return self.ended or self.thread is not None and not self.thread.is_alive()
@@ -361,6 +362,11 @@ class Leases:
                 self.refused += 1
                 raise
             finally:
+                if waited and m.mate:
+                    if FRONT in things:
+                        m.front_wait += self.clock() - begun
+                    else:
+                        m.waited += self.clock() - begun
                 if ticket in self.queue:
                     self.queue.remove(ticket)
                 self.news.notify_all()          # whoever stood behind this one

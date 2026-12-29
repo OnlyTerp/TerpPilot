@@ -126,6 +126,165 @@ def task(order, where='web', fields=('name', 'price'), mode='read', needs=()):
 
 
 class OpenPlans(unittest.TestCase):
+    def test_arena_independent_bindings(self):
+        clean = ('In Postbox, archive the three mails from News. In the Day Planner, delete the three entries '
+                 'that begin with Cancelled. In the Stock Desk, delete the three items Old toner with amount 0.')
+        plan1 = plan(clean, brain=Planner())
+        self.assertEqual([p.where for p in plan1.parts], ['Postbox', 'Day Planner', 'Stock Desk'])
+        self.assertEqual(' '.join(p.words for p in plan1.parts), clean)
+        wide = ('In the Address Book, add a card for Ted and save. In the Team Chat, keep a draft for Noor: Update. '
+                'On the Notice Board, publish a notice.')
+        graph = plan(wide, brain=Planner())
+        self.assertEqual([p.where for p in graph.parts], ['Address Book', 'Team Chat', 'Notice Board'])
+        self.assertNotIn('Noor', graph.parts[0].order)
+        rejected = Planner(dict(parts=[], join='results'))
+        self.assertIsNone(plan(wide.replace('keep', 'transcribe'), brain=rejected))
+        request = ('In the Office Shop, order 5 of A, 3 of B, and place the order. In the Stock Desk, write the note '
+                   '5 ordered at A, 3 ordered at B, and save each item. In Postbox, write a mail draft to Ted.')
+        graph = plan(request, brain=Planner())
+        self.assertEqual([p.where for p in graph.parts], ['Office Shop', 'Stock Desk', 'Postbox'])
+        self.assertEqual(' '.join(p.order for p in graph.parts), request)
+        goal = ('Prepare my trip to Holbrook on May 9. In Postbox, write a mail draft to falk@inn.example. '
+                'Save the draft, do not send it. In the Day Planner, add the entry Train to Holbrook 3865. '
+                'In the Stock Desk, add the item Rain jacket 3866. In the Team Chat, write to Yara Becker: '
+                'I leave on May 9 at 07:45, ticket 3867. Leave it as a draft, do not send it.')
+        graph = plan(goal, brain=Planner())
+        self.assertEqual(len(graph.parts), 4)
+        self.assertTrue(all(not p.needs for p in graph.parts))
+        self.assertIn('do not send it', graph.parts[-1].order)
+        self.assertNotIn('falk@', graph.parts[-1].order)
+        self.assertFalse(mind.order_only(graph.parts[0], Part('2', 'Use', 'Send it to Max', 'Mail', mode='write')))
+        self.assertTrue(mind.order_only(graph.parts[0], graph.parts[1]))
+        answer = dict(parts=[task('Read bids', 'web'), task('Read the agenda', 'Calendar'),
+                             task('Save the draft, do not send it', 'Drafts', mode='write'),
+                             task('Delete entries that begin with Cancelled', 'Jobs', mode='write')], join='results')
+        graph = plan('Read bids; read the agenda; save the draft, do not send it; delete entries that begin with Cancelled',
+                     brain=Planner(answer))
+        self.assertTrue(all(not p.needs for p in graph.parts))
+
+    def test_streamed_owner_pointers(self):
+        ready = []
+        request = 'Research hotel prices; check train times; review weather forecasts; write a report'
+        class Wire:
+            def stream(self, prompt):
+                self.prompt = prompt
+                yield '1 r web pr'
+                self.before = len(ready)
+                yield 'ice\n2 r Rail time\n'
+                self.mid = len(ready)
+                yield '3 r Weather forecast\n4 f Docs result <1,2,3'
+        wire = Wire()
+        graph = plan(request, brain=wire, limits={'on_part': ready.append, 'slots': 2})
+        self.assertEqual((wire.before, wire.mid, len(ready)), (0, 2, 3))
+        self.assertIn('1: Research hotel prices', wire.prompt)
+        self.assertEqual(graph.width, 2)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertEqual(graph.parts[-1].request, request)
+        self.assertEqual([p.order for p in graph.parts], request.split('; '))
+        self.assertTrue(all(a is b for a, b in zip(ready, graph.parts)))
+        self.assertTrue(valid(graph))
+        for ending in ('1 w Mail result', '3 r Weather forecast', '2 w Rail time <9', '0'):
+            ready.clear()
+            class Broken:
+                def stream(self, prompt):
+                    yield '1 r web price\n'
+                    yield ending
+            with self.assertRaises(mind.IncompletePlan) as caught:
+                plan(request, brain=Broken(), limits={'on_part': ready.append})
+            self.assertEqual(list(caught.exception.parts), ready)
+            self.assertEqual(len(ready), 1)
+
+    def test_streamed_pages_and_named_items(self):
+        class Wire:
+            def stream(self, prompt):
+                yield 'P shop_name price_eur\n'
+        goal = 'Compare desk lamp prices across these pages. Put the shop name and price in the open Prices.tsv, cheapest first.'
+        ready = []
+        graph = plan(goal, brain=Wire(), limits={'on_part': ready.append, 'open_pages': 3})
+        self.assertEqual([p.where for p in ready], ['page 1', 'page 2', 'page 3'])
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        self.assertNotIn('Prices.tsv', ready[0].order)
+        graph = plan('For each of Oak, Bay and Dune, check the room price', brain=Planner())
+        self.assertEqual([p.assigned for p in graph.parts], [('Oak',), ('Bay',), ('Dune',)])
+        self.assertNotIn('Oak', graph.parts[1].order)
+
+    def test_compound_streaming_and_unproven_ordering(self):
+        collect = ('Collect what is new about Sven Nowak: the phone number is in the Team Chat, the address in the mail, '
+                   'the customer number in the Office Shop. Put it all on the card in the Address Book and save it.')
+        class Wire:
+            def stream(self, prompt):
+                yield '1 r Team_Chat phone\n2 r Postbox street,town\n3 r Office_Shop no\n4 w Address_Book result <1,2,3\n'
+        ready = []
+        graph = plan(collect, brain=Wire(), limits={'on_part': ready.append})
+        self.assertEqual(len(ready), 3)
+        self.assertIn('Sven Nowak', ready[1].order)
+        self.assertNotIn('Team Chat', ready[1].order)
+        self.assertEqual(graph.parts[-1].needs, ['1', '2', '3'])
+        request = 'In Postbox, send a mail to Joe. In the Team Chat, send to Milan: Room 8432, second floor.'
+        graph = plan(request, brain=Planner())
+        a, b = graph.parts
+        b.needs = [a.id]
+        def recorded(p, status):
+            proof = dict(actions=[dict(kind='send', status=status, when=2, where=p.where, dispatched=True,
+                                       approved=True, proof='Delivery acknowledgement' if status == 'done' else '')])
+            return dict(claim=mind.report(p, '', proof), evidence=proof)
+        reports = {a.id: recorded(a, 'unproven'), b.id: recorded(b, 'done')}
+        result = join(graph, reports)[1]
+        self.assertEqual(list(result['results']), [b.id])
+        self.assertEqual(list(result['unproven']), [a.id])
+        self.assertFalse(result['failed'])
+        stale = dict(readings=[dict(where=a.where, when=1, text='Sent')])
+        self.assertNotEqual(judge(a, dict(result='Sent', where=a.where, when=1, seen='Sent'), stale), 'ok')
+
+    def test_action_words_are_not_receipts(self):
+        p = Part('1', 'Draft', 'In Postbox, write to jane@post.example. Save the draft, do not send it.',
+                 'Postbox', gives='row', fields=['result'], mode='write')
+        action = dict(kind='save', status='done', when=2, where='Postbox', dispatched=True, acknowledged=True,
+                      proof='Draft saved')
+        proof = dict(actions=[action])
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof), 'ok')
+        p.order = 'In the Office Shop, order 5 of A and 3 of B, and place the order.'
+        proof = dict(actions=[dict(action, kind='buy', proof='Order placed')])
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof), 'ok')
+        p.order = 'Send the invitation'
+        proof = dict(actions=[dict(action, kind='send', acknowledged=False, status='unproven', proof='')])
+        speech, result = join(Plan([p], 'results'), {'1': dict(claim=None, evidence=proof)})
+        self.assertIn('Send attempted', speech)
+        self.assertNotIn('Sent', speech)
+        self.assertFalse(result['failed'])
+        p.order = 'In Postbox, write a message to jane@post.example and do not send it.'
+        proof = dict(actions=[dict(action, kind='send', proof='Message sent')])
+        self.assertEqual(judge(p, None, proof), 'unproven')
+        p.order = 'In Contacts, save the updated phone number.'
+        p.request = 'Find the new number and save it on the contact.'
+        proof = dict(actions=[action], saved_at=2, readings=[dict(text='Phone 404', where='Contacts', when=3)])
+        self.assertEqual(judge(p, mind.report(p, '', proof), proof, Planner(dict(ok=False, fault='wrong phone'))),
+                         'redo(wrong phone)')
+
+    def test_action_outcomes(self):
+        p = Part('1', 'Send mail', 'In Postbox, send a mail to Joe.', 'Postbox', gives='row', fields=['result'], mode='write')
+        action = dict(kind='send', status='done', when=2, where='Postbox', dispatched=True, approved=True,
+                      proof='Message confirmed in Sent')
+        proof = dict(actions=[action])
+        result = mind.report(p, 'Done.', proof)
+        self.assertEqual(judge(p, result, proof), 'ok')
+        for change in (dict(dispatched=False), dict(status='failed')):
+            self.assertNotIn(judge(p, result, dict(actions=[action | change])), ('ok', 'unproven'))
+        for change in (dict(status='unproven'), dict(proof='')):
+            changed = dict(actions=[action | change])
+            self.assertEqual(judge(p, result, changed), 'unproven')
+            speech, data = join(Plan([p], 'results'), {'1': dict(claim=result, evidence=changed)})
+            self.assertIn('sent, but the program shows no copy', speech.lower())
+            self.assertFalse(data['failed'])
+            self.assertFalse(data['results'])
+            self.assertIn('1', data['unproven'])
+        for verb, kind in [('publish', 'post'), ('move', 'move'), ('press', 'press'), ('archive', 'archive'), ('delete', 'delete')]:
+            p.order = f'In Calendar, {verb} the three entries that begin with Cancelled.'
+            proof = dict(actions=[dict(action, kind=kind, when=t, proof=f'Changed item {t}') for t in range(3)])
+            self.assertEqual(judge(p, mind.report(p, '', proof), proof), 'ok')
+            proof['actions'].pop()
+            self.assertEqual(judge(p, None, proof), 'unproven')
+
     def test_unbound_and_unknown(self):
         goal = 'Help me get my studio ready for the show tomorrow'
         answer = dict(parts=[task('Look up tickets', 'calendar'), task('Check catering availability', 'mail')], join='results')
@@ -214,6 +373,21 @@ class OpenPlans(unittest.TestCase):
         self.assertIsNone(plan(goal, brain=Planner(dict(spans, covers=['Archive invoices', 'sell tickets']))))
         self.assertIsNone(plan(goal, brain=Planner(dict(spans, covers=['Archive invoices'] * 2))))
         self.assertFalse(candidate('Trouve la facture et envoie-la au comptable.'))
+
+    def test_context_not_an_order(self):
+        a, b = 'Archive the newsletters', 'review the weather'
+        answer = dict(parts=[task(a, 'mail', mode='write'), task(b)], covers=[a, b], join='results')
+        for intro in ('Four people wait for me.', 'Time to tidy up.', 'Kim has moved and my card is out of date.'):
+            graph = plan(f'{intro} {a}; {b}', brain=Planner(answer))
+            self.assertTrue(graph)
+        for omitted in ('Send a message to Jo.', 'Update the card.', 'Do not archive work mail.', 'Review the contract.'):
+            self.assertIsNone(plan(f'{omitted} {a}; {b}', brain=Planner(answer)))
+        send = 'Everybody at members@club.example should get it from Postbox too, subject News: Meeting on Tuesday.'
+        response = dict(parts=[task(a, 'mail', mode='write'), task(send, 'Postbox', mode='write')],
+                        covers=[a, send], join='results')
+        graph = plan(f'{a}; {send}', brain=Planner(response))
+        self.assertEqual(graph.parts[1].needs, [])
+        self.assertTrue(mind._reference('Send it from Postbox to members@club.example'))
 
     def test_signed_in_scope_before_and_after_discovery(self):
         response = dict(parts=[task('Read mail', 'mail'), task('Update catalog', 'store', mode='write')], join='results')
