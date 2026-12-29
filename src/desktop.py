@@ -407,6 +407,7 @@ class Desktop:
         Looks twice, a second apart. An app that is up, and only has no window to show, stands still by then."""
         def work():
             done = 0
+            psutil.process_iter.cache_clear()   # a reused PID must not retain the ended program's age
             for p in psutil.process_iter():
                 try:
                     if p.create_time() >= since and self.allowed(p.pid):

@@ -11,6 +11,7 @@ import unicodedata
 
 
 PATIENCE = 8                   # calls without an advance, not calls in a job
+WAIT_SECONDS = 300             # cumulative busy-app waiting per request, never renewed by a new status
 RECENT = 96
 MOST = 150                     # beyond this, a changing screen alone no longer earns more calls
 CLOCK = re.compile(r"(?<!\d)(?:\d{1,2}:){1,2}\d{2}(?:[.,]\d+)?(?:\s*[ap]m)?\b|\b\d+ (?:seconds?|minutes?|hours?) (?:ago|left|remaining)\b", re.I)
@@ -2601,7 +2602,16 @@ def clean(t):
 OPPONENT = re.compile(r"(?:waiting for (?:your |the )?(?:other player|opponent)(?: to move|'s move)?|"
                       r"(?:your )?opponent(?:'s turn| (?:is )?thinking))[\s.…]*", re.I)
 IN_FLIGHT = re.compile(r"(rendering|exporting|encoding|converting|uploading|downloading|processing|saving)"
-                       r"(?:\s*(?:\.{2,3}|…)|\s*(?:\.{2,3}|…|:)?\s*\d{1,2}(?:\.\d+)?\s*%)", re.I)
+                       r"(?:\s*(?:\.{2,3}|…)|\s*(?:\.{2,3}|…|:)?\s*\d{1,2}(?:\.\d+)?\s*%)"
+                       r"|(loading|queued|waiting in (?:the )?queue|in (?:the )?queue|queue position)"
+                       r"(?:\s*(?:\.{2,3}|…)|\s*:\s*\d+)?", re.I)
+
+
+def busy_label(text):
+    """Only status-shaped text, never a button or an arbitrary sentence."""
+    text = " ".join(str(text or "").replace("’", "'").split())
+    if match := IN_FLIGHT.fullmatch(text):
+        return (match[1] or match[2]).lower()
 
 
 def wait_evidence(window, game):
@@ -2634,6 +2644,7 @@ def waiting(window, game, *, evidence=None):
     if turn == "wake":
         return None
     labels = [r.get("label") for r in window.rows.values() if r.get("role") in ("Text", "StatusBar", "ProgressBar")]
+    labels.extend(r.get("value") for r in window.rows.values() if r.get("role") in ("StatusBar", "ProgressBar"))
     labels.extend(getattr(window, "labels", ()) or ())
     signal = "the other player" if turn == "wait" else None
     for label in labels:
@@ -2646,8 +2657,8 @@ def waiting(window, game, *, evidence=None):
                 return None
             if OPPONENT.fullmatch(text):
                 signal = "the other player"
-        elif m := IN_FLIGHT.fullmatch(text):
-            signal = m[1].lower()
+        elif busy := busy_label(text):
+            signal = busy
     return signal
 
 
@@ -2667,15 +2678,18 @@ def board_ready(window, game=None, *, evidence=None):
     return False
 
 
-def scene(window):
+def scene(window, busy=False):
     """UIA can renumber every row and a clock can tick every second. Do not
     keep the text of fields in the history of places we have seen."""
     if window is None:
         return None
     place = window.at.get("window_id"), getattr(window, "url", ""), clean(getattr(window, "title", ""))
-    rows = tuple((r.get("role"), clean(r.get("label")), r.get("selected"), r.get("enabled"),
-                  "" if r.get("is_password") else clean(r.get("value"))) for r in window.rows.values())
-    labels = tuple(map(clean, getattr(window, "labels", ()) or ()))
+    def label(text, role="Text"):
+        return (busy_label(text) if busy and role in ("Text", "StatusBar", "ProgressBar") else None) or clean(text)
+    rows = tuple((r.get("role"), label(r.get("label"), r.get("role")), r.get("selected"), r.get("enabled"),
+                  "" if r.get("is_password") else "#" if busy and r.get("role") == "ProgressBar" and busy_label(r.get("label"))
+                  else label(r.get("value"), r.get("role"))) for r in window.rows.values())
+    labels = tuple(map(label, getattr(window, "labels", ()) or ()))
     picture = getattr(getattr(window, "sight", None), "image", None)
     # A canvas may have no controls at all. Measure the picture itself, never its serial number.
     drawing = None
@@ -3233,6 +3247,7 @@ class Progress:
         self.batch_reached, self.asked_on_click = False, False
         self.counter, self.launch_target = None, None
         self.shown_total = ""
+        self.wait_left, self.wait_expired = WAIT_SECONDS, False
 
     @staticmethod
     def before(window, step, goal, mode, additional=None, source=None):
@@ -3692,45 +3707,59 @@ class Progress:
         self.idle = 0 if new or acted else self.idle + 1
         return new
 
-    def still(self, window, stopped, read, wait, game=False, notice=None):
-        """An explicit wait observes the same window locally, without paying
-        for another turn or replaying an action. When the app itself says
-        what it is waiting for, let that finish. Empty looks are brief."""
+    def still(self, window, stopped, read, wait, game=False, notice=None, pending=None):
+        """A live busy status waits without another model answer. Only time
+        spent waiting is charged; changed percentages never renew the budget.
+        Empty looks and action loops keep their existing short patience."""
         delay = min(1.5, .1 * 2 ** min(4, self.idle))
-        evidence = wait_evidence(window, game) if wait else None
-        signal = waiting(window, game, evidence=evidence) if wait else None
+        evidence = wait_evidence(window, game) if wait and game else None
+        signal = waiting(window, game, evidence=evidence) if wait or not game else None
+        if pending and pending():
+            signal = signal or "the app to finish"
         if wait and game and board_ready(window, game, evidence=evidence):
             wait, signal = False, None
-        where = target(window)
+        where, before = target(window), scene(window, busy=not game)
+        bounded = bool(signal and not game)
+        began = time.monotonic()
+        end = began + (self.wait_left if bounded else 60 if window is not None and wait else delay)
         if signal and notice:
-            notice("Waiting for " + signal + ". Say Stop to cancel.")
-        end = time.monotonic() + (60 if window is not None and wait else delay)
-        while not stopped():
-            until = time.monotonic() + delay
-            if not signal:
-                until = min(end, until)
-            while time.monotonic() < until:
+            notice("Waiting for " + signal + (
+                f", for up to {max(0, int(self.wait_left))} more seconds." if bounded else ".") + " Say Stop to cancel.")
+        try:
+            while not stopped():
+                until = time.monotonic() + delay
+                if bounded or not signal:
+                    until = min(end, until)
+                while time.monotonic() < until:
+                    if stopped():
+                        return None
+                    time.sleep(min(.05, max(0, until - time.monotonic())))
                 if stopped():
                     return None
-                time.sleep(.05)
-            if stopped():
-                return None
-            view = read()
-            if stopped():
-                return None
-            # A live turn or score may appear before the opponent label is removed.
-            # Wake the planner. The normal result checks still decide completion.
-            if wait and game:
-                evidence = wait_evidence(window, game)
-                if board_ready(window, game, evidence=evidence):
+                view = read()
+                if stopped():
+                    return None
+                if wait and game:
+                    evidence = wait_evidence(window, game)
+                    if board_ready(window, game, evidence=evidence):
+                        return view
+                if signal:
+                    current = waiting(window, game, evidence=evidence)
+                    if pending and pending():
+                        current = current or "the app to finish"
+                    if bounded and current and target(window) == where and time.monotonic() >= end:
+                        self.wait_expired = True
+                        return view
+                    if (target(window) != where or current != signal
+                            or bounded and scene(window, busy=True) != before):
+                        return view
+                elif scene(window) != self.last or time.monotonic() >= end:
                     return view
-            if signal:
-                if target(window) != where or waiting(window, game, evidence=evidence) != signal:
-                    return view
-            elif scene(window) != self.last or time.monotonic() >= end:
-                return view
-            delay = min(2, delay * 2)
-        return None
+                delay = min(2, delay * 2)
+            return None
+        finally:
+            if bounded:
+                self.wait_left = max(0, self.wait_left - (time.monotonic() - began))
 
     @staticmethod
     def remind(goal, game, first=False, deeds=()):
