@@ -72,6 +72,8 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 
 ELSEWHERE |= {"front_real": "Cua Driver and a desktop that nobody uses", "leases_real": "Cua Driver, a browser and a desktop that nobody uses"}
 TESTS.append("planes_test.py")
+TESTS += ["crew_look_test.py", "crew_words_test.py"]          # several at work at once: what the pages are told, and what he says to them
+ELSEWHERE |= {"crew_overlay": "Chrome", "crew_bar": "Chrome"}
 TESTS.append("ink_test.py")
 TESTS.append("easel_test.py")
 ELSEWHERE["explain_page"] = "Chromium on a disposable guest"

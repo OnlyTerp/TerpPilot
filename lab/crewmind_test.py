@@ -407,6 +407,75 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(judge(counter, {'count': 2}, dict(readings=[dict(r, text='Oak Plum')],
                                                           items=['Oak', 'Plum'])), 'ok')
 
+    def test_lisbon_saved_result(self):
+        order = ('Put the shop name and price in EUR in the open Lisbon Table.tsv, cheapest first. '
+                 'Keep the EUR prefix and space. Use one tab between the two fields, one line per shop, no header. Save it.')
+        request = 'Compare the desk lamp prices from the three shops on these pages. ' + order
+        fields = ['shop_name', 'price_eur']
+        reads = [task('Read shop name and price', f'page {i}', fields) for i in range(1, 4)]
+        graph = plan(request, brain=Planner(dict(parts=reads, join='table')), limits={'open_pages': 3})
+        writer = graph.parts[-1]
+        reports = {}
+        for p, name, price, page in zip(graph.parts, ['Shop Elm', 'Birch', 'Maple'], [115, 148, 127], [1, 0, 2]):
+            full = name if name.startswith('Shop ') else 'Shop ' + name
+            text = f'Desk lamp\n\n{full} EUR {price}'
+            r = dict(text=text, where=f'file:///C:/Users/dev/AppData/Local/Temp/tmp150nrv52/hotel{page}.html', when=2)
+            proof = dict(readings=[r])
+            raw = dict(shop_name=name, price_eur=f'EUR {price}', seen=text)
+            claim = mind.report(p, raw, proof)
+            self.assertEqual(judge(p, claim, proof), 'ok')
+            reports[p.id] = dict(claim=claim, evidence=proof)
+        inputs = {k: v['claim'] for k, v in reports.items()}
+        disk = 'Birch\tEUR 148\nMaple\tEUR 127\nShop Elm\tEUR 115'
+        saved = dict(where='Lisbon Table.tsv', when=9, text=disk)
+        proof = dict(inputs=inputs, saved_at=8, readings=[saved])
+        claim = mind.report(writer, 'Saved.', proof)
+        self.assertNotEqual(judge(writer, claim, proof, Planner({'ok': True})), 'ok')
+        self.assertEqual(inputs['2']['shop_name'], 'Shop Birch')
+        self.assertNotEqual(judge(graph.parts[1], dict(inputs['2'], shop_name='Birch'), reports['2']['evidence']), 'ok')
+        expected = 'Shop Elm\tEUR 115\nShop Maple\tEUR 127\nShop Birch\tEUR 148'
+        prompt = mind.order(writer, reports)
+        self.assertEqual(json.loads(prompt.splitlines()[-1]), {'text': expected})
+        self.assertNotIn('Return one JSON', prompt)
+        self.assertNotIn('file:///', prompt)
+        lead = Planner(dict(ok=False, fault='wrong item'), dict(ok=True))
+        lines = expected.splitlines()
+        for fault in ('\n'.join(reversed(lines)), expected.replace('Shop Maple', 'Maple'),
+                      expected.replace('EUR 115', 'EUR 1150'), '\n'.join(lines[:2]), expected + '\n' + lines[0],
+                      'Shop\tPrice\n' + expected, expected.replace('\t', ' '),
+                      expected.replace('Shop Elm\tEUR 115', 'EUR 115\tShop Elm')):
+            saved['text'] = fault
+            self.assertTrue(judge(writer, claim, proof, lead).startswith('redo('))
+        saved['text'] = expected
+        self.assertNotEqual(judge(writer, claim, dict(proof, file_readback=disk), lead), 'ok')
+        self.assertEqual(lead.prompts, [])
+        proof['file_readback'] = expected.replace('\n', '\r\n') + '\r\n'
+        self.assertEqual(judge(writer, claim, proof, lead), 'redo(wrong item)')
+        self.assertIn(request, lead.prompts[0])
+        self.assertEqual(judge(writer, claim, proof, lead), 'ok')
+        reports[writer.id] = dict(claim=claim, evidence=proof)
+        result = join(graph, reports)[1]
+        self.assertFalse(result['failed'])
+        self.assertEqual([r['shop_name'] for r in result['table']], ['Shop Elm', 'Shop Maple', 'Shop Birch'])
+        saved['text'] = disk
+        self.assertNotEqual(judge(writer, claim, proof), 'ok')
+        self.assertIn(writer.title, join(graph, reports)[1]['failed'])
+
+    def test_computed_outputs(self):
+        reports = {'1': dict(claim={'price': 'EUR 110.15', 'name': 'Alpha'}),
+                   '2': dict(claim={'name': 'Beta', 'price': 'EUR 9.90'})}
+        p = Part('3', 'Table', 'Save cheapest first', 'Prices.tsv', ['1', '2'], 'table',
+                 fields=['name', 'price'], mode='table')
+        for request, text in [('cheapest first', 'Beta\tEUR 9.90\nAlpha\tEUR 110.15'),
+                              ('highest price first', 'Alpha\tEUR 110.15\nBeta\tEUR 9.90'),
+                              ('only the cheapest', 'Beta\tEUR 9.90'),
+                              ('only the sum of prices', 'EUR 120.05'), ('only the count of rows', '2')]:
+            p.order = 'Save ' + request
+            self.assertEqual(json.loads(mind.order(p, reports).splitlines()[-1]), {'text': text})
+            proof = dict(inputs={k: v['claim'] for k, v in reports.items()}, saved_at=0,
+                         readings=[dict(where='Prices.tsv', when=2, text=text)])
+            self.assertEqual(judge(p, mind.report(p, 'Done.', proof), proof), 'ok')
+
     def test_writer(self):
         p = Part('3', 'Table', 'Write prices', 'Rates', ['1', '2'], 'table', 'Check all cells', fields=['name', 'price'], mode='table')
         proof = dict(inputs={'1': {'name': 'Bay', 'price': '€33'}, '2': {'name': 'Oak', 'price': '€54'}},
