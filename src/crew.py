@@ -61,6 +61,7 @@ class Mate:
     review: object = None
     saved_at: float = 0
     written_at: float = 0
+    pressing: object = None
     readings: list = field(default_factory=list)
 
     def attach(self, process):
@@ -250,7 +251,7 @@ class Job:
         self.plan = plan
 
     def gone(self):
-        return self.off.is_set() or self.epoch != self.crew.s.epoch or self.crew.s.gone
+        return self.off.is_set() or self.epoch != self.crew.s.epoch or self.crew.s.gone or self.crew.cancelled()
 
     def elapsed(self):
         return round(1000 * (time.monotonic() - self.started))
@@ -365,14 +366,23 @@ class Job:
 class Crew:
     def __init__(self, session):
         self.s = session
+        self.epoch = session.crew_epoch
         self.lock = threading.RLock()
         self.cards, self.line = threading.Condition(), []
         self.job = None
         self.bindings = {}
         self.pages = ()
 
+    def cancelled(self):
+        # Windows resumes the workers and the sleep monitor in no particular order.
+        tick = getattr(self.s, 'tick', None)
+        return (self.epoch != self.s.crew_epoch or self.s.crew_mode == 'off'
+                or tick is not None and time.monotonic() - tick > 12)
+
     def plan(self, goal, windows, limits, setup, epoch):
         """One isolated planning conversation, interruptible even before a job exists."""
+        if self.cancelled():
+            return None
         self.bindings = {str(w['window_id']): w['pid'] for w in windows}
         if re.search(r'\b(?:these|the open)\s+(?:web\s*)?pages\b', goal, re.I):
             self.pages = tuple(str(w['window_id']) for w in windows if w['app'].casefold() in desktop.BROWSERS)
@@ -392,7 +402,7 @@ class Crew:
                 finished.set()
         threading.Thread(target=decide, daemon=True, name='Crew planning').start()
         while not finished.wait(.05):
-            if (epoch != self.s.epoch or self.s.gone or self.s.terppilot.gone() or native.locked() is not False
+            if (self.cancelled() or epoch != self.s.epoch or self.s.gone or self.s.terppilot.gone() or native.locked() is not False
                     or time.monotonic() - planner.last >= STUCK):
                 planner.close()
                 return None
@@ -553,10 +563,12 @@ class Crew:
                         return
                     row = self.job.rows[mate.part.id]
                     row.step, row.n, mate.last = step, row.n + 1, time.monotonic()
-                    if fields['ok']:
-                        if step in ('set', 'type'):
-                            mate.written_at = time.time()
+                    pressing, mate.pressing = mate.pressing, None
+                    if fields['ok'] and step in ('set', 'type'):
+                        mate.written_at = time.time()
                     self.job.wake.set()
+                if fields['ok'] and pressing:
+                    mate.core.point(pressing, True)
                 self.s.log('step', text=f'{mate.name}: {step}', crew=self.job.id, part=mate.part.id, ok=fields['ok'], ms=fields['ms'])
         return seen
 
@@ -662,7 +674,7 @@ class Crew:
                 effect = dict(id=f'{job.id}:{key}:{len(effects) + 1}', step=step['do'], hwnd=view.front)
                 effects.append(effect)
             self.s.log('dispatch', crew=job.id, part=key, **effect)
-            core.point(row, True)
+            mate.pressing = row  # journaling an intent isn't a press; wait for the driver receipt
             core.check()        # a stop or screen lock may have crossed the journal write
         core.crew_dispatch = dispatch
         inputs = {k: job.claims[k] for k in part.needs}
@@ -694,7 +706,9 @@ class Crew:
                     # save observer's disk, title or page transition before a fresh read.
                     mate.saved_at = job.saved[key] = time.time()
                 after = self.read(core, window)
-                evidence = dict(where=part.where, readback=after, changed=original != after, read_back=True,
+                # An unrelated refresh (e.g. a clock) doesn't prove that this job typed.
+                changed = original != after and any(e['step'] in ('type', 'set') for e in job.ledger[key])
+                evidence = dict(where=part.where, readback=after, changed=changed, read_back=True,
                                 readings=mate.readings, steps=len(job.ledger[key]),
                                 inputs={k: report['claim'] for k, report in inputs.items()})
                 if key in job.saved:
