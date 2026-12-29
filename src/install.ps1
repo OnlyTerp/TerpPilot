@@ -624,6 +624,7 @@ foreach ($where in 'Programs', 'Desktop') {
         if ($new -and $places[$where]) { Note "TerpPilot has an icon $(if ($where -eq 'Programs') { 'in your Start menu' } else { 'on your desktop' }) now. remove.cmd takes it away again" }
     }
 }
+& $Py (Join-Path $Root 'src\atlogin.py') settle          # only if you chose it: starting when you sign in to Windows
 if ($Shortcut -and -not $places.Desktop) { Warn 'The icon could not be put on your desktop.' }
 $how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press Enter' } elseif ($places.Desktop) { 'double-click TerpPilot on your desktop' } else { "double-click start.cmd in $Root" }
 

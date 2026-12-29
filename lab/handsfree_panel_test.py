@@ -56,7 +56,12 @@ async def settings(page, s, url):
     for words in "wake", "wake word", "hey hermes", "Hey Terp", "hands-free", "hands free", "handsfree", "always on", "listen", "without a key", "voice activation":
         await find.fill(words)
         check(f"searching for {words!r} finds the switch", await phrase.is_visible(), await sets.all_inner_texts())
+    startup = page.locator(".page > .set", has=page.get_by_text("Start with Windows", exact=True))
+    for words in "startup", "autostart", "start with windows", "boot", "sign in":
+        await find.fill(words)
+        check(f"searching for {words!r} finds starting with Windows", await startup.is_visible(), await sets.all_inner_texts())
     await find.fill("")
+    check("it is off, and says for whom it is", await startup.get_by_role("switch").get_attribute("aria-checked") == "false" and "for you alone" in await startup.inner_text())
     text = await phrase.inner_text()
     check("the switch names every phrase that works", all(f"\u201c{x}\u201d" in text for x in ("Hey Terp", *addressed.WAKES)), text)
     check("  and says that the microphone stays open", "microphone is then open all the time" in text, text)

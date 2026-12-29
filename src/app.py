@@ -76,6 +76,7 @@ import door
 import effects
 import held
 import addressed
+import atlogin
 import horizon
 import late
 import line
@@ -5584,6 +5585,7 @@ class Server:
         self.settings.update(news=True)                        # may it look for a new version of itself, see renew.py
         self.settings.update(coming="")                        # the language he said yes to, while its speech model is still on the way
         self.offer, new = offer.Offer(self), False
+        self.settings.update(startup=False)     # does Windows start it when he signs in, see atlogin.py. Whether it really does, only Windows knows
         self.settings.update(phone=False)       # may a phone in his own network that he paired give orders
         try:
             try:
@@ -5722,7 +5724,7 @@ class Server:
     def current_settings(self):
         """Tell Settings what works now without saving a fallback over the user's choice."""
         issues = {}
-        shown = dict(self.settings, keyissues=issues, wakes=[*addressed.WAKES])
+        shown = dict(self.settings, startup=atlogin.on(), keyissues=issues, wakes=[*addressed.WAKES])
         def explain(setting, chosen, active, conflict):
             why = "could interfere with AltGr on one of your keyboards" if conflict else "is unavailable"
             issues[setting] = f"{chosen} {why}. " + (f"Using {active}." if active else "No shortcut is active. Pick another key.")
@@ -5808,6 +5810,12 @@ class Server:
                 self.push(t="note", text=why)
         for k in [k for k in new if k in access.wants and not access.fits(k, new[k])]:
             del new[k]
+        if "startup" in new:
+            try:
+                atlogin.use(new["startup"] is True)
+            except atlogin.No as e:
+                del new["startup"]
+                self.push(t="note", text=str(e))
         if new.get("press", self.settings["press"]) != self.settings["press"] and not access.free(new["press"]):
             self.push(t="note", text=f"{new.pop('press')} belongs to another program, so the key stays {self.settings['press']}")
         if "language" in new:

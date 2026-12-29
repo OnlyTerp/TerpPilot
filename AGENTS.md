@@ -48,6 +48,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
 - Never ask for, print or store an API key or password. `-Key` and `key =` take the **name** of an environment variable.
 - Never turn on "Let other agents use this PC" for them, or edit `data/settings.json` to do it. That switch is theirs.
 - Never turn on "Use it from your phone" for them, and never pair a phone or press Allow for one. That is theirs too: [docs/PHONE.md](docs/PHONE.md).
+- Never turn on "Start with a phrase" or "Start with Windows" for them, and never write either into `data/settings.json`: the first keeps the microphone open between calls. Setup asks them, and with `-Yes` it leaves both off.
 - Never answer an approval for them, and never weaken the approval rules to make something pass.
 - Never commit `data/`. It holds their calls and memory.
 
@@ -64,7 +65,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | | |
 |---|---|
 | `src/app.py` | the program: calls, window, timers |
-| `src/start.py`, `src/stage.py` | starting the program, and starting its Electron windows |
+| `src/start.py`, `src/stage.py`, `src/atlogin.py` | starting the program, starting its Electron windows, and starting when the user signs in to Windows |
 | `src/pilot.py` | runs a request: plan, act, check. The approval rules are here |
 | `src/accounts.py`, `src/chatgpt.py` | whether Claude Code and Codex are signed in, and starting their own sign-in |
 | `src/brain.py`, `src/parts.py` | the models, and which part is used |
