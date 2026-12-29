@@ -123,7 +123,9 @@ def same(is_, want):
     if isinstance(want, tuple): return any(same(is_, w) for w in want)
     if isinstance(want, dict): return isinstance(is_, dict) and is_.keys() == want.keys() and all(same(is_[k], v) for k, v in want.items())
     if isinstance(want, list): return isinstance(is_, list) and len(is_) == len(want) and all(map(same, is_, want))
-    if isinstance(want, str): return isinstance(is_, str) and flat(is_) == flat(want)
+    if isinstance(want, str):
+        # A period on its own is not a cleared field.
+        return isinstance(is_, str) and (flat(is_) == flat(want) if want else not is_)
     return type(is_) in (int, float) and is_ == want if type(want) in (int, float) else is_ == want
 def wanted(task, start):
     """Everything as it was at the start, except for what the task names."""

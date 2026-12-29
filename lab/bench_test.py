@@ -156,6 +156,14 @@ check("1,340 euros and 1340 are the same amount, 1.34 is not", all(number(1340)(
 check("48 tasks in 12 groups, each with its own name and a way to do it", len(TASKS) == 48 and len({t["name"] for t in TASKS}) == 48 and len({t["group"] for t in TASKS}) == 12 and all(t["key"] for t in TASKS))
 check("what must be asked first can go wrong in every such task", all(t.get("hasty") for t in TASKS if t.get("guard") == ""))
 
+for comment in ("", "...", "!", " ", "\t"):
+    start = dict(signup=dict(people=[dict(seats=1, comment="Outside")]))
+    after = dict(signup=dict(people=[dict(seats=3, comment=comment)]))
+    task = dict(after={"signup.people.0.seats": 3, "signup.people.0.comment": ""})
+    verdict = bench.judge(task, start, after, [], None, [], [dict(end="done")])
+    check(f"clearing a comment leaves no characters, got {comment!r}", verdict["ok"] == (comment == ""), verdict)
+check("a spoken sentence can still end with punctuation", bench.same("On Friday!", "on Friday"))
+
 with tempfile.TemporaryDirectory(dir=bench.HERE.parent) as folder:          # another assistant, over the lines that docs/BENCHMARK.md describes
     program = Path(folder) / "other.py"
     program.write_text('import json, sys\nfor line in sys.stdin:\n    job = json.loads(line)\n    print("just talking")\n    print(json.dumps(dict(may="Delete Drafts")), flush=True)\n'
