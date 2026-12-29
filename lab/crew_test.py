@@ -281,6 +281,20 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_lost_window_does_not_swallow_report_or_other_undo(self):
+        with Practice(2, 'normal', 0).use() as p:
+            ordinary = p.run
+            def work(core, *args):
+                result = ordinary(core, *args)
+                if core.mate.part.id == '1':
+                    core.window = None
+                    return dict(status='failed')
+                return result
+            p.run = work
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(job.done.wait(3))
+            self.assertEqual([m['status'] for m in p.s.pushed if m['t'] == 'result'], ['unverified'])
+            self.assertEqual([d.said for d in p.s.terppilot.past.done], ['Practice 2'])
     def test_mouse_line_requires_measurement_and_an_untouched_front(self):
         for turns, injected, ready, expected in ((0, False, True, 0), (1, False, True, 1),
                                                  (0, True, True, None), (0, False, False, None)):

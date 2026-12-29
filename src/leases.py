@@ -32,6 +32,7 @@ LOOK = .1                       # how often it is noted which window he is in, w
 GRACE = 2.0                     # seconds: an effect outside of a step is on its way for so long after need() at most. Until then nobody else gets the window, whatever ends meanwhile
 SAYS = dict(window="{who} is working in that window, so nothing was done there. Use a window of your own",
             file="{who} is writing in {what}, and only one may do that. Do another part first, or read it only",
+            browser_focus="{who} is typing in another window of this browser. Wait until that is through",
             site="{who} is signing in at {what} right now. Wait until that is through", clipboard="{who} is using the clipboard right now",
             front="{who} needs the keyboard right now", thread="{who} is dragging something in that program right now", open="{who} is just starting {what}",
             addon="{who} is in the middle of something with {what}", held="{who} is holding a key down", microphone="{who} is using the microphone")

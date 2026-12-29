@@ -26,6 +26,23 @@ class Ownership(unittest.TestCase):
         self.enterContext(patch.object(leases, 'WAIT', 0))
         self.blue = self.enterContext(self.table.join('blue'))
 
+    def test_page_keeps_focus_between_tap_and_letters_only_in_its_browser(self):
+        blue, coral = crew.Core(None, None, None), crew.Core(None, None, None)
+        one, two, three = [Box(at=dict(window_id=i, pid=pid)) for i, pid in enumerate((7, 7, 8), 1)]
+        clicked = []
+        def paint(core, step, page, row, *, spot=None):
+            if step['do'] == 'click':
+                clicked.append(page.at['window_id'])
+                return
+            with self.table.join('coral'):
+                with self.assertRaises(leases.Taken):
+                    coral.on_page(dict(do='click'), two, None)
+                coral.on_page(dict(do='click'), three, None)
+        with patch.object(crew.pilot.TerpPilot, 'on_page', paint):
+            blue.on_page(dict(do='set'), one, None)
+            with self.table.join('coral'):
+                coral.on_page(dict(do='click'), two, None)
+        self.assertEqual(clicked, [3, 2])
     def test_reused_handle_before_next_step(self):
         self.table.need(1)
         self.desk.windows[1] = (11, 0, False)

@@ -354,6 +354,14 @@ class Core(pilot.TerpPilot):
     def wish(self):
         return self.owner_words
 
+    def on_page(self, step, window, row, *, spot=None):
+        # Sibling windows in one browser share input focus. Keep tap and
+        # typing together, not the reads, approvals or planning around them.
+        if leases.me().mate and step['do'] in ('click', 'point', 'key', 'set', 'type', 'menu'):
+            with leases.HERE.take(None, ('browser_focus', window.at['pid']), wait=leases.WAIT, why='browser input'):
+                return super().on_page(step, window, row, spot=spot)
+        return super().on_page(step, window, row, spot=spot)
+
     def think(self, prompt, lines):
         mate = self.mate
         threading.current_thread().crew_process = mate.attach
@@ -1435,6 +1443,8 @@ class Crew:
             owner, past = job.owner, job.owner.past
             with self.lock, past.lock:
                 for deed, core in sorted(job.deeds, key=lambda pair: pair[0].at):
+                    if core.window is None:
+                        continue  # No safe Undo target; still publish the other deeds and report.
                     core.hands = core.window.hands = owner.hands
                     core.gone, core.halted = lambda: owner.halted or owner.gone(), False
                     core.approve, core.emit, core.crew_dispatch = owner.approve, owner.emit, None
