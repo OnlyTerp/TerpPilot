@@ -154,6 +154,7 @@ class Wake:
 
     hung_up = -1.0
     monitor_wanted = False
+    own_phrase = "Hey Terp"                      # what the phrase is or would be, switched on or not
 
     def __init__(self, session):
         self.s, self.sound, self.phrase, self.told = session, queue.Queue(), "", None
@@ -167,7 +168,7 @@ class Wake:
 
     # ---- from outside ------------------------------------------------------
     def use(self, on, phrase):
-        self.phrase = phrase if on else ""
+        self.phrase, self.own_phrase = phrase if on else "", phrase
         self.look()
 
     def look(self):

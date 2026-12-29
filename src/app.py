@@ -1284,6 +1284,8 @@ class Session:
         meter.book.stop()
         self.log("end", why=why)
         self.push(t="ended", why=why, kept=kept)
+        if not kept:
+            door.ask(self.host, "hello", "hung_up")
         self.shut()
         meter.book.save()
 
