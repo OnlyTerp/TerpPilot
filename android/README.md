@@ -87,6 +87,8 @@ For longer requests you can use your own server, or a provider such as OpenAI, O
 
 An address without encryption only works in your own network, and a key only goes over an encrypted connection or to a server on the phone itself. A redirect to a different server is refused.
 
+The core also supports [using a ChatGPT plan](https://developers.openai.com/siwc/token-sharing-open-source) for eligible text requests. An app supplies encrypted key storage and opens the system browser for sign-in. The local callback listens only on this device. Choose a model from the account’s catalog. The model gets the request, screen description and recent turns, without screenshots. This connection uses the plan or credits and never falls back to a separate API key. Before signing out, stop active requests. If the server could not confirm sign-out, disconnect the app in ChatGPT settings.
+
 ## Following the conversation
 
 You can say "show numbers" and then choose a number in your next turn. A saved routine stops if one of its steps fails or you say no.

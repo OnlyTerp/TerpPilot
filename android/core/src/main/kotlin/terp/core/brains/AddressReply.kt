@@ -82,7 +82,7 @@ private fun JsonObject.string(field: String): String? =
     (get(field) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 // A mark can cross any number of pieces. Keep just its unfinished prefix.
-private class Visible {
+internal class Visible {
     private var depth = 0
     private var held = ""
     private var braces = 0
