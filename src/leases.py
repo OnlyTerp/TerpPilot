@@ -58,6 +58,7 @@ class Member:
         self.id, self.name, self.stopped, self.thread = id, name or str(id).capitalize(), stopped, thread
         self.named, self.ended, self.lost, self.mate = set(named), False, set(), bool(id)
         self.waited = self.front_wait = 0.0
+        self.pause_wait = self.no_pause = False
         self.interrupted = False                 # sticky for this member: resume only with a fresh look and a new member
         self.managed = False                     # the lead can put this mate back to work
 

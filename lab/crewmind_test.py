@@ -236,6 +236,22 @@ class OpenPlans(unittest.TestCase):
             self.assertEqual(list(caught.exception.parts), ready)
             self.assertEqual(len(ready), 1)
 
+    def test_named_open_sources_skip_planning_but_not_the_writer_dependency(self):
+        windows = [dict(title=name + ' - Readings', app='display.exe', pid=i, window_id=i)
+                   for i, name in enumerate(['Delta', 'Hill', 'North'], 1)]
+        windows.append(dict(title='Summary - Desk', app='desk.exe', pid=6, window_id=6))
+        goal = 'Compare the readings at Delta, Hill and North for May and June. Write the results in Desk.'
+        plan = mind.named_windows(goal, windows, 3)
+        self.assertEqual([p.where for p in plan.parts], ['Delta', 'Hill', 'North', 'Desk'])
+        self.assertEqual([p.mode for p in plan.parts], ['read', 'read', 'read', 'write'])
+        self.assertEqual(plan.parts[-1].needs, ['1', '2', '3'])
+        self.assertEqual(plan.parts[-1].request, goal)
+        self.assertIsNone(mind.named_windows(goal, windows + [dict(windows[0], window_id=9)], 3))
+        self.assertIsNone(mind.named_windows(goal.replace('Hill', 'Missing'), windows, 3))
+        self.assertIsNone(mind.named_windows(goal.replace('Write', 'Send'), windows, 3))
+        self.assertIs(mind.named_windows('Read the titles in Delta and Hill.', windows, 3), False)
+        self.assertIsNot(mind.named_windows('Compare 20 samples in Delta and Hill.', windows, 3), False)
+
     def test_streamed_pages_and_named_items(self):
         class Wire:
             def stream(self, prompt):

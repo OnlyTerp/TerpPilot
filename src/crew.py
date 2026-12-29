@@ -33,6 +33,8 @@ import tongue
 import words
 
 STUCK = 60
+PAUSE_WAIT = 'Needs the keyboard — waiting for a pause'
+NO_PAUSE = 'No pause to use the keyboard'
 NAMES = ('Blue', 'Coral', 'Green', 'Violet', 'Amber', 'Teal')
 FINAL = {'done', 'failed', 'stopped', 'blocked'}
 
@@ -881,6 +883,11 @@ class Job:
                         self.crew.s.answer(False, 'stop', p)
                     if mate.resting:
                         continue
+                if mate.member and (mate.member.pause_wait or mate.member.no_pause):
+                    row.state, row.says, mate.last = 'waiting', PAUSE_WAIT, now
+                    continue
+                if row.state == 'waiting' and row.says == PAUSE_WAIT:
+                    row.state, row.says, mate.last = 'working', 'Working', now
                 if not self.holds and row.state != 'asks' and now - mate.last >= STUCK:
                     self.crew.revoke(mate)
                     del self.running[key]
@@ -950,6 +957,9 @@ class Job:
                 start = time.monotonic()
                 self.speech, self.result = crewmind.join(self.plan, self.claims | self.unproven | self.declined | self.stopped, earlier=self.earlier)
                 self.joined = time.monotonic() - start
+                waiting = [r.title for r in self.rows.values() if r.says == NO_PAUSE]
+                if waiting:
+                    self.speech += ' I needed the keyboard for a moment, but there was no pause: ' + ', '.join(waiting) + '.'
                 if self.incomplete:
                     self.result['failed'].append('Finish the plan')
                     self.speech += ' Planning was interrupted. The rest was not started.'
@@ -1027,6 +1037,10 @@ class Crew:
         if not self.previous and not pages and goal.startswith(('In ', 'On ', 'For ')):
             direct = crewmind.direct(goal, width)
         windows = [] if direct else discover()
+        if not direct and not self.previous and not pages:
+            direct = crewmind.named_windows(goal, windows, width)
+            if direct is False:
+                return None
         self.bindings = {str(w['window_id']): w['pid'] for w in windows}
         self.sources = {str(w['window_id']): (w['app'], w['title']) for w in windows}
         if pages:
@@ -1169,7 +1183,8 @@ class Crew:
     def answer(self):
         rows = self.status()
         current = self.status(visible=True)
-        return f'{sum(r.state == "done" for r in rows)} of {len(rows)} checked. ' + '; '.join(f'{r.name}: {r.title}, {r.state}' for r in current)
+        return f'{sum(r.state == "done" for r in rows)} of {len(rows)} checked. ' + '; '.join(
+            f'{r.name}: {r.title}, {r.says if r.state == "waiting" and r.says else r.state}' for r in current)
 
     def control(self, order):
         job = self.job
@@ -1467,6 +1482,7 @@ class Crew:
             core.lookup_request = job.goal
         core.host = host.Host.for_mate(self.s.host, core, view)
         core.gone = view.quit = lambda: (mate.off.is_set() or mate.declined or mate.core is not core or mate.interrupted()
+                                        or mate.member is not None and mate.member.no_pause
                                         or job.gone() or native.locked() is not False)
         core.window = window
         with self.lock:
@@ -1802,6 +1818,8 @@ class Crew:
                             if mate.declined:
                                 job.decline(key)
                                 job.checkpointing.add(key)
+                            elif mate.member and mate.member.no_pause and not claim:
+                                row.state, row.says = 'failed', NO_PAUSE
                             elif retry and mate.attempt == 1:
                                 job.start(mate.part, 2)
                             elif claim and claim.get('unproven'):

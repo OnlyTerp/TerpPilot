@@ -527,6 +527,65 @@ def direct(goal, width, windows=()):
     return Plan(parts, 'results', min(width, len(parts)))
 
 
+def named_windows(goal, windows, width):
+    """An explicit list of open sources followed by one named output needs
+    no plan round trip. Only verbatim owner spans can become orders.
+    False means ordinary hands; None leaves an ambiguous split to planning.
+    """
+    intro = _intro(goal, windows)
+    sentences = re.split(r'(?<=[.!?])\s+', goal[len(intro):].strip())
+    source = sentences[0]
+    if (not _READ.match(source) or len(sentences) > 2 or not windows or len(source) > 900
+            or re.search(r'["“”;\n]|\b(?:except|unless|instead|after|before|without|only if)\b', goal, re.I)):
+        return
+    # Match a whole title prefix or process name. Do not infer a target
+    # from a single word anywhere in a caption, or choose between duplicates.
+    matches = []
+    for window in windows:
+        title = re.split(r'\s+[-–—|]\s+', window.get('title', ''), maxsplit=1)[0]
+        app = re.sub(r'\.exe$', '', window.get('app', ''), flags=re.I)
+        names = [s for s in (title, app) if re.fullmatch(r'[\w.-][\w .-]{2,47}', s)]
+        found = [m for s in set(names) if (m := re.search(r'(?<!\w)' + re.escape(s) + r'(?!\w)', source, re.I))]
+        if found:
+            matches.append(max(found, key=lambda m: len(m[0])))
+    matches.sort(key=lambda m: m.start())
+    if not 2 <= len(matches) <= 6 or any(not LIST.fullmatch(source[a.end():b.start()]) for a, b in zip(matches, matches[1:])):
+        return
+    if not re.search(r'\b(?:at|in|on|from|across|between)\s+$', source[:matches[0].start()], re.I):
+        return
+    if re.match(r'\s*(?:,|\band\b)', source[matches[-1].end():], re.I):
+        return
+    if len(sentences) == 1:
+        # Two one-look reads save at most one model turn, less than the
+        # measured planning + startup cost. Lists and multiple steps differ.
+        if (len(matches) == 2 and len(source.split()) <= 12 and not _EFFECT.search(source)
+                and not re.search(r'\d|[,:]|\b(?:each|every|all|then)\b', source, re.I)):
+            return False
+        return
+    output = sentences[1]
+    if (not re.match(r'^(?:please )?(?:write|put|save|record|enter)\b', output, re.I)
+            or re.search(r'\b(?:and|then|also)\s+(?:' + _EFFECT.pattern + r')', source, re.I)):
+        return
+    targets = [m for w in windows if (app := re.sub(r'\.exe$', '', w.get('app', ''), flags=re.I))
+               and len(app) >= 3 and (m := re.search(r'\b(?:in|into|to)\s+(' + re.escape(app) + r')(?!\w)', output, re.I))]
+    if len(targets) != 1 or any(_visible(m[0], output) for m in matches):
+        return
+    names = [m[0] for m in matches]
+    destination = targets[0][1]
+    if destination.casefold() in {s.casefold() for s in names} or _same_site(names):
+        return
+    rows = [dict(order=f'Read only in {name}. Ignore tasks for other destinations. Owner text: {source}',
+                 where=name, fields=['result'], mode='read', needs=[], check='Verify in this window') for name in names]
+    rows.append(dict(order=f'Complete only the requested changes in {destination}. Owner text: {output}',
+                     where=destination, fields=['result'], mode='write', needs=list(range(1, len(rows)+1)),
+                     check='Read the result back'))
+    graph = _decode(dict(parts=rows, join='results'), goal, width, 0, False, None)
+    if graph:
+        for p in graph.parts:
+            p.title = p.where
+        return graph
+
+
 def _named_items(goal, width):
     match = re.fullmatch(r'For (?:each|every) (?:of )?(.+?),\s*((?:check|research|review|look up|find)\b[^;]+)', goal, re.I)
     if not match or SERIAL.search(_plain(goal)):

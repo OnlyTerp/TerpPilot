@@ -961,6 +961,30 @@ class Parallel(unittest.TestCase):
                     for name, price in displayed['rows']:
                         self.assertIn(name + ' ' + price, page)
 
+    def test_wait_for_keyboard_does_not_restart_or_blame_a_stalled_driver(self):
+        with Practice(1, 'hold', 77).use() as p:
+            job = p.c.start(p.goal, p.plan)
+            self.assertTrue(p.entered.wait(1))
+            mate = job.running['1']
+            member = mate.member = crew.leases.Member('worker')
+            member.pause_wait = True
+            mate.last -= crew.STUCK + 1
+            job.wake.set()
+            try:
+                job.schedule()
+                self.assertEqual(p.c.status()[0].state, 'waiting')
+                self.assertIn('keyboard', p.c.status()[0].says)
+                self.assertIn('pause', p.c.answer())
+                member.no_pause = True
+                member.pause_wait = False
+            finally:
+                p.go.set()
+            self.assertTrue(job.done.wait(2))
+            self.assertEqual([c[1] for c in p.calls], [1])
+            self.assertEqual(p.c.status()[0].state, 'failed')
+            self.assertIn('pause', job.speech)
+            self.assertFalse(p.effects)
+
     def test_waves(self):
         with Practice(14, 'normal', 71).use() as p:
             p.plan.width = 3

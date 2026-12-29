@@ -452,6 +452,8 @@ class Turn:
                 if m.ended or m.stopped():
                     raise leases.Taken(leases.ENDED)
                 if time.monotonic() > end:
+                    if m.managed and m.pause_wait:
+                        m.no_pause = True
                     raise leases.Taken(f"this needs the window in front for a moment, and {why}, so nothing was sent. Try another way or again later, and if that does not help either, ask him for a moment")
                 here.look()
                 if single and pressed(native):
@@ -478,6 +480,8 @@ class Turn:
                             if idle >= UNWATCHED:
                                 break
                             it = it if it.good else watch()
+                if m.managed:
+                    m.pause_wait = idle < PAUSE or here.clock() - here.copied < PASTES or why == TYPING
                 time.sleep(.03)
             here.away, here.turn, self.began, self.his = True, self, time.perf_counter(), his
         except BaseException:
@@ -485,6 +489,7 @@ class Turn:
             raise
         finally:
             if m.mate:
+                m.pause_wait = False
                 m.front_wait += time.monotonic() - waiting
 
     def pressed(self):
