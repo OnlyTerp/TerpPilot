@@ -72,6 +72,7 @@ def prepare(agents, step, cancelled):
                 lambda title, folder: agents.private(app, title) or agents.private_folder(app, folder), cancelled)
             if activity:
                 return dict(status="answer", say=activity)
+            getattr(adapter, "ensure_outbound", lambda _: None)(cancelled)       # says so if it is not installed
             # No verified local event. Do not switch to another chat mid-question.
             return dict(status="fail", say="I can't verify Hermes activity right now.")
         prepare = getattr(adapter, "ensure_outbound", None)
@@ -148,7 +149,7 @@ def run(session, goal, gone, *, entered=None, wake_request=None):
     handoff = {"landed": "Sent", "queued": "Accepted" if app == "omp" else "Queued"}.get(
         getattr(step, "receipt_state", None), "Checking delivery")
     summary = {"ask": "Which one?", "answer": result.get("activity", "Status checked"),
-               "done": "Stop requested" if action == "cancel" else handoff}.get(status, "Couldn’t verify")
+               "done": "Stop requested" if action == "cancel" else handoff}.get(status, result.get("activity", "Couldn’t verify"))
     session.push(**event, do="status", state=status, step=summary, ok=status in ("answer", "done"))
     if wake_request is not None and (row := getattr(step, "status_row", None)):
         # Keep this local. A connection can take long enough for a session

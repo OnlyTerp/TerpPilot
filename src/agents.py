@@ -45,7 +45,7 @@ import waits
 
 from words import DIGITS, has_order                                                              # noqa: E402
 from desktop import BROWSERS                                                                     # noqa: E402
-from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, NotOpen, frame_text, strip_frame, when      # noqa: E402
+from agent_connect.core import DONE, IDLE, NEEDS_YOU, WORKING, ConnectError, Needs, NotOpen, frame_text, strip_frame, when      # noqa: E402
 from agent_connect import procs
 from agent_connect.adapters.hermes import HermesStopRequested
 from agent_connect.mailbox import Uncertain
@@ -2780,6 +2780,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             result = prepare(self, step, stopped) if prepare and app not in _STATUS_ONLY else None
             if result is None and not stopped():
                 result = self._direct_target(step, stopped, progress)
+        except Needs as e:
+            result = dict(status="fail", say="Nothing was sent. " * (act != "status") + str(e), activity="Setup needed")
         except (pc.Trouble, ConnectError, OSError) as e:
             result = dict(status="fail", say=privacy.scrub(str(e)) if isinstance(e, pc.Trouble) else
                           f"I couldn't verify the result in {APPS[app]}. I haven't retried.")
@@ -4052,6 +4054,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                           sender=ME, note=note, cwd=where["id"] if where else str(folder) if folder else None,
                           wait=False, **options)
         except ConnectError as e:
+            if direct is not None and isinstance(e, Needs):
+                raise
             raise pc.Trouble(f"{APPS[app]}: {plain(e)}")
         if app == "tern" and self.veiled(conv):
             return "Tern took the request, but I cannot check that private chat."

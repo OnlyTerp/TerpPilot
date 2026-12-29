@@ -18,11 +18,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..acp import ACP
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, ThreadList,
+from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Needs, ThreadList,
                     frame_text, parse_frame, receipt_for, rest_state, strip_frame)
 
 _ID = re.compile(r"[\w:.-]{1,200}")
-_MISSING = "I can't find Hermes Agent. Install Hermes with ACP support and try again."
+_MISSING = "I can't find Hermes on this PC. Install it from hermesagent.com, then ask again."
 _UNKNOWN = "I lost contact with Hermes. Check that chat before trying again. I won't repeat the message."
 _CHANGED = "That Hermes chat or its working folder changed. Choose the chat again."
 _MAX_TEXT = 128_000
@@ -68,8 +68,9 @@ def launcher():
     """An absolute executable. Never resolve 'hermes' in a project or run a .cmd file."""
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
     roots = [local / "hermes", Path.home() / ".hermes"]
-    installed = [root / "hermes-agent" / env / "Scripts"
-                 for root in roots for env in ("venv", ".venv")]
+    # The current installer publishes its commands in bin. Its PATH entry only reaches programs started later.
+    installed = [root / "bin" for root in roots] + [root / "hermes-agent" / env / "Scripts"
+                                                    for root in roots for env in ("venv", ".venv")]
     # Hermes ships two ACP entry points. Only use the general hermes.exe
     # inside its own installation, never a namesake on PATH.
     candidates = [(folder / name, args) for name, args in (("hermes-acp.exe", []), ("hermes.exe", ["acp"]))
@@ -152,6 +153,11 @@ class HermesAdapter(Adapter):
 
     def available(self):
         return bool(self._argv or launcher())
+
+    def ensure_outbound(self, cancelled):
+        """Its helper starts with each turn, so there is only the installation to look for."""
+        if not self.available():
+            raise Needs(_MISSING)
 
     def doctor(self):
         with self._lock:
@@ -309,7 +315,7 @@ class HermesAdapter(Adapter):
             home = self.home()
             argv = self._argv or launcher()
             if not argv:
-                raise ConnectError(_MISSING)
+                raise Needs(_MISSING)
             return home, tuple(argv)
 
     @staticmethod
@@ -325,7 +331,7 @@ class HermesAdapter(Adapter):
     def _connect(self, cwd, home, expected=None):
         argv = self._argv or launcher()
         if not argv:
-            raise ConnectError(_MISSING)
+            raise Needs(_MISSING)
         if expected and (home, tuple(argv)) != expected:
             raise ConnectError("The active Hermes profile or installation changed. Choose the chat again.")
         if home != self.home():

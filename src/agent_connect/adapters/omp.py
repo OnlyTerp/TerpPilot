@@ -22,7 +22,7 @@ from typing import List, Optional
 import psutil
 
 from .. import mailbox, procs
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, NotOpen, ThreadList, frame_text, parse_frame,
+from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, Needs, NotOpen, ThreadList, frame_text, parse_frame,
                     receipt_for, rest_state, strip_frame)
 
 EXE = "omp.exe"
@@ -34,6 +34,7 @@ _HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SETUP = "that session is open, but not connected yet. Close it and open it again"
 MISSING = "it is not connected yet. Run: python src/terppilot.py connect omp"
 CHANGED = "omp: that session changed before I could send the message"
+ABSENT = "I can't find OMP on this PC. Install it from omp.sh, then ask again."
 
 
 class _Index(dict):
@@ -58,7 +59,12 @@ def connection() -> str:
 
 
 def program() -> Optional[str]:
-    own = os.path.join(os.environ.get("LOCALAPPDATA") or "", "Tern", "omp", "bin", EXE)      # Tern brings it along
+    local = os.environ.get("LOCALAPPDATA") or ""
+    # Its installer's own folder first, as for Hermes: a namesake elsewhere on PATH cannot take its place, and
+    # the PATH entry it adds only reaches programs that are started later. Tern brings a copy along.
+    here, own = (os.path.join(local, *folder, EXE) for folder in (("omp",), ("Tern", "omp", "bin")))
+    if os.path.isabs(here) and os.path.isfile(here):
+        return here
     return shutil.which("omp") or (own if os.path.isfile(own) else None)
 
 
@@ -153,7 +159,9 @@ class OmpAdapter(Adapter):
         path = os.path.join(folder, "terppilot.ts")
         if cancelled():
             raise ConnectError(mailbox.STOPPED)
-        if not program() or not os.path.isabs(home):
+        if not program():
+            raise Needs(ABSENT)
+        if not os.path.isabs(home):
             raise ConnectError("OMP is unavailable.")
         if any(os.path.realpath(p) != os.path.abspath(p) for p in (folder, path)):
             raise ConnectError("The OMP extension folder is redirected.")
@@ -593,7 +601,7 @@ class OmpAdapter(Adapter):
         """The words go through the bridge, never onto a command line, where every program could read them."""
         exe = program()
         if not exe:
-            raise ConnectError("omp: OMP is not on this PC")
+            raise Needs(ABSENT)
         link = self.connection()
         if not link or expected_connection is not None and link != expected_connection:
             raise ConnectError("omp: " + MISSING)
