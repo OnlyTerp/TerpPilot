@@ -59,7 +59,8 @@ def limit(data, name):
 
 class CrewBudget:
     """One allowance shared by the planner, streaming workers, replacements and reviewers."""
-    def __init__(self, data):
+    def __init__(self, data, service=None):
+        self.service = service
         values = settings(data)
         self.width, self.parts, self.minutes, self.calls, self.percent = (
             int(bounded(values, "crew_" + k)) for k in ("width", "parts", "minutes", "calls", "percent"))
@@ -73,9 +74,11 @@ class CrewBudget:
 
     def share(self):
         """Only increases since the first report count. A reset starts a new counter, not a refund."""
+        if self.service not in (None, "chatgpt", "claude"):
+            return 0
         with book.lock:
             for p in book.current():
-                if p["what"].split(",")[0] != window(300):
+                if self.service and p["who"].casefold() != self.service or p["what"].split(",")[0] != window(300):
                     continue
                 key, used, again = (p["who"], p["what"]), p["used"], p.get("again", 0)
                 old, end = self.windows.get(key, (used, again))

@@ -1434,13 +1434,12 @@ def join(plan, claims, *, earlier=None):
             failed.append(part.title)
             continue
         claim, proof = report.get('claim'), report.get('evidence')
-        if earlier and part.id in earlier:
+        prior = earlier and part.id in earlier
+        if prior:
             # No page dumps or invented evidence on disk. A saved file is cheap to check again.
             if part.gives == 'file' and not _opened(claim.get('file')):
                 failed.append(part.title)
                 continue
-            if part.gives == 'count':
-                proof = {'items': part.assigned}
         else:
             verdict = judge(part, claim, proof)
             if verdict == 'unproven':
@@ -1456,7 +1455,7 @@ def join(plan, claims, *, earlier=None):
         if part.gives == 'row' and part.fields:
             if manifest and part.first and part.first == part.last:
                 item = manifest[part.first-1]
-                if not (earlier and part.id in earlier) and not any(_visible(item, r['text']) and _observed(r, claim) for r in _readings(proof)):
+                if not prior and not any(_visible(item, r['text']) and _observed(r, claim) for r in _readings(proof)):
                     failed.append(part.title)
                     continue
                 identities = [item]
@@ -1468,7 +1467,10 @@ def join(plan, claims, *, earlier=None):
                     failed.append(part.title)
                     continue
         elif part.gives == 'count':
-            identities = proof['items']
+            if prior:
+                identities = list(part.assigned) if part.assigned else (manifest or [])[part.first-1:part.last]
+            else:
+                identities = proof['items']
             if manifest and identities != manifest[part.first-1:part.last]:
                 failed.append(part.title)
                 continue
@@ -1477,7 +1479,7 @@ def join(plan, claims, *, earlier=None):
             failed.append(part.title)
             continue
         seen.update(keys)
-        action = _actions(part, proof)
+        action = None if prior else _actions(part, proof)
         accepted[part.id] = action[1] if action else claim
     results = {p.id: accepted[p.id] for p in plan.parts if p.id in accepted and p.gives != 'index'}
     result = {'failed': failed, 'results': results}

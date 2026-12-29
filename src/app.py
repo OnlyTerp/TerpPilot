@@ -5471,7 +5471,9 @@ class Session:
         previous = self.unfinished_crew(goal)
         extend = " ".join(words.clean(goal)) == "use as much as you need"
         if previous:
-            goal = previous["goal"]
+            goal = previous.get("goal")
+            if not isinstance(goal, str) or not goal.strip():
+                return dict(status="failed", say="I couldn't read that unfinished job safely.", calls=0, steps=[])
         setup = spare.setup("brain") or parts.now()
         model = setup["brain"]
         local = model["use"] == "local"

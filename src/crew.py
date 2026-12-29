@@ -374,14 +374,7 @@ class Job:
         return not pid or native.keep_focus.identity(hwnd)[1] != pid or self.crew.s.desktop.shy(hwnd)
 
     def register(self, plan):
-        pending = {part.id: set(part.needs) for part in plan.parts}
-        if not pending or len(pending) != len(plan.parts) or not self.rows.keys() <= pending.keys():
-            raise ValueError('Each part needs its own stable id.')
-        while pending:
-            ready = {key for key, needs in pending.items() if not needs}
-            if not ready:
-                raise ValueError('A part depends on a missing or unfinished part.')
-            pending = {k: v - ready for k, v in pending.items() if k not in ready}
+        ledger.check_parts(plan, self.rows)
         for i, part in enumerate(plan.parts):
             if part.id in self.rows:
                 continue
@@ -403,12 +396,12 @@ class Job:
 
     def allowance(self):
         exhausted = self.budget.check()
-        if exhausted:
-            self.crew.stop(limit=exhausted)
-            return False
         if self.budget.warned and not self.warned and not self.gone():
             self.warned = True
             self.crew.notice(f'This job has used 80% of its {self.budget.warned} limit.')
+        if exhausted:
+            self.crew.stop(limit=exhausted)
+            return False
         return True
 
     def elapsed(self):
@@ -507,7 +500,8 @@ class Job:
             for key, mate in list(self.running.items()):
                 row = self.rows[key]
                 if row.state in FINAL:
-                    del self.running[key]
+                    if key not in self.checkpointing:
+                        del self.running[key]       # don't reuse this slot before the previous receipt is durable
                     continue
                 if mate.interrupted():
                     row.state, row.says = 'waiting', 'You are writing there'
@@ -607,6 +601,7 @@ class Crew:
         self.cards, self.line = threading.Condition(), []
         self.job = None
         self.bindings = {}
+        self.sources = None
         self.pages = ()
         self.previous = self.budget = None
         self.extended = False
@@ -633,7 +628,8 @@ class Crew:
         if self.cancelled():
             return None
         self.bindings = {str(w['window_id']): w['pid'] for w in windows}
-        self.budget = meter.CrewBudget(getattr(self.s, 'data', None))
+        self.sources = {str(w['window_id']): (w['app'], w['title']) for w in windows}
+        self.budget = meter.CrewBudget(getattr(self.s, 'data', None), setup['brain']['use'])
         if re.search(r'\b(?:these|the open)\s+(?:web\s*)?pages\b', goal, re.I):
             self.pages = tuple(str(w['window_id']) for w in windows if w['app'].casefold() in desktop.BROWSERS)
             limits['open_pages'] = len(self.pages)
@@ -904,19 +900,27 @@ class Crew:
                  'that contains those fields; do not add a heading or combine separate lines.')
         return brain.make('brain', host.instructions({}, setup) + scope, setup=setup)
 
-    def target(self, job, mate):
-        key = mate.part.id
-        where = str(mate.part.where).strip().casefold()
-        rows = mate.room.windows()
+    def number(self, where):
         if self.pages and (ordinal := re.fullmatch(r'(?:open )?(?:web ?)?page #?([1-9]\d*)', where)):
             n = int(ordinal[1])
             if n > len(self.pages):
                 raise pilot.Stop('The requested page is not open.')
-            where = self.pages[n - 1]
+            return self.pages[n - 1]
+        return where
+
+    def target(self, job, mate):
+        key = mate.part.id
+        where = str(mate.part.where).strip().casefold()
+        rows = mate.room.windows()
         if previous := job.targets.get(key):
             # A write can change the title. Never re-resolve the order to a different window on recovery.
             matches = [r for r in rows if (r['window_id'], r['pid']) == previous]
-        elif where.isdecimal():
+        elif self.previous and (where.isdecimal() or where in job.record.anchors):
+            anchor = job.record.anchors.get(where)
+            matches = [r for r in rows if anchor and job.record.anchor(r['app_name'], r['title']) == anchor]
+            if len(matches) != 1:
+                raise pilot.Stop('I could not identify the original window.')
+        elif (where := self.number(where)).isdecimal():
             matches = [r for r in rows if where == str(r['window_id'])]
             if len(matches) != 1 or self.bindings.get(where, matches[0]['pid']) != matches[0]['pid']:
                 raise pilot.Stop('The selected window closed.')
@@ -1050,6 +1054,9 @@ class Crew:
             self.s.log('dispatch', crew=job.id, part=key, **effect)
             mate.pressing = row  # journaling an intent isn't a press; wait for the driver receipt
             core.check()        # a stop or screen lock may have crossed the journal write
+            if job.budget.check():
+                job.wake.set()
+                raise pilot.Halt()
         core.crew_dispatch = dispatch
         # “The open table” has no format until we bind the actual document.
         # Keep the same resolved name for the writer, independent verifier and join.
@@ -1063,8 +1070,8 @@ class Crew:
             order += ('\nAn earlier action may have gone through. Inspect the window yourself. '
                       'Do not repeat the earlier action or assume its result.')
         if self.previous:
-            order += ('\nThis part was interrupted. Inspect the current window first. Plan only the missing steps. '
-                      'Do not repeat anything already sent, ordered, deleted or entered.')
+            order = ('This part was interrupted. Inspect the current window first. Plan only the missing steps. '
+                     'Do not repeat anything already sent, ordered, deleted or entered.\n' + order)
         mate.request = sent.BOOK.branch(order, mate.name, job.request)
         with sent.BOOK.for_mate(mate.request, core, view):
             try:
