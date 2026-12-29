@@ -188,7 +188,7 @@ def wake(hwnd):
             if not active(hwnd) or elsewhere(hwnd):     # it did not work, or he went to another window of it just now
                 return False
         if not woken:
-            threading.Thread(target=watch, daemon=True).start()
+            threading.Thread(target=native.follow(watch), daemon=True).start()
         woken[hwnd] = time.monotonic()
         light[1] = max(light[1], time.monotonic() + AWAKE)
     return True
@@ -263,7 +263,7 @@ def rouse(hwnd, doc, wait=1):
         light[1] = time.monotonic() + AWAKE
         if not light[0]:
             light[0] = True
-            threading.Thread(target=shine, daemon=True).start()
+            threading.Thread(target=native.follow(shine), daemon=True).start()
     end = time.monotonic() + wait
     while doc.CurrentIsOffscreen:
         if time.monotonic() > end:

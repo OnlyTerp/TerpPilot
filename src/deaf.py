@@ -354,6 +354,9 @@ def quiet(check, wait=15):
 # ---- the way for one press ----------------------------------------------------------
 def front(me, window, tool, args):
     """A real key or a real press, for a program that hears nothing else. Never while he types, and his window and his mouse are back straight after. me: the planner."""
+    import rooms                                # it needs this one
+    if rooms.inside():
+        return rooms.front(me, window, tool, args)
     hwnd, mouse, press = window.at["window_id"], w.POINT(), tool == "click"
 
     progress, crew = None, leases.HERE.crew                  # with others at work keep_focus waits for his pause, and only as long as he wants
