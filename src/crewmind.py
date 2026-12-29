@@ -1119,6 +1119,9 @@ def order(part, reports):
             data[dep] = {k: v for k, v in source.items() if k not in ('seen', 'when')} if isinstance(source, dict) else source
     if part.gives == 'index':
         prompt += f' Read only. Return JSON {{"items":["distinct stable name", "..."]}}. Exactly {part.last} items.' if part.last else ' Read only. Return JSON {"items":["distinct stable name", "..."]}.'
+    elif part.fields == ['result']:
+        if part.mode == 'read':
+            prompt += ' Answer with the facts from this window. Keep names, numbers and units exact.'
     elif part.fields:
         prompt += (' Return one JSON object with fields ' + json.dumps(part.fields, ensure_ascii=False)
                    + ' and seen (exact observed text). Copy full names including prefixes, prices including units. '

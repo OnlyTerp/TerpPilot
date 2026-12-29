@@ -3750,9 +3750,14 @@ class TerpPilot:
             raise Stop("there is nothing of mine to undo here")
         return self.past.report[1]
 
+    def owner_job(self):
+        # Another program's request and a mate both have a capability
+        # boundary, but only the former lacks a local owner for this task.
+        return not self.guest or bool(getattr(self, "crew_dispatch", None))
+
     def shows(self, window, expect, before=None):
         """The checks that do not hold. Decided by the host from the window, not claimed by the model."""
-        page = hasattr(window, "tap")
+        page, owner = hasattr(window, "tap"), self.owner_job()
         begun = start = still = time.perf_counter()
         last, times = None, 0
 
@@ -3803,24 +3808,24 @@ class TerpPilot:
             now = time.perf_counter()
             busy = bool(missing) and now - begun < 10 and bool(getattr(window, "busy", bool)() or lost and native.u.IsHungAppWindow(window.at["window_id"]))         # a command in a terminal takes its time, and so does an app that answers nobody while it saves
             if press:
-                if page and not self.guest and press.wrong_thread(window):
+                if page and owner and press.wrong_thread(window):
                     press.arrived(window, False)
                     return expect
-                there = page and not self.guest and press.sent(window)      # then what an AI writes about an error is its answer
+                there = page and owner and press.sent(window)      # then what an AI writes about an error is its answer
                 self.no, busy = press.complaint(window, "alert" if there else ""), busy or press.busy(window)
                 press.idle = not press.moved(window)
                 if self.no:
                     return missing
-                sent = page and not lost and not self.guest and press.arrived(window, there)       # another program gets one answer, and nothing after it: there it waits as long as it can
+                sent = page and not lost and owner and press.arrived(window, there)       # another program gets one answer, and nothing after it: there it waits as long as it can
                 right = [] if busy and not sent or lost else [x for x in expect if press.meant(x, window, self.goal)]
                 missing, press.right = [x for x in missing if x not in right], bool(right)
-                if not missing and press.chat and not self.guest and press.unconfirmed(window):
+                if not missing and press.chat and owner and press.unconfirmed(window):
                     missing, press.right = expect, False
                 busy = (busy or bool(press.since)) and (not sent or busy and bool(missing))         # what is to come with the answer needs its time
                 if right and not missing:
                     return missing
             if not missing and not (press and (press.old and (press.idle or busy or press.stays(window)) or
-                                               not self.guest and not press.answered and (busy or press.since or page and press.sends() and now - begun < press.GRACE)
+                                               owner and not press.answered and (busy or press.since or page and press.sends() and now - begun < press.GRACE)
                                                and any(press.clears(x) for x in expect))):
                 return missing
             self.check()
@@ -4512,7 +4517,8 @@ class TerpPilot:
         if head:
             spared(goal)                    # so that it does not think about what is done already
         slow, place, aware = getattr(self.brain, "slow", False), places(), list(already)      # aware: what it is told is done
-        advice = lambda: ('' if self.guest else tongue.note()) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
+        owner_job = self.owner_job()
+        advice = lambda: (tongue.note() if owner_job else '') + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
@@ -4520,7 +4526,7 @@ class TerpPilot:
         guard = watched()
         menu_seen = None                       # only the next answer can use a freshly read Tk menu
         repairs = calls = readings = 0          # readings: how often the brain read up on an ability
-        recovery = unstick.Ladder() if not (self.guest or mode or game or reminder or scope.omitted) else None
+        recovery = unstick.Ladder() if owner_job and not (mode or game or reminder or scope.omitted) else None
         recovery_limit = min(turns + 8, horizon.MOST)
         prompt += self.ledger.told()
         if goal and progress and (mode or game):        # an ordinary request is done in two or three turns, and every word more slows it down
@@ -4583,7 +4589,7 @@ class TerpPilot:
             if left := recovery.leftover(self):
                 press = self.pressed
                 try:
-                    if window := left if left is self.window else desktop and desktop.known(left):
+                    if window := left if left is self.window else desktop and not self.guest and desktop.known(left):
                         self.act(dict(do="key", keys="escape"), window)
                         self.steps.pop()        # he did not ask for that, and it is no work to tell of
                 except Halt:
@@ -4737,7 +4743,7 @@ class TerpPilot:
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
             if status == "done":
                 say = (say or "") + self.twice()
-            if status == "done" and not self.guest and (press := self.pressed) and press.unconfirmed(self.window):
+            if status == "done" and owner_job and (press := self.pressed) and press.unconfirmed(self.window):
                 status, say = "unproven", f"I {press.did} {press.name}, and nothing shows whether it worked."       # ten seconds up is no receipt
             if status in ("done", "answer", "unverified") and (gap := batch_gap()):
                 # Neither another answer nor a last-minute change on the page
@@ -5721,7 +5727,7 @@ class TerpPilot:
                 if progress:
                     game = horizon.match(goal, self.window, talk, launch=not self.steps)
                     prompt += progress.remind(goal, game, deeds=self.deeds) if mode or game else ""
-                recovery = unstick.Ladder() if not (self.guest or mode or game or reminder or scope.omitted) else None
+                recovery = unstick.Ladder() if owner_job and not (mode or game or reminder or scope.omitted) else None
                 continue
             if broke:                       # a new brain knows nothing of this goal: it is told all of it, and what is done already
                 broke, calls = None, calls - 1
@@ -5821,7 +5827,7 @@ class TerpPilot:
                     return finish("unproven", gap[1])
             if unclear and not trouble and not recovery.settled(ending):
                 was = recovery.active
-                if looking := recovery.advance(self, ending, bool(desktop)):
+                if looking := recovery.advance(self, ending, bool(desktop) and not self.guest):
                     trouble, kind, fault = "that is no reason to give up yet", None, False
                     turns = max(turns, recovery_limit)
                 elif was:
@@ -6039,7 +6045,7 @@ class TerpPilot:
                     recovery.reword, looking = False, True
                 elif recovery.failures >= (1 if recovery.active else 2):
                     was = recovery.active
-                    if looking := recovery.advance(self, web=bool(desktop) and not local_only):
+                    if looking := recovery.advance(self, web=bool(desktop) and not self.guest and not local_only):
                         turns = max(turns, recovery_limit)
                     elif was:
                         return give_up()
