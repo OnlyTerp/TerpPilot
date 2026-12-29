@@ -144,7 +144,7 @@ class Helper:
 
     def bring(self, hwnd):
         """This window to the front, and is it there? When Windows refuses, it lets those do it that share their input with the one in front.
-        That is the second way, because what the one in front has not fetched yet then goes to the other."""
+        Never with both: what the one in front has not fetched yet would then go to the other, and in a trial his letters stayed with the mate's window for good."""
         u = self.u
         front = u.GetForegroundWindow()
         if front == hwnd:
@@ -152,13 +152,12 @@ class Helper:
         u.SetForegroundWindow(hwnd)
         if u.GetForegroundWindow() == hwnd:
             return True
-        them = {u.GetWindowThreadProcessId(x, None) for x in (front, hwnd) if x} - {0, self.me}
-        joined = [t for t in them if u.AttachThreadInput(self.me, t, True)]
-        try:
-            u.SetForegroundWindow(hwnd)
-        finally:
-            for t in joined:
-                u.AttachThreadInput(self.me, t, False)
+        them = u.GetWindowThreadProcessId(front, None) if front else 0
+        if them and them != self.me and u.AttachThreadInput(self.me, them, True):
+            try:
+                u.SetForegroundWindow(hwnd)
+            finally:
+                u.AttachThreadInput(self.me, them, False)
         return u.GetForegroundWindow() == hwnd
 
     def back(self):

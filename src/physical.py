@@ -100,7 +100,7 @@ class Session:
         try:
             self.backend.open()
             self.guard()
-            if any(self.backend.down(("key", key)) for key in range(1, 255)):
+            if any(self.backend.down(("key", key)) for key in range(1, 255) if key != 0xE7):         # no finger is on that one: it stands for a letter that a program types
                 raise DeliveryError("a key or button is already held; nothing was sent")
             with _active_lock:
                 _active.add(self)
