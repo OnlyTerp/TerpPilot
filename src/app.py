@@ -288,6 +288,7 @@ class Head:
         self.ended = self.hold = 0.0            # when his last word was over; it stopped in the middle of a sentence, so wait until then for the rest
         self.stirred = False                    # there is news of its first step, so whoever waits looks again now
         self.begun, self.again = False, (0.0, 0.0)      # is something done for it already; from when to when he was heard talking after it
+        self.ready = 0.0                        # how long after his last word its first step was there
         self.began, self.whole = 0.0, ""        # when he began to say it; all of it and what he added, read again as one
 
     def over(self, text):
@@ -2753,7 +2754,7 @@ class Session:
     def trails_off(self, text, began):
         """He says the end of a sentence far more softly than its beginning. It is his if the words belong together, hardly a breath is between them, and both sound like the same voice."""
         had, until = self.half()
-        return bool(had and 0 <= began - until < 1.5 and self.ears.level > self.near / 10 and words.goes_on(had, text)
+        return bool(had and 0 <= began - until < 1.5 and self.ears.level > self.near / 10 and (words.goes_on(had, text) or words.GREETS.fullmatch(had))
                     and (words.promises(had) or words.JOINING.match(text) or tongue.code != "en" and tongue.known(tongue.code).join.match(tongue.plain(text))) and self.whose.one_voice())
 
     def asks_me(self, text):
@@ -2777,13 +2778,15 @@ class Session:
             text, ended = f"{head.text} {head.added}".strip(), head.ended
         if not text or reflex.shaped(reflex.gist(text)) and shortcut_ended(text):
             return 0.0
-        return max(0.0, ended + words.rest(text, self.habit.rest()) + words.extra() - time.perf_counter())
+        return max(0.0, ended + words.rest(text, self.habit.rest(), head.ready) + words.extra() - time.perf_counter())
 
     def went_on(self, head, step=None):
         """The brain has a step ready. Many a pause is as long as it thinks, so this is the last moment to notice that he went on: then it starts over with all of it,
         or goes on with all of it if something is done already. A step that cannot be taken back waits here until he has been quiet for long enough."""
         hands = self.terppilot
         step = step or hands.upcoming
+        if step and not head.ready:
+            head.ready = max(.001, time.perf_counter() - head.ended)
         if step and self.missing(head, step):
             mine = object()
             hands.hold(mine, "he may go on", timeout=30)        # if nobody can tell any more whether he is done, that ends the request
@@ -2802,7 +2805,8 @@ class Session:
             head.begun = head.begun or not more
         if not more:
             return "" if self.going is head else None
-        head.text = self.active = whole or f"{head.text} {more}"
+        head.text, head.ready = whole or f"{head.text} {more}", 0.0
+        self.active = head.text
         self.push(t="working", text=head.text)
         return head.text
 

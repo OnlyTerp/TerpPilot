@@ -1673,18 +1673,24 @@ def has_two(said):
     return bool(re.search(r"\b(?:and|then) \w", said) if tongue.code == "en" else tongue.known(tongue.code).join.search(tongue.plain(said)) if tongue.code in tongue.ALL else False)
 
 
-def rest(text, usual=QUIET):
-    """Seconds of quiet after these words until something may be done that cannot be taken back. usual: what he himself needs after a whole sentence, see turns.Habit."""
+LATER = .3                      # so much longer may a step wait that comes late anyway
+
+
+def rest(text, usual=QUIET, ready=0.0):
+    """Seconds of quiet after these words until something may be done that cannot be taken back. usual: what he himself needs after a whole sentence, see turns.Habit.
+    ready: after how many seconds the first step was there. A brain that needs longer than the usual pause gives him a little more of it, and that is hardly noticed."""
     more = promises(text)
-    return max(more, usual) if more or not CLOSES.search(text) else SAID
+    if not more and CLOSES.search(text):
+        return SAID
+    return max(more, usual, min(HALF, ready + LATER) if ready > SAID else 0.0)
 
 
 def promises(text):
-    """How many seconds of quiet he gets after these words because they say that there is more to come. 0: they do not."""
+    """How many seconds of quiet he gets after these words because they say that there is more to come: half a sentence, or one that only tells something and asks for nothing yet. 0: they do not."""
     if settles(text) >= 1.8 or OPENED.search(text) or TITLED.search(text) or CALLED.search(text):
         return OPEN_END
     said = " ".join(clean(last(text)))
-    if GREETS.fullmatch(text) or unfinished(text) or text.rstrip().endswith(",") or LISTING.search(text) or any(x.fullmatch(said) for x in (LACKS_IN.get(tongue.code), PREPARES.get(tongue.code)) if x) and not has_two(said):
+    if GREETS.fullmatch(text) or settles(text) >= 1.4 or unfinished(text) or text.rstrip().endswith(",") or LISTING.search(text) or any(x.fullmatch(said) for x in (LACKS_IN.get(tongue.code), PREPARES.get(tongue.code)) if x) and not has_two(said):
         return HALF
     return 0.0
 
