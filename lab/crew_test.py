@@ -281,6 +281,23 @@ class Practice:
 
 
 class Flow(unittest.TestCase):
+    def test_mouse_line_requires_measurement_and_an_untouched_front(self):
+        for turns, injected, ready, expected in ((0, False, True, 0), (1, False, True, 1),
+                                                 (0, True, True, None), (0, False, False, None)):
+            with self.subTest(turns=turns, injected=injected, ready=ready), Practice(2, 'new', 4).use() as p:
+                watch = Box(ready=ready, error='', moves=0, keys=0, injected=False)
+                p.table.turns = 15
+                p.table.desk = Box(count_input=lambda: contextlib.nullcontext(watch))
+                job = p.c.start(p.goal, p.plan)
+                self.assertTrue(p.entered.wait(2))
+                p.table.turns += turns
+                watch.moves, watch.keys, watch.injected = 9, 2, injected
+                p.go.set()
+                self.assertTrue(job.done.wait(2))
+                end = next(m for m in p.s.pushed if m['t'] == 'crew' and m.get('over'))
+                self.assertEqual(end.get('touched'), expected)
+                self.assertEqual(end.get('activity'), dict(moves=9, keys=2, front=turns) if ready else None)
+
     def test_partial_form_after_driver_loss_continues_from_readback(self):
         with Practice(2, 'normal', 0).use() as p:
             ordinary = p.run

@@ -140,7 +140,7 @@ class Look:
             self.due = True
         self.wake.set()
 
-    def over(self, took, touched=None, text="", result=None):
+    def over(self, took, touched=None, text="", result=None, *, activity=None):
         """All of them are through. What stays is the line at the bar, the page in the panel and what came of it: result is dict(title, columns, rows), shown as plain words."""
         with self.lock:
             for k, m in self.mates.items():
@@ -149,6 +149,8 @@ class Look:
                     self.drop(m)
                     self.away(k, m)
             self.more = dict(self.more, took=round(took), touched=touched, over=True, text=text, **(dict(result=dict(title=str(result.get("title") or ""), columns=[str(x) for x in result["columns"]], rows=[[str(x) for x in r] for r in result["rows"][:ROWS]])) if result else {}))
+            if activity is not None:
+                self.more["activity"] = activity
             self.send()
             self.mates, self.due = {}, False
         self.wake.set()

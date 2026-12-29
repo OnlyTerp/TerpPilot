@@ -1,4 +1,5 @@
 """One desktop job, independent windows. No worker ever borrows Session's planner or hands."""
+import contextlib
 import json
 import ntpath
 import queue
@@ -388,6 +389,7 @@ class Job:
         self.provisional = crew.streaming
         self.incomplete = False
         self.first, self.joined = None, 0
+        self.touched = self.activity = None
         self.model = self.checking = self.waited = self.front = 0
         self.unproven, self.actions, self.declined = {}, {}, {}
         self.retiring, self.launch = [], []
@@ -615,7 +617,11 @@ class Job:
                     or any(row.state not in FINAL for row in self.rows.values()))
 
     def lead(self):
+        hooks, watch = contextlib.ExitStack(), None
         try:
+            if count := getattr(getattr(leases.HERE, 'desk', None), 'count_input', None):
+                turns = leases.HERE.turns
+                watch = hooks.enter_context(count())
             self.record.write()
             while True:
                 self.wake.clear()
@@ -651,6 +657,12 @@ class Job:
             end = time.monotonic() + 2
             for thread in self.retired:
                 thread.join(max(0, end - time.monotonic()))
+            if watch and watch.ready and not watch.error:
+                front = leases.HERE.turns - turns
+                self.activity = dict(moves=watch.moves, keys=watch.keys, front=front)
+                if not watch.injected and not any(thread.is_alive() for thread in self.retired):
+                    self.touched = front
+            hooks.close()
             self.crew.finish(self)
 
 
@@ -1431,14 +1443,14 @@ class Crew:
                     del past.done[:-500]
             job.show()
             if job.limited and job.epoch == s.epoch and not s.gone and native.locked() is False:
-                job.look.over(job.elapsed(), None, job.speech)
+                job.look.over(job.elapsed(), job.touched, job.speech, activity=job.activity)
                 if job.limited:
                     self.notice(job.speech)
                 return
             if job.gone() or native.locked() is not False:
-                job.look.over(job.elapsed(), None, 'Stopped.')
+                job.look.over(job.elapsed(), job.touched, 'Stopped.', activity=job.activity)
                 return
-            job.look.over(job.elapsed(), None, job.speech, result=job.table())
+            job.look.over(job.elapsed(), job.touched, job.speech, result=job.table(), activity=job.activity)
             status = ('unverified' if job.result['failed'] else 'unproven' if job.unproven
                       else 'declined' if job.declined else 'done' if len(job.claims) == len(job.rows) else 'unverified')
             timing = job.timing()

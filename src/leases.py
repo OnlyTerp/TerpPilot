@@ -110,6 +110,11 @@ class Ticket:
 class Desk:
     """What Windows says. A test has its own."""
 
+    @staticmethod
+    def count_input():
+        import activity
+        return activity.Watch(count_only=True)
+
     def __init__(self):
         self.u = u = c.WinDLL("user32")
         for name, args, back in (("GetAncestor", [w.HWND, w.UINT], w.HWND), ("GetForegroundWindow", [], w.HWND), ("IsWindow", [w.HWND], w.BOOL), ("GetWindowLongW", [w.HWND, c.c_int], c.c_long),
