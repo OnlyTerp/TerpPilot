@@ -433,21 +433,28 @@ class Steps:
     def __init__(self):
         self.text, self.all = "", []            # all: every step so far, as it was understood
         self.flow, self.rest, self.late = None, False, False      # the step whose text is still coming in; is the end of its line still to come
+        self.pour = False                       # the cached header match (or None); False means not looked for yet or the text moved under it
 
     def add(self, text):
-        self.text += text.replace("\r", "")
+        chunk = text.replace("\r", "")
+        self.text += chunk
         if self.flow and not self.poured():
             return []
         if self.rest:
             if "\n" not in self.text:
                 return []
-            self.text, self.rest = self.text.partition("\n")[2], False
+            self.text, self.rest, self.pour = self.text.partition("\n")[2], False, False
         out = self.take(False) if "\n" in text or "}" in text else []
-        m = len(self.text) > Flow.LONG and (self.POUR.search(self.text) or self.POUR_JSON.search(self.text))
+        if len(self.text) <= Flow.LONG:
+            m = False                           # too short to be a long text yet
+        else:
+            if self.pour is False or (self.pour is None and '"' in chunk):
+                self.pour = self.POUR.search(self.text) or self.POUR_JSON.search(self.text)   # a header ends in a quote, so only a new quote can bring a new one; once found it stays put under more text
+            m = self.pour
         if m and any(ahead and ahead.start() < m.start() for ahead in (self.START.search(self.text), LINE.search(self.text))):
             m = None                            # a step before it is not over yet, or this one is a part of it: first things first, or that one is lost
         if m and not out and len(self.text) - m.end() > Flow.LONG and '"' not in re.sub(r"\\.", "", self.text[m.end():]):
-            self.text, self.late = self.text[m.end():], m.re is self.POUR_JSON
+            self.text, self.late, self.pour = self.text[m.end():], m.re is self.POUR_JSON, False
             flow = Flow(inside(self.text)[0])
             named = dict(name=inside(m["name"][1:])[0]) if self.late and m["name"] else {}
             self.flow = dict(do="set", **named, id=int(m[m.lastindex]), value=flow, **(dict(add=True) if m[1] == "add" else {})) if m[1] else dict(do="type", text=flow)
@@ -464,6 +471,7 @@ class Steps:
         flow.more(text)
         if end is None and not last:
             return False
+        self.pour = False                       # the front is being cut away: a cached offset would be stale
         rest = self.text[end:] if end is not None else ""
         shut = end is not None and self.text[end - 1:end] == '"'
         whole = self.late and shut
@@ -486,7 +494,7 @@ class Steps:
         if self.flow:
             self.poured(True)
         if self.rest:
-            self.text, self.rest = self.text.partition("\n")[2], False
+            self.text, self.rest, self.pour = self.text.partition("\n")[2], False, False
         return self.take(True)
 
     def cut(self):
@@ -539,6 +547,7 @@ class Steps:
         return sum(map(bare.count, "[{")) - sum(map(bare.count, "]}"))
 
     def take(self, last):
+        self.pour = False                       # the text is reshaped below, so any cached offset is dropped
         out = []
         while True:
             done = self.text if last else self.text[:self.text.rfind("\n") + 1]         # whole lines only, until the answer is over
