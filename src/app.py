@@ -2631,11 +2631,13 @@ class Session:
         talked = self.speaking or self.cut > began
         if self.alone and (opening := addressed.salutation(earlier)):
             # Recognizers often put a phrase boundary at the comma in "Hey Hermes, stop".
-            # Never borrow that address during another job, approval, quotation or interruption.
+            # A close Stop may interrupt the handoff announcement. Never borrow
+            # that address from playback, a different job, approval or quotation.
             if (not self.mode and not self.pending and not self.active and not self.going and not self.standing
-                    and not (self.head and self.head.text) and not self.trying and not self.part() and self.address_queue_clear() and not talked and not self.far()
+                    and not (self.head and self.head.text) and not self.trying and not self.part() and self.address_queue_clear() and not self.far()
                     and not self.quoting(began) and 0 <= began - until < addressed.OPENING_WAIT and self.piece == (earlier, until)
-                    and addressed.control(opening, text)):
+                    and addressed.control(opening, text)
+                    and (not talked or words.is_stop(text) and wake.clear_source(self.speakers, self.onset, ended))):
                 text = opening + " " + text
                 earlier = ""
             elif self.for_app(text, began, talked) and 0 <= began - until < addressed.OPENING_WAIT:

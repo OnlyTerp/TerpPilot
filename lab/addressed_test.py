@@ -115,7 +115,7 @@ class Joined(Direct):
         self.assertTrue(s.jobs.empty())
         s.terppilot.run.assert_not_called()
 
-    def paused_hermes(self, tail, *, gap=1.35, active=False, ahead=False):
+    def paused_hermes(self, tail, *, gap=1.35, active=False, ahead=False, interrupted=False):
         """Two settled local phrases. Run the real deadline if it precedes the next onset."""
         s = self.s
         ad = self.apps["hermes"]
@@ -133,12 +133,17 @@ class Joined(Direct):
         s.played = s.rung = s.in_line = lambda *a: False
         s.later = Mock()
         start = time.perf_counter() - 10
-        s.turn_here("Hey Hermes.", start, start + 1, capture=s.voice_capture())
+        s.turn_here("Hey Hermes!", start, start + 1, capture=s.voice_capture())
         self.assertTrue(s.jobs.empty())
         self.assertTrue(s.later.called)
         if gap > s.later.call_args.args[0]:
             s.turn_over(*s.piece, s.epoch)
             self.assertTrue(s.jobs.empty(), "an address alone cannot be a job")
+        if interrupted:
+            s.saying = "Hermes Agent has a request in progress."
+            s.cut = start + 1 + gap + .1
+            s.speakers = Mock()
+            self.enterContext(patch.object(wake, "clear_source", return_value=True))
         s.turn_here(tail, start + 1 + gap, start + 2 + gap, capture=s.voice_capture())
         if s.piece[0]:
             s.turn_over(*s.piece, s.epoch)
@@ -156,6 +161,12 @@ class Joined(Direct):
         self.paused_hermes("Stop.", gap=.352)
         self.s.stop.assert_not_called()
         self.assertEqual(self.sink, [("hermes", "abc", "running")])
+
+    def test_stop_across_handoff_speech(self):
+        self.paused_hermes("Stop.", gap=.352, interrupted=True)
+        self.s.stop.assert_not_called()
+        self.assertEqual(self.sink, [("hermes", "abc", "running")])
+        self.assertEqual(self.h.spoken, ["I asked Hermes to stop."])
 
     def test_retired_read_is_not_pending_work(self):
         s = self.s

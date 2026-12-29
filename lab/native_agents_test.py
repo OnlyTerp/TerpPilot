@@ -752,6 +752,9 @@ class NativeAgents(unittest.TestCase):
         self.assertFalse(self.host.spoken)
         self.assertFalse([e for e in self.host.pushed if e.get("do") == "answer" or e.get("ok") is False])
         self.assertEqual([e["id"] for e in self.host.pushed if e.get("do") == "dropped"], [row["id"]])
+        self.assertEqual(result["say"], "I asked Hermes to stop.")
+        self.assertFalse(self.service.answers)
+        self.assertTrue(any(m["role"] == "agent" and m["text"].endswith("1") for m in self.hermes.read(row)))
 
     def test_failed_stop_still_reports_a_failure(self):
         row, poll, done = self.watched_hermes()

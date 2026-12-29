@@ -582,7 +582,7 @@ class HermesAdapter(Adapter):
             if params.get("sessionId") != c.id or u.get("sessionUpdate") not in ("agent_message_chunk", "tool_call", "tool_call_update"):
                 return
             with self._lock:
-                if c.turn is not turn or turn.cancelled:
+                if c.turn is not turn or turn.cancelled and not turn.stop_requested:
                     return
                 chunk = u.get("content")
                 if u.get("sessionUpdate") == "agent_message_chunk" and isinstance(chunk, dict) and chunk.get("type") == "text":
@@ -612,16 +612,17 @@ class HermesAdapter(Adapter):
         finally:
             turn.wire.close()
             with self._lock:
-                if turn.cancelled:
-                    turn.error = "I stopped waiting for this Hermes turn. Check what it did before trying again."
                 if c.turn is turn:
                     if turn.seen:
                         c.add(dict(role="inbox", text=turn.receipt["text"], client=turn.receipt["id"], at=turn.receipt["at"]))
-                    if not turn.error and turn.answer:
+                    # A late end_turn belongs in the chat, not in a later call's speech queue.
+                    if not turn.error and turn.answer and (not turn.cancelled or turn.stop_requested):
                         c.add(dict(role="agent", text=turn.answer, at=time.time()))
                     c.turn = None
                     c.revision += 1
                     c.updated = time.time()
+                if turn.cancelled:
+                    turn.error = "I stopped waiting for this Hermes turn. Check what it did before trying again."
                 turn.finished.set()
 
     def marker(self, conv):
