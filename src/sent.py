@@ -4,6 +4,7 @@ brain.make() hands every brain through watch(), so nothing can be asked without 
 program, and "forget the last ten minutes" takes it as well. It is kept as it was, and what is nobody's business is taken out each time it is shown, because he
 may have made a site private since. The version for a bug report is built the other way round: only words from the lists below can get into it.
 """
+import contextlib
 import copy
 import json
 import queue
@@ -141,18 +142,42 @@ class Book:
         self.veiled, self.news = {}, queue.Queue()      # window -> is it a private window of a browser; the ones nobody has looked at yet
         self.looked = {}                                # window -> when it was looked at
         self.looking = None
+        self.local = threading.local()
+
+    def current(self):
+        """A planner streams on a second thread. Bind both threads to its request,
+        never to the most recent model call or to another job's front window."""
+        if scope := getattr(self.local, "scope", None):
+            return scope[0]
+        return next((r for r in reversed(self.list) if not getattr(r, "mate", False)), None)
+
+    def branch(self, goal, who):
+        r = Request(goal, who)
+        r.mate = True
+        with self.lock:
+            self.list = self.list[1 - KEEP:] + [r]
+        return r
+
+    @contextlib.contextmanager
+    def for_mate(self, request, core, desktop):
+        old = getattr(self.local, "scope", None)
+        self.local.scope = request, core, desktop
+        try:
+            yield
+        finally:
+            self.local.scope = old
 
     # ---- writing it down: this runs while he waits, so it only puts things on a list
     def begin(self, goal, who=""):
         with self.lock:
-            new, last = Request(goal, who), self.list[-1] if self.list else None
+            new, last = Request(goal, who), self.current()
             if last and not last.over and not last.goal and new.at - last.at < 60:      # it read ahead while he began to speak, and this is what he said
-                last = self.list.pop()
+                self.list.remove(last)
                 new.calls, new.marks = last.calls, last.marks       # marks: the first part of it was done already, see begun.py
                 new.left, new.extra = last.left, last.extra
                 new.costs = getattr(last, "costs", [])
             elif last and not (last.over or last.calls or last.marks):      # a short command that was tried here and turned out to be none
-                self.list.pop()
+                self.list.remove(last)
             elif last:
                 last.over = last.over or new.at
             self.list = self.list[1 - KEEP:] + [new]
@@ -160,14 +185,13 @@ class Book:
     def over(self, goal, status, say, ms, start=None):
         """start: when he had said it. The window may have been read, and the model asked, before that."""
         with self.lock:
-            if self.list and not self.list[-1].over:
-                r = self.list[-1]
+            if (r := self.current()) and not r.over:
                 r.at, r.over, r.goal, r.status, r.say, r.ms, r.windows = start or r.at, time.perf_counter(), goal or r.goal, status, str(say or ""), ms, self.windows()
 
     def ask(self, what, text, picture, known):
         c = Call(what, text, picture, known, self.windows())
         with self.lock:
-            r = self.list[-1] if self.list else None
+            r = self.current()
             if r is None or r.over and c.at - r.over > LATER:           # nothing he asked for: dictation being tidied, a lesson that goes on
                 r = Request("")
                 r.over = r.at
@@ -197,7 +221,7 @@ class Book:
             if not f["code"]:
                 return
         with self.lock:
-            r = self.list[-1] if self.list else None
+            r = self.current()
             if r and (not r.over or time.perf_counter() - r.over < LATER) and len(r.marks) < CALLS + 10 * (kind == "fault"):          # why it ended is at the end, also of a long request
                 r.marks.append((time.perf_counter(), kind, dict(f), None))
 
@@ -213,7 +237,7 @@ class Book:
     def told(self, text):
         """What the live voice was told, which is a model too."""
         with self.lock:
-            r = self.list[-1] if self.list else None
+            r = self.current()
             if r and (not r.over or time.perf_counter() - r.over < 10) and len(r.marks) < CALLS:
                 r.marks.append((time.perf_counter(), "voice", dict(text=text), self.windows()))
 
@@ -227,7 +251,10 @@ class Book:
 
     def seen(self):
         s = self.session
-        l, d = getattr(s, "terppilot", None), getattr(s, "desktop", None)
+        if scope := getattr(self.local, "scope", None):
+            _, l, d = scope
+        else:
+            l, d = getattr(s, "terppilot", None), getattr(s, "desktop", None)
         about = {}
         for w in [getattr(l, "window", None), *dict(getattr(l, "near", None) or {}).values()]:
             if w is not None and (at := (getattr(w, "at", None) or {}).get("window_id")):
@@ -279,7 +306,7 @@ class Book:
         """Is he at one now, or was the request that is running, or was over at most this many seconds ago?"""
         if self.session is None:
             return False
-        r = self.list[-1] if self.list else None
+        r = self.current()
         mine = r and (not r.over or time.perf_counter() - r.over < within)
         if mine and not r.private:
             r.private = any(self.shut(h) for w in (self.windows(), *(c.windows for c in list(r.calls))) for h in w[0])
@@ -329,7 +356,8 @@ class Book:
         self.settle()
         cover = Cover(r, calls, self.veiled, rows[n + 1:])
         out, names, shut, ms = [], {}, False, lambda t: round(1000 * (t - r.at))
-        for c in (c for q in rows[:n:-1] for c in q.calls if not cover.shuts(c.windows)):           # a number can be one it was told in an earlier request
+        earlier = () if getattr(r, "mate", False) else rows[:n:-1]
+        for c in (c for q in earlier if not getattr(q, "mate", False) for c in q.calls if not cover.shuts(c.windows)):           # a number can be one it was told in an earlier request
             names.update(controls(c.text))
         for c in calls:
             names.update(controls(c.text))

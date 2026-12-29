@@ -119,7 +119,7 @@ class Desktop:
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
     listed = [], [], 0.0            # the last list of windows: what Windows said then, what the driver said, and when
 
-    def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
+    def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None, *, watch=True):
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
         self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
@@ -134,7 +134,7 @@ class Desktop:
         self.taken, self.prior, self.sent = None, None, (None, 0.0)     # what look() made of self.front; the window he worked in before that one; and the last one that was brought up for him, and when
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
-        if os.environ.get("TERPPILOT_VOICE_COMPANION") != "1":
+        if watch and os.environ.get("TERPPILOT_VOICE_COMPANION") != "1":
             threading.Thread(target=self.watch, daemon=True).start()
 
     def start(self, command):

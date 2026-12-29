@@ -318,6 +318,8 @@ class ClaudeBrain(Numbered):
             head, why, _ = accounts.words("claude", how)
             raise Down(f"{head}. {why}.")
         self.p, self.err, self.stops, self.stopped = self.start(), [], 0, 0         # how often it was told to stop, and how often it said that it heard
+        if attach := getattr(threading.current_thread(), "crew_process", None):
+            attach(self.p)
         threading.Thread(target=lambda p=self.p, err=self.err: err.extend(p.stderr), daemon=True).start()
 
     def cut_off(self, n):
@@ -492,6 +494,8 @@ class CodexBrain(Numbered):
         self.name, self.effort = model, effort
         self.fine = self.FINE | ({"webSearch"} if web else set())
         self.p, self.disabled = chatgpt.app_server("-c", f'web_search="{"live" if web else "disabled"}"', planner=True)
+        if attach := getattr(threading.current_thread(), "crew_process", None):
+            attach(self.p)
         self.up()
         try:
             self.rpc("initialize", dict(clientInfo=dict(name="terppilot", title="TerpPilot", version=parts.version())))
@@ -1257,7 +1261,8 @@ class OpenBrain(Web):
 
     def kill(self):
         super().kill()
-        self.warmed and busy.let_go(self.warmed, self.name)
+        if self.warmed and not getattr(self, "shared_model", False):
+            busy.let_go(self.warmed, self.name)
 
     close = kill
 
@@ -1581,6 +1586,8 @@ def make(role, system, web=False, setup=None):
         raise
     # Plans and the Anthropic API accept pictures by default. The caller needs to know before taking one.
     one.sees = m.get("sees", True) and role not in setup.get("_text_only", ()) and getattr(one, "sees", True)
+    if isinstance(one, OpenBrain) and getattr(threading.current_thread(), "crew_process", None):
+        one.shared_model = True
     b = sent.watch(line.guard(meter.watch(one, m), where), m, system, web)
     b.runs = m                                  # spare.py looks there whether it was the spare that broke off
     return FastPlanner(b, system, setup) if role == "brain" and m.get("fast") and not web else b
