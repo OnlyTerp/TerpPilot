@@ -29,7 +29,11 @@ class Split(unittest.TestCase):
                      'For each of 12 files use the result of the last one',
                      'Compare 5 companies and put the winner in my cart',
                      'Summarize this page: “compare six hotels in a table”',
-                     'Compare 5 hotels; do not split', 'Compare 4 rates on the same page'):
+                     'Compare 5 hotels; do not split', 'Compare 4 rates on the same page',
+                     'Compare 7 hotels using the same browser window', 'Compare 4 hotels with a single Google account',
+                     'Do these two things: review the bills in Excel; draft a summary of them in Word',
+                     'Research heat pumps and read this document', 'Compare 4 consecutive rows in Excel',
+                     'For each of 10 lines press Enter', 'Open 5 pages and wait for them to load'):
             with self.subTest(goal=goal):
                 self.assertIsNone(plan(goal, [], b, {}))
         self.assertFalse(b.questions)
@@ -74,6 +78,18 @@ class Split(unittest.TestCase):
         self.assertEqual(len(named.parts), 3)
         self.assertNotIn('Oak', named.parts[1].order)
         self.assertIsNone(plan('Compare these hotels: Oak, oak, Bay'))
+
+    def test_lists_and_writers(self):
+        separate = plan('Do these five things: research train fares; review supplier contracts; audit parking receipts; analyze survey responses; research theater tickets')
+        self.assertTrue(valid(separate))
+        self.assertEqual(len(separate.parts), 5)
+        self.assertNotIn('parking', separate.parts[0].words)
+        named = plan('Update the price to $42 on alpha.example, beta.example and gamma.example')
+        self.assertEqual([p.where for p in named.parts], ['sites:alpha.example', 'sites:beta.example', 'sites:gamma.example'])
+        self.assertNotIn('beta.example', named.parts[0].order)
+        graph = plan('Research solar energy using 8 pages and write a report with sources')
+        self.assertEqual(graph.parts[-1].gives, 'file')
+        self.assertEqual(set(graph.parts[-1].needs), {p.id for p in graph.parts if p.gives == 'row'})
 
     def test_routes_and_targets(self):
         graph = plan('Prepare a meeting: calendar, mail thread, web facts and a document')
@@ -131,6 +147,19 @@ class Verify(unittest.TestCase):
         self.assertNotIn('https', speech)
         reports['1']['claim']['value'] = 33
         self.assertEqual(len(join(graph, reports)[1]['table']), 1)
+
+    def test_manifest_and_row_identity(self):
+        graph = plan('Compare 2 hotels with prices')
+        index, a, b = graph.parts
+        names = ['Pine', 'Bay']
+        reports = {index.id: dict(claim={'items': names}, evidence=dict(where=index.where, items=names))}
+        for p, name in [(a, 'Not requested'), (b, 'Bay')]:
+            row = dict(item=name, value={'price': 98, 'tax': 3}, source='https://example.org')
+            reports[p.id] = dict(claim=row, evidence=dict(where=p.where, readback=row.copy()))
+        table = join(graph, reports)[1]['table']
+        self.assertEqual([row['item'] for row in table], ['Bay'])
+        reports[b.id]['evidence']['readback']['value'] = {'price': 98, 'tax': 4}
+        self.assertFalse(join(graph, reports)[1]['table'])
 
     def test_file_and_missing_input(self):
         p = Part('document', 'Report', 'Write a report', 'word', ['1'], 'file', 'open')

@@ -60,6 +60,7 @@ SERIAL = re.compile(
     r'\b(?:alone|solo|by myself|don.t split|do not split|one at a time|one by one|sequential\w*|in order|'
     r'first|then|next|after|before|until|once|previous\w*|depend\w*|using (?:it|that|its)|from (?:it|that)|'
     r'the last one|the result(?:s)? of|based on (?:it|that|the result)|in sequence|in turn|one after another|'
+    r'consecutive|(?:of|using|from|with|into) (?:it|them|those|that)|(?:press|click|tap|scroll|rename|delete|move|close|open) each|'
     r'wait\w*|watch|monitor|remind\w*|type|quote|paste|copy|page says|window says|mail says|'
     r'log[ -]?in|sign in|password|checkout|cart|2fa|send|email (?:it|the result)|book|buy|order the|publish|'
     r'primero|luego|despues|antes|anterior\w*|una por una|sesion|compra|reserva|envia\w*|esper\w*|recuerd\w*|hazlo solo|'
@@ -67,11 +68,11 @@ SERIAL = re.compile(
     r'zuerst|danach|dann|bevor|nachdem|daraus|vorher\w*|nacheinander|melde dich|buche|kaufe|sende|warte|erinnere|allein|'
     r'prima|poi|dopo|una alla volta|accedi|prenota|acquista|invia|aspetta|ricordami|da solo|'
     r'depois|uma por vez|compre|reserve|envie|aguarde|lembre|sozinho|'
-    r'(?:this|one|same|single|shared) (?:tab|page|window|login|account|session|document|workbook|spreadsheet)|'
+    r'(?:this|one|same|single|shared) (?:\w+ )?(?:tab|page|window|login|account|session|document|workbook|spreadsheet)|'
     r'(?:misma|sola|unica|seule|meme|selben|gleichen|stessa|stesso|mesma) '
     r'(?:ventana|pestana|cuenta|fenetre|onglet|compte|fenster|tab|finestra|scheda|account|janela|aba|conta))\b')
 COMPARE = re.compile(r'\b(?:compar\w*|vergleich\w*|confront\w*)\b')
-RESEARCH = re.compile(r'\b(?:research|investig\w*|recherch\w*|ricerca\w*|pesquis\w*|cerca|busca|busque|cherche|suche|find|look up|gather|collect|trova)\b')
+RESEARCH = re.compile(r'\b(?:research|investig\w*|recherch\w*|ricerca\w*|pesquis\w*|cerca|busca|busque|cherche|suche|find\w*|look up|gather|collect|trova|enc[ou]\w*tr\w*|procure|trouve)\b')
 CHECK = re.compile(r'\b(?:check|verify|review|analy[sz]e|verifi\w*|v[eé]rifi\w*|pruf\w*|controll\w*|confira|revis\w*)\b')
 CHANGE = re.compile(r'\b(?:update|change|set|actualiz\w*|cambia\w*|mets a jour|modifi\w*|aktualisier\w*|ander\w*|aggiorn\w*|atualiz\w*|altere)\b')
 PRICE = re.compile(r'\b(?:prices?|precios?|prix|preise?|prezz[oi]|precos?)\b')
@@ -85,11 +86,13 @@ PAGES = re.compile(r'(?:pages|sources|paginas|fuentes|quellen|pagine|fonti|fonte
 DOCUMENT = re.compile(r'\b(?:document|report|briefing|write.up|documento|informe|rapport|bericht|dokument|rapporto|relazione|relatorio|dossier|resoconto)\b')
 MEETING = re.compile(r'\b(?:meeting|reunion|treffen|besprechung|riunione|reuniao)\b')
 APPS = re.compile(r'\b(?:excel|word|outlook|gmail|chrome|edge|firefox|jira|shopify|ads|maps|explorer|notepad|slack|teams|powerpoint|calendar|sheets|docs|hermes|omp)\b', re.I)
-WORK = re.compile(r'\b(?:audit|draft|research|review|analy[sz]\w*|organize|write|prepare|investig\w*|revis\w*|redact\w*|'
+WORK = re.compile(r'\b(?:audit|draft|research|review|compare|analy[sz]\w*|organize|write|prepare|investig\w*|revis\w*|redact\w*|'
                   r'anal\w*|verifi\w*|redig\w*|recherch\w*|pruf\w*|schreib\w*|untersuch\w*|'
                   r'scriv\w*|cerca|esamin\w*|controll\w*|pesquis\w*|escrev\w*|confira|hermes|omp)\b')
 PARALLEL = re.compile(r'\s+(?:while|meanwhile|in parallel|mientras|pendant que|w[äa]hrend|mentre|enquanto)\s+', re.I)
-LIST = re.compile(r'\s*(?:[;,\n]|\s+(?:and|y|et|und|e|ed)\s+)\s*', re.I)
+LIST = re.compile(r'\s*(?:[;,\n]\s*(?:and\s+)?|\s+(?:and|y|et|und|e|ed)\s+)\s*', re.I)
+DOMAIN = re.compile(r'(?:[a-z0-9-]+\.)+[a-z]{2,}', re.I)
+READ_TASK = re.compile(r'(?:research|review|audit|analy[sz]e|investigate|compare)\s+(?:the |my )?(.+)', re.I)
 
 
 def candidate(goal):
@@ -100,7 +103,7 @@ def candidate(goal):
     if SERIAL.search(text):
         return False
     return bool(COMPARE.search(text) or RESEARCH.search(text) or MEETING.search(text) or
-                EACH.search(text) or SIZE.search(text) or PARALLEL.search(goal) or
+                EACH.search(text) or SIZE.search(text) or PARALLEL.search(goal) or PRICE.search(text) and CHANGE.search(text) or
                 len(APPS.findall(goal)) >= 2 or (';' in text or '\n' in text) and WORK.search(text))
 
 
@@ -131,6 +134,10 @@ def _tasks(goal, windows):
     for clause in clauses:
         clause = clause.strip()
         target = _target(clause, windows)
+        # Only infer a new reading subject in an explicit task list, and never
+        # override an ambiguous window binding or invent a write destination.
+        if not target and ':' in goal and not APPS.search(clause) and (m := READ_TASK.fullmatch(clause)):
+            target = 'read:' + _plain(m[1]).strip(' .')
         if not target or not WORK.search(_plain(clause)) or any(p.where == target for p in parts):
             return
         parts.append(Part(str(len(parts)+1), ' '.join(clause.split()[:3]), clause, target, words=clause))
@@ -146,7 +153,7 @@ def _slices(total, count):
         start = end + 1
 
 
-def _batch(goal, kind, n, width, small, names=()):
+def _batch(goal, kind, n, width, small, names=(), prefix=''):
     # When item identity isn't stable, freeze a unique ordered index ONCE. Don't
     # let six searches choose the same hotel or re-sort a shrinking directory.
     parts = []
@@ -178,26 +185,35 @@ def _batch(goal, kind, n, width, small, names=()):
         else:
             order = f'Read only {kind} {target}. Return one item, value and source. Do not write the combined result.'
             gives, check = 'row', 'readback'
-        words = goal.partition(':')[0] + ': ' + target if names else goal
+        words = (prefix or goal.partition(':')[0] + ': ') + target if names else goal
         parts.append(Part(str(start), title, f'{order} Request: {words}', place, needs.copy(), gives, check, words, start, end))
     return Plan(parts, 'count' if kind in ('rows', 'files') else 'results' if kind == 'sites' else 'table')
 
 
-def _document(goal, sources):
-    parts = [Part(str(i), s.title(), f'Read only the relevant {s}; return a fact and its source. Request: {goal}',
-                  s, gives='row', words=goal) for i, s in enumerate(sources, 1)]
+def _document(goal, parts):
     parts.append(Part('document', 'Document', f'Write the requested document from the verified facts only: {goal}',
-                      'document', [p.id for p in parts], 'file', 'open', goal))
+                      'document', [p.id for p in parts if p.gives == 'row'], 'file', 'open', goal))
     return Plan(parts, 'document')
+
+
+def _gather(goal, sources):
+    return _document(goal, [Part(str(i), s.title(), f'Read only the relevant {s}; return a fact and its source. Request: {goal}',
+                                 s, gives='row', words=goal) for i, s in enumerate(sources, 1)])
 
 
 def _build(goal, windows, width, small):
     text = WIDTH.sub('', _plain(goal)).strip(' ,;:')
     if MEETING.search(text) and DOCUMENT.search(text) and re.search(r'calendar|agenda|kalender', text) and re.search(r'mail|corre|courriel|posta', text):
-        return _document(goal, ['calendar', 'mail'] + (['web'] if 'web' in text else []))
+        return _gather(goal, ['calendar', 'mail'] + (['web'] if 'web' in text else []))
     if PARALLEL.search(goal) or len(APPS.findall(goal)) >= 2:
         return _tasks(goal, windows)
     compare = COMPARE.search(text)
+    if CHANGE.search(text) and PRICE.search(text) and (start := DOMAIN.search(goal)):
+        names = [s.strip(' .') for s in LIST.split(goal[start.start():])]
+        if (2 <= len(names) <= 40 and all(DOMAIN.fullmatch(name) for name in names)
+                and len({_plain(name).removeprefix('www.') for name in names}) == len(names)):
+            return _batch(goal, 'sites', len(names), width, small, names, goal[:start.start()])
+        return
     if compare and ':' in goal:
         names = [s.strip(' .') for s in LIST.split(goal.partition(':')[2])]
         if 2 <= len(names) <= 40 and all(names) and len(set(map(_plain, names))) == len(names):
@@ -213,10 +229,14 @@ def _build(goal, windows, width, small):
             return _batch(goal, 'rows', n, width, small)
         if SITES.fullmatch(noun) and PRICE.search(text) and CHANGE.search(text):
             return _batch(goal, 'sites', n, width, small)
-        if compare or EACH.search(text) or (PAGES.fullmatch(noun) or SITES.fullmatch(noun)) and (CHECK.search(text) or RESEARCH.search(text)):
-            return _batch(goal, 'items', n, width, small)
+        lookup = (EACH.search(text) or PAGES.fullmatch(noun) or SITES.fullmatch(noun)) and (CHECK.search(text) or RESEARCH.search(text))
+        if (compare and not ROWS.fullmatch(noun)) or lookup:
+            graph = _batch(goal, 'items', n, width, small)
+            if graph and DOCUMENT.search(text) and RESEARCH.search(text):
+                return _document(goal, graph.parts)
+            return graph
     if DOCUMENT.search(text) and RESEARCH.search(text):
-        return _document(goal, ['primary sources', 'independent coverage'])
+        return _gather(goal, ['primary sources', 'independent coverage'])
     return _tasks(goal, windows)
 
 
@@ -256,6 +276,13 @@ def _value(value):
 
 def _same(left, right):
     return _value(left) and _value(right) and left == right
+
+
+def _fields(value, read):
+    if isinstance(value, dict) and isinstance(read, dict):
+        return (0 < len(value) <= 12 and value.keys() == read.keys() and
+                all(isinstance(k, str) and 0 < len(k) <= 64 and _same(v, read[k]) for k, v in value.items()))
+    return _same(value, read)
 
 
 def _visible(value, read):
@@ -312,7 +339,7 @@ def judge(part, claim, evidence):
     if part.gives == 'row':
         if (isinstance(claim, dict) and isinstance(read, dict) and set(claim) == {'item', 'value', 'source'}
                 and isinstance(claim['item'], str) and isinstance(claim['source'], str)
-                and all(_same(v, read.get(k)) for k, v in claim.items())):
+                and all(_fields(v, read.get(k)) for k, v in claim.items())):
             return 'ok'
         return 'redo(read item, value and source again)'
     if part.gives != 'value':
@@ -342,10 +369,19 @@ def join(plan, claims):
             failed.append(part.title)
             continue
         identities = []
+        manifest = accepted['index']['items'] if 'index' in part.needs else None
         if part.gives == 'row':
             identities = [claim['item']]
+            if part.first:
+                expected = manifest[part.first-1] if manifest else part.where.partition(':')[2]
+                if claim['item'].strip().casefold() != expected.strip().casefold():
+                    failed.append(part.title)
+                    continue
         elif part.gives == 'count':
             identities = proof['items']
+            if manifest and identities != manifest[part.first-1:part.last]:
+                failed.append(part.title)
+                continue
         keys = {s.strip().casefold() for s in identities}
         if keys & seen:
             failed.append(part.title)

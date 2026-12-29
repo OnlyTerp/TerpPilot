@@ -1,6 +1,7 @@
 """Decision benchmark; no desktop, accounts or paid model. On Linux use:
 python lab/elsewhere.py lab/crewmind_bench.py --fold dev --model claude
 python lab/elsewhere.py lab/crewmind_bench.py --fold test --model local
+python lab/elsewhere.py lab/crewmind_bench.py --fold test --model chatgpt
 Local needs an OpenAI-compatible model on 127.0.0.1:8080. The split score
 measures plan(), NOT how well a model can click, browse, or label a column.
 """
@@ -12,7 +13,8 @@ from pathlib import Path
 import sys
 import threading
 import time
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
 
 LAB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LAB.parent / 'src'))
@@ -66,10 +68,25 @@ def claude(brain):
     return b
 
 
+def chatgpt(prompt):
+    # Use the existing app-server fixture verbatim. Its unrelated answer
+    # ("Four.") must not change the plan. Don't import desktop test rigs:
+    # their module-level startup reads Windows settings and changes sent.veiled.
+    with patch.dict(sys.modules, {k: ModuleType(k) for k in ('pilot', 'injection_test')}):
+        from codex_planner_test import Planner, Wire
+    fixture = Planner()
+    try:
+        fixture.setUp()
+        return fixture.make(Wire()).ask(prompt)
+    finally:
+        fixture.doCleanups()
+
+
 class Reader:
     def __init__(self, model):
         import brain
         self.slow = model == 'local'
+        self.model = model
         self.calls = 0
         self.provider = brain
         self.client = None
@@ -81,6 +98,9 @@ class Reader:
                                         'http://127.0.0.1:8080/v1', extra={'temperature': 0, 'max_tokens': 160, 'stop': ['\n']}, client=self.client)
             self.client = b.client
             answer = b.ask(prompt)
+        elif self.model == 'chatgpt':
+            answer = chatgpt(prompt)
+            assert answer['text'] == 'Four.'
         else:
             answer = claude(self.provider).ask(prompt)
         assert answer['text'].strip(), answer
@@ -121,6 +141,6 @@ def run(fold, model):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fold', choices=['dev', 'test'], required=True)
-    parser.add_argument('--model', choices=['claude', 'local'], required=True)
+    parser.add_argument('--model', choices=['claude', 'chatgpt', 'local'], required=True)
     args = parser.parse_args()
     sys.exit(0 if run(args.fold, args.model) else 1)
