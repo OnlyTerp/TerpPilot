@@ -204,7 +204,7 @@ def the_whole_answer_survives_a_pause():
             s.speakers = Fake(others=lambda: False, theirs=lambda *a: None)
             s.whose = Fake(doubt=lambda *_: "")
             onset = time.perf_counter() - .5
-            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True)):
+            with patch.object(app, "Ears", lambda heard, **kw: Fake(heard=heard, since=onset, talking=True, level=.08, peak=.08)):
                 s.ears = s.new_ears(dict(voice=dict(use="chatgpt"), ears={}))
             def pc():
                 s.ears.heard("Yes.", onset, onset + .4)
@@ -1798,11 +1798,18 @@ def punctuation_only_final_finishes_its_own_direction():
 
 def live_switches_and_side_commands():
     for command in ("Hey, I need you to pull up Calculator.", "Switch gears, summarize the quarterly report.",
-                    "One second, open Calculator.", "Quick question, what time is it?",
+                    "One second, open Calculator.",
                     "Could you set an alarm for seven?", "Remind me to walk the dog in ten minutes."):
         s = steer_game()
         part(s, command); hand(s, command); hear(s, command)
         if not s.terppilot.halted or [j[1] for j in s.jobs.queue] != [command]: return False
+    # A read-only side question answers locally without replacing the live job.
+    s = steer_game()
+    original, answered = s.active, []
+    s.speak = answered.append
+    command = "Quick question, what time is it?"
+    part(s, command); hand(s, command); hear(s, command)
+    if s.terppilot.halted or not s.jobs.empty() or s.active != original or not answered: return False
     s = steer_game()
     for text in ("Please next open Calculator", "Actually make it blue", "Instead don't send it",
                  "When you're done, summarize the quarterly report.", "Switch gears after this."):
