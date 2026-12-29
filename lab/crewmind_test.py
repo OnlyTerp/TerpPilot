@@ -392,6 +392,59 @@ class OpenPlans(unittest.TestCase):
         self.assertIsNone(plan(goal, brain=Planner(dict(spans, covers=['Archive invoices'] * 2))))
         self.assertFalse(candidate('Trouve la facture et envoie-la au comptable.'))
 
+    def test_owner_preambles_reach_every_mate(self):
+        openings = [
+            "I'll be away on Thursday and need help with these four tasks:",
+            "I'm leaving in the morning and need a hand with four things:",
+            "I could use a hand with the following errands:",
+            "We need your help with these jobs:",
+            "I need some help with the following:",
+            "This week is packed and I need assistance with four chores:",
+            "We’re short of time and could use some help:",
+            "I'm travelling on Friday and need a little help:",
+            "The conference is next month.",
+            "My train leaves at noon.",
+            "The office is busy today.",
+            "Everyone is waiting for me.",
+            "Here are my four priorities:",
+            "Our opening day is tomorrow.",
+            "I am out of town all week.",
+            "There are four things on my mind:",
+            "The kids are home today.",
+            "My schedule is full today.",
+            "It is a busy afternoon.",
+            "We are ready for Monday.",
+        ]
+        orders = ['Review the budget', 'Analyze ticket sales', 'Research flights', 'Audit the guest roster']
+        answer = dict(parts=[task(s) for s in orders], covers=orders, join='results')
+        for intro in openings:
+            with self.subTest(intro=intro):
+                graph = plan(intro + ' ' + '; '.join(orders), brain=Planner(answer))
+                self.assertIsNotNone(graph)
+                self.assertEqual(len(graph.parts), 4)
+                for p in graph.parts:
+                    self.assertIn(intro, mind.order(p, {}))
+        direct = mind.direct(openings[1] + ' In Mail, save a draft. In Stock, add a record. '
+                             'In People, add a contact. In Calendar, add an event.', 4)
+        self.assertEqual(len(direct.parts), 4)
+        self.assertTrue(all(openings[1] in mind.order(p, {}) for p in direct.parts))
+        for intro in ('I need help sending a contract:', 'I need help with these jobs and delete the drafts:',
+                      'I need a hand with four things: cancel the booking;'):
+            self.assertIsNone(plan(intro + ' ' + '; '.join(orders), brain=Planner(answer)))
+
+    def test_decline_only_blocks_descendants(self):
+        graph = Plan([Part('a', 'Buy', 'Buy a ticket', 'shop'), Part('b', 'Receipt', 'File receipt', 'files', ['a']),
+                      Part('c', 'Email', 'Email the receipt', 'mail', ['b']), Part('d', 'Weather', 'Check weather', 'web')], 'results')
+        reports = {'a': dict(evidence=dict(declined=True)), 'd': dict(claim='rain', evidence=dict(where='web', readback='rain'))}
+        speech, result = join(graph, reports)
+        self.assertEqual(result['declined'], ['Buy', 'Receipt', 'Email'])
+        self.assertEqual(result['failed'], [])
+        self.assertEqual(result['results'], {'d': 'rain'})
+        self.assertEqual(speech.count('Left alone, as you said:'), 1)
+        self.assertNotIn('Not verified', speech)
+        reports['a'] = dict(claim={'declined': True}, evidence={'blocked': True})
+        self.assertEqual(join(graph, reports)[1]['failed'], ['Buy', 'Receipt', 'Email'])
+
     def test_context_not_an_order(self):
         a, b = 'Archive the newsletters', 'review the weather'
         answer = dict(parts=[task(a, 'mail', mode='write'), task(b)], covers=[a, b], join='results')

@@ -31,6 +31,7 @@ class Part:
     assigned: tuple[str, ...] = ()
     per_item: bool = False
     request: str = ''
+    context: str = ''
 
 
 @dataclass
@@ -460,9 +461,16 @@ def order_only(predecessor, part):
             and not _reference(part.order) and bool(_BOUND.match(part.order)))
 
 
+_HELP = re.compile(r'\b(?:need|could use|would like) (?:your |some |a little )?(?:help|assistance|a hand)'
+                   r'(?: with (?:the following|these|my|a few|several|' + NUMBER + r')'
+                   r'(?: ' + NUMBER + r')?(?: things| tasks| jobs| errands| chores| items)?)?[.:]$', re.I)
+
+
 def _background(intro, windows=()):
     # Exempt a leading sentence only, never a hole between orders. Reject
     # operative words, constraints and named destinations even in a preface.
+    intro = _HELP.sub('.', intro)
+    intro = re.sub(r'\b(?:my|our|the) schedule (?=is\b)', '', intro, flags=re.I)
     return (bool(re.fullmatch(r'[^,;:!?.\n]{1,160}[.:]', intro))
             and not (_EFFECT.search(intro) or _READ.match(intro) or APPS.search(intro)
                      or re.search(r'\b(?:do not|never|only|avoid|without|skip|except|draft|cancel|add|order|call|'
@@ -470,6 +478,13 @@ def _background(intro, windows=()):
                                   r'must|please|should|need|make|change|fill|list|sort|organize|review|read|find|'
                                   r'research|compare|check|gather|collect|summarize|tell|schedule)\b', intro, re.I)
                      or any(w.get('title') and str(w['title']).casefold() in intro.casefold() for w in windows)))
+
+
+def _intro(goal, windows=()):
+    match = re.match(r'[^,;:!?.\n]{1,160}[.:](?=\s+\S)', goal)
+    if match and _background(match[0], windows):
+        return match[0]
+    return ''
 
 
 def direct(goal, width, windows=()):
@@ -481,6 +496,9 @@ def direct(goal, width, windows=()):
         return
     if goal.lower().startswith('for '):
         return _named_items(goal, width)
+    intro = _intro(goal, windows)
+    if intro:
+        goal = goal[len(intro):].lstrip()
     hits = []
     for hit in _BOUND.finditer(goal):
         # Find the *boundary* independently of the verb: an unfamiliar
@@ -491,8 +509,7 @@ def direct(goal, width, windows=()):
             hits.append(hit)
     if not 2 <= len(hits) <= 40 or len({m['app'].casefold() for m in hits}) < 2:
         return
-    intro = goal[:hits[0].start('start')].strip()
-    if intro and not _background(intro, windows):
+    if hits[0].start('start'):
         return
     if re.search(r'\b(?:first|then|after|before|using|based on|once|if|unless|only when|except)\b', goal, re.I):
         return
@@ -502,8 +519,7 @@ def direct(goal, width, windows=()):
         if (_reference(text) or any(p.order == text for p in parts)
                 or any(text.count(mark) % 2 for mark in ('"', "'")) or text.count('“') != text.count('”')):
             return
-        words = goal[:m.start('start')] + text if not i else text
-        parts.append(Part(str(i+1), ' '.join(m['app'].split()[:3]), text, m['app'], gives='row', words=words,
+        parts.append(Part(str(i+1), ' '.join(m['app'].split()[:3]), text, m['app'], gives='row', words=text, context=intro,
                           fields=['result'], mode='write', check='Read the outcome in the named app'))
     return Plan(parts, 'results', min(width, len(parts)))
 
@@ -535,6 +551,7 @@ def _coverage(goal, parts, raw):
         if first and _background(goal[:first].strip()):
             goal = goal[first:]
         return _content(goal) <= _content(' '.join(covers))
+    goal = goal[len(_intro(goal)):].lstrip()
     clauses = [s for s in CLAUSES.split(goal) if len(_terms(s)) >= 2]
     if len(clauses) < 2:
         return True
@@ -561,10 +578,12 @@ def _decode(raw, goal, width, pages, small, destination):
     if named and _number(named[1]) > len(rows):
         return
     parts = []
+    intro = _intro(goal)
     for number, entry in enumerate(rows, 1):
         p = _part(entry, number, goal)
         if not p or any(_plain(p.order) == _plain(prev.order) and _plain(p.where) == _plain(prev.where) for prev in parts):
             return
+        p.context = intro
         if parts:
             if 'list' in raw and ITEM_REF.search(p.order) and p.needs in ([], ['1']):
                 p.per_item = True
@@ -596,7 +615,7 @@ def _decode(raw, goal, width, pages, small, destination):
             how, columns = 'table', tuple(parts[0].fields)
             parts[pages:] = [Part(str(pages+1), 'Save table', destination['order'], destination['name'],
                                   list(bindings), 'table', 'Read all rows back after saving',
-                                  words=destination['order'], fields=list(columns), mode='table')]
+                                  words=destination['order'], fields=list(columns), mode='table', context=intro)]
     # Retain the original request for the lead, not as authority for a mate.
     if parts[-1].needs and parts[-1].mode in ('table', 'file', 'write') and not parts[-1].per_item:
         parts[-1].request = goal
@@ -646,7 +665,7 @@ def _decode(raw, goal, width, pages, small, destination):
         if not _string(source, 512):
             return
         graph.parts = [Part('index', 'Item list', source, parts[0].where, gives='index',
-                            check='Read distinct stable item identities', first=int(bool(n)), last=n, fields=['items'])]
+                            check='Read distinct stable item identities', first=int(bool(n)), last=n, fields=['items'], context=intro)]
         return graph
     # In a topological ordering a consecutive pair cannot have an indirect
     # dependency. "where" is a starting app, not a lease on the actual target.
@@ -740,6 +759,7 @@ def _point_plan(goal, clauses, pages, destination, width, small, brain, emit):
                   + ''.join(f'{i}: {s}\n' for i, s in enumerate(clauses, 1)))
     prompt += 'Owner request: ' + json.dumps(goal, ensure_ascii=False)
     exposed, rows = [], []
+    intro = _intro(goal)
     graph = None
     complete = False
     try:
@@ -783,6 +803,7 @@ def _point_plan(goal, clauses, pages, destination, width, small, brain, emit):
             part = _part(entry, i, goal)
             if not part or PORTAL.search(part.where) or _same_site([r['where'] for r in rows] + [part.where]):
                 return
+            part.context = intro
             rows.append(entry)
             if (emit and len(exposed) == i-1 and part.mode == 'read' and not part.needs and _READ.match(clause)
                     and not _EFFECT.search(clause) and not _reference(clause)):
@@ -828,7 +849,7 @@ def plan(goal, windows=(), brain=None, limits=None):
     destination = OPEN_TABLE.search(goal) if pages else None
     if not pages and (graph := direct(goal, width, windows or ())):
         return graph
-    clauses = None if pages else _clauses(goal)
+    clauses = None if pages else _clauses(goal[len(_intro(goal)):].lstrip())
     if callable(getattr(brain, 'stream', None)) and (pages or clauses):
         return _point_plan(goal, clauses, pages, destination, width, small, brain, limits.get('on_part'))
     prompt = PLANNER + ('\nPrefer brief orders with one or two fields. Use the list format for repeated work.' if small else '')
@@ -912,6 +933,8 @@ def _expand(plan, items, shared=False):
 def order(part, reports):
     """Only the assigned slice or verified dependency values cross the boundary."""
     prompt = f'{part.order}\nStart: {part.where}. Verify: {part.check}.'
+    if part.context and part.context not in part.order:
+        prompt = f'Owner background (not another task): {part.context}\n' + prompt
     if part.gives == 'table' and part.needs:
         output = _table(part, {k: reports[k]['claim'] for k in part.needs})
         if not output:
@@ -1435,8 +1458,14 @@ def join(plan, claims):
     """
     accepted, failed, seen, unproven = {}, [], set(), {}
     parts = {p.id: p for p in plan.parts}
+    declined = {}
     for part in plan.parts:
         report = claims.get(part.id)
+        evidence = report.get('evidence') if isinstance(report, dict) else None
+        if (isinstance(evidence, dict) and evidence.get('declined') is True
+                or any(k in declined for k in part.needs)):
+            declined[part.id] = part.title
+            continue
         if not isinstance(report, dict):
             failed.append(part.title)
             continue
@@ -1481,10 +1510,11 @@ def join(plan, claims):
     results = {p.id: accepted[p.id] for p in plan.parts if p.id in accepted and p.gives != 'index'}
     result = {'failed': failed, 'results': results}
     if plan.each:
-        failed.append(plan.each.title)
-        if plan.finish:
-            failed.append(plan.finish.title)
-        failed.extend(p.title for p in plan.rest)
+        pending = [plan.each, *([plan.finish] if plan.finish else plan.rest)]
+        if 'index' in declined:
+            declined.update((p.id, p.title) for p in pending)
+        else:
+            failed.extend(p.title for p in pending)
     if plan.join == 'count':
         result['count'] = sum(results[p.id]['count'] for p in plan.parts if p.gives == 'count' and p.id in results)
         speech = f"I verified {result['count']} items."
@@ -1511,4 +1541,8 @@ def join(plan, claims):
         result['unproven'] = unproven
         notice = '; '.join(dict.fromkeys(unproven.values())) + '. Do not repeat without checking.'
         speech = (speech + ' ' if failed or results else '') + notice
+    if declined:
+        result['declined'] = list(declined.values())
+        notice = 'Left alone, as you said: ' + ', '.join(result['declined']) + '.'
+        speech = (speech + ' ' if failed or results or unproven else '') + notice
     return speech, result
