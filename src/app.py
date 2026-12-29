@@ -4767,7 +4767,7 @@ class Session:
                     return (local_command and self.chess_report and text and not any(q in text for q in '"“”«»')
                             and (horizon.back_for_game(text) or horizon.back_for_game(tongue.en(text))))
 
-                def go():
+                def go(settled=None):
                     nonlocal goal, pickup
                     if early:
                         # This voice shortcut has no head or late callback yet.
@@ -4775,10 +4775,11 @@ class Session:
                         import across
                         if across.defer_notes(goal):
                             return None
-                    ahead = head
+                    ahead = head if settled is None else None
+                    goal = settled or goal
                     check_words = more and not self.alone and (head or upto == "whole")
                     direct = local_command and not getattr(self.terppilot, "guest", None)
-                    if head and turns is LOCAL_TURNS and not ours:
+                    if ahead and turns is LOCAL_TURNS and not ours:
                         # This request may need neither the window nor a planner. The first
                         # words in the queue can already have been replaced, even from "".
                         with head.lock:
@@ -4870,11 +4871,24 @@ class Session:
                         return dict(status="error", say=why, steps=[], calls=0, lost_target=bool(went))
                     if about and not page:          # what was wanted for that window is not done in another one
                         return dict(status="error", say="The window this was for is gone, so I did nothing.", steps=[], calls=0, lost_target=bool(went))
-                    return self.terppilot.run(goal, page, turns, self.desktop, self.planner_talk(talk), early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
+                    address = None
+
+                    def all_said(known):
+                        """An address can arrive after the planner began with "" or "Hey". Take it back before anything is done with it."""
+                        nonlocal address
+                        heard, sure = self.all_said(head, known, slow)
+                        if steerable and not head.known and heard and addressed.candidate(self, heard):
+                            while heard and not sure:
+                                heard, sure = self.all_said(head, heard, slow)
+                            address = heard
+                            return None, True
+                        return heard, sure
+                    done = self.terppilot.run(goal, page, turns, self.desktop, self.planner_talk(talk), early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(voice_app=previous) if previous and not (errand or returning or ours or early) else {}),
                                            **(dict(returning=returning) if returning else {}),
-                                           **(dict(head=lambda known: self.all_said(head, known, slow)) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
+                                           **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if check_words else {}))
+                    return go(address) if address and not (self.terppilot.halted or self.terppilot.gone()) else done
                 if not ours:
                     deck.left.clear()           # what a watch, another agent or he himself has left behind is not this request's
                     deck.over[:] = None, []
