@@ -168,6 +168,12 @@ def size(address, model):
     return KNOWN[address, model]
 
 
+def quick(brain):
+    """Is it one of those that make more slips than they notice: on this PC, small by what its server or its name says, or asked not to think first? A stand-in in a test counts as one."""
+    said = KNOWN.get((getattr(brain, "where", None), getattr(brain, "name", None)))
+    return not hasattr(brain, "talk") or bool(getattr(brain, "near", False) or said and said < 2 * SMALL or str(getattr(brain, "rules", "")).startswith(RULES) or (getattr(brain, "more", None) or {}).get("reasoning_effort") == "none")
+
+
 def rules(system, m):
     """The planner's instructions for this model. Only what is known word for word is made shorter: anything else, such as what a guest may not do, stays as it is."""
     want = m.get("rules", "auto")

@@ -195,6 +195,24 @@ class GoalLoss(Lab):
         self.assertEqual([x for x in w.sets], [("Price", "12.50"), ("Price", "$12.50")], (r, p.brain.prompts[-3:]))
         self.assertEqual((r["status"], sum("Compare first, this once" in x for x in p.brain.prompts)), ("done", 1))
 
+    def test_a_comparison_is_told_what_was_really_done(self):
+        """Three replies were written, and its comparison spoke of four."""
+        def plan(text, p, w):
+            if not any(s["do"] == "window" for s in p.steps):
+                return [dict(do="window", window=8)]
+            if p.window is not w:
+                return [dict(do="window", window=7)]
+            return [dict(do="done", say="It is in your list.", expect=[dict(shows="$12.50")])] if w.sets else [dict(do="set", id=1, value="$12.50"), dict(do="look")]
+        p, w, r = self.two(plan)
+        told = [x for x in p.brain.prompts if "Compare first" in x]
+        self.assertTrue(len(told) == 1 and "This is all that was done" in told[0] and 'begin like this: ["$12.50"]' in told[0], told)
+
+    def test_only_small_and_quick_brains_compare(self):
+        import small
+        from types import SimpleNamespace as Fake
+        big = dict(talk=[], where="https://big.invalid", name="big", near=False, rules="full", more={})
+        self.assertEqual([small.quick(Fake(**{**big, **x})) for x in ({}, dict(near=True), dict(more=dict(reasoning_effort="none")), dict(more=dict(reasoning_effort="high")), dict(rules=small.RULES))], [False, True, True, False, True])
+
     def test_a_comparison_gets_all_of_a_long_text(self):
         """A window is told with 300 characters of each box. It could not read the end of its own table, and called it missing until the time was up."""
         table = "Lamp $12.50, shade $4.00. " * 30 + "Total $88.25"
