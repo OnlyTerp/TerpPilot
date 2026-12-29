@@ -207,7 +207,7 @@ function player() {
   const ui = bar('local')
   ui.run(`globalThis.atob = s => s
     pc = {}
-    ctx = {currentTime: 0, destination: {},
+    ctx = {currentTime: 0, destination: {}, routed: true, output: '',
       decodeAudioData: async bytes => ({duration: 4}),
       createGain: () => ({connect(){}, gain:{setTargetAtTime(){}}}),
       createBufferSource: () => ({connect(){}, start(){}, stop(){this.onended()}})}`)

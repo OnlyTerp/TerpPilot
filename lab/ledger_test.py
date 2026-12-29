@@ -128,8 +128,8 @@ class Waits(Lab):
         """A job that waits and waits. after: the windows that are open when it does. Gives how it ended, what it was asked, and for how long."""
         w = Form(title="List", url="https://list.invalid/"); clock = Fast(); began, asked = clock.monotonic(), []
         p = self.start(w, lambda text, p: asked.append(text) or plan(text, len(asked)))
-        before = [(7, 1, "List"), (8, 1, "Boats.txt - Notepad")]; lists = iter([before])
-        with patch.object(horizon, "time", clock), patch.object(pilot, "time", clock), patch.object(pilot.native, "titles", lambda *a: next(lists, list(after) or before)):
+        before = [(7, 1, "List"), (8, 1, "Boats.txt - Notepad")]
+        with patch.object(horizon, "time", clock), patch.object(pilot, "time", clock), patch.object(pilot.native, "titles", lambda *a: list(after) if after and asked else before):
             r = self.say(p, goal, w)
         return r, asked, clock.monotonic() - began
 

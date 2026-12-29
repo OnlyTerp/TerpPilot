@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
+import door
 import page                                 # first: it decides how COM runs in this program
 import access
 import comtypes
@@ -957,6 +958,8 @@ More: jump in the video, read on or from a part.'''
 
     def begin(self, book, at, end=None):
         """Reads from this sentence on. end: only as far as that."""
+        if self.halted or door.left():
+            return                              # he said stop while the page was still being opened
         book.at = book.last = at
         book.span = (at, end) if end is not None else None
         self.until, self.cut = end, False
