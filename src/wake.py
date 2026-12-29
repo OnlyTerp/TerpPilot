@@ -36,9 +36,10 @@ SHARE = .015            # of the whole processor, at most, for looking at what i
 FITS = -6.8             # how much less likely than the first words the phrase may be, as a logarithm. "Hey the user" came out at -6.1 or better, but for one voice that swallows it, and "Hey Trip" at -7.6
 
 # An app's name after "Hey" is often written down wrong: "Hey homies", "8, use T3 code". So the model is also asked how well the address itself fits the sound, beside the words it
-# wrote for the same moment, as a logarithm. In six hours of meetings, reading, videos and noise nothing came above -12, and nothing above -14 for T3 Code. "Hey Herman" gets -8.2 at best, so Hermes needs more
+# wrote for the same moment, as a logarithm. In six hours of meetings, reading, videos and noise nothing came above -12, and nothing above -14 for T3 Code. What sounds alike gets far more, see ALIKE
 SURE = dict(hermes=-8, omp=-9, t3=-11.5)
 CLOSE = 4               # so near to it a second, better look is taken, and the middle of both counts
+ALIKE = "Hey Herman", "Hey, oh, empty"       # what fits such a sound better than the name of an app is not one
 MAYBE = -15             # a bit more sound may tell. So far down as -20 where the first word looks like a "Hey" that was cut off
 HEYISH = re.compile(r"(?i)\W*(?:hey|hay|hi|heh|h|a|at|and|hate|hail|hair|pay|8|18|80|83)\b")
 PLAIN = -4              # beyond any doubt
@@ -108,6 +109,7 @@ class Phrase:
     def __init__(self, model, phrase):
         from faster_whisper.tokenizer import Tokenizer
         self.heads = [(app, head, likely.Sounds([head])) for app, heads in addressed.HEADS.items() for head in heads]
+        self.others = [("", x, likely.Sounds([x])) for x in (phrase, *ALIKE)]
         self.address, self.head, self.lead, self.again = "", "", -99.0, False       # the app that was named, how, how sure that is (0: the model wrote it down by itself), and whether a bit more sound would tell
         self.alone = False                      # was it only the name
         self.model, self.phrase, self.names, said = model, phrase, likely.Sounds([phrase]), phrase.split()
@@ -153,12 +155,12 @@ class Phrase:
 
     def fits(self, taken, said, wide):
         """The app whose address fits the sound best, that address, and how well beside the words the model wrote."""
-        said, every = [" ".join(said.split()[:k]) for k in range(1, min(6, len(said.split())) + 1)], [*self.heads, ("", self.phrase, self.names)]
+        said, every = [" ".join(said.split()[:k]) for k in range(1, min(6, len(said.split())) + 1)], [*self.heads, *self.others]
         beside = [min(((float(sounds.near(likely.sound(x))[0]), n) for n, x in enumerate(said)), default=(1, -1)) for _, _, sounds in every]
         weight = self.weighs(taken, [head for _, head, _ in every] + said, wide)
         leads = [weight[i] - (weight[len(every) + n] if said else 0.0) - UNLIKE * (far >= .6) for i, (far, n) in enumerate(beside)]
         best = max(range(len(self.heads)), key=leads.__getitem__, default=-1)
-        return (self.heads[best][0] if leads[best] > leads[-1] else "", self.heads[best][1], leads[best]) if self.heads else ("", "", -99.0)         # or it is his own phrase
+        return (self.heads[best][0] if leads[best] > max(leads[len(self.heads)], max(leads[len(self.heads) + 1:]) - 1.5) else "", self.heads[best][1], leads[best]) if self.heads else ("", "", -99.0)         # or it is his own phrase, or a friend
 
     def named(self, sound, taken, said):
         """Does it begin with "Hey" and the name of an app, though the model wrote something else?"""
