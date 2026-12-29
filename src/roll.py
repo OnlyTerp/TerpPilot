@@ -11,8 +11,9 @@ SLOWEST, FASTEST, LONGEST = 40, 1600, 20 * 60
 
 
 class Roll:
-    def __init__(self, over=lambda why: None):
+    def __init__(self, over=lambda why: None, *, gate=lambda **_: True):
         self.over, self.on, self.starts, self.pace, self.way = over, False, 0, PACE, "down"
+        self.gate = gate
         self.window, self.other = None, None
 
     def start(self, page, way="down", how=None):
@@ -54,6 +55,10 @@ class Roll:
                 time.sleep(.05)
                 if not self.on or self.starts != mine:
                     break
+                waiting = time.perf_counter()
+                if not self.gate(cancelled=lambda: not self.on or self.starts != mine):
+                    raise RuntimeError("scrolling was stopped")
+                begun += time.perf_counter() - waiting
                 pages.nudge(page.doc)
                 at = pages.depth(page.doc)
                 moved = mark() != before or None not in (at, stood) and abs(at - stood) > .01
@@ -121,6 +126,10 @@ class Roll:
                 ended = at, now
             return "that is the end of the page" if ended and now - ended[1] > 6 else None         # some pages load more when the end comes near
         while self.on and self.starts == mine:
+            if not self.gate(cancelled=lambda: not self.on or self.starts != mine):
+                if self.starts == mine:
+                    self.on = False
+                return
             time.sleep(.012)
             if self.starts != mine or not self.on:
                 return
@@ -137,6 +146,10 @@ class Roll:
                 continue                        # with ctrl the wheel zooms, with shift it goes sideways; he is pressing one of them
             owed += self.pace * 1.2 * passed            # 120 on the wheel are 100 points on the page
             if owed >= 2:
+                if not self.gate(cancelled=lambda: not self.on or self.starts != mine):
+                    if self.starts == mine:
+                        self.on = False
+                    return
                 if not gone() and pages.turns_at(hwnd, *spot) and self.on and self.starts == mine:          # he may have said stop during either look
                     u.PostMessageW(w.HWND(hwnd), 0x20A, (int(sign * int(owed)) & 0xFFFF) << 16, (spot[1] & 0xFFFF) << 16 | spot[0] & 0xFFFF)
                 owed -= int(owed)

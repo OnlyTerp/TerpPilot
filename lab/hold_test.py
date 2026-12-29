@@ -60,8 +60,21 @@ class Holds(unittest.TestCase):
             p, expired = fresh(), []
             with patch.object(pilot.time, "monotonic", return_value=10):
                 p.hold("ears", "speech", timeout=5, on_expiry=lambda: expired.append(True))
+            entry, start, released = p._holds["ears"], threading.Barrier(3), []
+            def release():
+                start.wait()
+                released.append(p.release("ears"))
+            def expire():
+                start.wait()
+                p._expire_hold("ears", entry)
             with patch.object(pilot.time, "monotonic", return_value=15):
-                self.assertFalse(p.release("ears"))
+                a, b = threading.Thread(target=release), threading.Thread(target=expire)
+                a.start()
+                b.start()
+                start.wait()
+                a.join(1)
+                b.join(1)
+            self.assertEqual(released, [False])
             self.assertTrue(p.halted)
             self.assertEqual(expired, [True])
 

@@ -1806,7 +1806,7 @@ class TerpPilot:
         self.reminder_question = False      # keep a reply about the time screen-free, too
         self.mend = lambda e: None          # the brain broke off with this: gives one that can go on, or nothing
         self.renew = None                  # between turns, when the conversation fills up
-        self.roll = Roll()                  # the page that scrolls by itself, if one does
+        self.roll = Roll(gate=self.barrier)  # the page that scrolls by itself, if one does
         self.steps, self.even = [], 0       # what this job has done so far; up to which entry of the undo list its steps were finished
         self.stuck = None                   # the step that did not go, its name and why, until another one goes
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
@@ -1887,9 +1887,17 @@ class TerpPilot:
         self._expire_hold(owner, entry)
         return False
 
-    def check(self):
+    def barrier(self, *, cancelled=lambda: False, on_hold=None):
+        """Background owners have their own stop signal and always release their hands."""
+        try:
+            self.check(cancelled=cancelled, on_hold=on_hold)
+            return True
+        except Halt:
+            return False
+
+    def check(self, *, cancelled=lambda: False, on_hold=None):
         while True:
-            if self.halted or self.gone():
+            if self.halted or self.gone() or cancelled():
                 raise Halt()
             with self._hold_lock:
                 expired = next(((owner, entry) for owner, entry in self._holds.items()
@@ -1900,8 +1908,11 @@ class TerpPilot:
                 raise Halt()
             if not waiting:
                 break
+            if on_hold:
+                on_hold()
+                on_hold = None
             self.clear.wait(.02)
-        if self.halted or self.gone():
+        if self.halted or self.gone() or cancelled():
             raise Halt()
         self.checked = time.monotonic()
         if hasattr(self.window, "tap"):
@@ -3015,7 +3026,7 @@ class TerpPilot:
                 raise tkmenu.Unconfirmed("I couldn't read that menu. Please show me the menu button again.")
             menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
             self.check()
-            with native.keep_focus(window.at["window_id"], lambda **at: (self.check(), self.hands.call("bring_to_front", **at))[1]) as focus:
+            with native.keep_focus(window.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) as focus:
                 self.check()
                 r = self.hands.call("invoke_menu", **window.at, path=step["path"])
                 if not r["ok"] and "activated" in r["text"]:        # Windows does not always let another window come to the front. A menu that can be read can be pressed without that
