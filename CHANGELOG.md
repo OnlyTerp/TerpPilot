@@ -48,6 +48,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this on a range with different styles: "Make these cells bold." If it cannot save the old formatting for Undo, it leaves the cells alone.
 - Try this: "Sort by date." A row called Totals, or Total with spaces around it, stays at the bottom.
 - Try this: "Count the Price column." If the table ends at the heading, it tells you there are no rows to count.
+- Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
 
 ### Known gaps
 

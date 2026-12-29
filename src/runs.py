@@ -115,6 +115,7 @@ def asking(cue):
 class Runs:
     paused_window = None        # for going on in this session only: a window number does not belong in the file
     step_windows = None         # a completed step can also be repeated, even after a dialog or app change
+    aside, leading, led = {}, False, False      # the routine that waited before a long request took its place; is that request being worked on now; did this request write one down
     sign, which = "", None      # until begun: then none of this is on
 
     def begun(self):
@@ -167,6 +168,43 @@ class Runs:
             return bool(teach and teach.watch)
         return bool(teach and (teach.watch or teach.draft) and (teach.quick(raw) or {}).get("do") == "teach")
 
+    def lead(self, run, going=False):
+        """How far one long request got that a model works on, see ledger.py. It takes the place of the last run, and that comes back when it is through. {}: it is through, or not to be kept.
+        A short one stands in no file, and takes nobody's place."""
+        filed = lambda x: x.get("led") and not x.get("brief") and not x.get("private")
+        with self.lock:
+            now = self.state["course"]
+            if self.running or not run and not now.get("led"):
+                return
+            if run and not now.get("led"):
+                if run.get("brief") and course.open(now):
+                    return
+                self.aside = now
+            self.state["course"] = run or (self.aside if course.open(self.aside) else {})
+            self.leading, self.led = going, True
+            if filed(now) or filed(run):
+                self.jot()
+        if not going:
+            self.followed()
+
+    def onward(self, raw):
+        """Does he want to go on with that long request?"""
+        run = self.state["course"]
+        if not self.sign or self.remote() or self.running or not run.get("led") or course.tentative(raw):
+            return False
+        said = " ".join(words.clean(self.heard(raw)))
+        if (self.elsewhere() or self.since_run and not ONWARD.search(said)) and not course.quick(said, dict(run, when=run.get("when", 0) - course.SOON)):
+            return False                        # he asked for something else since then
+        return course.resumes(said, run)
+
+    def expired(self):
+        """What he said for it does not wait in the file for the next start."""
+        with self.lock:
+            run = self.state["course"]
+            if run.get("led") and not self.leading and not course.fresh(run):
+                self.state["course"] = {}
+                self.jot()
+
     def about(self, raw):
         """What he wants with a run or a routine, where no model is needed."""
         if not self.sign or self.remote():
@@ -179,6 +217,8 @@ class Runs:
             return None
         if got and not going and (self.elsewhere() or self.since_run and not (got["act"] == "resume" and ONWARD.search(said))) and not course.quick(said, dict(run, when=run.get("when", 0) - course.SOON), False):
             got = None                          # "try again" is about what he asked for last, and that was something else
+        if got and run.get("led") and got["act"] not in ("where", "forget"):
+            got = None                          # pilot.py goes on with it, see onward
         if got:
             return self.sure("course", how=got["act"], aloud=True, **({"step": got["step"]} if "step" in got else {}))
         if part := once.quick(said, {n: r["steps"] for n, r in self.state["routines"].items()}, raw):
@@ -268,6 +308,7 @@ class Runs:
                 course.mark(run, i, "skipped")
         with self.lock:
             self.state["course"] = run
+            self.leading = False
             self.paused_window = None
             self.step_windows = None
             self.off(name, asks, todo, run)
@@ -666,6 +707,7 @@ class Runs:
                 raise Trouble("another routine ran meanwhile, so I left it")
             try:
                 self.swap("course", {})
+                self.aside = {}
             except (OSError, Trouble) as e:
                 raise Trouble("I could not forget that run. I couldn't change habits.json. Try again") from e
         self.followed()
@@ -865,14 +907,14 @@ class Runs:
 
     def lesson_noted(self, request, result, private):
         """A request is finished: is it a step of the lesson that is going on?"""
-        own, self.own = self.own, False
+        own, self.own, led, self.led = self.own, False, self.led, False
         steps = [x for x in (result or {}).get("steps") or [] if isinstance(x, dict)]
         started = next((x.get("name") for x in steps if x.get("do") == "habit" and x.get("act") == "run"), None)
         if own or self.running and not started or " ".join(words.clean(request)) == self.at_step:
             return
         self.which = None                       # "the second one" and "remove step two" are about something else by now
         if not started:
-            self.since_run, self.lately = True, ("", 0)
+            self.since_run, self.lately = not led, ("", 0)
         if not self.lesson.open() or self.showing():
             return
         if private:
