@@ -45,6 +45,7 @@ class Page:
     def cursor(self): return next((r for r in self.body if r["focused"]), None)
     def value_of(self, r): return str(r["value"])
     def typing(self): return self.cursor()
+    def seeks(self): return False
     def landed(self, *a): return True
     def lines(self, r): return False
     def see(self): return None

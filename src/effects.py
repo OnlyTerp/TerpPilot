@@ -602,6 +602,11 @@ def sends(name):
     return bool(SENDS.search(name) or " or " in name and TALKS.search(name))
 
 
+def talks(box):
+    """Does its name speak of writing to somebody, or of money? Then Enter in it is asked about, whatever the page says that it is."""
+    return any(TALKS.search(x) or sends(x) or effect(x) for x in words.readings(box))
+
+
 def searchy(box):
     """Does Enter in this box only look something up, however its name is read? "Search messages" does. "Message #search-team" and "Search or send a message" send."""
     return all((m := SEARCHY.search(x)) and not (TALKS.search(x) and m.start()) and not sends(x) for x in words.readings(box))
