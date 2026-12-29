@@ -28,7 +28,7 @@ import addressed
 import agentlog
 import catchup
 import deeds
-import dictate
+import mends
 import envelope
 import figures
 import native
@@ -2995,15 +2995,12 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         core = lambda name: set(words(name)) - FILLER
         for m in re.finditer(r"[,;:!?\u2026\u2013\u2014]+|\.+(?=\s|$)|\s-+\s", order):
             before, said = order[:m.start()], order[m.end():].strip()
-            if got := dictate.replaced(before, said):
+            if got := mends.replaced(before, said):
                 old, new = map(core, got)
                 if old & to and not new <= to:
                     return True
                 continue
-            cue = dictate.TAKES.match(said)
-            if not dictate.SURE.search(cue["lead"] + (cue["says"] or "")):
-                continue
-            new = core(re.split(r"[,;:!?\u2026]|\.(?:\s|$)", said[cue.end():])[0]) - {"instead", "please"}
+            new = core(mends.called(said) or "")
             if new and not new <= to and any(new == core(name) for name in [*APPS.values(), *(r["title"] for a in getattr(self, "known", ()) or self.look() or () for r in a["rows"])]):
                 return True
         return False
@@ -3828,6 +3825,11 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             raise ChangedThread() from None
         if not conv or self.veiled(conv) or stopped():
             raise ChangedThread()
+        if not waiting and (said_all := getattr(self.host, "said_all", None)):
+            if not said_all(stopped):
+                raise pc.Trouble("You went on, so I have not sent it.")
+            if stopped():
+                raise ChangedThread()
         pane = conv if conv["app"] == "tern" else conv.get("_tern")
         if pane and (pane["state"] == NEEDS_YOU or conv["state"] == NEEDS_YOU):
             raise pc.Trouble("That agent is waiting for you. Answer it in Tern first.")

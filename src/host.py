@@ -338,6 +338,10 @@ class Host:
         """One request, exactly as if he had said it. Gives what came of it. window: the one it is about, if that is not the one in front. More about both in app.py."""
         return self.s.errand(text, wait, window, **{"waits": True, **more})
 
+    def said_all(self, gone):
+        """May a message that needs no yes go out now? See Session.said_all."""
+        return self.s.said_all(gone)
+
     @property
     def by_phone(self):
         """Is what runs right now asked for from his phone? Then a step that would count as his own word is asked about here, or refused."""

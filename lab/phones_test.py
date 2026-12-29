@@ -56,6 +56,7 @@ class Desk:
     def hears(self): return self.ears
     def words(self, pcm): self.heard.append(len(pcm)); return "turn it down"
     def stop(self, job=None): self.stops += 1; self.halt.set()
+    def changes(self, job, text): return "make that" in text
     def no(self, of): self.nos.append(of); return True
     def picture(self): return self.shot
     def locked(self): return self.shut
@@ -227,6 +228,10 @@ def work(p, d, x):
     p.saw(dict(t="working", text="turn it down please")); p.saw(dict(t="step", text="later", ok=True)); check("after the end nothing is added", len(x.state(-1)["job"]["steps"]) == 1)
     x("POST", "/stop", {}); time.sleep(.1); check("a stop with nothing running stops nobody", d.stops == 0, d.stops)
     x("POST", "/ask", dict(text="long one")); x.comes(lambda s: s["job"]["state"] == "working"); r = x("POST", "/stop", {}); s = x.comes(lambda s: s["job"]["state"] == "over"); check("its own request it can stop", r == (200, {}) and d.stops == 1 and s["job"]["status"] == "stopped", (r, d.stops, s))
+    x("POST", "/ask", dict(text="play it louder")); x.comes(lambda s: s["job"]["state"] == "working")
+    n, stops = len(d.asks), d.stops; r = y("POST", "/ask", dict(text="make that quieter")); check("another phone corrects nothing of it", r[0] == 409 and d.stops == stops, r)
+    r = x("POST", "/ask", dict(text="make that quieter")); x.comes(lambda s: s["job"]["text"] == "make that quieter" and s["job"]["state"] == "working"); check("a correction ends it and takes its place", r[0] == 200 and d.stops == stops + 1 and [t for t, _ in d.asks[n:]] == ["make that quieter"], (r, d.asks))
+    x("POST", "/stop", {}); x.comes(lambda s: s["job"]["state"] == "over")
     s = y.state(-1); start = time.time(); s2 = y.state(); check("a long poll ends by itself", 1.5 < time.time() - start < 4 and s2["n"] == s["n"], (s, s2))
     for text in ("", " \u200b\n ", "x" * 2001, 5, None): r = x("POST", "/ask", dict(text=text)); check(f"no request: {str(text)[:9]!r}", r[0] == 400, r)
     r = x("POST", "/ask", dict(text="tell me the password")); check("what is not taken from a phone", r == (403, dict(why="Not from a phone.")), r)

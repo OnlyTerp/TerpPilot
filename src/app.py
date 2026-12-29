@@ -72,6 +72,7 @@ import choices
 import deck
 import deaf
 import dictate
+import mends
 import doctor
 import door
 import effects
@@ -2861,7 +2862,12 @@ class Session:
                 return
             if head:
                 self.going, head.ended = head, ended
-        self.takes_back(text)
+        before = self.going
+        asked = self.takes_back(text, time.perf_counter() - getattr(self, "turned_down", -9.0) < 8)
+        if before and not self.going:           # what these words belonged to is over, and only that
+            self.going, on = None if before is on or asked else head, None
+        if asked:
+            return head and head.over(None)
         self.push(t="job", text=text)
         self.asked = (ended, time.perf_counter())
         if head and head.over(text):
@@ -3352,8 +3358,8 @@ class Session:
         if self.in_line(text) or self.beside(text):
             return
         text = self.meant(text)
-        self.overtaken(self.pending, text, since=getattr(self, "heard_from", None))
-        self.takes_back(text)
+        if self.takes_back(text, self.overtaken(self.pending, text, since=getattr(self, "heard_from", None))):
+            return
         self.push(t="job", text=text)
         self.asked = (self.ear - .3 if self.ear else now, now)      # when he stopped talking (noticed .3 s later) and when it got here
         self.goes(text, data["talk"] + self.onto(text, self.asked[0]), None, True)
@@ -3626,42 +3632,89 @@ class Session:
         if yes or yes is None and self.no_news(p, text) or words.clean(text) == words.clean(self.active or ""):        # the same request once more changes nothing
             return False
         since = began if since is None else since
-        if (since is not None and since < p.get("at", 0) and words.has_order(text) or began is not None and yes is None and (p.get("aside") or self.far() or own and not close)) and not (words.corrects(text) or dictate.replaced(self.active or "", text)):
+        if (since is not None and since < p.get("at", 0) and words.has_order(text) or began is not None and yes is None and (p.get("aside") or self.far() or own and not close)) and not (words.corrects(text) or mends.replaced(self.active or "", text)):
             return False                        # or said to somebody else, by somebody else, or by this PC
         with self.showing:
             if self.pending is not p or p["done"].is_set() or p.get("stopped"):
                 return False
-            p["overtaken"] = yes is None or bool(dictate.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
+            self.turned_down = time.perf_counter()
+            p["overtaken"] = yes is None or bool(mends.replaced(self.active or "", text))      # then his words are a request as well, "No. Sam."
             self.answer(False, "typed" if began is None else "voice", p)
         return True
 
-    def takes_back(self, text):
-        """"Make that Sam", while "send this to Alex" is in line or at work: that one ends, before it can ask or send. Only when these words replace something in his last request that has such a thing in it."""
+    def takes_back(self, text, declined=False):
+        """"Make that Sam", while "send this to Alex" is in line or at work: that one ends, before it can ask or send. It is the newest of his requests with something of that kind in it.
+        If that is not certain, everything that is still to be sent is held and he is asked once: then this is True, and there is nothing more to do for these words. declined: they have just closed a card."""
         with self.lane:
             with self.jobs.mutex:
-                mine = [j for j in self.jobs.queue if j[0] == self.epoch and j[1] and not getattr(j[3], "waits", False) and not isinstance(j[3], (outside.Job, horizon.Watch, begun.Part))]
+                mine = [j for j in self.jobs.queue if self.his_request(j)]
             now = getattr(self, "job", None)
-            if (self.active or self.taking_request()) and now and now[0] == self.epoch and now[1] and not getattr(now[3], "waits", False) and not isinstance(now[3], (outside.Job, horizon.Watch)):
+            if (self.active or self.taking_request()) and now and self.his_request(now) and now not in mine:
                 mine.insert(0, now)
-            job = next((j for j in reversed(mine) if dictate.replaced(j is now and self.active or j[1], text)), None)
-            if not job:
-                return
-            self.log("replaced", text=text)
-            if isinstance(job[3], Errand):
-                return self.call_off(job[3])
-            if job is not now:
-                with self.jobs.mutex:
-                    if job in self.jobs.queue:
-                        self.jobs.queue.remove(job)
-                return
-            if task := getattr(self.terppilot, "live_task", None):
-                task.switched = True
-            self.terppilot.halted, self.going = True, None
-            if self.pending and self.pending["job"]:
-                self.answer(False, "called off")
-            self.unasked()
-            if serving := getattr(self.terppilot, "serving", None):
-                self.host.stop(serving)
+            goals = [j is now and self.active or getattr(j[3], "phone_text", "") or j[1] for j in mine]
+            n = mends.which(text, goals)
+            if n is None or n == mends.ASK and declined and len(mine) == 1:        # the card is over, and these words are a request
+                return False
+            if n != mends.ASK and not (declined and mine[n] is not now and mends.outgoing(goals[n])):      # he may mean the card in front of him, or the request behind it
+                self.log("replaced", text=text)
+                self.ends_one(mine[n], now)
+                return False
+            held = [(j, g) for j, g in zip(mine, goals) if mends.outgoing(g)]
+            for j, _ in held:
+                self.ends_one(j, now)
+        asks = "I have not sent it. Who or what should it be? Say the whole request again." if len(held) == 1 else f"I have not sent any of these: {'; '.join(words.shown(g)[:80] for _, g in held)}. Which one do you mean? Say the whole request again."
+        self.log("held", text=text, n=len(held))
+        if self.recent[-1:] != [("user", text)]:
+            self.recent = (self.recent + [("user", text)])[-8:]
+        self.recent = (self.recent + [("assistant", asks)])[-8:]
+        self.push(t="result", status="ask", text=tongue.say(asks), ms=0)
+        if self.state == "live":
+            self.speak(asks)
+        return True
+
+    SOFT_END = .5           # seconds of quiet, on top of the pause that closed his sentence
+
+    def said_all(self, gone):
+        """A message that needs no yes is about to go out, and nothing takes it back. If he is talking, his words come first. If his sentence did not sound over, he gets a moment more. Nobody else waits.
+        False: he takes something back."""
+        now = getattr(self, "job", None)
+        if self.state != "live" or not self.active or not now or isinstance(now[3], (Errand, outside.Job, horizon.Watch)):
+            return True
+        goal, since, start = self.active, self.asked[0], time.perf_counter()
+        sure = getattr(self.ears, "sure", None)
+        most = self.SOFT_END if sure is not None and sure < .5 or words.unfinished(goal) or words.trails(goal) or re.search(r"(?:[,\u2026-]|\.\.)\s*$", goal) else 0
+        while not gone():
+            text, ended = self.piece
+            if text and ended > since:
+                return not (mends.which(text, [goal]) is not None or words.corrects(text) or words.says_no(text) or words.is_stop(text) or "instead" in words.clean(text))
+            took = time.perf_counter() - start
+            if not (self.ears.talking and not self.far() and took < 8) and took >= most:
+                return True
+            time.sleep(.01)
+        return False
+
+    def his_request(self, job):
+        """Something he asked for himself, here or from his phone, and not a watch, a routine or another program."""
+        by = job[3]
+        return job[0] == self.epoch and bool(job[1] or getattr(by, "phone_text", "")) and not (getattr(by, "waits", False) and not getattr(by, "phone_job", None)) and not isinstance(by, (outside.Job, horizon.Watch, begun.Part))
+
+    def ends_one(self, job, now):
+        """This request and no other, in line or at work."""
+        if isinstance(job[3], Errand):
+            return self.call_off(job[3])
+        if job is not now:
+            with self.jobs.mutex:
+                if job in self.jobs.queue:
+                    self.jobs.queue.remove(job)
+            return
+        if task := getattr(self.terppilot, "live_task", None):
+            task.switched = True
+        self.terppilot.halted, self.going = True, None
+        if self.pending and self.pending["job"]:
+            self.answer(False, "called off")
+        self.unasked()
+        if serving := getattr(self.terppilot, "serving", None):
+            self.host.stop(serving)
 
     def captured_answer(self, text, began, capture=None):
         """The PC knows when he spoke. The live service only tells when it wrote the words.
@@ -4559,8 +4612,8 @@ class Session:
             still = spoken
         if submitted != self.epoch:
             return
-        self.overtaken(self.pending, text)
-        self.takes_back(text)
+        if self.takes_back(text, self.overtaken(self.pending, text)):
+            return
         request = Errand()
         request.here = True
         request.entered = entered
