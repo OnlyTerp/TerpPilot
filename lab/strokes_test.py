@@ -565,11 +565,11 @@ def rules():
         strokes.picture = lambda h: (now, (0, 0))
         try: return do()
         finally: strokes.picture = was
-    def other(changes=True): same = lambda: not changes; same.look = np.zeros((500, 600, 3), np.uint8); return same
+    def differs(changes=True): same = lambda: not changes; same.look = np.zeros((500, 600, 3), np.uint8); return same
     def dragged(changes):
         s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
         s.meant, s.held, s.find, s.rect = lambda *a: None, lambda *a: "", lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=500, bottom=500)
-        s.unchanged = lambda window: other(changes)
+        s.unchanged = lambda window: differs(changes)
         try: return s.drag({"points": two}, N(at=dict(pid=1, window_id=0), app="mixer.exe", hands=N(call=lambda *a, **k: dict(ok=True))))
         except Trouble as e: return str(e)
     def stopped(asked=None, start=None, body=(), onto=False, lost=False, slow=0):
@@ -624,7 +624,7 @@ def rules():
             return dict(ok=True, text="", data={})
         s = object.__new__(strokes.Strokes); s.host, s.halt = N(said="", log=lambda *a, **k: notes.append(a), push=lambda *a, **k: notes.append(a)), False
         s.asked, s.meant, s.held = lambda *a: None, lambda *a: None, lambda *a: ""
-        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: box[0], lambda w: other()
+        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: box[0], lambda w: differs()
         w = N(at=dict(pid=1, window_id=0), app="mixer.exe", hands=N(call=call))
         def go():
             try: return looked_at(lambda: s.drag({"points": [(100, 100), (200, 200)]}, w), "way"), calls, notes, s, w
@@ -669,7 +669,7 @@ def rules():
         read()
         s = object.__new__(strokes.Strokes); s.host, s.halt = N(said=""), False
         s.asked = s.meant = s.held = lambda *a: None
-        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: other()
+        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: differs()
         try:
             return looked_at(lambda: s.drag(step or {"points": [(140, 130), (400, 200)]}, w), trace), calls
         except Trouble as e:
@@ -704,7 +704,7 @@ def rules():
             return dict(ok=True, text="", ms=1, image=None, data={"frame_scale": 1})
         w.hands = N(call=call); s = object.__new__(strokes.Strokes); L = pilot.TerpPilot(w.hands, Brain(), lambda *a: True)
         s.asked = s.meant = s.held = lambda *a: None; s.leaving = lambda w: None
-        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: other()
+        s.find, s.rect, s.unchanged = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: differs()
         s.host = L.host = N(said="", terppilot=L, addons=dict(strokes=s), owner=lambda do: s if do == "drag" else None, log=lambda *a, **k: None, push=lambda **k: None, noted=lambda *a: None, prompt=lambda *a, **k: "", goal="")
         L.reflex = lambda *a, **k: None
         return looked_at(lambda: L.run("Move the card into the bin", w, 6, N(describe=lambda w: "", current=lambda: w, seen={}, numbers={}, windows=lambda: []), []), trace if trace != "shows" else "far"), len(pulls), L.brain.heard

@@ -246,7 +246,6 @@ def plain():
     w = Seen(); w.meanwhile = w.stir; w.read(); check("something was done to it while it was being read: not kept", not w.still(4))
 
     # a press on a normal window by its number, after the brain has thought for a while
-    from types import SimpleNamespace as N
     from unittest.mock import patch
     row = lambda name: dict(role="Button", label=name)
     def pressed(change, *, inside=(5,), waited=0, do="click", names=("Save", "Delete"), later=False):
