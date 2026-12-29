@@ -66,6 +66,7 @@ import gaming
 import glide
 import page             # first: it sets up Windows' accessibility before anything else loads comtypes its own way
 import access
+import activity
 import silent
 import choices
 import deck
@@ -5796,6 +5797,12 @@ class Server:
     def shortcuts(self, pressed):
         self.keys = dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=self.talk, server=self, setting="callkey"),
                          write=hotkey(lambda: pressed("write"), "K", "H", server=self, setting="typekey"))
+        activity.ours = self.our_key
+
+    def our_key(self, keys):
+        """Does he call, talk, type or answer with it? Then it is no work in the window in front, see activity.py."""
+        names = [*self.keys.values(), self.holds and self.holds.name, self.settings["answer"] == "key" and self.settings["press"]]
+        return keys in [dictate.combo(n) for n in names if n]
 
     def hold_allowed(self, keys):
         if self.settings["answer"] == "key" and keys == dictate.combo(self.settings["press"]):

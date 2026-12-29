@@ -301,6 +301,27 @@ snooze = ["贪睡", "再睡一会[儿]", "再睡一會[儿]", "再让我睡一�
 "leave the call" = ["(离开|退出|離開)(通话|通話|会议|會議)", "挂断電話", "挂断通话", "挂断通話", "掛斷电话", "掛斷通话", "掛斷通話"]
 
 [zh.says]
+"Should I save it under another name?" = "要用别的名字保存吗？"
+"Which name should I use?" = "用哪个名字？"
+"Where should I save it instead?" = "那要保存到哪里？"
+"The file was busy at first, so I pressed Save twice." = "一开始文件被占用了，所以我按了两次保存。"
+"Should I press {} once more? It could submit the same thing twice." = "要再按一次{}吗？可能会把同样的东西提交两次。"
+"Your text is still in the window." = "你的文字还在窗口里。"
+"Your text is still in the form." = "你的文字还在表单里。"
+"I cannot confirm your text is still in the form." = "我不能确认你的文字还在表单里。"
+"I cannot confirm it was saved." = "我不能确认已经保存了。"
+"I {}, and nothing shows whether it worked." = "我{}了，但是看不出有没有成功。"
+"I {}, and the window says: {}" = "我{}了，窗口说：{}"
+"I tried it twice." = "我试了两次。"
+"The window changed, so I did not press {} again." = "窗口变了，所以我没有再按{}。"
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "我等了{}秒，应用还是忙。要继续等吗？"
+"I couldn't watch for your typing, so I left the window alone" = "我看不了你输入的内容，所以没动窗口"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "我分不清是你还是这台电脑说的，所以什么都没发。你可以打字"
+"Please confirm with a click or key, not your voice." = "请用点击或按键确认，不要用语音。"
+"Start phrase unchanged. Ask in a local call on this PC." = "开始语没有变。在这台电脑的本地通话里说它。"
+"Say {} and what you want" = "说{}，再说你要什么"
+"When you hang up, say {} and what you want" = "挂断后说{}，再说你要什么"
+"I heard two versions. Please say the app and request again." = "我听到了两种说法。请再说一遍应用和请求。"
 "I asked Hermes to stop. Work already done may remain." = "我已请 Hermes 停止工作。之前的工作成果可能会保留。"
 "Hermes is still working." = "Hermes 还在工作。"
 "Hermes had already finished." = "Hermes 当时已经完成了任务。"
@@ -663,6 +684,9 @@ blank = "空格"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "你套餐的实时语音暂时用完了，所以这次通话用这台电脑自己的声音。"
 
 [zh.cards]
+"Do {} once more" = "再做一次{}"
+"Do {} once more, although it was done before the job stopped" = "再做一次{}，即使工作在停下前已经做过"
+"Do {} once more, although it was done before the job stopped ({})" = "再做一次{}，即使工作在停下前已经做过 ({})"
 "Send to Hermes in T3 Code" = "在 T3 Code 里发送给 Hermes"
 "Send to Hermes Agent" = "发送给 Hermes Agent"
 "Send to T3 Code" = "发送给 T3 Code"
@@ -1062,6 +1086,13 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 
 # what the bar says in the first minutes
 [zh.bar]
+"Handed off" = "已转交"
+"Sent" = "已发送"
+"Checking" = "检查中"
+"Could not verify" = "无法验证"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "我无法验证结果"
 "Switch it on there, then press Talk" = "在那里打开它，然后按“说话”"
 "That did not start. Try once more" = "没能启动。再试一次"
 "Your plan's voice is used up. Choose another one" = "套餐的语音用完了。换一个吧"

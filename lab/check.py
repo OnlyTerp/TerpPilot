@@ -65,6 +65,9 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
 TESTS.append("planes_test.py")
+TESTS.append("ink_test.py")
+ELSEWHERE["ink_page"] = "Chromium on a disposable guest"
+ELSEWHERE["ink_native"] = "Electron and UI Automation on a disposable Windows guest"
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
@@ -789,7 +792,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
             side_by_side([(1, f) for f in beside] + [(busy(t), one, t) for t in picked if not timed(t)], AT_ONCE)
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
-            for p in list(GOING): end(p)
+            for t in [threading.Thread(target=end, args=(p,)) for p in list(GOING)]: t.start()         # leaving the pool waits for them
             raise
     for test, code, text in again:
         second, seconds, more = run(test, tmp)

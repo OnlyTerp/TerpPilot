@@ -1,0 +1,173 @@
+"""Streaming ink and live anchors, without importing Windows or opening a window.
+
+The production classes are compiled unchanged; only the OS and clock are supplied.
+    python lab/ink_test.py
+"""
+import ast
+import ctypes as c
+import json
+import math
+import os
+import re
+import sys
+import threading
+import time
+import unittest
+from ctypes import wintypes as w
+from pathlib import Path
+from types import SimpleNamespace as N
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
+import scene
+
+SOURCE = Path(os.environ.get('INK_SOURCE', ROOT / 'src/draw.py'))
+TREE = ast.parse(SOURCE.read_text(encoding='utf-8'))
+NAMES = {'Lesson', 'Glue', 'Draw', 'flat', 'corners', 'unquoted', 'plain_words', 'address', 'boxes'}
+ENV = dict(c=c, w=w, json=json, math=math, os=os, re=re, threading=threading, time=time,
+           scene=scene, monitors=N(NAME='screen'), native=N(stretch=lambda h: 1),
+           pc=N(Trouble=RuntimeError), PACE=2.75, VALUE=30045,
+           sent=N(BOOK=N(shut=lambda h: False)),
+           ARTIST=next(ast.literal_eval(n.value) for n in TREE.body if isinstance(n, ast.Assign) and any(getattr(t, 'id', '') == 'ARTIST' for t in n.targets)),
+           frame=lambda h: (0, 0, 1920, 1080), address=lambda d: None,
+           u=N(IsWindowVisible=lambda h: True, IsIconic=lambda h: False,
+               WindowFromPoint=lambda p: 1, GetAncestor=lambda h, k: 1))
+exec(compile(ast.Module([n for n in TREE.body if getattr(n, 'name', None) in NAMES], []), str(SOURCE), 'exec'), ENV)
+Lesson, Glue, Draw = (ENV[k] for k in ('Lesson', 'Glue', 'Draw'))
+SCREEN = dict(id=0, x=0, y=0, w=1920, h=1080, scale=1)
+
+
+def lesson():
+    host = N(log=lambda *a, **k: None, say=lambda *a, **k: None, know=lambda *a: None,
+             brain=lambda *a: N(close=lambda: None))
+    d = N(batch=1, host=host, trim=lambda *a: None)
+    out = Lesson(d, 'Water flows downhill', None, SCREEN, title='Water')
+    out.asked = time.perf_counter()
+    return out
+
+
+class InkTests(unittest.TestCase):
+    def test_first_shape_before_words_finish(self):
+        l = lesson()
+        l.feed('{"draw":[{"k":"free","points":[[20,20],[80,60]]}],"say":"Water')
+        got = threading.Event()
+        l.sketch = lambda shapes: got.set()
+        t = threading.Thread(target=l.play)
+        t.start()
+        try:
+            self.assertTrue(got.wait(.15), 'first finished stroke waited for the rest of say')
+        finally:
+            l.over.set(); t.join(1)
+
+    def test_later_stroke_waits_for_its_words(self):
+        l = lesson()
+        l.feed('{"draw":[{"k":"ring","on":1},{"k":"underline","on":2,"when":"outlet"}],"say":"The water')
+        got = []
+        l.sketch = lambda shapes: got.extend(shapes)
+        t = threading.Thread(target=l.play); t.start()
+        try:
+            time.sleep(.06)
+            self.assertEqual([s['k'] for s in got], ['ring'])
+        finally:
+            l.over.set(); t.join(1)
+
+    def test_ink_does_not_run_ahead_of_a_paused_voice(self):
+        l = lesson()
+        l.feed(json.dumps(dict(draw=[dict(k='ring',on=1), dict(k='point',on=2,when='outlet')],
+                               say='Water moves through the filter and only later reaches the outlet.')))
+        drawn, now, sleeps = [], [100.], [0]
+        l.sketch = lambda shapes: drawn.extend(shapes)
+        l.host.say = lambda *a, **k: l.heard('Water')
+        def sleep(_):
+            sleeps[0] += 1
+            now[0] += 10
+            if sleeps[0] == 2: l.over.set()
+        with patch.dict(ENV, time=N(perf_counter=lambda: now[0], sleep=sleep)):
+            l.play()
+        self.assertEqual([s['k'] for s in drawn], ['ring'])
+
+    def test_pretty_json_chunk_boundaries_and_quoted_braces(self):
+        l = lesson()
+        text = json.dumps(dict(draw=[dict(k='text', text='A } and "B"'), dict(k='ring', on=7)], say='Read the label.'), indent=2)
+        for char in text:
+            l.feed(char)
+        self.assertEqual(len(l.beats), 1)
+        self.assertEqual(l.beats[0]['say'], 'Read the label.')
+        self.assertEqual(l.beats[0]['shapes'], [dict(k='text', text='A } and "B"'), dict(k='ring', on=7)])
+        self.assertTrue(l.beats[0]['done'])
+
+    def test_simple_shape_and_single_draw(self):
+        l = lesson()
+        l.feed('```json\n{"k":"ring","on":7}\n{"draw":{"k":"underline","on":8},"say":"Below."}\n```')
+        self.assertEqual([s for b in l.beats for s in b['shapes']], [dict(k='ring', on=7), dict(k='underline', on=8)])
+        self.assertTrue(all(b['done'] for b in l.beats))
+
+    def test_text_only_model_can_explain_controls_without_capture(self):
+        l = lesson()
+        l.window = N(at=dict(window_id=1), describe=lambda: '[7] button Save')
+        l.host.private = lambda: None
+        calls = []
+        def ask(text, feed, *, prepare):
+            prompt, picture = prepare(N(sees=False))
+            calls.append((prompt, picture))
+            feed('{"draw":[{"k":"ring","on":7}],"say":"Save here."}')
+        l.host.brain = lambda *a: N(ask=ask)
+        l.write()
+        self.assertEqual(len(calls), 1)
+        self.assertIn('[7] button Save', calls[0][0])
+        self.assertIsNone(calls[0][1])
+        self.assertEqual(l.beats[0]['shapes'], [dict(k='ring', on=7)])
+
+    def test_stopped_stream_cannot_add_ink(self):
+        l = lesson(); l.over.set()
+        with self.assertRaises(InterruptedError): l.feed('{"draw":[{"k":"ring","on":7}]}')
+        self.assertEqual(l.beats, [])
+
+    def test_reused_control_is_not_its_previous_mark(self):
+        el = N(CurrentName='Save', CurrentAutomationId='save', CurrentBoundingRectangle=N(left=30, top=40, right=80, bottom=60))
+        g = Glue(1, [(30, 40, 80, 60)], el=el)
+        el.CurrentName = 'Delete'
+        with self.assertRaises(ValueError): g.now()
+
+    def test_hidden_native_child_does_not_keep_its_mark(self):
+        el = N(CurrentName='Save', CurrentNativeWindowHandle=2, CurrentIsOffscreen=False)
+        g = Glue(1, [(30,40,80,60)], el=el)
+        with patch.dict(ENV, u=N(IsWindowVisible=lambda h: h.value == 1, IsIconic=lambda h: False,
+                                 WindowFromPoint=lambda p: 1, GetAncestor=lambda h, k: 1)):
+            self.assertFalse(g.seen(g.first))
+
+    def test_scroll_and_move_use_physical_control_bounds(self):
+        for scale in (1, 1.25, 1.5, 1.75, 2):
+            for origin in (-1920, 0, 2560):
+                el = N(CurrentName='Save', CurrentBoundingRectangle=N(left=origin+30, top=400, right=origin+130, bottom=440))
+                g = Glue(1, [(origin+30, 400, origin+130, 440)], el=el)
+                el.CurrentBoundingRectangle = N(left=origin+round(60*scale), top=240, right=origin+round(160*scale), bottom=280)
+                self.assertEqual(g.now(), [(origin+round(60*scale), 240, origin+round(160*scale), 280)])
+
+    def test_ambiguous_control_names_are_not_guessed(self):
+        rows = {i: dict(id=i, label='Save', role='Button', el=N(CurrentBoundingRectangle=N(left=i*100, top=100, right=i*100+80, bottom=140))) for i in (1, 2)}
+        d = Draw.__new__(Draw); d.words = lambda *a: None
+        window = N(at=dict(window_id=1), body=list(rows.values()), rows=rows, doc=None)
+        self.assertIsNone(d.locate(window, 'Save'))
+        self.assertIsNotNone(d.locate(window, 2))
+        self.assertIsNone(d.locate(window, 'Svae'))
+
+    def test_stale_anchor_hides_on_first_failed_read(self):
+        class Missing:
+            hwnd, doc, lost = 1, None, 0
+            def now(self): raise ValueError('gone')
+        d = Draw.__new__(Draw)
+        d.lock, d.closed, d.follower = threading.RLock(), False, None
+        d.made = [dict(glue=Missing(), id='mark', screen=0, show=True, dx=0, dy=0)]
+        d.screens = lambda: None
+        sent = []
+        d.host = N(push=lambda **m: sent.append(m))
+        fake_time = N(perf_counter=lambda: 1., sleep=lambda _: setattr(d, 'closed', True))
+        with patch.dict(sys.modules, page=N(client=lambda: None)), patch.dict(ENV, time=fake_time, u=N(IsWindow=lambda h: True)):
+            d.watch()
+        self.assertEqual(sent, [dict(t='draw', op='move', screen=0, moves=[['mark', 0, 0, False]])])
+
+
+if __name__ == '__main__':
+    unittest.main()

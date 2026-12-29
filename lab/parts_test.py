@@ -434,11 +434,11 @@ def recover():
         long = 10 ** 9
         def __init__(self, *said): self.said = list(said)
         def ask(self, text, on_text=None, picture=None): on_text(self.said.pop(0) + "\n"); return {}
-    window.holds = lambda x: False; l.brain = Writes('done shows "Saved",', 'fail "enough"'); r = l.run("do something odd", window); check("a comma too many at the end of an answer is not a brain that broke", r["status"] != "error", r)
+    window.holds = lambda x: False; l.brain = Writes('done shows "Saved",', 'fail "enough"', 'fail "enough"'); r = l.run("do something odd", window); check("a comma too many at the end of an answer is not a brain that broke", r["status"] != "error", r)
     window.holds = lambda x: isinstance(x, dict) and "Saved" in str(x.get("shows"))
     for name, wrote, want, say in [("a number", dict(do="answer", say=42), "answer", "42"), ("two sentences in a list", dict(do="ask", say=["Which?", "A or B?"]), "ask", "Which? A or B?"), ("nothing", dict(do="answer", say=None), "answer", ""),
                                    ("a check that is only true", dict(do="done", expect=True, say="ok"), "fail", "enough"), ("a control in brackets", dict(do="click", id=[3]), "fail", "enough"), ("two controls", dict(do="click", id=[3, 4]), "fail", "enough")]:
-        l.brain = Writes(json.dumps(wrote), 'fail "enough"')
+        l.brain = Writes(json.dumps(wrote), 'fail "enough"', 'fail "enough"')
         try: r = l.run("do something odd", window, 5, Fake(describe=lambda w: "", known=lambda h: None))
         except Exception as e: r = dict(status=repr(e), say="")
         check(f"another form than asked for ends no request: {name}", (r["status"], r["say"]) == (want, say), r)

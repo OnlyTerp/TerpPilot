@@ -1048,6 +1048,10 @@ class Skills:
         if act == "make":
             return self.make(name)
         if act in ("about", "forget", "on", "off"):
+            if act == "forget" and "personal" not in step:
+                said = str(getattr(self.host, "order", None) or getattr(self.host, "said", None) or "")
+                if said.strip() and not (re.search(r"(?i)\bskills?\b", said) and re.search(r"(?i)\b(?:forget|stop using|don'?t use|do not use|remove)\b", said)):
+                    raise pc.Trouble("he did not ask to forget a skill, so it stays")
             x = next(iter(self.like(name)), None)
             if x is None or act == "forget" and x.key != squash(name):
                 raise pc.Trouble(f"there is no skill called {name[:60]}")

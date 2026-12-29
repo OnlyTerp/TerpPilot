@@ -308,6 +308,27 @@ snooze = ["[조금 |좀 ](이따가|있다가|나중에) 다시 (알려|깨워|�
 "leave the call" = ["(통화|회의)에서 (나가|나가 줘|나가기)", "통화 끊어 줘", "전화 끊어 줘", "전화 종료"]
 
 [ko.says]
+"Should I save it under another name?" = "다른 이름으로 저장할까요?"
+"Which name should I use?" = "어떤 이름을 쓸까요?"
+"Where should I save it instead?" = "대신 어디에 저장할까요?"
+"The file was busy at first, so I pressed Save twice." = "처음에는 파일이 사용 중이라 저장을 두 번 눌렀어요."
+"Should I press {} once more? It could submit the same thing twice." = "{}를 한 번 더 누를까요? 같은 걸 두 번 보낼 수 있어요."
+"Your text is still in the window." = "텍스트가 아직 창에 있어요."
+"Your text is still in the form." = "텍스트가 아직 양식에 있어요."
+"I cannot confirm your text is still in the form." = "텍스트가 아직 양식에 있다고 확인할 수 없어요."
+"I cannot confirm it was saved." = "저장됐다고 확인할 수 없어요."
+"I {}, and nothing shows whether it worked." = "{}했는데, 됐는지 보여 주는 게 없어요."
+"I {}, and the window says: {}" = "{}했는데, 창에는 이렇게 나와요: {}"
+"I tried it twice." = "두 번 해 봤어요."
+"The window changed, so I did not press {} again." = "창이 바뀌어서 {}를 다시 누르지 않았어요."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "{}초 기다렸는데 앱이 아직 사용 중이에요. 계속 기다릴까요?"
+"I couldn't watch for your typing, so I left the window alone" = "입력하는 걸 지켜볼 수 없어서 창은 그대로 두었어요"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "말한 게 사용자인지 이 PC인지 구분할 수 없어서 아무것도 보내지 않았어요. 직접 입력할 수 있어요"
+"Please confirm with a click or key, not your voice." = "목소리가 아니라 클릭이나 키로 확인해 주세요."
+"Start phrase unchanged. Ask in a local call on this PC." = "시작 문구는 그대로예요. 이 PC의 로컬 통화에서 말해 주세요."
+"Say {} and what you want" = "{}라고 말하고 원하는 걸 말해 주세요"
+"When you hang up, say {} and what you want" = "통화를 끊은 뒤 {}라고 말하고 원하는 걸 말해 주세요"
+"I heard two versions. Please say the app and request again." = "두 가지 버전을 들었어요. 앱과 요청을 다시 말해 주세요."
 "I asked Hermes to stop. Work already done may remain." = "Hermes에 작업을 멈춰 달라고 요청했어요. 이미 끝낸 작업의 결과는 남을 수 있어요."
 "Hermes is still working." = "Hermes가 아직 작업 중이에요."
 "Hermes had already finished." = "Hermes는 이미 작업을 마친 상태였어요."
@@ -670,6 +691,9 @@ blank = "빈칸"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "요금제의 실시간 음성을 지금은 다 써서, 이번 통화는 이 PC의 목소리를 씁니다."
 
 [ko.cards]
+"Do {} once more" = "{} 한 번 더 하기"
+"Do {} once more, although it was done before the job stopped" = "{} 한 번 더 하기, 작업이 멈추기 전에 이미 했더라도"
+"Do {} once more, although it was done before the job stopped ({})" = "{} 한 번 더 하기, 작업이 멈추기 전에 이미 했더라도 ({})"
 "Send to Hermes in T3 Code" = "T3 Code에서 Hermes에 보내기"
 "Send to Hermes Agent" = "Hermes Agent에 보내기"
 "Send to T3 Code" = "T3 Code에 보내기"
@@ -1031,6 +1055,13 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 
 # what the bar says in the first minutes
 [ko.bar]
+"Handed off" = "전달됨"
+"Sent" = "전송됨"
+"Checking" = "확인 중"
+"Could not verify" = "확인할 수 없음"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "결과를 확인할 수 없었어요"
 "Switch it on there, then press Talk" = "거기서 켜고 말하기를 누르세요"
 "That did not start. Try once more" = "시작되지 않았습니다. 한 번 더 해 보세요"
 "Your plan's voice is used up. Choose another one" = "요금제의 음성을 다 썼습니다. 다른 것을 고르세요"
