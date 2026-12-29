@@ -3099,8 +3099,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         busy = "Hermes is still busy. Your new request was not sent."
         if not hasattr(ad, "after_turn") or stopped():
             raise pc.Trouble(busy)
-        if not self.host.approve(busy + " Send it when Hermes is free?",
-                                 many=[approval_label(row["title"]), approval_path(row["extra"]), text], literal_lines=True):
+        if not self.host.approve(busy + " Send it to the same chat when Hermes is free?",
+                                 many=[approval_label(row["title"]), text], literal_lines=True):
             raise pc.Trouble(busy)
         revoked = self.local_cancellation()
         if stopped() or self.veiled(row):
@@ -6482,6 +6482,9 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         """Only known, accepted work; stopping our wait is not a remote abort."""
         with self.lock:
             apps = {x["conv"]["app"] for x in self.open.values() if x.get("what") != "history" and not x["gone"].is_set()}
+        if apps == {"hermes"}:
+            return 'I stopped listening. Hermes may still be working. Say “Hey Hermes, stop”.'
+        # OMP abort needs the live wait's receipt, which a general Stop drops.
         names = ", ".join(APPS[a] for a in sorted(apps) if a in APPS)
         control = "press Escape there" if apps == {"omp"} else "use Stop in that app" if len(apps) == 1 else "use Stop in those apps"
         return f"I stopped listening for it; {names} may still be working: {control}." if names else ""

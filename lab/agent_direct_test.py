@@ -547,6 +547,8 @@ class Direct(unittest.TestCase):
         self.assertIn("busy", result["say"].lower())
         self.assertIn("not sent", result["say"].lower())
         self.assertTrue(any("when" in question and "list the open bugs" in question for question in self.h.asked))
+        self.assertIn("Chat 1", self.h.asked[0])
+        self.assertNotIn(str(self.work), self.h.asked[0])
 
     def test_hermes_busy_approved_request_waits_for_the_same_turn(self):
         from unittest.mock import patch
