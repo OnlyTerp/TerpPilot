@@ -321,6 +321,21 @@ class OpenPlans(unittest.TestCase):
         self.assertNotEqual(graph.parts[0].order, graph.parts[1].order)
         self.assertIsNone(plan('Research tidal currents on one site and write a report', brain=Planner(answer)))
 
+    def test_quote_keeps_contiguous_source_whitespace(self):
+        p = Part('1', 'Lamp', 'Read price', 'page 1', gives='row', fields=['shop', 'price'])
+        raw = dict(shop='Shop Elm', price='EUR 115', seen='Desk lamp Shop Elm EUR 115')
+        for excerpt in ('Desk lamp\nShop Elm EUR 115', 'Desk lamp\r\n  Shop\tElm EUR 115'):
+            proof = dict(readings=[dict(text='Offers\n' + excerpt + '\nShipping', where='Store', when=10)])
+            claim = mind.report(p, raw, proof)
+            self.assertEqual(claim['seen'], excerpt)
+            self.assertEqual(judge(p, claim, proof), 'ok')
+            self.assertIsNone(mind.report(p, dict(raw, where='Other'), proof))
+            self.assertIsNone(mind.report(p, dict(raw, when=11), proof))
+        for text in ('Desk lamp\nOther lamp\nShop Elm EUR 115', 'Desk lampShop Elm EUR 115',
+                     'Desk lamp\nShop Elm: EUR 115', 'Desk lamp\nShop elm EUR 115'):
+            proof = dict(readings=[dict(text=text, where='Store', when=10)])
+            self.assertIsNone(mind.report(p, raw, proof))
+
     def test_read_mate_leaves_provenance_to_core(self):
         p = Part('1', 'Fare', 'Read fare', 'page 2', gives='row', fields=['fare'])
         prompt = mind.order(p, {})
