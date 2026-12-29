@@ -968,6 +968,16 @@ import TerpCore
             t.demoHear("Stop!")
             check("legacy Stop still works immediately", t.line == "Stopped")
             t.stop()
+            t.pretend(.working, "Working")
+            t.demoHear("Can you stop", final: false)
+            t.demoSettleStop(after: 1)
+            check("a request to stop does not wait for the final words", t.line == "Stopped")
+            t.stop()
+            t.pretend(.listening, "")
+            t.demoHear("Delete the", final: false)
+            t.demoPause()
+            check("words that may still change run nothing", t.phase == .listening && t.waiting.isEmpty && t.demoBuffered == "Delete the")
+            t.stop()
             // Give the dispatcher two distinct, inert task identities. The
             // owner of a request can't change while its callback is delayed.
             for replacement in ["Scrap that", "Stop!", "Open Calculator"] {

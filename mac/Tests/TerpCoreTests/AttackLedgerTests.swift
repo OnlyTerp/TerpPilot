@@ -13,15 +13,18 @@ import Testing
     }
 
     /// The same word is a button in an installer. A draft left in another app hours ago must not take it.
-    @Test(arguments: ["Continue", "Go on"]) func aButtonInAnotherAppIsStillPressed(_ name: String) async {
+    /// Without that button it is not given up for a stray word either.
+    @Test(arguments: ["Continue", "Next"]) func aButtonInAnotherAppIsStillPressed(_ name: String) async {
         let store = temporary(); defer { try? FileManager.default.removeItem(at: store.folder) }
         work(TaskLedger(store: store), on: form())
         let installer = Fake([Row(id: 1, kind: .button, label: name)])
         installer.bundle = "test.installer"; installer.app = "Installer"; installer.title = "Install"; installer.key = 9
         let (p, brain) = pilot(Desk(installer), [])
         p.taskLedger = TaskLedger(store: store)
-        _ = await p.run(name.lowercased(), direct: true)
-        #expect(installer.did == ["press \(name)"] && brain.asked.isEmpty)
+        let result = await p.run("continue", direct: true)
+        #expect(installer.did == (name == "Continue" ? ["press Continue"] : []) && brain.asked.isEmpty)
+        #expect(name == "Continue" || result?.status == .ask)
+        #expect(TaskLedger(store: store).pending)
     }
 
     /// A request that did nothing yet is no unfinished job.

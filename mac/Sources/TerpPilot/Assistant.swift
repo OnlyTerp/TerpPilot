@@ -2395,7 +2395,7 @@ struct MCPSession {
     /// For pictures of every state, without a microphone or a job.
     /// Listens without a microphone: `demoHear` brings the words instead. From there on everything is real.
     func demo() { prefs.ready = true; prefs.speaks = false; open = true; phase = .listening; ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } } }
-    func demoHear(_ t: String, scrolling: Bool? = nil) { ears.levels.pretend(); hear(ears.pretend(t), scrolling: scrolling) }
+    func demoHear(_ t: String, scrolling: Bool? = nil, final: Bool = true) { ears.levels.pretend(); hear(ears.pretend(t, final: final), scrolling: scrolling) }
     func demoSettleStop(after delay: TimeInterval, quiet: TimeInterval = 1) {
         settleStop(at: changedAt.addingTimeInterval(delay), quiet: quiet)
     }
