@@ -207,7 +207,7 @@ def cards(s):
             card = put(s, "Remember this", own, "")[1]; check(f"{c}: his own words stay to the letter: {own!r}", card["item"] == own, card)
         if c != "en": check(f"{c}: a question that leaves out what is lost does not count", not put(s, "Force Zebra to close", "Anything unsaved in it is lost, and that is the letter to Kiwi with four pages", tongue.card("Force Zebra to close") + ". " + next(iter(tongue.ALL[c]["go"])))[2])
         q = put(s, "Restart the PC", "Open apps are asked to close first", "")[0]
-        check(f"{c}: a yes before the question was over does not count", not put(s, "Restart the PC", "Open apps are asked to close first", q[:q.rindex(".") + 1])[2], q)
+        check(f"{c}: a yes before the question was over does not count", not put(s, "Restart the PC", "Open apps are asked to close first", q[:q.index(".") + 1])[2], q)          # it goes on with "Shall I?" and that only a click counts
         q, card, counts = put(s, 'Press "Follow" on each of these 12', "", "", many=[f"Person {n}, painter" for n in range(12)])
         check(f"{c}: a list is said with its first names and how many more", counts and "Person 0" in q and "9" in q and "12" in q and (c == "en" or "more" not in q), q)
 

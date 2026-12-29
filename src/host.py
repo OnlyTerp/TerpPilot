@@ -3,6 +3,7 @@ import ctypes as c
 import functools
 import importlib
 import inspect
+import itertools
 import re
 import threading
 import time
@@ -233,7 +234,20 @@ def steps():
     return frozenset(x for name in ADDONS for names in re.findall(r"^    DO\b[^=\n]*= *\{([^}\n]*)\}", (Path(__file__).parent / f"{name}.py").read_text("utf-8"), re.M) for x in re.findall(r"[\"']([^\"']+)[\"']", names))
 
 
+_reply_numbers = itertools.count(1)
+_reply_order = threading.RLock()
+
+
 class Host:
+    @staticmethod
+    def owns_reply(host, of):
+        """Only the agent's actual retained answer, never a copy or a speech transcript."""
+        if not isinstance(of, dict) or type(of.get("reply_id")) is not int or of["reply_id"] <= 0:
+            return False
+        agents = getattr(host, "addons", {}).get("agents")
+        conv = of.get("conv") or {}
+        return isinstance(conv, dict) and getattr(agents, "answers", {}).get((conv.get("app"), conv.get("id"))) is of
+
     lately = ()                                 # the parts of LATELY he used, the last one first: [(name, when)]
 
     def __init__(self, session):
@@ -278,11 +292,26 @@ class Host:
         if door.left():
             return
         text = text if exact else text.replace("[read]", "").strip()       # only we decide what is read out word for word, not an agent's answer
-        self.push(t="saying", text=text)        # so it is on screen too, and when no call is open
+        reply = (of, self.s.speech_cut) if Host.owns_reply(self, of) else None
+        if isinstance(of, dict) and "reply_id" in of and (not reply or not self.s.current_reply(reply)):
+            return                         # a late or replaced answer is not an ordinary announcement
+        if reply:
+            # Number announcements in emission order, independent of chat IDs and repeated words.
+            with _reply_order:
+                if self.s.speech_cut != reply[1]:
+                    return
+                reply = (*reply, next(_reply_numbers))
+                self.push(t="saying", text=text, agentReply=True, replySequence=reply[2])
+        else:
+            self.push(t="saying", text=text)
         said = "[read] " + text if exact else gaming.brief(self.s, text)
-        self.s.speak(said)
-        if of:
-            self.s.heed(said, of)
+        if reply:
+            if self.s.speak(said, reply=reply) is not False and self.s.speech_cut == reply[1]:
+                self.s.heed(said, of, reply=reply)
+        else:
+            self.s.speak(said)
+            if of:
+                self.s.heed(said, of)
 
     def again(self, job):
         """He clicked Answer on a job that waits for his yes."""
@@ -308,6 +337,10 @@ class Host:
     def do(self, text, wait=900, window=None, **more):
         """One request, exactly as if he had said it. Gives what came of it. window: the one it is about, if that is not the one in front. More about both in app.py."""
         return self.s.errand(text, wait, window, **{"waits": True, **more})
+
+    def said_all(self, gone):
+        """May a message that needs no yes go out now? See Session.said_all."""
+        return self.s.said_all(gone)
 
     @property
     def by_phone(self):

@@ -3,7 +3,8 @@
 Surface (surveyed + live-verified 2026-12-25, T3 Code 0.1.18-nightly.20261222):
 - <home>/userdata/server-runtime.json says where its server listens ({origin, pid, port, serverVersion}).
   home = %T3CODE_HOME% or ~/.t3
-- <home>/bin/t3.cmd is the app's own command, which the app writes and renews by itself.
+- <home>/bin/t3.cmd is the app's own command, which the app writes and renews by itself. t3.codes/install.ps1 unpacks the
+  command line version into <home>/runtime/versions/<version> instead, and puts a t3.cmd that runs it in ~/.local/bin.
 - read: GET /api/orchestration/shell (every thread of every project, 12-30 ms) and .../threads/<id>/transcript.
   The command hands out a session for that which can only read and ends after an hour
   (`t3 auth session issue --scope orchestration:read`, 0.3 s). It is kept in memory, never on the disk, goes only to
@@ -14,12 +15,15 @@ Surface (surveyed + live-verified 2026-12-25, T3 Code 0.1.18-nightly.20261222):
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
 import os
 import re
+import socket
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path, PureWindowsPath
@@ -28,19 +32,25 @@ from urllib.parse import quote
 
 import psutil
 
-from .. import link_files, t3_tools
-from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, NotOpen, ThreadList, frame_text, parse_frame,
+from .. import leaving, link_files, t3_tools
+from ..core import (IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, Needs, NotOpen, ThreadList, frame_text, parse_frame,
                     receipt_for, rest_state, strip_frame, when)
 
 _NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 _PROTOCOL = "2"
+_STARTING = threading.Lock()
+_FIRST_PROJECT = threading.Lock()
 _HOUR = 3600
 _LIVE = {"preparing", "queued", "starting", "running", "waiting"}
 _ID = re.compile(r"[\w:.-]{1,200}")
 _MODEL = re.compile(r"[\w:./+\[\]-]{1,200}")       # "openai/gpt-oss-120b", "opus[1m]"
 _TITLE = re.compile(r"\w[\w '-]{0,79}")
+_VERSION = re.compile(r"\d+\.\d+\.\d+(?:-[\w.]+)?")
+_SHIM = re.compile(r'@echo off\r?\n"([^"\r\n]+)" %\*\s*')      # exactly as t3.codes/install.ps1 writes it
 _HERMES = {"hermes", "hermesagent", "hermes-agent", "hermes_agent"}
 _UNCERTAIN = "t3: I could not verify what T3 Code received. Check the thread before sending again"
+_NO_MODEL = "T3 Code has no model for that project yet. Open T3 Code, sign in to a provider and pick a model there, then ask again."
+_ABSENT = "I can't find T3 Code on this PC. Install it from t3.codes, then ask again."
 
 
 class _NoGenerateTitle(ConnectError):
@@ -68,6 +78,8 @@ class T3Adapter(Adapter):
         self.can_read: Optional[Callable[[dict], bool]] = None
         self._lock = threading.Lock()
         self._denied = False
+        self._server = None
+        self._closed = False
         self._session: Optional[dict] = None        # {"id", "token", "port", "pid", "ends"}
         self._last = (0.0, None)                    # when the threads were read, and they
         self._env = ("", "")                        # (server, the id its links have)
@@ -80,10 +92,30 @@ class T3Adapter(Adapter):
     def _command(self) -> str:
         desktop = os.path.join(self._home, "bin", "t3.cmd" if os.name == "nt" else "t3")
         if os.name == "nt" and not os.path.isfile(desktop):
-            standalone = os.path.join(self._home, "bin", "t3.exe")
-            if os.path.isfile(standalone):
-                return standalone
+            return self._cli() or desktop
         return desktop
+
+    def _cli(self) -> str:
+        """The command line version, only from its fixed places in the T3 home. A t3 elsewhere on PATH is never run."""
+        own = os.path.join(self._home, "bin", "t3.exe")
+        if os.path.isfile(own):
+            return own
+        versions = os.path.join(self._home, "runtime", "versions")
+        found = {}
+        try:
+            for name in os.listdir(versions):
+                exe, mark = (os.path.join(versions, name, part) for part in ("t3.exe", ".install-complete"))
+                # The installer writes the mark last. One it is still unpacking, or a link, does not count.
+                if (_VERSION.fullmatch(name) and os.path.isfile(exe) and not os.path.islink(exe) and os.path.isfile(mark)
+                        and os.path.normcase(os.path.realpath(exe)) == os.path.normcase(os.path.realpath(versions) + os.sep + name + os.sep + "t3.exe")):
+                    found[os.path.normcase(exe)] = os.path.getmtime(mark), exe
+            with open(os.path.join(os.path.expanduser("~"), ".local", "bin", "t3.cmd"), encoding="utf-8") as fh:
+                shim = _SHIM.fullmatch(fh.read(2000))
+            if shim and (chosen := found.get(os.path.normcase(os.path.normpath(shim[1])))):
+                return chosen[1]                    # the one he gets when he types t3
+        except (OSError, ValueError):
+            pass
+        return max(found.values())[1] if found else ""
 
     def _check_access(self) -> None:
         if self._denied:
@@ -92,6 +124,13 @@ class T3Adapter(Adapter):
 
     def _runtime(self) -> dict:
         """Where its server listens right now."""
+        now = self._noted()
+        if self._ended(now["pid"]):
+            raise NotOpen("t3: T3 Code is not open")        # the file stays behind when it is ended the hard way
+        return now
+
+    def _noted(self) -> dict:
+        """What its file says, also when the server that wrote it is gone."""
         self._check_access()
         try:
             with open(os.path.join(self._home, "userdata", "server-runtime.json"), encoding="utf-8") as fh:
@@ -99,12 +138,11 @@ class T3Adapter(Adapter):
             port, pid = int(d["port"]), int(d.get("pid") or 0)
         except (OSError, ValueError, KeyError, TypeError):
             raise NotOpen("t3: T3 Code is not open")
-        if self._ended(pid):
-            raise NotOpen("t3: T3 Code is not open")        # the file stays behind when it is ended the hard way
         return {"port": port, "pid": pid, "version": str(d.get("serverVersion") or "")}
 
     def _ended(self, pid: int) -> bool:
         """Is its server certainly gone? If in doubt its port tells, but Windows takes two seconds to say that nobody is there."""
+        import psutil
         try:
             if pid <= 0 or psutil.pid_exists(pid):
                 return False
@@ -117,6 +155,190 @@ class T3Adapter(Adapter):
         """Local identity for an in-flight choice, with no sign-in or session details."""
         now = self._runtime()
         return self._home, now["port"], now["pid"], now["version"]
+
+    def _ready(self):
+        """The runtime file may survive an exit, or precede the listener at startup."""
+        try:
+            current = self._runtime()
+            port = current["port"]
+            if not 0 < port <= 65535:
+                return False
+            if os.name == "nt" and self._command().lower().endswith(".exe"):
+                # The standalone server leaves its runtime file on exit.
+                # Never probe a dead owner's port, even if it has been reused.
+                import psutil
+                if current["pid"] <= 0 or not psutil.pid_exists(current["pid"]):
+                    return False
+            status, data = self._ask("/.well-known/t3/environment", port=port, timeout=.75)
+            if current != self._runtime():
+                return False
+        except NotOpen:
+            return False
+        try:
+            ident = json.loads(data)["environmentId"] if status == 200 else None
+        except (ValueError, TypeError, KeyError, RecursionError):
+            ident = None
+        if not isinstance(ident, str) or not _ID.fullmatch(ident):
+            raise ConnectError("I couldn't verify the running T3 Code server.")
+        return True
+
+    def ensure_outbound(self, cancelled):
+        """Start only this installation, without a prompt, project or message on its command line."""
+        def check():
+            if self._closed or cancelled():
+                raise ConnectError("Stopped.")
+            self._check_access()
+
+        check()
+        if not self.available():                # what it left behind can still name a server
+            raise Needs(_ABSENT)
+        ready = self._ready()
+        check()
+        if ready:
+            return
+        exe = self._window()
+        if not exe and os.name == "nt" and self._command().lower().endswith(".exe"):
+            with _STARTING:
+                check()
+                if self._ready():
+                    check()
+                    return
+                return self._standalone(check)
+        if not exe or not os.path.isabs(exe) or Path(exe).name.lower() not in (
+                "t3 code.exe", "t3code.exe", "t3-code.exe", "t3 code (nightly).exe", "t3 code (alpha).exe"):
+            raise NotOpen("I couldn't verify the installed T3 Code app.")
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("ELECTRON_", "T3CODE_"))}
+        env["T3CODE_HOME"] = self._home
+        if exe != self._window():
+            raise ConnectError("Stopped.")
+        check()
+        try:
+            subprocess.Popen([exe], cwd=self._home, env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW)
+        except OSError:
+            raise NotOpen("T3 Code couldn't start. Nothing was sent.") from None
+        until = time.monotonic() + 25
+        while True:
+            check()
+            if time.monotonic() >= until:
+                raise NotOpen("T3 Code didn't become ready. Nothing was sent.")
+            if self._ready():
+                check()
+                return
+            time.sleep(.15)
+
+    def _standalone(self, check):
+        """One private loopback server for this adapter. Never add a project or install a service."""
+        import psutil
+        import win32job
+
+        exe = self._command()
+        if (self._closed or not os.path.isabs(self._home) or exe != self._cli()
+                or not os.path.isfile(exe) or os.path.islink(exe)):
+            raise NotOpen("T3 Code is unavailable.")
+
+        def identity():
+            info = os.stat(exe, follow_symlinks=False)
+            return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+        original = identity()
+        if self._server:
+            if self._server[0].poll() is None:
+                raise NotOpen("The existing T3 Code server isn't ready.")
+            self._retire_server()
+
+        def inactive():
+            check()
+            if self._closed or self._command() != exe:
+                raise NotOpen("T3 Code changed during startup.")
+            try:
+                pid = self._noted()["pid"]
+            except NotOpen:
+                if os.path.lexists(os.path.join(self._home, "userdata", "server-runtime.json")):
+                    raise NotOpen("I couldn't verify the previous T3 Code server.") from None
+            else:
+                if pid <= 0 or psutil.pid_exists(pid):
+                    raise NotOpen("A T3 Code server may already be starting.")
+
+        inactive()
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("ELECTRON_", "T3CODE_", "VITE_"))}
+        env["T3CODE_HOME"] = self._home
+        env.update(T3CODE_TELEMETRY_ENABLED="false", T3CODE_TELEMETRY_TIER="off")
+        argv = [exe, "serve", "--host", "127.0.0.1", "--port", str(port),
+                "--base-dir", self._home, "--no-browser"]
+        folder = tempfile.mkdtemp(prefix="terppilot-t3-")
+        proc = job = None
+        try:
+            job = win32job.CreateJobObject(None, "")
+            kind = win32job.JobObjectExtendedLimitInformation
+            limits = win32job.QueryInformationJobObject(job, kind)
+            limits["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            win32job.SetInformationJobObject(job, kind, limits)
+            inactive()
+            check()
+            if self._closed or identity() != original:
+                raise NotOpen("T3 Code changed during startup.")
+            proc = subprocess.Popen(argv, cwd=folder, env=env, shell=False, creationflags=_NO_WINDOW | 4,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            win32job.AssignProcessToJobObject(job, int(proc._handle))
+            check()
+            if self._closed or identity() != original:
+                raise NotOpen("T3 Code changed during startup.")
+            psutil.Process(proc.pid).resume()
+            end = time.monotonic() + 25
+            while proc.poll() is None and time.monotonic() < end:
+                check()
+                try:
+                    now = self._runtime()
+                except NotOpen:
+                    now = None
+                if now and now["pid"] == proc.pid and now["port"] == port and self._ready():
+                    check()
+                    if (self._closed or proc.poll() is not None or self._runtime() != now
+                            or self._command() != exe or identity() != original):
+                        break
+                    check()
+                    self._server = proc, job, folder
+                    return
+                time.sleep(.15)
+            raise NotOpen("T3 Code didn't become ready.")
+        finally:
+            if not self._server:
+                self._dispose(proc, job, folder)
+
+    @staticmethod
+    def _dispose(proc, job, folder):
+        if job is not None:
+            job.Close()
+        if proc is not None:
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+            except OSError:
+                pass  # Closing the job may already have started termination.
+            try:
+                proc.wait(timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        # Windows can retain the child's working-directory handle briefly
+        # after process exit. Only retry a sharing violation on the empty leaf.
+        for delay in (0, .025, .075, .2, .4):
+            if delay:
+                time.sleep(delay)
+            try:
+                os.rmdir(folder)
+                break
+            except OSError as error:
+                if getattr(error, "winerror", None) != 32:
+                    break
+
+    def _retire_server(self):
+        server, self._server = self._server, None
+        if server:
+            self._dispose(*server)
 
     def _providers(self) -> dict:
         return self._settings()[0]
@@ -184,8 +406,11 @@ class T3Adapter(Adapter):
         if cancelled and cancelled():
             raise ConnectError("Stopped, so nothing was sent.")
         try:
-            r = subprocess.run(command, input=data, capture_output=True,
-                               env=env, cwd=self._home, timeout=timeout, creationflags=_NO_WINDOW)
+            if getattr(cancelled, "flight", None):
+                r = self._handed(command, data, env, timeout, cancelled)
+            else:
+                r = subprocess.run(command, input=data, capture_output=True,
+                                   env=env, cwd=self._home, timeout=timeout, creationflags=_NO_WINDOW)
         except subprocess.TimeoutExpired:
             if args[0] == "thread":
                 raise ConnectError(_UNCERTAIN) from None
@@ -208,6 +433,45 @@ class T3Adapter(Adapter):
             if args[0] == "thread":
                 raise ConnectError(_UNCERTAIN) from None
             raise ConnectError("t3: its command answered in a way I do not know")
+
+    def _handed(self, command, data, env, timeout, cancelled):
+        """Its command takes a good part of a second to start. It gets the text only when it stands ready to read, so what he says until then still counts."""
+        p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             env=env, cwd=self._home, creationflags=_NO_WINDOW)
+        try:
+            began = used = still = 0
+            began = time.monotonic()
+            while still < 3 and p.poll() is None and time.monotonic() - began < 2:
+                if cancelled():
+                    break
+                spent = sum(self._spent(p.pid))
+                still, used = still + 1 if spent == used and time.monotonic() - began > .1 else 0, spent
+                time.sleep(.02)
+            leaving.listen(cancelled)
+            if leaving.last_look(cancelled):
+                raise ConnectError("Stopped, so nothing was sent.")
+            out, err = p.communicate(data, timeout=timeout)
+        except BaseException:
+            for child in self._family(p.pid):
+                with contextlib.suppress(psutil.Error):
+                    child.kill()
+            p.kill()
+            p.communicate()
+            raise
+        return subprocess.CompletedProcess(command, p.returncode, out, err)
+
+    @staticmethod
+    def _family(pid):
+        try:
+            return psutil.Process(pid).children(recursive=True)     # t3.cmd starts the real one
+        except psutil.Error:
+            return []
+
+    @classmethod
+    def _spent(cls, pid):
+        for p in (psutil.Process(pid), *cls._family(pid)) if psutil.pid_exists(pid) else ():
+            with contextlib.suppress(psutil.Error):
+                yield sum(p.cpu_times()[:2])
 
     @staticmethod
     def _refused(said: str) -> None:
@@ -234,9 +498,9 @@ class T3Adapter(Adapter):
             self._session = dict(now, id=str(got.get("sessionId") or ""), token=str(got["token"]), ends=time.time() + _HOUR)
             return self._session
 
-    def _ask(self, path: str, token: str = "", port: int = 0):
+    def _ask(self, path: str, token: str = "", port: int = 0, timeout: float = 10):
         """Only ever to this PC, whatever address the app is told to use for others."""
-        c = http.client.HTTPConnection("127.0.0.1", port or self._runtime()["port"], timeout=10)
+        c = http.client.HTTPConnection("127.0.0.1", port or self._runtime()["port"], timeout=timeout)
         try:
             c.request("GET", path, headers={"Accept": "application/json", "x-t3-orchestration-protocol": _PROTOCOL,
                                             **({"Authorization": "Bearer " + token} if token else {})})
@@ -358,6 +622,7 @@ class T3Adapter(Adapter):
             seen = max(when(t.get("lastVisitedAt")), when((t.get("opens") or {}).get("openedAt")))
             rows.append({"app": "t3", "id": t["id"], "title": " ".join(str(t.get("title") or "").split()) or "(untitled)",
                          "status": t.get("status") or "?", "state": self._state(t, t["id"] in stuck),
+                         "_stop_ref": t.get("latestRunId") if self._works(t) else None,
                          "updated": max(when(x) for x in (said.get("updatedAt"), t.get("latestUserMessageAt"), t.get("latestRunCompletedAt"), t.get("createdAt"))),
                          "steps": t.get("visibleItemCount") or 0, "extra": t.get("worktreePath") or home.get("workspaceRoot") or "",
                          "place": home.get("title") or "", "by": self._by(t, providers, listing=True), "_binding": self._binding(t, providers, home),
@@ -621,6 +886,65 @@ class T3Adapter(Adapter):
             raise ConnectError(_UNCERTAIN)
         return dict(receipt, id=got["messageId"], runId=got["runId"])
 
+    @staticmethod
+    def first_folder(text):
+        from pathlib import Path
+        m = re.fullmatch(r"(?ai)(?:please )?(?:add|register) (?:the |a )?(?:project |workspace )?folder "
+                         r"([a-z])(?::| colon)((?:(?:\\| backslash )[a-z0-9_][a-z0-9_-]{0,62}){1,16})[.]?", text)
+        if m:
+            return Path(m[1].upper() + ":" + re.sub("(?i) backslash ", lambda _: "\\", m[2]))
+
+    def first_setup(self):
+        return (os.name == "nt" and os.path.isabs(self._home)
+                and self._command() == self._cli()
+                and self._shell().get("projects") == [])
+
+    def add_first(self, path, blocked):
+        """Explicit first-folder setup only. No chat, send, inferred folder or retry."""
+        from contextlib import ExitStack
+        from pathlib import Path
+        from ..link_files import _parents, files
+        if blocked() or self.first_folder("add project folder " + str(path)) != path:
+            raise ConnectError("Unverified project path.")
+        exe = self._cli()
+
+        def identity():
+            info = os.stat(exe, follow_symlinks=False)
+            if info.st_file_attributes & 0x400 or not os.path.isfile(exe):
+                raise ConnectError("T3 Code changed.")
+            return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+        if not exe or self._command() != exe or not os.path.isabs(self._home):
+            raise ConnectError("Standalone T3 Code required.")
+        with _FIRST_PROJECT, ExitStack() as stack:
+            try:
+                if not _parents(path / "check", stack) or not _parents(Path(exe), stack):
+                    raise ConnectError("Missing folder or CLI.")
+            except (ValueError, files.error):
+                raise ConnectError("Unverified folder or CLI.") from None
+            before = identity()
+            if blocked() or self._command() != exe:
+                raise ConnectError("T3 Code changed.")
+            self.ensure_outbound(blocked)
+            runtime = self.runtime_key()
+            env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("ELECTRON_", "T3CODE_", "VITE_"))}
+            env.update(T3CODE_HOME=self._home, T3CODE_TELEMETRY_ENABLED="false", T3CODE_TELEMETRY_TIER="off")
+            if (blocked() or not self.first_setup() or runtime != self.runtime_key()
+                    or self._closed or before != identity() or blocked()):
+                raise ConnectError("T3 Code isn't ready for first project setup.")
+            try:
+                result = subprocess.run([exe, "project", "add", str(path), "--title", path.name],
+                                        input=b"", capture_output=True, shell=False, cwd=self._home,
+                                        env=env, timeout=8, creationflags=_NO_WINDOW)
+            except subprocess.TimeoutExpired:
+                raise ConnectError("Unverified project setup.") from None
+            if result.returncode or blocked():
+                raise ConnectError("Unverified project setup.")
+            rows = self.projects(fresh=True)
+            if (len(rows) != 1 or rows[0]["title"] != path.name or Path(rows[0]["folder"]) != path
+                    or runtime != self.runtime_key() or blocked()):
+                raise ConnectError("Unverified project setup.")
+
     def projects(self, *, fresh: bool = False) -> List[dict]:
         """[{"id", "title", "folder"}]"""
         return self._projects(self._shell(0 if fresh else 5))
@@ -690,7 +1014,7 @@ class T3Adapter(Adapter):
         flags = self._model(project, model, shell, providers, default)
         pick = dict(instanceId=flags[1], model=flags[3]) if flags else default
         if not pick:
-            raise ConnectError("t3: Choose a model for this project in T3 Code first")
+            raise Needs(_NO_MODEL)
         self._visible(settings, pick)
         selected = dict(projectId=project, modelSelection=pick)
         by = self._by(selected, providers)
@@ -745,7 +1069,8 @@ class T3Adapter(Adapter):
             provider = selected
             prior.update(t.get("id") for t in shell.get("threads") or [])
             check()
-            options = {"cancelled": cancelled} if cancelled is not None else {}
+            # Command resolution can outlast the runtime we just checked.
+            options = {"cancelled": leaving.carry(lambda: self.runtime_key() != runtime or cancelled(), cancelled)} if cancelled is not None else {}
             return self._t3("thread", "start", where["id"], "-", *more, *pick, text=told, **options)
 
         if title and name:
@@ -799,6 +1124,9 @@ class T3Adapter(Adapter):
             used.insert(0, {"projectId": project, "modelSelection": default})
         best = None
         for t in used:
+            # An implicit choice must belong to a visible thread in this project.
+            if not want and (t.get("projectId") != project or t.get("archivedAt")):
+                continue
             by = self._by(t, providers)
             if hermes and by != "hermes":
                 continue
@@ -859,6 +1187,9 @@ class T3Adapter(Adapter):
         return exe[1] if exe and os.path.isfile(exe[1]) else ""
 
     def close(self) -> None:
+        self._closed = True
+        with _STARTING:
+            self._retire_server()
         s, self._session = self._session, None
         if not s or not _ID.fullmatch(s["id"]):
             return

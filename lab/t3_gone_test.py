@@ -70,16 +70,32 @@ def in_doubt():
     for name, more in {"no process id": {}, "process id 0": dict(pid=0), "an empty one": dict(pid=None), "a negative one": dict(pid=-4), "one that no PC has": dict(pid=1 << 40)}.items():
         written(**more); got = listed(); check(f"{name} in the file: its port is asked", got == (["a1"], 1), got)
     written(pid=DEAD.pid)
-    with patch.object(T.psutil, "pid_exists", side_effect=PermissionError(13, "Access is denied")): got = listed(); check("Windows does not say whether it runs: its port is asked", got == (["a1"], 1), got)
+    with patch("psutil.pid_exists", side_effect=PermissionError(13, "Access is denied")): got = listed(); check("Windows does not say whether it runs: its port is asked", got == (["a1"], 1), got)
     (FILE.parent / "server-owner-machines").mkdir(); got = listed(); (FILE.parent / "server-owner-machines").rmdir()
     check("its server runs in WSL, where numbers of processes are others: its port is asked", got == (["a1"], 1), got)
     server.shutdown(); server.server_close(); written(pid=os.getpid()); got = listed()
     check("its number belongs to another program now: its port is asked, and it is closed", got == (CLOSED, 1), got)
 
 
+def starts_again():
+    """The server that TerpPilot starts itself leaves its file at every exit. That must not keep the next one from starting."""
+    class Begun(Exception): pass
+    def begun(*_): raise Begun
+    exe = HOME / "bin" / "t3.exe"; exe.parent.mkdir(); exe.write_bytes(b"MZ")
+    def start(pid):
+        written(pid=pid); ad = T.T3Adapter(str(HOME))
+        with patch.object(ad, "_command", lambda: str(exe)), patch.dict(sys.modules, win32job=Fake(CreateJobObject=begun)):
+            try: ad._standalone(lambda: None)
+            except Begun: return "begins"
+            except ConnectError as e: return str(e)
+    got = start(DEAD.pid); check("the one before it is gone and left its file: a new server is started", got == "begins", got)
+    got = start(os.getpid()); check("  but not beside one that runs", got == "A T3 Code server may already be starting.", got)
+    shutil.rmtree(exe.parent)
+
+
 DEAD = subprocess.Popen([sys.executable, "-c", ""]); DEAD.wait()          # kept, so that Windows gives its number to nobody else
 server = ThreadingHTTPServer(("127.0.0.1", 0), Server); PORT = server.server_address[1]; threading.Thread(target=server.serve_forever, daemon=True).start()
 try:
-    with patch.object(T.http.client, "HTTPConnection", Asked), patch.object(T.T3Adapter, "_t3", command): gone(); ends_while_in_use(); in_doubt()
+    with patch.object(T.http.client, "HTTPConnection", Asked), patch.object(T.T3Adapter, "_t3", command): gone(); ends_while_in_use(); starts_again(); in_doubt()
 finally: shutil.rmtree(HOME, ignore_errors=True)
 print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

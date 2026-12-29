@@ -192,6 +192,7 @@ class Speakers:
         """skip: the program whose sound is TerpPilot's own voice. wanted: is the microphone open?"""
         self.skip = skip                        # another one after its windows crashed
         if tap or not LAB:
+            self.required = True
             threading.Thread(target=self.keep, args=(wanted, tell, tap, sources), daemon=True).start()
 
     def keep(self, wanted, tell, tap, sources):
@@ -209,6 +210,7 @@ class Speakers:
                 ear, who = tap(skip), sources and sources(skip)
                 if who:                         # the first list takes longest, so not when he already talks
                     who.handed_on(np.ones(1, np.float32), time.perf_counter())
+                self.monitor_since = time.perf_counter()
                 self.on, self.failed = True, None
                 while wanted() and skip == self.skip and not self.shut.is_set():
                     x, at = ear.take(), time.perf_counter()

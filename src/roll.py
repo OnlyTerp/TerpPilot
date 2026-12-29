@@ -11,8 +11,9 @@ SLOWEST, FASTEST, LONGEST = 40, 1600, 20 * 60
 
 
 class Roll:
-    def __init__(self, over=lambda why: None):
+    def __init__(self, over=lambda why: None, *, gate=lambda: lambda **_: True):
         self.over, self.on, self.starts, self.pace, self.way = over, False, 0, PACE, "down"
+        self.new_gate = gate
         self.window, self.other = None, None
 
     def start(self, page, way="down", how=None):
@@ -31,6 +32,7 @@ class Roll:
                 return
         self.stop()
         mine = self.starts                       # stop counts even while the first reading is still under way
+        gate = self.new_gate()
         gone, other = page.leaving(), self.another(page.at["window_id"])          # for the tab he said it in, before anything is read again
         if not page.doc:
             page.steady()
@@ -48,12 +50,16 @@ class Roll:
         self.way, self.window, self.other = way, page.at["window_id"], other
         self.on = True
         try:
-            threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, mine, other, gone), daemon=True).start()
+            threading.Thread(target=self.run, args=(page, -1 if way == "down" else 1, mine, other, gone, gate), daemon=True).start()
             begun = time.perf_counter()
             while self.on and self.starts == mine and (took := time.perf_counter() - begun) < 4:
                 time.sleep(.05)
                 if not self.on or self.starts != mine:
                     break
+                waiting = time.perf_counter()
+                if not gate(cancelled=lambda: not self.on or self.starts != mine):
+                    raise RuntimeError("scrolling was stopped")
+                begun += time.perf_counter() - waiting
                 pages.nudge(page.doc)
                 at = pages.depth(page.doc)
                 moved = mark() != before or None not in (at, stood) and abs(at - stood) > .01
@@ -92,8 +98,9 @@ class Roll:
             return now is not None and now != first[0]
         return other
 
-    def run(self, page, sign, mine, other, gone):
+    def run(self, page, sign, mine, other, gone, gate=None):
         import page as pages
+        gate = gate or self.new_gate()
         hwnd = page.at["window_id"]
         begun = time.perf_counter()
         last, owed, looked, ended = begun, 0.0, begun - 1, None   # verify the tab before the very first turn
@@ -121,6 +128,10 @@ class Roll:
                 ended = at, now
             return "that is the end of the page" if ended and now - ended[1] > 6 else None         # some pages load more when the end comes near
         while self.on and self.starts == mine:
+            if not gate(cancelled=lambda: not self.on or self.starts != mine):
+                if self.starts == mine:
+                    self.on = False
+                return
             time.sleep(.012)
             if self.starts != mine or not self.on:
                 return
@@ -137,6 +148,10 @@ class Roll:
                 continue                        # with ctrl the wheel zooms, with shift it goes sideways; he is pressing one of them
             owed += self.pace * 1.2 * passed            # 120 on the wheel are 100 points on the page
             if owed >= 2:
+                if not gate(cancelled=lambda: not self.on or self.starts != mine):
+                    if self.starts == mine:
+                        self.on = False
+                    return
                 if not gone() and pages.turns_at(hwnd, *spot) and self.on and self.starts == mine:          # he may have said stop during either look
                     u.PostMessageW(w.HWND(hwnd), 0x20A, (int(sign * int(owed)) & 0xFFFF) << 16, (spot[1] & 0xFFFF) << 16 | spot[0] & 0xFFFF)
                 owed -= int(owed)

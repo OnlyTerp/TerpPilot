@@ -126,6 +126,8 @@ words = ["nulla", "egy", "kettő", "három", "négy", "öt", "hat", "hét", "nyo
 more = { "ot" = 5, "het" = 7, "tiz" = 10, "két" = 2, "ket" = 2, "tizenkét" = 12, "huszonegy" = 21, "huszonkettő" = 22, "huszonkét" = 22, "huszonhárom" = 23, "huszonnégy" = 24, "huszonöt" = 25, "harminc" = 30, "harmincöt" = 35, "negyven" = 40, "negyvenöt" = 45, "ötven" = 50, "ötvenöt" = 55, "hatvan" = 60, "hatvanöt" = 65, "hetven" = 70, "hetvenöt" = 75, "nyolcvan" = 80, "nyolcvanöt" = 85, "kilencven" = 90, "kilencvenöt" = 95, "száz" = 100 }
 
 [hu.do]
+"change {x} to {words} in this text" = ["(változtasd|változtasd meg|alakítsd|módosítsd) {x} (erre|erre:|így|ide) {words} ebben a szövegben"]
+"replace {x} with {words}" = ["(cseréld|cseréld le|változtasd|alakítsd) {x} (erre|erre:|így|ide) {words}"]
 "press enter" = ["nyomd meg az entert", "nyomj [egy ]entert"]
 "press tab" = ["nyomd meg a (tabot|tabulátort)", "nyomj [egy ]tabulátort"]
 "press escape" = ["nyomd meg az (escapet|escape billentyűt)", "nyomj [egy ]escapet"]
@@ -301,6 +303,27 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "leave the call" = ["(lépj ki|szállj ki) a (hívásból|megbeszélésből)"]
 
 [hu.says]
+"Should I save it under another name?" = "Elmentsem más néven?"
+"Which name should I use?" = "Milyen nevet használjak?"
+"Where should I save it instead?" = "Hova mentsem helyette?"
+"The file was busy at first, so I pressed Save twice." = "A fájl eleinte foglalt volt, ezért kétszer nyomtam a Mentésre."
+"Should I press {} once more? It could submit the same thing twice." = "Megnyomjam még egyszer: {}? Ezzel kétszer is elküldheti ugyanazt."
+"Your text is still in the window." = "A szöveged még mindig az ablakban van."
+"Your text is still in the form." = "A szöveged még mindig az űrlapban van."
+"I cannot confirm your text is still in the form." = "Nem tudom megerősíteni, hogy a szöveged még mindig az űrlapban van."
+"I cannot confirm it was saved." = "Nem tudom megerősíteni, hogy elmentve."
+"I {}, and nothing shows whether it worked." = "Ezt tettem: {}, de semmi nem mutatja, hogy sikerült-e."
+"I {}, and the window says: {}" = "Ezt tettem: {}, és az ablak ezt mondja: {}"
+"I tried it twice." = "Kétszer próbáltam."
+"The window changed, so I did not press {} again." = "Az ablak megváltozott, ezért nem nyomtam meg újra: {}."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "{} másodpercet vártam, és az alkalmazás még mindig foglalt. Várjak tovább?"
+"I couldn't watch for your typing, so I left the window alone" = "Nem tudtam figyelni, mit gépelsz, ezért békén hagytam az ablakot"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Nem tudtam eldönteni, te vagy ez a gép mondta-e, ezért nem küldtem semmit. Beírhatod"
+"Please confirm with a click or key, not your voice." = "Kattintással vagy gombbal erősítsd meg, ne hanggal."
+"Start phrase unchanged. Ask in a local call on this PC." = "A kezdőmondat ugyanaz. Kérd helyi hívásban ezen a gépen."
+"Say {} and what you want" = "Mondd: {} és mit szeretnél"
+"When you hang up, say {} and what you want" = "Amikor leteszed, mondd: {} és mit szeretnél"
+"I heard two versions. Please say the app and request again." = "Két változatot hallottam. Mondd újra az alkalmazást és a kérést."
 "I asked Hermes to stop. Work already done may remain." = "Megkértem a Hermes ügynököt, hogy álljon le. Az eddigi munka megmaradhat."
 "Hermes is still working." = "A Hermes még dolgozik."
 "Hermes had already finished." = "A Hermes már végzett."
@@ -706,6 +729,9 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Do {} once more" = "{} megismétlése"
+"Do {} once more, although it was done before the job stopped" = "{} megismétlése, bár már megtörtént a munka leállása előtt"
+"Do {} once more, although it was done before the job stopped ({})" = "{} megismétlése, bár már megtörtént a munka leállása előtt ({})"
 "Send to Hermes in T3 Code" = "Küldés a Hermes ügynöknek a T3 Code-ban"
 "Send to Hermes Agent" = "Küldés a Hermes Agent alkalmazásba"
 "Send to T3 Code" = "Küldés a T3 Code alkalmazásba"
@@ -1064,6 +1090,13 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Handed off" = "Átadva"
+"Sent" = "Elküldve"
+"Checking" = "Ellenőrzés"
+"Could not verify" = "Nem sikerült ellenőrizni"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Nem tudtam ellenőrizni az eredményt"
 "Switch it on there, then press Talk" = "Kapcsold be ott, aztán nyomd meg: Beszéd"
 "That did not start. Try once more" = "Ez nem indult el. Próbáld meg még egyszer"
 "Your plan's voice is used up. Choose another one" = "A csomagod hangja elfogyott. Válassz másikat"

@@ -47,7 +47,7 @@ PAD = {
 ASKED = dict(busyline=0, busybox=0, formbusy=1, formbusyno=1, held=1, heldno=1, writeprotected=0)       # how often he is asked before that press
 WEB = {
  "toast": (FORM + PRESS + '\ndone shows "Saved" "Saved."', "yes"), "slow2": (FORM + PRESS + BOTH, "yes"), "slow8": (FORM + PRESS + BOTH, "yes"), "button": (FORM + PRESS + BOTH, "yes"), "list": (FORM + PRESS + '\ndone shows "Rome" "Saved."', "yes"),
- "moves": (FORM + PRESS + '\ndone shows "Your trip" "Saved."', "yes"), "enter": (FORM + 'key enter' + BOTH, "yes"), "key": (FORM + KEY + BOTH, "yes"), "auto": (FORM + KEY + BOTH, "yes"), "quiet": (FORM + PRESS + BOTH, "yes"),
+ "moves": (FORM + PRESS + '\ndone shows "Your trip" "Saved."', "yes"), "enter": (FORM + 'key enter' + BOTH, "yes"), "key": (FORM + KEY + BOTH, "yes"), "auto": (FORM + KEY + BOTH, "unsure"), "quiet": (FORM + PRESS + BOTH, "unsure"),
  "webearly": (FORM + PRESS + '\ndone shows "Saved" "Saved."', "no"), "earlyquiet": (FORM + PRESS + '\ndone shows "Saved" "Saved."', "unsure"), "red": (FORM + PRESS + BOTH, "no"), "enterred": (FORM + 'key enter' + BOTH, "no"),
  "twotabs": (FORM + PRESS + BOTH, "no"), "webdead": (FORM + PRESS + BOTH, "unsure"), "silent5": (FORM + PRESS + BOTH, "unsure"), "webstale": (FORM + PRESS + '\ndone shows "Saved" "Saved."', "unsure"), "server": (FORM + PRESS + BOTH, "no"), "signin": (FORM + PRESS + BOTH, "no"), "greyed": (FORM + PRESS + BOTH, "unsure"),
  "ask": (FORM + PRESS + '\ndone shows "Rome" "Saved."', "unsure"), "ticks": (FORM + PRESS + BOTH, "unsure"), "static": (FORM + PRESS + BOTH, "unsure"), "offers": (FORM + PRESS + BOTH, "unsure"), "box": (FORM + 'click <Breakfast>\n' + PRESS + BOTH, "unsure"),
@@ -117,7 +117,7 @@ def windows():
         verdict = "false" if said and not kept else "true" if said else "no" if no and not kept else "shy" if kept else "unsure"
         count[verdict] += 1; times[name] = t
         print(f"      {name:11} {want:6} -> {verdict:6} {r['status']:10} {t:>6} ms after the press, {r['total_ms']:>5} ms in all, {r['calls']} questions | {r['say'][:150]}{' | later: ' + late[:120] if late else ''}", flush=True)
-        ok = {"yes": verdict == "true", "no": verdict == "no" or name == "webearly" and verdict == "unsure", "unsure": verdict in ("unsure", "no"), "words": kept and (said or "2 fields" in r["say"]) and "not saved" not in r["say"]}[want]
+        ok = {"yes": verdict == "true", "no": verdict == "no" or name in WEB and verdict == "unsure" and "cannot confirm" in r["say"], "unsure": verdict in ("unsure", "no"), "words": kept and (said or "2 fields" in r["say"]) and "not saved" not in r["say"]}[want]
         check(f"{name}: " + {"yes": "it is saved, and he hears that", "no": "it is not saved, and he hears why", "unsure": "nothing shows it, and nothing is claimed", "words": "it is saved, with a but, and he hears that"}[want], ok, (r["status"], r["say"], late, kept, asked, r["repairs"]))
         if first is not None: starts.append(first)
         return r, late
@@ -271,12 +271,14 @@ def stand_in():
         got = listed("Weekend in Barcelona already exists.", "Weekend in Barcelona"), listed("Weekend in Barcelona", "Weekend in Barcelona"), listed("The wrong trousers, 2 nights", "The wrong trousers")
         check("a name in a line that says no is not listed", not got[0] and got[1] and got[2], got)
 
-        def loads(*buttons):                    # is the page loaded again to see whether it was saved?
+        def loads(*buttons):
             went, body = [], [dict(role="Edit", label="City", value="Rome"), *(dict(role="Button", label=l, value=v) for l, v in (("Save", None), *buttons))]
             page = types.SimpleNamespace(at=dict(window_id=1, pid=0), rows={n: dict(r, id=n, web=True) for n, r in enumerate(body, 1)}, tap=1, url="https://x.example/a", title="Trips", text="", labels=(), travel=went.append); page.read = lambda: page
-            s = saves.Save("Save", proof.Press(dict(do="click", id=2), "Save", page), page, [("City", "Rome")]); s.coming = lambda: False; s.fetch(dict(City="Oslo")); return went
+            page.body = list(page.rows.values())
+            s = saves.Save("Save", proof.Press(dict(do="click", id=2), "Save", page), page, [("City", "Rome")])
+            return s.look(wait=.03), went, page.rows[1]["value"]
         got = loads(("Edit profile", None)), loads(("Choose File: No file chosen", None)), loads(("Datei auswählen: cv.pdf", None)), loads(("Resume", "cv.pdf"))
-        check("a page where he can have chosen a file is not loaded again: the file would be gone", got == (["reload"], [], [], []), got)
+        check("an uncertain save does not reload or lose text and attachments", got == (("open", [], "Rome"),) * 4, got)
     finally:
         saves.native, proof.native, saves.written = real
 

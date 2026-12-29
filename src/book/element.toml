@@ -46,3 +46,29 @@ say = ["toggle the space panel", "toggle the spaces panel", "toggle the spaces"]
 keys = "ctrl+shift+d"
 told = "Toggled the space panel"
 toggle = true
+
+[[do]]
+say = ["upload a file", "attach a file"]
+keys = "ctrl+shift+u"
+told = "Opened the file picker"
+
+[[do]]
+say = ["make this bold", "bold the text"]
+keys = "ctrl+b"
+told = "Bolded the text"
+
+[[do]]
+say = ["make this italic", "italicize the text"]
+keys = "ctrl+i"
+told = "Italicized the text"
+
+[[do]]
+say = ["make this code", "turn this into code"]
+keys = "ctrl+e"
+told = "Made this code"
+
+[[do]]
+say = ["toggle hidden events", "switch hidden events"]
+keys = "ctrl+shift+j"
+told = "Toggled hidden events"
+toggle = true

@@ -131,10 +131,10 @@ class Mouse:
 class Glide:
     """The mouse goes on by itself: until he says stop, until a hand moves it, or until it has stood at the edge for a while."""
 
-    def __init__(self, mouse, screens, way, over=lambda why: None):
+    def __init__(self, mouse, screens, way, over=lambda why: None, *, gate=lambda **_: True):
         global now
         let_go()
-        self.mouse, self.screens, self.way, self.over = mouse, screens, way, over
+        self.mouse, self.screens, self.way, self.over, self.gate = mouse, screens, way, over, gate
         self.pace, self.end, self.why, self.at = PACE, threading.Event(), "", mouse.where()
         self.thread, now = threading.Thread(target=self.run, daemon=True), self
         self.thread.start()
@@ -157,6 +157,8 @@ class Glide:
         begun = then = moved = time.perf_counter()
         off = [0, 0]
         while not self.end.wait(TICK):
+            if not self.gate(cancelled=self.end.is_set):
+                return
             t = time.perf_counter()
             seen = self.mouse.where()
             off = [off[0] + seen[0] - last[0], off[1] + seen[1] - last[1]]       # a slow hand is a pixel at a time
@@ -180,6 +182,11 @@ class Glide:
                 return
             x, y = to
             if (round(x), round(y)) != seen:
+                if not self.gate(cancelled=self.end.is_set):
+                    return
+                if self.mouse.where() != seen:
+                    self.why = "You moved the mouse, so it is yours"
+                    return
                 last = self.mouse.put(x, y)
                 if math.dist(last, (x, y)) > 2:         # a program holds it in, or Windows put it somewhere else: from there, then
                     x, y = last

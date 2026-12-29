@@ -28,3 +28,13 @@ told = "Opened the comments"
 say = ["open the version history", "show the version history", "open the revision history"]
 keys = "ctrl+alt+shift+h"
 told = "Opened the version history"
+
+[[do]]
+say = ["find in this sheet", "search this sheet", "find something in this sheet"]
+keys = "ctrl+f"
+told = "Opened the search"
+
+[[do]]
+say = ["select the column", "select the whole column", "select this column"]
+keys = "ctrl+space"
+told = "Selected the column"

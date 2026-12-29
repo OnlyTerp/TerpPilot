@@ -40,6 +40,7 @@ internal object ReflexDates {
     private val holiday = Regex("""(easter(?: sunday)?|christmas(?: day)?|new year's day)(?:$yearPart)?""")
     private val weekday = Regex("what (?:day(?: of the week)?|weekday) (?:is (.+)|does (.+) fall on)")
     private val countdown = Regex("(?:how many )?days (?:until|till|to) (.+)")
+    private val length = Regex("""(?:how many )?days (?:are (?:there )?)?in (?:($month) )?(\d{4}|this year|this month)""")
     private val week = Regex(
         "(?:what|which) (?:iso )?week(?: number)?(?: of the year)? (?:(?:is it|are we in)(?: today| (?:right )?now)?|is (?:this(?: week)?|today))" +
             "|what(?:'s| is) the (?:current week|(?:current )?(?:iso week(?: number)?|week(?: number)? of the year|week number))(?: today| (?:right )?now)?" +
@@ -55,6 +56,15 @@ internal object ReflexDates {
         if (current.matches(s)) return format.format(today)
         if (tomorrow.matches(s)) return format.format(today.plusDays(1))
         if (yesterday.matches(s)) return format.format(today.minusDays(1))
+        length.matchEntire(s)?.let { match ->
+            val (name, period) = match.destructured
+            val year = period.toIntOrNull() ?: today.year
+            if (year < 1583 || (name.isNotEmpty() && period == "this month")) return null
+            val month = if (period == "this month") today.month else months[name]
+            if (month == null) return "${Year.of(year).length()} days in $year."
+            val label = month.name.lowercase().replaceFirstChar(Char::uppercase)
+            return "${month.length(Year.isLeap(year.toLong()))} days in $label $year."
+        }
         val count = countdown.matchEntire(s)
         val target = count?.groupValues?.get(1) ?: weekday.matchEntire(s)?.let { it.groupValues[1] + it.groupValues[2] } ?: return null
         val special = holiday.matchEntire(target)

@@ -104,6 +104,8 @@ words = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám
 more = { "bẩy" = 7, "một chục" = 10, "mười nhăm" = 15, "mười bẩy" = 17, "hai chục" = 20, "hai mươi mốt" = 21, "hai mươi hai" = 22, "hai mươi ba" = 23, "hai mươi bốn" = 24, "hai mươi tư" = 24, "hai mươi lăm" = 25, "hai mươi nhăm" = 25, "hai mươi sáu" = 26, "hai mươi bảy" = 27, "hai mươi bẩy" = 27, "hai mươi tám" = 28, "hai mươi chín" = 29, "ba mươi" = 30, "ba mươi mốt" = 31, "ba mươi hai" = 32, "ba mươi ba" = 33, "ba mươi bốn" = 34, "ba mươi tư" = 34, "ba mươi lăm" = 35, "ba mươi nhăm" = 35, "ba mươi sáu" = 36, "ba mươi bảy" = 37, "ba mươi bẩy" = 37, "ba mươi tám" = 38, "ba mươi chín" = 39, "bốn mươi" = 40, "bốn mươi mốt" = 41, "bốn mươi hai" = 42, "bốn mươi ba" = 43, "bốn mươi bốn" = 44, "bốn mươi tư" = 44, "bốn mươi lăm" = 45, "bốn mươi nhăm" = 45, "bốn mươi sáu" = 46, "bốn mươi bảy" = 47, "bốn mươi bẩy" = 47, "bốn mươi tám" = 48, "bốn mươi chín" = 49, "năm mươi" = 50, "năm mươi mốt" = 51, "năm mươi hai" = 52, "năm mươi ba" = 53, "năm mươi bốn" = 54, "năm mươi tư" = 54, "năm mươi lăm" = 55, "năm mươi nhăm" = 55, "năm mươi sáu" = 56, "năm mươi bảy" = 57, "năm mươi bẩy" = 57, "năm mươi tám" = 58, "năm mươi chín" = 59, "sáu mươi" = 60, "sáu mươi mốt" = 61, "sáu mươi hai" = 62, "sáu mươi ba" = 63, "sáu mươi bốn" = 64, "sáu mươi tư" = 64, "sáu mươi lăm" = 65, "sáu mươi nhăm" = 65, "sáu mươi sáu" = 66, "sáu mươi bảy" = 67, "sáu mươi bẩy" = 67, "sáu mươi tám" = 68, "sáu mươi chín" = 69, "bảy mươi" = 70, "bẩy mươi" = 70, "bảy mươi mốt" = 71, "bẩy mươi mốt" = 71, "bảy mươi hai" = 72, "bẩy mươi hai" = 72, "bảy mươi ba" = 73, "bẩy mươi ba" = 73, "bảy mươi bốn" = 74, "bảy mươi tư" = 74, "bẩy mươi bốn" = 74, "bẩy mươi tư" = 74, "bảy mươi lăm" = 75, "bảy mươi nhăm" = 75, "bẩy mươi lăm" = 75, "bẩy mươi nhăm" = 75, "bảy mươi sáu" = 76, "bẩy mươi sáu" = 76, "bảy mươi bảy" = 77, "bảy mươi bẩy" = 77, "bẩy mươi bảy" = 77, "bẩy mươi bẩy" = 77, "bảy mươi tám" = 78, "bẩy mươi tám" = 78, "bảy mươi chín" = 79, "bẩy mươi chín" = 79, "tám mươi" = 80, "tám mươi mốt" = 81, "tám mươi hai" = 82, "tám mươi ba" = 83, "tám mươi bốn" = 84, "tám mươi tư" = 84, "tám mươi lăm" = 85, "tám mươi nhăm" = 85, "tám mươi sáu" = 86, "tám mươi bảy" = 87, "tám mươi bẩy" = 87, "tám mươi tám" = 88, "tám mươi chín" = 89, "chín mươi" = 90, "chín mươi mốt" = 91, "chín mươi hai" = 92, "chín mươi ba" = 93, "chín mươi bốn" = 94, "chín mươi tư" = 94, "chín mươi lăm" = 95, "chín mươi nhăm" = 95, "chín mươi sáu" = 96, "chín mươi bảy" = 97, "chín mươi bẩy" = 97, "chín mươi tám" = 98, "chín mươi chín" = 99, "một trăm" = 100, "trăm" = 100 }
 
 [vi.do]
+"change {x} to {words} in this text" = ["(đổi|thay|thay đổi|sửa) {x} (thành|sang) {words} trong văn bản này"]
+"replace {x} with {words}" = ["(thay|thay thế|đổi|sửa) {x} (bằng|thành) {words}"]
 "press enter" = ["(nhấn|bấm|ấn) [phím ]enter"]
 "press tab" = ["(nhấn|bấm|ấn) [phím ]tab"]
 "press escape" = ["(nhấn|bấm|ấn) [phím ](escape|thoát)"]
@@ -279,6 +281,27 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 "leave the call" = ["(rời|thoát khỏi|rời khỏi) (cuộc gọi|cuộc họp)"]
 
 [vi.says]
+"Should I save it under another name?" = "Lưu dưới tên khác nhé?"
+"Which name should I use?" = "Dùng tên nào?"
+"Where should I save it instead?" = "Lưu ở đâu thay vào đó?"
+"The file was busy at first, so I pressed Save twice." = "Lúc đầu tệp bận, nên tôi đã bấm Lưu hai lần."
+"Should I press {} once more? It could submit the same thing twice." = "Bấm {} thêm lần nữa nhé? Có thể gửi cùng một thứ hai lần."
+"Your text is still in the window." = "Văn bản của bạn vẫn còn trong cửa sổ."
+"Your text is still in the form." = "Văn bản của bạn vẫn còn trong biểu mẫu."
+"I cannot confirm your text is still in the form." = "Tôi không thể xác nhận văn bản của bạn vẫn còn trong biểu mẫu."
+"I cannot confirm it was saved." = "Tôi không thể xác nhận là đã lưu."
+"I {}, and nothing shows whether it worked." = "Tôi {}, nhưng không có gì cho thấy là đã được hay chưa."
+"I {}, and the window says: {}" = "Tôi {}, và cửa sổ báo: {}"
+"I tried it twice." = "Tôi đã thử hai lần."
+"The window changed, so I did not press {} again." = "Cửa sổ đã đổi, nên tôi không bấm {} lần nữa."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Tôi đã đợi {} giây và ứng dụng vẫn bận. Tôi tiếp tục đợi nhé?"
+"I couldn't watch for your typing, so I left the window alone" = "Tôi không xem được bạn đang gõ gì, nên đã để cửa sổ yên"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Tôi không phân biệt được là bạn hay máy này nói, nên không gửi gì. Bạn có thể gõ"
+"Please confirm with a click or key, not your voice." = "Xác nhận bằng cú nhấp hoặc phím, không bằng giọng nói."
+"Start phrase unchanged. Ask in a local call on this PC." = "Câu mở đầu không đổi. Hãy yêu cầu trong cuộc gọi cục bộ trên máy này."
+"Say {} and what you want" = "Nói {} và điều bạn muốn"
+"When you hang up, say {} and what you want" = "Khi gác máy, nói {} và điều bạn muốn"
+"I heard two versions. Please say the app and request again." = "Tôi nghe hai phiên bản. Hãy nói lại ứng dụng và yêu cầu."
 "I asked Hermes to stop. Work already done may remain." = "Tôi đã yêu cầu Hermes dừng lại. Phần việc đã làm có thể vẫn được giữ nguyên."
 "Hermes is still working." = "Hermes vẫn đang làm việc."
 "Hermes had already finished." = "Hermes đã làm xong từ trước rồi."
@@ -641,6 +664,9 @@ blank = "chỗ trống"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Giọng trực tiếp trong gói của bạn tạm thời đã hết, nên cuộc gọi này dùng giọng của chính máy tính này."
 
 [vi.cards]
+"Do {} once more" = "Làm {} lần nữa"
+"Do {} once more, although it was done before the job stopped" = "Làm {} lần nữa, dù đã làm trước khi công việc dừng"
+"Do {} once more, although it was done before the job stopped ({})" = "Làm {} lần nữa, dù đã làm trước khi công việc dừng ({})"
 "Send to Hermes in T3 Code" = "Gửi cho Hermes trong T3 Code"
 "Send to Hermes Agent" = "Gửi cho Hermes Agent"
 "Send to T3 Code" = "Gửi cho T3 Code"
@@ -996,6 +1022,13 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Handed off" = "Đã chuyển"
+"Sent" = "Đã gửi"
+"Checking" = "Đang kiểm tra"
+"Could not verify" = "Không thể xác nhận"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Tôi không thể xác nhận kết quả"
 "Switch it on there, then press Talk" = "Bật ở đó, rồi bấm Nói"
 "That did not start. Try once more" = "Chưa khởi động được. Thử lại lần nữa"
 "Your plan's voice is used up. Choose another one" = "Giọng trong gói của bạn đã hết. Chọn giọng khác"

@@ -58,7 +58,7 @@ MORE_UM = re.compile(rf"(?:[,.]?\s++{UM})+(?:\.\.\.|…|[,.])?(?=\s|$)", re.I)
 TWICE = re.compile(r"\b(?!(?<=[\w,;:] )(?-i:A|The The)\b)(?!(?<=\w )of, of course\b)(?!(?<=\band )i, i\b)(the|a|an|to|of|and|i|we|my|your|for|with|our|their|he|she|they|if|but|because|(?:i|we|you|they|he|she|it|that|there)['\u2019](?:m|re|ve|ll|s))(?:,? \1\b(?! (?:example|instance)\b))+(?!(?<=\bhe)(?! [a-z]))", re.I)
 # "B-b-because". Once is not enough: "t-test" and "C-clamp" are words. And the word begins with that sound: "B-B-C", "A-A-A batteries", "w-w-w" and the name "L-L-O-Y-D" are spelled out
 BROKEN = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(?:\1-)+(?=\1\w|i\b(?!-)|(?<=(?-i:a)-)(?-i:a) \w)", re.I)
-TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*+(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
+TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*+(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;])|delete the last sentence(?=\s*(?:[.,!?;]|$))(?!\s*[.,!?;]*\s*(?:and )?then\b))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph"
 LINE = re.compile(rf"([,.]?)\s*+{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|up|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
@@ -84,7 +84,7 @@ CAPS = [(re.compile(r"(?<!\bin )\ball caps,? (?!(?:on|off|and|or|is|are)\b)([^.!
         (re.compile(r"(?<!\bin )\ball caps(?!,(?: [\w'’-]+,)* ?(?:[\w'’-]+,? )(?:and|or)\b),? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock|must|may|might|should|can|could|will|would|has|have|had|do|does|did|feels?|looks?|means?|makes?|at|from|under|as|like)\b)([\w'’-]+)", re.I), 1)]
 
 # "Tuesday, no, make that Thursday". A day replaces a day, a number a number, a name a name; anything else only when it is plain which words are meant.
-CUE = re.compile(r"([,.;!\u2014]|(?<![\n\t])-|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change|correction)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather|correction)[,.:]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
+CUE = re.compile(r"(\.{3}|\u2026|[,.;!\u2014]|(?<![\n\t])-|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change|correction)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather|correction)[,.:]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
 NUMBER = r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)"
 KINDS = [re.compile(p + r"(?![\w-])", re.I) for p in (
     r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|yesterday)",
@@ -207,7 +207,8 @@ def corrected(text):
         head, rest, cue = text[:m.start()], text[m.end():], (m[3] or "").casefold()
         lead = re.sub(r"[,.: ]+", " ", m[2]).casefold().strip()
         sure = cue.startswith(("make", "change")) and lead or cue in ("i mean", "i meant", "that should be") or not cue and lead.removeprefix("oh ") in ("no wait", "wait no", "no sorry", "sorry no", "correction")
-        if not head or not rest or not (sure or lead and m[1] in ",\u2014-") or cue in ("it's", "that's") and not lead:
+        bare_name = not cue and lead in ("no", "wait") and m[1] in (",", "\u2014", "-", "...", "\u2026")
+        if not head or not rest or restart.quoted(text, m.start()) or not (sure or bare_name or lead and m[1] in ",\u2014-") or cue in ("it's", "that's") and not lead:
             continue
         if re.match(r"\s*No\.\s*$", m[2], re.I) and rest[0].isdigit():
             continue                                    # "Volume 6, No. 3"
@@ -215,8 +216,10 @@ def corrected(text):
             continue                                    # "One, yes. Two, no. Three, ask Rita" answers three questions
         if re.match(r"one\b", rest, re.I) and re.search(r"\bno $", m[2], re.I):       # "There is no one, no one at all"
             continue
-        kind, size = unit(rest, bool(sure))
+        kind, size = unit(rest, bool(sure or bare_name))
         spot = last_of(kind, head) if kind is not None else None
+        if kind == "name" and not sure and spot and (head[spot[1]:].strip() or re.search(r"\bor\s+$", head[:spot[0]], re.I)):
+            continue                                    # "Alex finished, no, Sam" may begin a new thought, and "Is it Sam or Pam, no, Cam?" asks about three
         clause = re.match(r"[^,.!?;\n]*", rest)[0].split()
         if not spot and sure and cue and "mean" not in cue and m[1] == "," and clause:
             back = [w for w in re.finditer(r"\S+", re.split(r"[.!?]\s+|\n", head)[-1])][-8:]
@@ -313,6 +316,11 @@ def written(text, own=(), ordinary=lambda word: False):
     return safely(by_rules, text, own, ordinary)
 
 
+def unfilled(text, raw):
+    """He took the last item of a list back and ends there: the mark that waited for other words goes too. One that he asked for himself stays, he may type behind it."""
+    return re.sub(r"\n\t*- ?(?:\[ \] ?)?$", "", text) if any(not raw[m.end():].strip() for m in TAKE_BACK.finditer(raw)) else text
+
+
 def by_rules(text, own, ordinary):
     text = re.sub(r"\n{9,}", "\n" * 8, text)      # nobody wants more, and the rules below take long over hundreds
     text = outline.kept(text) + words.names(text[len(outline.kept(text)):])          # it takes stray marks from the beginning, and that of a list is none
@@ -324,16 +332,24 @@ def by_rules(text, own, ordinary):
     text = safely(restart.smooth if on["slips"] else str, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "," if m[0][0] == "," and (HELLO.search(m.string, 0, m.start()) or CALLED.search(m.string, max(0, m.start() - 30), m.start()) and I_ASK.match(m.string, m.end())) else "", text)))
     if on["slips"]:
         text = re.sub("\0(.)", lambda m: m[1].upper(), BROKEN.sub(lambda m: "" if m[1][0].islower() else "\0", text))
-    while m := TAKE_BACK.search(text):
+    at = 0
+    while m := TAKE_BACK.search(text, at):
+        if restart.quoted(text, m.start()) or not text[:m.start()].strip() and "delete" in m[0].casefold():         # there is none before it, so he writes it to somebody
+            at = m.end()
+            continue
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         was, head = head, cut_last(head) if head else ""
         gone = was[len(head):].lstrip(" ")
-        if late := outline.latest(gone):                # "bullet point milk bullet point eggs, scratch that": only the eggs go
-            head, gone = was[:len(was) - len(gone) + late].rstrip(), gone[late:]
+        # A heading before the first bullet is not part of the item taken back.
+        start = next((mark.end() for mark in re.finditer(r":\s*", gone) if outline.opens(gone[mark.end():])), 0)
+        late = outline.latest(gone[start:]) + start if start else outline.latest(gone)
+        if late:                                        # "bullet point milk bullet point eggs, scratch that": only the eggs go
+            head, gone = was[:len(was) - len(gone) + late].rstrip(" ,"), gone[late:]
         item = outline.opens(gone, bool(late)) if on["lists"] or re.match(r"\s*(?:\t?-|(?:next |new )?bullet)", gone, re.I) else ""
-        if item and gone[len(item):].strip(" .,") and (outline.END.match(rest) or not outline.opens(rest)) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
+        if item and gone[len(item):].strip(" .,") and (outline.END.match(rest) or not outline.opens(rest)) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still. Behind a pause the next words are that item too; if none come, finish() takes the mark away
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
+        at = len(head)
     signed, mind = lambda t: signs.put(t, on["signs"]), restart.mind if on["slips"] else str
     shaped = shapes.put if on["numbers"] else str
     text = safely(figures.settled, safely(signed, dashes(text) if on["lists"] else text), lambda t: mind(corrected(shaped(signed(t)))), [x for pair in own for x in pair] + [*styles.kept.texts], on["numbers"])
@@ -1973,6 +1989,10 @@ class Dictation:
             self.tell(CARD)                             # meant for the card, and not typed. It is no answer either: that has its buttons
         elif self.speller.take(text):
             pass
+        elif (num := figures.command(text)):
+            self.raw = num
+            self.settle()
+            self.tell(num)
         elif tongue.code in ("es", "de", "fr", "pt", "it") and (line := tongue.breaks(text)) in ("\n", "\n\n"):
             # A short pause after "una" can split "una nueva línea de metro".
             # Once a break stands alone, don't let the next breath turn it back into prose.
@@ -2006,6 +2026,10 @@ class Dictation:
             self.show(self.text, True, True)
             self.waits = item[1] + " " if item and self.old == left else ""         # it could not be taken back in every box
         else:
+            import retouch
+            if tongue.code == "en" and retouch.unhandled(text, bool(self.old or self.text)):
+                self.tell("I can't do that edit here")
+                return True
             return False
         return True
 
@@ -2146,7 +2170,11 @@ class Dictation:
         self.speller.word()
         if self.waiting():                      # he ends it himself before the pause is over: an order all the same, and never words over what is marked
             self.asked = self.asked or self.text
+        raw = self.raw
         self.settle()
+        if raw and (left := unfilled(self.text, raw)) != self.text:
+            self.text = self.old = left
+            self.show(left, True)
         if self.refused:
             self.on = False
             self.s.dictated(self.refused)

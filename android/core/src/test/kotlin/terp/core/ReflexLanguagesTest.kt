@@ -40,11 +40,18 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
 
             expect(Time, "Quelle heure est-il, s’il vous plait ?", "S'il te plait, quelle heure est-il ?", "S'il vous plaît, quelle heure est-il ?")
             expect(null, "Quelle heure est-il, s'il te plait, et ouvre Maps")
+            expect(Time, "Que horas sao agora?", "Que hora é agora?", "Que hora e?", "Por favor, que hora e agora?")
+            expect(null, "Que horas sao agora em Lisboa amanhã?", "Que hora e a reunião?")
             expect(Time, "Wie spät ist es?", "¿Qué hora es?", "Quelle heure est-il ?", "Que horas são?", "Che ore sono?")
             expect(Move.Tell("42"), "¿Cuánto es dieciseis más veintiseis?", "veintidos más veinte",
                 "veintitres más diecinueve", "veintidós más veinte")
             expect(timer(1260), "Temporizador de veintiun minutos", "Temporizador de veintiún minutos")
             expect(null, "veintidos más veinte y abre Maps")
+            expect(Move.Tell("3.5"), "¿Cuánto es dos coma cinco más uno?", "uno más dos punto cinco",
+                "zwei komma fünf plus eins", "deux virgule cinq plus un", "dois vírgula cinco mais um", "due virgola cinque più uno")
+            expect(Move.Tell("2"), "cero coma cinco por cuatro")
+            expect(null, "dos coma cinco seis más uno", "dos komma cinco más uno", "dos coma más uno",
+                "temporizador de dos coma cinco minutos", "volumen al dos coma cinco por ciento")
             expect(Move.Tell("25"), "Was ist einhundert geteilt durch vier?", "Was ist hundert geteilt durch vier?")
             expect(Move.Tell("5"), "einhundert minus fünfundneunzig")
             expect(Move.Tell("42"), "Was ist vierzig plus zwei?", "¿Cuánto es seis por siete?", "Combien font quarante-deux fois un ?",
@@ -70,6 +77,13 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
             expect(Move.Tell("2"), "calcule −.5 × −4", "calcule −,5 × −4")
             expect(Move.Tell("3"), "Was ist fünf−zwei?", "¿Cuánto es 5−2?")
             expect(null, "calcule −−5 plus 2", "Was ist − 5 plus 2?", "calcule −1.000 plus 2")
+            expect(Move.Tell("2501"), "Was ist 2.500,25 plus 0,75?", "¿Cuánto es 2,500.25 más 0.75?")
+            expect(Move.Tell("1000000"), "calcule 1.000.000,5 - 0,5", "¿Cuánto es 1,000,000.5 menos 0.5?")
+            expect(Move.Tell("-1000"), "calcule 250,5 - 1.250,5", "calcule -1.250,5 + 250,5")
+            expect(Move.Tell("3001"), "calcule 1.000,50 + 2.000,50")
+            expect(null, "calcule 1.000 + 2", "calcule 1,000 + 2", "calcule 1.00.000,5 + 2",
+                "calcule 1,22.55 + 3", "calcule 1,000,000,000,000,000.5 + 1", "calcule 1.000, + 3",
+                "calcule 1.234,5 + 1.5", "calcule 1,234.5 + 1.234,5", "Timer für 1.000,5 Sekunden")
             expect(Move.Tell("≈ 0.33333333"), "eins durch drei", "uno entre tres", "un divisé par trois", "um dividido por três", "uno diviso tre")
             expect(Move.Tell("1"), ",5 + ,5", ",5+,5", "Was ist ,5 plus ,5?", "¿Cuánto es -,5 más 1,5?")
             expect(Move.Tell("0.5"), "-,5 + 1", "Quanto fa -,5 più 1?", ",125 + ,375")
@@ -118,6 +132,9 @@ class ReflexLanguagesTest(private val phrase: String, private val expected: Any?
                 "Timer de trinta segundos", "Timer da trenta secondi")
             expect(timer(1800), "Timer für eine halbe Stunde", "Temporizador de media hora", "Minuteur d'une demi-heure",
                 "Temporizador de meia hora", "Timer di mezz'ora")
+            expect(alarm("21:00"), "Svegliami alle ventuna", "Svegliami alle ventuno")
+            expect(timer(75600), "Timer di ventuna ore")
+            expect(null, "Svegliami alle trentuna", "Timer di trentuna ore", "Svegliami alle ventuna di sera")
             expect(timer(7200), "Timer für zwei Stunden", "Temporizador de dos horas", "Minuteur de deux heures", "Timer de duas horas", "Timer per due ore")
             expect(alarm("07:30"), "Stell einen Wecker auf 07:30 Uhr", "Pon una alarma a las 7:30", "Mets un réveil à 7h30",
                 "Coloque um alarme para as 07:30", "Imposta una sveglia alle 7:30")

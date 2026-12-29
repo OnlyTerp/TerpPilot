@@ -14,7 +14,7 @@ def port():
 def start(hands,*urls):
     aside.unseen()
     si=subprocess.STARTUPINFO(); si.dwFlags=1; si.wShowWindow=4; before=u.GetForegroundWindow(); q=w.DWORD(); native.u.GetWindowThreadProcessId(before,ctypes.byref(q)); lost=0
-    p=subprocess.Popen([CH,'--user-data-dir='+PROFILE,f'--remote-debugging-port={PORT}','--no-first-run','--no-default-browser-check','--disable-sync','--mute-audio','--disable-features=CalculateNativeWinOcclusion,OptimizationHints,OptimizationGuideModelDownloading','--disable-component-update','--disable-default-apps','--disable-background-networking','--metrics-recording-only','--disk-cache-size=5000000','--window-position=60,60','--window-size=1400,1000','--hide-crash-restore-bubble',*urls],startupinfo=si,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    p=subprocess.Popen([CH,'--user-data-dir='+PROFILE,f'--remote-debugging-port={PORT}','--no-first-run','--no-default-browser-check','--disable-sync','--mute-audio','--disable-features='+'CalculateNativeWinOcclusion,'*(not os.environ.get('COVERED'))+'OptimizationHints,OptimizationGuideModelDownloading','--disable-component-update','--disable-default-apps','--disable-background-networking','--metrics-recording-only','--disk-cache-size=5000000','--window-position=60,60','--window-size=1400,1000','--hide-crash-restore-bubble',*urls],startupinfo=si,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     end=time.time()+15; h=None; settled=None
     while time.time()<end and (not settled or time.time()<settled):
         f=u.GetForegroundWindow(); r=w.DWORD(); native.u.GetWindowThreadProcessId(f or 0,ctypes.byref(r))

@@ -1,9 +1,9 @@
 """Is it saved? One place for all ways to save: a button, a menu, ctrl+s, Enter in a form, "save and close". "Saved" is only said when something shows it.
 
-From right before the press it is looked, cheapest first, for a sign: the file has other contents, the star has left the title, the window says so itself, the form emptied or went away.
+From right before the press it is looked, cheapest first, for a sign: the file has other contents, the star has left the title, or the window says so itself.
+A web form merely emptying or going away is no receipt, and reloading it could submit it twice or lose his text.
 A dialog, a red line or a full disk that says no counts more than any of those. When nothing speaks he hears just that. What it takes costs no question to a brain.
 """
-import contextlib
 import copy
 import os
 import re
@@ -19,6 +19,7 @@ import knobs
 import native
 import proof
 import tongue
+import webstate
 from proof import flat
 
 NAME = re.compile(r"(?<!\w)(?:save|speichern|sichern|enregistrer|sauvegarder|guardar|salvar?|opslaan|bewaren|zapisz|spara|сохранить)(?!\w)|保存|저장", re.I)
@@ -34,11 +35,9 @@ BUSY = re.compile(r"\W*(?:saving|speicher[nt]|wird gespeichert|enregistrement|gu
 STAR = re.compile(r"^\s*[*●•]\s*|\s*[*●•]\s*$|\*(?=\s+[-–—|])|\s*[(\[](?:modified|unsaved|edited|not saved|geändert|modifié|modificado|\+)[)\]]", re.I)
 LEAVE = re.compile(r"\W*(?:no|not now|cancel|abort|nein|abbrechen|non|annuler|cancelar|não|annulla|nee|annuleren|discard|verwerfen|descartar|abandonner|scarta)\b", re.I)         # besides "Don't save": the answers that keep nothing
 AGO = re.compile(r"(?<!\w)(?:\d+|an?|einem|einer|una?|uma?|une)\s*(?:m|h|d|min|minut\w*|hours?|stunden?|horas?|heures?|ore|days?|tag(?:en)?|d[ií]as?|jours?|giorn[io]|weeks?|months?|years?)\b", re.I)       # "Saved 5 minutes ago" was another time, and only the clock went on
-DRAFT = re.compile(r"\b(?:draft|entwurf|brouillon|borrador|rascunho|bozza)", re.I)
 OFF = re.compile(r"\W*(?:un-?save|remove|undo|entfernen|retirer|quitar|remover|rimuovi)\b", re.I)      # what a "Save" says that has been pressed
 NOW = "It is saved now."
 BOXES = ("Edit", "ComboBox", "Document")
-FILE = re.compile(r"\b(?:files?|attach\w*|upload\w*|browse|datei\w*|hochladen|durchsuchen|fichiers?|parcourir|archivos?|ficheiros?|arquivos?|bestand\w*|pliku?|fil(?:er)?)\b|файл|ファイル|文件|파일|[^\s.]\.[a-z][a-z0-9]{1,4}\W*$", re.I)         # the button that a page has for choosing one, and it says which one was chosen
 # Why a program did not save it, in its own words or in those of Windows. The first that fits counts: a busy file is the only one where the same press can go through a moment later.
 REFUSED = {kind: re.compile(rule, re.I) for kind, rule in dict(
     exists=r"\balready exists\b|\bexistiert bereits\b|\bist bereits vorhanden\b|\bexiste déjà|\bya existe\b|\bjá existe\b|\besiste già",
@@ -218,7 +217,7 @@ class Save:
 
     def __init__(self, name, press, window, filled=()):
         self.name, self.press, self.window, self.page = name, press, window, hasattr(window, "tap")
-        self.hwnd, self.state, self.why, self.how, self.told, self.fetched, self.mixed, self.place = press.window, "open", "", "", False, False, False, None       # mixed: good and bad news at once; place: the page it has to stay on, once he may go on himself
+        self.hwnd, self.state, self.why, self.how, self.told, self.mixed, self.place = press.window, "open", "", "", False, False, None       # mixed: good and bad news at once; place: the page it has to stay on, once he may go on himself
         self.alone, self.working = True, False                           # can only this press have changed the window, or is he at it again; does a box of its own say that it is saving
         self.top = root(self.hwnd)       # the window that this dialog belongs to
         self.lines = Counter(map(flat, proof.said(window)))
@@ -312,13 +311,11 @@ class Save:
             return "it is listed: " + hit
         labels = {flat(l) for l, _ in self.filled}
         boxes = [r for r in rows.values() if r["role"] in BOXES and flat(r.get("label")) in labels]
-        if labels and len(boxes) == len(labels) and not any(r.get("value") for r in boxes):
+        if not self.page and labels and len(boxes) == len(labels) and not any(r.get("value") for r in boxes):
             return "the form is empty again"
-        if self.page and self.press.went(window) and window.body and not self.coming():
-            return "the page went on"
-        if self.page and labels and not boxes and self.press.step.get("id") not in rows and window.body:
-            return "the form is gone"
-        if any(ALL.search(t) and not AGO.search(t) for t in now) and time.perf_counter() - self.began > .8:
+        # A cleared form or a navigation is not a server receipt. Both also
+        # happen on rejected submissions and expired sign-ins.
+        if any(ALL.search(t) and not AGO.search(t) and (not self.page or t not in self.press.words) for t in now) and time.perf_counter() - self.began > .8:
             return "all changes are saved"
         return ""
 
@@ -333,7 +330,7 @@ class Save:
         """Look until it is known, or until nothing moves any more. Gives the state."""
         if self.state in ("yes", "no"):
             return self.state
-        self.state, still, first, read, seen, shut, busy, disk = "open", time.perf_counter(), None, 0.0, False, None, False, None
+        self.state, still, first, read, shut, busy, disk = "open", time.perf_counter(), None, 0.0, None, False, None
         while True:
             check()
             now = time.perf_counter()
@@ -364,10 +361,12 @@ class Save:
                 else:
                     if self.place not in (None, getattr(self.window, "url", "")):
                         raise Gone
+                    if self.page and (no := webstate.save_error(self.window, self.press.new(self.window).values(), self.press.typed)):
+                        return self.set("no", no)
                     if no := self.press.complaint(self.window, "loud" if self.press.picks else ""):
                         if self.asked():        # a box, and it knows best what that wants
                             return self.state
-                        if KEPT.search(no) and not OPEN.search(ALL.sub("", no)) and not NO.search(no):       # "Saved. Two fields are still empty": that is for the brain to weigh, and he hears the words themselves
+                        if not self.page and KEPT.search(no) and not OPEN.search(ALL.sub("", no)) and not NO.search(no):       # "Saved. Two fields are still empty": that is for the brain to weigh, and he hears the words themselves
                             self.mixed = True
                             return self.set("asks", no)
                         return self.set("no", no)
@@ -378,10 +377,10 @@ class Save:
                     how = "" if busy else self.signs(self.window)
                     if how and disk is None:    # the file knows better than any words
                         first = first or now
-                        if seen or not self.page or now - self.began > SURE:
+                        if not self.page or now - first >= SURE:
                             return self.set("yes", how=how)
                     elif not how:
-                        seen, first = seen or now - self.began > .06, None       # there was a moment without that word, so somebody answered. Right after the press it only was not drawn yet
+                        first = None
                 read = time.perf_counter() + (.02 if self.page else .15)
             busy = busy or self.working
             still = time.perf_counter() if busy else still
@@ -395,46 +394,6 @@ class Save:
         self.press.slow = self.press.slow or self.began     # nobody waits a second time for the same "working on it"
         self.why = f"the file on the disk is still the old one: {os.path.basename(self.file)}" if disk is False and self.file and stamp(self.file) == self.was else "only a part of it is in the file" if disk is False and self.text else "the window still marks it as not saved" if self.star and STAR.search(native.title(self.top)) else self.why
         return "open"
-
-    def fetch(self, had, check=lambda: None):
-        """When nothing else speaks: is it still there after the page was loaded again? Only where every box that has something in it was filled in just now, so that no words of his can be lost,
-        and said something else before: a form that begins empty is empty again either way. Boxes to tick would lose what was ticked, and a file that he chose would be gone. had: what the boxes said before."""
-        page, mine = self.window, dict(self.filled)
-        if self.state != "open" or self.fetched or not self.page or not mine or not str(getattr(page, "url", "")).startswith("http") or any(len(t) > 200 or not had.get(l) or flat(had[l]) == flat(t) for l, t in mine.items()):
-            return self.state
-        fields = lambda: [r for r in page.read().rows.values() if r["role"] in BOXES and r.get("web")]
-        now = fields()
-        if page.url != self.press.url or any(r["role"] in ("CheckBox", "RadioButton", "Slider", "Spinner") and r.get("web") for r in page.rows.values()) or any(r["role"] == "Button" and r.get("web") and FILE.search(f"{r.get('label') or ''} {r.get('value') or ''}") for r in page.rows.values()) or len(now) < len(mine) or any(r.get("is_password") or (r.get("value") or r["role"] == "Document") and r.get("label") not in mine for r in now) or len({r.get("label") for r in now}) < len(now):
-            return self.state
-        self.fetched = True
-        try:
-            page.travel("reload")
-            end = time.perf_counter() + 5
-            while time.perf_counter() < end and (self.coming() or len(fields()) < len(now)):
-                check()
-                time.sleep(.05)
-            time.sleep(.15)                     # some fill their boxes only then
-            now = {r.get("label"): flat(r.get("value")) for r in fields()}
-        except Exception as e:
-            if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
-                raise
-            if getattr(page, "asks", ""):       # it wants to send the form a second time, or warns that something is lost
-                with contextlib.suppress(Exception):
-                    page.key("escape")
-            return self.state
-        if any(OPEN.search(ALL.sub("", t)) or DRAFT.search(t) for t in proof.said(page)):       # the page has kept it for itself, and nobody else has it
-            return self.state
-        if all(now.get(l) == flat(t) for l, t in mine.items()):
-            return self.set("yes", how="still there after the page was loaded again")
-        if any(flat(had[l]) == now.get(l) for l in mine):
-            for r in fields():                   # what he wanted there is not lost over looking
-                try:
-                    page.set(r, mine[r["label"]]) if r.get("label") in mine else None
-                except Exception as e:
-                    if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
-                        raise
-            self.why = "after the page was loaded again the old text is there"        # a slow server may still take it, so that is no certain no
-        return self.state
 
     def later(self, free, wait=10):
         """He has his answer, and nobody else is at work: is there news of it after all? Gives what to tell him, or nothing."""
@@ -469,12 +428,17 @@ class Save:
 
     # ---- the program refused ----------------------------------------------------------
     def refused(self):
-        """What kept the program from saving, see refusal(). "Replace it?" is a question of its own, and a page is left to the brain."""
+        """What kept a native program from saving. Web failures end through ends()."""
         kind = "" if self.page or self.mixed or not (self.state == "no" or self.state == "asks" and self.box) else refusal(self.why)
         return "" if self.state == "asks" and kind == "exists" else kind
 
     def whole(self):
         """Is all of his text still in the window, as it was right before the press?"""
+        if self.page:
+            before = {i: r for i, r in self.press.rows.items() if r["role"] in BOXES and r.get("value") and not r.get("is_password")}
+            return bool(before) and self.window.url == self.press.url and all(
+                (now := self.window.rows.get(i)) and now["role"] == r["role"] and now.get("label") == r.get("label")
+                and now.get("value") == r.get("value") for i, r in before.items())
         return self.text is not None and written(self.top) == self.text
 
     def harmless(self, check):
@@ -528,6 +492,11 @@ class Save:
 
     def ends(self, kind, guest=False):
         """How the request ends when the same press would only fail again: what happened, what is still there, and one question."""
+        if self.page:
+            # Neither a Save label nor an HTTP failure establishes idempotency:
+            # the first request may have committed before its answer was lost.
+            asks = "" if guest else known(f"Should I press {self.name} once more? It could submit the same thing twice.")
+            return "ask" if asks else "unproven", " ".join(filter(None, (self.say(), asks)))
         asks = OTHERWISE.get("readonly" if self.renames else kind, "") if self.file or self.other or self.text is not None else ""        # a form has no other name to be saved under
         if self.state == "asks":
             asks = f"Should I press {' or '.join(self.box[2])}?" if len(self.box[2]) > 1 else ""
@@ -539,6 +508,10 @@ class Save:
     def say(self):
         """For him, sentence by sentence in his language."""
         did, say = f"{self.press.did} {self.name}", tongue.say
+        if self.page and self.state != "yes":
+            reason = f'The page says: "{self.why}".' if self.why else ""
+            kept = "Your text is still in the form." if self.whole() else "I cannot confirm your text is still in the form."
+            return " ".join(filter(None, (known("I cannot confirm it was saved.") or say(f"I {did}, and nothing shows whether it worked."), reason.strip(), known(kept))))
         if self.state == "no":
             why = re.sub(r"(?i)^(?:(?:it|this|the file|your changes) (?:was|were) )?not saved\W+", "", self.why)
             return re.sub(r"(?<=[?!])\.$", "", say(f"It was not saved: {why}." if why else "It was not saved."))

@@ -968,6 +968,16 @@ import TerpCore
             t.demoHear("Stop!")
             check("legacy Stop still works immediately", t.line == "Stopped")
             t.stop()
+            t.pretend(.working, "Working")
+            t.demoHear("Can you stop", final: false)
+            t.demoSettleStop(after: 1)
+            check("a request to stop does not wait for the final words", t.line == "Stopped")
+            t.stop()
+            t.pretend(.listening, "")
+            t.demoHear("Delete the", final: false)
+            t.demoPause(1.5)
+            check("words that may still change run nothing", t.phase == .listening && t.waiting.isEmpty && t.demoBuffered == "Delete the")
+            t.stop()
             // Give the dispatcher two distinct, inert task identities. The
             // owner of a request can't change while its callback is delayed.
             for replacement in ["Scrap that", "Stop!", "Open Calculator"] {
@@ -1207,14 +1217,15 @@ import TerpCore
             t.prefs.language = .de
             let message = "Zeile 1\n$1 “Ada”"
             let translated = "Senden in Mail: “\(message)”"
-            async let german = t.pretendAsk("Send “\(message)” in Mail", caption: translated)
+            // Not async let: built with Swift 6.3 that one loses `t` here and crashes.
+            let german = Task { @MainActor in await t.pretendAsk("Send “\(message)” in Mail", caption: translated) }
             await wait(1) { t.phase == .holding }
             check("German approval keeps the complete message", t.question == translated && t.line == "Soll ich das tun?")
             t.said("Ja, lösch es")
             check("a spoken delete cannot approve a send", t.phase == .holding)
             if t.phase == .holding { t.said("Nein") }
             if t.phase == .holding { t.reply(true) }
-            let sent = await german
+            let sent = await german.value
             check("German no declines the original send", !sent)
             t.prefs.language = .en
             t.typing = true; await wait(0.4); check("typing makes the bar take the keyboard", bar.isKeyWindow); shot("try-typing", bar); t.typing = false; await wait(0.3); check("and gives it back", !bar.isKeyWindow)

@@ -112,6 +112,9 @@ def plain():
         me.hands.call, deaf.way = call, asks_way
         def stop(): raise PermissionError
         asks[:] = [stop]
+        try: go(); check("stop before that: his window is not even left", False)
+        except PermissionError: check("stop before that: his window is not even left", not sent, sent)
+        asks[:] = [lambda: "bring_to_front" in sent and stop()]
         try: go(); check("stop, when it has just come up: no key", False)
         except PermissionError: check("stop, when it has just come up: no key", sent == ["bring_to_front"], sent)
     finally: vars(deaf).update(was)

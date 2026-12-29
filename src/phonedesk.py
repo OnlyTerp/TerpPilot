@@ -19,6 +19,7 @@ import native
 import outside
 import privacy
 import handover
+import mends
 import reflex
 import silent
 import tongue
@@ -130,6 +131,18 @@ class Desk:
                 return
         if s and back:
             s.call_off(back)
+
+    def changes(self, job, text):
+        """Do these words take back something in the request of this phone that still runs, or answer its open question with anything but a yes? Then that request ends."""
+        s, back = self.s, self.back
+        if not s or getattr(back, "phone_job", None) is not job:
+            return False
+        p = s.pending
+        if not (self.mine() and p and p["job"] and s.overtaken(p, text)) and mends.which(text, [job.text]) is None:
+            return False
+        if not back.begun:                      # nobody wrote these words down yet, and "make that Sam" means nothing without them
+            s.recent = (s.recent + [("user", job.text)])[-8:]
+        return True
 
     def mine(self):
         """Is what the PC works on right now the phone's?"""

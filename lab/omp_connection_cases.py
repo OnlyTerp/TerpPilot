@@ -61,7 +61,7 @@ def run(O, tools, home, card, A, B, check, refused):
             return False
 
         error = refused(lambda: ad.send(approved, "cancel before pickup", cancelled=revoke))
-        check("disconnect takes back a waiting message", "Stopped" in error and not list(box.glob("*.msg")))
+        check("disconnect takes back a waiting message", O.CHANGED in error and not list(box.glob("*.msg")))
         with patch.object(O.mailbox, "hand_over") as hand:
             check("a loaded extension cannot outlive permission", not ad.list() and refused(send) and not hand.called)
             install()

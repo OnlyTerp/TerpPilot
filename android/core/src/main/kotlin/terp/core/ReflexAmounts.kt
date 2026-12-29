@@ -7,6 +7,7 @@ internal object ReflexAmounts {
     // The same separator could mean either a decimal or a group of thousands.
     private val grouped = Regex("""-?[1-9]\d{0,2}[.,]\d{3}""")
     private val leadingPoint = Regex("""(?<![\p{L}\d.,])\.(?=\d)""")
+    private val groupedDecimal = Regex("""-?[1-9]\d{0,2}(?:(?:\.\d{3}){1,4},|(?:,\d{3}){1,4}\.)\d{1,10}""")
     private val relative = Regex("^(?:sube|suba|baja|baje|monte|baisse|aumenta|abaixa|diminui|alza|abbassa) ")
     // After a relative verb, "en" and "em" can specify the size of the
     // change. Absolute settings like "coloque o volume em 20%" still work.
@@ -16,11 +17,12 @@ internal object ReflexAmounts {
 
     private class Language(
         val numbers: Map<String, Int>,
-        question: String, signs: String, volume: String,
+        question: String, signs: String, decimalWord: String, volume: String,
         timer: String, units: String, half: String,
         alarm: String, hour: String, morning: String, afternoon: String
     ) {
         val question = Regex("^(?:$question) ")
+        private val point = Regex(" (?:$decimalWord) ")
         val operator = Regex(""" (?:$signs|x) | ?(?:[+*/×÷−]|-(?!\p{L})) ?""")
         val volume = Regex(volume)
         val timer = Regex("^(?:$timer) ")
@@ -36,14 +38,33 @@ internal object ReflexAmounts {
 
         fun sumNumber(s: String): String? = number(s)
             ?: s.takeIf { leadingComma.matches(it) }?.replace(',', '.')
+            ?: spokenDecimal(s)
+
+        private fun spokenDecimal(text: String): String? {
+            val mark = point.find(text) ?: return null
+            val whole = numbers[text.take(mark.range.first)] ?: return null
+            val digit = numbers[text.drop(mark.range.last + 1)]?.takeIf { it in 0..9 } ?: return null
+            return "$whole.$digit"
+        }
+
+        private fun operand(value: String, other: String): String? {
+            sumNumber(value)?.let { return it }
+            if (!groupedDecimal.matches(value)) return null
+            val separator = value.first { it == '.' || it == ',' }
+            // In one calculation the same mark cannot also be a decimal point.
+            if (other.lastOrNull { it == '.' || it == ',' } == separator) return null
+            return number(value.replace(separator.toString(), ""))
+        }
 
         fun sum(text: String): String? {
             if (text.length > 160) return null
             val s = text.replace(numericMinus, "-").replaceFirst(question, "").replace(leadingPoint, "0.")
             if (s.isEmpty()) return null
             val match = operator.find(s, 1) ?: return null
-            val a = sumNumber(s.take(match.range.first)) ?: return null
-            val b = sumNumber(s.drop(match.range.last + 1)) ?: return null
+            val left = s.take(match.range.first)
+            val right = s.drop(match.range.last + 1)
+            val a = operand(left, right) ?: return null
+            val b = operand(right, left) ?: return null
             val sign = when (val name = match.value.trim()) {
                 "plus", "más", "mas", "mais", "più" -> "+"
                 "minus", "menos", "moins", "meno" -> "-"
@@ -112,6 +133,7 @@ internal object ReflexAmounts {
     private val languages = listOf(
         Language(
             ReflexNumbers.german,
+            decimalWord = "komma",
             question = "wie viel (?:ist|sind|ergibt)|wieviel ist|was (?:ist|ergibt|macht)|berechne|rechne",
             signs = "plus|minus|mal|geteilt durch|durch",
             volume = "(?:(?:stell|stelle|setz|setze|mach|dreh) )?(?:die )?lautstärke (?:auf )?(.+?)(?: ?%| prozent)?(?: stellen)?",
@@ -122,6 +144,7 @@ internal object ReflexAmounts {
         ),
         Language(
             ReflexNumbers.spanish,
+            decimalWord = "coma|punto",
             question = "¿?cu[áa]nto (?:es|son|da)|calcula",
             signs = "más|mas|menos|por|dividido por|dividido entre|entre",
             volume = "(?:(?:pon|ponga|sube|suba|baja|baje|poner|ajusta) )?(?:el )?volumen (?:al |a |en )?(.+?)(?: ?%| por ciento)?",
@@ -132,6 +155,7 @@ internal object ReflexAmounts {
         ),
         Language(
             ReflexNumbers.french,
+            decimalWord = "virgule",
             question = "combien (?:font|fait|vaut|ça fait)|ça fait combien|calcule",
             signs = "plus|moins|fois|divisé par",
             volume = "(?:(?:mets|mettez|règle|réglez|monte|baisse) )?(?:le )?(?:volume|son) (?:à |sur )?(.+?)(?: ?%| pour cent)?",
@@ -142,6 +166,7 @@ internal object ReflexAmounts {
         ),
         Language(
             ReflexNumbers.portuguese,
+            decimalWord = "v[íi]rgula",
             question = "quanto (?:é|são|dá)|calcula|calcule",
             signs = "mais|menos|vezes|dividido por",
             volume = "(?:(?:coloca|coloque|põe|bota|deixa|aumenta|abaixa|diminui|ajuste) )?(?:o )?volume (?:em |no |para |pra |a )?(.+?)(?: ?%| por cento)?",
@@ -152,6 +177,7 @@ internal object ReflexAmounts {
         ),
         Language(
             ReflexNumbers.italian,
+            decimalWord = "virgola",
             question = "quanto (?:fa|fanno|è)|calcola",
             signs = "più|meno|per|diviso per|diviso",
             volume = "(?:(?:metti|imposta|alza|abbassa|porta) )?(?:il )?volume (?:a |al )?(.+?)(?: ?%| per cento)?",

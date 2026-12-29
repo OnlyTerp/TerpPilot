@@ -104,7 +104,7 @@ for said, want in (("Be quiet for ten minutes.", 600), ("keep quiet for the next
                    ("be quiet, I have been working for ten hours", None), ("be quiet, I need to think for five minutes", None), ("set a timer for ten minutes", None), ("be quiet for 90 seconds", 90),
                    ("Be quiet for five minutes, two hours would be too long.", 300), ("Be quiet for five minutes, another minute would not help", 300), ("Be quiet for five minutes. Ten minutes is too much.", 300), ("be quiet for one hour, thirty minutes", 5400), ("be quiet for one hour, thirty minutes would not be enough", 3600), ("be quiet for one hour and thirty minutes", 5400), ("be quiet for one hour thirty minutes", 5400),
                    ("be quiet for two hours, ten minutes and five seconds, please", 7805), ("be quiet for five minutes and two hours", 300), ("Be quiet, please, for ten minutes.", 600), ("Be quiet: ten minutes.", None), ("Be quiet for ten minutes. Tomorrow is going to be busy.", 600), ("Be quiet. For ten minutes. When the call starts I need you.", 600), ("Stop talking for 1.5 hours! When I'm done I'll tell you.", 5400), ("Shut up. When I need you I'll call you.", None), ("be quiet, for ten hours I have been working", None), ("be quiet for five minutes, or ten minutes", 600), ("be quiet for five minutes, I need two hours to finish", 300), ("Okay, be quiet, for ten minutes, thanks.", 600),
-                   ("Be quiet for 1.5 hours, 2.5 would be silly", 5400), ("be quiet for a minute, two minutes, whatever", 60)):
+                   ("Be quiet for 1.5 hours, 2.5 would be silly", 5400), ("be quiet for a minute, two minutes, whatever", 60), ("be quiet for .5 hours", 1800), ("be quiet for .25 hours", 900), ("be quiet for .5 minutes", 30), ("be quiet for 1.30 hours", None)):
     check(f"for how long: {said}", reflex.quiet_for(said) == want, reflex.quiet_for(said))
 WORDS = dict(zip("one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty forty".split() + ["twenty five", "forty five", "ninety"], (*range(1, 13), 15, 20, 30, 40, 25, 45, 90))); UNITS = dict(second=1, minute=60, hour=3600); wrong = []
 SAYS = [(f"{a} {u}{'s' * (n > 1)}", n * k) for a, n in [*WORDS.items(), *((str(n), n) for n in (1, 2, 10, 45, 90))] for u, k in UNITS.items() if n * k <= 86400] + [(f"{a} and a half {u}s", (WORDS[a] + .5) * k) for a in ("one", "two", "five") for u, k in UNITS.items()] + [("half an hour", 1800), ("an hour and a half", 5400)]
@@ -157,9 +157,16 @@ def turned(said, opening=None):
 app.held.on = lambda: False
 opening = []
 check("the opening words go to dictation once", turned("Type what I say. Hello John.", opening) == "dictate" and opening == ["Hello John."], opening)
+for said, first in (("Take this down: book the flight.", "book the flight."), ("Write this exactly where the cursor is: Thank you.", "Thank you."),
+                    ("Put this text in the field: The quick fox.", "The quick fox."), ("Write down this message exactly: Dear Sam.", "Dear Sam."),
+                    ("Type this note as I say it: Buy milk.", "Buy milk.")):
+    opening.clear(); check("the opening words go to dictation once: " + said, turned(said, opening) == "dictate" and opening == [first], opening)
+for said in ("Take this down with you.", "Put this text in the field below the picture."):
+    check(f"an ordinary order is no dictation start: {said}", turned(said) == "", turned(said))
 for mode, all_ in dict(hush=("Um, be quiet please.", "Turn on quiet mode.", "Shut the hell up.", "Don't talk to me right now.", "Be quiet, my boss is calling.", "Hush, the baby's asleep.", "Quiet mode for the next hour."),
                        hold=("Hold on.", "Sorry, one second.", "Hold on, he's calling me.", "Hang on, let me grab a coffee.", "Hold on bro, I gotta answer this.", "Give me a couple of minutes.", "I'll be right back.", "Stop listening for a minute."),
-                       dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.")).items():
+                       dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.",
+                                "Take this down.", "Write this exactly where the cursor is.", "Put this text in the field.", "Write down this message exactly.", "Type this note as I say it.")).items():
     for said in all_: check(f"{mode}: {said}", turned(said) == mode, turned(said))
 for said in ("Be quiet if you can.", "Be quiet in here.", "Be, um, quiet.", "Be quiet. When I need you, I will call you.", "Be quiet. As soon as you can.", "Be quiet. Unless it's urgent."): check(f"hush: {said}", turned(said) == "hush", turned(said))
 for said in ("Hold on, my game crashed.", "Give me a sec, I'm healing."): check(f"hold: {said}", turned(said) == "hold", turned(said))

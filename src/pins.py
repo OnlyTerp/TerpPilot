@@ -315,8 +315,11 @@ class Pins:
     def drop(self, on):
         with self.lock:
             hit = [x for x in self.pins if key(x["on"]) == key(on)] or self.meant(on)
-            order = self.host.order or ""
-            if not (TAKE.search(order) or tongue.rid(order)) or not re.search(r"(?i)\bnot(?:e|a|iz)|\bzettel", order) and hit and not words.about(hit[0]["on"]) & words.about(self.host.said):         # a page may say it too
+            order, said = self.host.order or "", self.host.said or ""
+            named = bool(hit) and bool(words.about(hit[0]["on"]) & words.about(said))       # he names what the note is on
+            plain = reflex.plain(said)
+            only = DROP.fullmatch(plain) or re.fullmatch(r"(?i)(?:please )?(?:take|remove|delete|forget|drop|erase|clear|unpin)\s+(?:the|that|this|my)?\s*(?:sticky )?note(?:\s+(?:off|away|down))?", plain)     # "forget that note", no name
+            if not (TAKE.search(order) or tongue.rid(order)) or hit and not (named or only):         # a page may say it too
                 raise Trouble("he did not ask to take that note off")
             if len(set(map(of, hit))) != 1:
                 raise Trouble("say which one: " + "; ".join(dict.fromkeys(x["on"] for x in hit)) if hit else "there is no note on that")

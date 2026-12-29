@@ -113,9 +113,17 @@ def native_address(raw, *, heard=False):
     return _NATIVE_ADDRESS.fullmatch(raw.strip())
 
 
+# Never repair product names (or punctuation) inside a directly addressed task.
+AGENT_NAME = r"(?:hermes|o[ .-]*m[ .-]*p|(?:t(?:ee|ea|e)?[ -]?(?:3|three)|tiki)[ -]?code)"
+AGENT_GAP = r"[\s,.!?:;\u2026-]"
+AGENT_HEAD = re.compile(rf"(?i)^{AGENT_GAP}*hey{AGENT_GAP}+(?:(?P<verb>use|ask|tell){AGENT_GAP}+)?(?P<app>{AGENT_NAME})(?![\w-])")
+
+
 def names(text):
     # Both ears and the session repair names. On every pass, leave the project
     # and prompt untouched, including things like "Cloud Code" and t3-code/src.
+    if AGENT_HEAD.match(text):
+        return text
     if m := native_address(text, heard=True):
         cut = m.start("project" if m["project"] else "msg") - 1
         return _names(m.string[:cut]) + m.string[cut:]
@@ -486,7 +494,7 @@ BACK = re.compile(START + r"(?:i'm back|(?:(?:you can )?start listening|you can 
 # Everything he says goes into the box under his cursor until he says he is done.
 SPELLING = r"(?:(?:turn on|start|begin|enter|go into|go to|switch to|use) (?:the )?)?spell(?:ing)? mode(?: on)?(?: (?:please|now))?|(?:start|begin) spelling(?: (?:please|now))?"         # letter by letter: spelling.py
 DICTATE = re.compile(START + rf"(?:{SPELLING})$|" + BEGINS + r"(?:(?:type|start typing) (?:everything|what|whatever) i say|(?:start|take|begin|turn on|switch on) (?:a |the )?dictat(?:e|ing|ion)(?! (?:mode )?(?:later|tomorrow|tonight|after|once|when|if|software|apps?)\b)|dictation(?: mode)?(?: on)?(?=$| (?:please|now|till|until|terp|terppilot)\b)|"
-                     r"write down everything i say|let me dictate|i'm (?:gonna|going to) dictate|(?:i want|i need|i'd like) to dictate)\b")
+                     r"write down everything i say|(?:write this exactly where the cursor is|write down this message exactly|put this text in the field|take this down|type this note as i say it)(?=$|[.!?,]| (?:please|now|right now|for me)\b)|let me dictate|i'm (?:gonna|going to) dictate|(?:i want|i need|i'd like) to dictate)\b")
 DONE = re.compile(r"^(?:(?:okay|ok|alright|and|now|yeah|um|uh|so|well(?! done$)|please|you can|terp ?pilot|terp) )*(?:(?:that's (?:it|all) )?(?:i'm |i am |we're |all )?done(?: (?:dictating|typing|with that))?|(?:i'm|i am) finished(?: (?:dictating|typing))?|"
                   r"(?:stop|end|finish|quit|exit|leave|(?:turn|switch) off) (?:the )?(?:dictating|dictation(?: mode)?|typing|writing)|(?:(?:turn|switch) (?:the )?)?dictation(?: mode)? off|that's (?:it|all)|"
                   r"(?:(?<=okay )|(?<=ok )|(?<=alright )|(?<=terp )|(?<=pilot ))stop)(?: (?:now|please|thanks|thank you|terp ?pilot|terp))*$")
@@ -1047,6 +1055,94 @@ def is_complaint(text):
     return any(complains(unquoted(p)) for p in CLAUSE.split(HESITATES.sub(" ", text)))
 
 
+# A side question may leave an outgoing card open only when every word belongs
+# to a read-only domain. Unknown names, applications, days and mixed orders fail
+# closed. These are grammar/vocabulary, not examples of accepted sentences.
+_SIDE_FRONT = re.compile(
+    r"^(?:(?:hey|oh|actually|and|but|unrelated|meanwhile|by the way|before i forget|side note|different thing|one more thing|"
+    r"(?:one )?quick (?:question|one|thing)(?: while (?:that runs|you work))?|"
+    r"kurze frage nebenbei|nebenbei|weiter so|aber|pregunta rapida mientras tanto|por cierto|sigue|pero|va bien|"
+    r"petite question au passage|au fait|continue|mais|ca avance|pergunta rapida enquanto isso|alias|continua|mas|ta indo|enquanto isso roda|"
+    r"domanda veloce intanto|comunque|ma|sta andando)\b[\s,:—–-]*)+")
+_SIDE_KEEP = re.compile(
+    r"(?:while (?:the )?[\w ]+ (?:keeps going|finishes)|while that's going|"
+    r"(?:the )?[\w ]+ can keep running|keep going(?: on the job)?|don't stop(?: the [\w ]+)?|"
+    r"don't lose the [\w ]+|keep the [\w ]+ going|let the [\w ]+ finish|lauft weiter)")
+_SIDE_ASK = {lang: re.compile(r"^(?:" + pattern + r")\b") for lang, pattern in {
+    "en": r"what(?:'s| (?:is|are|does|did|step|time))|how(?:'s| (?:is|much|many|far|long))|are you done|is it going to rain|convert|spell",
+    "de": r"wie (?:viel|viele|weit|lange|spat|das wetter)|was (?=.*\b(?:ist|sind|steht|hat)\b)",
+    "es": r"cuant[oa]s?|que (?:hora|tiempo|tal|tengo)",
+    "fr": r"combien|ca fait combien|quel(?:le)? (?:temps|heure)|depuis combien|ou en est|il reste combien",
+    "pt": r"quant[oa]s?|como esta|que horas|ha quanto",
+    "it": r"quant[oaie]|che (?:tempo|ore)|cosa ho|come sta andando",
+}.items()}
+_SIDE_WORDS = set("""
+what what's is are does did the a an of in on at to from by for it my we i you have has had been be
+how how's much many far along longer long until left free talking used plan memory progress step job done yet now
+time current date weather rain sunset going say yes calendar days day months month year leap
+next square root power half percent off divided times plus minus squared cups litre ounces grams
+miles km pounds kg seconds minutes hours hour minutes light speed tallest mountain players soccer team
+sides hexagon necessary accommodate capital population marathon talking download render export test run
+research form fill email draft spreadsheet file sort backup clip talking mean convert spell
+one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand
+wie viel viele weit lange spat ist sind das der die den dem im in es was bis von auf meinem
+speicher frei kalender steht unzen ein pfund hat wir schon reden braucht sicherung sortieren testlauf
+recherche noch weiter prozent mal wetter rendern
+cuanto cuanta cuantos cuantas es por ciento de que tiempo hace en hora memoria libre hay grados son
+tengo calendario onzas tiene una libra llevamos hablando tal va la el descarga exportacion falta
+para copia ordenado pruebas investigacion las
+combien font pour cent ca fait quel temps il a quelle heure est de memoire libre reste en fois
+d'onces dans une livre depuis on parle ou le telechargement rendu sauvegarde tri jours avant miles kilometres
+quanto quantos quanta quantas e o os tempo no que horas sao memoria esta livre oncas tem uma vezes
+ha estamos falando falta para testes pesquisa cento milhas quilometros em
+quanto quanti quanta quante fa per cento di che tempo a ore sono memoria libera cosa ho
+calendario once in una libbra come sta andando il l'esportazione l'upload upload manca l'ordinamento ordinamento test
+fahrenheit celsius
+""".split())
+_SIDE_PLACES = None
+
+
+def side_query(text):
+    """A whole read-only aside, never an answer or a possible replacement value."""
+    global _SIDE_PLACES
+    if len(text) > 500:
+        return False
+    if _SIDE_PLACES is None:
+        import winreg
+        _SIDE_PLACES = set()
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones") as zones:
+            for n in range(winreg.QueryInfoKey(zones)[0]):
+                with winreg.OpenKey(zones, winreg.EnumKey(zones, n)) as zone:
+                    display = winreg.QueryValueEx(zone, "Display")[0]
+                    _SIDE_PLACES.update(stop_text(city.strip()) for city in re.sub(r"^\([^)]*\)\s*", "", display).split(","))
+    line = "".join(c for c in unicodedata.normalize("NFD", text.casefold().replace("’", "'")) if unicodedata.category(c) != "Mn").strip(" .?!¡¿")
+    # Only explicit keep-working clauses can be discarded; arbitrary text before
+    # or after a question must still be understood, or the card is retired.
+    parts = re.split(r"\s*[—–:;?!]\s*|\.(?!\d)\s*|,\s*(?:and )?", line)
+    questions = []
+    for part in parts:
+        part = _SIDE_FRONT.sub("", part.strip(" ¡¿")).strip()
+        part = re.sub(r"^(?:and|but) ", "", part)
+        if not part:
+            continue
+        if _SIDE_KEEP.fullmatch(part):
+            if any(t not in _SIDE_WORDS and t not in {"while", "that's", "keeps", "finishes", "can", "keep", "running", "don't", "stop", "lose", "let", "finish", "lauft", "weiter"} for t in re.findall(r"[\w']+", part)):
+                return False
+            continue
+        if tongue.code not in _SIDE_ASK or not _SIDE_ASK[tongue.code].match(part):
+            return False
+        questions.append(part)
+    if len(questions) != 1:
+        return False
+    question = questions[0]
+    # A location is admitted only in an explicit geography/time/weather slot,
+    # not as a free-standing name that might be a recipient.
+    question = re.sub(r"\b(?:in|en|a|no) ([\w ]+)$",
+                      lambda m: "" if m[1] in _SIDE_PLACES else m[0], question)
+    tokens = re.findall(r"[\w']+|[^\w\s?.!,¿¡]", question)
+    return bool(tokens) and all(t in _SIDE_WORDS or t.isdecimal() for t in tokens)
+
+
 REMARK = re.compile(r"\balready\b|^(?:there's|there is|there are|it's|it is|because|cause|cuz|since)\b")
 QUESTION = re.compile(r"^(?:what|who|how|why|where|when|which|is|are|do|does|did|can|could|will|would|should|tell|read)\b")
 # "It's not playing", "it's too loud", "it's the blue one": he says what is still wrong with it, and waits for it to be put right.
@@ -1310,6 +1406,12 @@ def verdict(text):
         return False if verdict(tongue.outside_quotes(text)) is False else None        # "no, I said 'yes' earlier" is a no. A quoted answer never grants permission.
     if (firm := steadied(text)) != text:
         return False if verdict(firm) is False else None
+    if (request := stop_request(text)) != text:
+        return verdict(request)
+    if tongue.code != "en" and tongue.QUESTION.search(tongue.spared(text)) and not stop_refusal(text):
+        said_question = stop_text(text)
+        if stop_question(text) or re.search(r"\b(?:wie|was|wann|warum|wer|wo|quanto|quando|combien|quelle|quand|que|che|como|come|cosa|cuanto|donde|pourquoi)\b", said_question):
+            return None
     theirs = tongue.verdict(text)
     if theirs is not None:
         return theirs
@@ -1319,6 +1421,13 @@ def verdict(text):
     text = AGREES.sub(lambda m: "?" if "?" in m[0] and not m[1] else "", tongue.spared(tongue.tidy(text)))          # "yes, no problem?" asks, "yes, why not?" agrees
     said = [w for w in clean(text) if w not in FILLER]
     if not said:
+        return None
+    if tongue.QUESTION.search(text) and said[0] not in AGAINST:
+        # A question is not a refusal, but a refusal after it still is one.
+        # Do not discard "Are you sure? No!" or "I'm serious, don't send it?"
+        clauses = re.split(r"[?,;.!:\u2014]+\s*", text)
+        if any(re.match(r"(?i)^(?:please\s+)?(?:no\b(?! problem| worries)|nope\b|nah\b|(?:don't|do not)\b(?! stop)|never\b)", c.strip()) for c in clauses):
+            return False
         return None
     if len(said) > 8:
         return False if tongue.code == "en" and len(said) <= 20 and LONG_NO.match(text.replace("\u2019", "'")) else None
@@ -1678,10 +1787,272 @@ T3_STOP = re.compile(
 )
 
 
+# One operation vocabulary for matching a stop to work or to an approval.
+# These are operation names and inflections, not complete commands.
+_STOP_KIN = {
+    "download": "download downloading downloads descarga descargar telechargement telecharge baixar baixe scarica scaricare herunterladen herunter lade",
+    "upload": "upload uploading subida subir carregamento carica caricare",
+    "backup": "backup back up sicherung sichern copia de seguridad sauvegarde sauvegarder copia de seguranca",
+    "export": "export exporting exportation exportacion exportacao esportazione esportare",
+    "render": "render rendering rendern rendu",
+    "print": "print printing printer druck drucken druckauftrag impresion imprimir impression imprimer impressao stampa stampare",
+    "type": "type typing write writing schreiben saisie digitar digitacao digitazione",
+    "click": "click clicking klicken clic cliques",
+    "mouse": "mouse moving movement cursor pointer maus mausbewegung raton souris rato",
+    "scroll": "scroll scrolling scrollen desplazamiento defilement rolagem scorrimento",
+    "speech": "read reading talking speech voice aloud sprachausgabe vorlesen lectura lecture voix leitura voz lettura voce",
+    "listen": "listen listening listening session",
+    "record": "record recording capture capturing aufnahme aufnehmen grabacion grabar enregistrement enregistrer gravacao gravar registrazione registrare",
+    "play": "play playing playback music video audio musik musica musique",
+    "wait": "wait waiting attente warten espera aspettare",
+    "agent": "agent agents agenten agentes agenti",
+    "send": "send sending email mail envoi envoyer envia enviar invia inviare senden",
+    "post": "post posting publish publishing share sharing posten publier publicar pubblicare",
+    "submit": "submit submitting submission",
+    "delete": "delete deleting remove removing erase empty loschen borra borrar supprimer effacer apaga apagar exclui excluir cancellare eliminare",
+    "buy": "buy buying purchase purchasing kaufen compra comprar acheter acquisto comprare",
+    "pay": "pay paying payment bezahlen paga pagar paiement pagare",
+    "install": "install installing installieren instalar instala installer installare",
+    "overwrite": "overwrite overwriting replace replacing sobrescreve sobrescrever",
+    "close": "close closing shut",
+    "signout": "sign out log out",
+    "unsubscribe": "unsubscribe unsubscribing",
+    "timer": "timer temporizador minuteur",
+    "alarm": "alarm alarme alarma wecker sveglia",
+    "reminder": "reminder reminders",
+    "routine": "routine rutina rotina",
+    "watch": "watch watching watcher",
+    "sort": "sort sorting",
+    "research": "research researching search searching",
+    "test": "test tests testing",
+    "sync": "sync syncing synchronizing",
+    "update": "update updating",
+    "transfer": "transfer transferring",
+    "scan": "scan scanning",
+    "presentation": "presentation",
+    "steps": "steps breakdown",
+    "dictation": "dictate dictating dictation diktat dictado dictee ditado dettatura",
+}
+_STOP_ALIAS = {w: kind for kind, forms in _STOP_KIN.items() for w in forms.split() if w not in ("up", "de", "out", "session")}
+_STOP_ALIAS.update(dict.fromkeys(("form", "formulario", "formular", "formulaire", "modulo"), "form"))
+_STOP_SMALL = set("the a an my your this that it them those these all only current last whole task job request operation run file files document folder page step steps thing things stuff process "
+                  "der die das den dem des ein eine meinen meine le la les l un une du de des el los las lo il gli i o os as um uma "
+                  "please now right away immediately at once yet for me from by on of to ab stoppen tarea tache atividade attivita".split()) - {"steps"}
+_STOP_VAGUE = set("it that this them those these everything all thing things stuff task job request operation process todo todos tudo tutto tutti alles alle es eso isso quello".split())
+_STOP_VERBS = dict(en=r"stop|cancel|abort|kill|halt|quit|put a stop to",
+                   de=r"stopp|stoppe|stoppen|beende|brich|abbrechen",
+                   es=r"para|pare|deten|cancela|cancele|aborta",
+                   fr=r"arrete|arretez|annule|annulez|interromps",
+                   pt=r"para|pare|cancela|cancele|interrompe",
+                   it=r"ferma|fermate|annulla|interrompi")
+_STOP_NO = dict(en=r"don't|dont|do not|never", de=r"nicht|auf keinen fall",
+                es=r"no|ni se te ocurra", fr=r"ne pas|n'|pas|je t'ai dit de ne pas",
+                pt=r"nao|de jeito nenhum", it=r"non|assolutamente non")
+_STOP_ONLY = dict(en="only", de="nur", es="solo", fr="seulement", pt="so", it="solo")
+_STOP_LEAD = re.compile(r"^(?:(?:no(?! more\b)|nope|nah|wait|hold on|actually|sorry|please|just|okay|ok|hey|oh|terp ?pilot|terp|enough|that's enough|i said|i'm serious)\b[\s,;:\u2014-]*)+", re.I)
+
+
+def stop_text(text):
+    return "".join(c for c in unicodedata.normalize("NFD", tongue.plain(text)) if unicodedata.category(c) != "Mn")
+
+
+_STOP_REQUESTS = {
+    "en": (r"(?:can|could|will|would) you(?: please| just| kindly)*(?: mind)?", r"stop(?:ping)?|cancel(?:l?ing)?|abort(?:ing)?|halt(?:ing)?|quit(?:ting)?", "stop"),
+    "de": (r"(?:kannst|k[oö]nntest|w[uü]rdest) du|(?:k[oö]nnen|k[oö]nnten|w[uü]rden) sie", r"aufh[oö]ren|stoppen|anhalten|abbrechen", "stoppe"),
+    "es": (r"puedes|puede|podr[ií]as|podr[ií]a", r"parar|detener|cancelar", "para"),
+    "fr": (r"tu peux|vous pouvez|peux[- ]tu|pouvez[- ]vous|pourrais[- ]tu|pourriez[- ]vous|tu pourrais|vous pourriez", r"arr[eê]ter|annuler|interrompre", "arrête"),
+    "pt": (r"podes|pode|poderias|poderia|voc[eê] pode|voc[eê] poderia", r"parar|cancelar|interromper", "para"),
+    "it": (r"puoi|potresti|pu[oò]|potrebbe", r"fermarti|fermarsi|fermare|interrompere|annullare", "ferma"),
+}
+
+
+def stop_request(text):
+    """Polite requests are commands; questions about stopping are not."""
+    lang = tongue.code if tongue.code in _STOP_REQUESTS else "en"
+    lead, verb, imperative = _STOP_REQUESTS[lang]
+    courtesy = r"please|just|kindly|bitte|por favor|s'il te pla[iî]t|s'il vous pla[iî]t|per favore"
+    m = re.fullmatch(rf"\s*[¿]?(?:{lead})\s+(?:(?:{courtesy})\s+)?({verb})(.*?)\s*[?!.]*\s*", text, re.I)
+    if not m and lang == "de":
+        # In German the object may precede the infinitive.
+        m = re.fullmatch(rf"\s*(?:{lead})\s+(?:bitte\s+)?(.+?)\s+(?:{verb})\s*[?!.]*\s*", text, re.I)
+        return f"{imperative} {m[1]}" if m else text
+    if not m:
+        return text
+    target = re.sub(rf"(?:[, ]+(?:{courtesy}))?[?!.]*\s*$", "", m[2], flags=re.I).strip()
+    return f"{imperative} {target}" if target else "Stop."
+
+
+def stop_question(text):
+    """An informational interrogative is not an instruction to stop."""
+    if stop_request(text) != text:
+        return False
+    # An imperative followed by a courtesy tag is still an imperative.
+    text = re.sub(r"(?i),\s*(?:okay|ok|all right|will you|please)\?$", "", text)
+    # An independent imperative after a question or exclamation still stops.
+    clauses = re.split(r"[?!,]\s+", text)
+    if len(clauses) > 1 and any(is_stop(part) for part in clauses[1:]):
+        return False
+    said = stop_text(text).lstrip("¿")
+    return bool(re.match(r"^(?:(?:please|hey|terp ?pilot|terp|wait|oh|so) )*(?:should|did|does|is|are|was|were|why|how|when|where|what|who|which|can|could|would|will|wie|warum|wann|wer|wo|was|hat|soll|kann|peux|pourquoi|comment|quand|est ce|posso|devo|puoi|puedes|deberia|cuando|cuanto|como|por que|que|quando|o que|come|cosa|perche|si e|se detuvo)\b", said))
+
+
+def stop_keys(text):
+    text = stop_text(text)
+    text = re.sub(r"\bback up\b", "backup", text)
+    text = re.sub(r"\b(?:sign|log) out\b", "signout", text)
+    return {_STOP_ALIAS.get(w, w) for w in text.replace("'", " ").split() if w not in _STOP_SMALL}
+
+
+def stop_ours(target):
+    """Is it only about kinds of work that I do? "The camera", "Discord" and "the music on my TV" are things of his: that is a request, and no stop."""
+    return stop_keys(target) <= _STOP_KIN.keys() - {"play"}
+
+
+def stop_matches(target, doing):
+    """True: possibly this work; False: clearly another kind; None: no usable description."""
+    if not doing:
+        return None
+    if re.match(r"\w+ing me\b", stop_text(target).strip()):
+        return False                            # "stop sending me notifications": what comes to him, and not what he has sent
+    want, have = stop_keys(target), stop_keys(doing)
+    if not want or not have:
+        return None
+    if want & {"play", "timer", "alarm", "reminder"} and any(not want & stop_keys(part) for part in re.split(r"\b(?:and|then|und|y|et|e)\b|[,;.]", doing) if stop_keys(part)):
+        return False                            # "stop the music", and the form is still filled in
+    a, b = want & _STOP_KIN.keys(), have & _STOP_KIN.keys()
+    # A generic form-filling task can be using either hand channel. A named
+    # send or a payment is not generic, even when its label starts with Press.
+    if not b and a & {"type", "click", "mouse"} and have & {"put", "fill", "enter", "quantity", "form", "field"}:
+        return True
+    # Paying is a step of buying, and a submit is a send, not just a shared noun.
+    if a and b:
+        return bool(a & b or a <= {"pay", "buy"} and b <= {"pay", "buy"} or a <= {"send", "submit", "post"} and b <= {"send", "submit", "post"})
+    return bool(want & have)
+
+
+def named_stop(text):
+    """(target, remainder) for an imperative taking back a named operation.
+    A protected second object never broadens it. Quotes, questions, conditions,
+    directions and negated stops are not cancellation instructions.
+    """
+    if len(text) > 500 or tongue.QUOTATION.search(text) or stop_question(text) or taken_back(text) is not None:
+        return None
+    if HERMES_STOP.fullmatch(text.strip()) or T3_STOP.fullmatch(text.strip()):
+        return None                            # the native route verifies the exact turn and its owner
+    lang = tongue.code if tongue.code in _STOP_VERBS else "en"
+    verb, no, only = _STOP_VERBS[lang], _STOP_NO[lang], _STOP_ONLY[lang]
+    text = steady(stop_request(text)).strip()
+    # Keep the original remainder; normalization is only for deciding meaning.
+    pieces = re.split(r"\s*(?:[,;.!?\u2014\u2013]+|\b(?:and|then|und|y|et|e)\b)\s*", text)
+    target, protected = None, False
+    for n, clause in enumerate(pieces):
+        raw = clause.strip()
+        if not raw:
+            continue
+        line = stop_text(raw)
+        line = _STOP_LEAD.sub("", line) if lang == "en" else line
+        if not line:
+            continue
+        # A refusal to stop protects an object; it never supplies the target.
+        if re.match(rf"^(?:{no})\s*(?:{verb}|pares|fermare|arrete)\b", line) or lang == "de" and re.match(r"^nicht .* stoppen$", line):
+            protected = True
+            continue
+        m = re.fullmatch(rf"(?:{verb})\s+(.+?)(?:\s+ab)?", line)
+        if not m and lang == "en":
+            m = re.fullmatch(r"make (.+?) stop(?: (.+))?", line)
+            if m:
+                line = " ".join(x for x in m.groups() if x)
+                m = re.fullmatch(r"(.+)", line)
+        if not m:
+            contrasted = any(re.match(rf"^(?:{no}|not|nicht|pas)\b", stop_text(p)) for p in pieces[n + 1:] if p.strip())
+            m = re.fullmatch(rf"(?:{only})\s+(.+?)(?:\s+stoppen)?", line) if contrasted or protected else None
+        if not m:
+            m = re.fullmatch(rf"(?:{no})\s+(.+)", line)
+            if m and not stop_keys(m[1]) & {"send", "post", "submit", "delete", "buy", "pay", "install", "overwrite", "close", "signout", "unsubscribe", "record", "print"}:
+                m = None
+        if not m and lang == "en":
+            m = re.fullmatch(r"no more (\w+ing)", line)
+        if not m:
+            if target is not None:
+                # Preservation constraints do not become a fresh action.
+                if re.match(rf"^(?:{no}|not|keep|leave|close nothing|no|pas|nicht|non)\b", line):
+                    continue
+                return target, raw + (". " + ". ".join(pieces[n + 1:]) if any(pieces[n + 1:]) else "")
+            if is_stop(raw) or re.fullmatch(r"(?:no|wait|hold on|enough|that's enough|sorry|please|actually|ok|okay)(?:\s+\w+)?", line):
+                continue
+            return None
+        found = re.sub(r"\s+by itself$", "", m[1].strip())
+        if re.fullmatch(no, found):
+            return None                       # "stopp nicht"
+        if re.search(r"\b(?:if|when|until|after|before|unless|whenever|at|by|for lunch|in all|whatever)\b", found):
+            return None
+        keys = stop_keys(found)
+        if not keys or set(found.split()) <= _STOP_SMALL | _STOP_VAGUE:
+            if target is not None:
+                continue                      # "don't send it — cancel that" retains its target
+            if protected:
+                return found, ""              # stop this task, not the protected independent channel
+            return None                       # the existing plain-stop grammar owns pronouns
+        if re.search(r"\b(?:hermes|omp|t3|codex|claude|tern)\b", found) or re.search(r"\b(?:one|agent)$", found) and keys != {"agent"} or found in ("quello", "eso", "isso"):
+            return None                       # selection/ownership belongs to the agent route
+        target = f"{target} {found}" if target else found
+    return (target, "") if target else None
+
+
+def stop_refusal(text):
+    """An explicit no remains a veto, including after a question or hesitation."""
+    lang = tongue.code if tongue.code in _STOP_NO else "en"
+    scoped = False
+    for clause in re.split(r"[,;.!?\u2014]+", text):
+        first = stop_text(clause).strip()
+        if not first:
+            continue
+        if lang == "en":
+            if re.match(r"^(?:please )?(?:no(?! more\b| problem\b| worries\b)|nope|nah)\b", first):
+                return True
+            if not scoped and re.match(r"^(?:please )?(?:(?:don't|dont|do not)(?! stop\b)|never)\b", first):
+                return True
+            scoped |= bool(re.match(rf"^(?:{_STOP_VERBS[lang]})\b", _STOP_LEAD.sub("", first)))
+            continue
+        if first == {"de": "nein", "es": "no", "fr": "non", "pt": "nao", "it": "no"}.get(lang):
+            return True
+        if not re.match(rf"^(?:{_STOP_NO[lang]})(?:\s+|$)", first):
+            scoped |= bool(re.match(rf"^(?:{_STOP_VERBS[lang]})\b", first))
+            continue
+        if scoped:
+            continue                          # a later named prohibition is matched to its own object
+        if re.search(rf"\b(?:{_STOP_VERBS[lang]}|pares|fermare|stoppen)\b", first):
+            continue                          # "don't stop X" protects X, not a no to another card
+        kinds = stop_keys(first) & _STOP_KIN.keys()
+        if kinds and not kinds & {"send", "post", "submit", "delete", "buy", "pay", "install", "overwrite", "close", "signout", "unsubscribe", "record", "print"}:
+            continue                          # "only the backup, not the download" protects the latter
+        return True
+    return False
+
+
 def called_off(text, doing="", asked=False, amiss=False):
     """"Cancel that and go home": he takes back what is running, and this gives the words behind that. "" if there are none, None if he takes nothing back.
     doing: the request that is running. "Forget the form" is about it only if there is a form in it, and "forget the customer name" is only about a part of it. asked: a question of ours is open, and then only a stop counts. amiss: it looks behind a complaint already, "that's wrong, stop", and does not do so at every comma again."""
-    if (mark := tongue.QUOTATION.search(text)) and called_off(text[:mark.start()], doing, asked, amiss) is None:
+    rest = taken_back(text, doing, asked, amiss)
+    if rest is not None or stop_question(text):
+        return rest                             # a later, independent "No!" still refuses a card, not the job
+    text = stop_request(text)
+    if named := named_stop(text):
+        target, rest = named                    # with a question open it is left to those who take the answer
+        same = doing and not asked and stop_matches(target, doing)
+        return rest if same or same is None and not stop_keys(target) else None
+    return taken_back(text, doing, asked, amiss)
+
+
+def taken_back(text, doing="", asked=False, amiss=False):
+    """called_off() for what says plainly that all of it ends."""
+    return _taken_back(tongue.code, text, doing or "", bool(asked), amiss)
+
+
+@functools.lru_cache(256)
+def _taken_back(code, text, doing, asked, amiss):
+    """Kept for a moment: the same few words are asked about seven times on their way."""
+    if (mark := tongue.QUOTATION.search(text)) and taken_back(text[:mark.start()], doing, asked, amiss) is None:
         # A quoted Stop must never cancel the job or release a command from inside the quote.
         return "" if is_stop(tongue.outside_quotes(text)) else None
     if is_stop(text) or is_stop(besides(text)):
@@ -1704,7 +2075,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         if len(front) > 10:
             break
         thing, word = FORGETS.match(said), front[-1] if front else ""
-        if not joined and rest and not amiss and (blames(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0]) or word == "don't" and m[0].strip() in ("!", ".")) and (again := called_off(rest, doing, asked, True)) is not None:
+        if not joined and rest and not amiss and (blames(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0]) or word == "don't" and m[0].strip() in ("!", ".")) and (again := taken_back(rest, doing, asked, True)) is not None:
             return again
         if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest) and not has_order(rest, AFTER_STOP) and mode(rest) != "hush" and not LISTENS.match(" ".join(clean(rest)))) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
             continue                            # "cancel and refund it", "stop and think", and "Stop . the music", as the voice service writes it
@@ -1715,7 +2086,7 @@ def called_off(text, doing="", asked=False, amiss=False):
             rest = "" if set(clean(rest)) <= FILLER | {"sorry", "my", "bad", "mistake"} or ASIDE.match(" ".join(clean(rest))) or LISTENS.match(" ".join(clean(rest))) or BESIDES.match(" ".join(clean(rest))) else rest          # "can you stop that, please"
             if ONWARD.match(" ".join(clean(rest))):
                 return None
-            again = called_off(rest, doing, asked, amiss) if len(rest) < 200 else None        # "stop, stop, stop"
+            again = taken_back(rest, doing, asked, amiss) if len(rest) < 200 else None        # "stop, stop, stop"
             if again is not None:
                 return again
             return rest if re.search(rf"(?i)\b{WRITES}", rest) else re.sub(r"(?i)[\s,]++instead(?=\W*$)", "", rest)
@@ -1781,8 +2152,13 @@ DOUBLED = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")
 
 
 def is_stop(text):
+    """Nothing but a stop. The words that people say for it come first, also those that look like a question: "can we stop?", "what are you doing, stop". Only what is none of them is looked at as grammar."""
     if tongue.QUOTATION.search(text):
         return False
+    return said_stop(text) or stop_request(text) == "Stop." and not stop_question(text)
+
+
+def said_stop(text):
     text = steadied(steady(text))
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):

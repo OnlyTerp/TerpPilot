@@ -15,6 +15,11 @@
 # use = "local"                 # a model on your own PC: Ollama, LM Studio, llama.cpp, vLLM
 # model = "claude-sonnet-5-6"   # what "claude" takes by itself. "chatgpt" takes gpt-6.2-sol
 # effort = "low"                # how long it thinks first. This is already there, except with "local", where nothing is sent
+# fast = true                   # opt in: simple text-only screen requests use your explicitly configured OpenAI-compatible [helper]
+# The helper gets the request, window text and context, never a picture. It may charge per use.
+# Only scrolling, zoom and File/Edit/View/Help menus qualify. Hard, unclear or consequential tasks stay here.
+# The helper must accept reasoning_effort="none". Failure stops the request, never silently tries a paid service.
+# Ask "how much did that cost" afterwards: unknown prices stay unknown; plan allowance is not a cash bill.
 
 # With a Claude key:
 #   use = "api"

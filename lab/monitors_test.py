@@ -210,7 +210,7 @@ def pen(layout, window=(100, 100, 900, 700)):
 
 def inside(h): return all(b[0] >= a[0] - 1 and b[1] >= a[1] - 1 and b[2] <= a[2] + 1 and b[3] <= a[3] + 1 for n, b in h.boxes() for a in [box(next(s for s in h.all if s["name"] == n))])
 BOARD = [dict(k="flow", nodes=[["a", "Browser"], ["b", "Server"]], edges=[["a", "b", "asks"]])]; row_ = lambda i, x, y: dict(id=i, label=f"Save {i}", role="Button", frame=dict(x=x, y=y, w=100, h=40))
-def win(*rows): return Fake(at=dict(window_id=1), body=None, rows={r["id"]: r for r in rows})
+def win(*rows): return Fake(at=dict(window_id=1), body=None, rows={r["id"]: r for r in rows}, describe=lambda: "A window.")
 def ring(b, x, y): return b[0] < x and b[1] < y and b[2] > x + 100 and b[3] > y + 40 and b[2] - b[0] < 260
 
 
@@ -342,10 +342,10 @@ h, d = pen(three); at = d.map[0]; d.script = dict(batch=1); d.batch = 1; d.put([
 check("a diagram that was moved is changed where it is, not where his window is", d.place(dict(change="simpler"), win(), 1)["name"] == "D1" and d.place(dict(diagram="x"), win())["name"] == "D0" and d.place(dict(diagram="x", to="right"), win())["name"] == "D2")
 d.put([dict(id="t", k="text", parts=[dict(k="text", v="x", x=300, y=300, s=20, w=200, at="start", c="lime", b=400, f="ui", t=0, ms=1)])], at, batch=1); h.change([dict(s, w=1280, h=720) if s["name"] == "D1" else s for s in h.all]); was = d.made[-1]["parts"][0]["x"]; d.trim(1, 20)
 check("moved, its screen made smaller, then its board cut to size: it is still around the words", (b := next(m for m in d.made if m["k"] == "board")["parts"][0]) and was - 21 <= b["x"] <= was - 19 and b["w"] < 200 and d.made[-1]["screen"] == 1, (b, was))
-h, d = pen(LAYOUTS["a second one on the left, below zero"][0], (-1000, 200, 1000, 1400)); h.said = h.order = "explain this on my left screen"; lit = lambda x: {"k": "ring", "in": "window", "on": [x, 100, 50, 20]}          # a lesson about a window half on each, the board on the left one
-h.hands = Fake(call=lambda *a, **k: dict(ok=True, image=base64.b64encode(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (1000).to_bytes(4, "big") + (600).to_bytes(4, "big") + bytes(40)).decode())); h.say = h.log
-h.brain = lambda kind: Fake(warm=int, close=int, ask=lambda ask, feed, picture: feed(json.dumps(dict(say="", draw=[lit(100), lit(700), dict(k="box", text="hi", x=500, y=300)])) + "\n"))
-d.serve(dict(do="draw", explain="this", title="This", about="screen"), win()); d.lesson.over.wait(20); g = h.boxes(); rings = [(n, b) for n, b in g if b[2] - b[0] < 260 and b[3] - b[1] < 260 and 300 < b[1] < 480 and (b[0] < -700 < b[2] or b[0] < 450 < b[2])]
+h, d = pen(LAYOUTS["a second one on the left, below zero"][0], (-1000, 200, 1000, 1400)); h.said = h.order = "explain this on my left screen"; lit = lambda n: {"k": "ring", "on": n}          # a lesson about a window half on each, the board on the left one
+h.hands = Fake(call=lambda *a, **k: dict(ok=True, image=base64.b64encode(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (1000).to_bytes(4, "big") + (600).to_bytes(4, "big") + bytes(40)).decode())); h.say, h.private, draw.sent.BOOK.shut = h.log, lambda: None, lambda hwnd: False
+h.brain = lambda kind: Fake(warm=int, close=int, ask=lambda ask, feed, prepare: feed(json.dumps(dict(say="", draw=[lit(1), lit(2), dict(k="box", text="hi", x=500, y=300)])) + "\n"))
+d.serve(dict(do="draw", explain="this", title="This", about="screen"), win(row_(1, -800, 400), row_(2, 400, 400))); d.lesson.over.wait(20); g = h.boxes(); rings = [(n, b) for n, b in g if b[2] - b[0] < 260 and b[3] - b[1] < 260 and 300 < b[1] < 480 and (b[0] < -700 < b[2] or b[0] < 450 < b[2])]
 check("a lesson: the board on the screen he names, each ring on its thing", d.lesson.over.is_set() and any(n == "D1" and ring(b, -800, 400) for n, b in rings) and any(n == "D0" and ring(b, 400, 400) for n, b in rings) and any(n == "D1" and b[2] - b[0] > 1000 and b[0] < -2000 for n, b in g) and inside(h), g); d.closed = True; d.clear()
 p = dict(k="text", v="x", x=10, y=20, s=20, w=30, r=[90, 10, 20], at="start"); check("words that stand askew turn around the same point", scene.moved(p, 2, 5, 7) == dict(p, x=25, y=47, s=40, w=60, r=[90, 25, 47]), scene.moved(p, 2, 5, 7))
 

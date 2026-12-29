@@ -140,7 +140,7 @@ def used(name, began=NOON - 3 * HOUR, spoke=NOON - 20 * MINUTE, more=False):
     for x, text in ((old, OLD + " l2"), (new, NEW)):
         clock[0] = x; add(text); s.notes.add(text.replace("l2", "m1")); s.terppilot.past.add("note", text)
     lister.save("shopping", lambda had, end: [x.replace(OLD + " l1", NEW + " cake") for x in had]); lister.save("ideas", lambda had, end: [NEW + end]); clock[0] = NOON
-    habits = Fake(recent=[(old, OLD), (new, NEW)], late=Fake(drop=lambda: None), lock=threading.RLock(), state=dict(course={}), names={}, live={}, wake=None, show=lambda: None,
+    habits = Fake(recent=[(old, OLD), (new, NEW)], late=Fake(drop=lambda: None), lock=threading.RLock(), state=dict(course={}), all_runs=lambda: [], waiting=[], names={}, live={}, wake=None, show=lambda: None,
                   running=set(), stop=lambda: s.seen.append("stop"), lesson=Fake(end=lambda: s.seen.append("lesson")), jot=lambda: s.seen.append("saved"), followed=lambda: s.seen.append("panel"))
     host.addons.update(lists=lister, pins=pins.Pins(host), memory=memory.Memory(host), weather=weather.Weather(host), habits=habits, inbox=Fake(forget=lambda: s.seen.append("inbox")))
     system = host.addons["system"] = Fake(kept=json.loads((data / "system.json").read_text("utf-8")), found=[NEW], every=[NEW], clip=Fake(past=[NEW]), pulse=Fake(forget=lambda since: s.seen.append(since))); system.save = lambda: pc.keep(data / "system.json", json.dumps(system.kept))

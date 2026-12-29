@@ -109,6 +109,9 @@ def his():
             r.says(yes, dict(do="pin", on="Bob")); check(f"{c}: and he can", not r.p.pins); undo.take(r.l, {})
     finally: tongue.use("en")
     r.says("I don't need the thing on Bob, take it off", dict(do="pin", on="Bob")); check("he can, in his own words", not r.p.pins); undo.take(r.l, {}); check("and have it back", len(r.p.pins) == 1)
+    for said in ("Forget the second note and open the door", "delete the second sticky note", "take a note: buy milk"):
+        why = refused(r.says, said, dict(do="pin", on="Bob")); check(f"a planner cannot take the note off on words that did not name it: {said}", why and len(r.p.pins) == 1, (why, r.p.pins))
+    r.says("take the note off Bob", dict(do="pin", on="Bob")); check("named again: it goes", not r.p.pins); undo.take(r.l, {})
     r.p.lately(time.time() - 60); check("forget the last minutes takes them too", not r.p.pins); r.p.close()
     r = Room("game"); r.p.close(); asked, was = [], (pins.hook, pins.gaming.closed); pins.hook, pins.gaming.closed = lambda *a: asked.append(a), lambda hwnd, *a, **k: "a game"
     r.p.look(pins.u.GetDesktopWindow()); pins.hook, pins.gaming.closed = was; check("a game, or a private window, is not even listened to", not asked and r.p.last is None and r.p.due > time.monotonic() + 1, asked)

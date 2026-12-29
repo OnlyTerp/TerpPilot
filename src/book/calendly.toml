@@ -3,10 +3,11 @@ says = ["calendly"]
 site = ["calendly.com"]
 tried = false
 sources = [
-  "https://raw.githubusercontent.com/AnswerDotAI/gitlab-handbook/main/content/handbook/support/workflows/calendly.md",
-  "https://raw.githubusercontent.com/AnswerDotAI/gitlab-handbook/main/content/handbook/customer-success/csm/calendly/index.md",
-  "https://raw.githubusercontent.com/airbytehq/airbyte/master/docs/integrations/sources/calendly.md",
-  "https://raw.githubusercontent.com/microsoft/PowerPlatformConnectors/dev/certified-connectors/Calendly/intro.md",
+  "https://calendly.com/help/event-types-overview",
+  "https://calendly.com/help/availability-overview",
+  "https://calendly.com/help/connect-your-calendar-to-calendly",
+  "https://calendly.com/help/how-to-set-your-availability",
+  "https://calendly.com/help/how-to-integrate-calendly-with-your-tools",
 ]
 note = "calendly.com/NAME and calendly.com/NAME/EVENT are public booking pages: a time confirmed there is a real meeting with that person. The user's own event types are at /event_types/user/me."
 
@@ -19,9 +20,9 @@ say = ["availability", "availability schedules", "working hours"]
 url = "https://calendly.com/app/availability/schedules"
 
 [[place]]
-say = ["calendar connections", "connected calendars"]
+say = ["calendar connections", "connected calendars", "calendar settings"]
 url = "https://calendly.com/app/personal/availability/connected_calendars"
 
 [[place]]
-say = ["integrations"]
+say = ["integrations", "integrations and apps"]
 url = "https://calendly.com/integrations"

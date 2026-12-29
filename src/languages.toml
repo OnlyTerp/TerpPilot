@@ -53,6 +53,8 @@
 #   before_line, after_line    optional clues that he means the words, as in "a new line of products".
 #             The articles under "the" already count before a line or paragraph.
 #   edits     may be left out. How an order about marked text begins: "shorter", "make it", "translate it". Said while something is marked, the text is changed instead of typed over
+#   mends     may be left out. How he takes back something he has just asked for, see src/mends.py. fill: said without thinking in front of it. turns: "no, wait". says: "I meant". changes: "make that". makes: "make it", which
+#             alone is mostly about how something is done. to, at: in front of a person, of a place. tells, sends, opens: what a request begins with. points: "the other one"
 #   quiz      may be left out. What he says about a test while it waits for his answer: another hint, show it, the question again, I did say that, let me think, end the test.
 #             Outside of a test these words mean nothing, so what people say there every day may stand here
 #   wants     may be left out, but then only the English words count. By these he asks for a routine, a watcher or a schedule himself, as ASKED in habits.py has them for
@@ -543,6 +545,24 @@ here = ["aquí", "en este", "en esta", "dentro de este", "dentro de esta"]
 unsung = ["mi", "mis", "siguiente", "anterior", "próximo", "próxima", "último", "última", "pausa", "me gusta", "like", "comentario", "subtítulos", "vídeo", "video", "vídeos", "videos", "pantalla", "modo", "volumen", "sonido", "velocidad", "calidad", "alarma", "despertador", "temporizador", "de los nervios", "de mal humor", "nervioso", "nerviosa"]
 wrong = ["error", "errores", "incorrecto", "incorrecta", "falló", "ha fallado", "fallido", "inténtalo (de nuevo|más tarde|otra vez)", "intenta (de nuevo|más tarde)", "vuelve a intentarlo", "vuelva a intentarlo", "demasiados", "demasiadas", "demasiado rápido", "límite", "inválido", "inválida", "no válido", "no válida", "obligatorio", "obligatoria", "requerido", "requerida", "debe", "debes", "no se (puede|pudo|ha podido)", "no puedes", "no pudimos", "no (permitido|encontrado|encontrada|disponible)", "bloqueado", "falló al", "algo salió mal", "algo ha salido mal", "inténtelo de nuevo", "demasiados intentos", "demasiadas veces", "demasiadas solicitudes", "no es válido", "no es válida", "no está permitido", "no se encontró", "ya existe", "ya está (registrado|registrada|en uso)", "ya ha sido (registrado|registrada|invitado|invitada)"]
 
+[es.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["eh", "ah", "oh", "ay", "sí", "ok", "vale", "bueno", "por favor", "oye", "este"]
+turns = ["no", "espera", "perdón", "perdona", "mejor", "en realidad", "mejor dicho", "digo", "ups", "corrección", "más bien", "me equivoqué"]
+says = ["quise decir", "quería decir", "quiero decir", "me refería a", "me refiero a", "he dicho", "dije"]
+changes = ["(cámbialo|cámbiala|cambia eso|cambia esto) (a|por)", "que sea", "que sean"]
+makes = ["(hazlo|hazla|ponlo|ponla)"]
+weak = ["es", "(envíalo|envíala|mándalo|mándala|envíaselo|mándaselo)", "usa"]
+to = ["a[ la| el]", "al", "para[ la| el]", "con[ la| el]"]
+at = ["en", "por", "vía", "sobre", "el"]
+tells = ["dile a", "pregúntale a", "escribe a", "escríbele a", "llama a", "avisa a", "paga a"]
+opens = ["abre", "cierra", "inicia", "reproduce", "pon"]
+sends = ["envía", "enviar", "manda", "mandar", "mándale", "envíale", "dile", "pregúntale", "escribe", "escríbele", "responde", "reenvía", "publica", "paga", "comparte", "envíalo", "mándalo"]
+no = ["no"]
+but = ["sino"]
+ends = ["en su lugar", "en vez de eso", "mejor", "por favor", "gracias", "perdón"]
+rather = ["en su lugar", "en vez de eso", "mejor"]
+points = ["[a|al|a la |para ][el |la ]otr(o|a)[ persona| chat| contacto]", "al otro", "no (él|ella|ellos|a él|a ella|a ese|a esa|ese|esa)", "a otra persona", "[era |es ][el |la ](persona|chat|contacto) equivocad(o|a)"]
+
 [es.numbers]
 words = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte"]
 more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 40, "cincuenta" = 50, "sesenta" = 60, "setenta" = 70, "ochenta" = 80, "noventa" = 90, "cien" = 100, "veintiuno" = 21, "veintidós" = 22, "veintitrés" = 23, "veinticuatro" = 24, "veintiséis" = 26, "veintisiete" = 27, "veintiocho" = 28, "veintinueve" = 29, "veintiún" = 21, "treinta y uno" = 31, "treinta y dos" = 32, "treinta y tres" = 33, "treinta y cuatro" = 34, "treinta y cinco" = 35, "treinta y seis" = 36, "treinta y siete" = 37, "treinta y ocho" = 38, "treinta y nueve" = 39, "treinta y un" = 31, "cuarenta y uno" = 41, "cuarenta y dos" = 42, "cuarenta y tres" = 43, "cuarenta y cuatro" = 44, "cuarenta y cinco" = 45, "cuarenta y seis" = 46, "cuarenta y siete" = 47, "cuarenta y ocho" = 48, "cuarenta y nueve" = 49, "cuarenta y un" = 41, "cincuenta y uno" = 51, "cincuenta y dos" = 52, "cincuenta y tres" = 53, "cincuenta y cuatro" = 54, "cincuenta y cinco" = 55, "cincuenta y seis" = 56, "cincuenta y siete" = 57, "cincuenta y ocho" = 58, "cincuenta y nueve" = 59, "cincuenta y un" = 51, "sesenta y uno" = 61, "sesenta y dos" = 62, "sesenta y tres" = 63, "sesenta y cuatro" = 64, "sesenta y cinco" = 65, "sesenta y seis" = 66, "sesenta y siete" = 67, "sesenta y ocho" = 68, "sesenta y nueve" = 69, "sesenta y un" = 61, "setenta y uno" = 71, "setenta y dos" = 72, "setenta y tres" = 73, "setenta y cuatro" = 74, "setenta y cinco" = 75, "setenta y seis" = 76, "setenta y siete" = 77, "setenta y ocho" = 78, "setenta y nueve" = 79, "setenta y un" = 71, "ochenta y uno" = 81, "ochenta y dos" = 82, "ochenta y tres" = 83, "ochenta y cuatro" = 84, "ochenta y cinco" = 85, "ochenta y seis" = 86, "ochenta y siete" = 87, "ochenta y ocho" = 88, "ochenta y nueve" = 89, "ochenta y un" = 81, "noventa y uno" = 91, "noventa y dos" = 92, "noventa y tres" = 93, "noventa y cuatro" = 94, "noventa y cinco" = 95, "noventa y seis" = 96, "noventa y siete" = 97, "noventa y ocho" = 98, "noventa y nueve" = 99, "noventa y un" = 91 }
@@ -556,6 +576,8 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 "scroll right" = ["(desplázate|desplaza|desplazar) (a|hacia) la derecha"]
 "scroll left" = ["(desplázate|desplaza|desplazar) (a|hacia) la izquierda"]
 "select all" = ["(selecciona|seleccione|seleccionar) todo"]
+"change {x} to {words} in this text" = ["(cambia|cambiar|sustituye|sustituir|reemplaza|reemplazar) {x} por {words} en este texto"]
+"replace {x} with {words}" = ["(cambia|cambiar|cámbialo|cámbiala|sustituye|sustituir|reemplaza|reemplazar) {x} por {words}"]
 "copy that" = ["(copia|copie|copiar) (eso|esto)", "cópialo"]
 "paste" = ["(pega|pegue|pegar) (eso|esto) [aquí]", "(pégalo|pegar) [aquí]"]
 "next field" = ["[el ](siguiente|próximo) campo", "campo siguiente", "(ve|pasa) al (siguiente|próximo) campo"]
@@ -702,7 +724,7 @@ more = { "un" = 1, "una" = 1, "veinticinco" = 25, "treinta" = 30, "cuarenta" = 4
 "say that again" = ["(repítelo|repite eso|repite lo último)", "(dilo|dime eso) otra vez", "qué has dicho", "qué dijiste", "repite", "repítemelo", "me lo repites", "repetirlo", "repetir eso"]
 "go on" = ["sigue [hablando|contando]", "(continúa|sigue) con lo que decías", "qué decías", "cuéntame el resto", "continúa", "sigue", "seguir", "continuar", "sigue adelante"]
 "i'm back" = ["ya estoy aquí", "[ya ]he vuelto", "ya volví", "estoy de vuelta"]
-"type everything i say" = ["escribe [todo ]lo que (diga|digo)", "modo dictado", "empieza a dictar", "voy a dictar", "dictado"]
+"type everything i say" = ["escribe [todo ]lo que (diga|digo)", "modo dictado", "empieza a dictar", "voy a dictar", "dictado", "dictado activado", "apunta esto exactamente"]
 "done" = ["listo", "ya está", "terminado", "he terminado", "ya terminé", "fin del dictado", "eso es todo", "hecho", "[ya ]he terminado", "ya terminé", "ya lo hice", "ya está hecho"]
 "scratch that" = ["(borra|quita|elimina) (eso|lo último|la última frase)"]
 "you do the rest" = ["[ahora ](haz|termina) [tú ]el resto", "[ahora ]tú haces el resto", "haz (los demás|las demás)"]
@@ -747,6 +769,27 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "every weekend" = ["los fines de semana", "cada fin de semana", "todos los fines de semana"]
 
 [es.says]
+"Should I save it under another name?" = "¿Lo guardo con otro nombre?"
+"Which name should I use?" = "¿Qué nombre uso?"
+"Where should I save it instead?" = "¿Dónde lo guardo en su lugar?"
+"The file was busy at first, so I pressed Save twice." = "El archivo estaba ocupado al principio, así que pulsé Guardar dos veces."
+"Should I press {} once more? It could submit the same thing twice." = "¿Pulso {} otra vez? Podría enviar lo mismo dos veces."
+"Your text is still in the window." = "Tu texto sigue en la ventana."
+"Your text is still in the form." = "Tu texto sigue en el formulario."
+"I cannot confirm your text is still in the form." = "No puedo confirmar que tu texto siga en el formulario."
+"I cannot confirm it was saved." = "No puedo confirmar que se haya guardado."
+"I {}, and nothing shows whether it worked." = "He {}, y nada muestra si ha funcionado."
+"I {}, and the window says: {}" = "He {}, y la ventana dice: {}"
+"I tried it twice." = "Lo intenté dos veces."
+"The window changed, so I did not press {} again." = "La ventana cambió, así que no pulsé {} otra vez."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Esperé {} segundos y la app sigue ocupada. ¿Sigo esperando?"
+"I couldn't watch for your typing, so I left the window alone" = "No pude vigilar lo que escribes, así que dejé la ventana como estaba"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "No pude saber si lo dijiste tú o este PC, así que no se envió nada. Puedes escribirlo"
+"Please confirm with a click or key, not your voice." = "Confirma con un clic o una tecla, no con la voz."
+"Start phrase unchanged. Ask in a local call on this PC." = "La frase de inicio no ha cambiado. Pídela en una llamada local en este PC."
+"Say {} and what you want" = "Di {} y lo que quieras"
+"When you hang up, say {} and what you want" = "Cuando cuelgues, di {} y lo que quieras"
+"I heard two versions. Please say the app and request again." = "Oí dos versiones. Repite la app y lo que quieres, por favor."
 "I asked Hermes to stop. Work already done may remain." = "Le he pedido a Hermes que se detenga. Puede que se conserve el trabajo ya hecho."
 "Hermes is still working." = "Hermes sigue trabajando."
 "Hermes had already finished." = "Hermes ya había terminado."
@@ -1109,6 +1152,9 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Do {} once more" = "Hacer {} otra vez"
+"Do {} once more, although it was done before the job stopped" = "Hacer {} otra vez, aunque ya se hizo antes de que se parara el trabajo"
+"Do {} once more, although it was done before the job stopped ({})" = "Hacer {} otra vez, aunque ya se hizo antes de que se parara el trabajo ({})"
 "Send to Hermes in T3 Code" = "Enviar a Hermes en T3 Code"
 "Send to Hermes Agent" = "Enviar a Hermes Agent"
 "Send to T3 Code" = "Enviar a T3 Code"
@@ -1478,6 +1524,24 @@ here = ["hier", "auf dieser", "auf diesem", "in diesem", "in dieser"]
 unsung = ["mein", "meine", "meinen", "nächste", "nächsten", "nächstes", "letzte", "letzten", "letztes", "vorherige", "vorherigen", "neueste", "neuesten", "neues", "pause", "like", "kommentar", "untertitel", "video", "videos", "ton", "vollbild", "wecker", "timer"]
 wrong = ["fehler", "falsch", "fehlgeschlagen", "gescheitert", "versuche es (erneut|später|noch einmal)", "versuch es (erneut|später|noch einmal)", "bitte (erneut|später|noch einmal)", "zu (viele|schnell|oft)", "limit", "ungültig", "ungültige", "ungültiger", "ungültiges", "erforderlich", "pflichtfeld", "muss", "müssen", "darf nicht", "kann nicht", "konnte nicht", "konnten nicht", "können nicht", "nicht (erlaubt|gültig|gefunden|möglich|vollständig|verfügbar)", "gesperrt", "schiefgegangen", "schiefgelaufen", "versuchen sie es erneut", "erneut versuchen", "versuchen sie es noch einmal", "existiert (bereits|schon)", "(bereits|schon) (registriert|vorhanden|vergeben|eingeladen|in verwendung)"]
 
+[de.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["äh", "ähm", "öh", "hm", "ach", "oh", "ja", "ok", "okay", "also", "bitte", "moment", "moment mal"]
+turns = ["nein", "nee", "nö", "doch", "warte", "halt", "sorry", "entschuldigung", "eigentlich", "quatsch", "stopp", "korrektur", "ups", "mein fehler", "lieber", "doch lieber", "besser"]
+says = ["ich (meine|meinte|wollte sagen)", "ich hab[e] gesagt", "das sollte"]
+changes = ["mach daraus", "änder[e] das (auf|zu|in)", "mach das zu"]
+makes = ["mach es", "änder[e] es (auf|zu|in)"]
+weak = ["es ist", "das ist", "schick (es|das)", "nimm", "sende (es|das)"]
+to = ["an[ den| die| das| meinen| meine]", "für[ den| die| das]", "zu", "zum", "zur", "mit[ dem| der]", "dem", "der"]
+at = ["in", "im", "bei", "über", "per", "auf", "um", "am", "ab"]
+tells = ["sag", "sage", "frag", "frage", "schreib", "schreibe", "ruf", "informiere"]
+opens = ["öffne", "starte", "schließ", "schließe", "spiel", "spiele", "mach"]
+sends = ["schick", "schicke", "sende", "schreib", "schreibe", "sag", "sage", "frag", "frage", "antworte", "teile", "überweise", "poste", "maile", "leite"]
+no = ["nicht", "kein"]
+but = ["sondern"]
+ends = ["stattdessen", "bitte", "danke", "sorry"]
+rather = ["stattdessen"]
+points = ["[an |für ](den|die|das|der|dem) ander(e|en|er)[ person| chat| kontakt]", "nicht (ihn|sie|ihm|ihr|den|die|der|an ihn|an sie)", "[an ]jemand ander(en|em|s)", "[das war |das ist ](der|die|das) falsche[ person| chat| kontakt]", "falsche(r|) (person|chat|empfänger|kontakt)"]
+
 [de.numbers]
 words = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn", "zwanzig"]
 more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" = 30, "vierzig" = 40, "fünfzig" = 50, "sechzig" = 60, "siebzig" = 70, "achtzig" = 80, "neunzig" = 90, "hundert" = 100, "einundzwanzig" = 21, "zweiundzwanzig" = 22, "dreiundzwanzig" = 23, "vierundzwanzig" = 24, "sechsundzwanzig" = 26, "siebenundzwanzig" = 27, "achtundzwanzig" = 28, "neunundzwanzig" = 29, "einunddreißig" = 31, "zweiunddreißig" = 32, "dreiunddreißig" = 33, "vierunddreißig" = 34, "fünfunddreißig" = 35, "sechsunddreißig" = 36, "siebenunddreißig" = 37, "achtunddreißig" = 38, "neununddreißig" = 39, "dreissig" = 30, "einunddreissig" = 31, "zweiunddreissig" = 32, "dreiunddreissig" = 33, "vierunddreissig" = 34, "fünfunddreissig" = 35, "sechsunddreissig" = 36, "siebenunddreissig" = 37, "achtunddreissig" = 38, "neununddreissig" = 39, "einundvierzig" = 41, "zweiundvierzig" = 42, "dreiundvierzig" = 43, "vierundvierzig" = 44, "fünfundvierzig" = 45, "sechsundvierzig" = 46, "siebenundvierzig" = 47, "achtundvierzig" = 48, "neunundvierzig" = 49, "einundfünfzig" = 51, "zweiundfünfzig" = 52, "dreiundfünfzig" = 53, "vierundfünfzig" = 54, "fünfundfünfzig" = 55, "sechsundfünfzig" = 56, "siebenundfünfzig" = 57, "achtundfünfzig" = 58, "neunundfünfzig" = 59, "einundsechzig" = 61, "zweiundsechzig" = 62, "dreiundsechzig" = 63, "vierundsechzig" = 64, "fünfundsechzig" = 65, "sechsundsechzig" = 66, "siebenundsechzig" = 67, "achtundsechzig" = 68, "neunundsechzig" = 69, "einundsiebzig" = 71, "zweiundsiebzig" = 72, "dreiundsiebzig" = 73, "vierundsiebzig" = 74, "fünfundsiebzig" = 75, "sechsundsiebzig" = 76, "siebenundsiebzig" = 77, "achtundsiebzig" = 78, "neunundsiebzig" = 79, "einundachtzig" = 81, "zweiundachtzig" = 82, "dreiundachtzig" = 83, "vierundachtzig" = 84, "fünfundachtzig" = 85, "sechsundachtzig" = 86, "siebenundachtzig" = 87, "achtundachtzig" = 88, "neunundachtzig" = 89, "einundneunzig" = 91, "zweiundneunzig" = 92, "dreiundneunzig" = 93, "vierundneunzig" = 94, "fünfundneunzig" = 95, "sechsundneunzig" = 96, "siebenundneunzig" = 97, "achtundneunzig" = 98, "neunundneunzig" = 99, "einer" = 1, "zwo" = 2 }
@@ -1491,6 +1555,8 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "scroll right" = ["(scroll|scrolle) nach rechts", "nach rechts scrollen"]
 "scroll left" = ["(scroll|scrolle) nach links", "nach links scrollen"]
 "select all" = ["alles (markieren|auswählen)", "(markier|markiere) alles", "wähle alles aus"]
+"change {x} to {words} in this text" = ["(ändere|ändern|ändre|verändere) {x} (in|zu|auf) {words} in diesem text"]
+"replace {x} with {words}" = ["(ersetze|ersetzen|tausche|tauschen) {x} (durch|mit|gegen) {words}"]
 "copy that" = ["(kopier|kopiere) (das|es)", "das kopieren"]
 "paste" = ["(füg|füge) (das|es) [hier ]ein", "[hier ]einfügen"]
 "next field" = ["nächstes feld", "(geh|gehe|spring|springe) (zum|ins) nächsten feld", "(geh|gehe|spring|springe) ins nächste feld"]
@@ -1577,7 +1643,7 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "set a timer for {n} seconds" = ["(stell|stelle|starte|mach) [mir ]einen (timer|wecker) (auf|für|von) {n} sekunden", "timer [auf|für] {n} sekunden"]
 "set a timer for {n} minutes" = ["(stell|stelle|starte|mach) [mir ]einen (timer|wecker) (auf|für|von) {n} (minute|minuten)", "timer [auf|für] {n} minuten", "[einen ]timer (für|auf|von) {n} (minute|minuten) (stellen|starten|machen)", "{n} minuten timer", "(stell|stelle) einen {n} minuten timer", "timer [auf|für] {n} minute", "(stell|stelle|starte|mach) [mir ]einen timer (auf|für|von) {n} min", "{n} (minute|minuten) timer", "(einen|nen) timer (auf|für|von) {n} (minute|minuten)"]
 "set a timer for {n} hours" = ["(stell|stelle|starte|mach) [mir ]einen (timer|wecker) (auf|für|von) {n} (stunde|stunden)", "[einen ]timer (für|auf|von) {n} (stunde|stunden) (stellen|starten|machen)", "timer [auf|für] {n} (stunde|stunden)"]
-"set a timer for {n} minutes for {words}" = ["(stell|stelle|starte|mach) [mir ]einen (timer|wecker) (auf|von) {n} (minute|minuten) für {words}", "(stell|stelle|starte|mach) [mir ]einen timer für {n} (minute|minuten) für {words}"]
+"set a timer for {n} minutes for {words}" = ["(stell|stelle|starte|mach) [mir ]einen (timer|wecker) (auf|von) {n} (minute|minuten) für {words}", "(stell|stelle|starte|mach) [mir ]einen timer für {n} (minute|minuten) für {words}", "timer (für|auf|von) {n} (minute|minuten) (für|um) {words}"]
 "set a timer for half an hour" = ["(stell|stelle|starte|mach) [mir ]einen timer (auf|für|von) (eine halbe|einer halben) stunde", "timer [auf |für ]eine halbe stunde"]
 "set a timer for 90 minutes" = ["(stell|stelle|starte|mach) [mir ]einen timer (auf|für|von) (eineinhalb|anderthalb) stunden", "timer [auf |für ](eineinhalb|anderthalb) stunden"]
 "wake me at {n}" = ["(weck|wecke) mich um {n} [uhr]", "mich um {n} [uhr] wecken"]
@@ -1637,7 +1703,7 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "say that again" = ["(sag|sage) das (noch mal|nochmal|noch einmal)", "(wiederhole|wiederhol) das", "was hast du gesagt", "wie bitte", "wiederholen", "das wiederholen"]
 "go on" = ["(rede|red|sprich|erzähl|mach) weiter", "was wolltest du sagen", "und der rest", "weiter", "weitermachen", "(geht|geht's) weiter"]
 "i'm back" = ["[ich ][bin ]wieder da", "da bin ich wieder"]
-"type everything i say" = ["(schreib|schreibe|tipp|tippe) (alles was ich sage|was ich sage|mit was ich sage|mit)", "diktat", "diktat starten", "diktiermodus", "ich diktiere"]
+"type everything i say" = ["(schreib|schreibe|tipp|tippe) (alles was ich sage|was ich sage|mit was ich sage|mit)", "diktat", "diktat starten", "diktiermodus", "ich diktiere", "diktiere mit", "schreib diesen text genau"]
 "done" = ["fertig", "ich bin fertig", "das war's", "das wars", "diktat beenden", "diktat ende", "ende", "erledigt", "hab's (erledigt|gemacht|geschafft)", "ich (habe|hab) (es|das) (erledigt|gemacht)", "ich bin [jetzt ]fertig"]
 "scratch that" = ["(lösch|lösche|streich|streiche) (das|den letzten satz)"]
 "you do the rest" = ["[jetzt ](mach|mache|erledige) [du ]den rest", "[jetzt |und jetzt |und ]du machst [jetzt ]den rest", "(mach|mache) (die anderen|die übrigen)"]
@@ -1681,6 +1747,27 @@ every = ["jeden {d}", "{d}s"]
 "every weekend" = ["jedes wochenende", "an wochenenden", "an den wochenenden"]
 
 [de.says]
+"Should I save it under another name?" = "Soll ich es unter einem anderen Namen speichern?"
+"Which name should I use?" = "Welchen Namen soll ich nehmen?"
+"Where should I save it instead?" = "Wohin soll ich es stattdessen speichern?"
+"The file was busy at first, so I pressed Save twice." = "Die Datei war zuerst belegt, also habe ich zweimal auf Speichern gedrückt."
+"Should I press {} once more? It could submit the same thing twice." = "Soll ich {} noch einmal drücken? Es könnte dasselbe zweimal abschicken."
+"Your text is still in the window." = "Dein Text steht noch im Fenster."
+"Your text is still in the form." = "Dein Text steht noch im Formular."
+"I cannot confirm your text is still in the form." = "Ich kann nicht bestätigen, dass dein Text noch im Formular steht."
+"I cannot confirm it was saved." = "Ich kann nicht bestätigen, dass es gespeichert wurde."
+"I {}, and nothing shows whether it worked." = "Ich habe {}, und nichts zeigt, ob es geklappt hat."
+"I {}, and the window says: {}" = "Ich habe {}, und das Fenster sagt: {}"
+"I tried it twice." = "Ich habe es zweimal versucht."
+"The window changed, so I did not press {} again." = "Das Fenster hat sich geändert, also habe ich {} nicht noch einmal gedrückt."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Ich habe {} Sekunden auf die App gewartet und sie ist immer noch beschäftigt. Soll ich weiter warten?"
+"I couldn't watch for your typing, so I left the window alone" = "Ich konnte nicht verfolgen, was du tippst, also habe ich das Fenster in Ruhe gelassen"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Ich konnte nicht sagen, ob du oder dieser PC das gesagt hat, also wurde nichts gesendet. Du kannst es tippen"
+"Please confirm with a click or key, not your voice." = "Bitte bestätige mit Klick oder Taste, nicht mit der Stimme."
+"Start phrase unchanged. Ask in a local call on this PC." = "Der Startbefehl bleibt gleich. Sag ihn in einem lokalen Anruf auf diesem PC."
+"Say {} and what you want" = "Sag {} und was du willst"
+"When you hang up, say {} and what you want" = "Wenn du auflegst, sag {} und was du willst"
+"I heard two versions. Please say the app and request again." = "Ich habe zwei Versionen gehört. Nenn bitte noch einmal die App und den Wunsch."
 "I asked Hermes to stop. Work already done may remain." = "Ich habe Hermes gebeten, aufzuhören. Bereits erledigte Arbeit bleibt möglicherweise erhalten."
 "Hermes is still working." = "Hermes arbeitet noch."
 "Hermes had already finished." = "Hermes war schon fertig."
@@ -2043,6 +2130,9 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Do {} once more" = "{} noch einmal machen"
+"Do {} once more, although it was done before the job stopped" = "{} noch einmal machen, obwohl es vor dem Stopp des Jobs schon getan wurde"
+"Do {} once more, although it was done before the job stopped ({})" = "{} noch einmal machen, obwohl es vor dem Stopp des Jobs schon getan wurde ({})"
 "Send to Hermes in T3 Code" = "An Hermes in T3 Code senden"
 "Send to Hermes Agent" = "An Hermes Agent senden"
 "Send to T3 Code" = "An T3 Code senden"
@@ -2411,6 +2501,24 @@ here = ["ici", "sur ce", "sur cette", "dans ce", "dans cette"]
 unsung = ["mon", "ma", "mes", "suivant", "suivante", "précédent", "précédente", "prochain", "prochaine", "dernier", "dernière", "pause", "j'aime", "like", "commentaire", "sous-titres", "vidéo", "vidéos", "écran", "mode", "volume", "vitesse", "qualité", "alarme", "réveil", "minuteur", "timer", "chrono", "play", "en un", "en une", "en deux"]
 wrong = ["erreur", "erreurs", "incorrect", "incorrecte", "échec", "échoué", "a échoué", "réessayez", "réessaie", "réessayer", "trop (de|vite|souvent|rapide)", "limite", "invalide", "invalides", "non valide", "obligatoire", "requis", "requise", "doit", "doivent", "devez", "impossible", "ne peut pas", "ne peuvent pas", "n'a pas pu", "n'avons pas pu", "pas (autorisé|valide|trouvé|disponible)", "introuvable", "bloqué", "ont échoué", "un problème est survenu", "trop de tentatives", "trop de demandes", "trop de requêtes", "n'est pas valide", "impossible de", "impossible d", "n'ont pas pu", "non autorisé", "existe déjà", "déjà (utilisé|utilisée|enregistré|enregistrée|inscrit|inscrite|pris|invité|invitée)"]
 
+[fr.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["euh", "heu", "ah", "oh", "oui", "ok", "bon", "ben", "bah", "s'il te plaît", "s'il vous plaît", "alors"]
+turns = ["non", "attends", "attendez", "pardon", "désolé", "désolée", "en fait", "plutôt", "enfin", "oups", "correction", "je me suis trompé", "je me suis trompée"]
+says = ["je (voulais|veux) dire", "j'ai dit", "je parlais de"]
+changes = ["(change|changez|remplace) (ça|cela) (en|par|pour)", "mets plutôt", "disons"]
+makes = ["(mets-le|fais-le|rends-le)"]
+weak = ["c'est", "(envoie-le|envoie-la|envoie ça|envoie-lui)", "utilise"]
+to = ["à[ la]", "au", "pour[ le| la]", "avec[ le| la]"]
+at = ["dans", "sur", "via", "par", "en", "le"]
+tells = ["dis à", "demande à", "écris à", "réponds à", "appelle", "préviens", "paie", "paye"]
+opens = ["ouvre", "lance", "ferme", "démarre", "joue", "mets"]
+sends = ["envoie", "envoyer", "envoyez", "dis", "demande", "écris", "réponds", "transfère", "publie", "paie", "paye", "partage"]
+no = ["pas"]
+but = ["mais"]
+ends = ["à la place", "plutôt", "s'il te plaît", "s'il vous plaît", "merci", "pardon"]
+rather = ["à la place", "plutôt"]
+points = ["[à ]l'autre[ personne| chat| contact]", "à quelqu'un d'autre", "quelqu'un d'autre", "pas (lui|elle|eux|à lui|à elle|celui-là|celle-là)", "[c'est |c'était ](la mauvaise personne|le mauvais (chat|contact|destinataire))", "mauvais(e|) (personne|chat|contact|destinataire)"]
+
 [fr.numbers]
 words = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf", "vingt"]
 more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquante" = 50, "soixante" = 60, "soixante-dix" = 70, "quatre-vingts" = 80, "quatre-vingt" = 80, "quatre-vingt-dix" = 90, "cent" = 100, "vingt et un" = 21, "vingt-deux" = 22, "vingt-trois" = 23, "vingt-quatre" = 24, "vingt-six" = 26, "vingt-sept" = 27, "vingt-huit" = 28, "vingt-neuf" = 29, "vingt et une" = 21, "trente et un" = 31, "trente-deux" = 32, "trente-trois" = 33, "trente-quatre" = 34, "trente-cinq" = 35, "trente-six" = 36, "trente-sept" = 37, "trente-huit" = 38, "trente-neuf" = 39, "trente et une" = 31, "quarante et un" = 41, "quarante-deux" = 42, "quarante-trois" = 43, "quarante-quatre" = 44, "quarante-cinq" = 45, "quarante-six" = 46, "quarante-sept" = 47, "quarante-huit" = 48, "quarante-neuf" = 49, "quarante et une" = 41, "cinquante et un" = 51, "cinquante-deux" = 52, "cinquante-trois" = 53, "cinquante-quatre" = 54, "cinquante-cinq" = 55, "cinquante-six" = 56, "cinquante-sept" = 57, "cinquante-huit" = 58, "cinquante-neuf" = 59, "cinquante et une" = 51, "soixante et un" = 61, "soixante-deux" = 62, "soixante-trois" = 63, "soixante-quatre" = 64, "soixante-cinq" = 65, "soixante-six" = 66, "soixante-sept" = 67, "soixante-huit" = 68, "soixante-neuf" = 69, "soixante et onze" = 71, "soixante-douze" = 72, "soixante-treize" = 73, "soixante-quatorze" = 74, "soixante-quinze" = 75, "soixante-seize" = 76, "soixante-dix-sept" = 77, "soixante-dix-huit" = 78, "soixante-dix-neuf" = 79, "soixante et une" = 61, "septante" = 70, "septante et un" = 71, "septante-deux" = 72, "septante-trois" = 73, "septante-quatre" = 74, "septante-cinq" = 75, "septante-six" = 76, "septante-sept" = 77, "septante-huit" = 78, "septante-neuf" = 79, "septante et une" = 71, "huitante" = 80, "huitante et un" = 81, "huitante-deux" = 82, "huitante-trois" = 83, "huitante-quatre" = 84, "huitante-cinq" = 85, "huitante-six" = 86, "huitante-sept" = 87, "huitante-huit" = 88, "huitante-neuf" = 89, "huitante et une" = 81, "nonante" = 90, "nonante et un" = 91, "nonante-deux" = 92, "nonante-trois" = 93, "nonante-quatre" = 94, "nonante-cinq" = 95, "nonante-six" = 96, "nonante-sept" = 97, "nonante-huit" = 98, "nonante-neuf" = 99, "nonante et une" = 91, "quatre-vingt-un" = 81, "quatre-vingt-deux" = 82, "quatre-vingt-trois" = 83, "quatre-vingt-quatre" = 84, "quatre-vingt-cinq" = 85, "quatre-vingt-six" = 86, "quatre-vingt-sept" = 87, "quatre-vingt-huit" = 88, "quatre-vingt-neuf" = 89, "quatre-vingt-onze" = 91, "quatre-vingt-douze" = 92, "quatre-vingt-treize" = 93, "quatre-vingt-quatorze" = 94, "quatre-vingt-quinze" = 95, "quatre-vingt-seize" = 96, "quatre-vingt-dix-sept" = 97, "quatre-vingt-dix-huit" = 98, "quatre-vingt-dix-neuf" = 99 }
@@ -2424,6 +2532,8 @@ more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquant
 "scroll right" = ["(défile|fais défiler) (vers la|à) droite"]
 "scroll left" = ["(défile|fais défiler) (vers la|à) gauche"]
 "select all" = ["(sélectionne|sélectionnez|sélectionner) tout", "tout sélectionner"]
+"change {x} to {words} in this text" = ["(change|changer|remplace|remplacer) {x} (en|par|pour) {words} dans ce texte"]
+"replace {x} with {words}" = ["(remplace|remplacer|change|changer) {x} par {words}"]
 "copy that" = ["(copie|copiez|copier) (ça|cela)", "copie-le"]
 "paste" = ["(colle|collez|coller) (ça|cela) [ici]", "(colle-le|coller) [ici]"]
 "next field" = ["[le ]champ suivant", "(va|passe) au champ suivant"]
@@ -2510,7 +2620,7 @@ more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquant
 "set a timer for {n} seconds" = ["(mets|mettez|lance|lancez|règle|réglez|crée) un minuteur de {n} secondes", "minuteur [de] {n} secondes"]
 "set a timer for {n} minutes" = ["(mets|mettez|lance|lancez|règle|réglez|crée) un minuteur de {n} (minute|minutes)", "minuteur [de] {n} minutes", "(mets|mettre|lance|lancer|règle) (un|le) (minuteur|minuterie|timer|chrono) (de|à|sur|pour) {n} (minute|minutes)", "(timer|chrono) [de] {n} minutes", "(mets|lance|règle) une minuterie [de] {n} (minute|minutes)", "(mets|lance|règle) un (minuteur|timer) d'{n} minute", "(mets|lance|règle) un (minuteur|timer) [de] {n} min"]
 "set a timer for {n} hours" = ["(mets|mettez|lance|lancez|règle|réglez|crée) un minuteur de {n} (heure|heures)", "(minuteur|timer) [de] {n} (heure|heures)", "(mettre|lancer) un (minuteur|timer) de {n} (heure|heures)", "(mets|lance|règle) un (minuteur|timer) d'{n} heure"]
-"set a timer for {n} minutes for {words}" = ["(mets|mettez|lance|lancez|règle|réglez|crée) (un minuteur|un timer|une minuterie) de {n} (minute|minutes) pour {words}"]
+"set a timer for {n} minutes for {words}" = ["(mets|mettez|lance|lancez|règle|réglez|crée) (un minuteur|un timer|une minuterie) de {n} (minute|minutes) pour {words}", "(minuteur|timer|minuterie) [de] {n} (minute|minutes) pour {words}"]
 "set a timer for half an hour" = ["(mets|lance|règle) (un minuteur|un timer|une minuterie) d'une demi-heure", "(minuteur|timer) [d']une demi-heure"]
 "set a timer for 90 minutes" = ["(mets|lance|règle) (un minuteur|un timer|une minuterie) d'une heure et demie"]
 "wake me at {n}" = ["(réveille|réveillez)-moi à {n} heures", "me réveiller à {n} heures"]
@@ -2570,7 +2680,7 @@ more = { "une" = 1, "vingt-cinq" = 25, "trente" = 30, "quarante" = 40, "cinquant
 "say that again" = ["(répète|répète ça|redis-le|redis ça)", "qu'est-ce que tu as dit", "tu as dit quoi", "(répéter|répétez)"]
 "go on" = ["continue [à parler]", "vas-y continue", "tu disais [quoi]", "dis-moi la suite", "continue", "continuer", "on continue", "vas-y continue", "poursuis"]
 "i'm back" = ["je suis (de retour|revenu|revenue|là)", "me revoilà"]
-"type everything i say" = ["(écris|tape) [tout ]ce que je dis", "mode dictée", "dictée", "commence la dictée", "je vais dicter"]
+"type everything i say" = ["(écris|tape) [tout ]ce que je dis", "mode dictée", "dictée", "commence la dictée", "je vais dicter", "dictée activée", "note ça exactement"]
 "done" = ["terminé", "fini", "j'ai (fini|terminé)", "c'est (fini|terminé|tout)", "fin de la dictée", "arrête la dictée", "c'est (fait|réglé|terminé)", "j'ai [tout ](fini|terminé)", "ça y est", "je l'ai fait"]
 "scratch that" = ["(efface|supprime|enlève) (ça|la dernière phrase)"]
 "you do the rest" = ["[maintenant ](fais|termine) le reste", "[maintenant ]tu fais le reste", "fais (les autres|tous les autres)"]
@@ -2615,6 +2725,27 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "every weekend" = ["le week-end", "tous les week-ends", "chaque week-end"]
 
 [fr.says]
+"Should I save it under another name?" = "Je l'enregistre sous un autre nom ?"
+"Which name should I use?" = "Quel nom j'utilise ?"
+"Where should I save it instead?" = "Je l'enregistre où à la place ?"
+"The file was busy at first, so I pressed Save twice." = "Le fichier était occupé au début, donc j'ai appuyé deux fois sur Enregistrer."
+"Should I press {} once more? It could submit the same thing twice." = "J'appuie encore sur {} ? Ça pourrait envoyer deux fois la même chose."
+"Your text is still in the window." = "Ton texte est toujours dans la fenêtre."
+"Your text is still in the form." = "Ton texte est toujours dans le formulaire."
+"I cannot confirm your text is still in the form." = "Je ne peux pas confirmer que ton texte est toujours dans le formulaire."
+"I cannot confirm it was saved." = "Je ne peux pas confirmer que c'est enregistré."
+"I {}, and nothing shows whether it worked." = "J'ai {}, et rien ne montre si ça a marché."
+"I {}, and the window says: {}" = "J'ai {}, et la fenêtre dit : {}"
+"I tried it twice." = "J'ai essayé deux fois."
+"The window changed, so I did not press {} again." = "La fenêtre a changé, donc je n'ai pas réappuyé sur {}."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "J'ai attendu {} secondes et l'application est toujours occupée. Je continue d'attendre ?"
+"I couldn't watch for your typing, so I left the window alone" = "Je n'ai pas pu surveiller ce que tu tapes, donc j'ai laissé la fenêtre tranquille"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Je n'ai pas pu distinguer si c'était toi ou ce PC, donc rien n'a été envoyé. Tu peux l'écrire"
+"Please confirm with a click or key, not your voice." = "Confirme avec un clic ou une touche, pas avec la voix."
+"Start phrase unchanged. Ask in a local call on this PC." = "La phrase de départ ne change pas. Demande-la dans un appel local sur ce PC."
+"Say {} and what you want" = "Dis {} et ce que tu veux"
+"When you hang up, say {} and what you want" = "Quand tu raccroches, dis {} et ce que tu veux"
+"I heard two versions. Please say the app and request again." = "J'ai entendu deux versions. Redis l'application et ce que tu veux."
 "I asked Hermes to stop. Work already done may remain." = "J’ai demandé à Hermes de s’arrêter. Le travail déjà effectué peut subsister."
 "Hermes is still working." = "Hermes travaille encore."
 "Hermes had already finished." = "Hermes avait déjà terminé."
@@ -2977,6 +3108,9 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Do {} once more" = "Faire {} encore une fois"
+"Do {} once more, although it was done before the job stopped" = "Faire {} encore une fois, même si ça a déjà été fait avant l'arrêt du travail"
+"Do {} once more, although it was done before the job stopped ({})" = "Faire {} encore une fois, même si ça a déjà été fait avant l'arrêt du travail ({})"
 "Send to Hermes in T3 Code" = "Envoyer à Hermes dans T3 Code"
 "Send to Hermes Agent" = "Envoyer à Hermes Agent"
 "Send to T3 Code" = "Envoyer à T3 Code"
@@ -3346,6 +3480,24 @@ here = ["aqui", "neste", "nesta", "nesse", "nessa"]
 unsung = ["meu", "meus", "minha", "minhas", "próximo", "próxima", "anterior", "último", "última", "pausa", "like", "comentário", "legenda", "legendas", "vídeo", "vídeos", "tela", "ecrã", "modo", "volume", "velocidade", "qualidade", "alarme", "despertador", "timer", "mesa"]
 wrong = ["erro", "erros", "incorreto", "incorreta", "errado", "errada", "falhou", "falha", "tente (novamente|de novo|mais tarde|outra vez)", "tenta (novamente|de novo|mais tarde|outra vez)", "muitas tentativas", "demasiados", "demasiadas", "muito rápido", "limite", "inválido", "inválida", "obrigatório", "obrigatória", "necessário", "deve", "não é possível", "não foi possível", "não pode", "não podes", "não (permitido|encontrado|encontrada|disponível)", "bloqueado", "algo deu errado", "algo correu mal", "rápido demais", "muitas solicitações", "demasiados pedidos", "demasiadas tentativas", "vezes demais", "não é válido", "não é válida", "já existe", "já está (registado|registada|registrado|registrada|cadastrado|cadastrada|em uso)", "já foi (convidado|convidada)"]
 
+[pt.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["hum", "ah", "oh", "ei", "sim", "ok", "bom", "por favor", "olha", "tá"]
+turns = ["não", "nao", "espera", "espere", "desculpa", "desculpe", "na verdade", "aliás", "melhor", "ops", "correção", "ou melhor", "digo", "me enganei", "enganei-me", "pera", "peraí"]
+says = ["(quis|quero|queria|quer) dizer", "eu (quis|quero|queria) dizer", "eu disse"]
+changes = ["(muda|mude|troca|troque) (isso|isto) (para|por|pra)", "que seja"]
+makes = ["(faz|faça|deixa|deixe) isso"]
+weak = ["é", "(envia|envie|manda|mande) (isso|isto|para)", "usa", "use"]
+to = ["para[ o| a]", "pra", "pro", "ao", "à", "a", "com[ o| a]"]
+at = ["no", "na", "em", "pelo", "pela", "via", "por"]
+tells = ["diz ao", "diz à", "diz a", "diga ao", "diga à", "diga a", "fala pro", "fala pra", "fala com", "fala para", "pergunta ao", "pergunta à", "pergunta a", "avisa o", "avisa a", "liga para"]
+opens = ["abre", "abra", "fecha", "feche", "inicia", "toca", "toque"]
+sends = ["envia", "envie", "enviar", "manda", "mande", "mandar", "diz", "diga", "fala", "pergunta", "escreve", "escreva", "responde", "responda", "encaminha", "publica", "paga", "partilha", "compartilha"]
+no = ["não", "nao"]
+but = ["mas", "e sim", "mas sim"]
+ends = ["em vez disso", "por favor", "obrigado", "obrigada", "desculpa"]
+rather = ["em vez disso"]
+points = ["[para |pra |pro |ao |à |a ][o |a ]outr(o|a)[ pessoa| chat| contato| contacto]", "não (ele|ela|eles|para ele|para ela|pra ele|pra ela|esse|essa)", "[para |pra |a ]outra pessoa", "[é |era ][a |o ](pessoa|chat|contato|contacto) errad(o|a)"]
+
 [pt.numbers]
 words = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove", "vinte"]
 more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 17, "dezanove" = 19, "trinta" = 30, "quarenta" = 40, "cinquenta" = 50, "sessenta" = 60, "setenta" = 70, "oitenta" = 80, "noventa" = 90, "cem" = 100, "vinte e um" = 21, "vinte e dois" = 22, "vinte e três" = 23, "vinte e quatro" = 24, "vinte e cinco" = 25, "vinte e seis" = 26, "vinte e sete" = 27, "vinte e oito" = 28, "vinte e nove" = 29, "vinte e uma" = 21, "vinte e duas" = 22, "trinta e um" = 31, "trinta e dois" = 32, "trinta e três" = 33, "trinta e quatro" = 34, "trinta e cinco" = 35, "trinta e seis" = 36, "trinta e sete" = 37, "trinta e oito" = 38, "trinta e nove" = 39, "trinta e uma" = 31, "trinta e duas" = 32, "quarenta e um" = 41, "quarenta e dois" = 42, "quarenta e três" = 43, "quarenta e quatro" = 44, "quarenta e cinco" = 45, "quarenta e seis" = 46, "quarenta e sete" = 47, "quarenta e oito" = 48, "quarenta e nove" = 49, "quarenta e uma" = 41, "quarenta e duas" = 42, "cinquenta e um" = 51, "cinquenta e dois" = 52, "cinquenta e três" = 53, "cinquenta e quatro" = 54, "cinquenta e cinco" = 55, "cinquenta e seis" = 56, "cinquenta e sete" = 57, "cinquenta e oito" = 58, "cinquenta e nove" = 59, "cinquenta e uma" = 51, "cinquenta e duas" = 52, "sessenta e um" = 61, "sessenta e dois" = 62, "sessenta e três" = 63, "sessenta e quatro" = 64, "sessenta e cinco" = 65, "sessenta e seis" = 66, "sessenta e sete" = 67, "sessenta e oito" = 68, "sessenta e nove" = 69, "sessenta e uma" = 61, "sessenta e duas" = 62, "setenta e um" = 71, "setenta e dois" = 72, "setenta e três" = 73, "setenta e quatro" = 74, "setenta e cinco" = 75, "setenta e seis" = 76, "setenta e sete" = 77, "setenta e oito" = 78, "setenta e nove" = 79, "setenta e uma" = 71, "setenta e duas" = 72, "oitenta e um" = 81, "oitenta e dois" = 82, "oitenta e três" = 83, "oitenta e quatro" = 84, "oitenta e cinco" = 85, "oitenta e seis" = 86, "oitenta e sete" = 87, "oitenta e oito" = 88, "oitenta e nove" = 89, "oitenta e uma" = 81, "oitenta e duas" = 82, "noventa e um" = 91, "noventa e dois" = 92, "noventa e três" = 93, "noventa e quatro" = 94, "noventa e cinco" = 95, "noventa e seis" = 96, "noventa e sete" = 97, "noventa e oito" = 98, "noventa e nove" = 99, "noventa e uma" = 91, "noventa e duas" = 92 }
@@ -3359,6 +3511,8 @@ more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 
 "scroll right" = ["(rola|role|desliza|deslize) (para a|pra) direita"]
 "scroll left" = ["(rola|role|desliza|deslize) (para a|pra) esquerda"]
 "select all" = ["(seleciona|selecione|selecionar) tudo"]
+"change {x} to {words} in this text" = ["(troca|trocar|substitui|substituir|muda|mudar) {x} por {words} neste texto"]
+"replace {x} with {words}" = ["(troca|trocar|substitui|substituir) {x} por {words}"]
 "copy that" = ["(copia|copie|copiar) (isso|isto)"]
 "paste" = ["(cola|cole|colar) (isso|isto) [aqui]", "colar [aqui]"]
 "next field" = ["[o ]próximo campo", "[o ]campo seguinte", "(vai|vá|passa) para o próximo campo"]
@@ -3445,7 +3599,7 @@ more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 
 "set a timer for {n} seconds" = ["(coloca|coloque|põe|cria|inicia) um (temporizador|timer|cronômetro) de {n} segundos", "(temporizador|timer) [de] {n} segundos"]
 "set a timer for {n} minutes" = ["(coloca|coloque|põe|cria|inicia) um (temporizador|timer|cronômetro) de {n} (minuto|minutos)", "(temporizador|timer) [de] {n} minutos", "(coloca|coloque|põe|bota|colocar|pôr) um (temporizador|timer|cronômetro|cronómetro) (de|para) {n} (minuto|minutos)", "[um ](temporizador|timer) de {n} (minuto|minutos)"]
 "set a timer for {n} hours" = ["(coloca|coloque|põe|cria|inicia) um (temporizador|timer|cronômetro) de {n} (hora|horas)", "(temporizador|timer) [de] {n} (hora|horas)"]
-"set a timer for {n} minutes for {words}" = ["(coloca|coloque|põe|cria|inicia) um (temporizador|timer) de {n} (minuto|minutos) para {words}", "(coloca|coloque|põe|bota) um (cronômetro|cronómetro) de {n} (minuto|minutos) para {words}"]
+"set a timer for {n} minutes for {words}" = ["(coloca|coloque|põe|cria|inicia) um (temporizador|timer) de {n} (minuto|minutos) para {words}", "(coloca|coloque|põe|bota) um (cronômetro|cronómetro) de {n} (minuto|minutos) para {words}", "(temporizador|timer) [de] {n} (minuto|minutos) para {words}"]
 "set a timer for half an hour" = ["(coloca|coloque|põe|bota|cria) um (temporizador|timer|cronômetro) de meia hora", "(temporizador|timer) [de ]meia hora"]
 "set a timer for 90 minutes" = ["(coloca|coloque|põe|bota|cria) um (temporizador|timer|cronômetro) de uma hora e meia"]
 "wake me at {n}" = ["(me acorda|me acorde|acorda-me|acorde-me) às {n}", "(me acordar|acordar-me) às {n}"]
@@ -3505,7 +3659,7 @@ more = { "uma" = 1, "duas" = 2, "catorze" = 14, "dezasseis" = 16, "dezassete" = 
 "say that again" = ["(repete|repita) [isso|o que (disseste|você disse)]", "(diz|diga) isso (outra vez|de novo)", "o que (disseste|você disse)", "repetir", "o que é que disseste"]
 "go on" = ["(continua|continue) [a falar|falando]", "o que (estavas a|você ia|ias) dizer", "conta o resto", "continua", "continue", "continuar", "segue", "pode seguir"]
 "i'm back" = ["[já ]voltei", "(estou|tô) de volta"]
-"type everything i say" = ["(escreve|escreva|digita|digite) [tudo ](o que|que) eu (disser|falar|digo)", "modo ditado", "ditado", "vou ditar"]
+"type everything i say" = ["(escreve|escreva|digita|digite) [tudo ](o que|que) eu (disser|falar|digo)", "modo ditado", "ditado", "vou ditar", "ditado ligado", "anota isso exatamente"]
 "done" = ["pronto", "terminei", "acabei", "terminado", "fim do ditado", "é só isso", "é isso", "feito", "já (terminei|acabei|fiz|está feito)", "está (feito|terminado)", "tá feito"]
 "scratch that" = ["(apaga|apague|tira) (isso|a última frase|a última parte)"]
 "you do the rest" = ["[agora ](faz|faça|termina|termine) o resto", "[agora ](você faz|tu fazes) o resto"]
@@ -3551,6 +3705,27 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "every weekend" = ["aos fins de semana", "nos fins de semana", "todo fim de semana", "todos os fins de semana"]
 
 [pt.says]
+"Should I save it under another name?" = "Salvo com outro nome?"
+"Which name should I use?" = "Que nome uso?"
+"Where should I save it instead?" = "Onde salvo em vez disso?"
+"The file was busy at first, so I pressed Save twice." = "O arquivo estava ocupado no começo, então apertei Salvar duas vezes."
+"Should I press {} once more? It could submit the same thing twice." = "Aperto {} mais uma vez? Pode enviar a mesma coisa duas vezes."
+"Your text is still in the window." = "Seu texto ainda está na janela."
+"Your text is still in the form." = "Seu texto ainda está no formulário."
+"I cannot confirm your text is still in the form." = "Não consigo confirmar que seu texto ainda está no formulário."
+"I cannot confirm it was saved." = "Não consigo confirmar que foi salvo."
+"I {}, and nothing shows whether it worked." = "Fiz {}, e nada mostra se funcionou."
+"I {}, and the window says: {}" = "Fiz {}, e a janela diz: {}"
+"I tried it twice." = "Tentei duas vezes."
+"The window changed, so I did not press {} again." = "A janela mudou, então não apertei {} de novo."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Esperei {} segundos e o aplicativo ainda está ocupado. Continuo esperando?"
+"I couldn't watch for your typing, so I left the window alone" = "Não consegui ver o que você digita, então deixei a janela em paz"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Não consegui saber se foi você ou este PC que disse isso, então nada foi enviado. Você pode digitar"
+"Please confirm with a click or key, not your voice." = "Confirme com um clique ou uma tecla, não com a voz."
+"Start phrase unchanged. Ask in a local call on this PC." = "A frase de início não mudou. Peça numa chamada local neste PC."
+"Say {} and what you want" = "Diga {} e o que você quer"
+"When you hang up, say {} and what you want" = "Quando desligar, diga {} e o que você quer"
+"I heard two versions. Please say the app and request again." = "Ouvi duas versões. Diga de novo o aplicativo e o pedido."
 "I asked Hermes to stop. Work already done may remain." = "Pedi para o Hermes parar. O trabalho já feito pode ser mantido."
 "Hermes is still working." = "O Hermes ainda está trabalhando."
 "Hermes had already finished." = "O Hermes já tinha terminado."
@@ -3913,6 +4088,9 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Do {} once more" = "Fazer {} mais uma vez"
+"Do {} once more, although it was done before the job stopped" = "Fazer {} mais uma vez, embora já tenha sido feito antes de o trabalho parar"
+"Do {} once more, although it was done before the job stopped ({})" = "Fazer {} mais uma vez, embora já tenha sido feito antes de o trabalho parar ({})"
 "Send to Hermes in T3 Code" = "Enviar para o Hermes no T3 Code"
 "Send to Hermes Agent" = "Enviar para o Hermes Agent"
 "Send to T3 Code" = "Enviar para o T3 Code"
@@ -4280,6 +4458,24 @@ here = ["qui", "su questo", "su questa", "in questo", "in questa"]
 unsung = ["mio", "mia", "miei", "mie", "prossimo", "prossima", "successivo", "successiva", "precedente", "ultimo", "ultima", "pausa", "mi piace", "like", "commento", "sottotitoli", "video", "schermo", "modalità", "volume", "velocità", "qualità", "sveglia", "timer", "paura", "ansia"]
 wrong = ["errore", "errori", "sbagliato", "sbagliata", "non riuscito", "non riuscita", "fallito", "fallita", "riprova", "riprovare", "troppi", "troppe", "troppo (veloce|spesso|velocemente)", "limite", "non valido", "non valida", "obbligatorio", "obbligatoria", "richiesto", "richiesta", "deve", "impossibile", "non (può|puoi|possiamo|è possibile|è stato possibile|è consentito|consentito|trovato|trovata|disponibile)", "bloccato", "qualcosa è andato storto", "troppi tentativi", "troppe richieste", "troppe volte", "non è valido", "non è valida", "esiste già", "già (registrato|registrata|in uso|utilizzato|utilizzata)", "già stato invitato", "già stata invitata"]
 
+[it.mends]          # what he says when he takes something back that he has just asked for, see mends.py
+fill = ["ehm", "eh", "ah", "oh", "sì", "ok", "beh", "per favore", "allora"]
+turns = ["no", "aspetta", "scusa", "scusami", "scusi", "anzi", "in realtà", "meglio", "ops", "correzione", "mi sono sbagliato", "mi sono sbagliata", "piuttosto"]
+says = ["(volevo|voglio) dire", "intendevo", "intendo", "ho detto"]
+changes = ["(cambialo|cambiala|cambia) (in|con)", "(cambia questo|cambia quello) (in|con)", "facciamo"]
+makes = ["(fallo|falla|rendilo|rendila)"]
+weak = ["è", "(invialo|inviala|mandalo|mandala|invia questo|manda questo)", "usa"]
+to = ["a", "ad", "al", "alla", "all'", "per[ il| la]", "con[ il| la]"]
+at = ["su", "in", "nel", "nella", "via", "tramite", "con", "di"]
+tells = ["di' a", "dì a", "di a", "chiedi a", "scrivi a", "rispondi a", "chiama", "avvisa", "paga"]
+opens = ["apri", "chiudi", "avvia", "riproduci", "metti"]
+sends = ["invia", "inviare", "manda", "mandare", "di'", "dì", "chiedi", "scrivi", "rispondi", "inoltra", "pubblica", "paga", "condividi"]
+no = ["non"]
+but = ["ma", "bensì"]
+ends = ["invece", "al suo posto", "per favore", "grazie", "scusa"]
+rather = ["invece", "al suo posto"]
+points = ["[a|al|all'|alla ]l'altr(o|a)[ persona| chat| contatto]", "all'altr(o|a)[ persona| chat| contatto]", "non (lui|lei|loro|a lui|a lei|quello|quella)", "a qualcun altro", "qualcun altro", "[è |era ][la |il ](persona|chat|contatto) sbagliat(o|a)"]
+
 [it.numbers]
 words = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove", "venti"]
 more = { "un" = 1, "una" = 1, "venticinque" = 25, "trenta" = 30, "quaranta" = 40, "cinquanta" = 50, "sessanta" = 60, "settanta" = 70, "ottanta" = 80, "novanta" = 90, "cento" = 100, "ventuno" = 21, "ventidue" = 22, "ventitre" = 23, "ventiquattro" = 24, "ventisei" = 26, "ventisette" = 27, "ventotto" = 28, "ventinove" = 29, "ventun" = 21, "trentuno" = 31, "trentadue" = 32, "trentatre" = 33, "trentaquattro" = 34, "trentacinque" = 35, "trentasei" = 36, "trentasette" = 37, "trentotto" = 38, "trentanove" = 39, "trentun" = 31, "quarantuno" = 41, "quarantadue" = 42, "quarantatre" = 43, "quarantaquattro" = 44, "quarantacinque" = 45, "quarantasei" = 46, "quarantasette" = 47, "quarantotto" = 48, "quarantanove" = 49, "quarantun" = 41, "cinquantuno" = 51, "cinquantadue" = 52, "cinquantatre" = 53, "cinquantaquattro" = 54, "cinquantacinque" = 55, "cinquantasei" = 56, "cinquantasette" = 57, "cinquantotto" = 58, "cinquantanove" = 59, "cinquantun" = 51, "sessantuno" = 61, "sessantadue" = 62, "sessantatre" = 63, "sessantaquattro" = 64, "sessantacinque" = 65, "sessantasei" = 66, "sessantasette" = 67, "sessantotto" = 68, "sessantanove" = 69, "sessantun" = 61, "settantuno" = 71, "settantadue" = 72, "settantatre" = 73, "settantaquattro" = 74, "settantacinque" = 75, "settantasei" = 76, "settantasette" = 77, "settantotto" = 78, "settantanove" = 79, "settantun" = 71, "ottantuno" = 81, "ottantadue" = 82, "ottantatre" = 83, "ottantaquattro" = 84, "ottantacinque" = 85, "ottantasei" = 86, "ottantasette" = 87, "ottantotto" = 88, "ottantanove" = 89, "ottantun" = 81, "novantuno" = 91, "novantadue" = 92, "novantatre" = 93, "novantaquattro" = 94, "novantacinque" = 95, "novantasei" = 96, "novantasette" = 97, "novantotto" = 98, "novantanove" = 99, "novantun" = 91 }
@@ -4293,6 +4489,8 @@ more = { "un" = 1, "una" = 1, "venticinque" = 25, "trenta" = 30, "quaranta" = 40
 "scroll right" = ["scorri (a|verso|verso la) destra"]
 "scroll left" = ["scorri (a|verso|verso la) sinistra"]
 "select all" = ["(seleziona|selezionare) tutto"]
+"change {x} to {words} in this text" = ["(cambia|cambiare|sostituisci|sostituire) {x} (in|con) {words} in questo testo"]
+"replace {x} with {words}" = ["(sostituisci|sostituire|cambia|cambiare) {x} con {words}"]
 "copy that" = ["(copia|copiare) questo", "copialo"]
 "paste" = ["(incolla|incollare) questo [qui]", "(incolla|incollalo|incollare) [qui]"]
 "next field" = ["[il ](prossimo campo|campo successivo)", "(vai|passa) al (prossimo campo|campo successivo)"]
@@ -4379,7 +4577,7 @@ more = { "un" = 1, "una" = 1, "venticinque" = 25, "trenta" = 30, "quaranta" = 40
 "set a timer for {n} seconds" = ["(metti|imposta|avvia|crea) un timer (di|da|per) {n} secondi", "timer [di|da] {n} secondi"]
 "set a timer for {n} minutes" = ["(metti|imposta|avvia|crea) un timer (di|da|per) {n} (minuto|minuti)", "timer [di|da] {n} minuti", "(metti|mettere|imposta|impostare|avvia|avviare) un timer (di|da|per) {n} (minuto|minuti)", "(metti|imposta) un timer (di|da|per) {n} min"]
 "set a timer for {n} hours" = ["(metti|imposta|avvia|crea) un timer (di|da|per) {n} (ora|ore)", "timer [di|da] {n} (ora|ore)", "(metti|imposta) un timer di {n}'ora"]
-"set a timer for {n} minutes for {words}" = ["(metti|imposta|avvia|crea) un timer (di|da) {n} (minuto|minuti) per {words}"]
+"set a timer for {n} minutes for {words}" = ["(metti|imposta|avvia|crea) un timer (di|da) {n} (minuto|minuti) per {words}", "timer [di|da] {n} (minuto|minuti) per {words}"]
 "set a timer for half an hour" = ["(metti|imposta|avvia) un timer (di mezz'ora|di mezzora)", "timer [di ]mezz'ora"]
 "set a timer for 90 minutes" = ["(metti|imposta|avvia) un timer di un'ora e mezza"]
 "wake me at {n}" = ["svegliami alle {n}", "svegliarmi alle {n}"]
@@ -4439,7 +4637,7 @@ more = { "un" = 1, "una" = 1, "venticinque" = 25, "trenta" = 30, "quaranta" = 40
 "say that again" = ["(ripeti|ripetilo|ripeti quello che hai detto)", "dillo (di nuovo|ancora una volta)", "cosa hai detto", "che hai detto", "ripetere"]
 "go on" = ["continua [a parlare]", "cosa stavi dicendo", "dimmi il resto", "continua", "continuare", "vai avanti con quello", "prosegui", "procedi pure"]
 "i'm back" = ["sono (tornato|tornata)", "eccomi", "rieccomi", "sono di nuovo qui"]
-"type everything i say" = ["scrivi [tutto ]quello che dico", "dettatura", "modalità dettatura", "inizia la dettatura", "ti detto"]
+"type everything i say" = ["scrivi [tutto ]quello che dico", "dettatura", "modalità dettatura", "inizia la dettatura", "ti detto", "dettatura attiva", "annota questo esattamente"]
 "done" = ["fatto", "finito", "ho finito", "è tutto", "fine dettatura", "termina la dettatura", "ecco fatto", "ho (finito|fatto|terminato)", "è fatto", "terminato", "ci sono riuscito", "e' tutto", "ferma la dettatura"]
 "scratch that" = ["(cancella|togli|elimina) (questo|l'ultima frase|l'ultima parte)"]
 "you do the rest" = ["[ora |adesso ](fai|finisci) [tu ]il resto", "[ora |adesso ]tu fai il resto"]
@@ -4484,6 +4682,27 @@ every = ["ogni {d}", "tutti i {d}"]
 "every weekend" = ["nei weekend", "nei fine settimana", "ogni weekend", "ogni fine settimana"]
 
 [it.says]
+"Should I save it under another name?" = "Lo salvo con un altro nome?"
+"Which name should I use?" = "Che nome uso?"
+"Where should I save it instead?" = "Dove lo salvo invece?"
+"The file was busy at first, so I pressed Save twice." = "All'inizio il file era occupato, quindi ho premuto Salva due volte."
+"Should I press {} once more? It could submit the same thing twice." = "Premo {} ancora una volta? Potrebbe inviare la stessa cosa due volte."
+"Your text is still in the window." = "Il tuo testo è ancora nella finestra."
+"Your text is still in the form." = "Il tuo testo è ancora nel modulo."
+"I cannot confirm your text is still in the form." = "Non posso confermare che il tuo testo sia ancora nel modulo."
+"I cannot confirm it was saved." = "Non posso confermare che sia stato salvato."
+"I {}, and nothing shows whether it worked." = "Ho {}, e niente mostra se ha funzionato."
+"I {}, and the window says: {}" = "Ho {}, e la finestra dice: {}"
+"I tried it twice." = "Ci ho provato due volte."
+"The window changed, so I did not press {} again." = "La finestra è cambiata, quindi non ho premuto {} di nuovo."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Ho aspettato {} secondi e l'app è ancora occupata. Continuo ad aspettare?"
+"I couldn't watch for your typing, so I left the window alone" = "Non sono riuscito a guardare cosa digiti, quindi ho lasciato stare la finestra"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Non sono riuscito a capire se l'hai detto tu o questo PC, quindi non è stato inviato niente. Puoi scriverlo"
+"Please confirm with a click or key, not your voice." = "Conferma con un clic o un tasto, non con la voce."
+"Start phrase unchanged. Ask in a local call on this PC." = "La frase di avvio è la stessa. Chiedila in una chiamata locale su questo PC."
+"Say {} and what you want" = "Di' {} e cosa vuoi"
+"When you hang up, say {} and what you want" = "Quando riagganci, di' {} e cosa vuoi"
+"I heard two versions. Please say the app and request again." = "Ho sentito due versioni. Ripeti l'app e la richiesta."
 "I asked Hermes to stop. Work already done may remain." = "Ho chiesto a Hermes di fermarsi. Il lavoro già svolto potrebbe rimanere."
 "Hermes is still working." = "Hermes sta ancora lavorando."
 "Hermes had already finished." = "Hermes aveva già finito."
@@ -4846,6 +5065,9 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Do {} once more" = "Fare {} un'altra volta"
+"Do {} once more, although it was done before the job stopped" = "Fare {} un'altra volta, anche se era già stato fatto prima che il lavoro si fermasse"
+"Do {} once more, although it was done before the job stopped ({})" = "Fare {} un'altra volta, anche se era già stato fatto prima che il lavoro si fermasse ({})"
 "Send to Hermes in T3 Code" = "Invia a Hermes in T3 Code"
 "Send to Hermes Agent" = "Invia a Hermes Agent"
 "Send to T3 Code" = "Invia a T3 Code"
@@ -5167,6 +5389,13 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Handed off" = "Encargado"
+"Sent" = "Enviado"
+"Checking" = "Comprobando"
+"Could not verify" = "No se pudo verificar"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "No pude verificar el resultado"
 "Switch it on there, then press Talk" = "Actívalo allí y pulsa Hablar"
 "That did not start. Try once more" = "No ha arrancado. Prueba otra vez"
 "Your plan's voice is used up. Choose another one" = "La voz de tu plan está agotada. Elige otra"
@@ -5299,6 +5528,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Handed off" = "Übergeben"
+"Sent" = "Gesendet"
+"Checking" = "Wird geprüft"
+"Could not verify" = "Nicht verifizierbar"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Ich konnte das Ergebnis nicht überprüfen"
 "Switch it on there, then press Talk" = "Schalte es dort ein und drück dann Sprechen"
 "That did not start. Try once more" = "Das ist nicht gestartet. Versuch es noch einmal"
 "Your plan's voice is used up. Choose another one" = "Die Stimme deines Plans ist aufgebraucht. Wähl eine andere"
@@ -5423,6 +5659,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Handed off" = "Confié"
+"Sent" = "Envoyé"
+"Checking" = "Vérification"
+"Could not verify" = "Vérification impossible"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Je n’ai pas pu vérifier le résultat"
 "Switch it on there, then press Talk" = "Active-le là-bas, puis clique sur Parler"
 "That did not start. Try once more" = "Ça n'a pas démarré. Réessaie"
 "Your plan's voice is used up. Choose another one" = "La voix de ton forfait est épuisée. Choisis-en une autre"
@@ -5547,6 +5790,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Handed off" = "Encaminhado"
+"Sent" = "Enviado"
+"Checking" = "Verificando"
+"Could not verify" = "Não foi possível verificar"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Não consegui verificar o resultado"
 "Switch it on there, then press Talk" = "Ative ali e clique em Falar"
 "That did not start. Try once more" = "Isso não iniciou. Tente de novo"
 "Your plan's voice is used up. Choose another one" = "A voz do seu plano acabou. Escolha outra"
@@ -5671,6 +5921,13 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Handed off" = "Affidato"
+"Sent" = "Inviato"
+"Checking" = "Verifica in corso"
+"Could not verify" = "Impossibile verificare"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Non ho potuto verificare il risultato"
 "Switch it on there, then press Talk" = "Attivalo lì, poi premi Parla"
 "That did not start. Try once more" = "Non è partito. Riprova"
 "Your plan's voice is used up. Choose another one" = "La voce del tuo piano è esaurita. Scegline un'altra"

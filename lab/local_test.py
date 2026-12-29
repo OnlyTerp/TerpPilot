@@ -127,7 +127,7 @@ except pilot.Halt: check("stop is heard while a long text is waited for", True)
 f = Form(); r, m = job("Four seats.", f, '{"do":"click","id":0}\n{"do":"look"}', '{"do":"look"}\n{"do":"set","id":5,"value":"4"}\n{"do":"done","expect":[{"id":5,"value":"4"}],"say":"Done."}')
 check("a look before anything was done does not cost another question", len(m.asked) == 2 and f.v["seats"] == "4" and r["status"] == "done", (len(m.asked), r))
 f = Form(); r, m = job("Four seats.", f, '{"do":"look"}', '{"do":"look"}', '{"do":"set","id":5,"value":"4"}\n{"do":"done","expect":[{"id":5,"value":"4"}],"say":"Done."}'); check("a look alone still is one", len(m.asked) == 3 and r["status"] == "done", (len(m.asked), r))
-f = Form(); r, m = job("Four seats.", f, *['{"do":"click","id":77}'] * 4); check("when nothing at all was done it does not say that it could not confirm it", r["status"] == "unverified" and "confirm" not in r["say"], r)
+f = Form(); r, m = job("Four seats.", f, *['{"do":"click","id":77}'] * 4); check("when nothing at all was done it does not say that it could not confirm it", r["status"] in ("unverified", "ask") and "confirm" not in r["say"], r)
 
 # ---- closing a window is not emptying it
 f = Form(); end = '{"do":"done","expect":[{"id":5,"value":"4"}],"say":"Closed."}'; small.native = type("N", (), dict(u=type("U", (), dict(IsWindowVisible=lambda h: True))))

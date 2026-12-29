@@ -1,5 +1,5 @@
 name = "home"
-about = "Lights, heating, blinds, doors and locks through your own Home Assistant. It says how something is, changes it, and reads it back. Opening, unlocking, disarming, scenes and whatever it does not know wait for your yes. You give it the address and the name of the environment variable with the token."
+about = "Lights, heating, blinds, doors and locks through your own Home Assistant. It says how something is, changes it, and reads it back. Opening a garage, gate or door, unlocking, disarming, scenes and whatever it does not know wait for your yes; lights, fans, heating and blinds are changed without asking. You give it the address and the name of the environment variable with the token."
 author = "TerpPilot"
 version = "0.1"
 

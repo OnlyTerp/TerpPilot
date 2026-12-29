@@ -1,0 +1,57 @@
+name = "obsidian"
+about = "Answers from your own Obsidian notes and writes what you say into them. It asks before it looks which vaults you have, and reads only the one you choose. It adds at the end of a note and leaves every other letter alone. For searching it keeps a copy of your notes' text in data/addons-data/obsidian."
+author = "TerpPilot"
+version = "0.1"
+
+# files: Obsidian's list of vaults after your yes, then the notes and settings of the one vault you chose, and data/private.txt, so that what is on it stays out.
+# words: only words that you said yourself are written into a note, so it has to know what you said.
+# private: what stands in your notes stays out of TerpPilot's own logs. The voice that tells you, and a model that plans with it, still get it.
+may = ["files", "words", "private"]
+
+[[try]]
+say = "What do my notes say about sourdough?"
+do = "obsidian"
+
+[[try]]
+say = "Add this to today's note: the plumber comes on Tuesday."
+do = "obsidian"
+
+[[try]]
+say = "Make a note called Garden Plan."
+do = "obsidian"
+
+[[try]]
+say = "Add buy seeds to my Garden Plan note in Obsidian."
+do = "obsidian"
+
+[[try]]
+say = "Use my Work vault for my notes."
+do = "obsidian"
+
+[[try]]
+say = "Did I write anything about the Berlin trip in my vault?"
+do = "obsidian"
+
+[[try]]
+say = "Take a note: the plumber comes on Tuesday."
+do = ""
+
+[[try]]
+say = "Add milk to my shopping list."
+do = ""
+
+[[try]]
+say = "What does this page say about sourdough?"
+do = ""
+
+[[try]]
+say = "Search my Work vault for Roadmap 42."
+do = ""
+
+[[try]]
+say = "Open Obsidian."
+do = ""
+
+[[try]]
+say = "What do the release notes say about Windows 11?"
+do = ""

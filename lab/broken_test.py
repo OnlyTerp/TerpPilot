@@ -27,11 +27,11 @@ app.brains.make = host.make = lambda *a, **k: Planner()
 class Practice:
     """A part that works."""
     DO, PROMPT = {"practice"}, "For practice."
-    def __init__(self, h): self.host, self.stops, self.did = h, 0, []
+    def __init__(self, h): self.host, self.stops, self.did, self.at = h, 0, [], ""
     def quick(self, text, window): return dict(do="practice", act=text.split()[1]) if text.startswith("practice ") else None
     def serve(self, step, window):
         if step["act"] == "ask": self.did.append(self.host.approve("Delete the practice file", "")); return "Deleted." if self.did[-1] else "Left alone."
-        n = self.stops
+        n, self.at = self.stops, step["act"]     # from here on it hears a stop
         while step["act"] == "long" and self.stops == n: time.sleep(.01)
         return "Practised."
     def busy(self): return False
@@ -75,6 +75,7 @@ def ask(s, text): r = s.errand(text, 20); return r.get("status"), r.get("say")
 
 def case(s, name, way):
     """Everything he does in a day, with this part broken that way. Gives what went wrong."""
+    door.LOST = 1.6 if way in ("hangs", "slow") else 8.0            # only these two do not answer; beside the others a healthy part may take its time on a full PC, as in the app
     seen.clear(); over.clear(); wrong, ok = [], lambda what, got, right: right or wrong.append((what, got)); good = "java" if name != "java" else "meter"; mod, was = importlib.import_module(name), importlib.import_module(good)
     keep = getattr(mod, REAL[name]), getattr(was, REAL[good]); setattr(mod, REAL[name], broken(name, way)); setattr(was, REAL[good], Practice); parts.NOW["addons"]["use"] = []
     parts.NOW["servers"] = dict(practice={}) if name == "servers" else {}          # without one that is connected this part is not started at all
@@ -87,7 +88,7 @@ def case(s, name, way):
         for yes, says in (False, "Left alone."), (True, "Deleted."):
             box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice ask")), daemon=True).start(); up = until(lambda: s.pending, 6); card = [m for m in seen if m["t"] == "hold"][-1:]; ok("the card asks", box, up and card and card[0]["what"] == "Delete the practice file")
             time.sleep(.05); early = bool(p.did[len(box) + yes:]) and not box; s.answer(yes, "click"); until(lambda: box, 12); ok("yes is yes and no is no", box, box and box[0][1] == says and not early and s.pending is None)
-        n = p.stops; box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice long")), daemon=True).start(); until(lambda: s.terppilot.serving, 4); t = time.time(); r = within(6, s.stop); t = time.time() - t; until(lambda: box, 8); ok("stop stops", (r, round(t, 2), box), r is None and t < QUICK * soak.SLOW and p.stops > n and box and box[0][0] == "stopped")
+        n = p.stops; box = []; threading.Thread(target=lambda: box.append(within(12, ask, s, "practice long")), daemon=True).start(); until(lambda: s.terppilot.serving and p.at == "long", 4); t = time.time(); r = within(6, s.stop); t = time.time() - t; until(lambda: box, 8); ok("stop stops", (r, round(t, 2), box), r is None and t < QUICK * soak.SLOW and p.stops > n and box and box[0][0] == "stopped")
         s.timers.add(1, "tea"); ok("a timer rings", seen[-3:], until(lambda: [m for m in seen if m["t"] == "ring"], 6)); within(4, s.quieted)
         s.state = "live"; s.opened = s.counted = time.monotonic(); s.moved = time.time()          # and in a call
         for what, f, *a in (("the voice's words", s.on_voice, "said", dict(text="It is done, all of it.", final=True)), ("he cuts in", s.cut_short, dict(heard="It is", rest=["done, all of it"])), ("speaking", s.speak, "Hello."), ("what a new call knows", s.before), ("the silence is watched", s.limits),
@@ -314,6 +315,7 @@ def half_emoji():
     now = json.loads((h.data / "habits.json").read_text("utf-8")) if (h.data / "habits.json").exists() else {}; x.close()
     check("half an emoji in a plan: it is kept, and so is the next one", [e["request"] for e in now.get("schedules", [])] == ["open Plan ?", "water the plants"], (r, now))
     h = bare("agents"); a = agents.Agents.__new__(agents.Agents); a.host, a.file, a.off, a.lock, a.was, a.open = h, h.data / "agents_open.json", threading.Event(), threading.RLock(), dict(kept=[], open=[]), {}
+    a.answers, a.contacts = {}, {}
     a.kept = [dict(app="codex", name="Plan \ud83d", id="1", text="go on", answer=True, at=time.time())]; r = within(20, a.save); check("half an emoji in the name of a chat: his message to it is kept", r is True and a.left()["kept"][0]["text"] == "go on", r)
     s = session(); r = within(20, lambda: s.on_step("step", step=dict(do="open", app="Plan \ud83d"), ok=True, ms=1, name="Plan \ud83d")); book = "".join(f.read_text("utf-8") for f in (OUT / "data/calls").glob("*_typed.jsonl"))
     check("half an emoji in what was just done: that did not fail over its line in the log", r is None and "Plan ?" in book, (r, book[-200:]))

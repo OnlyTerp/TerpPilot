@@ -274,6 +274,8 @@ words = ["ноль", "один", "два", "три", "четыре", "пять",
 more = { "одна" = 1, "одну" = 1, "минуту" = 1, "две" = 2, "нуля" = 0, "пяти" = 5, "десяти" = 10, "пятнадцати" = 15, "двадцати" = 20, "двадцать пять" = 25, "тридцать" = 30, "тридцати" = 30, "полчаса" = 30, "тридцать пять" = 35, "сорок" = 40, "сорока" = 40, "сорок пять" = 45, "пятьдесят" = 50, "пятидесяти" = 50, "половину" = 50, "пятьдесят пять" = 55, "шестьдесят" = 60, "шестидесяти" = 60, "семьдесят" = 70, "семидесяти" = 70, "восемьдесят" = 80, "восьмидесяти" = 80, "девяносто" = 90, "девяноста" = 90, "сто" = 100, "ста" = 100, "максимум" = 100, "полную" = 100 }
 
 [ru.do]
+"change {x} to {words} in this text" = ["(измени|изменить|поменяй|поменять|замени|заменить) {x} (на|в) {words} в этом тексте"]
+"replace {x} with {words}" = ["(замени|заменить|поменяй|поменять|измени|изменить) {x} (на|с) {words}"]
 "press enter" = ["(нажми|нажмите) [на ](энтер|enter|клавишу ввод)"]
 "press tab" = ["(нажми|нажмите) [на ](таб|клавишу таб|табуляцию)"]
 "press escape" = ["(нажми|нажмите) [на ](эскейп|escape|клавишу эскейп)"]
@@ -449,6 +451,27 @@ snooze = ["(отложи|отложите|отложить) [будильник|
 "leave the call" = ["(покинь|выйди из) (звонок|звонка|встречу|встречи)"]
 
 [ru.says]
+"Should I save it under another name?" = "Сохранить под другим именем?"
+"Which name should I use?" = "Какое имя использовать?"
+"Where should I save it instead?" = "Куда сохранить вместо этого?"
+"The file was busy at first, so I pressed Save twice." = "Файл сначала был занят, поэтому я дважды нажал «Сохранить»."
+"Should I press {} once more? It could submit the same thing twice." = "Нажать {} ещё раз? Так можно дважды отправить одно и то же."
+"Your text is still in the window." = "Твой текст всё ещё в окне."
+"Your text is still in the form." = "Твой текст всё ещё в форме."
+"I cannot confirm your text is still in the form." = "Не могу подтвердить, что твой текст всё ещё в форме."
+"I cannot confirm it was saved." = "Не могу подтвердить, что он сохранён."
+"I {}, and nothing shows whether it worked." = "Я {}, но не видно, сработало ли это."
+"I {}, and the window says: {}" = "Я {}, а окно говорит: {}"
+"I tried it twice." = "Я попробовал дважды."
+"The window changed, so I did not press {} again." = "Окно изменилось, поэтому я не стал снова нажимать {}."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "Я ждал {} секунд, а программа всё ещё занята. Продолжать ждать?"
+"I couldn't watch for your typing, so I left the window alone" = "Я не смог следить за тем, что ты печатаешь, поэтому не трогал окно"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "Я не смог понять, ты это сказал или этот компьютер, поэтому ничего не отправлено. Можно напечатать"
+"Please confirm with a click or key, not your voice." = "Подтверди щелчком или клавишей, не голосом."
+"Start phrase unchanged. Ask in a local call on this PC." = "Стартовая фраза не изменилась. Попроси её в локальном звонке на этом компьютере."
+"Say {} and what you want" = "Скажи {} и что хочешь"
+"When you hang up, say {} and what you want" = "Когда положишь трубку, скажи {} и что хочешь"
+"I heard two versions. Please say the app and request again." = "Я услышал две версии. Повтори программу и просьбу."
 "I asked Hermes to stop. Work already done may remain." = "Агенту Hermes отправлен запрос на остановку. Уже сделанное может сохраниться."
 "Hermes is still working." = "Hermes ещё работает."
 "Hermes had already finished." = "Hermes уже закончил работу."
@@ -811,6 +834,9 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живой голос твоего тарифа пока израсходован, поэтому этот разговор идёт собственным голосом этого компьютера."
 
 [ru.cards]
+"Do {} once more" = "Сделать {} ещё раз"
+"Do {} once more, although it was done before the job stopped" = "Сделать {} ещё раз, хотя это уже было сделано до остановки работы"
+"Do {} once more, although it was done before the job stopped ({})" = "Сделать {} ещё раз, хотя это уже было сделано до остановки работы ({})"
 "Send to Hermes in T3 Code" = "Отправить агенту Hermes в T3 Code"
 "Send to Hermes Agent" = "Отправить в Hermes Agent"
 "Send to T3 Code" = "Отправить в T3 Code"
@@ -1204,6 +1230,13 @@ over = ["(закончи|заверши) (тест|викторину)", "хва
 
 # what the bar says in the first minutes
 [ru.bar]
+"Handed off" = "Передано"
+"Sent" = "Отправлено"
+"Checking" = "Проверяю"
+"Could not verify" = "Не удалось проверить"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "Не удалось проверить результат"
 "Switch it on there, then press Talk" = "Включи его там, потом нажми «Говорить»"
 "That did not start. Try once more" = "Не запустилось. Попробуй ещё раз"
 "Your plan's voice is used up. Choose another one" = "Голос твоего тарифа израсходован. Выбери другой"

@@ -19,6 +19,9 @@ internal object ReflexMeasures {
         add("length", "yd", ".9144", "yd|yds|yard|yards")
         add("length", "ft", ".3048", "ft|foot|feet")
         add("length", "in", ".0254", "in|inch|inches")
+        add("speed", "km/h", "1", "km/h|kph|kmh|kmph|km per hour|kilometres per hour|kilometre per hour|kilometers per hour|kilometer per hour")
+        add("speed", "m/s", "3.6", "m/s|metres per second|metre per second|meters per second|meter per second")
+        add("speed", "mph", "1.609344", "mph|miles per hour|mile per hour")
         add("mass", "g", "1", "g|gram|grams|gramme|grammes")
         add("mass", "kg", "1000", "kg|kgs|kilos|kilo|kilograms|kilogram|kilogrammes|kilogramme")
         add("mass", "lb", "453.59237", "lb|lbs|pound|pounds")
@@ -30,12 +33,17 @@ internal object ReflexMeasures {
         add("temperature", "°F", "1", "f|fahrenheit")
     }
     private val question = Regex("^(?:what is|what's|how much is|convert) ")
-    private val conversion = Regex("""(.+?)(?: |(?<=\d)|(?=°))(?:degrees? |° ?)?([a-z]+) (?:in|to|into) (?:degrees? |° ?)?([a-z]+)""")
+    private const val UNIT = "(?:km/h|m/s|[a-z]+ (?:per|an?) (?:hour|second)|[a-z]+)"
+    private val each = Regex(" an? ")
+    private val conversion = Regex("""(.+?)(?: |(?<=\d)|(?=°))(?:degrees? |° ?)?($UNIT) (?:in|to|into) (?:degrees? |° ?)?($UNIT)""")
     private val bill = Regex("""split (.+?)(?: (?:by|between|among) (.+?)(?: people)?| (.+?) ways)(?: with (?:a )?(.+?)(?: ?%| per ?cent) tip)?""")
     private val fraction = Regex("""(\d{1,5})/(\d{1,5})""")
 
     // The capital M of Mm and ML is a million, and not the thousandth of mm and ml.
     private val mega = Regex("""(?<!\p{L})M(?:m|[lL][sS]?)(?!\p{L})""")
+
+    // "Km/h" has one meaning. M/s could be a million metres, and m/S is no speed.
+    private val metresPerSecond = Regex("""(?<!\p{L})m/s(?!\p{L})""", RegexOption.IGNORE_CASE)
 
     fun read(said: String): Move.Tell? {
         if (said.length > 160 || mega.containsMatchIn(said)) return null
@@ -48,7 +56,7 @@ internal object ReflexMeasures {
             return rounded(total * (BigDecimal.ONE + extra.movePointLeft(2)), people.toBigDecimal(), "each")
         }
         val (raw, from, to) = conversion.matchEntire(s.replaceFirst(question, ""))?.destructured ?: return null
-        val target = units[to] ?: return null
+        val target = units[to.replace(each, " per ")] ?: return null
         val value = raw.trim().removePrefix("half of ")
         val half = raw.trim().startsWith("half of ")
         val f = fraction.matchEntire(value)
@@ -66,8 +74,9 @@ internal object ReflexMeasures {
             val us = rounded(n * "236.5882365".toBigDecimal(), d, "ml") ?: return null
             return Move.Tell(Line(Line.Key.CUP_BOTH, metric.line ?: metric.words, us.line ?: us.words))
         }
-        val source = units[from] ?: return null
+        val source = units[from.replace(each, " per ")] ?: return null
         if (source.kind != target.kind || source == target) return null
+        if (source.kind == "speed" && metresPerSecond.findAll(said).any { it.value != "m/s" }) return null
         if (source.kind != "temperature") return rounded(n * source.scale, d * target.scale, target.symbol)
         val kelvin = "273.15".toBigDecimal()
         val (cNum, cDen) = when (source.symbol) {

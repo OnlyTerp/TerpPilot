@@ -2,7 +2,7 @@
 name = "Greenshot"
 exe = ["greenshot.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/greenshot/greenshot/v1.3.290/src/Greenshot.Editor/Forms/ImageEditorForm.cs", "https://raw.githubusercontent.com/greenshot/greenshot/Greenshot-RELEASE-1.2.10.6/Greenshot/Forms/ImageEditorForm.cs", "https://raw.githubusercontent.com/greenshot/greenshot/v1.3.290/src/Greenshot/Destinations/ClipboardDestination.cs", "https://raw.githubusercontent.com/greenshot/greenshot/v1.3.290/src/Greenshot/Destinations/FileWithDialogDestination.cs"]
+sources = ["https://raw.githubusercontent.com/greenshot/greenshot/v1.3.290/src/Greenshot.Editor/Forms/ImageEditorForm.cs", "https://raw.githubusercontent.com/greenshot/greenshot/Greenshot-RELEASE-1.2.10.6/Greenshot/Forms/ImageEditorForm.cs", "https://raw.githubusercontent.com/greenshot/greenshot/v1.3.290/src/Greenshot/Destinations/ClipboardDestination.cs", "https://raw.githubusercontent.com/greenshot/greenshot/v1.3.290/src/Greenshot/Destinations/FileWithDialogDestination.cs", "https://raw.githubusercontent.com/greenshot/greenshot/main/src/Greenshot/Languages/help-en-US.html"]
 note = "Ctrl+c copies only the drawn thing that is selected; ctrl+shift+c copies the whole picture. Ctrl+e starts an e-mail with the picture, it does not export. Ctrl+b makes a border and ctrl+i inverts the colors: they are not bold and italic. Ctrl+q adds a shadow and does not quit. Letters alone switch tools: r rectangle, a arrow, t text, o obfuscate, c crop."
 
 [[do]]
@@ -29,3 +29,28 @@ told = "Added a torn edge"
 say = ["make it grayscale", "make the screenshot grayscale"]
 keys = "ctrl+g"
 told = "Made the picture grayscale"
+
+[[do]]
+say = ["invert the colors", "invert the picture"]
+keys = "ctrl+i"
+told = "Inverted the picture"
+
+[[do]]
+say = ["save the screenshot", "save this screenshot"]
+keys = "ctrl+s"
+told = "Saved the screenshot"
+
+[[do]]
+say = ["print the screenshot", "print the picture"]
+keys = "ctrl+p"
+told = "Opened the print dialog"
+
+[[do]]
+say = ["undo the last change", "undo the last edit"]
+keys = "ctrl+z"
+told = "Undid the last change"
+
+[[do]]
+say = ["redo the last change", "redo the last edit"]
+keys = "ctrl+y"
+told = "Redid the last change"

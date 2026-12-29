@@ -4,11 +4,12 @@
     python lab/check.py quick         only reads the files: a few seconds
     python lab/check.py parts rules   only the tests with these names
     python lab/check.py share=2/3     the second of three parts of all of it, for three machines at once. The first part reads the files
+    python lab/check.py times ...     measures how long each takes, for lab/times.json: that shares them out
     python lab/check.py once ...      no second try for one that fails: lab/publicgate.py tries it again itself
 
 Your own settings, history and temp folder are left alone, and nothing is opened, played or sent. A test that needs a Chrome is left out where there is none.
 """
-import ast, heapq, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, threading, time, tomllib
+import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys, sysconfig, tempfile, threading, time, tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -19,7 +20,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
@@ -28,12 +29,18 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+TESTS.append("physical_test.py"); STRICT.add("physical")
+TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
+TESTS.append("listening_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
+TESTS += ["rightperson_test.py words card orders", "rightperson_test.py several agents", "rightperson_test.py slow"]; STRICT.add("rightperson")          # with "table" every wording at every pause, about four minutes
+TESTS += ["recall_test.py meaning senders", "recall_test.py session", "recall_test.py name_first", *(f"recall_test.py pieces {n} 6" for n in range(6)), *(f"recall_test.py race {n} {n + 80}" for n in range(0, 320, 80))]; STRICT.add("recall")
 TESTS.append("scrub_test.py")
 LANGUAGE_GROUPS = ("", " nl pl sv da no fi cs sk hu ro tr ru uk", " el bg hr id vi ca he", " ar hi ja zh ko th")
 TESTS += ["wordsdeep_test.py" + codes for codes in LANGUAGE_GROUPS]; STRICT.add("wordsdeep")
 TESTS.append("harms_test.py")
+TESTS.append("guards_test.py"); STRICT.add("guards")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
@@ -43,6 +50,7 @@ TESTS.append("native_focus_test.py")
 TESTS.insert(23, "badpc_test.py")            # whole requests on a PC that is slow, moves its controls and loses a press
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice
 STRICT |= {"runs", "runsafe"}
+TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS.insert(9, "mailweb_test.py words")
 TESTS.append("timers_test.py")
@@ -59,6 +67,9 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
              "install": "PowerShell and three minutes; the installer has a workflow of its own"}
 
 TESTS.append("planes_test.py")
+TESTS.append("ink_test.py")
+ELSEWHERE["ink_page"] = "Chromium on a disposable guest"
+ELSEWHERE["ink_native"] = "Electron and UI Automation on a disposable Windows guest"
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS += ["quiz_test.py" + codes for codes in LANGUAGE_GROUPS] + ["hello_test.py" + codes for codes in LANGUAGE_GROUPS]
 TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
@@ -81,7 +92,12 @@ TESTS.append("broken_test.py held_habits held_settings missing_plans half_emoji 
 ELSEWHERE["dictate"] = "Chrome, Cua Driver and a hidden desktop for the editing tests"
 TESTS.append("pointat_test.py")
 TESTS.append("longjob_test.py")
+TESTS += ["patience_planner_test.py"]
+TESTS.append("ledger_test.py"); STRICT.add("ledger")          # nothing is sent twice, and no yes is used again
+ELSEWHERE["activity_native"] = "a Windows guest desktop; it opens its own edit box and injects a key"
 TESTS.append("stopping_test.py")
+TESTS.append("hold_test.py"); STRICT.add("hold")
+TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
@@ -89,6 +105,7 @@ TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py pla
 TESTS.insert(9, "donation_test.py plain"); STRICT.add("donation")
 TESTS.insert(8, "captions_test.py")
 TESTS.append("cost_test.py")            # how much text a request is: whoever makes it longer hears of it
+TESTS.append("fasttask_test.py"); STRICT.add("fasttask")
 TESTS.append("spoken_test.py")
 TESTS.append("manytabs_test.py"); STRICT.add("manytabs")
 TESTS.append("echo_test.py")
@@ -108,7 +125,8 @@ for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"): TESTS[TESTS.ind
 TESTS.append("longtalk_test.py rules en")
 TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
-TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
+TESTS[8:8] = ["renew_test.py words download look news stage signature leaving switch", "renew_test.py owners cut trouble git session"]; STRICT.add("renew")
+TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
 TESTS.append("geometry_test.py")
@@ -136,6 +154,8 @@ TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden
 ELSEWHERE["firefox"] = "Firefox and a hidden desktop. The other tests that open a Chrome run in it as well, with TERPPILOT_BROWSER=firefox"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
 TESTS.append("steps_test.py")
+TESTS.append("web_refused_test.py"); STRICT.add("web_refused")
+ELSEWHERE["web_refused"] = "browser mode: Playwright and real Google Chrome on a guest"
 TESTS.insert(10, "forgetdeep_test.py"); STRICT.add("forgetdeep")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
@@ -195,7 +215,7 @@ TESTS.append("spare_test.py")
 TESTS.append("verified_test.py"); STRICT.add("verified")          # when a picture may go to TrustedRouter, and when not
 TESTS.append("madeup_test.py")
 TESTS.insert(12, "addon_escape_test.py"); STRICT.add("addon_escape")
-TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
+TESTS.insert(12, "incall_test.py"); TESTS.insert(12, "unclear_test.py"); TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
 ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short` takes five minutes, the whole day an hour"
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"
@@ -367,6 +387,7 @@ def private(path, text, public=True):
 
 
 TESTS.append("unhurried_test.py")
+TESTS.append("hearsend_test.py"); STRICT.add("hearsend")
 TESTS.append("pc_lang_test.py")
 
 
@@ -378,9 +399,10 @@ def scripts(path, text):
 
 
 TESTS.append("connect_test.py")
-for _native in ("acp", "hermes", "hermes_tools", "t3_tools", "native_agents", "native_panel", "link_files", "links"):
+for _native in ("acp", "hermes", "hermes_tools", "t3_tools", "native_agents", "native_panel", "link_files", "links", "handsfree_panel"):
     TESTS.append(f"{_native}_test.py")
     STRICT.add(_native)
+TESTS.append("atlogin_test.py"); STRICT.add("atlogin")
 TESTS.append("digits_test.py")
 TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said yes and no to
 TESTS.append("glyphs_test.py")
@@ -595,8 +617,9 @@ TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")
 TESTS.append("formboxes_test.py")
+TESTS += ["unstick_test.py", "unstick_attack_test.py"]
 TESTS.append("joins_test.py")
-TESTS += ["horizon_test.py turns", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
+TESTS += ["horizon_test.py turns1", "horizon_test.py turns2", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
@@ -620,43 +643,41 @@ for practice in "across asks_real attacker_real bulk call controls day drops fol
     ELSEWHERE[practice] += ", PowerShell 7 (pwsh on PATH)" + which
 
 
-# How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
-SECONDS = {"soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over": 148, "voice/rules.py talk1": 90, "voice/rules.py talk2": 90,
-           "agents_test.py sessions": 62, "agents_test.py on_it": 78,
-           "horizon_test.py turns": 85, "horizon_test.py others": 80,
-           "tongue_test.py ko": 132, "gecko_test.py": 113, "hearsay_test.py": 112, "tongue_test.py id vi": 96, "renew_test.py": 95, "mate_test.py": 92,
-           "broken_test.py hangs": 85, "tongue_test.py ca he": 82, "longtalk_test.py es de fr pt it": 80, "far_test.py": 74, "tongue_test.py ru uk": 73, "been_test.py": 71, "pauses_test.py": 70, "sheet_test.py startup": 69,
-           "tongue_test.py ja zh": 69, "tongue_test.py cs sk hu": 64, "longtalk_test.py ko": 63, "tongue_test.py nl pl sv": 63, "tongue_test.py el bg hr": 61, "narrate_test.py": 60, "tongue_test.py ar hi": 60,
-           "voice/rules.py paint": 59, "broken_test.py slow empty odd": 58, "tongue_test.py ro tr": 58, "choices_test.py": 57, "longtalk_test.py ja zh": 55, "broken_test.py nonsense values dead": 50, "tongue_test.py da no fi": 50,
-           "doors_test.py": 48, "latecare_test.py": 48, "listen_test.py plain": 48, "scribe_test.py": 48, "speakers_test.py plain": 48, "longtalk_test.py ca he": 47, "tongue_test.py th": 45, "interrupt_test.py": 42,
-           "oneword_test.py": 42, "habits_test.py words heard routines schedules files": 41, "strokes_test.py rules": 41, "byname_test.py": 40, "attacker_test.py": 38, "asked_test.py": 36, "broken_test.py raises stumbles": 35,
-           "captions_test.py": 35, "envelope_test.py": 34, "redpendeep_test.py": 34, "longtalk_test.py rules en": 33, "warm_test.py": 33, "handover_test.py": 32, "longtalk_test.py ar hi": 32, "tongue_test.py es de fr pt it": 32,
-           "kit_test.py": 31, "programs_test.py": 31, "rightplace_test.py": 31, "deeds_test.py": 30, "forget_test.py": 30, "nearby_test.py": 30, "ownlanguage_test.py": 30, "questions_test.py": 30,
-           "broken_test.py safe start files doctor speed": 29, "head_test.py": 29, "longtalk_test.py cs sk hu": 29, "runs_test.py": 29, "gaps_test.py": 28,
-           "ownwords_test.py plain": 28, "phones_test.py": 27, "borrow_test.py": 26, "breath_test.py": 26, "longtalk_test.py id vi": 26, "said_test.py": 25, "mailweb_test.py words": 24, "meter_test.py": 24, "pdfform_test.py": 24,
-           "chores_test.py": 23, "ends_test.py ja zh": 23, "ends_test.py nl pl sv": 23, "parts_test.py": 23, "space_test.py": 23, "configure_test.py": 22, "ends_test.py ca he": 22, "ends_test.py cs sk hu": 22,
-           "ends_test.py el bg hr": 22, "everyday_test.py": 60, "lease_test.py": 22, "longtalk_test.py el bg hr": 22, "longtalk_test.py ru uk": 22, "pulse_test.py plain": 22, "ends_test.py ro tr": 21, "longtalk_test.py nl pl sv": 21,
-           "release_test.py": 21, "small_test.py": 21, "agenda_test.py": 20, "ends_test.py da no fi": 20, "ends_test.py id vi": 20, "ends_test.py ru uk": 20, "servers_test.py": 20, "start_test.py": 20, "ends_test.py ar hi": 19,
-           "papers_test.py": 19, "scrub_test.py": 19, "agentlog_test.py": 18, "ends_test.py ko": 18, "ends_test.py th": 18, "first_test.py": 18, "longtalk_test.py da no fi": 18, "pointat_test.py": 18, "recalls_test.py": 18,
-           "settingsdeep_test.py": 20, "undodeep_test.py": 30, "addon_together_test.py": 60}
+# How long each takes, in seconds, and how many processors it keeps busy meanwhile: many only wait. `check.py times` measures both and writes them there.
+# They only decide what starts first, what runs beside it and which machine gets it: a test that is not there runs just the same.
+TIMES = LAB / "times.json"
+SECONDS, BUSY = ({t: x[n] for t, x in json.loads(TIMES.read_text("utf-8")).items()} for n in (0, 1))
+AT_ONCE = int(os.environ.get("CHECK_AT_ONCE") or min(4, os.cpu_count() or 2))          # processors to use. One test needs one at most, or it counts as that
+ROOM = AT_ONCE / 4          # so many of them have to be idle before one more test starts
+LOADING = 5          # seconds in which a test counts as busy whatever it does later: it loads the program first
 
 
-for test, times in [("wordsdeep_test.py", (40, 70, 45, 50)), ("quiz_test.py", (9, 65, 45, 40)), ("hello_test.py", (20, 40, 45, 30))]:
-    SECONDS.update({test + codes: seconds for codes, seconds in zip(LANGUAGE_GROUPS, times)})
+def busy(test): return min(1, BUSY.get(test, 1))
+
+
+def timed(test):
+    """The add-on kit times a real cold load against 400 ms, and Paint a stop with a whole second drawing against two seconds. The start with every add-on is timed too, and how soon the sheet shows. An order that takes back the one before has to begin within a second, and 0.7 of it are the ears and a pause on purpose. The best of seven pauses may be 25 ms longer than it has to. A new answer has to begin within a second, and the rest of the old one takes 1.1. Each of these runs alone, and the others wait for them."""
+    return name(test) in ("devaddons", "addon_together", "gaps", "everypc", "warm") or test in ("voice/rules.py paint", "voice/rules.py corrections", "sheet_test.py startup")
+
+
+def calm(test):
+    """These play a conversation by a real clock: what comes too late counts as another sentence. While one of them runs, a processor more stays free."""
+    return name(test) in ("pauses", "interrupt", "unhurried") or test in ("voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3")
 
 
 def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))          # one that starts last and takes two minutes keeps everybody waiting
 
 
-def share(some, which, of, lanes=4, reading=30):
-    """What machine `which` of `of` runs. The longest go first, each to whoever is free first, as if all of them stood side by side. The first machine reads the files before that.
+def share(some, which, of, reading=60):
+    """What machine `which` of `of` runs. The most work goes first, each to the machine that has the least so far. The first machine reads the files as well.
     Each test goes to exactly one, and all machines work out the same, in whatever order the list is."""
-    free, mine = [(reading if m == 1 else 0, m, lane) for m in range(1, of + 1) for lane in range(lanes)], []
-    heapq.heapify(free)
-    for t in longest(some):
-        at, m, lane = heapq.heappop(free); heapq.heappush(free, (at + SECONDS.get(t, 9), m, lane))
+    def work(t): return SECONDS.get(t, 9) * (4 if timed(t) else max(busy(t), .25))          # of the four processors: a timed one has them all
+    done, mine = [(reading if m == 1 else 0, m) for m in range(1, of + 1)], []
+    heapq.heapify(done)
+    for t in sorted(some, key=lambda t: (-timed(t), -work(t), t)):
+        had, m = done[0]; heapq.heapreplace(done, (had + work(t), m))
         if m == which: mine.append(t)
-    return mine
+    return longest(mine)
 
 
 def gone(folder):
@@ -673,8 +694,32 @@ def gone(folder):
 def end(p): subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=HIDE); p.wait()
 
 
-def run(test, tmp, limit=170):
-    """One test in a temp folder of its own: (exit code, seconds, what it printed)."""
+class Processors:
+    """How many of this PC's processors have nothing to do, whoever keeps the others busy."""
+    def __init__(self): self.at, self.was = time.monotonic(), self.read()
+
+    def read(self):
+        t = (ctypes.c_int64 * 3)(); ctypes.windll.kernel32.GetSystemTimes(*(ctypes.byref(t, 8 * n) for n in range(3))); return t[0], t[1] + t[2]          # idle, and all of it
+
+    def idle(self, last=99):
+        """Over the last second. In between it is what it was."""
+        if time.monotonic() - self.at < 1: return last
+        now = self.read(); free = (now[0] - self.was[0]) / ((now[1] - self.was[1]) or 1); self.at, self.was = time.monotonic(), now
+        return free * (os.cpu_count() or 1)
+
+
+def used(job):
+    """Seconds of a processor that everything in this Windows job took, also what has ended."""
+    times = (ctypes.c_int64 * 6)(); ctypes.windll.kernel32.QueryInformationJobObject(job, 1, times, ctypes.sizeof(times), None); return (times[0] + times[1]) / 1e7
+
+
+def compiled():
+    """Python's own copies of the program, the tests and what comes with Python, as install.ps1 makes them. The tests write none, so without these each of them would compile all it loads."""
+    for folder in (SRC, LAB, sysconfig.get_path("stdlib")): subprocess.run([sys.executable, "-m", "compileall", "-q", "-j", "0", "-x", r"(?i)node_modules|site-packages|[\\/]lib[\\/](test|idlelib)[\\/]", str(folder)], capture_output=True, creationflags=HIDE)          # where nothing may be written it stays slow
+
+
+def run(test, tmp, limit=170, cost=None):
+    """One test in a temp folder of its own: (exit code, seconds, what it printed). cost: gets its seconds and the processors it kept busy."""
     own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp)); env = {k: v for k, v in os.environ.items() if not k.startswith(("TERPPILOT_", "TERPPILOT_"))}
     env.update(TEMP=str(own), TMP=str(own), TERPPILOT_SETUP=str(own / "none.toml"), TERPPILOT_DATA=str(own / "data"), PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
                TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")        # what somebody plays on this PC meanwhile is not the test's business: with a voice in it, a spoken yes would not count
@@ -684,11 +729,16 @@ def run(test, tmp, limit=170):
     start = time.perf_counter()
     with open(own / "said.txt", "w+b") as said:
         p = subprocess.Popen([sys.executable, str(LAB / test.split()[0]), *test.split()[1:]], cwd=TOP, env=env, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, creationflags=HIDE); GOING.add(p)
+        if cost is not None: job = ctypes.c_void_p(ctypes.windll.kernel32.CreateJobObjectW(None, None)); ctypes.windll.kernel32.AssignProcessToJobObject(job, ctypes.c_void_p(int(p._handle)))
         try: code = p.wait(limit)
         except subprocess.TimeoutExpired: end(p); code = f"not done after {limit} s"
         except KeyboardInterrupt: end(p); raise
         finally: GOING.discard(p)
-        said.seek(0); return code, time.perf_counter() - start, said.read().decode("utf-8", "replace")
+        took = time.perf_counter() - start
+        if cost is not None:
+            if code == 0: cost[test] = round(took, 1), round(used(job) / took, 2)
+            ctypes.windll.kernel32.CloseHandle(job)
+        said.seek(0); return code, took, said.read().decode("utf-8", "replace")
 
 
 TESTS.append("speechguards_test.py")
@@ -699,6 +749,39 @@ TESTS.append("pc_kbd_test.py")
 TESTS.append("pc_mic_test.py")
 TESTS.append("delivery_test.py")
 STRICT.add("delivery")
+TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
+          "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
+STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
+TESTS += ["agent_end_test.py", "agent_watch_failure_test.py", "speech_delivery_test.py"]
+STRICT |= {"agent_end", "agent_watch_failure", "speech_delivery"}
+TESTS += ["queued_choice_test.py", "omp_speaker_test.py", "speech_origin_test.py"]
+STRICT |= {"queued_choice", "omp_speaker", "speech_origin"}
+TESTS.append("hermes_stop_flush_test.py")
+STRICT.add("hermes_stop_flush")
+TESTS.append("stop_scope_test.py")
+STRICT.add("stop_scope")
+TESTS.append("agent_self_status_test.py")
+STRICT.add("agent_self_status")
+TESTS.append("cancel_choice_test.py")
+STRICT.add("cancel_choice")
+TESTS.append("affirm_choice_test.py")
+STRICT.add("affirm_choice")
+TESTS.append("queued_hermes_test.py")
+STRICT.add("queued_hermes")
+TESTS.append("service_choice_test.py")
+STRICT.add("service_choice")
+TESTS.append("omp_old_lease_test.py")
+STRICT.add("omp_old_lease")
+TESTS.append("t3_standalone_test.py")
+STRICT.add("t3_standalone")
+TESTS.append("agent_whole_request_test.py")
+TESTS.append("fast_voice_test.py")
+STRICT.add("agent_whole_request")
+for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
+    TESTS.append(suite + "_test.py")
+    STRICT.add(suite)
+ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agent_race", "agent_wake",
+                           "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 
 
 def failures(text):
@@ -711,33 +794,33 @@ def say(good, test, seconds, more=""):
     print(f"{'PASS' if good else 'FAIL'}  {test:58}{seconds:6.1f} s{more}", flush=True)
 
 
-def tests(picked, tmp, once=False):
-    """Runs them side by side. One that fails because the PC was busy passes when it is alone; one that found a mistake does not. Both are told."""
+def tests(picked, tmp, once=False, beside=(), cost=None):
+    """Runs them side by side, and what else there is to do beside them. One that fails because the PC was busy passes when it is alone; one that found a mistake does not. Both are told."""
     lock, stopped, again, bad = threading.Lock(), threading.Event(), [], []
     def one(test):
-        code, seconds, text = run(test, tmp)
+        code, seconds, text = run(test, tmp, **({} if cost is None else {"cost": cost}))
         if stopped.is_set(): return
         with lock:
             if code == 0: return say(True, test, seconds)
             if code != 75 and (once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
-    with ThreadPoolExecutor(int(os.environ.get("CHECK_AT_ONCE") or min(4, os.cpu_count() or 2))) as pool:
+    with ThreadPoolExecutor(3 * AT_ONCE) as pool:
+        def side_by_side(jobs, most):
+            """In this order, each as soon as there is room by what the ones that run usually need, and Windows says so as well: how fast the machine is, and what else it does, nobody knows before."""
+            going, load, idle = [], Processors(), 99
+            while jobs or going:                    # Ctrl+C gets through here, and not while Windows waits for a thread
+                for j in [j for j in going if j[0].done()]: going.remove(j); j[0].result()
+                now = time.monotonic(); idle = load.idle(idle); taken = sum(1 if now < since + LOADING else needs for _, needs, since, _ in going)
+                spare = bool(jobs) and any(map(calm, [str(jobs[0][-1]), *(x for *_, x in going)]))
+                if jobs and (not going or taken <= most - 1 - spare and idle > ROOM + spare / 2 and len(going) < 3 * most): needs, *job = jobs.pop(0); going.append((pool.submit(*job), needs, now, str(job[-1]))); idle -= 1          # it takes that before Windows can say so
+                else: time.sleep(.05)
         try:
-            # The add-on kit times a real cold load against 400 ms. Paint
-            # times Stop plus a complete second drawing against two seconds.
-            # The start with every add-on is timed too. Measure each on its own.
-            def timed(test):
-                return name(test) in ("devaddons", "addon_together") or test == "voice/rules.py paint"
-            for test in picked:
-                if timed(test):
-                    pool.submit(one, test).result()
-            jobs = [pool.submit(one, t) for t in picked if not timed(t)]
-            while not all(j.done() for j in jobs): time.sleep(.05)         # Ctrl+C gets through here, and not while Windows waits for a thread
+            side_by_side([(1, one, t) for t in picked if timed(t)], 1)
+            side_by_side([(1, f) for f in beside] + [(busy(t), one, t) for t in sorted(picked, key=calm, reverse=True) if not timed(t)], AT_ONCE)
         except KeyboardInterrupt:
             stopped.set(); pool.shutdown(wait=False, cancel_futures=True)
-            for p in list(GOING): end(p)
+            for t in [threading.Thread(target=end, args=(p,)) for p in list(GOING)]: t.start()         # leaving the pool waits for them
             raise
-        for j in jobs: j.result()
     for test, code, text in again:
         second, seconds, more = run(test, tmp)
         if second == 75:
@@ -755,7 +838,7 @@ def tests(picked, tmp, once=False):
 
 
 def main(words):
-    once, words = "once" in words, [w for w in words if w != "once"]; start, quick, part = time.perf_counter(), words == ["quick"], None
+    once, cost, words = "once" in words, {} if "times" in words else None, [w for w in words if w not in ("once", "times")]; start, quick, part = time.perf_counter(), words == ["quick"], None
     if any(w.startswith("share=") for w in words):
         part = re.fullmatch(r"share=([1-9]\d?)/([1-9]\d?)", words[0]) if len(words) == 1 else None; part = part and (int(part[1]), int(part[2]))
         if not part or part[0] > part[1]: print("A share is said like share=2/3, the second of three, and with no names of tests beside it"); return 2
@@ -766,13 +849,16 @@ def main(words):
         print(f"{', '.join(missing)} is missing. Once: {sys.executable} -m pip install -r lab/requirements.txt"); return 2
     tmp = Path(tempfile.mkdtemp(prefix=".check-", dir=TOP)); (tmp / ".gitignore").write_text("*\n", "utf-8"); bad, failed = [], []      # next to the project: workers.py keeps out of AppData, where the usual one is
     try:
-        if quick or not words and (not part or part[0] == 1):
-            paths = files(); bad = read(paths, tmp) + whole() + loaded(SRC); say(not bad, f"{len(paths)} files read", time.perf_counter() - start)
+        reads = quick or not words and (not part or part[0] == 1); paths = files() if reads else []          # before a test puts anything there
+        def reading():
+            since = time.perf_counter(); bad.extend(read(paths, tmp) + whole() + loaded(SRC)); say(not bad, f"{len(paths)} files read", time.perf_counter() - since)
             for p, line, what in bad:
                 at = p.relative_to(TOP).as_posix(); print(f"      {at}:{line}  {what}")
                 if CI: print(f"::error file={at},line={max(line, 1)}::{what}")
             for n in sorted({p.name[:-8] for p in LAB.glob("*_test.py")} - set(map(name, TESTS)) - set(ELSEWHERE)): print(f"LOOK  nothing runs lab/{n}_test.py. Put it on one of the two lists in lab/check.py")
-        if not quick:
+        if quick: reading()
+        else:
+            compiled()
             subprocess.run([sys.executable, "-c", "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
@@ -780,7 +866,8 @@ def main(words):
             if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and "barmic_test.py" in {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] != "barmic_test.py"]; print("LOOK  no Chrome here, so lab/barmic_test.py was left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
-            failed = tests(picked, tmp, once)
+            failed = tests(picked, tmp, once, [reading] * reads, cost)
+            if cost: TIMES.write_text("{\n" + ",\n".join(f"{json.dumps(t)}: {json.dumps(x)}" for t, x in sorted(({t: [SECONDS[t], BUSY[t]] for t in TESTS if t in SECONDS} | cost).items())) + "\n}\n", "utf-8")
     except KeyboardInterrupt: print("stopped"); return 130
     finally:
         gone(tmp)

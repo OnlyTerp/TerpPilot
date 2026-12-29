@@ -6,6 +6,7 @@ sources = [
   "https://raw.githubusercontent.com/aseprite/aseprite/main/data/gui.xml",
   "https://raw.githubusercontent.com/aseprite/aseprite/v1.3.14/data/strings/en.ini",
   "https://raw.githubusercontent.com/aseprite/aseprite/main/src/CMakeLists.txt",
+  "https://aseprite.org/docs/keyboard-shortcuts/",
 ]
 note = "ctrl+f switches the advanced mode, which hides the menus and the timeline; it does not search. To make a png or gif use Export As, not Save As. ctrl+b makes a brush from the selection; without one, the area has to be drawn next. Single letters choose tools."
 
@@ -65,3 +66,28 @@ toggle = true
 say = ["open the keyboard shortcuts", "show the keyboard shortcuts"]
 keys = "ctrl+alt+shift+k"
 told = "Opened the keyboard shortcuts"
+
+[[do]]
+say = ["save the sprite", "save this sprite", "save the file"]
+keys = "ctrl+s"
+told = "Saved the sprite"
+
+[[do]]
+say = ["save the sprite as", "save as a new file", "save this sprite as"]
+keys = "ctrl+shift+s"
+told = "Opened Save As"
+
+[[do]]
+say = ["new sprite", "create a new sprite", "start a new sprite"]
+keys = "ctrl+n"
+told = "Started a new sprite"
+
+[[do]]
+say = ["open a sprite", "open a file", "open a sprite file"]
+keys = "ctrl+o"
+told = "Opened the box to open a file"
+
+[[do]]
+say = ["undo the last change", "undo the last edit"]
+keys = "ctrl+z"
+told = "Undid the last change"

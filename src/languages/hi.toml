@@ -178,6 +178,8 @@ words = ["शून्य", "एक", "दो", "तीन", "चार", "प�
 more = { "ज़ीरो" = 0, "जीरो" = 0, "पांच" = 5, "छः" = 6, "छे" = 6, "पन्द्रह" = 15, "सतरह" = 17, "इक्कीस" = 21, "बाईस" = 22, "तेईस" = 23, "चौबीस" = 24, "पच्चीस" = 25, "तीस" = 30, "पैंतीस" = 35, "चालीस" = 40, "पैंतालीस" = 45, "पचास" = 50, "पचपन" = 55, "साठ" = 60, "सत्तर" = 70, "पचहत्तर" = 75, "अस्सी" = 80, "नब्बे" = 90, "सौ" = 100 }
 
 [hi.do]
+"change {x} to {words} in this text" = ["इस टेक्स्ट में {x} को {words} में (बदलो|बदल दो|बदलें|बदलिए|बदल)"]
+"replace {x} with {words}" = ["{x} को {words} से (बदलो|बदल दो|बदलें|बदलिए|बदल|रिप्लेस करो|रिप्लेस करें)"]
 "press enter" = ["(एंटर|एंटर बटन) (दबाओ|दबाएं|दबाइए|दबा दो)"]
 "press tab" = ["(टैब बटन|टैब की) (दबाओ|दबाएं|दबाइए|दबा दो)"]
 "press escape" = ["(एस्केप|एस्केप बटन) (दबाओ|दबाएं|दबाइए|दबा दो)"]
@@ -354,6 +356,27 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "leave the call" = ["कॉल छोड़ो", "कॉल छोड़ दो", "कॉल छोड़ें", "कॉल से निकलो", "मीटिंग छोड़ो", "मीटिंग छोड़ दो", "मीटिंग छोड़ें", "मीटिंग से निकलो", "मीटिंग काटो", "मीटिंग काट दो"]
 
 [hi.says]
+"Should I save it under another name?" = "क्या इसे किसी और नाम से सेव करूँ?"
+"Which name should I use?" = "कौन सा नाम इस्तेमाल करूँ?"
+"Where should I save it instead?" = "इसकी जगह इसे कहाँ सेव करूँ?"
+"The file was busy at first, so I pressed Save twice." = "फ़ाइल शुरू में व्यस्त थी, इसलिए मैंने दो बार सेव दबाया."
+"Should I press {} once more? It could submit the same thing twice." = "क्या {} को एक बार और दबाऊँ? इससे वही चीज़ दो बार जा सकती है."
+"Your text is still in the window." = "आपका टेक्स्ट अब भी विंडो में है."
+"Your text is still in the form." = "आपका टेक्स्ट अब भी फ़ॉर्म में है."
+"I cannot confirm your text is still in the form." = "मैं पुष्टि नहीं कर सकता कि आपका टेक्स्ट अब भी फ़ॉर्म में है."
+"I cannot confirm it was saved." = "मैं पुष्टि नहीं कर सकता कि यह सेव हुआ."
+"I {}, and nothing shows whether it worked." = "मैंने {}, और कहीं नहीं दिखता कि काम हुआ या नहीं."
+"I {}, and the window says: {}" = "मैंने {}, और विंडो कहती है: {}"
+"I tried it twice." = "मैंने दो बार कोशिश की."
+"The window changed, so I did not press {} again." = "विंडो बदल गई, इसलिए मैंने {} को फिर से नहीं दबाया."
+"I waited {} seconds for the app and it is still busy. Should I keep waiting?" = "मैंने {} सेकंड इंतज़ार किया और ऐप अब भी व्यस्त है. क्या मैं इंतज़ार करता रहूँ?"
+"I couldn't watch for your typing, so I left the window alone" = "मैं आपकी टाइपिंग पर नज़र नहीं रख सका, इसलिए विंडो को छेड़ा नहीं"
+"I couldn't tell whether you or this PC said that, so nothing was sent. You can type it" = "मैं यह नहीं बता सका कि यह आपने कहा या इस पीसी ने, इसलिए कुछ नहीं भेजा गया. आप इसे टाइप कर सकते हैं"
+"Please confirm with a click or key, not your voice." = "क्लिक या की से पुष्टि करें, आवाज़ से नहीं."
+"Start phrase unchanged. Ask in a local call on this PC." = "स्टार्ट वाक्यांश वही है. इस पीसी पर लोकल कॉल में इसे माँगें."
+"Say {} and what you want" = "{} कहें और साथ में जो चाहिए वह बताएँ"
+"When you hang up, say {} and what you want" = "कॉल काटने के बाद {} कहें और साथ में जो चाहिए वह बताएँ"
+"I heard two versions. Please say the app and request again." = "मुझे दो वर्ज़न सुनाई दिए. कृपया ऐप और अनुरोध फिर से बताएँ."
 "I asked Hermes to stop. Work already done may remain." = "मैंने Hermes से रुकने को कहा है. अब तक किया गया काम रह सकता है."
 "Hermes is still working." = "Hermes अभी भी काम कर रहा है."
 "Hermes had already finished." = "Hermes का काम पहले ही पूरा हो चुका था."
@@ -716,6 +739,9 @@ blank = "खाली जगह"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "आपके प्लान की लाइव आवाज़ फिलहाल खत्म हो गई है, इसलिए इस कॉल में इसी PC की अपनी आवाज़ है।"
 
 [hi.cards]
+"Do {} once more" = "{} को एक बार और करना"
+"Do {} once more, although it was done before the job stopped" = "{} को एक बार और करना, भले ही काम रुकने से पहले यह हो चुका था"
+"Do {} once more, although it was done before the job stopped ({})" = "{} को एक बार और करना, भले ही काम रुकने से पहले यह हो चुका था ({})"
 "Send to Hermes in T3 Code" = "T3 Code में Hermes को भेजना"
 "Send to Hermes Agent" = "Hermes Agent को भेजना"
 "Send to T3 Code" = "T3 Code को भेजना"
@@ -1076,6 +1102,13 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 
 # what the bar says in the first minutes
 [hi.bar]
+"Handed off" = "सौंपा गया"
+"Sent" = "भेजा गया"
+"Checking" = "जाँच हो रही है"
+"Could not verify" = "पुष्टि नहीं हो सकी"
+"Hermes Agent" = "Hermes Agent"
+"Hermes" = "Hermes"
+"I couldn’t verify the result" = "मैं नतीजे की पुष्टि नहीं कर सका"
 "Switch it on there, then press Talk" = "उसे वहाँ चालू करें, फिर बात करें दबाएं"
 "That did not start. Try once more" = "वह शुरू नहीं हुआ। एक बार फिर कोशिश करें"
 "Your plan's voice is used up. Choose another one" = "आपके प्लान की आवाज़ खत्म हो गई। दूसरी चुनें"

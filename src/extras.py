@@ -537,7 +537,10 @@ class Lent(fence.Closed):
         window, step = window and object.__getattribute__(window, "_host"), fence.flat(step)
         if step.get("careful"):                 # it wants him asked. What about, he is told by us
             step = dict(step, careful=does(step, window))
-        self._asking(self._host.terppilot.act, step, window)
+        hands = self._host.terppilot
+        if getattr(getattr(hands, "serving", None), "lent", None) is not self:
+            vars(hands).setdefault("beside", set()).add(self.name)         # by itself, at his own mouse and keys: every stop ends that
+        self._asking(hands.act, step, window)
 
     def fetch(self, url, query=None, send=None, how=""):
         """Ask one of its sites, see sites.py. Reading is free, sending waits for the user's yes, and that question is in our words."""

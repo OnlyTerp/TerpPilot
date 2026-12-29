@@ -3,13 +3,13 @@
 Only the call and dispatch methods are loaded. No audio, app, network or real job.
 Run this file directly. Each case must complete before the connection times out.
 """
-import asyncio, ast, time, collections, queue, re, functools
+import asyncio, ast, contextlib, time, collections, queue, re, functools
 from types import SimpleNamespace as NS
 from pathlib import Path
 import sys, json, tempfile, threading
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'src'))
-import words, tongue
+import addressed, mends, once, recall, words, tongue
 
 def noop(*a, **kw):
     pass
@@ -37,7 +37,7 @@ def observe(d):
 
 # Avoid loading the desktop, transcription and network stacks.
 tree = ast.parse((root / 'src/app.py').read_bytes())
-methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop drop_speech unasked clicked hurried answer written errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
+methods = {'Session': 'start open forget ring_up finish end shut dropped no_head sound stop drop_speech unasked clicked hurried answer written typed errand carry_out'.split(), 'Server': 'live asks'.split(), 'LiveTask': ['__init__']}
 tree.body = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name in (*methods, 'Errand') or (isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', None) in ('CALLS', 'BRIEF', 'LATE', 'BACK'))]
 for c in tree.body:
     if isinstance(c, ast.ClassDef) and c.name in methods:
@@ -107,13 +107,13 @@ class Delayed:
 threading = NS(Thread=Delayed, Lock=real_threads.Lock, RLock=real_threads.RLock, Event=real_threads.Event)
 
 # Keep the extracted classes together so their method lookups see the same fakes.
-app = dict(asyncio=asyncio, collections=collections, functools=functools, json=json,
+app = dict(addressed=addressed, asyncio=asyncio, collections=collections, functools=functools, json=json,
            queue=queue, re=re, threading=threading, time=time, tongue=tongue, words=words,
            Voice=Voice, Head=Head, WSMsgType=WSMsgType, VOICES=VOICES, native=native,
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
            helps=helps, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
            door=door, dictate=dictate, held=held, glide=glide, extras=extras, outside=outside,
-           begun=begun, horizon=horizon, privacy=privacy)
+           begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, recall=recall, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
 
@@ -181,23 +181,26 @@ async def case(kind):
     s.session = None
     s.soon = -100
     s.opened = s.counted = time.monotonic() - 80
-    s.call = 1
+    s.call = s.wake_generation = 1
     s.ringing = False
     s.speech_cut = 0
     s.logs = Path(tmp) / kind
-    s.host = NS(stop=noop)
+    s.host = NS(stop=noop, addons={})
     s.terppilot = NS(serving=None, brain=None, roll=NS(stop=noop), halted=False, been=['saved'])
     s.dictation = NS(drop=noop, on=False)
     s.voice = NS(start=voice_start, hush=noop, hang_up=noop)
     s.whose = NS(forget=noop)
     s.desktop = NS(eager=False)
+    s.listening = None
     s.ears = NS(feed=lambda b: packets.append(b) if b else None, model=True)
     s.speakers = NS(clean=identity)
     s.line = NS(shown=False)
     s.alone = True
     s.jobs = Drain()
     s.before = s.back_again = s.rings = s.rests = s.log = s.full = s.takes = s.called_off = noop
-    s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = off
+    s.address_open = s.address_sent = s.address_doubt = None
+    s.looking_at, s.after_the_last = contextlib.nullcontext, noop
+    s.takes_back = s.overtaken = s.taking_request = s.part = s.his_part = s.waiting = s.followed = s.moded = s.beside = s.rung = s.ends = s.in_line = s.in_front = off
     s.push = push
     s.forget()
 

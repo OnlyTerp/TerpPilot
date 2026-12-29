@@ -108,4 +108,9 @@ check("an existing local opt-out is still respected", now["brain"] == dict(use="
 said, now = run('[brain]\nuse = "local"\nmodel = "text"\n', "--brain", "chatgpt", "--yes")
 check("automatic local capability detection stays with that model", now["brain"] == dict(use="chatgpt"), (said, now))
 
+# Setup runs these with a Python that has no package yet: nothing they load may need one
+for name in ("configure", "parts", "doctor", "start"):
+    p = subprocess.run([sys.executable, "-S", "-E", "-B", "-c", f"import sys; sys.path.insert(0, 'src'); import {name}"], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
+    check(f"{name}.py loads before any package is installed", p.returncode == 0, p.stderr[-300:])
+
 print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))

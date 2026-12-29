@@ -36,7 +36,8 @@ def session(server):
     s = object.__new__(app.Session); s.lane, s.jobs, s.alone, s.state, s.pending, s.epoch, s.active, s.call, s.door = threading.RLock(), outside.Jobs(), True, "idle", None, 3, None, 0, threading.Lock()
     s.push, s.logs, s.file, s.head, s.outcome, s.answered, s.last, s.told_front, s.seen_front, s.data = server.push, OUT / "calls", None, None, None, 0.0, None, "", "", OUT
     s.host = Fake(heard=lambda t: None, clicked=lambda d: None, stop=lambda: None, doing=lambda t: False, addons={}); s.before = lambda: []
-    s.terppilot = Fake(roll=Fake(on=False, stop=lambda: None), brain=Fake(drop=lambda: None, slow=False), halted=False, clear=threading.Event()); s.desktop = Fake(eager=False, current=lambda: None)
+    from pilot_fixture import recording
+    s.terppilot = recording(roll=Fake(on=False, stop=lambda: None), brain=Fake(drop=lambda: None, slow=False), halted=False); s.desktop = Fake(eager=False, current=lambda: None)
     s.hush, s.goes_on, s.opened, s.tick, s.ringing, s.full_at, s.odd = False, False, 0.0, None, False, 0.0, {}; s.forget(); s.voice = app.speech.LocalVoice(s.on_voice, server.push)
     s.ears = Ears(s.turn_here, load("auto", "cpu"), whole=True, begins=s.begins, nothing=s.nothing); s.ears.up.wait(60)
     return s

@@ -7,6 +7,7 @@ A run is a plain dict that is kept in a file, so it is still there after a resta
     at              the step it stopped at, or is at now
     how, why        failed, stopped, late, paused, closed or finished, and the reason in words. how is "" while it runs, and still "" if the program ended in the middle
     when            when something last happened to it
+    led, goal       a model worked on it: the steps are what it did, and these are his words for all of it. Only pilot.py goes on with that one, see ledger.py
 
     new, mark, stop         write it down as it goes
     left, open, can         what is still to do, and what he may do with it
@@ -18,6 +19,7 @@ The file may be old or damaged, so nothing here trusts it. A run that says too l
 """
 import math
 import re
+import secrets
 import time
 
 import tongue
@@ -32,7 +34,8 @@ OPEN = ("", "failed")
 # ---- writing it down -------------------------------------------------------
 def new(name, steps, what=""):
     steps = [str(x) for x in steps]
-    return dict(name=str(name or ""), what=what, steps=steps, state=[""] * len(steps), at=0, why="", how="", when=time.time())
+    now = time.time()
+    return dict(name=str(name or ""), what=what, steps=steps, state=[""] * len(steps), at=0, why="", how="", when=now, created=now, id=secrets.token_hex(8))
 
 
 def look(run):
@@ -56,7 +59,8 @@ def look(run):
     if not here or how != "finished" and state[at] not in OPEN:         # it was between two steps
         at = onward(state, at) if here else next((i for i in range(n) if state[i] in OPEN), n - 1)
     return dict(run, name=text("name"), what=run.get("what") or "", steps=list(steps), state=state, at=at, why=text("why"), how=how,
-                when=since if type(since) in (int, float) and 0 <= since < 1e11 else 0)
+                when=since if type(since) in (int, float) and 0 <= since < 1e11 else 0,
+                created=run["created"] if type(run.get("created")) in (int, float) and 0 <= run["created"] < 1e11 else since if type(since) in (int, float) and 0 <= since < 1e11 else 0)
 
 
 def onward(state, n):
@@ -119,6 +123,62 @@ def open(run, now=None):
     return bool(s and set(s["state"]) & set(OPEN) and age(s, now) < LONG)
 
 
+def identity(run):
+    """Stable across writes, restarts and changes of the selected job."""
+    if not isinstance(run.get("id"), str) or not run["id"]:
+        run["id"] = run.get("salt") or secrets.token_hex(8)
+    return run["id"]
+
+
+def saved(*runs):
+    """Keep every eligible run inside course. Old versions see at most a routine, never a model job's synthetic steps."""
+    keep = [x for x in runs if look(x) and not x.get("private") and not x.get("brief") and fresh(x)]
+    if not keep:
+        return {}
+    routine = next((x for x in keep if not x.get("led")), None)
+    job = next((x for x in keep if x.get("led")), None)
+    out = dict(routine or {})
+    if job:
+        out["job"] = job
+    rest = [x for x in keep if x is not routine and x is not job]
+    if rest:
+        out["waiting"] = rest
+    out["front"] = identity(keep[0])
+    return out
+
+
+def loaded(value):
+    """Read both the old two-slot format and the collection; strip containers from the routine."""
+    if not isinstance(value, dict):
+        return []
+    routine = {k: v for k, v in value.items() if k not in ("job", "waiting", "front")}
+    extra = value.get("waiting", [])
+    runs, seen = [], set()
+    for raw in (routine, value.get("job"), *(extra if isinstance(extra, list) else [])):
+        if (x := look(raw)) and identity(x) not in seen:
+            seen.add(identity(x))
+            runs.append(x)
+    front = value.get("front")
+    return sorted(runs, key=lambda x: identity(x) != front)
+
+
+ORDINALS = dict(zip("first second third fourth fifth sixth seventh eighth ninth tenth".split(), range(1, 11)))
+
+
+def unfinished(said):
+    """An explicit list or selection, never a quoted instruction or a bare approval."""
+    said = " ".join(words.clean(said))
+    said = TAIL.sub("", HEAD.sub("", said, count=1))
+    if re.fullmatch(r"(?:what(?:'s| is) (?:still )?unfinished|(?:show|list)(?: me)? (?:the |my )?unfinished(?: work| jobs| tasks)?|what (?:jobs|tasks) are (?:left|unfinished))", said):
+        return dict(act="unfinished")
+    if m := re.fullmatch(rf"(?:{GO}) with job ([a-f0-9]{{16}})", said):
+        return dict(act="resume", job=m[1])
+    m = re.fullmatch(rf"(?P<act>{GO}|forget)(?: with)? (?:the )?(?P<n>[a-z]+|[0-9]+)(?: one| job| task)?", said)
+    if m and (n := ORDINALS.get(m["n"]) or (int(m["n"]) if m["n"].isdigit() else None)):
+        return dict(act="forget" if m["act"] == "forget" else "resume", number=n)
+    return None
+
+
 def rest(s):
     """What "go on" does: from where it stands, then those before it that had no turn. Nothing if it ran to its end."""
     at, state = s["at"], s["state"]
@@ -130,6 +190,8 @@ def plan(run, act, step=None):
     s = look(run)
     if not s:
         raise ValueError("There is no routine to go on with.")
+    if s.get("led"):
+        raise ValueError("That was one long request and no routine. He can say: go on with the task.")
     n, at, who, some = len(s["steps"]), s["at"], title(s), rest(s)
     if step is not None and (type(step) is not int or not 0 <= step < n):
         raise ValueError(f"{who} has only {n} step{'s' * (n > 1)}.")
@@ -177,6 +239,8 @@ def can(run, going=False):
     s = look(run)
     if not s:
         return []
+    if s.get("led"):
+        return ["forget"] * open(run)
     if going:
         return ["pause"]
     some = rest(s)
@@ -187,6 +251,33 @@ def can(run, going=False):
 def short(text, n):
     text = " ".join(text.split()).rstrip(" .!,;:")
     return text if len(text) <= n else text[:n - 3].rstrip(" .!,;:") + "..."
+
+
+def preview(steps):
+    """One sentence before a known long run; short requests pay no speech or wait."""
+    if len(steps) < 3:
+        return ""
+    first, last = (short(x, 55).replace(".", "").replace("!", "").replace("?", "") for x in (steps[0], steps[-1]))
+    return f"I'll {first[:1].lower() + first[1:]}, then work through {len(steps)} steps to {last[:1].lower() + last[1:]} — say 'let me do it' to stop me."
+
+
+def plan_for(goal, window=None):
+    """A plan only when his request already describes several actions or a large edit."""
+    import split
+    if steps := split.steps(goal):
+        return preview(steps)
+    said = " ".join(words.clean(goal))
+    edit = re.match(r"^(?:please )?(?:go through|work through|pass through|walk through|fill(?: in| out)?|update|complete|enter|add|process|review|check|delete|remove)\b", said)
+    if not edit:
+        return ""
+    counted = re.search(r"\b(?:all )?(\d{1,5}) (?:rows|fields|items|entries|records|files|pages)\b", said)
+    large = bool(counted and int(counted[1]) >= 6)
+    if not large and window is not None and re.search(r"\b(?:form|application|claim|request|report|registration|onboarding|all fields|every field)\b", said):
+        large = sum(r.get("role") in ("Edit", "ComboBox", "Spinner") and r.get("enabled", True) and not r.get("is_password")
+                    for r in window.rows.values()) >= 6
+    if not large:
+        return ""
+    return "I'll work through " + short(goal, 105).replace(".", "").replace("!", "").replace("?", "") + " and check each change — say 'let me do it' to stop me."
 
 
 def title(s):
@@ -214,6 +305,8 @@ def tell(run, going=False):
     s = look(run)
     if not s:
         return "There is no routine to go on with."
+    if s.get("led"):
+        return led(s)
     n, at, who, bad, old = len(s["steps"]), s["at"], title(s), failed(s), age(s)
     step = lambda i: f"step {i + 1}, {short(s['steps'][i], 60)}"
     here, why, name, fresh = f"step {at + 1} of {n}, {short(s['steps'][at], 60)}", short(s["why"], 120), label(s), old < SOON
@@ -241,8 +334,20 @@ def tell(run, going=False):
     return text + " Say " + either([("try again" if at in bad else "go on") if fresh else f"go on with {name}", "skip it" if fresh else f"skip step {at + 1}", "start over" if fresh else f"start {name} over"]) + "."
 
 
+def led(s, him=True):
+    """The same for one long request. Its last step stands for all that is still to do. him: only he hears what stood on a button and what the last answer was. That can be a page's words."""
+    n, at, old, why = s["state"].count("done"), s["at"], age(s), short(s["why"], 120)
+    text = f"Your request \"{short(str(s.get('goal') or ''), 80)}\" " + ("was not finished when I was closed" if s["how"] in ("closed", "") else "stopped before it was finished") + f". {n} step{'s are' if n != 1 else ' is'} done and checked."
+    if him and at < len(s["steps"]) - 1:
+        text += f" I could not check this one: {short(s['steps'][at], 60)}."
+    if him and why and s["how"] == "failed":
+        text += f" The last thing I said was: {why}."
+    return text + ("" if old >= LONG else " Say go on." if old < SOON else " Say go on with the task.")
+
+
 # ---- understanding him -----------------------------------------------------
 # These are the music, a video or a page before they are a routine
+TASKS = "aufgabe", "auftrag", "tarea", "tâche", "tarefa", "compito"        # "the task" for one long request, as abroad.py leaves it in the sentence
 MEDIA = set("the my a music song songs video videos movie film show series episode podcast playlist album track radio stream game timer alarm recording record call meeting download upload page tab reading book audiobook story slides slideshow presentation dictation window mail work".split())
 HEAD = re.compile(r"(?:(?:uh|um|hm+|hey|oh|well|wait(?! after )|ok|okay|alright|all right|right|so|and|now|then|just|please|yes|yeah|yep|no wait|no|actually|hold on|hang on|terp ?pilot|terp|can you|could you|would you|will you|you can|you could|let's|lets|let us|i want you to|i'd like you to|go ahead and) )+")
 TAIL = re.compile(r"(?: (?:please|right now|now|then|thanks|thank you|for me|terp ?pilot|terp))+$")
@@ -354,6 +459,11 @@ def forms(said, s, going=False):
     """What he said, and the same with @ for the routine."""
     name = called(s)
     yield said
+    if s.get("led"):                            # it has no name, and "where you left off" can only be about work
+        yield swapped(rf"(?:(?:the|my|that|this|your) )?(?:(?:last|long|whole|same) )?(?:task|job|(?:{'|'.join(TASKS)}) routine)", said)
+        if re.fullmatch(rf"(?:{GO}|pick (?:it )?(?:back )?up) {WHERE}", said):
+            yield "go on with @"
+        return
     if " routine" in said:
         his = re.escape(name)
         yield swapped(r"(?:(?:the|my|that|this) )?(?:(?:last|whole|entire) )?" + (rf"(?:{his} )?routine(?:(?: called)? {his})?" if name else "routine"), said)
@@ -405,6 +515,16 @@ def quick(said, run, going=False):
             if got and not (righted and got not in ("resume", "again")):
                 return dict(act=got) if step is None or got in ("resume", "over", "where") else dict(act=got, step=step)
     return None
+
+
+def resumes(said, run, ours=False):
+    """Does he want to go on with the long request that a model worked on? ours: our own question is the last thing he heard. A yes counts only if that was whether it should."""
+    s = look(run)
+    if not s or not s.get("led"):
+        return False
+    if ours and s.get("asks") is True and age(s) < SOON and words.verdict(said) is True:
+        return True
+    return (quick(said, run) or {}).get("act") == "resume"
 
 
 def settle(act, step, s, some, going, left_):

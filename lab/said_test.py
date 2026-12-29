@@ -17,6 +17,7 @@ import soak_test as soak
 from soak_test import app, check, failed, parts, pc
 import agents, agents_test, brain, course, tongue, silent, dictate, digits, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
 from injection_test import button, link
+from agent_direct_test import Local
 MAKE = brain.make; box = lambda label, value="": dict(role="Edit", label=label, value=value)
 
 HERE = Path(__file__).resolve().parent; KNOWN = HERE / "said.json"
@@ -31,6 +32,9 @@ QUOTES = {
     "answered only while he is new, hello_test.py has it": "what now?|how does this work?",
     "only an example of a name on the screen": "click Subscriptions",
     "a heading": "Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow|Dictation fits the program",
+    "local speech only, not typed: addressed_test.py test_local_start_phrase_control exercises the real voice path": "Turn on start phrase listening.|Turn off start phrase listening.",
+    "an address prefix, not a whole request": "Hey|Hey Hermes|Hey OMP|Hey T3 Code",
+    "answers to a direct project choice: agent_direct_test.py test_voice_project and addressed_test.py test_local_start_phrase_control": "the second one|second one|Cancel",
     "a word on a page, or a sound": "gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|by clicking you agree to pay|Click Kubek|Click back|Numbers as digits",
     "what counts only while a certain app is in front, see appbook_test.py": "Jump to a channel|Show the word count|Next unread channel.",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
@@ -58,7 +62,11 @@ QUOTES = {
     "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Pause the recording.|Stop recording.",
     "what counts only in or after a call, see meetings_test.py": "What came in?|Talk anyway",
     "what counts only once there is a timer, a backup, a note or a lesson: alarms_test.py, backup_test.py, pins_test.py, lesson_test.py": "Cancel the timer.|Run my backup now.|Stop my backup.|Hide my sticky notes.|Forget the note on Maria Lopez|Copy the lesson|open the lesson",
-    "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me",
+    "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me|my teammate should leave",
+    "what the add-on obsidian is told, which is off here: addons/obsidian/test.py has it": "What do my notes say about sourdough?|Add this to today's note: call the plumber.|Forget my vault",
+    "what the add-on terminal is told, which is off here: lab/terminal_test.py has it": "Paste that into the terminal.",
+    "what counts only while a video plays or captions are on, see lab/captions_test.py": "Put captions on this video.|Make the captions bigger|Save these captions|Stop the captions",
+    "what counts only once several jobs are in the unfinished list, see lab/ledger_test.py": "go on with the second one|forget the second one",
 }
 QUOTES = {k: why for why, all_ in QUOTES.items() for k in keys(all_)}
 
@@ -211,6 +219,8 @@ def answered(s):
     s.host.agents.answers = {("codex", "read-out"): a}
 def tidied(s): s.host.system.kept["done"] = [dict(id=1, at=time.time(), what="Tidied downloads", did=[], made=[])]
 def running(s): s.active = "a long job"
+def hermes_running(s): s.host.agents.hub["hermes"].chats = [s.host.agents.hub["hermes"].row(turn="turn-1")]
+def fresh_t3(s): s.host.agents.hub["t3"].chats.clear()
 def rolling(s): s.terppilot.roll.on = True
 def quiet(s): s.mode = "hush"
 def held(s): s.mode = "hold"
@@ -253,6 +263,8 @@ WEB_PRIOR = "My private project is Garden"
 
 
 SCENES = [      # the page, what else is there, and the sentences
+    ("social", hermes_running, "Stop Hermes."),
+    ("social", fresh_t3, "Start a T3 Code thread to review my changes.|Hey, use T3 Code and review the tests."),
     ("social", talk(WEB_PRIOR, "Understood."), WEB_GOAL),
     ("orders", None, "Add an order for Ada, two brass gears, high priority.|Add an order for Ada, two brass gears, high priority, gift wrapped.|Add an order for Ada, two brass gears.|Duplicate Maya's order, then change the copy to a floor lamp.|Put the rows I copied into this form.|"
                      "Copy the order numbers and totals from this page into the spreadsheet.|Make a pie chart of these numbers."),
@@ -280,7 +292,7 @@ SCENES = [      # the page, what else is there, and the sentences
      ("social", chat, "Read me chat|what's chat saying|tell me when chat asks a question|stop reading chat|Tell chat I'll be right back"), ("mail", None, "Send this to Sam."), ("orders", None, "Double-click the first row."),
     ("game", None, "What does this item do?|This is a game|This is not a game"),
     ("social", rolling, "faster|slower|that's good"),
-    ("social", running, "Stop.|Stop"),
+    ("social", running, "Stop.|Stop|let me do it|I'll take over"),
     ("social", quiet, "You can talk again"), ("social", held, "I'm back"), ("social", ringing, "okay|snooze"),
     ("social", drawing, "Cross that out.|make it red|clear the drawings|Erase that."), ("social", diagram, "Make it simpler.|Move the diagram to my other screen.|Take the last one away.|Add a cache in front of the database."),
     ("social", lesson, "Again.|Why?|Back.|Go back.|Skip this.|Do this one for me.|Do the rest."),
@@ -339,7 +351,10 @@ def world(follow=False):
     pc.frame = pc.shift = pc.sound = pc.media = lambda *a, **k: None; pc.covers = lambda *a: False
     app.Session.no_ears, app.Session.dictate = lambda s: None, lambda s, key=False, first="": DID.append("type what he says")
     talk = lambda app_, *names: agents_test.App(app_, [(f"{app_}{n}", name, agents_test.IDLE, 30 + n, "") for n, name in enumerate(names)])
-    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop"), t3=talk("t3", "Login page", "Price list")))
+    deliveries = []
+    direct = {name: Local(name, deliveries, soak.OUT) for name in ("hermes", "omp", "t3")}
+    direct["hermes"].bind = lambda root: setattr(direct["hermes"], "root", root)
+    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop"), **direct))
     pins.Pins.front, workers.Workers.ready, workers.WORK = lambda s: None, lambda s: None, soak.OUT / "work"
     native.launch = os.startfile = lambda *a: DID.append("started " + str(a))
     listen.Listen.keep, studio.Obs.reach, studio.there = lambda s: None, lambda s: None, lambda: False         # what this PC plays is not listened to here, and nobody knocks at his OBS
@@ -348,6 +363,27 @@ def world(follow=False):
     parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"] = "none", "off"
     app.Session.approve = lambda s, what, chosen="", *a, **k: ASKED.append(f"{what} {chosen or ''}") and False          # he says no to everything
     s, L = app.Session(soak.push, set(), soak.OUT / "data/calls"), pilot.TerpPilot
+    # The direct path deliberately bypasses planner.serve. Observe its actual
+    # transport boundary instead, using the same verified adapter doubles as
+    # the direct-routing suite.
+    direct_run = s.host.agents.direct_run
+    s.deliveries = deliveries
+    s.direct_step = None
+    def delivered(step, **kw):
+        s.direct_step = step
+        deliveries.clear()
+        result = direct_run(step, **kw)
+        if result["status"] in ("done", "answer"):
+            if step["act"] in ("ask", "send", "new"):
+                check("one literal handoff", len(deliveries) == 1 and deliveries[0][0] == step["app"]
+                      and deliveries[0][2] == step["text"], (step, deliveries))
+            DID.append("agent")
+            STEP.append(dict(do="agent", act="cancel", to=step["app"]) if step["act"] == "cancel" else
+                        dict(do="agent", act=step["act"], app=agents.APPS[step["app"]], text=step.get("text", "")))
+        return result
+    s.host.agents.direct_run = delivered
+    s.host.agents.follow = lambda *a, **kw: None
+    s.host.agents.seen = lambda *a, **kw: "landed"
     look, short, serve, hit = reflex.find, L.reflex, L.serve, []
 
     def find(goal, page, *a, **k):
@@ -421,6 +457,16 @@ def atlas(s, said, app_id, manage):
 def before(s, page="social", what=None):
     """As if nothing had been said yet, and then what this sentence needs."""
     s.standing = None       # a watch belongs to the sentence that started it
+    s.host.agents.direct_clear()
+    s.host.agents.last.clear()
+    s.deliveries.clear()
+    s.direct_step = None
+    s.address_open = s.address_sent = s.address_doubt = None       # what he gives to an app a moment ago takes what he says right behind it
+    vars(s).pop("recalls", None)
+    for name in ("hermes", "omp", "t3"):
+        adapter = s.host.agents.hub[name]
+        adapter.chats = ([adapter.row("t30", "Login page"), adapter.row("t31", "Price list")] if name == "t3" else [])
+    s.host.agents.known = s.host.agents.look()
     tongue.use("en"); silent.on = False; h = s.host; s.state, s.mode, s.active, s.recent, s.terppilot.open, s.terppilot.roll.on, s.timers.ringing = "live", "", None, [], False, False, []
     h.agenda.feeds, h.draw.script, h.tunes.last, h.gamefeed.last, h.gamefeed.tells = [], None, None, {}, []; [vars(h.gamefeed).pop(n, None) for n in ("front", "open")]
     h.onair.state, h.onair.on, h.hearsay.clip, s.rest = {}, None, None, None; vars(h.chores).pop("near", None); vars(s.line).pop("rows", None); vars(s.line).pop("act", None)
@@ -589,16 +635,38 @@ def main():
     for k, (at, said, now) in every.items():
         if k in thought or came[k] in ("typed", "rung") or came[k].startswith("type "): continue
         say(s, said, k); plain = same()
-        # A forwarded message is literal. The microphone variant also changes the message
-        # (including a final "please"), so require the same address AND the exact new words.
+        # Literal handoffs preserve filler and politeness inside the message.
+        # Vary that body independently: moving "uh" across the address boundary
+        # changes the request, not just how the same request was pronounced.
         forward = (len(STEP) == 1 and isinstance(STEP[0], dict) and STEP[0].get("do") == "agent"
-                   and STEP[0].get("act") in ("ask", "new") and STEP[0].get("text") == said.partition(" to ")[2]
-                   and re.match(r"(?i)(?:ask|start) (?:a (?:new )?)?(?:hermes|t3 code)\b", said))
-        for how, text in spoken(said, now):
+                   and STEP[0].get("act") in ("ask", "send", "new") and STEP[0].get("text")
+                   and said.endswith(STEP[0]["text"]))
+        variants = spoken(said, now)
+        if forward and s.direct_step is not None:
+            body = STEP[0]["text"]
+            prefix = said[:-len(body)]
+            variants = [("literal body", prefix + body.lower()),
+                        ("literal politeness", prefix + body.rstrip(".!?") + " please"),
+                        ("literal filler", prefix + "uh " + body),
+                        ("literal condition", prefix + body.rstrip(".!?") + " if the build passes"),
+                        ("literal negation", prefix + "do not " + body),
+                        ("literal punctuation", prefix + body.rstrip(".!?") + "!"),
+                        ("literal quote", prefix + '"' + body + '"')]
+        elif forward:
+            prefix = said[:-len(STEP[0]["text"])]
+        status = len(STEP) == 1 and isinstance(STEP[0], dict) and STEP[0].get("act") == "status"
+        for how, text in variants:
             heard = words.names(text)
-            _, asked, _ = say(s, heard, k)
+            _, asked, saw = say(s, heard, k)
+            if status and len(STEP) == 1 and STEP[0].get("act") == "ask":
+                # Filler inside the addressed body is literal, not a local
+                # status command. It must reach the same agent exactly once.
+                body = re.split(r"(?i)\bhermes\b[ ,]*", heard, maxsplit=1)[-1]
+                check(f"status-like message stays literal: {text}", not asked and DID == ["agent"]
+                      and STEP[0].get("app") == "Hermes Agent" and STEP[0].get("text") == body, STEP)
+                continue
             if forward:
-                body = heard.partition(" to ")[2]
+                body = heard[len(prefix):] if how.startswith("literal ") else heard.partition(" to ")[2]
                 expected = json.loads(plain[1])
                 expected[0]["text"] = body.lower()
                 check(f"same agent, literal message: {text}", not asked and body and same() == (plain[0], json.dumps(expected))

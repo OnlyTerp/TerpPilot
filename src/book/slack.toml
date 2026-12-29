@@ -59,3 +59,13 @@ told = "Opened your status"
 say = ["show my downloaded files", "open my slack downloads", "show my slack downloads"]
 keys = "ctrl+shift+j"
 told = "Opened your downloaded files"
+
+[[do]]
+say = ["open all unreads", "show all unreads", "go to all unreads"]
+keys = "ctrl+shift+a"
+told = "Opened all unreads"
+
+[[do]]
+say = ["open the people view", "show the people view", "browse people"]
+keys = "ctrl+shift+e"
+told = "Opened the People view"

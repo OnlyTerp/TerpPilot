@@ -250,7 +250,7 @@ class Memory:
         if TELL.fullmatch(text):
             return dict(do="recall")
         if ALL.fullmatch(text):
-            return dict(do="forget", note="everything", all=True)
+            return privacy.Sure(do="forget", note="everything", all=True)
         full = getattr(self.host, "hummed", "").replace("’", "'")      # with the "uh" that shows he took it back: "Rex, uh, Max" is not "Rex Max"
         told = THANKED.sub("", full if reflex.smooth(full) == raw else raw).rstrip(" ,;")
         m = KEEP.search(told.rstrip("? ") if ASKS.search(raw) else told)
@@ -275,16 +275,16 @@ class Memory:
     def rid(text, about, want, note):
         """One note has all his words. It goes at once if he clearly means it, and after a yes if he may. "Forget my wife" is mostly a way to say never mind: the brain has that."""
         if CLEAR.fullmatch(text):
-            return dict(do="forget", note=note)
+            return privacy.Sure(do="forget", note=note)
         if not text.startswith("forget "):
             return None
         whole = 2 * len(want) > len(words.about(american(note))) and bool(AGAINST.search(about)) == bool(AGAINST.search(note.replace("’", "'")))
         if whole and FACT.search(about) and not half(about):            # "forget that my dog is called Rex"
-            return dict(do="forget", note=note)
+            return privacy.Sure(do="forget", note=note)
         told, thing = re.match(r"forget (?:about )?(?:what )?i (?:said|told you) about ", text), re.fullmatch(r"(?:my|our) (.+)", about)
         named = topic(note) if thing and re.match(r"(?i)(?:my|our) ", note) else None      # "forget my last name", with a note that says which it is
         if told or named and isinstance(named[1], str) and words.about(american(named[1])) == want:
-            return dict(do="forget", look="topic", note=about, notes=[note], more=True)       # recalls.py asks, with the note on the card
+            return privacy.Sure(do="forget", look="topic", note=about, notes=[note], more=True)       # recalls.py asks, with the note on the card
         return None
 
     def serve(self, step, window=None):
@@ -385,13 +385,21 @@ class Memory:
         if self.back(step):
             return
         had, said = self.notes.all(True), self.host.said or ""
+        order = getattr(self.host, "order", "") or said
         if step.get("all"):
+            if not isinstance(step, privacy.Sure):
+                if not (re.search(r"(?i)\b(?:forget|erase|delete|remove|drop|clear|wipe)\b", order) or tongue.rid(order)):
+                    raise Trouble("he did not ask for that, so it stays")
+                if recalls.SINGLE.search(order):
+                    raise Trouble("Nothing was forgotten: he named one of them, not all of them. Ask him which one")
             if self.unread:
                 raise Trouble(f"I could not read {self.path.name} when I started, so I left everything alone. Close the program that holds it, start me again and say it once more.")
             counted = self.counted()
             if not counted and not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
                 return "There was nothing in my memory about you."
-            if not self.host.approve("Forget everything I know about you", ("; ".join(had) or "the ways and corrections I learned, and what else is in memory.md") + ". What I noticed you ask for often goes too, and that part cannot come back" * counted):
+            counts = [x for x in (f"{len(had)} note{'s' * (len(had) != 1)}" if had else "", f"{len(self.meant)} correction{'s' * (len(self.meant) != 1)}" if self.meant else "", f"{len(self.ways)} quick way{'s' * (len(self.ways) != 1)}" if self.ways else "") if x]
+            detail = "; ".join(had) if had else "the ways and corrections I learned, and what else is in memory.md"
+            if not self.host.approve("Forget everything I know about you", (" and ".join(counts) + ": " if counts else "") + detail + ". What I noticed you ask for often goes too, and that part cannot come back" * counted):
                 return "Okay, I kept all of it."
             held = counted and not self.uncount()
             gone = had
@@ -402,8 +410,10 @@ class Memory:
                 raise Trouble(f"there is no note {str(step.get('note'))[:80]!r}")
             if len(gone) > 1:
                 raise Trouble("more than one note matches, so I left them alone")
-            if not (words.about(gone[0]) & words.about(said) or re.search(r"(?i)\b(?:forget|memory|remember|notes?)\b", said) or tongue.rid(said)):
-                raise Trouble("he did not ask for that, so it stays")
+            if not isinstance(step, privacy.Sure):
+                generic = " ".join(words.clean(order)) in ("forget that", "forget it")
+                if not (words.about(gone[0]) & words.about(order) or generic or tongue.rid(order)):
+                    raise Trouble("he did not ask for that, so it stays")
         self.change(step, [], gone, bare=bool(step.get("all")), expected=had)
         self.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])
         if step.get("all") and held:

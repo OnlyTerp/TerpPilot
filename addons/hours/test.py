@@ -1,5 +1,6 @@
 """The count with a pretend clock and a pretend Windows: no real window is looked at. What front.py asks Windows itself is not tried here."""
 import json
+import subprocess
 import sys
 import time as real_time
 from pathlib import Path
@@ -112,6 +113,15 @@ a.real.save = lambda: writes.append(1) or save()
 at("excel", 30)
 assert 4 <= len(writes) <= 6, len(writes)
 a.real.save = save
+
+# a virus scanner holds the file it wrote a moment ago. It waits for that, and what was counted is on the disk
+HOLD = "import sys, time; f = open(sys.argv[1], 'rb'); print('held', flush=True); time.sleep(float(sys.argv[2]))"
+for held in (.05, .5):
+    at("excel", 1 / 6)
+    with subprocess.Popen([sys.executable, "-c", HOLD, str(file), str(held)], stdout=subprocess.PIPE, text=True) as p:
+        assert p.stdout.readline() == "held\n"
+        a.real.save()
+    assert json.loads(file.read_text("utf-8"))["days"] == a.real.days and not a.real.dirty, held
 
 # "forget the last ten minutes" takes just those, and a day in part when it still knows
 before = a.real.days["2026-03-06"]["apps"]["excel"]
