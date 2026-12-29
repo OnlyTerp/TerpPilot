@@ -5017,6 +5017,8 @@ class TerpPilot:
                     if getattr(self, "lookup_request", "") and item.get("do") == "set" and "items" in item:
                         self.learn_lookup(item)
                     step = proper(item)
+                    if getattr(self, "crew_dispatch", None):
+                        self.read_only(step, self.window)
                     series = getattr(getattr(self, "mate", None), "searches", None)
                     if series and not series.allows(self.window, step):
                         series.disabled, series.pending = True, None

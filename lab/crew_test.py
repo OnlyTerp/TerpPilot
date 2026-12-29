@@ -296,6 +296,18 @@ class Flow(unittest.TestCase):
             core.mate.part.mode = 'write'
             self.assertEqual(core.risk(dict(do='click', id=1), page), 'ordinary approval')
 
+    def test_native_reader_cannot_paste_or_reconfigure_the_source(self):
+        core = crew.Core(None, None, None)
+        core.mate = Box(part=Box(mode='read'))
+        window = Box(rows={1: dict(role='Document'), 2: dict(role='ListItem')})
+        for step in (dict(do='key', keys='ctrl+v'), dict(do='set', id=1, value='wrong'),
+                     dict(do='menu', path=['Format', 'Word Wrap']), dict(do='click', id=1)):
+            with self.assertRaises(crew.pilot.Hint):
+                core.read_only(step, window)
+        self.assertIsNone(core.read_only(dict(do='click', id=2), window))
+        core.mate.part.mode = 'write'
+        self.assertIsNone(core.read_only(dict(do='set', id=1, value='requested'), window))
+
     def test_only_readers_can_check_prior_visible_words(self):
         core = crew.Core(None, None, None)
         view = Box(at=dict(window_id=8))
