@@ -196,7 +196,7 @@ def session():
               ("another task", lambda t: not t.sink and "What should Hermes do?" in t.said[-1], "Hey Hermes, draft a test plan.", "No, check the build instead.", dict(wait=2))]
     for word, app in (("Hermes", "hermes"), ("OMP", "omp"), ("T3 Code", "t3")):
         cases.append((f"an ordinary request to {word} goes out", lambda t, app=app: t.apps_got() == [app], f"Hey {word}, draft a test plan.", {}))
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(12) as pool:
         list(pool.map(lambda c: one(c[0], *c[1:-1], **c[-1]), cases))
 
     t = Talk(.3)                    # he begins to speak before it leaves, and is heard after
@@ -404,6 +404,30 @@ def splits(text):
         yield [(lambda x: x[0].upper() + x[1:])(" ".join(parts[a:b]).replace("_", " ").rstrip(",.") + ".") for a, b in zip(ends, ends[1:])]
 
 
+def name_first():
+    """"T3 Code." "Not." "Hermes.", slowly: what goes to Hermes waits while only the other name was said, and no longer than that."""
+    tongue.code = "en"
+    for gap in (2.5, 3.6):
+        t = talk("Hey Hermes, draft a test plan.", "T3 Code.", "Not.", "Hermes.", wait=4, gap=gap)
+        check("hermes" not in t.apps_got() and not t.c.brain.goals, f"a name, and what he means by it {gap} s later: Hermes gets nothing", t.seen())
+    t = talk("Hey Hermes, draft a test plan.", "T3 Code.", wait=1, gap=.5)
+    t.until(lambda: t.sink, 12)
+    check(t.apps_got() == ["hermes"], "only a name and nothing behind it: the request goes out after a while", t.seen())
+    t = Talk(1)
+    t.hear("Hey Hermes, draft a test plan.")
+    t.until(lambda: t.s.active)
+    time.sleep(.5)
+    t.hear("T3 Code.")
+    time.sleep(2)
+    t.s.stop()
+    at = time.perf_counter()
+    t.until(lambda: not t.s.active)
+    check(time.perf_counter() - at < 1 and not t.sink, "a stop meanwhile ends it at once", (time.perf_counter() - at, t.seen()))
+    t = talk("Hey Hermes, draft a test plan.", "T3 Code.", "Run the linter.", wait=1, gap=.5)
+    t.until(lambda: len(t.sink) > 1, 6)
+    check(t.apps_got() == ["hermes", "t3"], "a request behind the name: both get theirs, without that wait", t.seen())
+
+
 def pieces(only=0, of=1):
     """However he breaks it up: never the one he ruled out, never both, never to the brain. It goes to the right one, or he is told that it has not gone."""
     import recall
@@ -469,7 +493,7 @@ def race(first=0, last=320):
 if __name__ == "__main__":
     asked = sys.argv[1:]
     n = [int(x) for x in asked if x.isdigit()]
-    for part in (meaning, session, senders, pieces, race):
+    for part in (meaning, session, senders, name_first, pieces, race):
         if part.__name__ in asked or not set(asked) - {str(x) for x in n}:
             part(*n) if part in (pieces, race) else part()
     print(f"{sum(R.good)}/{len(R.good)}")
