@@ -95,7 +95,7 @@ def shortcuts():
     for text in ("Show numbers", "Click 14", "Hide numbers", "Type how do I click by number?", "How do I click by number in Excel?", "What are the numbers on the screen?", "How can I type instead of speaking and send a message?"):
         check(f"not a help request: {text}", not asking(help_, text))
     check("help needs no screen read or action", not reads and not h.pushed)
-    with patch.object(hello.practice, "Room") as child:
+    with patch.object(hello.rehearsal, "Room") as child:
         check("practice opens without a model", "Nothing in it is real" in answer("let me practise"))
         check("opened practice is not offered over and over", "practice" in help_.told_ and help_.tip(None) != "let me practise")
         child.return_value.open.assert_called_once_with()

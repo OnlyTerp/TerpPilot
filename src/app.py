@@ -95,7 +95,7 @@ import outside
 import parts
 import spare_voice
 import pc
-import practice
+import rehearsal
 import plain
 import privacy
 import recall
@@ -474,7 +474,7 @@ class Session:
     instead = None                  # what this PC's own voice stands in for during this call, see spare_voice.py
     begun = None                    # what of the request he is saying right now is done already, see sooner()
     phones = None                   # the phones he paired, if that is switched on: see phones.py
-    room = None                     # the practice window, once he has opened it: see practice.py
+    room = None                     # the practice window, once he has opened it: see rehearsal.py
     Errand = Errand                 # for phonedesk.py: this file runs as __main__, and imported there it would be here twice
 
     def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=()):
@@ -755,7 +755,7 @@ class Session:
 
     def own_words(self):
         """Names he wants heard right: "Your words" in the settings, those in data/words.txt, and those in what he asked to be remembered."""
-        return [right for _, right in dictate.both_lists(self.taught_words(), dictate.words_file(Path(self.data, "words.txt")))] + self.notes.all() + practice.HEARD * self.practising
+        return [right for _, right in dictate.both_lists(self.taught_words(), dictate.words_file(Path(self.data, "words.txt")))] + self.notes.all() + rehearsal.HEARD * self.practising
 
     def taught_words(self):
         """"Your words" as the settings have them now."""
@@ -1708,7 +1708,7 @@ class Session:
         elif self.pending:
             self.push(t="note", text="Yes or no first")
         elif self.practising:                   # it would go into the app behind the practice window
-            self.push(t="note", text=practice.TEXT["busy"])
+            self.push(t="note", text=rehearsal.TEXT["busy"])
         elif self.no_ears():
             self.push(t="note", text=self.no_ears())
         else:
