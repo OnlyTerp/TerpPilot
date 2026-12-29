@@ -30,6 +30,7 @@ import gaming
 import gecko
 import held
 import knobs
+import leases
 import native
 import overlay
 import physical
@@ -133,10 +134,12 @@ class Pen:
         u.ScreenToClient(self.hwnd, c.byref(p))
         return (p.y & 0xFFFF) << 16 | p.x & 0xFFFF
 
-    @native.single
+    @leases.alone
     def send(self, messages, hold=(), unless=None):
         """Posted, unless keys are to be held with it, or he holds one that must not count: then the window is told so for that moment only. A trip has told it already.
         unless: what says that it is over. Looking at the window can take a moment, and he may have said stop meanwhile."""
+        if messages[0][0] not in UPS:           # letting go is always allowed
+            leases.need(self.hwnd)
         if messages[0][0] not in (0x200, 0x20A, 0x20E) and pages.fox(self.hwnd) and not gecko.wake(self.hwnd) and messages[0][0] in (0x100, 0x104):
             raise Trouble(gecko.why(self.hwnd))
         if messages[0][0] not in UPS and (why := self.gone()):      # after waking it, which can take a moment
@@ -1944,6 +1947,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
 
         def send(msg, x, y, wp):
             self.going()
+            leases.need(hwnd)
             if not u.SendMessageTimeoutW(hwnd, msg, wp, at(x, y), 2, 300, c.byref(out)):
                 raise Trouble("this window did not take the drag (it did not answer), so it may need a real mouse")
         pressed = False

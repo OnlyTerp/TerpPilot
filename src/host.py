@@ -461,6 +461,15 @@ class Host:
     def owner(self, do):
         return next((a for a in self.addons.values() if do in a.DO), None)
 
+    def for_mate(self, core, view):
+        """Only stateless safety observers. Never lend an actor, its memory, a
+        conversation, a routine, or an approval method bound to the main job."""
+        from types import SimpleNamespace
+        observers = {name: SimpleNamespace(**{method: getattr(self.addons[name], method)})
+                     for name, method in (("mailweb", "marked"), ("pickers", "asks")) if name in self.addons}
+        return SimpleNamespace(terppilot=core, hands=core.hands, desktop=view, addons=observers,
+                               approve=core.approve, owner=lambda do: None, say=lambda text: core.emit("note", text=text))
+
     def prompt(self, addons=None, home=False):
         """What every request carries of the abilities. home: for a model at home, in short. One without a short form, such as somebody else's, is told in full."""
         addons = self.addons if addons is None else addons

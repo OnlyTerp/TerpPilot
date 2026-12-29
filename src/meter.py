@@ -246,7 +246,7 @@ class Book:
         import sent
         with sent.BOOK.lock:
             request = next((r for r in reversed(sent.BOOK.list)
-                            if (r.over or getattr(r, "costs", None)) and not COST.fullmatch(r.goal.lower().rstrip("?. "))), None)
+                            if not getattr(r, "mate", False) and (r.over or getattr(r, "costs", None)) and not COST.fullmatch(r.goal.lower().rstrip("?. "))), None)
             entries = list(getattr(request, "costs", ()))
         with self.lock:
             tokens = [sum(t[i] for e in entries for t in e["tokens"]) for i in range(3)]
@@ -324,11 +324,13 @@ def watch(brain, m):
             if not text.startswith("Warm up"):
                 import sent
                 with sent.BOOK.lock:
-                    request = sent.BOOK.list[-1] if sent.BOOK.list else None
+                    request = sent.BOOK.current()
                     if request is not None and not request.over:
                         if not hasattr(request, "costs"):
                             request.costs = []
                         request.costs.append(now[0])
+                        if hasattr(request, "job_costs"):
+                            request.job_costs.append(now[0])
             try:
                 return ask(text, on_text, picture)
             finally:

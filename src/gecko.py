@@ -18,6 +18,7 @@ import threading
 import time
 from ctypes import wintypes as w
 
+import leases
 import native
 import pc
 import privacy
@@ -152,6 +153,7 @@ def answers(hwnd):
     return bool(native.u.SendMessageTimeoutW(w.HWND(hwnd), 0, 0, 0, 2, 800, c.byref(c.c_size_t())))
 
 
+@leases.alone
 def give(hwnd, to):
     """Windows makes `to` the active window among those of Firefox and of this thread. Between programs nothing changes: that would take another call."""
     if not answers(hwnd):
@@ -186,7 +188,7 @@ def wake(hwnd):
             if not active(hwnd) or elsewhere(hwnd):     # it did not work, or he went to another window of it just now
                 return False
         if not woken:
-            threading.Thread(target=watch, daemon=True).start()
+            threading.Thread(target=native.follow(watch), daemon=True).start()
         woken[hwnd] = time.monotonic()
         light[1] = max(light[1], time.monotonic() + AWAKE)
     return True
@@ -261,7 +263,7 @@ def rouse(hwnd, doc, wait=1):
         light[1] = time.monotonic() + AWAKE
         if not light[0]:
             light[0] = True
-            threading.Thread(target=shine, daemon=True).start()
+            threading.Thread(target=native.follow(shine), daemon=True).start()
     end = time.monotonic() + wait
     while doc.CurrentIsOffscreen:
         if time.monotonic() > end:

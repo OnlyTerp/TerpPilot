@@ -17,6 +17,7 @@ import copy
 from difflib import SequenceMatcher
 import json
 import math
+import os
 from pathlib import Path
 import queue
 import re
@@ -46,6 +47,7 @@ import tkmenu
 import knobs
 import gaming
 import java
+import leases
 import ledger
 import line
 import native
@@ -1753,6 +1755,22 @@ def _explorer_search(window, step):
     return row.get("role") == "Edit" and bool(re.match(r"(?i)^search(?:\s|$)", row.get("label", "")))
 
 
+def touches(step, window):
+    """What a step needs beside its window while several mates work: the document in it, the sign-in, the keyboard that all windows of a Firefox share."""
+    more, page = [], hasattr(window, "tap")
+    if step["do"] != "scroll" and (paper := leases.document(window)):
+        more.append(paper)
+    if page and window.at and handover.about(window) and (host := urlsplit(getattr(window, "url", "") or "").hostname):
+        more.append(leases.site(handover.site(host)))
+    else:
+        leases.HERE.done("site")
+    if getattr(window, "fox", False):
+        more.append(("thread", leases.HERE.desk.thread(window.at["window_id"])))
+    if not page and step["do"] in ("set", "type") and native.kind(window.at["window_id"]) == "#32770" and (name := leases.NAMED.match(os.path.basename(str(step.get("value", step.get("text")) or "")))):
+        more.append(("file", name[1].strip().casefold()))         # a window that asks for a name: only one saves under it
+    return more
+
+
 class TerpPilot:
     _halted = False
     report = ""                             # what an add-on counted itself, see run()
@@ -1928,6 +1946,8 @@ class TerpPilot:
 
     def check(self, *, cancelled=lambda: False, on_hold=None):
         self._wait_holds(lambda: self.halted or self.gone() or cancelled(), on_hold)
+        if leases.HERE.crew and leases.me().ended:
+            raise Halt()                        # this mate is over, and what it had belongs to others by now
         self.checked = time.monotonic()
         if hasattr(self.window, "tap"):
             self.window.quit = lambda: self.halted      # a page that waits for something hears it too
@@ -2575,6 +2595,7 @@ class TerpPilot:
         if any((window.at["window_id"], r.get("role"), r.get("label")) in self.handwritten for r in rows):
             raise small.Which("You edited this field. I kept your text. Tell me what you want changed before I write here.")
 
+    @leases.gated(Stop, touches)
     def act(self, step, window, meant=None, anew=False, part=None, *, bound=None, colour_point=None,
             before_typing=None, before_setting=None, before_press=None, menu_offer=None, discover=False, pair_ready=None, check_direction=None):
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
@@ -2965,6 +2986,9 @@ class TerpPilot:
             except Exception:
                 done(None)                      # no tap was attempted, drop the provisional Undo
                 raise
+        if dispatch := getattr(self, "crew_dispatch", None):
+            dispatch(step, window, row)
+            check(final=True)
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale

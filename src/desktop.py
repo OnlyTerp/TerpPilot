@@ -5,6 +5,7 @@ to run a command or a file from here.
 """
 import contextlib
 import difflib
+import functools
 import json
 import os
 import re
@@ -21,6 +22,7 @@ import gaming
 import gecko
 import handover
 import java
+import leases
 import native
 import page
 import privacy
@@ -36,6 +38,7 @@ from pilot import APP_EDITION, TABLE, AppChanged, Private, Stop, Window, web_add
 BROWSERS = reflex.BROWSERS
 # How each browser is told to open an address in a private window: in the one that is open, or in another private one. Arc is not known to have a word for it, and Tor Browser takes no address from outside
 PRIVATELY = {"chrome.exe": "--incognito", "chromium.exe": "--incognito", "brave.exe": "--incognito", "vivaldi.exe": "--incognito", "msedge.exe": "--inprivate", "opera.exe": "--private", **dict.fromkeys(reflex.FOXES, "-private-window")}
+APART = {**dict.fromkeys(("chrome.exe", "chromium.exe", "brave.exe", "vivaldi.exe", "msedge.exe", "opera.exe"), "--new-window"), **dict.fromkeys(reflex.FOXES, "-new-window")}      # and in a window of its own
 PROFILE = re.compile(r"--?(?:user-data-dir|profile-directory|profile|p)(?:=.*)?", re.I)         # which of his browsers it is
 SLOW = 33               # seconds more for an app that is visibly still starting
 FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
@@ -114,12 +117,28 @@ def place(host):
     return page.host_of(host) if site(host) in ("google.com", "youtube.com") else site(host)
 
 
+def one_at_a_time(name):
+    """While several mates work, one start of the same program at a time: each knows its window by its not having been there before."""
+    def wrap(do):
+        @functools.wraps(do)
+        def go(self, *a, **more):
+            if not leases.HERE.crew:
+                return do(self, *a, **more)
+            try:
+                with leases.HERE.take(None, leases.app(name(self, *a)), wait=60, limit=90):
+                    return do(self, *a, **more)
+            except leases.Taken as e:
+                raise Stop(str(e)) from e
+        return go
+    return wrap
+
+
 class Desktop:
     quit = staticmethod(lambda: False)      # did he say stop? Then what starts slowly is not waited for any longer
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
     listed = [], [], 0.0            # the last list of windows: what Windows said then, what the driver said, and when
 
-    def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
+    def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None, *, watch=True):
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
         self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
@@ -134,7 +153,7 @@ class Desktop:
         self.taken, self.prior, self.sent = None, None, (None, 0.0)     # what look() made of self.front; the window he worked in before that one; and the last one that was brought up for him, and when
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
-        if os.environ.get("TERPPILOT_VOICE_COMPANION") != "1":
+        if watch and os.environ.get("TERPPILOT_VOICE_COMPANION") != "1":
             threading.Thread(target=self.watch, daemon=True).start()
 
     def start(self, command):
@@ -232,7 +251,7 @@ class Desktop:
                     def ahead():
                         with contextlib.suppress(Exception):
                             p.look()
-                    threading.Thread(target=ahead, daemon=True).start()
+                    threading.Thread(target=native.follow(ahead), daemon=True).start()
             except Exception:       # it is only a head start
                 pass
 
@@ -253,7 +272,7 @@ class Desktop:
                 except Exception:               # it is only a head start
                     pass
                 self.next = time.perf_counter() + 3 * (time.perf_counter() - begun)     # most of the time the browser is left alone
-        threading.Thread(target=go, daemon=True).start()
+        threading.Thread(target=native.follow(go), daemon=True).start()
 
     def private(self, hwnd):
         """Is this an app or a site that he keeps private? A page that does not say where it is counts as one."""
@@ -303,14 +322,35 @@ class Desktop:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
         return found
 
-    def at(self, x):
+    def at(self, x, *, app_type=Window, page_type=page.Page):
         hwnd = x["window_id"]
         web = gecko.ours(hwnd, selecting=True) if x["app_name"].casefold() in reflex.FOXES and native.kind(hwnd) == gecko.KIND else page.modern(hwnd)
-        made = (page.Page if web else Window)(self.hands, x["pid"], hwnd, self.memory, self.eyes)
+        made = (page_type if web else app_type)(self.hands, x["pid"], hwnd, self.memory, self.eyes)
         made.app = x["app_name"]
         return made
 
+    @staticmethod
+    def whose(hwnd, mates=False):
+        """Who else works in this window. Only a mate is told of the user. mates: nobody is."""
+        if not leases.HERE.crew or leases.HERE.mine(hwnd):
+            return ""
+        return leases.HERE.who(leases.window(hwnd)) or ("the user" if leases.me().mate and not mates and leases.HERE.his(hwnd) else "")
+
+    def beside(self, x, new=False):
+        """A mate goes to a window: it is its own from now on, and it stays behind his. new: it has just come up for this mate, so that it is in front says nothing."""
+        hwnd, here = x["window_id"], leases.HERE
+        try:
+            here.claim(hwnd) if new else here.take(None, leases.window(hwnd), wait=leases.WAIT, stay=True)
+        except leases.Taken as e:
+            raise Stop(str(e)) from e
+        if native.u.IsIconic(native.w.HWND(hwnd)):
+            native.u.ShowWindowAsync(native.w.HWND(hwnd), 4)         # it draws nothing while it is small. He keeps the keyboard
+        self.front, self.behind = hwnd, None
+        return self.at(x)
+
     def front_of(self, x):
+        if leases.me().mate:
+            return self.beside(x)
         r = self.hands.call("bring_to_front", pid=x["pid"], window_id=x["window_id"]) or {}
         behind = None
         if not r.get("ok", True):               # Windows may refuse, and then he sees nothing of it: that is not done
@@ -354,6 +394,8 @@ class Desktop:
             if x["window_id"] != here and x["app_name"].casefold() in BROWSERS and browsers < 4:
                 browsers += 1
                 row["tabs"] = {t["id"]: t["label"][:80] for t in page.tabs(x["window_id"])[:40]}
+            if by := self.whose(x["window_id"]):
+                row["used_by"] = by
             lines.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
         return "Open windows:\n" + "\n".join(lines) + (self.more() if self.more else "")
 
@@ -405,6 +447,20 @@ class Desktop:
         same = [x for i, x in enumerate(his) if PROFILE.fullmatch(x) or i and PROFILE.fullmatch(his[i - 1]) and "=" not in his[i - 1] and not x.startswith("-")]
         self.start(f'"{exe}" ' + subprocess.list2cmdline([*same, word, url]))
 
+    @staticmethod
+    def browser():
+        """The program that opens an address here, by its full path, or ""."""
+        out, size = native.c.create_unicode_buffer(1000), native.w.DWORD(1000)
+        return out.value if native.c.WinDLL("shlwapi").AssocQueryStringW(0, 2, native.w.LPCWSTR("https"), None, out, native.c.byref(size)) == 0 else ""
+
+    def apart(self, url):
+        """Opens an address in a new window of his browser, with his sign-ins. Windows itself would take the window he used last, or the one of another mate."""
+        exe = self.browser()
+        word = APART.get(os.path.basename(exe).casefold())
+        if not word:
+            raise Stop("this browser cannot be told to open a window of its own, so this part cannot be done beside the others")
+        self.start(f'"{exe}" ' + subprocess.list2cmdline([word, url]))
+
     def starting(self, since):
         """Is something that began after that still at work? An app that has not been open for days comes from a hard disk in 20 to 40 seconds, and reads all that time.
         Looks twice, a second apart. An app that is up, and only has no window to show, stands still by then."""
@@ -432,6 +488,7 @@ class Desktop:
             on = self.starting(since)
             yield
 
+    @one_at_a_time(lambda *_: "the browser")
     def go(self, url, stay=True, current=None):
         """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front. From a private window it stays in private ones."""
         try:
@@ -442,8 +499,11 @@ class Desktop:
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or re.search(r"[\s\"<>|^`]", parts.geturl()) or "\\" in parts.netloc:
             raise Stop("that is not a web address I can open")
         browsers = lambda: [x for x in self.windows() if x["app_name"].casefold() in BROWSERS]
-        veil = self.veiled(current)
-        if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS and (not veil or current.at["window_id"] == veil[0]):
+        veil, mate = self.veiled(current), leases.me().mate
+        there = browsers() if leases.HERE.crew else []
+        apart = mate or any(self.whose(x["window_id"], True) for x in there)          # a new tab would go into the window that was used last, and that can be a mate's
+        old = {x["window_id"] for x in there} if apart else ()
+        if (not mate or current is not None and leases.HERE.mine(current.at["window_id"])) and current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS and (not veil or current.at["window_id"] == veil[0]):
             looked(current)
             if place(urlsplit(current.url).hostname) == place(parts.hostname):        # already on this site: stay in the same tab
                 with contextlib.suppress(page.NoBar):       # then in a new tab
@@ -461,12 +521,14 @@ class Desktop:
         import deck
         deck.leave(current)
         since, begun = time.time(), time.perf_counter()
-        self.privately(parts.geturl(), veil[1]) if veil else self.opener(parts.geturl())
+        self.privately(parts.geturl(), veil[1]) if veil else self.apart(parts.geturl()) if apart else self.opener(parts.geturl())
         for _ in self.waits(since):
             time.sleep(.05)
             if quit() and not over:
                 raise Stop("he said stop before the browser had opened it")
             for x in browsers():
+                if x["window_id"] in old:
+                    continue                    # his, or another mate's
                 if veil and not sent.BOOK.shut(x["window_id"]):
                     continue                    # a normal window that did something of its own
                 known = page.tabs(x["window_id"])
@@ -476,7 +538,7 @@ class Desktop:
                 if not new and (known or x["app_name"] in tells or not self.came(parts, *(now := shows(x)), mute.get(x["window_id"])) and not (
                         time.perf_counter() > begun + 4 and (now[1] or "").startswith("http") and mute.get(x["window_id"], ("", "none"))[1] not in ("", None, now[1]) and x["window_id"] == native.u.GetForegroundWindow())):       # gmail.com leads to another site: four seconds later the page in front is a new one, and that is it
                     continue
-                made = self.front_of(x)
+                made = self.beside(x, True) if mate else self.front_of(x)
                 made.quit = quit
                 if not hasattr(made, "visit"):  # its page cannot be read from here, only its window
                     return looked(made)
@@ -545,23 +607,26 @@ class Desktop:
     def met(self, x):
         """Bring a window to the front that has just come up. Nothing, if it is gone already: the first picture of an app that starts is, and its real window is still to come."""
         try:
-            return self.front_of(x)
+            return self.beside(x, True) if leases.me().mate else self.front_of(x)
         except Stop:
             if any(h == x["window_id"] for h, *_ in native.titles()):
                 raise
             return None
 
+    @one_at_a_time(lambda *_: "explorer")
     def folder(self, name, go_on=lambda: None):
         before, front = {x["window_id"]: x["title"] for x in self.windows()}, native.u.GetForegroundWindow()
         self.start(FOLDERS[name])
         began, names = time.perf_counter(), [{name}]
-        t = threading.Thread(target=lambda: names.append(self.called(name)), daemon=True)       # a folder on a server that is away can hold this up for long
+        t = threading.Thread(target=native.follow(lambda: names.append(self.called(name))), daemon=True)       # a folder on a server that is away can hold this up for long
         t.start()
         t.join(.2)
         for some in self.arriving(before, 6):
             up = native.u.GetForegroundWindow()
             go_on()
             for x in some:
+                if not leases.HERE.open_to(x["window_id"]) and x["window_id"] in before:
+                    continue
                 new = x["window_id"] not in before or x["window_id"] == up and (up != front or x["title"] != before[up])        # a window, another one that shows it already, or a new tab in this one
                 if x["app_name"].casefold() == "explorer.exe" and (new or x["window_id"] == up and (any(n in x["title"].casefold() for n in names[-1]) or time.perf_counter() > began + 3)) and (it := self.met(x)) is not None:       # the folder he was in is not the answer while the other one may still come
                     return it
@@ -759,10 +824,11 @@ class Desktop:
             raise Stop("that is not the name of an app")
         if want.removeprefix("my ").removesuffix(" folder") in FOLDERS:
             return self.folder(want.removeprefix("my ").removesuffix(" folder"), go_on)
-        if own:
+        free = lambda x: leases.HERE.open_to(x["window_id"])           # with others at work: not the one that somebody works in
+        if own and free(own):
             return self.front_of(own)
-        running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
-                   plain(x["title"]).endswith(" " + want)]
+        running = [x for x in self.windows() if (want in (plain(x["app_name"]), plain(x["title"])) or
+                   plain(x["title"]).endswith(" " + want)) and free(x)]
         go_on()
         if running := [x for x in running if not native.LATE.search(x["title"]) or native.LATE.search(want)]:          # Discord Updater is not Discord yet
             return self.front_of(running[0])
@@ -778,12 +844,15 @@ class Desktop:
             app = apps[near]
         there, starts = self.windows(), self.starts(near, app, apps, want)
         go_on()                                 # the list of apps can take seconds
-        if up := [x for x in there if self.of_app(x, near, app, starts) and (not native.LATE.search(x["title"]) or native.LATE.search(near))]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
+        if up := [x for x in there if self.of_app(x, near, app, starts) and (not native.LATE.search(x["title"]) or native.LATE.search(near)) and free(x)]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
             return self.front_of(up[0])
         return self.start_app(want, near, app, starts, there, go_on)
 
+    @one_at_a_time(lambda _, want, near, app, *__: program_of(app) or near)
     def start_app(self, want, near, app, starts, there, go_on, *, bound=False):
         before, since = {x["window_id"] for x in there}, time.time()
+        if leases.HERE.crew:
+            before |= {x["window_id"] for x in self.windows(0)}          # another one may have started it while this one waited for its turn
         try:
             self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
         except OSError as e:                    # an update may have moved it since the list was made

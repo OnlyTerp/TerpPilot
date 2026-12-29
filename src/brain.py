@@ -278,7 +278,7 @@ class ClaudeBrain(Numbered):
         if exe is None:
             raise Down("Claude Code is not installed on this PC, and the setup says to use it.")
         self.name = model
-        self.start = lambda: subprocess.Popen(
+        self.start = lambda: chatgpt.launch(
             [str(exe), "-p", "--model", model, "--effort", effort, "--input-format", "stream-json",
              "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools", tools, *(["--allowedTools", tools] if tools else []),
              "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
@@ -1257,7 +1257,8 @@ class OpenBrain(Web):
 
     def kill(self):
         super().kill()
-        self.warmed and busy.let_go(self.warmed, self.name)
+        if self.warmed and not getattr(self, "shared_model", False):
+            busy.let_go(self.warmed, self.name)
 
     close = kill
 
@@ -1581,6 +1582,8 @@ def make(role, system, web=False, setup=None):
         raise
     # Plans and the Anthropic API accept pictures by default. The caller needs to know before taking one.
     one.sees = m.get("sees", True) and role not in setup.get("_text_only", ()) and getattr(one, "sees", True)
+    if isinstance(one, OpenBrain) and getattr(threading.current_thread(), "crew_process", None):
+        one.shared_model = True
     b = sent.watch(line.guard(meter.watch(one, m), where), m, system, web)
     b.runs = m                                  # spare.py looks there whether it was the spare that broke off
     return FastPlanner(b, system, setup) if role == "brain" and m.get("fast") and not web else b

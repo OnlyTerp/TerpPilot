@@ -15,6 +15,7 @@ import time
 import deaf
 import gaming
 import knobs
+import leases
 import native
 from native import u, w
 
@@ -172,6 +173,7 @@ def settled(hwnd, wait=2000):
 
 
 def post(hwnd, message, a, b):
+    leases.need(hwnd)
     if not u.PostMessageW(hwnd, message, a, b):
         raise ValueError("Windows does not let me press keys in that program. It may be running as administrator")
 
@@ -234,6 +236,7 @@ def typing(hwnd):
             raise ValueError("he is typing in that window right now, so the shortcut was not sent")
 
 
+@leases.alone
 def strike(hwnd, held, code):
     """The key itself. The thread of that window sees ctrl held while it looks, and nobody else does."""
     at, me, them = focus(hwnd), c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(hwnd, None)

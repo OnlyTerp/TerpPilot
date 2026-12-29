@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import tomllib
 from pathlib import Path
 
@@ -65,6 +66,22 @@ def planner_overrides(exe, env, cwd):
         raise line.NoReplay(ISOLATION) from None
 
 
+def launch(*args, **options):
+    """Start an isolated planner suspended: it cannot spawn a child before job assignment."""
+    attach = getattr(threading.current_thread(), "crew_process", None)
+    if not attach:
+        return subprocess.Popen(*args, **options)
+    options["creationflags"] = options.get("creationflags", 0) | 0x00000004  # CREATE_SUSPENDED
+    process = subprocess.Popen(*args, **options)
+    try:
+        attach(process)
+        return process
+    except BaseException:
+        process.kill()
+        process.wait()
+        raise
+
+
 def app_server(*extra, planner=False):
     exe = accounts.program("chatgpt")
     if not exe:
@@ -75,9 +92,9 @@ def app_server(*extra, planner=False):
         flags, disabled = planner_overrides(exe, env, cwd)
     else:
         flags = sum((["-c", f"mcp_servers.{n}.enabled=false"] for n in servers()), [])
-    p = subprocess.Popen([exe, "app-server", *flags, *sum((["--disable", f] for f in OFF), []), *extra],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
-                         cwd=cwd, creationflags=0x08000000)
+    p = launch([exe, "app-server", *flags, *sum((["--disable", f] for f in OFF), []), *extra],
+               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+               cwd=cwd, creationflags=0x08000000)
     return (p, disabled) if planner else p
 
 

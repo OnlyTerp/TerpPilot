@@ -148,11 +148,18 @@ def get(url, send=None):
 KNOWN = {}              # what a server said, by its address and the model's name
 
 
+def advertised(address, model):
+    """Cached server size or model tag, without starting a network request."""
+    if (address, model) in KNOWN:
+        return KNOWN[address, model]
+    m = re.search(r"(?i)(?<![a-z\d.])e?(\d+(?:\.\d+)?)\s?b(?![a-z])", model)
+    return float(m[1]) if m else None
+
+
 def size(address, model):
     """How many billion parameters a model has, as its server says it, else as its name does. None if neither tells."""
     if (address, model) not in KNOWN:
-        m = re.search(r"(?i)(?<![a-z\d.])e?(\d+(?:\.\d+)?)\s?b(?![a-z])", model)
-        found = float(m[1]) if m else None
+        found = advertised(address, model)
         try:                                # llama.cpp. It runs one model and does not mind what it is called
             had = get(address + "/models")["data"]
             found = next(x for x in had if x["id"] == model or len(had) == 1)["meta"]["n_params"] / 1e9

@@ -361,7 +361,8 @@ class OmpAdapter(Adapter):
                 "status": state or "?", "state": {"working": WORKING, "waiting": NEEDS_YOU}.get(state) or (rest_state(changed) if at else IDLE),
                 "updated": max(at, changed), "steps": 0, "extra": cwd, "place": ntpath.basename(cwd.rstrip("\\/")),
                 "_connection": card["connection"], "_binding": [card["pid"], card["began"], card["connection"], card["target"]], "_pid": card["pid"],
-                "_file": card.get("file") or "", "_stop_source": card["changed"] if state == "working" else None}
+                "_file": card.get("file") or "", "_stop_source": card["changed"] if state == "working" else None,
+                "_stop_ref": card.get("activeRef") if state == "working" else None}
 
     def list(self, limit: int = 20) -> List[dict]:
         link = self.connection()
@@ -519,6 +520,17 @@ class OmpAdapter(Adapter):
         return {"seen": True, "done": done, "text": last["text"] if last and last["role"] == "agent" else ""}
 
     # ------------------------------------------------------------------ write
+
+    def abort(self, conv, *, cancelled):
+        """Ask this receiver to interrupt only the turn it still attributes to our receipt."""
+        card = self._card(conv)
+        ref = conv.get("_stop_ref")
+        if (not ref or card.get("activeRef") != ref or card["state"] != "working"
+                or card["changed"] != conv.get("_stop_source")):
+            raise ConnectError(CHANGED)
+        message = {key: card[key] for key in ("id", "pid", "began", "connection", "target", "changed")}
+        mailbox.hand_over(self._folder, f"{conv['id']}.{card['pid']}", dict(message, text="", abort=ref), "omp",
+                          cancelled=lambda: cancelled() or self.connection() != card["connection"])
 
     def send(self, conv: dict, text: str, sender: Optional[str] = None, note: str = "", wait: bool = True, *, title: str = "",
              cancelled=None, require_ready=False) -> dict:
