@@ -38,7 +38,7 @@ TROUBLE_DEFAULTS = {"reorder": None, "late": 3.0, "hang": 5.0, "signout": None, 
                     "inject": None, "slow": 1.0}
 TROUBLE_ALIASES = {"late_dialog": "late", "ids": "reorder", "orders": "inject"}
 SECTIONS = ["search", "filters", "results"]
-SLOW_OPS = {"search", "filter", "load_more", "load_more", "select_flight", "signin", "signout"}
+SLOW_OPS = {"search", "filter", "load_more", "select_flight", "signin", "signout"}
 PID = os.getpid()
 
 
@@ -210,7 +210,8 @@ function logScroll(ev) {
   el._t = now; el._v = v;
   send({ kind: "scroll", target: name, value: v, trusted: true, front: document.hasFocus() });
   if (el.dataset.lazy && !D.loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 50) {
-    if (D.view && D.view.more && typeof LOAD_MORE === "function") {
+    const canMore = D.view && (D.view.more || (D.view.results && D.view.results.more));
+    if (canMore && typeof LOAD_MORE === "function") {
       D.loadingMore = true;
       Promise.resolve(LOAD_MORE()).finally(function () { D.loadingMore = false; });
     }
@@ -772,6 +773,7 @@ function syncFilters(v) {
   D.form.max_price = flt.max_price || ""; D.form.stops = flt.stops || "any"; D.form.airline = flt.airline || "any"; D.form.sort = flt.sort || "price";
 }
 function afterResponse(op, j) {
+  if (op === "search" && j.ok === false) return;
   if (op === "search" || op === "filter") syncFilters(j.view);
   if (op === "search" && j.view && j.view.query) { D.form.from = j.view.query.from; D.form.to = j.view.query.to; D.form.date = j.view.query.date; }
 }
@@ -955,15 +957,26 @@ def main():
     troubles = parse_troubles(args.trouble)
     if args.state is not None:
         cand = []
-        if args.state:
-            cand += [args.state, args.state + ".state.json"]
+        st = args.state
+        if st:
+            cand += [st, st + ".state.json"]
+            if st == args.log:
+                cand.append(st + ".state.json")
         if args.log:
             cand.append(args.log + ".state.json")
-        p = next((c for c in cand if c and os.path.exists(c)), "")
-        if p:
-            with open(p, encoding="utf-8") as f:
-                text = compact(json.load(f))
-        else:
+        text = None
+        for c in cand:
+            if not c or not os.path.exists(c):
+                continue
+            try:
+                with open(c, encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict) and "sessions" in loaded:
+                    text = compact(loaded)
+                    break
+            except Exception:
+                continue
+        if text is None:
             text = compact(make_state(args.seed))
         sys.stdout.write(text + "\n")
         return 0

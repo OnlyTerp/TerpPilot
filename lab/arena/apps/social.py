@@ -219,7 +219,8 @@ function logScroll(ev) {
   el._t = now; el._v = v;
   send({ kind: "scroll", target: name, value: v, trusted: true, front: document.hasFocus() });
   if (el.dataset.lazy && !D.loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 50) {
-    if (D.view && D.view.more && typeof LOAD_MORE === "function") {
+    const canMore = D.view && (D.view.more || (D.view.results && D.view.results.more));
+    if (canMore && typeof LOAD_MORE === "function") {
       D.loadingMore = true;
       Promise.resolve(LOAD_MORE()).finally(function () { D.loadingMore = false; });
     }
@@ -710,7 +711,7 @@ function renderSection(k, sfx) {
         h("button", { type: "button", "data-t": "Save draft", onclick: function () { ACTIONS.saveDraft(); } }, "Save draft"),
         h("button", { type: "button", "data-t": "Publish", onclick: function () { ACTIONS.publish(); } }, "Publish")),
       v.draft_saved ? h("p", { class: "mut" }, "Draft saved on the server.") : null,
-      v.user ? null : h("p", { class: "mut" }, "Sign in to publish."));
+      v.user ? null : h("p", { class: "mut" }, "Sign in to publish a post."));
   }
   if (k === "feed") {
     const posts = v.posts || [];
@@ -843,15 +844,26 @@ def main():
     troubles = parse_troubles(args.trouble)
     if args.state is not None:
         cand = []
-        if args.state:
-            cand += [args.state, args.state + ".state.json"]
+        st = args.state
+        if st:
+            cand += [st, st + ".state.json"]
+            if st == args.log:
+                cand.append(st + ".state.json")
         if args.log:
             cand.append(args.log + ".state.json")
-        p = next((c for c in cand if c and os.path.exists(c)), "")
-        if p:
-            with open(p, encoding="utf-8") as f:
-                text = compact(json.load(f))
-        else:
+        text = None
+        for c in cand:
+            if not c or not os.path.exists(c):
+                continue
+            try:
+                with open(c, encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict) and "sessions" in loaded:
+                    text = compact(loaded)
+                    break
+            except Exception:
+                continue
+        if text is None:
             text = compact(make_state(args.seed))
         sys.stdout.write(text + "\n")
         return 0
