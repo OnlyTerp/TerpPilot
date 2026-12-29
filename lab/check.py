@@ -299,6 +299,7 @@ TESTS.append("whynot_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.append("everypc_test.py")
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome
+TESTS.append("ears_behind_test.py")          # a PC that reads more slowly than he talks
 TESTS.append("setup_questions_test.py")
 TESTS += ["barmic_test.py", "barmic_test.py nl pl sv da no fi cs sk hu", "barmic_test.py ro tr ru uk el bg hr id vi", "barmic_test.py ca he ar hi ja zh ko th"]          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
 
