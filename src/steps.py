@@ -478,13 +478,12 @@ class Steps:
         key = "text" if self.flow["do"] == "type" else "value"
         flow, raw = self.flow[key], self.text[self.read:]
         new, end = inside(raw, last)
-        text = self.had + new
+        text, end = self.had + new, None if end is None else self.read + end
         flow.more(text)
         if end is None and not last:
             size, done = settled(raw, new)
             self.had, self.read = self.had + done, self.read + size
             return False
-        end = None if end is None else self.read + end
         rest = self.text[end:] if end is not None else ""
         shut = end is not None and self.text[end - 1:end] == '"'
         whole = self.late and shut
