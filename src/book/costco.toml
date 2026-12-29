@@ -6,5 +6,5 @@ sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.j
 
 [[find]]
 say = ["products", "items"]
-url = "https://www.costco.com/CatalogSearch?dept=All&keyword={}"
+url = "https://www.costco.com/s?keyword={}"
 main = true

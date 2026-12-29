@@ -14,9 +14,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Save this password", "Confirm my age" or "Request a prescription refill." These wait for your yes, in English, German and Spanish; browser safety warnings and finishing a password change stay yours to handle. A public like or follow asks unless you clearly requested that one action on one visible target.
 - Try this on a web form: "Save it." If it refuses or nothing confirms it, you hear that instead of "Saved", whether your text is still there, and one question before another press. It does not reload the form to check.
 - Try this: "Arrange this window." If it cannot find the way, it checks the app's notes, menus and help before asking you. A public web lookup needs your yes; a failed step is not pressed again.
-- Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, including steps for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
-- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true`; hard requests stay with your usual brain and a failed helper never silently switches services.
+- Try this: "Show me what stream mode would do." It checks the saved steps against the current window without running them, and says which steps it cannot check, such as those for add-ons and agents. Before a long run it says the plan; "let me do it" stops the work without approving anything.
+- Try this: "How much did that cost?" It reports the last task's model usage without guessing a price. You can opt simple screen requests into a non-thinking helper you already configured with `fast = true` under `[brain]`; hard requests stay with your usual brain and a failed helper never silently switches services.
+- Try this: "Download the invoice." While the page says it is still loading, uploading, downloading or queued, it waits by itself for up to five minutes, then asks whether to keep waiting. A progress bar or queue number that moves does not count as progress.
 - Try this: "Press the Generate button when it becomes active, even in 20 minutes." It waits up to two hours, where ten minutes was the most before. "Press the Generate button in 20 minutes" waits first and presses then.
+- **What an add-on writes down is kept** when a virus scanner looks at the file at that moment: your hours, scores, snippets, who lives where, and the project folders that git, repo, build, codefind and review remember. Try this: "Count my hours."
 - While it waits for a button, ask "What are you waiting for?" You hear which button and until when, and it goes on waiting.
 - If you lock the PC or go to another page while it waits for a button, it stops waiting and presses nothing.
 - Try this: Say "stop" in the middle of a long request, then "continue". It still knows all you asked for and which steps it had checked, also after TerpPilot was closed. It looks at the window first, and asks before it sends or adds anything a second time.
@@ -44,6 +46,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this in an ordinary program: "Show me the late orders." When no short command fits, your model starts about 0.1 seconds sooner, because the window is read once and not twice.
 - Try this on a page that keeps changing, such as a live chat: "Check the invoice." It no longer waits 0.4 seconds for the page to stand still before your model starts.
 - With another window over part of your browser, try this: "Click on Notifications." The press comes 0.2 seconds sooner.
+- Try this: "Forget the second note and open the door." If a model proposes forgetting several notes, corrections or quick ways when you named just one, it asks which one instead of offering a card for all of them. Taking a sticky note off also needs your words to name what the note is on.
+- Try this after dictating a list: "Scratch that." Taking back the last item no longer leaves an empty dash behind.
+- Try this: "Clear my shopping list." It still asks first, then tells you how many things went. If you take milk off and put it on again while it asks, the new milk stays. Stop right after your yes leaves the list alone.
+- Clear a list, add something new and undo the clearing. The old things come back and the new one stays.
 
 ### Known gaps
 

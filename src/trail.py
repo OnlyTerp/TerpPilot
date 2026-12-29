@@ -101,11 +101,19 @@ def deeds(url, deep=0):
     return deep < 3 and any(deeds(v if "//" in v else "https://x.example" + v, deep + 1) for v in inside)
 
 
+SECOND = {"ac", "co", "com", "edu", "go", "gov", "mil", "ne", "net", "nom", "or", "org"}      # labels such as co.uk that are not a site of their own
+
+
+def site(url):
+    """The site an address belongs to, without www and with a shared ending such as co.uk kept whole."""
+    parts = (urlsplit(url or "").hostname or "").casefold().removeprefix("www.").split(".")
+    return ".".join(parts[-3:] if len(parts) > 2 and parts[-2] in SECOND else parts[-2:])
+
+
 def stray(row, here):
     """A link that is called Next or More and is not the page's own way on: an advert, another site, or an address that does something."""
     url = row["value"] if row["role"] == "Hyperlink" else ""
-    home = lambda x: ".".join((urlsplit(x or "").hostname or "").split(".")[-2:])
-    return opens(url) and bool(ADVERT.search(url) or here and home(url) != home(here) or deeds(url))
+    return opens(url) and bool(ADVERT.search(url) or here and site(url) != site(here) or deeds(url))
 
 
 def same_place(url):
@@ -381,8 +389,7 @@ SPONSOR = strong(r"ads?|(?:ad|advert(?:isement)?) (?:by|from) .+|sponsored(?: (?
 def shape(url, here):
     """What the addresses of one kind of thing on a site have in common: /product/*, /dp/#, story?id. Everything that leads elsewhere is one kind."""
     a = urlsplit(url)
-    host = lambda x: ".".join((x or "").split(".")[-2:])
-    if host(a.hostname) != host(urlsplit(here or "").hostname):
+    if site(url) != site(here):
         return ("elsewhere",)
     out, parts = [], [x for x in a.path.split("/") if x]
     for n, x in enumerate(parts):

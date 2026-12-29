@@ -444,7 +444,8 @@ class Ledger:
         self.said = say
         self.job = job
         try:
-            self.write(False, "stopped" if status == "stopped" else "failed", "" if status == "stopped" else say, say.endswith("Should I go on?"))
+            # Any question it ended on ("Should I keep waiting?" after a busy wait, "Do you want me to open it?") takes a yes to go on with this job, not just "Should I go on?"
+            self.write(False, "stopped" if status == "stopped" else "failed", "" if status == "stopped" else say, say.rstrip().endswith("?"))
         finally:
             self.job = None
 

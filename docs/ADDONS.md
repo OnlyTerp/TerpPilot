@@ -161,7 +161,7 @@ What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything 
 
 ### Your Obsidian notes
 
-Switch on `obsidian` and say *What do my notes say about sourdough?* It asks before it looks into Obsidian's own list of your vaults, and then which one you mean. No other vault is opened. Then it answers with the name of the note and what stands there. Obsidian does not have to be running.
+Switch on `obsidian` and say *What do my notes say about sourdough?* It asks before it looks into Obsidian's own list of your vaults, and if there are several, which one you mean. No other vault is opened. Then it answers with the name of the note and what stands there. Obsidian does not have to be running.
 
 - *Add this to today's note: the plumber comes on Tuesday.* Today's note is the one Obsidian itself would open, with the folder, date and template from its settings, or those of Periodic Notes. If there is none yet, it is made.
 - *Make a note called Garden Plan.* *Create a note called Garden Plan that says tomatoes along the fence.*
