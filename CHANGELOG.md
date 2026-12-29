@@ -35,6 +35,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - An agent's answer is read back only for your current request, without its headings, and not twice when it answers two questions at once. Locking Windows or turning listening off cancels what still waits here.
 - Finished answers survive a restart of TerpPilot, and if your last chat is gone, a follow-up is not sent to another one. Try this: "Tell Codex to also add tests", then "What did Codex say?"
 - Install Hermes, OMP or T3 Code while TerpPilot runs, and it finds the new app without a restart. If the app is missing, signed out or has no model or project, it says which and what to do, and sends nothing.
+- A failed Hermes turn no longer blocks every later request as though it asked a question. If a chat really needs your reply, TerpPilot reads its question and tells you how to start a separate chat by voice.
 - The Agents page shows which of the three are not on this PC, with a button to get them, and the words that call the others.
 - When the connection to your model drops for a moment while it looks after agents, it recovers without an unrelated error.
 - "Sent", "Checking" and the other delivery labels on the bar follow the language you chose.
@@ -62,6 +63,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 - If you name one note, correction or quick way, a model cannot turn that into all of them or into a different one. The card for "Forget all my notes" names every note that goes, and how many corrections and quick ways.
 - A model cannot take a sticky note off unless you say what it is on. Unless you asked for it, it also cannot stop every watcher, remove a schedule or a routine step, drop waiting agent messages, forget your Obsidian vault or a skill, or undo an Obsidian note.
 - What add-ons write down, such as your hours, scores, snippets, who lives where and project folders, is kept when a virus scanner holds the file at that moment.
+- Getting or packing an add-on no longer refuses it with the wrong name when a virus scanner holds its fresh folder for a moment.
 
 **Dictation, notes and lists**
 
@@ -86,7 +88,7 @@ You can now talk to Hermes, T3 Code and OMP without touching anything: switch on
 **Mac** (version 0.2.1 of the Mac app, which comes out on its own)
 
 - Stop a long job, restart TerpPilot and say "continue" in the same, unchanged window. The request and the attempted steps are still there, and only checked progress earns it more turns.
-- Commands wait for the final words, so a pause or a soft last word no longer cuts them short. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
+- Longer requests wait up to two seconds for the last words, so a short pause or a soft last word cuts them short less often. Short commands are as quick as before. With a speech server, quieter endings and the half second before you speak are kept too. Try this: "Open Microsoft … Word."
 - Test Model works with your own server over Tailscale without a key, at an address like `http://machine.tailnet.ts.net:port/v1`. Other remote HTTP addresses, and sending keys without HTTPS, stay blocked.
 
 **Linux**

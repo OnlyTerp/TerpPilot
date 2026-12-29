@@ -954,7 +954,7 @@ def _addressed(raw):
         return                                  # "use Hermes as the title"
     # From wake, the harness name comes first. A fresh chat must be explicit,
     # especially if a running terminal predates installation of the inbox.
-    if app == "omp" and not (start or named) and (fresh := re.fullmatch(
+    if not (start or named) and (fresh := re.fullmatch(
             r"(?i)(?:start|open|create) (?:a )?(?:new|fresh) (?:chat|session)(?: to |[:,] +)(.+)", body)):
         start, body = fresh, fresh[1].strip()
     if re.search(r"""(?<!\w)["“‘'«„「『＂](?=\S)""", reflex.LITERAL.sub(" ", line)):
@@ -2527,7 +2527,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 or not conv.get("_request") or any(kind != "waitingOnUserInput" or not key for kind, key in conv["_request"])):
             raise pc.Trouble("Please handle that Codex request in the app. I can't verify a current question.")
         if conv["app"] == "hermes":
-            # An ACP failure is attention-worthy but never an input request.
+            # ACP permissions are declined at the transport, not held for a reply.
             raise pc.Trouble("Please check that Hermes chat before sending another message.")
         if conv["app"] == "t3" and not conv.get("_request"):
             raise pc.Trouble("I can't verify the current T3 request. Please answer it in the app.")
@@ -2936,7 +2936,14 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
                 if app == "omp" and row.get("status") == "not connected":
                     raise pc.Trouble("Nothing was sent. To keep that OMP chat open and work separately, say Hey OMP, start a new chat to, then your task.")
                 if self.pending_input(row):
-                    raise pc.Trouble("That chat is waiting for your input. I didn't answer it.")
+                    separate = f"Say Hey {APPS[app]}, start a new chat to, then your task."
+                    if row.get("_stopping"):
+                        raise pc.Trouble("The previous Stop is still unconfirmed. Nothing was sent. " + separate)
+                    question = self.asks(row)
+                    if stopped() or self.veiled(row) or not self.still_open(row):
+                        raise ChangedThread()
+                    raise pc.Trouble(" ".join(x for x in ("That chat is waiting for your input. I didn't answer it.",
+                                                         question, separate) if x))
                 if progress:
                     progress("Sending")
                 def changed():
@@ -2986,7 +2993,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
     @staticmethod
     def pending_input(row):
         binding = row.get("_binding")
-        return (row.get("_request") or row.get("state") == NEEDS_YOU or row.get("status") in ("closed", "not connected")
+        return (row.get("_request") or row.get("_stopping") or row.get("state") == NEEDS_YOU or row.get("status") in ("closed", "not connected")
                 or row["app"] == "t3" and binding and len(binding) == 2 and binding[1])
 
     def cancel_hermes(self, conv=None, *, cancelled=None):

@@ -4,72 +4,56 @@ import Testing
 @testable import TerpCore
 
 @Suite struct SpeechTailTests {
-    @Test(arguments: [0.9, 2.0, 4.0])
-    func aQuietMeterCannotFinalizeARevisableCommand(_ pause: Double) async throws {
+    private func at(_ a: Double, _ b: Double) -> CMTimeRange { CMTimeRange(start: CMTime(seconds: a, preferredTimescale: 1000), end: CMTime(seconds: b, preferredTimescale: 1000)) }
+
+    /// Apple is still writing. Its next words come up to a second later.
+    @Test(arguments: [0.8, 1.4, 1.9]) func aPauseBetweenTwoUpdatesDoesNotEndARequest(_ pause: Double) async throws {
         let ears = Ears()
-        ears.pretendCall(at: CMTime(value: 3, timescale: 1))
-        ears.got("Open the cal", CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), false)
-        let partial = try #require(ears.latest)
-        #expect(ears.consumeCommand(partial, unchanged: pause) == nil && ears.latest === partial)
+        ears.pretendCall(at: CMTime(value: 9, timescale: 1))
+        ears.got("Fill in the form", at(0, 1), false)
+        let half = try #require(ears.latest)
+        #expect(ears.consumeCommand(half, unchanged: pause) == nil && ears.latest === half)
+        ears.got("Fill in the form but do not send it.", at(0, 3), true)
+        #expect(ears.consumeCommand(half, unchanged: 3) == nil)
+        let whole = try #require(ears.latest)
+        #expect(ears.consumeCommand(whole, unchanged: 0.8)?.text == "Fill in the form but do not send it.")
+        #expect(ears.consumeCommand(whole, unchanged: 1) == nil)
         await ears.stop()
     }
 
-    /// Apple promises final words only for what it is asked to finish. Without
-    /// that a command could wait for ten seconds and then fail.
-    @Test func thePauseAsksOnceForTheFinalWordsOfAllTheSound() async throws {
-        let ears = Ears(), heard = CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))
-        ears.pretendCall(at: CMTime(value: 3, timescale: 1))
-        ears.got("Open the cal", heard, false)
-        let first = try #require(ears.latest)
-        #expect(ears.requestFinal(first) == CMTime(value: 3, timescale: 1))          // not only up to the last word that was recognized
-        #expect(ears.requestFinal(first) == nil)
-        ears.got("Open the calc", heard, false)
-        #expect(ears.requestFinal(first) == nil)
-        let second = try #require(ears.latest)
-        #expect(ears.consumeCommand(second, unchanged: 0.8) == nil)
-        #expect(ears.requestFinal(second) == nil)          // the pause asked already
-        ears.got("Open the calculator.", heard, true)
-        let final = try #require(ears.latest)
-        #expect(ears.requestFinal(final) == nil)
-        #expect(ears.consumeCommand(final, unchanged: 0.8)?.text == "Open the calculator.")
-        await ears.stop()
-    }
-
-    /// What is said while the final words are on their way stays in the same request.
-    @Test func wordsAfterThePauseAreNotLost() async throws {
+    @Test func aRequestDoesNotWaitForEverForItsFinalWords() async throws {
         let ears = Ears()
-        ears.pretendCall(at: CMTime(value: 3, timescale: 1))
-        ears.got("Open Microsoft", CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), false)
-        #expect(ears.consumeCommand(try #require(ears.latest), unchanged: 0.8) == nil)
-        ears.got("Open Microsoft", CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), true)
-        ears.got(" Word", CMTimeRange(start: CMTime(value: 2, timescale: 1), duration: CMTime(value: 1, timescale: 1)), false)
-        #expect(ears.latest?.text == "Open Microsoft Word" && ears.latest?.isFinal == false)
+        ears.pretendCall(at: CMTime(value: 9, timescale: 1))
+        ears.got("Fill in the form", at(0, 1), false)
+        #expect(ears.consumeCommand(try #require(ears.latest), unchanged: 2)?.text == "Fill in the form")
         await ears.stop()
     }
 
-    @Test func aRevisionAtTheSameAudioBoundaryKeepsTheWholeCommand() async throws {
+    /// Seen with Apple's model on a real Mac: after a cut the final result of the next words was "....".
+    @Test func dotsDoNotReplaceTheWords() async throws {
         let ears = Ears()
-        ears.pretendCall()
-        let range = CMTimeRange(start: .zero, duration: CMTime(value: 1000, timescale: 1000))
-        ears.got("Open the cal", range, false)
-        let partial = try #require(ears.latest)
-        #expect(ears.consumeCommand(partial, unchanged: 2) == nil)
-        #expect(ears.latest === partial)
-        ears.got("Open the calculator", range, true)
-        let final = try #require(ears.latest)
-        #expect(ears.consumeCommand(partial, unchanged: 3) == nil)
-        #expect(ears.consumeCommand(final, unchanged: 0.8)?.text == "Open the calculator")
-        #expect(ears.consumeCommand(final, unchanged: 1) == nil)
+        ears.pretendCall(at: CMTime(value: 9, timescale: 1))
+        ears.got("Scroll down", at(0, 0.5), false)
+        #expect(ears.consume(try #require(ears.latest))?.text == "Scroll down")          // this divides the sound
+        ears.got("Fill in the form.", at(0.5, 1), true)
+        ears.got("But do not send it.", at(1, 3), false)
+        ears.got("....", at(1, 3.1), true)
+        #expect(ears.latest?.isFinal == true)
+        #expect(Words.clean(ears.latest?.text ?? "") == Words.clean("Fill in the form. But do not send it."))
+        ears.got("um", at(4, 5), false)
+        ears.got("", at(4, 5), true)
+        #expect(Words.clean(ears.latest?.text ?? "").last == "it")          // an empty one still takes them away
         await ears.stop()
     }
 
-    @Test func aStalledPartialFailsWithoutRunningIt() async throws {
+    /// A yes is only what was heard in the end.
+    @Test func dotsAfterAYesAreNotAYes() async throws {
         let ears = Ears()
         ears.pretendCall()
-        ears.got("Delete the", CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), false)
-        let partial = try #require(ears.latest)
-        #expect(ears.consumeCommand(partial, unchanged: 10) == nil)
-        #expect(ears.latest == nil)
+        ears.cut(question: true)
+        ears.got("Yes", at(0.5, 1), false)
+        ears.got("...", at(0.5, 1.1), true)
+        #expect(ears.latest.flatMap { ears.consumeApproval($0) } == nil)
         await ears.stop()
     }
 

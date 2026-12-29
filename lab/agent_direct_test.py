@@ -405,6 +405,80 @@ class Direct(unittest.TestCase):
         self.say("Hey T3 Code, do this")
         self.assertFalse(self.sink)
 
+    def test_recorded_hermes_failure_allows_fresh_voice_request_without_restart(self):
+        from functools import partial
+        from hermes_test import FakeACP
+        from agent_connect.adapters.hermes import HermesAdapter
+        self.work = self.h.data / "work"
+        self.home = self.h.data / "home"
+        self.work.mkdir()
+        self.home.mkdir()
+        self.mode, self.wires, self.prompts = "recorded401", [], []
+        ad = HermesAdapter(home=self.home, data=self.h.data, argv=["fake"], factory=partial(FakeACP, self))
+        self.addCleanup(ad.close)
+        self.apps["hermes"] = self.a.hub.apps["hermes"] = ad
+        row = ad.new("draft the test plan", cwd=self.work)
+        self.mode = "ok"
+        result = self.say("Hey Hermes, draft a fresh test plan")
+        self.assertEqual(result["status"], "done", result)
+        turn = ad._chats[row["id"]].recent[-1]
+        self.assertTrue(turn.finished.wait(2))
+        self.assertEqual(len(self.prompts), 2)
+        self.assertEqual(self.wires[-1].session, row["id"])
+        self.assertIn("draft a fresh test plan", self.prompts[-1][0]["text"])
+
+    def test_finished_question_allows_addressed_request_in_all_three_apps(self):
+        from agent_connect.adapters.hermes import _Chat
+        from agent_connect.adapters.omp import OmpAdapter
+        from agent_connect.adapters.t3 import T3Adapter
+        question = "All done. Want me to also add tests?"
+        chat = _Chat("abc", "Login", str(self.h.data), "binding", 1)
+        chat.add(dict(role="agent", text=question))
+        card = dict(id="abc", state="idle", changed=1, connection="first", pid=1, began=1, target="abc")
+        states = dict(hermes=chat.row()["state"], omp=OmpAdapter._live(card, 0)["state"],
+                      t3=T3Adapter()._state(dict(status="completed", latestVisibleMessage=dict(text=question))))
+        for app, state in states.items():
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                ad.chats = [dict(ad.row(), state=state)]
+                ad.read = lambda *a, **kw: [dict(role="agent", text=question)]
+                self.assertIsNone(self.a.direct_request("yes"))
+                self.assertIsNone(self.a.direct_request("no"))
+                result = self.say("Hey " + agents.APPS[app] + ", draft a test plan")
+                self.assertEqual(result["status"], "done", result)
+                self.assertEqual(self.sink, [(app, "abc", "draft a test plan")])
+                self.sink.clear()
+                self.a.last.clear()
+
+    def test_t3_terminal_runs_without_pending_requests_are_not_questions(self):
+        from agent_connect.adapters.t3 import T3Adapter
+        ad = T3Adapter()
+        for state in ("failed", "cancelled", "interrupted", "completed"):
+            with self.subTest(state=state):
+                thread = dict(status=state, latestRunCompletedAt=1)
+                self.assertNotEqual(ad._state(thread), NEEDS_YOU)
+                thread["pendingRuntimeRequest"] = dict(id="approval", blocking=True)
+                self.assertEqual(ad._state(thread), NEEDS_YOU)
+                thread["pendingRuntimeRequest"]["blocking"] = False
+                self.assertNotEqual(ad._state(thread), NEEDS_YOU)
+
+    def test_waiting_chat_says_question_and_offers_separate_voice_chat(self):
+        for app in ("hermes", "omp", "t3"):
+            with self.subTest(app=app):
+                ad = self.apps[app]
+                ad.chats = [dict(ad.row(), state=NEEDS_YOU)]
+                ad.read = lambda *a, **kw: [dict(role="agent", text="Which file should I change?")]
+                result = self.say("Hey " + agents.APPS[app] + ", draft a test plan")
+                self.assertFalse(self.sink)
+                self.assertIn("Which file should I change?", result["say"])
+                self.assertIn("start a new chat", result["say"])
+                self.assertEqual(self.say("Hey " + agents.APPS[app] + ", start a new chat to draft a test plan")["status"], "done")
+                self.assertEqual(len(self.sink), 1)
+                self.assertNotEqual(self.sink[0][1], "abc")
+                self.sink.clear()
+                self.a.last.clear()
+                ad.chats.clear()
+
     def test_does_not_accept_planner_flags(self):
         step = self.a.direct_request("Hey Hermes, check test results")
         self.a.direct_run(dict(step), cancelled=lambda: False)

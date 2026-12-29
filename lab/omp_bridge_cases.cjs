@@ -88,6 +88,21 @@ async function trial(test) {
 		},
 	});
 	hooks.session_start({}, ctx);
+	if (test === "terminal clears question") {
+		hooks.agent_start({}, ctx);
+		hooks.tool_call({ toolName: "ask", toolCallId: "q" }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "waiting");
+		hooks.agent_end({ willContinue: false }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "idle");
+		hooks.agent_start({}, ctx);
+		assert.equal(JSON.parse(read(card)).state, "working");
+		hooks.tool_approval_requested({ approvalId: "a" }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "waiting");
+		hooks.tool_approval_resolved({ approvalId: "a" }, ctx);
+		assert.equal(JSON.parse(read(card)).state, "working");
+		console.log("ok", test);
+		return;
+	}
 	const row = JSON.parse(read(card));
 	const { pid, began, connection, target, changed } = row;
 	assert.equal(row.noModel, test === "signed out", test);
@@ -231,5 +246,5 @@ async function trial(test) {
 	for (const test of ["long turn", "no event", "renamed", "raw", "usual", "steer", "name", "title", "file", "cwd", "switch", "idle", "disconnect",
 		"withdraw", "reconnect", "error", "resumed", "expired", "late expiry", "late stop", "stop", "new target", "shutdown",
 		"old callback", "pending disconnect", "transient read", "busy card", "restart in rename", "replaced during poll", "missing card"]) await trial(test);
-	for (const test of ["signed out", "signed in"]) await trial(test);
+	for (const test of ["signed out", "signed in", "terminal clears question"]) await trial(test);
 })().catch(error => { console.error(error); process.exitCode = 1; });
