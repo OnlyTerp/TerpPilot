@@ -452,7 +452,10 @@ class Window(Fresh):
         hwnd = self.at["window_id"]
         if self.keeps.of(hwnd).stirred > begun:
             return False
-        if not mark or fresh.changes.mark(hwnd) != mark:
+        now = fresh.changes.mark(hwnd)
+        if not now:                         # it does not answer: what hangs changes nothing, and a look would show half of it
+            return False
+        if now != mark:
             return True
         return time.perf_counter() - begun > .1 and not knobs.children(hwnd)       # what has no windows inside, such as WPF, draws its controls itself and announces little
 
@@ -2418,7 +2421,8 @@ class TerpPilot:
         meant = meant or row and (row["role"], row.get("label"))
         if not meant or window.blind:
             return step
-        if step["do"] == "click" and getattr(window, "old", False) or step["do"] in ("click", "set") and getattr(window, "turned", bool)():       # while the brain was thinking, too
+        # Something was pressed since, or the window changed while the brain was thinking. The second only for a number that the brain saw: one from a later look could not be traced through one more
+        if step["do"] == "click" and getattr(window, "old", False) or step["do"] in ("click", "set") and not fresh and "called" not in step and then and step["id"] in then and getattr(window, "turned", bool)():
             (window.look if getattr(window, "painted", None) else window.read)()
         now, meant = {i: (r["role"], r.get("label")) for i, r in window.rows.items()}, tuple(meant)
         same = [i for i, n in now.items() if n == meant]
