@@ -140,6 +140,8 @@ class Beside(unittest.TestCase):
         self.p = page.Page.__new__(page.Page)
         self.p.at, self.p.hands, self.p.firm = dict(pid=70, window_id=2), Fake(call=self.call), False
         self.p.reach, self.p.stir, self.p.touch = lambda r: (5, 5), lambda: None, self.touch
+        self.p.takes_it, self.p.lies_at, self.lies, self.p.doc = lambda *a: self.lies, lambda *a: None, True, None
+        self.enterContext(patch.object(page, "client", lambda: Fake(wanted=None)))
 
     def call(self, tool, pid, window_id):
         self.calls.append(tool)
@@ -152,12 +154,58 @@ class Beside(unittest.TestCase):
 
     def row(self, role, action="press", opens=False):
         legacy = Fake(CurrentDefaultAction=action, DoDefaultAction=lambda: self.soft.append(role))
-        el = Fake(GetCurrentPattern=lambda n: Fake(QueryInterface=lambda _: legacy), GetCurrentPropertyValue=lambda n: opens, CurrentIsEnabled=True)
+        said = lambda name, ticked=False: Fake(CachedName=name, CachedControlType=5, CachedIsEnabled=True, GetCachedPropertyValue=lambda _: ticked)
+        self.now = said("It")
+        self.changes = lambda *a: setattr(self, "now", said(*a))
+        el = Fake(**vars(said("It")), BuildUpdatedCache=lambda _: self.now, GetCurrentPattern=lambda n: Fake(QueryInterface=lambda _: legacy), GetCurrentPropertyValue=lambda n: opens, CurrentIsEnabled=True)
         return dict(web=True, role=role, label="It", el=el)
 
     def test_a_button_is_pressed_without_the_mouse(self):
         self.p.click(self.row("Button"))
         self.assertEqual((self.front, self.calls, self.soft), (1, [], ["Button"]))
+
+    def test_one_that_changed_in_the_last_moment_is_not_pressed(self):
+        """A button gets another name or state, or the page uses its row for another line, after it was looked at."""
+        for firm in (False, True):
+            for change in (("Delete",), ("Invoice 1002",), ("It", True)):
+                self.p.firm, row = firm, self.row("Button")
+                self.p.stir = lambda: self.changes(*change)
+                with self.assertRaises(page.Stop):
+                    self.p.click(row)
+                self.assertEqual((self.calls, self.soft), ([], []))
+
+    def test_the_check_of_the_step_comes_last(self):
+        row = self.row("Button")
+        def refuse():
+            raise page.Stop("changed")
+        self.p.sure = refuse                    # what stands beside it is another line by now
+        with self.assertRaises(page.Stop):
+            self.p.click(row)
+        self.assertEqual((self.calls, self.soft), ([], []))
+        self.p.sure = lambda: row
+        self.p.click(row)
+        self.assertEqual((self.calls, self.soft), ([], ["Button"]))
+        again = self.row("Hyperlink")           # it was read again: the row of that reading is pressed, and looked at once more
+        self.p.sure = lambda: again
+        self.p.click(row)
+        self.assertEqual(self.soft, ["Button", "Hyperlink"])
+        self.p.sure = lambda: (self.changes("Delete"), again)[1]
+        with self.assertRaises(page.Stop):
+            self.p.click(row)
+        self.assertEqual((self.calls, self.soft), ([], ["Button", "Hyperlink"]))
+
+    def test_a_row_that_moved_is_not_pressed_at_its_old_place(self):
+        row, again = self.row("Button"), self.row("Button")
+        self.p.sure = lambda: again
+        self.p.takes_it = lambda r, x, y: r is row
+        with self.assertRaises(page.Slid):
+            self.p.click(row)
+        self.assertEqual((self.calls, self.soft), ([], []))
+
+    def test_under_a_sheet_it_is_left_to_the_mouse(self):
+        self.lies = False
+        self.p.click(self.row("Button"))
+        self.assertEqual((self.calls, self.soft), (["mouse", "bring_to_front"], []))
 
     def test_what_needs_the_mouse_gives_the_keyboard_back(self):
         for row in (self.row("Edit"), self.row("Button", opens=True), self.row("Button", action="")):
