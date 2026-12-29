@@ -61,7 +61,7 @@ def pretend():
             return dict(ok=True, ms=1, text="", data={})
         brain = Brain(*answers); L = pilot.TerpPilot(Fake(call=call), brain, lambda *_: yes)
         was = native.u.IsWindow
-        if shut: pilot.native.u = Fake(**{n: getattr(native.u, n) for n in ("GetDesktopWindow", "GetForegroundWindow")}, IsWindow=lambda h: w.open, IsWindowVisible=lambda h: w.open)
+        if shut: pilot.native.u = Fake(**{n: getattr(native.u, n) for n in ("GetDesktopWindow", "GetForegroundWindow", "GetWindowThreadProcessId", "GetCursorPos")}, IsWindow=lambda h: w.open, IsWindowVisible=lambda h: w.open, IsIconic=lambda h: False, IsWindowEnabled=lambda h: True)
         try: r = L.run(goal, w, 8, Fake(describe=lambda w: "", current=lambda: w, front=here), [], **more)
         finally:
             if shut: pilot.native.u = REAL

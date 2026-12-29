@@ -452,7 +452,7 @@ def a_tk_menu_waits_for_his_spoken_yes():
         win.title, win.app, one.waited = "Practice", "practice.exe", 0
         win.rows = win.painted = {3: dict(id=3, role="Button", label="Options", seen=True, box=(0, 0, 80, 26))}
         win.read = win.look = lambda: win
-        win.sight = Fake(scene=lambda *a: "same", ready=lambda w, row: (row, "same"), after=lambda *a: "here")
+        win.sight = Fake(scene=lambda *a: "same", ready=lambda w, row: (row, "same"), same_target=lambda w, row: True, after=lambda *a: "here")
         items = (("Fast", True, 1, 0, (0, 26, 80, 50)), ("Grid", True, 2, tkmenu.CHECKED, (0, 50, 80, 74)))
         offer = tkmenu.Offer((3, "Options", 7, 0), items, time.monotonic() + 45)
         step = offer.bind(dict(do="menu", path=["Options", leaf]), win)
