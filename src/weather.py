@@ -20,6 +20,7 @@ from urllib.parse import urlencode
 import helper
 import parts
 import pc
+import reach
 import reflex
 import tongue
 import words
@@ -81,7 +82,7 @@ def fold(text):
 
 def ask(url, **what):
     """One request, with nothing in it but this."""
-    with urllib.request.build_opener(parts.through()).open(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
+    with urllib.request.build_opener(parts.through(), *reach.BOTH).open(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
         return json.loads(r.read(2_000_000))
 
 

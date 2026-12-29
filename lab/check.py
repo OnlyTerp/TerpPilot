@@ -396,6 +396,7 @@ ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 TESTS.append("stepsdeep_test.py")
 TESTS.append("order_test.py")
 TESTS.append("dwell_test.py")
+TESTS.append("reach_test.py"); STRICT.add("reach")          # a server of whose addresses some lead nowhere
 TESTS.append("parts_early_test.py"); STRICT.add("parts_early")          # what begins while he is still talking
 
 
