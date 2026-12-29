@@ -82,6 +82,21 @@ class GuidanceTest {
         }
     }
 
+    @Test fun repeatedLabelsAndChangedFieldsAreCheckedOnEveryRouteView() {
+        val phone = maps()
+        val guide = Guidance.read("Navigate to Central Station")!!
+        val page = Seen.read(phone, phone.width, phone.height)
+        val field = Row(2, Kind.FIELD, "Destination", value = "Destination: Central   Station")
+        val route = page.copy(rows = listOf(preview.first(), field, start.copy(label = " Start ")))
+        assertEquals(3, guide.target(route)?.id)
+        assertNull(guide.target(route.copy(rows = route.rows + start.copy(id = 4))))
+        assertNull(guide.target(route.copy(rows = route.rows + field.copy(id = 5))))
+        assertNull(guide.target(route.copy(rows = listOf(preview.first(), field.copy(value = "Destination: West"), start))))
+        assertNull(guide.target(route.copy(focus = field.id)))
+        assertNull(guide.target(route.copy(partial = true)))
+        assertEquals(3, guide.target(route)?.id)
+    }
+
     @Test fun theStartButtonMustBelongToTheRequestedRoute() = runBlocking {
         for (other in listOf(preview.drop(1), preview + start.copy(id = 4),
             preview.dropLast(1) + start.copy(enabled = false), preview.dropLast(1) + start.copy(web = true),

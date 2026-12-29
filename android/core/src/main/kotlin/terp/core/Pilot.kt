@@ -380,23 +380,25 @@ class Pilot(
                 val page = window.seen ?: return@repeat
                 if (page.pack != Guidance.maps || window.screen?.isBrowser != false)
                     return finish(Status.UNPROVEN, "Open the route in Maps first, then say “Start navigation”.")
-                if (route.prompt(page)) return finish(Status.UNPROVEN, "Maps needs your attention. Check the prompt before starting.")
-                if (!route.usable(page)) return@repeat
+                val view = Guidance.View(page)
+                if (view.prompt) return finish(Status.UNPROVEN, "Maps needs your attention. Check the prompt before starting.")
+                if (!view.usable) return@repeat
                 checked = true
-                if (route.active(page)) return finish(Status.DONE, "Navigation is running in Maps.")
-                if (route.needsOrigin(page) && (attempt >= 4 || now() - beganLooking >= 500))
+                if (view.active) return finish(Status.DONE, "Navigation is running in Maps.")
+                if (view.needsOrigin && (attempt >= 4 || now() - beganLooking >= 500))
                     return finish(Status.UNPROVEN, "Choose a starting point in Maps, then say “Start navigation”.")
                 if (routeWindow == null) routeWindow = page.key
                 if (routeWindow != page.key || pressed) return@repeat
-                val row = route.target(page)
+                val row = route.target(view)
                 if (row == null) return@repeat
                 // act rereads the target and the final highlighted control. No extra preflight loop.
                 shown = page
                 pressed = true
                 try {
                     act(Step("do" to "click", "id" to row.id), route = route)
-                    if (shown?.let(route::active) == true) return finish(Status.DONE, "Navigation is running in Maps.")
-                    if (shown?.let(route::prompt) == true) return finish(Status.UNPROVEN, "Maps needs your attention. Check the prompt before starting.")
+                    val after = shown?.let { Guidance.View(it) }
+                    if (after?.active == true) return finish(Status.DONE, "Navigation is running in Maps.")
+                    if (after?.prompt == true) return finish(Status.UNPROVEN, "Maps needs your attention. Check the prompt before starting.")
                 } catch (e: Trouble) {
                     if (e.line != changedLine) throw e
                     if (look().seen?.let(route::active) == true) return finish(Status.DONE, "Navigation is running in Maps.")

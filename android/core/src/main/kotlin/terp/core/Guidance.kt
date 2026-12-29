@@ -5,27 +5,35 @@ internal class Guidance private constructor(val step: Step?) {
     val destination = step?.string("to")
     private var route: Pair<String, String>? = null
 
-    private fun labels(page: Seen) = page.rows.filter { it.kind in placesKinds }.map { (it.value.ifBlank { it.label }).flat.lowercase() }
+    // Label cleanup belongs to one accessibility snapshot. Never reuse it for a later press.
+    class View(private val page: Seen) {
+        private val labels = page.rows.map { it.label.flat }
+        val prompt = page.dialog != null || labels.any { it.equals("Welcome to Google Maps Navigation", true) }
+        val usable = page.pack == maps && page.url.isBlank() && !prompt &&
+            !page.partial && page.hidden == 0 && page.rows.none { it.secret || it.web }
+        private fun button(i: Int, names: Set<String>) =
+            page.rows[i].kind == Kind.BUTTON && labels[i].lowercase() in names
 
-    fun needsOrigin(page: Seen) = usable(page) && labels(page).any { it in missingOrigins }
+        val active = usable && page.rows.indices.any { page.rows[it].enabled && button(it, exitNames) }
+        val places = if (!usable || active) emptyList() else page.rows.mapIndexedNotNull { i, row ->
+            if (row.kind in placesKinds) (if (row.value.isBlank()) labels[i] else row.value.flat).lowercase() else null
+        }
+        val needsOrigin get() = places.any { it in missingOrigins }
 
-    // On a fresh install the welcome notice may be an ordinary page, not a dialog.
-    fun prompt(page: Seen) = page.dialog != null || page.rows.any {
-        it.label.flat.equals("Welcome to Google Maps Navigation", true)
+        fun start(): Row? {
+            if (!usable || active || page.rows.any { it.id == page.focus && it.kind.holdsText }) return null
+            val index = page.rows.indices.singleOrNull { button(it, startNames) } ?: return null
+            return page.rows[index].takeIf { it.enabled && !it.holds && it.url.isBlank() }
+        }
     }
 
-    fun usable(page: Seen) = page.pack == maps && page.url.isBlank() && !prompt(page) &&
-        !page.partial && page.hidden == 0 && page.rows.none { it.secret || it.web }
-
-    fun active(page: Seen) = usable(page) && page.rows.any { it.enabled && it.kind == Kind.BUTTON &&
-        it.label.flat.lowercase() in exitNames }
+    fun active(page: Seen) = View(page).active
+    fun target(page: Seen) = target(View(page))
 
     // An ordinary Start elsewhere on the map (e.g. a business card or a review) isn't the route button.
-    fun target(page: Seen): Row? {
-        if (!usable(page) || active(page) || page.rows.any { it.id == page.focus && it.kind.holdsText }) return null
-        val button = page.rows.singleOrNull { it.kind == Kind.BUTTON && it.label.flat.lowercase() in startNames }
-            ?.takeIf { it.enabled && !it.holds && it.url.isBlank() } ?: return null
-        val places = labels(page)
+    fun target(view: View): Row? {
+        val button = view.start() ?: return null
+        val places = view.places
         val origin = places.singleOrNull { it in origins } ?: return null
         val to = destination?.flat?.lowercase()
         // Maps exposes both text and a content description on the same row, e.g. "Paris, Destination, Paris".
