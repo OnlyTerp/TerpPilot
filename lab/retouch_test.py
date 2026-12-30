@@ -73,6 +73,14 @@ ORDERS = ["Delete the last word.", "Delete the last sentence.", "Replace Tuesday
 
 
 def rules():
+    for said in ("Change the word grey to orange in this document.", "Replace grey with orange here.",
+                 "Change grey to orange in the text.", "Replace grey with orange in my document."):
+        check(said, after(said, "painted grey"), "painted orange|")
+    for said in ("Change grey to orange in the second paragraph.", "Replace grey with orange everywhere.",
+                 "Change home to home in Paris.", "Replace home with home in Paris."):
+        check(f"leave the scope to the planner: {said}", readings(said), [])
+    for said in ('Change grey to "orange in this document".', 'Replace grey with “orange here” in this document.'):
+        check(said, after(said, "grey"), "orange in this document|" if "Change" in said else "orange here|")
     for said, before, want in MEANT:
         got = after(said, before)
         check(f"{said} -- {before}", got, want)

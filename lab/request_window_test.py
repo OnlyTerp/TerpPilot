@@ -71,6 +71,13 @@ class RequestWindow(unittest.TestCase):
         self.leave()
         self.closed(text='Adjust the layout.')
 
+    def test_closed_while_the_text_shortcut_reads(self):
+        def read(*args, **kwargs):
+            self.leave()
+            return dict(status='fail', say='That box does not let me read its text.', steps=[], calls=0)
+        self.s.terppilot.reflex = read
+        self.closed(text='Change the word grey to orange in this document.')
+
     def test_closed_while_answering(self):
         self.during = True
         self.closed()

@@ -4506,6 +4506,8 @@ class TerpPilot:
                 return self.close_opened(None if "?" in goal else voice_app, desktop, start)
             left = spared(goal)
             done = hurried(left) if not already or words.clean(left) else dict(status="done", say=f"Done: {begun.done[len(already) - 1].name[:60]}.", steps=self.steps, calls=0, repairs=0, first_action_ms=None, total_ms=0, focus_ms=0, quick=True, proof=["seen"])
+            if (not done or done["status"] == "fail") and lost_origin():
+                return dict(status="fail", say=lost_message, steps=[], calls=0)
             if done and odd and done["status"] == "done":
                 told = " and ".join(p.told() for p in odd)
                 done.update(say=f"{done['say']} {told[0].upper() + told[1:]} before you were done, and I left it as it is.", quick=False)
