@@ -276,6 +276,8 @@ def gap(me, since):
 def shown(save):
     """The file a window names in its title."""
     import native
-    title = native.title(save.top) or save.title
-    part = next((x.strip(" *●•") for x in re.split(r"\s+[-–—|]\s+", title) if re.fullmatch(rf"(?i)[^\\/:*?\"<>|]+\.(?:{ENDS})", x.strip(" *●•"))), None)
-    return part
+    return of_title(native.title(save.top) or save.title)
+
+
+def of_title(title):
+    return next((x.strip(" *●•") for x in re.split(r"\s+[-–—|]\s+", title) if re.fullmatch(rf"(?i)[^\\/:*?\"<>|]+\.(?:{ENDS})", x.strip(" *●•"))), None)

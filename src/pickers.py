@@ -558,13 +558,15 @@ More: a folder, several or found files, move a download.'''
         self.confirm(b, str(at / name) if at else name, old, unchanged if at else None)
         if not at:
             return f"The window took the name {name}, but I could not verify where it was saved."
+        import asking
         saved = None
+
         def new():
             nonlocal saved
             changed = [n for n, stamp in versions().items() if before.get(n) != stamp and (end or not n.casefold().endswith(PARTIAL + (".tmp",)))]
             saved = changed[0] if len(changed) == 1 else None
             return saved
-        if not until(new, 3, .02):
+        if not until(lambda: new() or asking.during(self.host.terppilot), 4, .03):       # LibreOffice asks for the file type only now
             return f"The window took the name {name}, but I could not verify a save in {at.name}."
         self.did = f"Saved {saved} in {at.name}"
 

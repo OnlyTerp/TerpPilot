@@ -33,8 +33,9 @@ BRINGS = re.compile(r"(?i)\b(?:sav\w+|close|quit|exit|export\w*|open\w*|import\w
 KEYS = re.compile(r"(?i)(?:^|\+)(?:enter|return|f\d+)$|^(?:ctrl|alt)\+")
 SAVES = re.compile(r"(?i)\b(?:sav(?:e|ed|ing)|export(?:ed|ing)?|close|quit|exit|print)\b")
 
-Question = namedtuple("Question", "hwnd title text buttons fills modal parts")        # buttons: [(what it says, its element)]; parts: how much there is in it
-Answer = namedtuple("Answer", "button said asks")               # button: its place in the list; said: for him; asks: what he has to say before the job can go on
+Question = namedtuple("Question", "hwnd title text buttons fills modal parts boxes", defaults=(False,))        # buttons: [(what it says, its element)]; fills: there is something to fill in or pick; boxes: to write in; parts: how much there is in it
+Answer = namedtuple("Answer", "button said asks saves", defaults=("", "", False))               # button: its place in the list, or SHUT; said: for him; asks: what he has to say before the job can go on; saves: this very answer lets the saving go on
+SHUT = -1               # no button leaves it as it is, so it is closed at its frame
 
 flat = lambda t: " ".join(str(t or "").replace("&", "").split())
 NO = re.compile(r"(?i)(?:no|nein|non|nee|n\u00e3o|nej|nie)")
@@ -46,6 +47,7 @@ THERE = re.compile(r"(?i)\balready exists?\b|\bexistiert bereits\b|\bist bereits
                    r"|\b(?:overwrite|replace)\b[^.?!]*\b(?:file|it|existing)\b[^.!]*\?|\bfile\b[^.!]*\b(?:overwrite|replace)[^.!]*\?")
 LINKS = re.compile(r"(?i)\b(?:update|refresh)\b.*\blinks?\b|\blinks?\b.*\b(?:update[ds]?|external|other (?:files|sources|documents))\b|verkn\u00fcpfungen.*aktualisier")
 DEFAULT = re.compile(r"(?i)\b(?:default (?:app|application|program|browser|editor|viewer|player)|(?:as|be) (?:the|your) default|file associations?)\b|standard(?:programm|browser)")
+GREETS = re.compile(r"(?i)^(?:welcome\b|tips? of the day|what['\u2019]?s new|getting started|first steps|quick ?start|release notes|willkommen|bienvenue|bienvenid)")
 CHATTER = re.compile(r"(?i)\btips? of the day\b|\bdid you know\b|\bwhat['\u2019]?s new\b|\brelease notes\b|\b(?:rate|review) (?:us|this app|\w+ in the store)\b|\benjoying\b|\bsurvey\b|\bfeedback\b|\bdonat(?:e|ion)\b|\bnewsletter\b"
                      r"|\b(?:new version|update)\b.{0,40}\bavailable\b|\btipp des tages\b|\bastuce du jour\b|\bconsejo del d\u00eda\b")
 # Any of these makes it a matter for him, whatever else it says
@@ -127,7 +129,7 @@ def parts(root, most=MANY):
     import page
     a = page.client()
     q = a.CreateCacheRequest()
-    for prop in (30003, 30005, 30010, 30011, 30022):
+    for prop in (30003, 30005, 30010, 30011, 30022, 30045, 30046):
         q.AddProperty(prop)
     found, out = root.FindAllBuildCache(4, a.CreateTrueCondition(), q), []
     for i in range(min(found.Length, most + 1)):
@@ -135,6 +137,10 @@ def parts(root, most=MANY):
         kind, name, id = e.CachedControlType, flat(e.CachedName), e.CachedAutomationId or ""
         if kind == BUTTON and id in ("Close", "Minimize", "Maximize", "Restore", "SmallDecrement", "SmallIncrement", "LargeDecrement", "LargeIncrement"):
             continue
+        if kind == 50004 and name:              # what can be marked and copied but not changed is a box as well, and LibreOffice asks its questions in one
+            value = flat(e.GetCachedPropertyValue(30045))
+            if e.GetCachedPropertyValue(30046) is True or value == name or len(name.split()) > 4:
+                kind = TEXT
         out.append((kind, name, e, bool(e.CachedIsEnabled), bool(e.CachedIsOffscreen)))
     return out
 
@@ -144,7 +150,8 @@ def of(h, title, found, modal):
     whole = [t for t in said if not any(t != o and t in o for o in said)]
     buttons = [(name, e) for kind, name, e, on, off in found if kind in (BUTTON, LINK) and name and on and not off]
     fills = any(kind in FILLS and on and not off for kind, _, _, on, off in found)
-    return Question(h, flat(title), " ".join(" ".join(whole).split())[:600], buttons, fills, modal, len(found))
+    boxes = any(kind in (50004, 50003) and on and not off for kind, _, _, on, off in found)
+    return Question(h, flat(title), " ".join(" ".join(whole).split())[:600], buttons, fills, modal, len(found), boxes)
 
 
 def read(h, wait=.5):
@@ -182,8 +189,11 @@ def sheet(h):
     try:
         a = page.client()
         either = a.CreateOrCondition(a.CreatePropertyCondition(30101, "alertdialog"), a.CreateOrCondition(a.CreatePropertyCondition(30101, "dialog"), a.CreatePropertyCondition(30003, WINDOW)))
-        e = a.ElementFromHandle(h).FindFirst(4, either)
-        if not e or e.CurrentIsOffscreen or e.CurrentNativeWindowHandle and e.CurrentNativeWindowHandle != h and u.IsWindowVisible(w.HWND(e.CurrentNativeWindowHandle)) and native.home(e.CurrentNativeWindowHandle):
+        found = a.ElementFromHandle(h).FindAll(4, either)
+        # a notice in a corner calls itself a dialog as well, but nothing waits for it
+        waits = lambda e: e.CurrentAriaRole != "dialog" or bool(e.GetCurrentPropertyValue(30077)) or "modal=true" in (e.CurrentAriaProperties or "")
+        e = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if not e.CurrentIsOffscreen and waits(e)), None)
+        if not e or e.CurrentNativeWindowHandle and e.CurrentNativeWindowHandle != h and u.IsWindowVisible(w.HWND(e.CurrentNativeWindowHandle)) and native.home(e.CurrentNativeWindowHandle):
             return None                         # that one is a window, and is found as one
         q = of(h, e.CurrentName, parts(e), True)
         return q if q.buttons and q.parts <= MANY and len(q.buttons) < 8 else None
@@ -211,10 +221,13 @@ def decide(q, goal="", ext=""):
     """The answer that does no harm, or nothing: then it is for the brain, if his words say it already, or for him."""
     import deskwork
     names, text = [n for n, _ in q.buttons], f"{q.title}. {q.text}"
+    if GREETS.search(q.title) and not q.boxes and not WEIGHTY.search(text):
+        i = pick(names, LEAVES, CANCEL, FINE)
+        return Answer(SHUT if i is None else i)
     if q.fills or not names or len(names) > 6:
         return None
     if (i := deskwork.keep(q.text, names, ext)) is not None:
-        return Answer(i, f"I kept the {ext} format.", "")
+        return Answer(i, f"I kept the {ext} format.", saves=True)
     if THERE.search(text):
         if REPLACES.search(goal or ""):
             return None                         # he said that already. The brain presses it, and he is asked as for any replacing
@@ -223,13 +236,13 @@ def decide(q, goal="", ext=""):
     if WEIGHTY.search(text) or UNSAVED.search(text):
         return None
     if LINKS.search(text):
-        return None if (i := pick(names, KEEP_OFF, NO)) is None else Answer(i, "I did not update its links to other files.", "")
+        return None if (i := pick(names, KEEP_OFF, NO)) is None else Answer(i, "I did not update its links to other files.")
     if DEFAULT.search(text):
-        return None if (i := pick(names, LEAVES, NO, CANCEL)) is None else Answer(i, "", "")
+        return None if (i := pick(names, LEAVES, NO, CANCEL)) is None else Answer(i)
     if CHATTER.search(text):
-        return None if (i := pick(names, LEAVES, NO, CANCEL, FINE)) is None else Answer(i, "", "")
+        return None if (i := pick(names, LEAVES, NO, CANCEL, FINE)) is None else Answer(i)
     if len(names) == 1 and FINE.fullmatch(names[0]) and "?" not in text and q.text and not trouble(text):
-        return Answer(0, f"It said: {json.dumps(q.text[:160], ensure_ascii=False)}.", "")
+        return Answer(0, f"It said: {json.dumps(q.text[:160], ensure_ascii=False)}.")
     return None
 
 
@@ -250,7 +263,8 @@ class Watch:
 
     def __init__(self, me, window):
         self.me, self.known, self.pids, self.tops, self.sheets = me, set(standing()), set(), set(), set()
-        self.wall, self.stepped, self.told, self.said, self.owed, self.brought = time.time(), 0.0, set(), [], "", False       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
+        self.wall, self.stepped, self.told, self.said, self.owed = time.time(), 0.0, set(), [], ""       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
+        self.early, self.quiet = set(), set()           # early: dialogs that stood there before he asked; quiet: those of them that are looked at already
         self.works_in(window)
 
     def works_in(self, window):
@@ -258,6 +272,7 @@ class Watch:
         if h and h not in self.tops:
             self.tops.add(h)
             self.pids.add(pid_of(h))
+            self.early |= {x for x in beside([h]) if x in self.known}
             if self.sheets is not None and self.mine(window) and self.stepped and (q := sheet(h)):
                 self.sheets.add((h, says(q)))
 
@@ -330,7 +345,6 @@ def press(me, q, i):
     import gaming
     import handover
     import knobs
-    name, el = q.buttons[i]
     if gaming.closed(q.hwnd) or handover.above(pid_of(q.hwnd)):
         return False
     inside = q.hwnd in me.asked_by.tops if me.asked_by else False         # a sheet has the handle of the window it is in
@@ -338,8 +352,10 @@ def press(me, q, i):
     if not now or says(now) != says(q) or [n for n, _ in now.buttons] != [n for n, _ in q.buttons]:
         return False
     me.check()
-    el = now.buttons[i][1]
-    if el is not None:
+    name, el = now.buttons[i] if i != SHUT else ("", None)
+    if i == SHUT:
+        u.PostMessageW(q.hwnd, 0x10, 0, 0)
+    elif el is not None:
         knobs.invoke(el)
     else:
         hits = [h for h, kind, _ in native.parts(q.hwnd) if "BUTTON" in kind and native.words(h).replace("&", "") == name]
@@ -362,18 +378,18 @@ def ending(me):
 
 
 def settle_one(me, q):
-    """Answers this question if that does no harm. True when it is gone."""
+    """Answers this question if that does no harm. Gives the answer when it is gone."""
     watch, goal = me.asked_by, f"{me.goal or ''}"
     if me.guest or asked_for(q, goal):
-        return False
+        return None
     a = decide(q, goal, ending(me))
     if a is None or not press(me, q, a.button):
-        return False
+        return None
     if a.said and a.said not in watch.said:
         watch.said.append(a.said)
     watch.owed = a.asks or watch.owed
-    me.emit("repair", why=f"answered {says(q)[:200]!r} with {q.buttons[a.button][0]!r}")
-    return True
+    me.emit("repair", why=f"answered {says(q)[:200]!r} with {'its frame' if a.button == SHUT else repr(q.buttons[a.button][0])}")
+    return a
 
 
 def asked_for(q, goal):
@@ -390,7 +406,7 @@ def after(me, step, name="", next_=None):
         return ""
     watch.works_in(me.window)
     if brings(step, name):
-        watch.stepped, watch.brought = time.perf_counter(), True
+        watch.stepped = time.perf_counter()
     for _ in range(3):                          # one can come behind another
         q = watch.open()
         if not q or not settle_one(me, q):
@@ -398,10 +414,30 @@ def after(me, step, name="", next_=None):
     return tell(me, q, next_) if q else ""
 
 
+def clear(me):
+    """A greeting or a tip that stood in front of his document before he asked takes the keys that are meant for the document. Whatever else stood there is his."""
+    watch = me.asked_by
+    for h in watch.early - watch.quiet:
+        watch.quiet.add(h)
+        if u.IsWindowVisible(w.HWND(h)) and (q := read(h)):
+            settle_one(me, q)
+
+
+def during(me):
+    """For a part that waits for a file to come: answers what does no harm meanwhile."""
+    watch = getattr(me, "asked_by", None)
+    if watch and (q := watch.open()):
+        settle_one(me, q)
+
+
 def before(me, step, window):
     """Right before a step: a question that came up meanwhile comes first, unless this step is the answer to it."""
     watch = getattr(me, "asked_by", None)
-    if not watch or not watch.stepped or time.perf_counter() - watch.stepped > 30:
+    if not watch:
+        return ""
+    watch.works_in(window)
+    clear(me)
+    if not watch.stepped or time.perf_counter() - watch.stepped > 30:
         return ""
     q = watch.open()
     if not q or about(step, q, window):
@@ -459,7 +495,7 @@ def finish(me, done):
     """The result as he hears it: what was answered for him, and never "done" while something still asks or the file is not there."""
     import files_kept
     watch = getattr(me, "asked_by", None)
-    if not watch or not done or not done.get("steps") or done.get("status") == "stopped":
+    if not watch or not done or done.get("status") == "stopped" or not (done.get("steps") or watch.said):
         return done
     with contextlib.suppress(OSError):
         good, q = done.get("status") in ("done", "unverified", "unproven", "answer"), None

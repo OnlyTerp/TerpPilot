@@ -359,6 +359,7 @@ def office(me, window, close):
         return 'ask', 'Which document do you want? There is a dialog in front.'
     h = window.at['window_id']
     title = native.title(h)
+    asking.clear(me)
     pending = saves.boxes(h)
     state = None if pending else adapter.ask(window, file_state, 2, True)
     if close:
