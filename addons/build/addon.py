@@ -125,7 +125,7 @@ class Addon:
     DO = {"build"}
     PROMPT = """
     {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and tells how it went. "what" is test, build, lint or types
-    {"do":"build","act":"run","what":"test","for":"parser"}   only the tests of that name. "failed":true: only those that failed last time
+    {"do":"build","act":"run","what":"test","for":"parser"}   tests of that name. Use "folder" to identify the project, or "for" alone can name a whole project. "failed":true: only those that failed last time
     {"do":"build","act":"run","what":"test","script":"e2e"}   a named script of package.json, make or just. "with":"pytest" names a tool, "minutes":60 a longer limit
     {"do":"build","act":"status"}   did it pass, is it still running. "failed" names what failed, "error" with "n":1 reads that error, "wait" when they want to be told, "stop" ends it
     {"do":"build","act":"use","folder":"shop"}   which project, once; a name or a path. "folder" also fits run
@@ -216,6 +216,12 @@ class Addon:
             raise RuntimeError("I can run tests, a build, a lint check or a type check")
         self.free()
         halts = self.halts                      # looking at a project can take seconds, and "stop" counts from the first one
+        # "Tests for X" may name the project itself. Resolve the whole
+        # name before falling back to a filter in the current/last project.
+        if (kind == "test" and step.get("for") and not (step.get("folder") or step.get("failed") or step.get("script"))
+                and (named := self.among([step["for"]]))):
+            step = dict(step, folder=named)
+            del step["for"]
         root, failed, only = self.root(step, window), None, 0
         if step.get("failed") and kind == "test":
             was = self.done.get((os.path.normcase(root), "test"))

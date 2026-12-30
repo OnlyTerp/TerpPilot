@@ -8,6 +8,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - **Change the subject.** A question about an app that wasn't found no longer follows you into your next job. Try this: after a missing app, ask "Change the Build box to Release."
 - **Switch tabs by answering.** Say "Yes, switch it" when asked about a particular open browser tab. It won't approve a command.
+- **Tests by project name.** "Run the tests for the wave spawner" can find a folder called `wave-spawner` without its editor in front. Check the command and folder before approving.
 
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
