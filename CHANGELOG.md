@@ -31,7 +31,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Menus in VLC.** TerpPilot can open menus even when the app reads out a shortcut with each name. Try this: "Open Tools, then Preferences."
 - In Windows Settings you can go straight to a page without saying “settings” again. Try this: "Take me to installed apps."
 - **Less work while waiting.** The bar uses less processor time between requests and lets go of old calls and closed programs. Try this: "Turn on my start phrase." Say "Hey Terp, what time is it?" after a quiet minute.
-- **Cutting the start off a recording** takes seconds instead of a minute or more for most H.264 MP4 files, such as those OBS makes, because only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
+- **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
 - Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 

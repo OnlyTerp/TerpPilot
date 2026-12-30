@@ -109,6 +109,8 @@ def ways():
     j = make(change=twice); check("two pictures of delay", "today" not in j.ran and "sps-id=1:bframes=3:b-pyramid=normal" in j.asked[0], (j.ran, j.log))
     j = make(change=lambda s: setattr(s, "avcc", box([SPS, OWN], [PPS, ITS]))); check("a recording that was cut like this before: a third number", "today" not in j.ran and "sps-id=2:bframes=2:b-pyramid=none" in j.asked[0], (j.ran, j.log))
     j = make(change=lambda s: s.inside.update({n: [SPS, PPS, b"\x65" + bytes(20)] for n in range(0, N, GOP)})); check("its settings said again at every key frame", "today" not in j.ran, (j.ran, j.log))
+    for name, says, short in (("plain AAC", "1190 56e5 00", True), ("plain AAC, said briefly", "1190", True), ("HE-AAC", "2b11 8800", False), ("HE-AAC behind a plain one", "1310 56e5 98", False), ("nothing", "", False)):
+        j = make(change=lambda s: (s.a.pop("profile"), s.a.update(extradata=f"\n00000000: {says:39}  ................\n"))); check(f"a quiet track, of which ffprobe does not know the kind, and its settings say {name}: {'short' if short else 'as ever'}", ("today" not in j.ran) == short and not j.log, (j.ran, j.log))
     def shaky(s): s.pictures = [[p[0] + p[0] // STEP % 3 - 1 if p[0] else 0, *p[1:]] for p in s.pictures]
     j = make(change=shaky); check("times rounded to a millisecond are even enough", "today" not in j.ran, (j.ran, j.log))
     j = make(dict(first=1.5, cut="0:04-0:05")); check("a piece out of the middle as well: as ever", j.ran == ["today"], j.ran)

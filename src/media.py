@@ -171,6 +171,16 @@ def sets(box):
     return found, box[at:]
 
 
+def raw(stream):
+    """The settings of a stream out of the dump that ffprobe makes of them."""
+    return bytes.fromhex("".join(x[10:50] for x in stream.get("extradata", "").splitlines()))
+
+
+def usual(box):
+    """Do its settings say plain AAC (LC)? ffprobe names the kind only once it has heard something, and the recording of a quiet track, as OBS makes it, begins without a sound."""
+    return len(box) > 1 and box[0] >> 3 == 2 and (box[2:4] != b"\x56\xe5" or not box[4:5] >= b"\x80")
+
+
 def numbers(unit):
     """The number a parameter set goes by, and for a sequence how many pictures a player has to keep at hand."""
     bits, at = "".join(f"{x:08b}" for x in unit.replace(b"\0\0\3", b"\0\0")[1:]), 0
@@ -1186,6 +1196,9 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         None: it is not one of the recordings for which that is known to be as good. An error: it was tried, and what came out is not what it should be."""
         def look(path):
             d = json.loads(job.read(["ffprobe", "-v", "error", "-show_data", "-show_entries", f"format=format_name,start_time:format_tags=major_brand:stream={','.join(ALIKE)},index,extradata:stream_side_data=side_data_type", "-of", "json", str(path)]))
+            for s in d["streams"]:
+                if s["codec_name"] == "aac" and s.get("profile") in (None, "unknown") and usual(raw(s)):
+                    s["profile"] = "LC"
             return d["format"], *([s for s in d["streams"] if s["codec_type"] == kind] for kind in ("video", "audio"))
 
         def packets(path):
@@ -1223,7 +1236,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         first = next((n for n in keys if n >= start + 3), last)
         if 8 * (first - start + stop - last) > stop - start:            # a graphics card makes all of it in about that time; or there is no key frame in between at all
             return None
-        delay, box = round((read[first] - shown[first][1]) / step), bytes.fromhex("".join(x[10:50] for x in v["extradata"].splitlines()))
+        delay, box = round((read[first] - shown[first][1]) / step), raw(v)
         old = sum(sets(box)[0], [])
         if delay not in (0, 1, 2) or box[4] & 3 != 3:
             return None
