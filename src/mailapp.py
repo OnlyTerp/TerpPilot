@@ -899,9 +899,12 @@ class Bird(Program):
         x, tab, mail = self.at(step)
         if not mail.id:
             raise Trouble("Thunderbird has not noted this mail yet. Try again in a moment")
+        stands = lambda read: any(m.id == mail.id and m.read == read for m in self.mails(mail.mail))
+        if not mail.read and not self.until(lambda: stands(True), 3):          # one that has just been opened is noted as read a moment later. The key turns it round, so here it would make it read
+            raise Trouble("it is unread already")
         self.focus(tab)
-        self.key(x, "m")                        # its own key, which turns read into unread and back. An open mail is always read
-        if not self.until(lambda: any(m.id == mail.id and not m.read for m in self.mails(mail.mail)), 6):
+        self.key(x, "m")                        # its own key, which turns read into unread and back
+        if not self.until(lambda: stands(False), 6):
             raise Trouble("I pressed its key for unread, and it does not show yet whether it took it")
         return self.web.says(f'"{agenda.title(mail.subject, 60)}" is marked as unread.')
 
