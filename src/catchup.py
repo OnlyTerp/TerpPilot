@@ -62,6 +62,21 @@ def asked(text):
     return who, re.sub(r"^(?:in|over|during|within|from|for|of) ", "", then), not (m["asks"] or m["did"] or AWAY.search(text))
 
 
+LOOKS = r"(?:(?:have|take) a (?:quick |little )?look|look|check|see)"
+IN_IT = r"(?:in|on|inside|over in|at|with my) (?P<at>.+?)"
+AT_ONCE = re.compile(SO + rf"(?:(?:tell me|show me|let me know|{LOOKS}(?: and (?:see|tell me))?) )?(?:what(?: s| is)? (?:all )?(?:going on|happening|up)(?: right now| now)? {IN_IT}|how (?:is it|are things|is everything) (?:going|looking) {IN_IT.replace('<at>', '<at2>')}"
+                     rf"|{LOOKS} (?:at|in|into|on) (?P<at3>.+?) and tell me what(?: s| is)? (?:going on|happening|up)(?: there| in there| in it)?)"
+                     r"(?: (?:right now|now|at the moment|currently|real quick|really quick|quickly|for me|please))*$")
+
+
+def at_once(text):
+    """Where he wants to know what is going on at this moment, in his words: "what's going on in my Claude desktop right now". That is a look at what shows there. Nothing if he names a time, was away or wants a summary: then it is about what was said."""
+    text = " ".join(re.sub(r"[^\w ]", " ", re.sub(r"['\u2019]s\b|(?<=\bwhat)s\b", " s", str(text).lower())).split())
+    if len(text) > 160 or SPAN.search(text) or AWAY.search(text) or re.search(rf"\bsince\b|\b{A_SUMMARY}\b|\bsum(?:mari[sz]e)?\b|\brecap\b", text) or not (m := AT_ONCE.match(text)):
+        return None
+    return re.sub(r"^(?:my|our|the) | (?:right now|now|at the moment|currently)$", "", m["at"] or m["at2"] or m["at3"])
+
+
 def ambiguous_duration(raw):
     """Check before stripping punctuation: '.5 days' becomes '5 days', and '½ hour' becomes 'hour'."""
     return bool(re.search(rf"(?:[¼½¾\u2150-\u215f\u2189%]|[.,]\d+|[/⁄−+-]\s*\d+)(?:\s+of)?(?:\s+an?)?[\s-]*(?:{UNIT})s?\b", str(raw), re.I))

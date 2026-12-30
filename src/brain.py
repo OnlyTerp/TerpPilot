@@ -105,6 +105,21 @@ class Timed:
             if self.on_text:
                 self.on_text(text)
 
+    def retry(self, e, tries):
+        """Only the planner can retract a fragment, and only before its first step leaves the parser."""
+        if self.out:
+            rewind = getattr(self.on_text, "rewind", None)
+            if not (rewind and (busy.cut(e) or busy.late(e)) and rewind()):
+                return False
+            self.out.clear()
+            self.first = None
+        if tries.disconnects + tries.once >= 2 and (busy.cut(e) or busy.late(e)) and not (tries.brain.dead or tries.brain.dropped):
+            # The outer reconnect loop can start an entirely new question. It must not reset this budget.
+            raise line.NoReplay(f"Lost the connection to {tries.where} three times. Please ask again.") from e
+        if isinstance(e, tries.brain.lib.APIConnectionError):
+            tries.brain.moved(e)               # refresh the route, but still count this attempt
+        return tries.again(e)
+
     def done(self, final=None, *, search=None):
         end, text = time.perf_counter(), "".join(self.out)
         answer = dict(text=text or final or "", final=final or text, first=round(1000 * ((self.first or end) - self.start)), total=round(1000 * (end - self.start)))
@@ -978,7 +993,7 @@ class AnthropicBrain(Web):
                         m = self.stream.get_final_message()
                     wanted()
                 except Exception as e:
-                    if len(t.out) == n and (isinstance(e, a.APIConnectionError) and self.moved(e) or tries.again(e)):
+                    if (not n and t.retry(e, tries)) or (n and len(t.out) == n and tries.again(e)):
                         continue
                     if self.dropped:            # while it waited
                         raise RuntimeError("dropped") from e
@@ -1427,7 +1442,7 @@ class OpenBrain(Web):
                 self.went = before              # nobody was reached, so nothing went
             if not (isinstance(e, o.APIError) or busy.cut(e) or busy.late(e)):          # the last two: the line broke in the middle of an answer, and the library lets that through as it is
                 raise
-            if not t.out and (isinstance(e, o.APIConnectionError) and self.moved(e) or self.tries.again(e)):
+            if t.retry(e, self.tries):
                 return True
             if self.dead:                       # maybe while it waited
                 raise RuntimeError("stopped") from e
@@ -1468,7 +1483,7 @@ class OpenBrain(Web):
         if why == "length":                     # half an answer is none, even when it was written down completely
             raise Down(f"{self.name} ran out of room before it finished answering." + (" Give it a longer context, 32,000 tokens or more." if self.near else " Ask me for a smaller part of it."))
         if not t.out:
-            if why in ("stop", "tool_calls") and not self.dropped and not self.tries.once:
+            if why in ("stop", "tool_calls") and not self.dropped and not self.tries.once and not self.tries.disconnects:
                 self.tries.once = True          # the model ended cleanly and said nothing, or only thought. Nothing has run, so ask once more
                 print(f"{self.name} gave an empty answer ({'after thinking' if mused else 'calls of tools that say nothing' if calls else 'not a word'}), asked once more", flush=True)
                 return True
