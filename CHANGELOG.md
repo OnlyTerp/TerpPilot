@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- “Search this site for green tea” uses the site's own search box instead of sending a new query elsewhere.
 - “What version of Windows am I running?” now tells you the version and build from this PC, not a list of open windows.
 - Try this in File Explorer: “Move these files into Finished.” An undoable local move needs no second yes. Replacing a file still does.
 - In File Explorer, select files and say “Delete these files.” TerpPilot asks once, checks the Recycle Bin and can put the files back with “Undo.”

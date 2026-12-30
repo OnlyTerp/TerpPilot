@@ -1098,6 +1098,26 @@ def box_of(rows):
     return hits[0] if len(hits) == 1 else None
 
 
+def site_box(page, rows):
+    """Labels can be missing, or misleading inside a form that would post."""
+    if not hasattr(page, "seeks"):
+        return box_of(rows)
+    found = None
+    for r in rows:
+        if (r["role"] not in ("Edit", "ComboBox") or not r.get("web") or r.get("enabled") is False
+                or r.get("is_password") or not r.get("el")):
+            continue
+        label = r.get("label") or ""
+        if effects.sends(label) or effects.TALKS.search(label) or WRITES.search(label):
+            continue
+        marked = page.seeks(r["el"])
+        if marked is True or marked is False and FINDS.search(f"{label} {r.get('hint') or ''}"):
+            if found:
+                return None
+            found = r
+    return found
+
+
 def bare(title):
     """A tab's title without the number of unread things in front of it, which changes by itself."""
     return re.sub(r"^\(\d+\+?\) ", "", title)
@@ -1645,7 +1665,7 @@ def hunt(text, page, look, tabs, recent, desktop):
     tab = tab_for(site, tabs, recent) if site and site in SITES else None
     if site and not (tab and tab["selected"]):
         return Reflex("site", (tab, address, None if tab else far_from(site, page, desktop)), f"{site} results for {what}")
-    box = box_of(look()) if tabs else None
+    box = site_box(page, look()) if tabs else None
     if not site and (showing := next((t for t in tabs if t["selected"]), None)):
         at = (urlsplit(getattr(page, "url", "") or "").hostname or "").split(".")
         here = next((s for s in ENGINES if s in SITES and re.search(SITES[s], showing["label"]) and (at == [""] or urlsplit(ENGINES[s]).hostname.split(".")[-2] in at)), None)
@@ -1678,6 +1698,15 @@ def find(text, page, look=None, desktop=None):
     if (m := IN_TAB.search(raw)) and not said.endswith(" tab") and not (m[1] in SITES and (t := tab_for(m[1], tabs, recent)) and t["selected"]):
         return None                                 # "go back in the GitHub tab", and another one is in front
     online = bool(ONLINE.search(raw))               # "open Spotify in my browser" is not the app
+    if web and tabs and (scope := re.fullmatch(
+            r"(?i)(?:please |could you |can you )?(?:search (?:on )?this (?:web)?site for (.+?)|"
+            r"(?:find(?! out\b)|look up|search for) (.+?) (?:here|on this (?:web)?site))[.?!]?", text.strip())):
+        # Keep the ordinary local-data and multi-command refusals. A site
+        # qualifier is not a search term or permission to go to another site.
+        hit = hunt("search for " + (scope[1] or scope[2]), page, look, tabs, recent, desktop)
+        if hit and hit.kind == "search" and hit.value[0]:
+            return Reflex("search", (hit.value[0], hit.value[1], None), hit.name)
+        return None
     if _SEARCH_LITERAL.search(text) and HUNT.fullmatch(plain(held(text)[0])):
         return hunt(text, page, look, tabs, recent, desktop)
     if desktop and (address := spelled(text)):

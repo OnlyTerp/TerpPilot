@@ -6227,6 +6227,11 @@ class TerpPilot:
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""
+                        if (here and here != host and RESULTS.search(url) and hasattr(self.window, "tap")
+                                and not self.guest and not re.search(r"(?i)\b(?:google|bing|duckduckgo|web|online|internet)\b", goal)
+                                and (what or re.search(r"(?i)\b(?:this (?:web)?site|here|this page)\b", goal))
+                                and (box := reflex.site_box(self.window, self.window.body))):
+                            raise Stop(f"Stay on this site. Use its search field {box['id']} with the user's own terms instead of sending a new query elsewhere.")
                         if what and not agrees(what, far):
                             return finish("declined", "Okay, I left that page alone.")
                         self.emit("doing", step=ending, name=host)
