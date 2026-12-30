@@ -219,6 +219,12 @@ class Restore(unittest.TestCase):
             self.controller.serve(dict(act="mute", name="Desk", to="unmute"))
         self.assertEqual([], self.studio.writes)
 
+    def test_cancelled_mixer_orders_are_left_alone(self):
+        for act, name in (("mute", "Desk"), ("unmute", "Guest")):
+            self.host.said = f"{act} {name} in OBS. Actually leave {name} alone."
+            self.controller.serve(dict(act=act, name=name))
+            self.assertEqual([], self.studio.writes)
+
     def test_bare_unmute_means_the_sound_he_named_not_his_mic(self):
         self.inputs["Desk"][1] = True
         self.host.said = "Unmute Guest and leave my mic as it was"

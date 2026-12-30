@@ -759,6 +759,10 @@ class Obs:
         if his and not mics:
             raise Trouble("OBS has no microphone")
         names = mics if his else [find(name, keys, "sound")]
+        if closed is None:
+            wish = self.host.terppilot.wish()
+            if any(leave_alone(wish, n) for n in names) or his and (leave_alone(wish, "mic") or leave_alone(wish, "microphone")):
+                return "I left the mute settings alone."
 
         def target(n):
             field, value, _ = keys[n]
