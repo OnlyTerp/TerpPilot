@@ -2,6 +2,10 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## Next
+
+- **Hand speed.** Pick Careful, Normal or Fast in Settings for dragging, drawing and scrolling in the background. Try this: "Set hand speed to Fast." The same actions still ask first.
+
 ## 0.5.4
 
 ### New
