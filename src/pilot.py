@@ -8764,13 +8764,19 @@ class TerpPilot:
     def arrives(self, desktop, stopped, notice, most=75):
         """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
         a, spoke = self.awaited, False
+        opening = a.get("opening")
         while time.monotonic() < a["at"] + most:
             if stopped():
                 raise Halt()
+            if opening and opening.target:
+                h, pid = opening.target
+                if not native.u.IsWindow(h) or terminal.owner(h) != pid:
+                    if desktop.front == h:
+                        desktop.front = None
+                    opening.target = None
             for x in desktop.windows(0):
                 h, title = x["window_id"], x["title"]
                 new = a["before"].get(h) != title
-                opening = a.get("opening")
                 if opening:
                     raised = opening.target == (h, x["pid"])
                     if not (new or raised) or not opening.fits(h, x["pid"], x["app_name"], title):

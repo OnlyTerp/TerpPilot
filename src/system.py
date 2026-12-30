@@ -750,7 +750,8 @@ def shows(path, program, title):
     return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
 
 
-STARTUP = re.compile(r"(?i)\b(?:update|startup|starting(?: up)?|loading|please wait|document recovery)\W*$|^recover(?:y|ing)?\b")
+STARTUP = re.compile(r"(?i)\b(?:update|startup|starting(?: up)?|loading|please wait|document recovery)\W*$|^recover(?:y|ing)?\b.*\?$")
+EXPLORER = re.compile(r"(?i)\s*(?:the )?(?:(?:windows |file )?explorer|file manager)\s*")
 
 
 class Opening:
@@ -759,7 +760,8 @@ class Opening:
     def __init__(self, path, app, before):
         self.path, self.folder, self.before = path, os.path.isdir(path), before
         self.name = os.path.basename(path)
-        self.app = meant(simple(app), []) if app else ""
+        self.app = "explorer" if self.folder and EXPLORER.fullmatch(app or "") else meant(simple(app), []) if app else ""
+        self.editor = self.app.removeprefix("visual studio ").removeprefix("vs ") if self.folder else ""
         self.processes = {}
         self.target = None
 
@@ -785,15 +787,22 @@ class Opening:
             return False
         if native.kind(h) == "#32770" and not self.name.casefold().endswith((".exe", ".msi")):
             return False
+        program = exe.casefold()
         if self.folder and self.app and self.app != "explorer":
-            if exe.casefold() == "explorer.exe":
+            if program == "explorer.exe":
                 return False
-            if re.search(rf"(?:^| [–—-] ){re.escape(self.name)}(?:$| [–—-] )", title, re.I):
+            named = re.search(rf"(?:^| [–—-] ){re.escape(self.name)}(?:$| [–—-] )", title, re.I)
+            if self.editor in ("code", "code insiders", "vscodium", "cursor", "windsurf"):
+                return bool(named and simple(program) == self.editor)
+            if named and self.app in simple(program):
                 return True
         elif shows(self.path, exe, title):
             return True
-        if h in self.before or exe.casefold() in {"soffice.bin", "excel.exe", "winword.exe", "powerpnt.exe", "explorer.exe"}:
-            return False            # a start page or another document of an already running office
+        if program.startswith("gimp"):
+            # Imports have no extension in the title. The same handle first shows an empty editor.
+            return title.casefold().startswith("[" + os.path.splitext(self.name)[0].casefold() + "]")
+        if h in self.before or program in {"soffice.bin", "excel.exe", "winword.exe", "powerpnt.exe", "explorer.exe", "audacity.exe", "blender.exe"}:
+            return False            # these programs name the document when ready; an argument alone only proves a launch
         return self.launched(pid)
 
 
@@ -3224,7 +3233,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         desktop = getattr(self.host, "desktop", None)
         if not desktop or not hasattr(desktop, "installed"):
             return None
-        if os.path.isdir(path) and re.fullmatch(r"(?i)\s*(?:the )?(?:(?:windows |file )?explorer|file manager)\s*", name):
+        if os.path.isdir(path) and EXPLORER.fullmatch(name):
             return lambda: os.startfile(path)   # its entry in the Start menu takes no folder
         apps = desktop.installed()
         from desktop import plain as called
