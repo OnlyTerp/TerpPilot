@@ -129,7 +129,8 @@ def replacements(text, *joints):
     for a, b, _ in reversed(cuts(text, *joints)):
         if literal := QUOTED.fullmatch(b):
             yield a, literal[1]
-        elif not re.search(r'["“”]|\b(?:in|everywhere|throughout|here)\b', b, re.I):
+        # An "in" with no place after it belongs to the replacement ("log in").
+        elif b.casefold() == "here" or not re.search(r'["“”]|\bin\b(?!$)|\b(?:everywhere|throughout|here)\b', b, re.I):
             yield a, heard(b)
 
 
@@ -150,6 +151,8 @@ def readings(said, dictating=False):
         if not named:                           # "add a period after thanks" names the word, and is no politeness
             t = TAIL.sub("", t)
     explicit = PLACE.search(t) or (REPLACE_IN.search(t) if t.casefold().startswith(("change ", "replace ")) else None)
+    if explicit and explicit[0].strip().casefold() == "here" and re.search(r"\b(?:to|into|with|by)$", t[:explicit.start()], re.I):
+        explicit = None                         # "change there to here": no other replacement was given
     if explicit:
         t = t[:explicit.start()]
     dictating = dictating and not explicit

@@ -286,12 +286,12 @@ END = r"(?: exactly| today| so far| just now| last| earlier| to do| all day| thi
 TOLD = re.compile(SO + r"(?P<show>(?:show me|show|open|pull up) )?(?:read me |tell me )?(?:exactly )?what (?:exactly )?(?:(?:did|have) (?:you|we|i) (?:just |last |actually |already )?(?:tell|told|ask|asked|send|sent|write|written|give|given|say|said)(?: to)? (?P<a>.+?)|"
                        r"(?:you|we|i) (?:just |last )?(?:told|asked|sent|wrote|gave|said)(?: to)? (?P<b>.+?)|(?:was|has) (?P<c>.+?) (?:been )?(?:told|asked|sent)|did (?P<d>.+?) (?:get|hear) from (?:you|me|us))" + END)
 WHO = r"(?:all )?(?:of )?(?:(?:my|the|your|our) )?(?:ai |background )?(?:agents?|workers|swarm)(?: all)?"
-DAY = re.compile(SO + rf"(?P<show>(?:show me|show|open|pull up) )?what (?:(?:did|have|has) )?{WHO} (?:do|did|done|been (?:doing|up to|working on)|(?:get|got|gotten) done|finish(?:ed)?|work(?:ed)? on)" + END)
+DAY = re.compile(SO + rf"(?P<show>(?:show me|show|open|pull up) )?what(?:d| (?:did|have|has))? {WHO} (?:do|did|done|accomplish(?:ed)?|achieved?|been (?:doing|up to|working on)|(?:get|got|gotten) done|finish(?:ed)?|work(?:ed)? on)" + END)
 
 
 def quick(text, app=lambda name: ""):
     """The step for a question about this, or nothing. app: which app he names, for one that nothing was sent to yet."""
-    if len(text) > 160 or not re.match(SO + r"(?:show|open|pull up|read|tell|exactly|what)\b", text):
+    if len(text) > 160 or not re.match(SO + r"(?:show|open|pull up|read|tell|exactly|whatd?)\b", text):
         return None
     if m := DAY.fullmatch(text):
         return dict(act="day", show=bool(m["show"]))

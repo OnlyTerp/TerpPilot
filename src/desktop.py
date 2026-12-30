@@ -157,6 +157,11 @@ class Desktop:
         if os.environ.get("TERPPILOT_VOICE_COMPANION") != "1":
             threading.Thread(target=self.watch, daemon=True).start()
 
+    @staticmethod
+    def media_playing(window):
+        import deck
+        return deck.playing(window)
+
     def start(self, command):
         """Hand a program or an address to Windows. An address opens in the browser somebody uses every day, so a test that lost its practice browser stops here."""
         if self.only is not None:

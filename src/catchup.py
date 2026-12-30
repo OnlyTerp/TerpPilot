@@ -25,13 +25,13 @@ UNIT = "|".join(SECONDS)
 SPAN = re.compile(rf"\b(?:in |over |during |within |from |for |of )?(?:(?:the |my )?(?:last|past) (?:\w+ ){{0,4}}?(?:(?:{UNIT})s?|night)|today|yesterday|tonight|this (?:morning|afternoon|evening))(?= |$)")
 SO = r"(?:(?:hey|so|ok|okay|and|now|please|can you|could you|would you|just|quickly) )*"
 A_SUMMARY = r"(?:a|an|the|me a|me an|me the) (?:(?:quick|short|brief|little|rough|small) )*(?:summary|recap|rundown|overview|update|digest)"
-BEGINS = re.compile(SO + rf"(?:(?P<reads>read|go through|go over|look through|look over|look at|check)|(?:summari[sz]e|sum up|recap|(?:give|get|tell|read) {A_SUMMARY}|{A_SUMMARY}|catch me up|fill me in|(?:get|bring) me up to (?:speed|date))|"
-                         r"(?P<asks>what(?: s| is| has| have| did| was)? (?:happened|happening|been happening|going on|gone on|been going on|went on|new|changed|said|been said|i miss|i missed))|(?P<did>what (?:did|have|has) (?P<whom>.+?) (?:do|done|been doing|been up to|get done|got done|say|said|write|written|worked on|work on)))\b ?")
+BEGINS = re.compile(SO + rf"(?:(?P<reads>read|go through|go over|look through|look over|look at|check)|(?:summari[sz]e|sum up|recap|(?:give|get|tell|read) {A_SUMMARY}|{A_SUMMARY}|(?:catch me up|update me)(?= )|catch me up|fill me in|(?:get|bring) me up to (?:speed|date))|"
+                         r"(?P<asks>what(?: s| is| has| have| did| was)? (?:happened|happening|been happening|going on|gone on|been going on|went on|new|changed|said|been said|i miss|i missed))|(?P<did>(?:tell me )?what ?(?:did|d|have|has|(?=(?:my |the )?(?:claude|codex|omp|hermes|agents?|t3 code) did\b)) ?(?P<whom>.+?) (?:do|did|done|accomplished|been doing|been up to|get done|got done|say|said|write|written|worked on|work on)))\b ?")
 ENDS = re.compile(rf"(?:^| )(?:(?:and|then) )*(?:(?:give|get|tell|read) {A_SUMMARY}(?: of (?:it|that|them|everything))?|(?:summari[sz]e|sum|recap)(?: (?:it|that|them|everything))?(?: up)?|tell me (?:what happened|about it|what is new|what s new))(?: for me)?(?: please)?$")
 # "The Last of Us" can be the chat title. Only drop "the last of" before a chat reference.
 JOINS = r"(?:(?:of|in|on|with|from|about|for|over|to|and|at|by) |the last of (?=(?:my|our|the) (?:\w+ )*(?:chats?|threads?|agents?|sessions?|conversations?)\b))"
-AWAY = re.compile(r"\b(?:(?:catch|fill) me (?:up|in)|me up to (?:speed|date)|miss(?:ed)?)\b")          # he was away, and wants to know about everything
-NEWS = re.compile(r"\b(?:new|changed|overview|rundown|updates?|digest|codecs)\b")   # with the name of an app this can be about the program itself: "what's new in Codex". And codecs are Codex only where nothing else is meant
+AWAY = re.compile(r"\b(?:(?:catch|fill) me (?:up|in)|update me|me up to (?:speed|date)|miss(?:ed)?)\b")          # he was away, and wants to know about everything
+NEWS = re.compile(r"\b(?:new|changed|overview|rundown|updates?(?! me\b)|digest|codecs)\b")   # with the name of an app this can be about the program itself: "what's new in Codex". And codecs are Codex only where nothing else is meant
 HOURS = dict(breakfast=8, lunch=12, lunchtime=12, noon=12, midday=12, dinner=18, midnight=0)
 
 
@@ -53,6 +53,7 @@ def asked(text):
         then, at_ = (s[0], s.span()) if s else ("", (0, 0))
     who = " ".join((rest[:at_[0]] + " " + rest[at_[1]:]).split())
     who = re.sub(rf"^{JOINS}+|(?: (?:of|in|on|with|from|about|for|over|and|at))+$", "", who + " ").strip()
+    who = re.sub(r"(?: s|(?<=codex)s|(?<=claude)s) (?:work|progress)$", "", who)
     who = re.sub(r"^what (.+?) (?:said|did|wrote|has done|has said|was doing|has been doing)$", r"\1", who)
     if m["did"]:
         who = f"{m['whom']} {who}".strip()

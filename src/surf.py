@@ -124,8 +124,14 @@ def places(page, text, exact=False):
         parts = re.split(r"(\d+(?:[.,]\d+)+)", row["label"])
         return [word for i, part in enumerate(parts) for word in ([part] if i % 2 else words.clean(part))]
 
-    for what in dict.fromkeys((text, want) if exact else (text, want, want.removesuffix("s"))):
+    # A list of trades is often headed "Transactions" or "Txns". "Trade" is the button to make one.
+    alternatives = () if exact else ("transactions", "txns") if want == "trades" else (want.removesuffix("s"),)
+    for what in dict.fromkeys((text, want, *alternatives)):
         hits = ask(what) if len(what) > 1 else []
+        if what not in (text, want) and " " not in want:
+            hits = [r for r in hits if what in words.clean(r["label"])]     # looking for a singular, not part of another word
+            if want == "trades":
+                hits.sort(key=lambda r: r["role"] == "Text")                 # a section tab before a counter
         if " " in want or want in NOT:                         # "available refunds" is not in "unavailable refunds", "gate 5" not in "Gate 50" and "no lessons" not in "Piano lessons"
             plural = "" if want.split()[-1] in NOT else r"(?:(?<=[^\W\d])s)?"
             same = re.compile(rf"(?:(?<!{first})|(?!{first})){re.escape(what.casefold())}{plural}(?:(?<!{last})|(?!{last}))")

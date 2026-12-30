@@ -54,8 +54,8 @@ FIXED = [(re.compile(p), kind, value) for p, kind, value in (
     (r"(?:(?:make|put|get) (?:it|this|that|the video) (?:in |on |into |to |go )?|go )?full ?screen(?: (?:it|this|that|mode|on this video|the (?:video|window|stream)))?", "full", None),
     (r"(?:exit|leave|get out of|end|close|stop|turn off)(?: the)? full ?screen(?: mode)?|full ?screen off|un ?full ?screen(?: (?:it|this|that))?", "unfull", None),
     (r"(?:close(?: out)?|shut|kill|x out|get rid of) (?:(?:this|that|the) (?:(?:active|current|damn|shitty|fucking) )?(?:browser )?tab|the tab i'?m on)", "pc", "close tab"),
-    (r"(?:(?:(?:go|switch|move|take me) to )?(?:the )?next (?:browser )?tab(?: over)?|(?:go )?one tab to the right)", "next tab", 1),
-    (r"(?:(?:(?:go|switch|move|take me) to )?(?:the )?(?:previous|last) (?:browser )?tab|(?:go )?one tab to the left)", "next tab", -1))]
+    (r"(?:(?:(?:go|switch|take me) to )?(?:the )?next (?:browser )?tab(?: over)?|(?:go )?one tab to the right)", "next tab", 1),
+    (r"(?:(?:(?:go|switch|take me) to )?(?:the )?(?:previous|last) (?:browser )?tab|(?:go )?one tab to the left)", "next tab", -1))]
 WHOSE = r"(?:(?:whole |entire )?(?:pc|computer|system|windows|laptop|master)(?:'s|s)? )"
 ABOUT = r"(?:(?:like|about|around) )?"
 LEVEL = re.compile(rf"(?:(?:set|turn|put|change|make) )?(?:the |my |that |this )?{WHOSE}?(?:(?:volume|sound) (?:(?:up |down |back (?:up |down )?)?(?:to |but |too )|at |on )?|(?:audio|speakers?) (?:to |at |on )){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
@@ -583,6 +583,7 @@ TUNE = r"music|song|track|tune|podcast"
 PLAYING = rf"(?:it|this|that|(?:(?:the|this|that|my) )?(?:{TUNE}|video|vid|movie|film|show|episode|clip|stream|audio|playback|playing|thing)|(?:the )?(?:whatever|what)(?:'s| is) (?:playing|on))"
 VOLUME = r"(?:the |my )?(?:volume|sound)"
 HOW = r"(?: (?:just )?(?:(?:a|one) (?:(?:little|tiny|wee) )?(?:bit|little|tad|touch|notch)(?: more)?|some(?: more)?|more|again|slightly))?"        # "a lot" is not among them: one step is not a lot
+LOWER = re.compile(rf"lower (?:it|this|that){HOW}")
 LOOSE = [(re.compile(p), says) for p, says in (
     (r"(?:crank (?:it|this|that|the (?:volume|sound|music))|(?:bring|put) the (?:volume|sound|music)) up(?: (?:a (?:little|bit|little bit|touch|notch|tad)))?|crank up the (?:volume|sound|music)", "volume up"),
     (r"(?:bring|put) the (?:volume|sound|music) down(?: (?:a (?:little|bit|little bit|touch|notch|tad)))?", "volume down"),
@@ -605,7 +606,7 @@ LOOSE = [(re.compile(p), says) for p, says in (
     (r"unmute (?:the|this|that|my) (?:music|song|audio|video|movie|film|show|episode|clip)|take (?:it|this|that|the (?:video|sound)) off mute", "unmute"),
     (r"mute (?:my (?:pc|computer|laptop)|the laptop)", "mute the pc"), (r"unmute (?:my (?:pc|computer|laptop)|the laptop)", "unmute the pc"),
     (rf"turn {PITCH} (?:back )?up{HOW}|(?:raise|increase|crank up|bump up) {VOLUME}{HOW}|(?:(?:put|bring|push|bump|crank) {VOLUME}|crank (?:it|that|this|the music)) (?:back )?up{HOW}", "louder"),
-    (rf"lower (?:it|this|that){HOW}|(?:turn|bring|quiet) {PITCH} (?:back )?down{HOW}|(?:decrease|reduce|lower) {VOLUME}{HOW}|(?:put|bring|push) {VOLUME} (?:back )?down{HOW}", "quieter"),
+    (rf"(?:turn|bring|quiet) {PITCH} (?:back )?down{HOW}|(?:decrease|reduce|lower) {VOLUME}{HOW}|(?:put|bring|push) {VOLUME} (?:back )?down{HOW}", "quieter"),
     (r"(?:go to|go into|enter|switch to|turn on) full ?screen(?: mode)?|(?:make|put) (?:it|this|that|(?:the|this|that) video) (?:in |on |into |to )?full ?screen(?: mode)?(?: again)?", "full screen"),
     (r"(?:come out of|go out of|(?:get|take) (?:it|this|that|the video) (?:out of|off)|turn off) full ?screen(?: mode)?", "exit full screen"))]
 DOING = dict(scrolling="scroll", turning="turn", muting="mute", skipping="skip", pausing="pause", refreshing="refresh", reloading="reload", going="go", moving="move", stopping="stop", clearing="clear", closing="close", opening="open", taking="take", getting="get")
@@ -1582,7 +1583,15 @@ def hunt(text, page, look, tabs, recent, desktop):
     if not m or ODD.search(text) or len(parts(text)) > 1 or m[8] and tongue.code != "en":
         return None                                 # "Google ist heute langsam" is a remark. "Google mal Wetter Wien" has come here as "search google for ..."
     what, site = next(g for g in (m[2], m[4], m[6], m[9]) if g), next((g for g in (m[1], m[3], m[5], m[7], m[8]) if g), None)
-    if OTHER_DEVICE.search(what) or re.search(r"\bbut (?:only|not|exclude|without)\b", what):
+    # “On my phone” can describe the topic. Keep it in the query, not in the
+    # source check below. Never turn a personal collection into a public query.
+    if device := OTHER_DEVICE.search(what):
+        topic = what[:device.start()].rstrip()
+        if not topic or what[device.start():] != "on my phone" or _PERSONAL_SOURCE.search(topic):
+            return None
+        if not (site and not m[8]) and re.search(rf"\b(?:for|from|in|on|at|using|and|or|{_KEPT})\b", topic):
+            return None
+    if re.search(r"\bbut (?:only|not|exclude|without)\b", what):
         return None
     if not site and elsewhere_search(text, what, m[4], page, desktop):
         return None
@@ -1628,7 +1637,7 @@ def hunt(text, page, look, tabs, recent, desktop):
     if not site and tongue.code != "en" and (web := re.fullmatch(r"(?:en|por|em|na|no|sur|dans|su|in) (?:la |le |l'|el )?(?:internet|web|red|rede|rete) (.+)", what)):
         site, what = "google", web[1]               # "busca en internet un fontanero"
     public_lesson = lesson and said in ("search for " + what, "look for " + what)
-    if not site and (STORE_SCOPE.fullmatch(said) and not public_lesson or PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ")):
+    if not site and (STORE_SCOPE.fullmatch(said) and not public_lesson or PRIVATE.fullmatch(topic if device else what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ")):
         return None                                 # that is for who can look there: "search my files for the lease", "search Discord for the address"
     if not exact and (not site and not lesson and ELSE_SITE.fullmatch(what) and not re.match(rf"(?:search|look) for (?:{NAMES}) for ", said) or (not site or m[8]) and ADDRESSED.search(text)):
         return None
@@ -1692,7 +1701,7 @@ def find(text, page, look=None, desktop=None):
             return Reflex("pace", "slower", "slower") if "slow" in said else Reflex("pace", "faster", "faster") if re.search(r"\b(?:fast|quick)", said) else Reflex("roll", (None, None), "until you say stop")
         return Reflex("roll", (way, "slower" if "slow" in said else "faster" if re.search(r"\b(?:fast|quick)", said) else None), "until you say stop")
     over = lambda label: re.search(r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\bJr)(?<!\bProf)(?<!\b\w)[.!?]\s+\w", label)        # "for the pasta. Liam, stop that": the next sentence is not what it is for
-    timed = pointed(text, said)
+    timed = when.worded(pointed(text, said))
     if step := when.asked(timed):               # "wake me at half past six", "remind me every day at nine to ..."
         if "for" in step:
             step["for"] = (re.search(r"\W+".join(map(re.escape, step["for"].split())), text, re.I) or [step["for"]])[0]
@@ -1707,6 +1716,12 @@ def find(text, page, look=None, desktop=None):
         return Reflex("timer", {"seconds": timer[0], **({"for": label} if label else {})}, lasting(timer[0]) + (f", {'' if label.startswith('to ') else 'for '}{label}" if label else ""))
     if not said or len(said.split()) > 9 or JOINED.search(said) and not SEEK_TO.fullmatch(said):
         return None
+    if LOWER.fullmatch(said):
+        # Without a player, “lower it” might mean a price, a blind or a setting.
+        playing = getattr(desktop, "media_playing", None)
+        if not playing or not playing(page):
+            return None
+        said = "quieter"
     m = PACE.fullmatch(said)
     if m:
         return Reflex("pace", "slower" if "slow" in said else "faster", "slower" if "slow" in said else "faster") if moving else None
@@ -1717,6 +1732,10 @@ def find(text, page, look=None, desktop=None):
         return Reflex("pc", dict(act="next", skips="ad" if skips["ad"] else "any"), "skipped the ad" if skips["ad"] else "skipped")
     if web and COMMENTS.fullmatch(said) and filming():
         return Reflex("down to", "Comments", "the comments")
+    # “Move to” is also a native app shortcut. Only translate it here when
+    # the window in front actually has browser tabs to move between.
+    if web and tabs and said.startswith("move to ") and re.fullmatch(r"(?:the )?(?:next|last|previous) (?:browser )?tab(?: over)?", said[8:]):
+        said = "go to " + said[8:]
     for rule, kind, value in FIXED:
         if rule.fullmatch(said):
             if value in ("minimize", "maximize") and (online or re.search(r"\b(?:tab|page|site|website)\b", raw)):
@@ -1776,8 +1795,6 @@ def find(text, page, look=None, desktop=None):
             return Reflex("close tab", t, t["label"]) if t and len(tabs) > 1 else None
         x = desktop.running(m[1]) if desktop and m[1] not in IT else None
         return Reflex("close", x, m[1]) if x else None        # browsers, with all their tabs, are not among these
-    if said.startswith("go back to ") and not said.endswith((" tab", " app", " window")):
-        return None                             # browser history or a new visit? Never guess a homepage
     aim = AIM.fullmatch(said)
     titled = getattr(desktop, "titled", lambda name: None)
     if not aim:                                     # just "notifications", or "no, the home button"
@@ -1814,6 +1831,8 @@ def find(text, page, look=None, desktop=None):
         far = desktop.elsewhere(lambda found: tab_for(name, found, recent), page and page.at["window_id"]) if named and desktop else None
         if far:                                     # already open in another window: never open it twice
             return Reflex("far tab", (far[0], far[1]["id"]), far[1]["label"])
+        if said.startswith("go back to ") and not tab and not want.endswith((" app", " window")):
+            return None                         # no such tab: never substitute a fresh visit for history
         if desktop and not folder and not tab and name not in HOMES and ONLINE.search(" ".join(words.clean(text))) and desktop.has(name):
             return None                             # "open Calculator in Chrome"
         if desktop and not folder and not tab and not online and not any(name in group for group in SAME) and desktop.has(name):
