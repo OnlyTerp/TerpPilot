@@ -693,6 +693,13 @@ blank = "medzera"
 "{} steps done." = "Hotové kroky: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT je nedostupný, takže tento hovor používa vlastný hlas tohto počítača."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvojho plánu je zatiaľ vyčerpaný, takže tento hovor používa vlastný hlas tohto počítača."
+"Think ahead while I speak" = "Premýšľať dopredu, kým hovorím"
+"The AI can see unfinished requests, including words you take back." = "AI môže vidieť nedokončené požiadavky, aj slová, ktoré vezmeš späť."
+"Automatic" = "Automaticky"
+"On" = "Zapnuté"
+"Off" = "Vypnuté"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "V automatickom režime číta AI dlhšie požiadavky počas pauzy, ako predtým. Zvoľ Vypnuté, aby počkala, kým skončíš."
+"Let the AI read even short requests while you speak, including words you take back?" = "Má AI čítať aj krátke požiadavky, kým hovoríš, vrátane slov, ktoré vezmeš späť?"
 
 [sk.cards]
 "Add \"{}\" to your calendar in {}" = "Pridať \"{}\" do tvojho kalendára v {}"
