@@ -745,6 +745,8 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"The page and your words go to {}" = "Az oldal és a szavaid ide mennek: {}"
+"Nothing leaves this PC" = "Semmi sem hagyja el ezt a gépet"
 "Make a small game in a new folder and start it in your browser" = "Egy kis játékot tenni egy új mappába, és elindítani a böngésződben"
 "It is ready-made. Nothing leaves this PC." = "Már kész van. Semmi sem hagyja el ezt a gépet."
 "Queue for {}: up to {} at once this session" = "Sor ehhez: {}, ebben a munkamenetben egyszerre legfeljebb {}"

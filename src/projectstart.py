@@ -367,7 +367,7 @@ class Projects:
         text = was.decode('utf-8', 'replace')
         if len(was) > ownpage.MOST or privacy.secret(text):
             raise pc.Trouble('I can’t hand this page to my model. Nothing was changed.')
-        if not self.host.approve(f'Change {folder.name}', folder.name, many=[f'“{raw}”', f'The page and your words go to {to}' if to else 'Nothing leaves this PC'], literal_lines=True):
+        if not self.host.approve(f'Change {folder.name}', folder.name, many=[f'“{raw}”', tongue.card(f'The page and your words go to {to}' if to else 'Nothing leaves this PC')], literal_lines=True):
             return LEFT
         new = self.asks(ownpage.change(raw, text), stopped, 'Changing your page').encode()
         if self.folder(record) != folder or file.read_bytes() != was:

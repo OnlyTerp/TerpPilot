@@ -231,13 +231,16 @@ def start(who):
 PAGE = dict(chatgpt=re.compile(r"\bOpenAI\b"), claude=re.compile(r"\b(?:Claude|Anthropic)\b"))
 
 
-def forward(who, over, seconds=25):
-    """He clicked "Sign in", and the page for that opens in his browser, behind what he has open: it is lifted over the rest, once. over: is that window closed, or another click after this one?"""
+def forward(who, seconds=25):
+    """He clicked "Sign in", and the page for that opens in his browser, behind what he has open. Gives what is to be called now and then meanwhile: once that page is there, it is lifted over the rest, once."""
     import native
     import psutil
     import reflex
-    had, end = {(h, title) for h, _, title in native.titles()}, time.time() + seconds
-    while not over() and time.time() < end:
+    had, left = {(h, title) for h, _, title in native.titles()}, [time.time() + seconds]
+
+    def look():
+        if time.time() > left[0]:
+            return False
         for h, pid, title in native.titles():
             if (h, title) not in had and PAGE[who].search(title):
                 try:
@@ -245,9 +248,10 @@ def forward(who, over, seconds=25):
                 except psutil.Error:
                     continue
                 if name in reflex.BROWSERS:
+                    left[0] = 0
                     return native.uncover(h)
-        time.sleep(.3)
-    return False
+        return False
+    return look
 
 
 def official(who):

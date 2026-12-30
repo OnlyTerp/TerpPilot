@@ -674,6 +674,8 @@ blank = "buit"
 "Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
+"The page and your words go to {}" = "La pàgina i les teves paraules van a {}"
+"Nothing leaves this PC" = "Res no surt d'aquest PC"
 "Make a small game in a new folder and start it in your browser" = "Posar un joc petit en una carpeta nova i obrir-lo al navegador"
 "It is ready-made. Nothing leaves this PC." = "Ja està fet. Res no surt d'aquest PC."
 "Queue for {}: up to {} at once this session" = "Cua per a {}: fins a {} alhora en aquesta sessió"

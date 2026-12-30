@@ -8441,8 +8441,7 @@ class Server:
                 self.push(t="note", text=f"{accounts.PROGRAMS[who]} did not open. Click Sign in to try again")
             if not p and self.signing.get(who) is mine:
                 self.signing[who] = 0           # "try again" counts at once
-            if p:
-                threading.Thread(target=accounts.forward, args=(who, lambda: not current()), daemon=True).start()
+            page = accounts.forward(who)
             over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
             while p and current() and time.time() < mine + 600:
                 code = over()                   # before it is asked: what it wrote down last counts
@@ -8473,6 +8472,7 @@ class Server:
                         self.push(t="note", text=message)   # there is no startup card to show under[] now
                     return self.choices.found and self.choices.look()          # the program itself may be there now
                 for _ in range(15):
+                    page()
                     # If startup just failed, this window now has to notice the sign-in.
                     if self.closed.wait(.2) or over() is not None or preparing and not starting():
                         break

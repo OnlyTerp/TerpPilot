@@ -850,6 +850,8 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Разрешить ИИ читать и короткие просьбы, пока ты говоришь, вместе со словами, которые ты берёшь назад?"
 
 [ru.cards]
+"The page and your words go to {}" = "Страница и твои слова отправляются в {}"
+"Nothing leaves this PC" = "Ничего не покидает этот компьютер"
 "Make a small game in a new folder and start it in your browser" = "Положить небольшую игру в новую папку и запустить её в браузере"
 "It is ready-made. Nothing leaves this PC." = "Она уже готова. Ничего не покидает этот компьютер."
 "Queue for {}: up to {} at once this session" = "Очередь для {}: до {} одновременно в этом сеансе"

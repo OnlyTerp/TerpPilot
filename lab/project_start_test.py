@@ -162,7 +162,7 @@ class Projects(unittest.TestCase):
         self.a.serve(self.request('make me a small game'))
         game = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7), app='msedge.exe')
         self.assertEqual(tips.tip(game), hello.FASTER)
-        self.assertIsNotNone(host.Host.quick(self.h, hello.FASTER, game))
+        self.assertIsNotNone(self.changing(hello.FASTER, game))
         self.h.s.limited = SimpleNamespace(text=lambda: '')
         self.assertEqual(tips.tip(game), 'let me practise')
         self.h.s.limited = None

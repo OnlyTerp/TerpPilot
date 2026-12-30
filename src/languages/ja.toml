@@ -709,6 +709,8 @@ blank = "空欄"
 "Let the AI read even short requests while you speak, including words you take back?" = "話している間に、短い依頼や取り消した言葉も AI に読ませますか？"
 
 [ja.cards]
+"The page and your words go to {}" = "ページとあなたの言葉は{}に送られます"
+"Nothing leaves this PC" = "このPCの外には何も出ません"
 "Make a small game in a new folder and start it in your browser" = "小さなゲームを新しいフォルダーに入れて、ブラウザーで開く"
 "It is ready-made. Nothing leaves this PC." = "できあがったものです。このPCの外には何も出ません。"
 "Queue for {}: up to {} at once this session" = "{} の順番待ち: このセッションで同時に最大 {} 個"

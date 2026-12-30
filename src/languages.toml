@@ -1177,6 +1177,8 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "¿Dejar que la IA lea también las peticiones cortas mientras hablas, incluidas las palabras que retiras?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"The page and your words go to {}" = "La página y tus palabras van a {}"
+"Nothing leaves this PC" = "Nada sale de este PC"
 "Make a small game in a new folder and start it in your browser" = "Poner un juego pequeño en una carpeta nueva y abrirlo en tu navegador"
 "It is ready-made. Nothing leaves this PC." = "Ya está hecho. Nada sale de este PC."
 "Queue for {}: up to {} at once this session" = "Cola para {}: hasta {} a la vez en esta sesión"
@@ -2258,6 +2260,8 @@ every = ["jeden {d}", "{d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Soll die KI auch kurze Bitten lesen, während du sprichst, mit den Worten, die du zurücknimmst?"
 
 [de.cards]
+"The page and your words go to {}" = "Die Seite und deine Worte gehen an {}"
+"Nothing leaves this PC" = "Nichts verlässt diesen PC"
 "Make a small game in a new folder and start it in your browser" = "Ein kleines Spiel in einen neuen Ordner legen und im Browser starten"
 "It is ready-made. Nothing leaves this PC." = "Es ist schon fertig gebaut. Nichts verlässt diesen PC."
 "Queue for {}: up to {} at once this session" = "Aufträge für {}: in dieser Sitzung bis zu {} gleichzeitig"
@@ -3339,6 +3343,8 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Laisser l'IA lire même les demandes courtes pendant que tu parles, y compris les mots que tu retires ?"
 
 [fr.cards]
+"The page and your words go to {}" = "La page et tes mots vont à {}"
+"Nothing leaves this PC" = "Rien ne quitte ce PC"
 "Make a small game in a new folder and start it in your browser" = "Mettre un petit jeu dans un nouveau dossier et l'ouvrir dans ton navigateur"
 "It is ready-made. Nothing leaves this PC." = "Il est déjà prêt. Rien ne quitte ce PC."
 "Queue for {}: up to {} at once this session" = "File pour {} : jusqu'à {} à la fois pendant cette session"
@@ -4421,6 +4427,8 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Deixar a IA ler até os pedidos curtos enquanto você fala, incluindo as palavras que retira?"
 
 [pt.cards]
+"The page and your words go to {}" = "A página e as tuas palavras vão para {}"
+"Nothing leaves this PC" = "Nada sai deste PC"
 "Make a small game in a new folder and start it in your browser" = "Colocar um jogo pequeno numa pasta nova e abri-lo no navegador"
 "It is ready-made. Nothing leaves this PC." = "Já está pronto. Nada sai deste PC."
 "Queue for {}: up to {} at once this session" = "Fila para {}: até {} ao mesmo tempo nesta sessão"
@@ -5500,6 +5508,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Let the AI read even short requests while you speak, including words you take back?" = "Lasciare che l'IA legga anche le richieste brevi mentre parli, comprese le parole che ritiri?"
 
 [it.cards]
+"The page and your words go to {}" = "La pagina e le tue parole vanno a {}"
+"Nothing leaves this PC" = "Niente lascia questo PC"
 "Make a small game in a new folder and start it in your browser" = "Mettere un piccolo gioco in una nuova cartella e aprirlo nel browser"
 "It is ready-made. Nothing leaves this PC." = "È già pronto. Niente lascia questo PC."
 "Queue for {}: up to {} at once this session" = "Coda per {}: fino a {} alla volta in questa sessione"

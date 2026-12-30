@@ -863,6 +863,8 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Дозволити ШІ читати й короткі прохання, поки ти говориш, разом зі словами, які ти забираєш назад?"
 
 [uk.cards]
+"The page and your words go to {}" = "Сторінка і твої слова надсилаються до {}"
+"Nothing leaves this PC" = "Ніщо не залишає цей комп'ютер"
 "Make a small game in a new folder and start it in your browser" = "Покласти невелику гру в нову папку і запустити її в браузері"
 "It is ready-made. Nothing leaves this PC." = "Вона вже готова. Ніщо не залишає цей комп'ютер."
 "Queue for {}: up to {} at once this session" = "Черга для {}: до {} одночасно в цьому сеансі"

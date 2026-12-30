@@ -901,6 +901,8 @@ blank = "luka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Czy AI ma czytać też krótkie prośby, gdy mówisz, razem ze słowami, które cofasz?"
 
 [pl.cards]
+"The page and your words go to {}" = "Strona i twoje słowa trafiają do {}"
+"Nothing leaves this PC" = "Nic nie opuszcza tego komputera"
 "Make a small game in a new folder and start it in your browser" = "Umieścić małą grę w nowym folderze i uruchomić ją w przeglądarce"
 "It is ready-made. Nothing leaves this PC." = "Jest już gotowa. Nic nie opuszcza tego komputera."
 "Queue for {}: up to {} at once this session" = "Kolejka dla {}: do {} naraz w tej sesji"

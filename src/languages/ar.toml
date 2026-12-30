@@ -793,6 +793,8 @@ blank = "فراغ"
 "Let the AI read even short requests while you speak, including words you take back?" = "هل تسمح للذكاء الاصطناعي بقراءة الطلبات القصيرة أيضًا أثناء حديثك، بما فيها الكلمات التي تتراجع عنها؟"
 
 [ar.cards]
+"The page and your words go to {}" = "الصفحة وكلماتك تذهب إلى {}"
+"Nothing leaves this PC" = "لا شيء يغادر هذا الكمبيوتر"
 "Make a small game in a new folder and start it in your browser" = "وضع لعبة صغيرة في مجلد جديد وتشغيلها في متصفحك"
 "It is ready-made. Nothing leaves this PC." = "إنها جاهزة. لا شيء يغادر هذا الكمبيوتر."
 "Queue for {}: up to {} at once this session" = "قائمة مهام {}: حتى {} في الوقت نفسه في هذه الجلسة"

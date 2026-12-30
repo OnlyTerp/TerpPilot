@@ -92,11 +92,11 @@ def signing():
     """The page to sign in on comes out from behind his other windows, and nothing else does."""
     import native, psutil
     rows, lifted, names = [(1, 10, "Welcome back - OpenAI - Edge"), (2, 10, "Shop - Edge")], [], {10: "msedge.exe", 11: "notepad.exe"}
-    def later(*new): threading.Timer(.4, lambda: rows.extend(new)).start()
     with patch.object(native, "titles", side_effect=lambda: list(rows)), patch.object(native, "uncover", side_effect=lambda h: lifted.append(h) or True), patch.object(psutil, "Process", side_effect=lambda pid: Fake(name=lambda: names[pid])):
-        check("a page that was open before and no new one: nothing is moved", accounts.forward("chatgpt", lambda: False, .8) is False and not lifted, lifted)
-        later((3, 11, "OpenAI notes - Notepad"), (4, 10, "News - Edge"), (5, 10, "Willkommen - OpenAI - Edge")); check("the new page of that service in a browser comes forward, not a note with its name", accounts.forward("chatgpt", lambda: False, 3) and lifted == [5], lifted)
-        lifted.clear(); rows[:] = []; later((6, 10, "Sign in - Claude - Edge")); check("  nor after he has closed that window or clicked again", accounts.forward("claude", lambda: True, 2) is False and not lifted, lifted)
+        look = accounts.forward("chatgpt"); check("a page that was open before and no new one: nothing is moved", not look() and not lifted, lifted)
+        rows.extend([(3, 11, "OpenAI notes - Notepad"), (4, 10, "News - Edge"), (5, 10, "Willkommen - OpenAI - Edge")]); check("the new page of that service in a browser comes forward, not a note with its name", look() and lifted == [5], lifted)
+        rows.append((6, 10, "OpenAI again - Edge")); check("  once: what he does then is his", not look() and lifted == [5], lifted)
+        look = accounts.forward("claude", -1); rows.append((7, 10, "Sign in - Claude - Edge")); check("  nor long after his click", not look() and lifted == [5], lifted)
     with patch.object(accounts, "program", side_effect=lambda who: who + ".exe"), patch.object(accounts.subprocess, "Popen") as ran:
         accounts.start("chatgpt"); accounts.start("claude"); (_, a), (_, b) = ran.call_args_list
         check("Codex only shows an address: its window waits in the taskbar. Claude Code may want a code: that one stays open", a["startupinfo"].wShowWindow == 7 and b["startupinfo"] is None, (a, b))
